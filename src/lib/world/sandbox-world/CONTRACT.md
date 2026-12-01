@@ -60,6 +60,22 @@ passes rail and ground survey records alongside the save and resolves parcel, ho
 lane, bridge, storey and part refs against the shared world. The rail record encodes the straight
 line's infinite radius as `unbounded`.
 
+## House connections
+
+`placeHouseConnection` joins the active house's entrance to the ground lane node for its
+permanent frontage portal. The approach uses the registry walkway width. Its full horizontal
+footprint must clear every built fine cell in the intersected parcels. A boundary touch is
+allowed. An intersection exceeding the square of the parcel plan's linear tolerance returns
+`landing-overlap` before the document changes.
+
+The connection uses a reserved `house-connection/<parcel ID>` graph-edge host and an
+`access/walkway` placement record in the existing save format. The record participates in the
+same history as the house. The sandbox erases the house and its connection in one stroke.
+`readMovementNetwork` and `buildHouseConnections` derive the route and deck from the active
+history state. If another edit changes the house or blocks the landing, a saved record stays
+dormant until the entrance and clear approach return. A parcel whose frontage node disappears
+on restore keeps its connection record as an orphan.
+
 ## Survival
 
 | Edit                                                                          | Reference outcome                                                                                            |

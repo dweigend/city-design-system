@@ -29,6 +29,7 @@
 	import { projectFocus, type CameraRay, type View } from '../../lib/scene/stage';
 	import { StageView, type GroundPointer } from '../../lib/scene/stage-view';
 	import type { Drawable } from '../../lib/scene/surface';
+	import { Button } from '../../lib/ui/button';
 	import { FilePicker } from '../../lib/ui/file-picker';
 	import { IconButton } from '../../lib/ui/icon-button';
 	import { Select } from '../../lib/ui/select';
@@ -112,6 +113,8 @@
 
 	let history = $state({ placements: 0, strokes: 0, position: 0 });
 	let placed = $state.raw<readonly Drawable[]>([]);
+	let connections = $state.raw<ReturnType<Town['projectConnections']>>([]);
+	let shownConnections = $state.raw<readonly Drawable[]>([]);
 	let marks = $state.raw<readonly Drawable[]>([]);
 	let hovered = $state.raw<Parcel>();
 	let selectedId = $state<string>();
@@ -159,6 +162,7 @@
 	const shownHouses = $derived(functionsVisible ? placed.map(paintHouseUse) : placed);
 	const drawables = $derived([
 		...layout,
+		...shownConnections,
 		...shownHouses,
 		...marks,
 		...(hoverMark ? [hoverMark] : []),
@@ -173,6 +177,12 @@
 	);
 	const asset = $derived(selected && town?.assets.find(({ id }) => id === selected?.assetId));
 	const selectedProgram = $derived(selected ? requests.get(selected.id)?.program : undefined);
+	const selectedParcelId = $derived(
+		selected?.host.kind === 'parcel' ? selected.host.id : undefined
+	);
+	const selectedConnected = $derived(
+		connections.some(({ parcelId }) => parcelId === selectedParcelId)
+	);
 
 	onMount(() => {
 		try {
@@ -315,6 +325,7 @@
 		previews?: ReadonlyMap<string, Drawable | undefined>;
 		settle?: SettleMode;
 	}) {
+		if (town) connections = town.projectConnections(documentModel);
 		const next = new Map(cache.read().map((request) => [request.placement.id, request]));
 		for (const id of requests.keys()) if (!next.has(id)) queue.cancel(id);
 		requests = next;
@@ -359,6 +370,9 @@
 			town.previewBody,
 			open?.drawing.overrides
 		);
+		shownConnections = connections.flatMap(({ id, drawables }) =>
+			open?.drawing.overrides.has(id) ? [] : drawables
+		);
 		waiting = queue.readWaiting();
 		history = documentModel.readHistory();
 		selected = selectedId ? requests.get(selectedId)?.placement : undefined;
@@ -401,6 +415,8 @@
 				if (!current) continue;
 				if (active === 'erase') {
 					drawing.add({ kind: 'remove', id: current.id }, { id: current.id });
+					const connection = world.readHouseConnectionPlacement(documentModel, parcel.id);
+					if (connection) drawing.add({ kind: 'remove', id: connection.id }, { id: connection.id });
 					tally.removed++;
 				} else {
 					drawing.add({
@@ -489,7 +505,10 @@
 			...new Set(gardens.map(({ id }) => reasons[requests.get(id)?.reason ?? ''] ?? ''))
 		];
 		const noun = (field: 'before' | 'after') => {
-			const assets = changes.flatMap((change) => change[field]?.assetId ?? []);
+			const assets = changes.flatMap((change) => {
+				const placement = change[field];
+				return placement?.host.kind === 'parcel' ? [placement.assetId] : [];
+			});
 			if (assets.every((id) => town?.isHouse(id))) return 'house';
 			return assets.every((id) => !town?.isHouse(id)) ? 'grove' : 'placement';
 		};
@@ -600,7 +619,9 @@
 		const { id, host, params, seed } = selected;
 		apply(
 			[
-				{ kind: 'remove', id },
+				...(town.isHouse(assetId)
+					? [{ kind: 'remove', id } as const]
+					: deletePlacementEdits(selected)),
 				{
 					kind: 'place',
 					assetId,
@@ -627,9 +648,37 @@
 	function removeSelected() {
 		if (selected)
 			apply(
-				[{ kind: 'remove', id: selected.id }],
+				deletePlacementEdits(selected),
 				town?.isHouse(selected.assetId) ? 'House removed.' : 'Grove removed.'
 			);
+	}
+
+	function deletePlacementEdits(placement: SandboxPlacement): SandboxEdit[] {
+		const edits: SandboxEdit[] = [{ kind: 'remove', id: placement.id }];
+		if (placement.host.kind === 'parcel') {
+			const connection = town?.world.readHouseConnectionPlacement(documentModel, placement.host.id);
+			if (connection) edits.push({ kind: 'remove', id: connection.id });
+		}
+		return edits;
+	}
+
+	const connectionMessages = {
+		connected: 'House connected to the frontage path.',
+		'already-connected': 'This house is already connected to the path.',
+		'no-house': 'Select a built house to connect.',
+		'no-path': 'No frontage path is available for this house.',
+		'landing-overlap': 'The path landing overlaps an occupied cell.'
+	};
+
+	function connectSelected() {
+		if (!town || loading || open || selected?.host.kind !== 'parcel') return;
+		try {
+			const result = town.world.placeHouseConnection(documentModel, selected.host.id);
+			if (result === 'connected') sync();
+			status = connectionMessages[result];
+		} catch (error) {
+			fail(error);
+		}
 	}
 
 	function shortcut(event: KeyboardEvent) {
@@ -800,6 +849,14 @@
 								</ul>
 							{/if}
 							<p class="label">{styleNames[selected.assetId]}</p>
+							{#if town.isHouse(selected.assetId)}
+								<Button
+									label={selectedConnected ? 'Connected to path' : 'Connect to path'}
+									size="s"
+									disabled={loading || selectedConnected}
+									onclick={connectSelected}
+								/>
+							{/if}
 						{:else}
 							<p class="label">Brush</p>
 						{/if}

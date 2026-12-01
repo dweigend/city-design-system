@@ -47,6 +47,84 @@ const testWorld = {
 	topologyRevision: 'topology-test'
 };
 
+test('connects a painted Town house to its frontage lane and replays its active and undone states', () => {
+	const { world, parcels } = example();
+	const parcel = parcels.find(({ splitPath }) => splitPath.join('/') === '0/0/1/1');
+	if (!parcel) throw new Error('Expected the Town corner parcel');
+	const host = { kind: 'parcel', id: parcel.id } as const;
+	const document = world.createDocument();
+	const edit = world.place('house/court-neutral', host);
+	document.apply([{ ...edit, seed: 1 }]);
+	const house = document.readPlacement(host);
+	if (!house) throw new Error('Expected a painted house');
+	const entrance = world.build(house).anchors.find(({ name }) => name === 'entrance')?.position;
+	if (!entrance) throw new Error('Expected a painted house entrance');
+	expect(world.placeHouseConnection(document, parcel.id)).toBe('connected');
+	const [connection] = world.buildHouseConnections(document);
+	const network = world.readMovementNetwork(document);
+	const edge = network.edges.find(({ id }) => id === connection.object.id);
+	if (!edge) throw new Error('Expected a house approach in the movement graph');
+	const [entranceId, laneNodeId] = edge.nodeIds;
+	const path = world.movement.network.edges.find(
+		(candidate) => candidate.lane && candidate.nodeIds.includes(laneNodeId)
+	);
+	if (!path) throw new Error('Expected the approach to meet a reserved lane');
+	const destination = path.nodeIds.find((id) => id !== laneNodeId);
+	if (!destination) throw new Error('Expected the lane to continue beyond the landing');
+	expect(edge.points[0]).toEqual(entrance);
+	expect(network.readRoute(entranceId, destination)?.edges.map(({ id }) => id)).toEqual([
+		edge.id,
+		path.id
+	]);
+	const connected = document.serialize();
+	expect(world.placeHouseConnection(document, parcel.id)).toBe('already-connected');
+	expect(document.serialize()).toBe(connected);
+	const restored = world.restore(connected);
+	expect(world.readMovementNetwork(restored).readRoute(entranceId, destination)).toEqual(
+		network.readRoute(entranceId, destination)
+	);
+	expect(world.buildHouseConnections(restored)).toEqual([connection]);
+
+	document.undo();
+	expect(document.readPlacement(host)).toEqual(house);
+	expect(world.readMovementNetwork(document).readRoute(entranceId, destination)).toBeUndefined();
+	const undone = world.restore(document.serialize());
+	expect(world.buildHouseConnections(undone)).toEqual([]);
+	undone.redo();
+	expect(world.buildHouseConnections(undone)).toEqual([connection]);
+	expect(undone.serialize()).toBe(connected);
+
+	undone.apply([
+		{ kind: 'remove', id: house.id },
+		{ kind: 'remove', id: connection.placement.id }
+	]);
+	expect(world.readMovementNetwork(undone).readNode(entranceId)).toBeUndefined();
+	undone.undo();
+	expect(undone.readPlacement(host)).toEqual(house);
+	expect(world.buildHouseConnections(undone)).toEqual([connection]);
+});
+
+test('rejects a Town landing that overlaps a built cell and preserves the saved redo tail', () => {
+	const { world, parcels } = example();
+	const parcel = parcels.find(({ splitPath }) => splitPath.join('/') === '0/0/0/0');
+	if (!parcel) throw new Error('Expected the Town frontage parcel');
+	const host = { kind: 'parcel', id: parcel.id } as const;
+	const document = world.createDocument();
+	const edit = world.place('house/court-neutral', host);
+	document.apply([edit]);
+	const house = document.readPlacement(host);
+	if (!house) throw new Error('Expected a painted house');
+	expect(world.resolveHouse(house)?.status).toBe('placed');
+	document.apply([{ kind: 'remove', id: house.id }]);
+	document.undo();
+	const before = document.serialize();
+	expect(world.placeHouseConnection(document, parcel.id)).toBe('landing-overlap');
+	expect(world.buildHouseConnections(document)).toEqual([]);
+	expect(document.serialize()).toBe(before);
+	document.redo();
+	expect(document.readPlacement(host)).toBeUndefined();
+});
+
 test('forwards a parcel subgrid and resolves current storey and part addresses', () => {
 	const { town, parcels } = example();
 	const { site, layout, columns } = town;

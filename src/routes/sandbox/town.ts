@@ -177,11 +177,35 @@ export function createTownSandbox() {
 		previewBody,
 		readPreviewSpace,
 		parcels,
+		/** Projects the document's current house approaches through the Paths palette. */
+		projectConnections(document: ReturnType<typeof createSandboxDocument>) {
+			return world.buildHouseConnections(document).map(({ placement, parcelId, object }) => {
+				const strokeSegments = object.anchors.flatMap(({ position: [x, y, z] }) => [
+					...projection.toLocal(x, y),
+					z
+				]);
+				const drawables = projection
+					.projectPlacement(object, 'access', placement.id)
+					.map((part): Drawable => {
+						const { stroke } = part;
+						if (!stroke) return part;
+						// The ground plan already overlays the lane. Keep the approach legible through it.
+						return {
+							...part,
+							preserveColor: true,
+							strokeSegments,
+							stroke: { ...stroke, hidden: stroke.opacity }
+						};
+					});
+				return { parcelId, id: placement.id, drawables };
+			});
+		},
 		/** Turns the current placements and their party walls into deferred build requests. */
 		createCache: (document: ReturnType<typeof createSandboxDocument>) =>
 			createPlacementCache<TownRequest>(
 				document,
 				(placement, house, adjoining) => {
+					if (world.isHouseConnection(placement)) return { placement };
 					const tone = toneOf(placement.assetId);
 					const parcel =
 						placement.host.kind === 'parcel' ? parcels.get(placement.host.id) : undefined;

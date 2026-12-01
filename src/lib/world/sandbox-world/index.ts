@@ -7,6 +7,7 @@ import { createPolygonIndex } from '../../core/polygon-index';
 import type { CityColumn } from '../../domain/city-volume';
 import type { CellStorey, FineCell } from '../../domain/cell-space';
 import { readHousePartRefs, type HousePartRef } from '../../domain/house-court';
+import { createWalkwayObject } from '../../domain/movement-network';
 import type { HouseStorey } from '../../domain/massing';
 import type { ParcelPlan } from '../../domain/parcels';
 import { planEdges, type PlanEdge } from '../../domain/terrain-grid';
@@ -44,6 +45,12 @@ import {
 	type ParcelHouseRecipe
 } from '../house-site';
 import { readSandboxIdentity } from './identity';
+import {
+	connectionAsset,
+	connectionHost,
+	createHouseConnections,
+	readConnectionParcel
+} from './connections';
 
 /** Maintains active objects by placement ID. */
 export { createPlacementCache } from './cache';
@@ -201,6 +208,11 @@ export function createSandboxWorld(
 	function prepare(assetId: string, host: HostAddress, params: Placement['params']) {
 		const definition = readAsset(assetId);
 		const parameters = resolveParams(definition.params, params);
+		const parcelId = host.kind === 'graph-edge' ? readConnectionParcel(host.id) : undefined;
+		if (parcelId !== undefined) {
+			if (assetId === connectionAsset && connections.readLandingNode(parcelId)) return parameters;
+			throw new UnavailableHostError('Unavailable house connection for parcel: ' + parcelId);
+		}
 		const resolved = resolveHost(host);
 		try {
 			validateAssetHost(assetId, resolved);
@@ -313,6 +325,13 @@ export function createSandboxWorld(
 	}
 
 	const holdingsById = byId(holdings.parcels);
+	const connections = createHouseConnections(
+		movement,
+		holdingsById,
+		polygons,
+		resolveAvailableHouse,
+		holdings.linearToleranceM
+	);
 	const addresses = new Map<string, ReadonlyMap<string, CityReferenceValue>>([
 		['parcel', holdingsById],
 		['portal', byId(holdings.portals)],
@@ -335,6 +354,39 @@ export function createSandboxWorld(
 		holdings,
 		movement,
 		polygons,
+		/** Adds one undoable approach from the current house entrance to its frontage lane.
+		 * Failed attempts leave the document and its redo history untouched. */
+		placeHouseConnection(document: ReturnType<typeof createDocument>, parcelId: string) {
+			const host = connectionHost(parcelId);
+			const params = resolveParams(readAsset(connectionAsset).params, {});
+			const approach = connections.readApproach(document, parcelId, params.width);
+			if (approach.status !== 'available') return approach.status;
+			if (document.readPlacement(host)) return 'already-connected';
+			document.apply([{ kind: 'place', assetId: connectionAsset, host, params }]);
+			return 'connected';
+		},
+		/** Reads the saved approach slot for a parcel, including a temporarily blocked approach. */
+		readHouseConnectionPlacement(document: ReturnType<typeof createDocument>, parcelId: string) {
+			return document.readPlacement(connectionHost(parcelId));
+		},
+		/** Identifies approach records, whose geometry depends on the active document. */
+		isHouseConnection({ host }: SandboxPlacement): boolean {
+			return host.kind === 'graph-edge' && readConnectionParcel(host.id) !== undefined;
+		},
+		/** Builds the unobstructed approaches in the active history state, in placement order. */
+		buildHouseConnections(document: ReturnType<typeof createDocument>) {
+			return connections
+				.readActive(document)
+				.map(({ placement, parcelId, from, to, link, width }) => ({
+					placement,
+					parcelId,
+					object: createWalkwayObject({ id: link.id, points: [from.position, to.position] }, width)
+				}));
+		},
+		/** Reads the ground graph with the current document's clear house approaches. */
+		readMovementNetwork(document: ReturnType<typeof createDocument>) {
+			return connections.readNetwork(document);
+		},
 		/** Resolves registry inputs. A parcel host gets its own map of immutable column records. */
 		resolveHost(host: HostAddress): CityAssetHost {
 			const resolved = resolveHost(host);
