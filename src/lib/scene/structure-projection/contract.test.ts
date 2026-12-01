@@ -3,7 +3,7 @@ import {
 	createMemberGraph,
 	portalExample,
 	runGravity,
-	tiedTrussExample
+	buildTiedTrussExample
 } from '../../domain/structure';
 import { projectStructure, structureFocusPreset, structureProjectionExample } from './index';
 
@@ -130,7 +130,7 @@ test('R15-07 bearing and force marker dimensions follow the supplied sizing', ()
 });
 
 test('axial projection distinguishes tie tension, rafter compression and unavailable estimates', () => {
-	const { graph, loads, tieId, analyze } = tiedTrussExample();
+	const { graph, loads, tieId, analyze } = buildTiedTrussExample();
 	const tensionMembers = new Set([tieId]);
 	const parts = projectStructure(graph, {
 		view: 'axial',

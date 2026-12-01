@@ -42,7 +42,7 @@ export type {
 /** A standalone three-bay portal and its roof loads. */
 export { portalExample } from './portal-example';
 /** A tied truss with an analytically balanced central load. */
-export { tiedTrussExample } from './tied-truss-example';
+export { buildTiedTrussExample } from './tied-truss-example';
 
 /** Builds the geometry for a standalone frame or an addressed member subset. */
 export {

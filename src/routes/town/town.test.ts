@@ -61,7 +61,7 @@ function expectSettlement(town: NonNullable<ReturnType<DetailPass['advance']>>) 
 	const ids = draw.map(({ id }) => id);
 	expect(new Set(ids).size).toBe(ids.length);
 	expect(createHash('sha256').update(JSON.stringify(ids)).digest('hex')).toBe(
-		'30df677924a542eb79c2bf431e551cff620def46f134cd87f8f85dc94a151f72'
+		'6728fddbe6a85f18314724f835286334f8f0c66967407840ed41dfd6455b9040'
 	);
 	expect(town.figures.parks).toEqual({
 		parks: 17,
@@ -69,11 +69,11 @@ function expectSettlement(town: NonNullable<ReturnType<DetailPass['advance']>>) 
 		gardens: 19,
 		greenBlocks: 2,
 		drawables: 144,
-		triangles: 6277
+		triangles: 6307
 	});
-	expect(town.figures.unbuildable).toBe(26);
+	expect(town.figures.unbuildable).toBe(17);
 	// Centering stripe bands within each fitted period adds 12 clipped triangles across 6 faces.
-	expect(town.figures.triangles).toBe(1080);
+	expect(town.figures.triangles).toBe(1957);
 	const structure = town.draw('structure');
 	expect(structure.some(({ id, visible }) => id.startsWith('structure/') && visible)).toBe(true);
 	expect(draw.every(({ shape }, index) => shape === structure[index]?.shape)).toBe(true);

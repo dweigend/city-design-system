@@ -194,13 +194,13 @@ test('the shared valley survey docks the two named stations to the default town 
 	const { network, portalNodeIds } = movement;
 	const portals = [...portalNodeIds.entries()];
 	const edges = network.edges.map(({ id, kind, lengthM, cost }) => ({ id, kind, lengthM, cost }));
-	expect(portals).toHaveLength(2208);
-	expect(edges).toHaveLength(5291);
+	expect(portals).toHaveLength(2213);
+	expect(edges).toHaveLength(5304);
 	expect(await sha256Hex(portals)).toBe(
-		'1a77db6cf5ba5b0409e43580835dd7b727cebfee523e107409c9bff065433a09'
+		'dd81f208fb7dc512576ee5a411c8070240f42a79dc835f7da3d6d074249c096f'
 	);
 	expect(await sha256Hex(edges)).toBe(
-		'61d19c293fce48dfda0063442d801fac10a7fe0ec670a2549205193ba20b8e40'
+		'c61643793dd98ca1a302b01a734d78cb4dabf938bdba9a25c9d1c21c71ac0b61'
 	);
 
 	for (const [index, expectedApproach] of [

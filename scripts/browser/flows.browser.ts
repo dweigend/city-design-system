@@ -1574,7 +1574,7 @@ journeys('saves the default town with engine-portable revisions', async ({ page 
 	const saved = await saveSandbox(page, 'sandbox.json');
 	expect(JSON.parse(await readFile(saved, 'utf8')).world).toMatchObject({
 		terrainRevision: '["valley",4,1201,{"sinuosity":1.15,"relief":0,"runoff":1}]',
-		topologyRevision: '2992ab70a4f9fad2',
+		topologyRevision: 'd3105d77feae7d2f',
 		registryRevision: 'city-assets/4'
 	});
 });

@@ -13,7 +13,7 @@ import {
 	runGravity,
 	type StructuralJoint,
 	type StructuralMember,
-	tiedTrussExample
+	buildTiedTrussExample
 } from './index';
 
 describe('member graph', () => {
@@ -442,7 +442,7 @@ test('validates the metric and addressed frame inputs', () => {
 });
 
 test('the symmetric tied truss balances the crown load and both horizontal rafter thrusts', () => {
-	const { loads, tieId, analyze } = tiedTrussExample();
+	const { loads, tieId, analyze } = buildTiedTrussExample();
 	const result = analyze(loads);
 	expect(result.reactions).toEqual([
 		{ joint: 'east', forceKN: 800 },

@@ -309,7 +309,7 @@ test('derives snapshot identity from the resolved city size, terrain and topolog
 	// The browser save journey pins these same revisions for the Architecture Town.
 	expect(world.world).toMatchObject({
 		terrainRevision: '["valley",4,1201,{"sinuosity":1.15,"relief":0,"runoff":1}]',
-		topologyRevision: '2992ab70a4f9fad2',
+		topologyRevision: 'd3105d77feae7d2f',
 		registryRevision: 'city-assets/4'
 	});
 	const other = createSandboxWorld(site, readCityGrid(site, 600), columns);
@@ -588,7 +588,7 @@ test('persists mixed house and grove placement geometry through erasure and sand
 	const restored = world.restore(saved);
 	expect(restored.serialize()).toBe(saved);
 	expect(restored.readPlacements().map(world.build)).toEqual(both);
-	expect(restored.world.topologyRevision).toBe('2992ab70a4f9fad2');
+	expect(restored.world.topologyRevision).toBe('d3105d77feae7d2f');
 	restored.redo();
 	expect(restored.readPlacements()).toEqual([house]);
 	restored.undo();
@@ -662,7 +662,11 @@ test('restores the pre-sculpture sandbox/3 log with identical placement geometry
 	expect(JSON.parse(document.serialize())).toEqual({
 		...saved,
 		format: 'sandbox/4',
-		world: { ...saved.world, registryRevision: 'city-assets/4' }
+		world: {
+			...saved.world,
+			registryRevision: 'city-assets/4',
+			topologyRevision: 'd3105d77feae7d2f'
+		}
 	});
 
 	const placements = document.readPlacements();

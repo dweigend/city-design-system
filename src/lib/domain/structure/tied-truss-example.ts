@@ -25,7 +25,7 @@ const loads: readonly JointLoad[] = Object.freeze([Object.freeze({ joint: crown,
 const { areaM2 } = readMemberSection(graph, section);
 
 /** A symmetric pin-jointed truss with a central downward load and a horizontal tie. */
-export function tiedTrussExample() {
+export function buildTiedTrussExample() {
 	return {
 		graph,
 		loads,
