@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import ChapterHeader from '../../ChapterHeader.svelte';
 	import { chapterAt } from '../../chapters';
 	import ValleyDemo from './ValleyDemo.svelte';
@@ -18,3 +19,7 @@
 />
 
 <ValleyDemo />
+
+<div class="chapter-notes">
+	<a href={resolve('/paths/entrances')}>Trace a route between house entrances</a>
+</div>
