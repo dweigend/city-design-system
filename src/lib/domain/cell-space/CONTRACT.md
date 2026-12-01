@@ -4,7 +4,11 @@
 a catalog with additional rules. All use counterclockwise parcels with stable corner IDs in
 meters. Corner quads preserve their child bay identities across refinement. Strips follow the
 lowest keyed frontage edge and retry with fewer rows or columns or split into convex pieces.
-Sides carry shared cell identities or tagged frontage and court edges. A subdivision can declare
+The parcel-wide strip cell budget includes columns added by rear corner snapping and all convex
+pieces. Each piece gets at least one cell. A convex partition that alone exceeds the budget throws
+`RangeError`. Across piece seams, the cells on both sides share the union of strip endpoints, with
+identical corner IDs and positions and reciprocal cell neighbours. Parcel boundary sides retain
+their edge IDs and frontage and court tags. A subdivision can declare
 a minimum width and require a connected house entrance. The split draws no random numbers. See
 the garden-lane plot in `example.ts`.
 

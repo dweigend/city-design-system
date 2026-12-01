@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { isConvexCounterclockwise, type Vec2 } from '../../core/geometry';
-import { encodeKey, encodePair } from '../../core/ref';
+import { required } from '../../core/invariant';
 import {
 	cellAreaM2,
 	createStripSpace,
@@ -163,22 +163,96 @@ test('strip counts preserve scale and aspect at extreme finite dimensions', () =
 	expect(stripCounts(1e-308, 1e308)).toEqual({ columns: 1, rows: 48 });
 });
 
-test('independent strips use the same corner IDs at matching positions along their seam', () => {
-	const space = createStripSpace(
-		parcel([
-			[67.16, 49.16],
-			[0, 0],
-			[65.44, -20.33],
-			[82.96, 13.28],
-			[83.93, 14.05],
-			[122.49, 23.65],
-			[126.13, 91.85]
-		])
+const splitRing: Vec2[] = [
+	[67.16, 49.16],
+	[0, 0],
+	[65.44, -20.33],
+	[82.96, 13.28],
+	[83.93, 14.05],
+	[122.49, 23.65],
+	[126.13, 91.85]
+];
+
+function checkStripSides(input: Parcel) {
+	const space = createStripSpace(input);
+	const boundary = new Set(
+		input.corners.map(({ id }, i) =>
+			parcelEdgeId(id, input.corners[(i + 1) % input.corners.length].id)
+		)
 	);
-	const seam = encodePair(encodeKey(['orig', 'c1']), encodeKey(['orig', 'c3']));
-	for (const fraction of [1 / 3, 2 / 3]) {
-		const key = encodeKey(['seam-point', seam, fraction]);
-		const joined = space.cells.filter(({ cornerIds }) => cornerIds.includes(key));
-		expect(new Set(joined.map(({ id }) => id.split('/strip/')[0])).size).toBe(2);
+	const cells = new Map(space.cells.map((cell) => [cell.id, cell]));
+	for (const cell of space.cells) {
+		expect(isConvexCounterclockwise(cell.quad)).toBe(true);
+		for (const [i, side] of cell.sides.entries()) {
+			if (side.neighbour === null) {
+				expect(boundary.has(side.edge ?? '')).toBe(true);
+				expect(side.frontage).toBe(input.frontage.includes(side.edge ?? ''));
+				expect(side.court ?? false).toBe(input.courtEdges?.includes(side.edge ?? '') ?? false);
+				continue;
+			}
+			const across = required(cells.get(side.neighbour), 'neighbouring cell');
+			const next = (i + 1) % cell.quad.length;
+			const j = across.cornerIds.indexOf(cell.cornerIds[next]);
+			expect(j).toBeGreaterThanOrEqual(0);
+			const after = (j + 1) % across.quad.length;
+			expect(across.cornerIds[after]).toBe(cell.cornerIds[i]);
+			expect(across.quad[j]).toEqual(cell.quad[next]);
+			expect(across.quad[after]).toEqual(cell.quad[i]);
+			expect(across.sides[j]).toEqual({ neighbour: cell.id, edge: null, frontage: false });
+		}
 	}
+	return space;
+}
+
+test('mismatched strip grids share reciprocal sides through the convex fallback seams', () => {
+	const input = parcel(splitRing, [4, 5]);
+	const space = checkStripSides(input);
+	expect(area(space)).toBeCloseTo(shoelace(splitRing), 8);
+	const part = (id: string) => id.split('/strip/')[0];
+	expect(new Set(space.cells.map(({ id }) => part(id))).size).toBeGreaterThan(1);
+	expect(
+		space.cells.some(
+			({ id, sides }) =>
+				sides.filter(({ neighbour }) => neighbour !== null && part(neighbour) !== part(id)).length >
+				1
+		)
+	).toBe(true);
+	const [first, ...rest] = input.corners;
+	expect(createStripSpace({ ...input, corners: [...rest, first] })).toEqual(space);
+});
+
+test('large convex parts share a 48-cell parcel budget', () => {
+	const ring = notchedRing.map(([x, y]): Vec2 => [x * 100, y * 100]);
+	const space = createStripSpace(parcel(ring));
+	expect(space.cells.length).toBeLessThanOrEqual(48);
+	expect(space.cells.length).toBeGreaterThan(10);
+	expect(area(space)).toBeCloseTo(shoelace(ring), 6);
+});
+
+test('rear corner snapping counts toward the strip budget on a convex parcel', () => {
+	const rear = Array.from({ length: 38 }, (_, i): Vec2 => {
+		const x = 500 * (1 - i / 37);
+		return [x, 400 + (x * (500 - x)) / 2500];
+	});
+	const ring: Vec2[] = [[0, 0], [500, 0], ...rear];
+	const space = createStripSpace(parcel(ring));
+	expect(space.cells.length).toBeLessThanOrEqual(48);
+	expect(space.cells.every(({ id }) => !id.includes('/part/'))).toBe(true);
+	expect(area(space)).toBeCloseTo(shoelace(ring), 7);
+});
+
+test('rejects a parcel requiring more than 48 convex pieces', () => {
+	const teeth = Array.from({ length: 49 }, (_, i): Vec2[] => {
+		const x = 4 * (49 - i);
+		return [
+			[x, 8],
+			[x - 2, 8],
+			[x - 2, 4],
+			[x - 4, 4]
+		];
+	}).flat();
+	const ring: Vec2[] = [[0, 0], [196, 0], ...teeth];
+	expect(() => createStripSpace(parcel(ring))).toThrow(
+		'Parcel convex parts exceed the strip cell budget'
+	);
 });

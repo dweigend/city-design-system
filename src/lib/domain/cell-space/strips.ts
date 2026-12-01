@@ -1,7 +1,7 @@
 import { isConvexCounterclockwise, type Vec2 } from '../../core/geometry';
-import { encodeKey, encodePair } from '../../core/ref';
+import { encodeKey } from '../../core/ref';
 import { defaults } from '../../../config/cell-space';
-import { doubleArea, type KeyedRing } from './split';
+import { doubleArea, type KeyedRing, type SeamSpan } from './split';
 import type { Parcel } from './types';
 
 const {
@@ -126,18 +126,6 @@ function chainAt(f: Frame, c: Chain, t: number): Vec2 {
 	);
 }
 
-/** The parcel edge under the chain between two parameters. */
-// Exact arithmetic: the mid parameter of two points.
-function chainEdge(f: Frame, c: Chain, t0: number, t1: number): string | null {
-	if (c.corners.length < 2) return null;
-	const mid = (t0 + t1) / 2;
-	const s = Math.max(
-		1,
-		c.params.findIndex((t) => t >= mid)
-	);
-	return f.edge(c.forward ? c.corners[s - 1] : c.corners[s]);
-}
-
 /** Coons patch point at (u along the frontage, v into the depth) over the four parcel sides. */
 // Exact arithmetic: bilinear blending weights.
 function patchPoint(f: Frame, u: number, v: number): Vec2 {
@@ -166,8 +154,6 @@ type Grid = Readonly<{
 	id: string;
 	breaks: readonly number[];
 	snapped: ReadonlyMap<number, number>;
-	steps: ReadonlyMap<number, number>;
-	columns: number;
 	rows: number;
 }>;
 
@@ -189,7 +175,6 @@ function columnBreaks(
 	const gap = (s: number, t: number) => reach * Math.abs(s - t);
 	const breaks = /* Exact arithmetic: whole strip interval. */ [0, 1];
 	const snapped = new Map<number, number>();
-	const steps = new Map<number, number>();
 	f.rear.params.slice(1, -1).forEach((t, i) => {
 		if (snap.has(i + 1) && breaks.every((s) => gap(s, t) >= stripMinimumWidthM)) {
 			breaks.push(t);
@@ -200,32 +185,29 @@ function columnBreaks(
 		const t = k / columns;
 		if ([...snapped.keys()].every((s) => gap(s, t) >= stripMinimumWidthM)) {
 			breaks.push(t);
-			steps.set(t, k);
 		}
 	}
-	return { id, breaks: [...new Set(breaks)].sort((s, t) => s - t), snapped, steps, columns, rows };
+	return { id, breaks: [...new Set(breaks)].sort((s, t) => s - t), snapped, rows };
 }
 
-type GridPoint = Readonly<{ key: string; at: Vec2; jointKey?: string }>;
-type Point = GridPoint & Readonly<{ edge: string | null }>;
+type GridPoint = Readonly<{ key: string; at: Vec2 }>;
+type Point = GridPoint & Readonly<{ edge: string | null; seamSpan?: SeamSpan }>;
 
-/** A point on a strip side that spans one seam uses its fraction along the canonical seam.
- * Fractions such as 1/3 and 2/6 then join even when the two strip grids have different counts. */
-function seamJointKey(f: Frame, c: Chain, step: number, count: number) {
-	const [a, b] = c.corners;
-	if (c.corners.length !== 2 || !f.seams?.has(f.edge(c.forward ? a : b))) return;
-	const [from, to] = [f.keys[a], f.keys[b]];
-	return encodeKey(['seam-point', encodePair(from, to), (from < to ? step : count - step) / count]);
-}
-
-function gridJointKey(f: Frame, grid: Grid, i: number, j: number) {
-	if (!f.seams?.size) return;
-	if (i === 0) return seamJointKey(f, f.left, j, grid.rows);
-	if (i === grid.breaks.length - 1) return seamJointKey(f, f.right, j, grid.rows);
-	const step = grid.steps.get(grid.breaks[i]);
-	if (step === undefined) return;
-	if (j === 0) return seamJointKey(f, f.front, step, grid.columns);
-	if (j === grid.rows) return seamJointKey(f, f.rear, step, grid.columns);
+/** The boundary edge and, on a seam, the endpoint parameters along that directed edge. */
+function boundarySegment(f: Frame, c: Chain, from: number, to: number) {
+	if (c.corners.length < 2) return { edge: null };
+	const mid = (from + to) / /* Exact arithmetic: midpoint of the two chain stops. */ 2;
+	const s = Math.max(
+		1,
+		c.params.findIndex((t) => t >= mid)
+	);
+	const edge = f.edge(c.forward ? c.corners[s - 1] : c.corners[s]);
+	if (!f.seams?.has(edge)) return { edge };
+	const [start, end] = c.forward ? [c.params[s - 1], c.params[s]] : [c.params[s], c.params[s - 1]];
+	return {
+		edge,
+		seamSpan: { from: (from - start) / (end - start), to: (to - start) / (end - start) }
+	};
 }
 
 /** Grid points use the original corner key where they meet one and a strip tuple elsewhere. */
@@ -243,7 +225,6 @@ function gridKey(f: Frame, grid: Grid, i: number, j: number): GridPoint {
 	if (snapped !== undefined) return corner(snapped);
 	return {
 		key: encodeKey(['grid', grid.id, i, j]),
-		jointKey: gridJointKey(f, grid, i, j),
 		at: patchPoint(f, grid.breaks[i], j / grid.rows)
 	};
 }
@@ -265,9 +246,7 @@ function run(f: Frame, c: Chain, from: GridPoint, t0: number, t1: number, outer:
 	];
 	return points.map((point, s) => ({
 		...point,
-		edge: outer
-			? chainEdge(f, c, Math.min(stops[s], stops[s + 1]), Math.max(stops[s], stops[s + 1]))
-			: null
+		...(outer ? boundarySegment(f, c, stops[s], stops[s + 1]) : { edge: null })
 	}));
 }
 
@@ -301,7 +280,7 @@ function cellRing(f: Frame, grid: Grid, id: string, i: number, j: number): Keyed
 		corner: `${id}/strip/${encodeKey([i])}`,
 		ear: null,
 		keys: ring.map(({ key }) => key),
-		jointKeys: ring.map(({ key, jointKey }) => jointKey ?? key),
+		...(f.seams?.size ? { seamSpans: ring.map(({ seamSpan }) => seamSpan) } : {}),
 		points: ring.map(({ at }) => at),
 		edges: ring.map(({ edge }) => edge)
 	};
@@ -331,26 +310,30 @@ function accepted(cells: readonly KeyedRing[], parcelArea: number): boolean {
 /** Columns from the frontage length and rows from the mean side depth, each a whole number of
  * target edges, kept between the minimum and maximum cell count. Throws RangeError for
  * nonpositive or nonfinite lengths in meters. */
-// Exact arithmetic: whole counts.
 export function stripCounts(front: number, depth: number): StripCounts {
+	return boundedCounts(front, depth, stripMaximumCells);
+}
+
+// Exact arithmetic: whole counts.
+function boundedCounts(front: number, depth: number, maximumCells: number): StripCounts {
 	if (![front, depth].every((length) => length > 0 && Number.isFinite(length)))
 		throw new RangeError('Strip frontage and depth must be finite positive lengths');
 	let edge: number = stripTargetEdgeM;
 	const count = (length: number) => Math.max(1, Math.round(length / edge));
 	let [columns, rows] = [count(front), count(depth)];
-	if (columns * rows > stripMaximumCells) {
+	if (columns * rows > maximumCells) {
 		const area = front * depth;
 		edge = Number.isFinite(area)
-			? Math.sqrt(area / stripMaximumCells)
-			: Math.sqrt(front / stripMaximumCells) * Math.sqrt(depth);
-		columns = Math.min(stripMaximumCells, count(front));
-		rows = Math.min(stripMaximumCells, count(depth));
-		while (columns * rows > stripMaximumCells) {
+			? Math.sqrt(area / maximumCells)
+			: Math.sqrt(front / maximumCells) * Math.sqrt(depth);
+		columns = Math.min(maximumCells, count(front));
+		rows = Math.min(maximumCells, count(depth));
+		while (columns * rows > maximumCells) {
 			if (columns >= rows) columns -= /* Exact arithmetic: remove one column. */ 1;
 			else rows -= /* Exact arithmetic: remove one row. */ 1;
 		}
 	}
-	while (columns * rows < stripMinimumCells && rows < stripMinimumCells)
+	while (columns * rows < Math.min(stripMinimumCells, maximumCells) && rows < stripMinimumCells)
 		rows += /* Exact arithmetic: add one row. */ 1;
 	return { columns, rows };
 }
@@ -373,17 +356,19 @@ export function stripRings(
 	parcel: Parcel,
 	id: string,
 	edge: (from: number) => string,
-	seams?: ReadonlySet<string>
+	seams?: ReadonlySet<string>,
+	maximumCells: number = stripMaximumCells
 ) {
 	const f = frame(parcel, edge, seams);
 	if (!f) return undefined;
 	const parcelArea = doubleArea(f.points) / 2;
 	const front = span(f.points[f.front.corners[0]], f.points[f.front.corners[1]]);
 	const depth = (chainLength(f, f.left) + chainLength(f, f.right)) / 2;
-	let { columns, rows } = stripCounts(front, depth);
+	let { columns, rows } = boundedCounts(front, depth, maximumCells);
 	for (;;) {
 		for (const snap of snapChoices(f)) {
 			const grid = columnBreaks(f, id, columns, rows, snap);
+			if ((grid.breaks.length - 1) * rows > maximumCells) continue;
 			const cells = Array.from({ length: rows }, (_, j) =>
 				Array.from({ length: grid.breaks.length - 1 }, (_, i) => cellRing(f, grid, id, i, j))
 			).flat();

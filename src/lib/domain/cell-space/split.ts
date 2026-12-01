@@ -1,16 +1,19 @@
 import { isConvexCounterclockwise, readVertexMean, type Vec2 } from '../../core/geometry';
 import { encodeKey, encodePair } from '../../core/ref';
 
+/** Endpoints of a cell side, as unit parameters along its directed parent seam. */
+export type SeamSpan = Readonly<{ from: number; to: number }>;
+
 /** A convex or simple plan ring, counterclockwise. `keys` name its points symbolically, so two rings
  * that share a side name it alike without comparing coordinates. `edges[i]` is the parcel edge
- * that side i (point i to i + 1) lies on, or null inside the parcel. `jointKeys` can identify
- * shared seam points across independent strip parts while keeping their side addresses. */
+ * that side i (point i to i + 1) lies on, or null inside the parcel. Unstitched parts also name their seam edges and the associated
+ * parameter spans. */
 export type KeyedRing = Readonly<{
 	id: string;
 	corner: string;
 	ear: string | null;
 	keys: readonly string[];
-	jointKeys?: readonly string[];
+	seamSpans?: readonly (SeamSpan | undefined)[];
 	points: readonly Vec2[];
 	edges: readonly (string | null)[];
 }>;

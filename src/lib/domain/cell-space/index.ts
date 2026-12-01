@@ -2,10 +2,10 @@
 
 import { readVertexMean, type Vec2 } from '../../core/geometry';
 import { createCatalog, type Catalog } from '../../core/catalog';
-import { encodeKey } from '../../core/ref';
 import { defaults } from '../../../config/cell-space';
+import { partStrips } from './parts';
 import { resolveSides } from './sides';
-import { convexParts, cornerQuads, doubleArea, mergedParts, type KeyedRing } from './split';
+import { convexParts, cornerQuads, doubleArea, type KeyedRing } from './split';
 import { cellWidth, stripRings } from './strips';
 import { createCellSpaceStoreys } from './storeys';
 import type { CellSpace, CellSpaceHouseRules, FineCell, Parcel } from './types';
@@ -144,7 +144,7 @@ function freeze(
 						corner: corners[i],
 						ear: cell.ear,
 						quad: Object.freeze(cell.points.map(([x, y]) => Object.freeze<Vec2>([x, y]))),
-						cornerIds: Object.freeze([...(cell.jointKeys ?? cell.keys)]),
+						cornerIds: Object.freeze([...cell.keys]),
 						sides: Object.freeze(sides[i].map((side) => Object.freeze({ ...side })))
 					})
 				)
@@ -162,8 +162,9 @@ function freeze(
  * leaves a cell non-convex or narrower than the minimum width steps down, columns first; a parcel
  * no count fits (a re-entrant notch the depth rows would cross) is cut into convex parts (the ear
  * triangles merged while convex), each strip-split from its side on the frontage or its longest
- * outer side, with IDs under `<escaped parcel id>/part/<index>`; the sides between parts carry
- * `seamEdgeId` identities instead of a neighbour. Strip IDs:
+ * outer side, with IDs under `<escaped parcel id>/part/<index>`. The parts share the parcel-wide
+ * cell budget and their seam segments are paired as neighbours. Throws RangeError when the
+ * convex partition alone exceeds the budget. Strip IDs:
  * `<escaped parcel id>/strip/<JSON [column, row]>`, row 0 on the frontage; `parent` is the
  * column `<escaped parcel id>/strip/<JSON [column]>` and `corner` is empty. Throws like
  * `createCellSpace`. */
@@ -184,48 +185,8 @@ export function createStripSpace(parcel: Parcel): CellSpace {
 	);
 }
 
-/** Identity of an inner seam between two convex parts of a parcel, from one corner key to the next. */
-export function seamEdgeId(from: string, to: string): string {
-	return encodeKey(['seam', from, to]);
-}
-
-/** The side of a convex part a strip split fronts: the part's side on the parcel frontage, else its
- * longest side on the parcel boundary, else its longest side. */
-// Exact arithmetic: side indices.
-function partFront(part: KeyedRing, frontage: ReadonlySet<string>): number {
-	const length = (i: number) => {
-		const [a, b] = [part.points[i], part.points[(i + 1) % part.points.length]];
-		return Math.hypot(b[0] - a[0], b[1] - a[1]);
-	};
-	const sides = part.keys.map((_, i) => i);
-	const longest = (list: number[]) => list.sort((a, b) => length(b) - length(a))[0];
-	const fronting = sides.filter((i) => frontage.has(part.edges[i] ?? ''));
-	const outer = sides.filter((i) => part.edges[i] !== null);
-	return longest(fronting.length ? fronting : outer.length ? outer : sides);
-}
-
-/** Strip cells of each convex part of a parcel the strip split cannot take whole. Seams between
- * parts carry `seamEdgeId` identities; a part no strip count fits stays one cell. */
-function partStrips(parcel: Parcel, ring: KeyedRing): readonly KeyedRing[] {
-	const frontage = new Set(parcel.frontage);
-	return mergedParts(ring).flatMap((part, k) => {
-		const edges = part.edges.map(
-			(edge, i) => edge ?? seamEdgeId(part.keys[i], part.keys[(i + 1) % part.keys.length])
-		);
-		const front = partFront(part, frontage);
-		const corners = part.keys.map((id, i) => ({ id, position: part.points[i] }));
-		const id = `${ring.id}/part/${k}`;
-		const strips = stripRings(
-			{ ...parcel, corners, frontage: [edges[front]] },
-			id,
-			(i) => edges[i],
-			new Set(edges.filter((_, i) => part.edges[i] === null))
-		);
-		if (strips) return strips;
-		const keys = part.keys.map((corner) => encodeKey(['orig', corner]));
-		return [{ ...part, id, corner: id, edges, keys }];
-	});
-}
+/** Identity of an inner seam between two convex parts, from one corner key to the next. */
+export { seamEdgeId } from './parts';
 
 /** Width of a fine cell in meters: twice its area over its perimeter. */
 export function fineCellWidth(cell: FineCell): number {
