@@ -20,6 +20,26 @@ export type CityRailOptions = Readonly<{
 	readSpanUpperM: StraightLevelRailSurvey['readSpanUpperM'];
 }>;
 
+export function readRailGround(site: CitySite, x: number, y: number) {
+	const sample = site.sampleGround(x, y);
+	// City terrain uses positive infinity on dry ground to mean there is no nearby water.
+	const dryClearanceM =
+		sample.waterKind === null && sample.waterClearance === Infinity
+			? Number.MAX_VALUE
+			: sample.waterClearance;
+	if (
+		!Number.isFinite(sample.height) ||
+		!Number.isFinite(dryClearanceM) ||
+		(sample.waterKind !== null && !Number.isFinite(sample.waterHeight))
+	)
+		throw new RangeError(`Expected finite rail terrain at (${x}, ${y})`);
+	return {
+		heightM:
+			sample.waterKind === null ? sample.height : Math.max(sample.height, sample.waterHeight),
+		dryClearanceM
+	};
+}
+
 export function cityRail(
 	site: CitySite,
 	layout: CityGrid,
@@ -108,14 +128,7 @@ export function cityRail(
 			return usable;
 		},
 		corridors,
-		readGround(wx, wy) {
-			const sample = site.sampleGround(wx, wy);
-			return {
-				heightM:
-					sample.waterKind === null ? sample.height : Math.max(sample.height, sample.waterHeight),
-				dryClearanceM: sample.waterClearance
-			};
-		},
+		readGround: (wx, wy) => readRailGround(site, wx, wy),
 		anchors: [...anchorNodes.values()].map(({ id, position: [wx, wy] }): RailAnchor => ({
 			id,
 			point: [wx, wy]

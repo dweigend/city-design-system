@@ -232,6 +232,25 @@ test('the shared valley survey docks the two named stations to the default town 
 		network.edges.filter(({ id }) => id !== 'dock/upstream')
 	);
 	expect(disconnected.readRoute(station.approachId, 'station/upstream')).toBeUndefined();
+	expect(disconnected.readRoute(portals[0][1], 'station/upstream')).toBeUndefined();
+});
+
+test('rejects invalid valley terrain at the midpoint of a rail survey span', () => {
+	const { site, layout } = cityMovementExample();
+	const survey = createCityRailSurvey(
+		{
+			...site,
+			sampleGround: (x) => ({
+				height: 0,
+				waterKind: 'river',
+				waterHeight: x === 4 ? -Infinity : 1,
+				waterClearance: -1
+			})
+		},
+		layout,
+		[]
+	);
+	expect(() => survey.readSpanUpperM([0, 0], [8, 0])).toThrow(RangeError);
 });
 
 test('organic seed 1201 stairs clear the column at the primary crossing', () => {

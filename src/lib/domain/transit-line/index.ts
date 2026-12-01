@@ -1,13 +1,21 @@
 /** Module: Builds a level transit line with bearings and stations. */
 import { defaults } from '../../../config/transit-line';
-import { surveyCorridor } from './corridor';
+import type { Vec3 } from '../../core/geometry';
+import { surveyAlignment } from './corridor';
 import { railPiers } from './piers';
 import { railStations } from './stations';
-import type { StraightLevelRailSurvey, TransitLine } from './types';
+import type {
+	LevelRailSurvey,
+	StraightLevelRailSurvey,
+	StraightTransitLine,
+	TransitLine
+} from './types';
 
 export type {
 	/** Candidate dry ground anchor with a caller-defined plan address. */
 	RailAnchor,
+	/** Ordered samples of a horizontal guideway, including both ends. */
+	RailAlignment,
 	/** An approach preference at one site. */
 	RailCatchment,
 	/** Numeric constraints can override the defaults. */
@@ -22,9 +30,13 @@ export type {
 	RailPier,
 	/** A station identified by its catchment ID and docked toward an approach address. */
 	RailStation,
+	/** Survey inputs for caller-sampled level alignments. */
+	LevelRailSurvey,
 	/** Survey inputs and preferences. */
 	StraightLevelRailSurvey,
-	/** A level guideway with two endpoints, foundations and optional station sites. */
+	/** A level guideway whose centerline consists of a single straight segment. */
+	StraightTransitLine,
+	/** A level guideway with its sampled centerline, foundations and optional station sites. */
 	TransitLine
 } from './types';
 
@@ -32,21 +44,32 @@ export type {
 export const railConstraints = Object.freeze({
 	maximumGradeRatio: defaults.maximumGradeRatio,
 	minimumRadiusM: defaults.minimumRadiusM,
-	railClearanceM: defaults.railClearanceM
+	railClearanceM: defaults.railClearanceM,
+	maximumUnsupportedSpanM: defaults.maximumUnsupportedSpanM,
+	maximumEndOverhangM: defaults.maximumEndOverhangM
 });
 
 /** Creates a straight, level guideway, with grade 0 and infinite horizontal radius.
  * Rejects unsupported candidates, then ranks by wet runs, feasible docks and input order.
- * Terrain clearance comes from the caller's span bounds. Returns undefined if no corridor is feasible. */
+ * Terrain readings must be finite. Returns undefined if no corridor is feasible. */
 export function createStraightLevelTransitLine(
 	survey: StraightLevelRailSurvey
-): TransitLine | undefined {
+): StraightTransitLine | undefined {
+	const line = createLevelTransitLine({ ...survey, alignments: survey.corridors });
+	if (line) return { ...line, points: [line.points[0], line.points[1]] };
+}
+
+/** Surveys level centerlines in caller order. Uses the supplied samples for drawing, terrain
+ * span bounds and bearing chainage. Throws RangeError for invalid samples or bounds. */
+export function createLevelTransitLine(survey: LevelRailSurvey): TransitLine | undefined {
 	const limits = { ...railConstraints, ...survey.constraints };
 	if (
 		!Object.values(limits).every(Number.isFinite) ||
 		limits.maximumGradeRatio < 0 ||
 		limits.minimumRadiusM <= 0 ||
 		limits.railClearanceM <= 0 ||
+		limits.maximumUnsupportedSpanM <= 0 ||
+		limits.maximumEndOverhangM < 0 ||
 		!Number.isFinite(survey.dockReachM) ||
 		survey.dockReachM < 0
 	)
@@ -57,40 +80,39 @@ export function createStraightLevelTransitLine(
 		!(levels.spacingM > 0 && Number.isFinite(levels.spacingM) && Number.isFinite(levels.datumM))
 	)
 		throw new RangeError('Invalid rail level lattice');
-	return survey.corridors
-		.flatMap((corridor) => {
-			const { axis, wetRuns, heightM } = surveyCorridor(corridor, survey);
+	const readGround: LevelRailSurvey['readGround'] = (x, y) => {
+		const ground = survey.readGround(x, y);
+		if (!Number.isFinite(ground.heightM) || !Number.isFinite(ground.dryClearanceM))
+			throw new RangeError(`Expected finite rail terrain at (${x}, ${y})`);
+		return ground;
+	};
+	const checked = { ...survey, readGround };
+	return survey.alignments
+		.flatMap((points): TransitLine[] => {
+			const surveyed = surveyAlignment(points, checked, limits.minimumRadiusM);
+			if (!surveyed) return [];
+			const { axis, wetRuns, heightM, radiusM } = surveyed;
 			const clearM = heightM + limits.railClearanceM;
 			const z = levels
 				? levels.datumM + Math.ceil((clearM - levels.datumM) / levels.spacingM) * levels.spacingM
 				: clearM;
-			const piers = railPiers(axis, survey, z);
-			if (!piers.length) return [];
-			return [levelLine(axis, z, wetRuns, piers, survey)];
+			if (!Number.isFinite(z)) throw new RangeError('Expected a finite guideway elevation');
+			const bearings = railPiers(axis, checked, z, limits);
+			if (!bearings) return [];
+			const [first, second, ...rest] = points;
+			return [
+				{
+					points: [[...first, z], [...second, z], ...rest.map((point): Vec3 => [...point, z])],
+					piers: bearings.map(({ pier }) => pier),
+					stations: railStations(axis, bearings, checked),
+					wetRuns,
+					lengthM: axis.lengthM,
+					gradeRatio: /* Exact arithmetic: a level centerline has zero grade. */ 0,
+					minimumRadiusM: radiusM
+				}
+			];
 		})
 		.sort((a, b) => a.wetRuns - b.wetRuns || b.stations.length - a.stations.length)[0];
-}
-
-// Exact arithmetic: a level, straight line starts at chainage zero and has zero grade.
-function levelLine(
-	axis: Parameters<typeof railStations>[0],
-	z: number,
-	wetRuns: number,
-	piers: TransitLine['piers'],
-	survey: StraightLevelRailSurvey
-): TransitLine {
-	return {
-		points: [
-			[...axis.at(0), z],
-			[...axis.at(axis.lengthM), z]
-		],
-		piers,
-		stations: railStations(axis, piers, survey),
-		wetRuns,
-		lengthM: axis.lengthM,
-		gradeRatio: /* Exact arithmetic: the straight level corridor has zero grade. */ 0,
-		minimumRadiusM: Infinity
-	};
 }
 
 /** Single-pier and station objects used by the rail projection and placement registry. */

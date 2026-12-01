@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { transitExample } from './example';
-import { createStraightLevelTransitLine, railConstraints } from './index';
+import {
+	createStraightLevelTransitLine,
+	railConstraints,
+	type StraightLevelRailSurvey
+} from './index';
 
 test('chooses a dry parallel corridor and clears the analytic slope', () => {
 	const line = transitExample();
@@ -117,4 +121,56 @@ test('tests the foundation itself when a fallback pier searches off axis', () =>
 			dockReachM: 0
 		})
 	).toBeUndefined();
+});
+
+test('rejects non-finite terrain at every surveyed contact', () => {
+	const survey: StraightLevelRailSurvey = {
+		corridors: [span],
+		readGround: () => ({ heightM: 0, dryClearanceM: 3 }),
+		readSpanUpperM: () => 0,
+		dockReachM: 20
+	};
+	const contacts: StraightLevelRailSurvey[] = [
+		{ ...survey },
+		{ ...survey, anchors: [{ id: 'pier', point: [60, 9] }] },
+		{ ...survey, catchments: [{ id: 'dock', approaches: [{ id: 'path', point: [60, 9] }] }] },
+		{ ...survey, readGround: (_, y) => ({ heightM: 0, dryClearanceM: y === 0 ? -1 : 3 }) }
+	];
+	for (const [i, contact] of contacts.entries()) {
+		for (const field of ['heightM', 'dryClearanceM'] as const) {
+			for (const value of [NaN, Infinity, -Infinity]) {
+				expect(() =>
+					createStraightLevelTransitLine({
+						...contact,
+						readGround(x, y) {
+							const sample = contact.readGround(x, y);
+							const invalid = i === 0 ? y === 0 : y === (i === 3 ? 8 : 9);
+							return invalid ? { ...sample, [field]: value } : sample;
+						}
+					})
+				).toThrow(RangeError);
+			}
+		}
+	}
+});
+
+test('rejects a one-pier line with an excessive overhang and a line with an excessive clear span', () => {
+	for (const dryEnd of [false, true]) {
+		expect(
+			createStraightLevelTransitLine({
+				corridors: [
+					[
+						[0, 0],
+						[600, 0]
+					]
+				],
+				readGround: (x) => ({
+					heightM: 0,
+					dryClearanceM: x === 0 || (dryEnd && x === 600) ? 3 : -1
+				}),
+				readSpanUpperM: () => 0,
+				dockReachM: 0
+			})
+		).toBeUndefined();
+	}
 });

@@ -115,6 +115,19 @@ export const settings = defineSettings({
 		meaning: 'Nominal interval between rail bearings',
 		rationale: 'Use a small set of repeated spans'
 	},
+	maximumUnsupportedSpanM: {
+		value: 540,
+		unit: 'm',
+		meaning: 'Maximum guideway chainage between successive bearings',
+		rationale:
+			'Round the longest measured dry span in the fixed valley plan variants up to a nominal bearing interval'
+	},
+	maximumEndOverhangM: {
+		value: 60,
+		unit: 'm',
+		meaning: 'Maximum guideway chainage between an end and its nearest bearing',
+		rationale: 'Limit unseated ends to one nominal bearing interval'
+	},
 	pierSearchM: {
 		value: 42,
 		unit: 'm',

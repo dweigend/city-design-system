@@ -3,7 +3,10 @@ import type { Vec2, Vec3 } from '../../core/geometry';
 /** Ordered endpoints of a candidate straight corridor, in world XY meters. */
 export type RailCorridor = readonly [Vec2, Vec2];
 
-/** Ground survey at one XY point, with the top of water or terrain and signed dry clearance. */
+/** Ordered samples of a horizontal guideway in world XY meters, including both ends. */
+export type RailAlignment = readonly [Vec2, Vec2, ...Vec2[]];
+
+/** Ground survey at one XY point, with finite top-of-surface height and signed dry clearance in meters. */
 export type RailGround = Readonly<{ heightM: number; dryClearanceM: number }>;
 
 /** Horizontal outline of an obstruction and its upper elevation. */
@@ -27,22 +30,28 @@ export type RailStation = Readonly<{
 /** A bearing on the guideway and its dry ground foundation. */
 export type RailPier = Readonly<{ top: Vec3; base: Vec3; anchorId?: string }>;
 
-/** A level guideway with two endpoints, foundations and optional station sites. */
+/** A level guideway with its sampled centerline, foundations and optional station sites. */
 export type TransitLine = Readonly<{
-	points: readonly [Vec3, Vec3];
+	points: readonly [Vec3, Vec3, ...Vec3[]];
 	piers: readonly RailPier[];
 	stations: readonly RailStation[];
 	lengthM: number;
 	wetRuns: number;
 	gradeRatio: number;
+	/** Smallest sampled circumradius in meters, or infinity on a straight alignment. */
 	minimumRadiusM: number;
 }>;
+
+/** A level guideway whose centerline consists of a single straight segment. */
+export type StraightTransitLine = TransitLine & { readonly points: readonly [Vec3, Vec3] };
 
 /** Numeric constraints can override the defaults. Radii and clearances use meters. */
 export type RailConstraints = Readonly<{
 	maximumGradeRatio: number;
 	minimumRadiusM: number;
 	railClearanceM: number;
+	maximumUnsupportedSpanM: number;
+	maximumEndOverhangM: number;
 }>;
 
 /** Survey inputs and preferences. Ordered corridor ties retain the caller's preference order.
@@ -65,3 +74,8 @@ export type StraightLevelRailSurvey = Readonly<{
 	levels?: Readonly<{ datumM: number; spacingM: number }>;
 	constraints?: Partial<RailConstraints>;
 }>;
+
+/** Survey inputs for caller-sampled level alignments. Sampled bends use the circumradius of
+ * consecutive triples. The caller supplies samples dense enough to describe the intended curve. */
+export type LevelRailSurvey = Omit<StraightLevelRailSurvey, 'corridors'> &
+	Readonly<{ alignments: readonly RailAlignment[] }>;

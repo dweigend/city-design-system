@@ -3,7 +3,8 @@
 export { paths as projectMovement } from './walking';
 /** Projects a route and its two endpoints in the same local frame as the movement network. */
 export { highlight as projectMovementRoute } from './walking';
-/** Projects a rail alignment, foundations and platform bodies through the object contract. */
+/** Projects the surveyed centerline, foundations and platforms in a metric frame.
+ * Throws RangeError for non-finite rail coordinates or degenerate spans. */
 export { guideway as projectTransitLine } from './rail';
 export type {
 	/** How a movement kind should be drawn. */

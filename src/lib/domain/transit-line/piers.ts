@@ -1,13 +1,16 @@
 import { defaults } from '../../../config/transit-line';
 import type { Vec2 } from '../../core/geometry';
 import type { Frame } from './corridor';
-import type { RailPier, StraightLevelRailSurvey } from './types';
+import type { RailConstraints, RailPier, LevelRailSurvey } from './types';
+
+export type RailBearing = { stationM: number; pier: RailPier };
 
 export function railPiers(
 	axis: Frame,
-	survey: StraightLevelRailSurvey,
-	heightM: number
-): RailPier[] {
+	survey: LevelRailSurvey,
+	heightM: number,
+	{ maximumUnsupportedSpanM, maximumEndOverhangM }: RailConstraints
+): RailBearing[] | undefined {
 	const { pierIntervalM, pierDryClearanceM, pierSearchM, surveyStepM } = defaults;
 	const intervals = Math.ceil(axis.lengthM / pierIntervalM);
 	const anchors = (survey.anchors ?? []).flatMap(({ id, point }) => {
@@ -19,7 +22,7 @@ export function railPiers(
 			: [{ id, point, station, offset, ground }];
 	});
 	const used = new Set<string>();
-	const piers: RailPier[] = [];
+	const bearings: RailBearing[] = [];
 	for (let i = 0; i <= intervals; i++) {
 		const station = (i * axis.lengthM) / intervals;
 		const point = axis.at(station);
@@ -34,10 +37,13 @@ export function railPiers(
 			)[0];
 		if (existing) {
 			used.add(existing.id);
-			piers.push({
-				top: [...axis.at(existing.station), heightM],
-				base: [...existing.point, existing.ground.heightM],
-				anchorId: existing.id
+			bearings.push({
+				stationM: existing.station,
+				pier: {
+					top: [...axis.at(existing.station), heightM],
+					base: [...existing.point, existing.ground.heightM],
+					anchorId: existing.id
+				}
 			});
 		} else {
 			const candidates: Vec2[] = [point];
@@ -47,10 +53,24 @@ export function railPiers(
 				if (survey.requiresAnchor?.(base)) continue;
 				const ground = survey.readGround(...base);
 				if (ground.dryClearanceM < pierDryClearanceM || ground.heightM >= heightM) continue;
-				piers.push({ top: [...point, heightM], base: [...base, ground.heightM] });
+				bearings.push({
+					stationM: station,
+					pier: { top: [...point, heightM], base: [...base, ground.heightM] }
+				});
 				break;
 			}
 		}
 	}
-	return piers;
+	const stations = bearings.map(({ stationM }) => stationM).sort((a, b) => a - b);
+	const first = stations[0];
+	const last = stations.at(-1);
+	if (
+		first === undefined ||
+		last === undefined ||
+		first > maximumEndOverhangM ||
+		axis.lengthM - last > maximumEndOverhangM ||
+		stations.some((station, i) => i > 0 && station - stations[i - 1] > maximumUnsupportedSpanM)
+	)
+		return undefined;
+	return bearings;
 }

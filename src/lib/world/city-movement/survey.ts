@@ -1,7 +1,7 @@
 import { defaults } from '../../../config/city-movement';
 import type { Vec2 } from '../../core/geometry';
 import type { CityGrid, CitySite } from '../city-site';
-import type { CityRailOptions } from './rail';
+import { readRailGround, type CityRailOptions } from './rail';
 
 export function readCityCrossingHeads(layout: CityGrid): readonly string[] {
 	return layout.selectedCrossings[0]?.heads.map(({ nodeId }) => nodeId) ?? [];
@@ -17,10 +17,7 @@ export function createCityRailSurvey(
 	const { bearing } = site.frame;
 	const half =
 		defaults.railCatchmentSpacingM / /* Exact arithmetic: half the catchment spacing. */ 2;
-	const surface = ([x, y]: Vec2) => {
-		const ground = site.sampleGround(x, y);
-		return Math.max(ground.height, ground.waterHeight ?? -Infinity);
-	};
+	const surface = ([x, y]: Vec2) => readRailGround(site, x, y).heightM;
 	return {
 		center,
 		catchments: [
