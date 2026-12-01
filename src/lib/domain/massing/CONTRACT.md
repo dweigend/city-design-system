@@ -1,11 +1,21 @@
 # Massing
 
-`createHouseOccupancy` fills a cell space using metric block inputs, a uint32 seed and resolved
+`createHouseOccupancy` fills a cell space using `houseInputSchema`, a uint32 seed and resolved
 occupancy parameters. It keeps cell order and returns half-open storey runs, ordered entrance
 paths and a reason when the plot cannot be built. Site callbacks sample the selected frontage
 midpoint in plan meters and assign phase and use by datum index and cell ID. Only occupied
 storeys take program rows. The eaves, cell jitter and open ground draws retain their independent
 seed keys. The fixed example places an office above a raised entrance in one frontage cell.
+
+| Key          | Control            | Meaning                                                                                                                                                                                                                                                                                          |
+| ------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `height`     | Nominal height (m) | Height above the base datum. Round to the nearest storey boundary, with ties going up. Clamp to at least one storey and to the available stack. Large houses also apply their storey cap and reserve roof room when possible. Calm houses can adjust frontage eaves by seed and corner position. |
+| `width`      | Frontage reach (m) | Include eligible frontage cells and cells whose centres lie at most this far from the nearest frontage segment in plan. Large houses skip the reach cutoff. Court voids and subdivision minimums still apply.                                                                                    |
+| `complexity` | Complexity (0–1)   | Style tendencies can drop rear storeys, step down court-facing cells and vary heights by seed. The neutral style can also add court galleries.                                                                                                                                                   |
+
+Both meter inputs range from 1 to 32 m in 0.1 m steps. Defaults are 4 m nominal height, 9 m
+frontage reach and 0.5 complexity. The keys, units and resolution rules are shared with saved
+court-house placements.
 
 `cellOverrides` can set the occupied storey count of an existing built column by fine-cell ID.
 The run keeps its original floor. Counts above the house cap clamp to the cap. Zero clears the

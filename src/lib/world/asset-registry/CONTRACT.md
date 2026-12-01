@@ -8,6 +8,14 @@ A placement record is JSON data with `assetId`, `host`, `params` and `seed`. The
 
 The city composition registers court houses on parcels and cell-spaces, access on plan and graph edges, rail on graph edges, surface samples on ground points, frames on frame or lattice hosts, and seven lattice models on lattice bays. A resolved city parcel can include its full parcel site. In that case the house uses the same frontage, shared bay levels and plinth as the Architecture Town study. The rail pier reads its base and top from the edge endpoints. A station reads its position from the first endpoint and its horizontal direction toward the last. A lattice host supplies a reader for the requested model so the caller can reuse solved geometry.
 
+## Court houses
+
+The [house input schema](../../domain/massing/CONTRACT.md) exposes nominal height and frontage
+reach in meters and unitless complexity. Read the control labels and units from `readAsset(id).params`.
+Existing placements use the same `height`, `width` and `complexity` keys with the same numeric
+settings and generation rules, so they replay directly. To fit a built object into a given
+space, measure its generated parts with `bounds(object)` from `core/object`.
+
 ## Static sculptures
 
 `city-assets/4` adds `sculpture/portal-arch`, `sculpture/cantilever-totem` and `sculpture/plaza-canopy`.

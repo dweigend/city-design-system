@@ -1,5 +1,4 @@
 import { UnknownAssetError, type AssetEntry } from '../../core/asset-registry';
-import { createBlockInputs } from '../../core/params';
 import { createSubgridSpace } from '../../domain/cell-space';
 import {
 	createHouseCourt,
@@ -7,12 +6,10 @@ import {
 	houseStyles,
 	type HouseStyle
 } from '../../domain/house-court';
-import type { HouseInputs } from '../../domain/massing';
+import { houseInputSchema, type HouseInputs } from '../../domain/massing';
 
 import { createParcelHouse, createParcelHouseObject, type ParcelHouseSite } from '../house-site';
 import type { CityAssetHost } from './hosts';
-
-const blockInputs = createBlockInputs();
 
 const houseId = ({ id }: HouseStyle) => `house/court-${id}`;
 const stylesByAssetId = new Map(Object.values(houseStyles).map((style) => [houseId(style), style]));
@@ -30,7 +27,7 @@ function courtHouse(style: HouseStyle): AssetEntry<CityAssetHost> {
 		id: houseId(style),
 		kind: 'house',
 		tags: ['court', style.id],
-		params: blockInputs,
+		params: houseInputSchema,
 		hostKinds: ['parcel', 'cell-space'],
 		validateHost(host) {
 			if ('groundAt' in host) throw new RangeError('A house needs a structural parcel');

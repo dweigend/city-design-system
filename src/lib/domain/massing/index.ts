@@ -1,5 +1,8 @@
 /** Module: Plans cell occupancy and edits addressed upper-storey volumes. */
 
+/** Numeric schema for nominal height, frontage reach and complexity. */
+export { houseInputSchema } from './inputs';
+
 export {
 	/** Plans ordered cell runs and entrances with resolved tendencies and a seeded input. */
 	createHouseOccupancy,
@@ -7,7 +10,7 @@ export {
 	entranceStepRiseM,
 	/** Cell occupancy with an inclusive first and exclusive last built storey. */
 	type HouseCell,
-	/** Shared block inputs in meters and unitless complexity, plus a uint32 seed. */
+	/** House occupancy inputs plus a uint32 seed. */
 	type HouseInputs,
 	/** Frozen occupancy, resolved inputs and access facts, or a reason the plot stays garden. */
 	type HouseOccupancy,

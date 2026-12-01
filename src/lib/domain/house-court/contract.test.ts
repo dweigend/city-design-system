@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { createCatalog } from '../../core/catalog';
 import { encodeKey, equalRefs, readWorldReference, type Ref } from '../../core/ref';
 import type { Vec2 } from '../../core/geometry';
-import type { Shape } from '../../core/object';
+import { bounds, type Shape } from '../../core/object';
 import {
 	cellAreaM2,
 	cellSubgridCatalog,
@@ -167,6 +167,7 @@ describe('createHouseCourt', () => {
 			for (const style of styles)
 				for (const inputs of grid) {
 					const house = createHouseCourt(space, inputs, style);
+					expect(createHouseCourt(space, inputs, style)).toEqual(house);
 					const volume = checkMasses(space, house, style);
 					if (style.fill.kinds.includes('envelope')) {
 						const expected = house.cells.reduce((sum, { id, fromStorey, toStorey }) => {
@@ -237,6 +238,29 @@ describe('createHouseCourt', () => {
 			if (!cell.sides.some(({ frontage }) => frontage)) expect(['court', 'garden']).toContain(role);
 		}
 		expect(houseFigures(space, narrow).courtAreaM2).toBeGreaterThan(0);
+	});
+
+	test('nominal height rounds to the nearest uniform or mixed storey boundary', () => {
+		const [, uniform] = spaces[0];
+		const { space: mixed } = mixedStoreyExample();
+		expect(createHouseCourt(uniform, { height: 15.7, seed: 0 }).storeys).toBe(4);
+		expect(createHouseCourt(uniform, { height: 15.8, seed: 0 }).storeys).toBe(5);
+		expect(createHouseCourt(mixed, { height: 6.3, seed: 0 }).storeys).toBe(1);
+		expect(createHouseCourt(mixed, { height: 6.4, seed: 0 }).storeys).toBe(2);
+		expect(createHouseCourt(mixed, { height: 32, seed: 0 }).storeys).toBe(4);
+	});
+
+	test('frontage reach adds occupied cells and complexity steps the body around the same court', () => {
+		const [, space] = spaces[0];
+		const inputs = { height: 17.5, width: 32, complexity: 0, seed: 42 };
+		const narrow = createHouseCourt(space, { ...inputs, width: 4 });
+		const full = createHouseCourt(space, inputs);
+		const stepped = createHouseCourt(space, { ...inputs, complexity: 1 });
+		const flatFigures = houseFigures(space, full);
+		const steppedFigures = houseFigures(space, stepped);
+		expect(flatFigures.builtCells).toBeGreaterThan(houseFigures(space, narrow).builtCells);
+		expect(steppedFigures.courtAreaM2).toBe(flatFigures.courtAreaM2);
+		expect(steppedFigures.floorAreaM2).toBeLessThan(flatFigures.floorAreaM2);
 	});
 
 	test('the neutral row is the R11 house: its slots and parts', () => {
@@ -369,7 +393,7 @@ describe('createHouseCourt', () => {
 		expect(() => createHouseObject(space, house, 'block', houseStyles.memphis)).toThrow(RangeError);
 	});
 
-	test('a space without frontage throws and the example builds', () => {
+	test('a space without frontage throws', () => {
 		const [, space] = spaces[0];
 		const blind = {
 			...space,
@@ -379,7 +403,13 @@ describe('createHouseCourt', () => {
 			}))
 		};
 		expect(() => createHouseCourt(blind, { seed: 1 })).toThrow(RangeError);
-		expect(example().parts.length).toBeGreaterThan(0);
+	});
+
+	test('the fixed example has a two-storey body, a court floor and measured bounds', () => {
+		const object = example();
+		expect(object.parts.map(({ slot }) => slot)).toContain('court');
+		expect(object.footprint).toEqual({ width: 14, depth: 14 });
+		expect(bounds(object)).toEqual({ min: [0, 0, -0.15], max: [14, 14, 7] });
 	});
 });
 

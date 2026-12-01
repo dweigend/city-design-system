@@ -1,5 +1,5 @@
 import { distance, type Vec2 } from '../../core/geometry';
-import { createBlockInputs, resolveParams } from '../../core/params';
+import { resolveParams } from '../../core/params';
 import { Random } from '../../core/random';
 import {
 	cellCenter,
@@ -21,6 +21,7 @@ import {
 	readEntranceSide
 } from './graph';
 import { defaults } from '../../../config/massing';
+import { houseInputSchema } from './inputs';
 import { cellRoles, type CellRole } from './roles';
 import { hasCourtAccess, type HouseScale } from './scale';
 
@@ -34,17 +35,18 @@ export function readOccupancyDatum(base: HouseOccupancy) {
 	return occupancyDatum.get(base);
 }
 
-const blockInputs = createBlockInputs();
-
 const { eavesToleranceStoreys, cornerRiseStoreys, largeStoreys } = defaults;
 
 /** Rise in meters above which the lane entrance takes steps. */
 export const entranceStepRiseM = defaults.entranceStepRiseM;
 
-/** Shared block inputs in meters and the unitless complexity, plus a uint32 seed. */
+/** House occupancy inputs plus a uint32 seed. */
 export type HouseInputs = Readonly<{
+	/** Nominal height in meters above the base datum, rounded to the nearest storey boundary. */
 	height?: number;
+	/** Frontage reach in meters, measured from a cell centre to the nearest frontage segment. */
 	width?: number;
+	/** Unitless amount of style-driven variation. */
 	complexity?: number;
 	seed: number;
 	/** Target occupied storey counts for existing columns, keyed by fine-cell ID. */
@@ -311,8 +313,8 @@ function readCellProgram(
  * with `court`), the house is large and its style row keeps no court, or no inner cell exists.
  * Other cells are built when they touch the frontage or their centre lies within `width` meters of
  * it (a large house builds them all). Cells must meet any subdivision minimum width; the rest stay
- * garden. Requested height rounds to the nearest storey boundary, clamped to the space; a large house stands evenly at the large storey count, leaving a
- * storey for its roof figure when its row's large roof is not flat. Complexity
+ * garden. Nominal height rounds to the nearest storey boundary, clamped to the space. Large houses
+ * also apply the large-storey cap and reserve one storey for a shaped roof when possible. Complexity
  * lowers cells toward the rear, steps court-facing cells down and lets seeded cells rise or fall,
  * all by the style's occupancy row. A calm house keeps its frontage cells on one eaves line: the
  * height less a seeded drop up to the eaves tolerance, raised at a block corner. The shortest path
@@ -329,7 +331,7 @@ export function createHouseOccupancy(
 	site: HouseSite = {}
 ): HouseOccupancy {
 	const random = Random.create({ seed: inputs.seed });
-	const { height, width, complexity } = resolveParams(blockInputs, shapeInputs(inputs));
+	const { height, width, complexity } = resolveParams(houseInputSchema, shapeInputs(inputs));
 	const segments = frontageSegments(space);
 	if (!segments.length) throw new RangeError('A house needs at least one frontage side');
 	const scale = site.scale ?? 'regular';

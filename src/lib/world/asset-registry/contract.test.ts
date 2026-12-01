@@ -66,6 +66,41 @@ test('names ID, host and parameter failures independently', () => {
 	expect(() => buildAsset(id, host, {}, 0.5)).toThrow(InvalidAssetParamsError);
 });
 
+test('court-house controls describe occupancy and replay the published save keys', () => {
+	const placement: Placement = JSON.parse(
+		'{"assetId":"house/court-neutral","host":{"kind":"parcel","id":"metric-plot"},' +
+			'"params":{"height":4,"width":4,"complexity":0},"seed":42}'
+	);
+	const { height, width, complexity } = readAsset(placement.assetId).params;
+	const object = buildAsset(placement.assetId, host, placement.params, placement.seed);
+	expect(object.footprint).toEqual({ width: 16, depth: 16 });
+	expect(bounds(object)).toEqual({ min: [4, 7, 2.85], max: [20, 23, 6.95] });
+	expect(height).toEqual({
+		label: 'Nominal height',
+		unit: 'm',
+		min: 1,
+		max: 32,
+		step: 0.1,
+		default: 4
+	});
+	expect(width).toEqual({
+		label: 'Frontage reach',
+		unit: 'm',
+		min: 1,
+		max: 32,
+		step: 0.1,
+		default: 9
+	});
+	expect(complexity).toEqual({
+		label: 'Complexity',
+		unit: '',
+		min: 0,
+		max: 1,
+		step: 0.01,
+		default: 0.5
+	});
+});
+
 test('every court house builds at its defaults and every combination of bounds', () => {
 	const space = { kind: 'cell-space', space: createCellSpace(parcel) } as const;
 	for (const { id, params } of listAssets({ kind: 'house' })) {
