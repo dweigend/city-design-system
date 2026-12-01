@@ -21,6 +21,11 @@ The example reads the opening town for seed 1201 and uses its growth data to der
 Parcel and block addresses belong to the plan. Use a block's `memberCellIds` to resolve its
 original cells and canonical bays. `readCityDistricts` gives the current density of those cells.
 A crossing's ID encodes its addressed path, independent of which of its head cells are active.
+Each crossing that can open on the carrier has a main lane at each walkable head. Where a
+growth arm does not already start on the first admitted landing cell, a dry edge route
+across that cell provides the approach. This keeps it available as soon as the crossing opens.
+Promenade detours check water clearance at both endpoints, the midpoint and intermediate
+probes spaced no farther apart than the carrier's ground sample step.
 
 An alternate sampler can provide `terrainRevision` as a getter in the site options. Update
 the revision with the sampled data on edits and undo. The carrier and trunk index recompute

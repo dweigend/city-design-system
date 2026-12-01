@@ -3,10 +3,12 @@ import { distance, type Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import {
 	planEdgeGraph,
+	type DryPlanEdge,
 	type PlanEdge,
 	type PlanEdgePath,
 	type TerrainGrid
 } from '../../domain/terrain-grid';
+import type { CityCrossing } from './crossings';
 
 /** An addressed main lane from a crossing head or dry local root. */
 export type MainLanePath = PlanEdgePath &
@@ -28,7 +30,8 @@ function guideDistance(point: Vec2, guide: readonly Vec2[]) {
 }
 
 /** Indexes one dry carrier. Routes a guide in XY meters from its addressed head, or from
- * the nearest dry node if a crossing is absent. Returns ordered edge IDs and physical length. */
+ * the nearest dry node if a crossing is absent. A landing route stays on that cell and
+ * uses the closest reachable corner even when a walkability rule blocks its target. */
 export function createMainLaneRouter(
 	grid: TerrainGrid,
 	gradeOf?: (edge: PlanEdge) => number,
@@ -37,7 +40,7 @@ export function createMainLaneRouter(
 	const graph = planEdgeGraph(grid);
 	const heights = new Map(grid.vertices.map(({ id, position }) => [id, position[2]]));
 	const roots = [...heights.keys()].sort();
-	return (guide: readonly Vec2[], armKey: string, headId?: string) => {
+	return (guide: readonly Vec2[], armKey: string, headId?: string, landingId?: string) => {
 		const target = guide.at(-1);
 		if (!target || guide.length <= 1) return undefined;
 		const root =
@@ -54,6 +57,7 @@ export function createMainLaneRouter(
 
 		const costs = new Map<string, number>();
 		function cost(edge: PlanEdge) {
+			if (landingId !== undefined && !edge.cellIds.includes(landingId)) return Infinity;
 			const cached = costs.get(edge.id);
 			if (cached !== undefined) return cached;
 			const [from, to] = edge.nodeIds;
@@ -79,7 +83,7 @@ export function createMainLaneRouter(
 			return measured;
 		}
 
-		let nearest = distance(graph.point(root), target);
+		let nearest = landingId === undefined ? distance(graph.point(root), target) : Infinity;
 		let route: PlanEdgePath | undefined;
 		for (const path of graph.pathsFrom(
 			root,
@@ -100,4 +104,59 @@ export function createMainLaneRouter(
 		});
 		return { path, points: route.nodeIds.map(graph.point) };
 	};
+}
+
+/** Supplies a main lane at the first built landing of any crossing head without one. */
+export function crossingLandingLanes(
+	grid: TerrainGrid,
+	edges: readonly DryPlanEdge[],
+	crossings: readonly CityCrossing[],
+	ranks: ReadonlyMap<string, number>,
+	mainLanes: readonly MainLanePath[],
+	route: ReturnType<typeof createMainLaneRouter>
+) {
+	const byId = new Map(edges.map((edge) => [edge.id, edge]));
+	const cells = new Map(grid.cells.map((cell) => [cell.id, cell]));
+	const nodes = new Map(grid.vertices.map(({ id, position: [x, y] }) => [id, [x, y] as Vec2]));
+	const point = (id: string) => required(nodes.get(id), 'landing node');
+	const firstLanding = (cellIds: readonly string[]) =>
+		cellIds
+			.filter((cell) => ranks.has(cell))
+			.sort(
+				(a, b) => required(ranks.get(a), 'landing rank') - required(ranks.get(b), 'landing rank')
+			)[0];
+	const landings: MainLanePath[] = [];
+	for (const {
+		id,
+		heads: [first, second]
+	} of crossings) {
+		const a = firstLanding(first.cellIds);
+		const b = firstLanding(second.cellIds);
+		if (a === undefined || b === undefined) continue;
+		for (const [nodeId, oppositeId, landingId] of [
+			[first.nodeId, second.nodeId, a],
+			[second.nodeId, first.nodeId, b]
+		]) {
+			const hasApproach = mainLanes.some(
+				({ crossingId, headId, edges }) =>
+					crossingId === id &&
+					headId === nodeId &&
+					byId.get(edges[0].id)?.cellIds.includes(landingId)
+			);
+			if (hasApproach) continue;
+			const { vertexIds } = required(cells.get(landingId), 'landing cell');
+			const [x, y] = point(nodeId);
+			const [u, v] = point(oppositeId);
+			const inland = (node: string) => {
+				const [a, b] = point(node);
+				return (a - x) * (x - u) + (b - y) * (y - v);
+			};
+			const target = [...vertexIds]
+				.filter((node) => node !== nodeId)
+				.sort((a, b) => inland(b) - inland(a) || (a < b ? -1 : Number(a > b)))[0];
+			const routed = route([point(nodeId), point(target)], 'landing', nodeId, landingId);
+			if (routed) landings.push(Object.freeze({ ...routed.path, crossingId: id }));
+		}
+	}
+	return landings;
 }

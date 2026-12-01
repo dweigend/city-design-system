@@ -8,6 +8,25 @@ import {
 	readCityParcels
 } from './index';
 
+function expectMainLaneAtCrossings(
+	{ crossings }: ReturnType<typeof readCityGrid>,
+	{ lanes, mainLanes }: ReturnType<typeof readCityParcels>
+) {
+	const mainEdges = new Set(
+		lanes.filter(({ hierarchy }) => hierarchy.includes('main')).map(({ edgeId }) => edgeId)
+	);
+	const missing = crossings.flatMap(({ id, heads }) =>
+		heads.filter(
+			({ nodeId }) =>
+				!mainLanes.some(
+					({ crossingId, headId, edges }) =>
+						crossingId === id && headId === nodeId && mainEdges.has(edges[0]?.id)
+				)
+		)
+	);
+	expect(missing).toEqual([]);
+}
+
 test('reuses only carrier-issued parcel selections from the same site and revision', () => {
 	let revision = 'first';
 	const site = createCitySite(undefined, { terrainRevision: () => revision });
@@ -34,6 +53,13 @@ test('reuses only carrier-issued parcel selections from the same site and revisi
 	expect(readCityParcels(site, updated)).toBe(second);
 }, 20_000);
 
+test('routes active main lanes from every crossing head in the default town', () => {
+	const site = createCitySite();
+	const layout = readCityGrid(site, citySiteParams.citySize.default);
+	expect(layout.crossings.length).toBeGreaterThan(1);
+	expectMainLaneAtCrossings(layout, readCityParcels(site, layout));
+}, 20_000);
+
 test('publishes whole holdings through both density thresholds on all seven plan grids', () => {
 	const seed = citySiteParams.seed.default;
 	for (const grid of cityPlanVariants) {
@@ -57,11 +83,13 @@ test('publishes whole holdings through both density thresholds on all seven plan
 			check(smaller.blocks, larger.blocks);
 			check(smaller.parcels, larger.parcels);
 			check(smaller.portals, larger.portals);
+			expect(smaller.mainLanes).toBe(larger.mainLanes);
 		}
 		for (const [index, layout] of steps.entries()) {
 			const plan = plans[index];
 			const nodes = new Set(plan.lanes.flatMap(({ nodeIds }) => nodeIds));
 			const lanes = new Set(plan.lanes.map(({ id }) => id));
+			expectMainLaneAtCrossings(layout, plan);
 			expect(
 				layout.crossings.flatMap(({ heads }) => heads).every(({ nodeId }) => nodes.has(nodeId))
 			).toBe(true);

@@ -10,7 +10,7 @@ import type { CityPlanVariant } from './presets';
 import { laneGrades, laneReservations } from './lane-policy';
 import { prepareCityParcels } from './parcel-policy';
 import { shoreDetours } from './promenade';
-import { createMainLaneRouter, type MainLanePath } from './main-lanes';
+import { createMainLaneRouter, crossingLandingLanes, type MainLanePath } from './main-lanes';
 import { planGround } from './sampling';
 import { crossingApproaches, type CarrierSite, type CityRecipe } from './recipe';
 import {
@@ -116,8 +116,9 @@ export function prepareCarrier(
 		candidates,
 		maximumOrder.map(({ id }) => id)
 	);
-	const eligible = new Set(maximumOrder.map(({ id }) => id));
-	const edges = dryEdges.filter(({ cellIds }) => cellIds.some((id) => eligible.has(id)));
+	const ranks = new Map(maximumOrder.map(({ id }, index) => [id, index]));
+	const edges = dryEdges.filter(({ cellIds }) => cellIds.some((id) => ranks.has(id)));
+	mainLanes.push(...crossingLandingLanes(maximumGrid, edges, crossings, ranks, mainLanes, route));
 	const headIds = new Set(crossings.flatMap(({ heads }) => heads.map(({ nodeId }) => nodeId)));
 	const lanes = laneReservations(
 		edges,
@@ -140,7 +141,6 @@ export function prepareCarrier(
 		seed,
 		recipe.levelHeightM
 	);
-	const ranks = new Map(order.map(({ id }, index) => [id, index]));
 	const lowest = candidates.vertices.reduce(
 		(low, { position }) => Math.min(low, position[2]),
 		Infinity

@@ -1,7 +1,21 @@
+import { citySiteConfig } from '../../../config/city-site';
 import { laneSettings as settings } from '../../../config/lanes';
+import type { Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { planEdgeGraph, type DryPlanEdge, type TerrainGrid } from '../../domain/terrain-grid';
 import type { CityTerrainSampler } from './sampling';
+
+function staysNearWater(a: Vec2, b: Vec2, lengthM: number, sample: CityTerrainSampler) {
+	// Subdivide each half to probe both endpoints and retain the midpoint.
+	const halves = /* Exact arithmetic: two halves of the edge. */ 2;
+	const steps = halves * Math.ceil(lengthM / (halves * citySiteConfig.groundSampleStepM));
+	for (let i = 0; i <= steps; i++) {
+		const t = i / steps;
+		const [x, y] = i === steps ? b : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+		if (!(sample(x, y).waterClearance <= settings.promenadeReachM)) return false;
+	}
+	return true;
+}
 
 /** Connects ends of neighboring shore chains on dry edges close to the bank. A gap can stay open. */
 export function shoreDetours(
@@ -54,9 +68,7 @@ export function shoreDetours(
 				({ id, nodeIds: [a, b], lengthM }) => {
 					let near = reach.get(id);
 					if (near === undefined) {
-						const [x, y] = graph.point(a);
-						const [u, v] = graph.point(b);
-						near = sample((x + u) / 2, (y + v) / 2).waterClearance <= settings.promenadeReachM;
+						near = staysNearWater(graph.point(a), graph.point(b), lengthM, sample);
 						reach.set(id, near);
 					}
 					return near ? lengthM : Infinity;
