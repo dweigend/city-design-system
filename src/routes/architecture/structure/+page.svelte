@@ -5,7 +5,7 @@
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { resolveParams } from '../../../lib/core/params';
 	import { latticeVariants, type LatticeVariant } from '../../../lib/domain/city-volume';
-	import { portalExample, runGravity } from '../../../lib/domain/structure';
+	import { portalExample, runGravity, tiedTrussExample } from '../../../lib/domain/structure';
 	import { cityCameraBearingRad } from '../../../lib/scene/city-volume-projection';
 	import { projectFocus } from '../../../lib/scene/stage';
 	import { StageView } from '../../../lib/scene/stage-view';
@@ -16,7 +16,7 @@
 	} from '../../../lib/scene/structure-projection';
 	import { Select } from '../../../lib/ui/select';
 	import { Slider } from '../../../lib/ui/slider';
-	import { structureLoadParams } from '../../../lib/world/city-structure';
+	import { cityStructureSettings, structureLoadParams } from '../../../lib/world/city-structure';
 	import { townStudy } from './study';
 
 	const percent = new Intl.NumberFormat('en', { style: 'percent' });
@@ -28,10 +28,11 @@
 	];
 
 	const scenes = [
-		{ value: 'quarter', label: 'Town quarter' },
-		{ value: 'portal', label: 'Three-bay portal' },
-		{ value: 'town', label: 'Whole town' }
-	];
+		{ value: 'quarter', label: 'Town quarter', display: 'all' },
+		{ value: 'portal', label: 'Three-bay portal', display: 'utilization' },
+		{ value: 'truss', label: 'Tied truss', display: 'axial' },
+		{ value: 'town', label: 'Whole town', display: 'primary' }
+	] as const;
 	const displays = structureFocusPreset.choices.map((value) => ({
 		value,
 		label: structureFocusPreset.readFocusChoice(value).label
@@ -50,19 +51,21 @@
 	const loadField = structureLoadParams.intensity;
 	const format = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 	const portal = portalExample();
-	const town = townStudy();
+	const truss = tiedTrussExample();
+	const trussTensionMembers = new Set([truss.tieId]);
+	const town = $derived(townStudy());
 
 	const location = $derived(page.shallow?.url ?? page.url);
-	const scene = $derived(
-		scenes.find(({ value }) => value === location.searchParams.get('scene'))?.value ?? 'quarter'
+	const selectedScene = $derived(
+		scenes.find(({ value }) => value === location.searchParams.get('scene')) ?? scenes[0]
 	);
+	const scene = $derived(selectedScene.value);
 	const mode = $derived(
 		displays.find(({ value }) => value === location.searchParams.get('show'))?.value ??
-			(scene === 'portal' ? 'utilization' : scene === 'town' ? 'primary' : 'all')
+			selectedScene.display
 	);
-	const showUtilization = $derived(
-		structureFocusPreset.readFocusChoice(mode).analysis === 'utilization'
-	);
+	const display = $derived(structureFocusPreset.readFocusChoice(mode));
+	const standalone = $derived(scene === 'portal' || scene === 'truss');
 	const lattice = $derived(
 		latticeModels.find((value) => value === location.searchParams.get('lattice')) ?? 'braced'
 	);
@@ -86,29 +89,34 @@
 		});
 	}
 
-	const structure = $derived(scene === 'portal' ? portal : town.build(lattice, scene === 'town'));
+	const structure = $derived(
+		scene === 'truss' ? truss : scene === 'portal' ? portal : town.build(lattice, scene === 'town')
+	);
 	const graph = $derived(structure.graph);
 	const loads = $derived(
 		structure.loads.map((load) => ({ ...load, forceKN: (load.forceKN * intensity) / 100 }))
 	);
-	const analysis = $derived(runGravity(graph, loads));
+	const analysis = $derived(scene === 'truss' ? truss.analyze(loads) : runGravity(graph, loads));
+	const tieKN = $derived(analysis.members.find(({ id }) => id === truss.tieId)?.axialKN);
+	const rafterKN = $derived(analysis.members.find(({ id }) => id === 'west-rafter')?.axialKN);
 	const stock = $derived(scene === 'town' ? town.stock() : []);
 	const drawables = $derived([
-		...(scene === 'portal' ? [] : town.terrain.drawables),
+		...(standalone ? [] : town.terrain.drawables),
 		...stock,
 		...projectStructure(graph, {
 			view: mode,
-			// The projector reads analysis only for utilization bands or reaction arrows.
+			// The projector reads analysis only for analysis views or reaction arrows.
 			get analysis() {
 				return analysis;
 			},
-			arrows: scene === 'portal' ? loads : undefined,
+			arrows: standalone ? loads : undefined,
+			tensionMembers: scene === 'truss' ? trussTensionMembers : undefined,
 			supports: scene !== 'town' || mode !== 'primary',
-			toLocal: scene === 'portal' ? undefined : town.toLocal
+			toLocal: standalone ? undefined : town.toLocal
 		})
 	]);
 	const fit = $derived(
-		scene === 'portal'
+		standalone
 			? { fill: structureProjectionDefaults.portalFrameFill }
 			: {
 					fill: structureProjectionDefaults.townFrameFill,
@@ -138,7 +146,7 @@
 			items={scenes}
 			bind:value={() => scene, (value: string) => selectOption('scene', value)}
 		/>
-		{#if scene !== 'portal'}
+		{#if !standalone}
 			<Select
 				label="Lattice model"
 				items={lattices}
@@ -167,9 +175,9 @@
 			{fit}
 			interactive
 			landscape
-			label={`${scenes.find(({ value }) => value === scene)?.label}. ${displays.find(({ value }) => value === mode)?.label}.`}
+			label={`${selectedScene.label}. ${display.label}.`}
 		/>
-		{#if showUtilization}
+		{#if display.analysis === 'utilization'}
 			<figure class="scale-legend structure-legend">
 				<figcaption class="small">Nominal axial utilization</figcaption>
 				<div class="structure-scale small">
@@ -177,6 +185,24 @@
 					{#each overloadLabels as label (label)}
 						<div><span class="scale-ramp" aria-hidden="true"></span><span>{label}</span></div>
 					{/each}
+				</div>
+			</figure>
+		{:else if display.analysis === 'axial'}
+			<figure class="scale-legend structure-legend">
+				<figcaption class="small">Axial force (kN)</figcaption>
+				<div class="cluster small">
+					<div>
+						<div data-color-band aria-hidden="true"><span data-tone="ana-druck"></span></div>
+						<span>Compression (−)</span>
+					</div>
+					<div>
+						<div data-color-band aria-hidden="true"><span data-tone="ana-zug"></span></div>
+						<span>Tension (+)</span>
+					</div>
+					<div>
+						<div data-color-band aria-hidden="true"><span data-tone="ink-3"></span></div>
+						<span>No estimate</span>
+					</div>
 				</div>
 			</figure>
 		{/if}
@@ -207,9 +233,19 @@
 		{/if}
 	</dl>
 	<p class="small">
-		{#if scene === 'portal'}Down arrows show applied loads. Up arrows show support reactions.
+		{#if standalone}Down arrows show applied loads. Up arrows show support reactions.{/if}
+		{#if scene === 'truss'}
+			A central point load acts on a pin-jointed truss with a pin and a roller. The diagonal rafters
+			carry
+			{format.format(rafterKN ?? 0)}&nbsp;kN each in compression. The horizontal tie carries
+			{format.format(tieKN ?? 0)}&nbsp;kN in tension.
+		{:else}
+			{#if !standalone}
+				Nominal load is {cityStructureSettings.tributaryWeightKNM3.value}&nbsp;kN/m³ of lattice
+				volume.
+			{/if}
+			Gravity routes downward to supports, splitting by section area. Axial estimates represent compression.
+			The model omits horizontal equilibrium, stiffness, buckling and bending.
 		{/if}
-		In utilization view, gray members carry no axial estimate. The study traces vertical load paths and
-		omits stiffness, buckling and bending.
 	</p>
 </section>

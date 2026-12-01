@@ -55,3 +55,11 @@ ends at pinned roof or pier seats. Bearings on stock record the continuation fro
 to its foundation. The object emits deck, frame, joint, and any pier parts. Each bay has an
 upward-facing socket on the deck inside the post collars. Addresses derive from the frame
 and stations, so they survive a dimension change that preserves those stations (FORM-5, MAT-1).
+
+## Tied truss example
+
+A symmetric pin-jointed triangle with a pin and a roller carries a vertical point load at the
+crown. Each support takes half the load. The graph records their shared vertical restraint. The two rafters are in compression and their horizontal thrust
+determines the bottom tie's tension. The axial result stores magnitudes, and the example
+identifies the single tensile member by ID. The tie carries no vertical transfer. City
+gravity analysis retains its descending load-routing rules.

@@ -9,11 +9,16 @@ export const structureFocusPreset = createFocusResolver(
 			label: 'Utilization',
 			subject: ['primary-members', 'secondary-members'],
 			analysis: 'utilization'
+		},
+		axial: {
+			label: 'Axial force',
+			subject: ['primary-members', 'secondary-members'],
+			analysis: 'axial'
 		}
 	},
 	{
-		'primary-members': { all: 'full', primary: 'full', utilization: 'full' },
-		'secondary-members': { all: 'full', primary: 'hidden', utilization: 'full' }
+		'primary-members': { all: 'full', primary: 'full', utilization: 'full', axial: 'full' },
+		'secondary-members': { all: 'full', primary: 'hidden', utilization: 'full', axial: 'full' }
 	}
 );
 

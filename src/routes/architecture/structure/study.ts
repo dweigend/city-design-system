@@ -2,7 +2,8 @@ import type { Vec3 } from '../../../lib/core/geometry';
 import {
 	createCityLattice,
 	readCityColumns,
-	type LatticeVariant
+	type LatticeVariant,
+	type StructuralColumn
 } from '../../../lib/domain/city-volume';
 import {
 	projectCityDistricts,
@@ -15,9 +16,20 @@ import {
 	createCitySite,
 	readCityDistricts,
 	readCityGrid,
-	riverCityRecipe
+	riverCityRecipe,
+	type CityVerticalRecipe
 } from '../../../lib/world/city-site';
 import { createCityStructure, readStructureQuarter } from '../../../lib/world/city-structure';
+
+export function buildStructureStudy(
+	columns: readonly StructuralColumn[],
+	datumZ: number,
+	model: LatticeVariant,
+	recipe: CityVerticalRecipe
+) {
+	const lattice = createCityLattice(columns, datumZ, model, recipe);
+	return createCityStructure(lattice, datumZ, recipe.levelHeightM);
+}
 
 export function townStudy() {
 	const city = createCitySite();
@@ -30,11 +42,8 @@ export function townStudy() {
 	return {
 		terrain,
 		toLocal,
-		build: (model: LatticeVariant, town: boolean) => {
-			const selected = town ? columns : quarter;
-			const lattice = createCityLattice(selected, layout.datumZ, model, recipe);
-			return createCityStructure(lattice, layout.datumZ, recipe.levelHeightM);
-		},
+		build: (model: LatticeVariant, town: boolean) =>
+			buildStructureStudy(town ? columns : quarter, layout.datumZ, model, recipe),
 		stock: () => {
 			const { drawables } = projectCityDistricts(
 				columns,

@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
-import { createMemberGraph, portalExample, runGravity } from '../../domain/structure';
+import {
+	createMemberGraph,
+	portalExample,
+	runGravity,
+	tiedTrussExample
+} from '../../domain/structure';
 import { projectStructure, structureFocusPreset, structureProjectionExample } from './index';
 
 test('draws the portal in role batches with distinct reaction, load and bearing slots', () => {
@@ -53,7 +58,8 @@ test('the structure focus separates primary filtering from utilization analysis'
 	expect(offerFocus(['primary-members', 'secondary-members'])).toEqual([
 		'all',
 		'primary',
-		'utilization'
+		'utilization',
+		'axial'
 	]);
 	expect(readFocusLevel('primary', 'primary-members')).toBe('full');
 	expect(readFocusLevel('primary', 'secondary-members')).toBe('hidden');
@@ -121,4 +127,27 @@ test('R15-07 bearing and force marker dimensions follow the supplied sizing', ()
 			markerSizing: { supportWidthM: undefined }
 		})
 	).toEqual(ordinary);
+});
+
+test('axial projection distinguishes tie tension, rafter compression and unavailable estimates', () => {
+	const { graph, loads, tieId, analyze } = tiedTrussExample();
+	const tensionMembers = new Set([tieId]);
+	const parts = projectStructure(graph, {
+		view: 'axial',
+		analysis: analyze(loads),
+		tensionMembers
+	});
+	expect(parts.find(({ id }) => id === 'structure/beam/heavy/tension')?.color).toBe('--ana-zug');
+	expect(parts.find(({ id }) => id === 'structure/brace/heavy/compression')?.color).toBe(
+		'--ana-druck'
+	);
+
+	const unloaded = projectStructure(graph, {
+		view: 'axial',
+		analysis: analyze([]),
+		tensionMembers
+	});
+	expect(unloaded.filter(({ strokeSegments }) => strokeSegments).map(({ color }) => color)).toEqual(
+		['--ink-3', '--ink-3']
+	);
 });

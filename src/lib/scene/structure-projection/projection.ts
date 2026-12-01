@@ -10,13 +10,15 @@ import {
 	type MemberGraph
 } from '../../domain/structure';
 import { resolveSurfaces, type SurfaceAssignment } from '../surface';
-import { markerSurfaces, memberAppearance, utilizationBand } from './appearance';
+import { markerSurfaces, memberAppearance, utilizationBand, type AxialBand } from './appearance';
 import { structureFocusPreset, type StructureView } from './focus';
 import { markers, type MarkerSizing } from './markers';
 
 type Options = Readonly<{
 	view?: StructureView;
 	analysis?: GravityResult;
+	/** IDs with an explicit tensile estimate in the supplied analysis. */
+	tensionMembers?: ReadonlySet<string>;
 	arrows?: readonly JointLoad[];
 	supports?: boolean;
 	markerSizing?: Partial<MarkerSizing>;
@@ -28,10 +30,15 @@ const supportNormal: Vec3 = /* Exact arithmetic: positive Z axis. */ [0, 0, 1];
 // Exact arithmetic: an empty object occupies zero meters on both ground axes.
 const emptyExtents = /* Exact arithmetic: empty extent along both axes. */ [0, 0] as const;
 
+function axialBand(axialKN: number | null | undefined, tensile = false): AxialBand {
+	if (!axialKN) return 'unloaded';
+	return tensile ? 'tension' : 'compression';
+}
+
 function memberBatches(graph: MemberGraph, positions: ReadonlyMap<string, Vec3>, options: Options) {
 	const groups = new Map<
 		string,
-		{ memberIds: string[]; segments: number[]; primary: boolean; band?: number }
+		{ memberIds: string[]; segments: number[]; primary: boolean; band?: number | AxialBand }
 	>();
 	const view = options.view ?? 'all';
 	const { readFocusChoice, readFocusLevel } = structureFocusPreset;
@@ -39,16 +46,18 @@ function memberBatches(graph: MemberGraph, positions: ReadonlyMap<string, Vec3>,
 		primary: readFocusLevel(view, 'primary-members'),
 		secondary: readFocusLevel(view, 'secondary-members')
 	};
-	const utilization =
-		readFocusChoice(view).analysis === 'utilization'
-			? new Map(options.analysis?.members.map(({ id, utilization }) => [id, utilization]))
-			: undefined;
+	const mode = readFocusChoice(view).analysis;
+	const estimates = mode && new Map(options.analysis?.members.map((entry) => [entry.id, entry]));
 	for (const member of graph.members) {
 		const { id, from, to, section } = member;
 		const primary = readMemberPrimary(graph, member);
 		const classification = primary ? 'primary' : 'secondary';
 		if (levels[classification] === 'hidden') continue;
-		const band = utilizationBand(utilization?.get(id) ?? null);
+		const estimate = estimates ? estimates.get(id) : undefined;
+		const band =
+			mode === 'axial'
+				? axialBand(estimate?.axialKN, options.tensionMembers?.has(id))
+				: utilizationBand(estimate?.utilization ?? null);
 		const sectionPrimary = readMemberSection(graph, section).primary ?? false;
 		const suffix = primary === sectionPrimary ? '' : `/${classification}`;
 		const slot = `${readMemberSlot(member)}/${band ?? 'neutral'}${suffix}`;

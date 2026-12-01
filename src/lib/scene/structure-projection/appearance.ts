@@ -24,11 +24,22 @@ export function utilizationBand(ratio: number | null) {
 	return nominalColors.length + Number(ratio >= high) + Number(ratio >= severe);
 }
 
+const axialColors = {
+	tension: '--ana-zug',
+	compression: '--ana-druck',
+	unloaded: '--ink-3'
+} as const;
+
+/** The axial sign, or the absence of an estimated force. */
+export type AxialBand = keyof typeof axialColors;
+
 export function memberAppearance(
 	primary: boolean,
-	band?: number
+	band?: number | AxialBand
 ): Pick<Drawable, 'stroke'> & Surface {
-	const token = band === undefined ? undefined : utilizationColors[band];
+	const utilization = typeof band === 'number' ? utilizationColors[band] : undefined;
+	const token = typeof band === 'string' ? axialColors[band] : utilization;
+	const roleWidth = primary ? defaults.primaryStrokePx : defaults.secondaryStrokePx;
 	const color = token ?? (primary ? '--ink' : '--ink-3');
 	return {
 		color,
@@ -36,12 +47,8 @@ export function memberAppearance(
 		flat: true,
 		stroke: {
 			color,
-			width: token
-				? defaults.analysisStrokePx
-				: primary
-					? defaults.primaryStrokePx
-					: defaults.secondaryStrokePx,
-			opacity: primary || token ? 1 : defaults.secondaryOpacity
+			width: utilization ? defaults.analysisStrokePx : roleWidth,
+			opacity: primary || (token && band !== 'unloaded') ? 1 : defaults.secondaryOpacity
 		}
 	};
 }
