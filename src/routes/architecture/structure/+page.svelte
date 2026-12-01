@@ -5,7 +5,12 @@
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { resolveParams } from '../../../lib/core/params';
 	import { latticeVariants, type LatticeVariant } from '../../../lib/domain/city-volume';
-	import { portalExample, runGravity, buildTiedTrussExample } from '../../../lib/domain/structure';
+	import {
+		portalExample,
+		runGravity,
+		buildTiedTrussExample,
+		memberSections
+	} from '../../../lib/domain/structure';
 	import { cityCameraBearingRad } from '../../../lib/scene/city-volume-projection';
 	import { projectFocus } from '../../../lib/scene/stage';
 	import { StageView } from '../../../lib/scene/stage-view';
@@ -52,6 +57,12 @@
 	const format = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 	const portal = portalExample();
 	const truss = buildTiedTrussExample();
+	// Keep the flanges legible when the viewport covers a town quarter.
+	const sectionContrast = memberSections.heavy.widthM / memberSections.light.widthM;
+	const quarterSupports = {
+		supportWidthM: structureProjectionDefaults.supportWidthM * sectionContrast,
+		supportHeightM: structureProjectionDefaults.supportHeightM * sectionContrast
+	};
 	const trussTensionMembers = new Set([truss.tieId]);
 	const town = $derived(townStudy());
 
@@ -111,6 +122,8 @@
 			},
 			arrows: standalone ? loads : undefined,
 			tensionMembers: scene === 'truss' ? trussTensionMembers : undefined,
+			markerSizing: scene === 'quarter' ? quarterSupports : undefined,
+			supportPlacement: standalone ? 'below-joint' : 'above-ground',
 			supports: scene !== 'town' || mode !== 'primary',
 			toLocal: standalone ? undefined : town.toLocal
 		})
@@ -241,8 +254,8 @@
 			{format.format(tieKN ?? 0)}&nbsp;kN in tension.
 		{:else}
 			{#if !standalone}
-				Nominal load is {cityStructureSettings.tributaryWeightKNM3.value}&nbsp;kN/m³ of lattice
-				volume.
+				Nominal load is {cityStructureSettings.tributaryWeightKNM3.value}&nbsp;kN/m³ of occupied
+				house storey volume.
 			{/if}
 			Gravity routes downward to supports, splitting by section area. Axial estimates represent compression.
 			The model omits horizontal equilibrium, stiffness, buckling and bending.

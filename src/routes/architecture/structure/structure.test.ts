@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import { sum, type Vec3 } from '../../../lib/core/geometry';
-import { createFrameBayObject } from '../../../lib/domain/structure';
+import { latticeVariants } from '../../../lib/domain/city-volume';
+import { createFrameBayObject, runGravity } from '../../../lib/domain/structure';
 import { projectStructure } from '../../../lib/scene/structure-projection';
 import { structureConsumerExample } from './example';
+import { townStudy } from './study';
 
 test('the Bible and the lattice-bay frame asset agree on member IDs, geometry and gravity loads', () => {
 	const { graph, bible, sandbox } = structureConsumerExample();
@@ -49,3 +51,23 @@ test('translation moves every explicit member endpoint and preserves addresses a
 		before.map(({ strokeSegments }) => strokeSegments?.map((value, i) => value + offset[i % 3]))
 	);
 });
+
+for (const [extent, wholeTown] of [
+	['quarter', false],
+	['town', true]
+] as const) {
+	test(`${extent} delivers occupied house gravity to existing joints across lattice models`, () => {
+		const study = townStudy();
+		let appliedKN: number | undefined;
+		for (const model of latticeVariants) {
+			const { graph, loads } = study.build(model, wholeTown);
+			const joints = new Set(graph.joints.map(({ id }) => id));
+			expect(loads.length).toBeGreaterThan(0);
+			expect(loads.every(({ joint, forceKN }) => joints.has(joint) && forceKN > 0)).toBe(true);
+			const analysis = runGravity(graph, loads);
+			expect(analysis.balanced).toBe(true);
+			expect(analysis.appliedKN).toBeCloseTo(appliedKN ?? analysis.appliedKN);
+			appliedKN = analysis.appliedKN;
+		}
+	}, 15_000);
+}

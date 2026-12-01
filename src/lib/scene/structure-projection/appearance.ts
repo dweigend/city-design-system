@@ -48,7 +48,9 @@ export function memberAppearance(
 		stroke: {
 			color,
 			width: utilization ? defaults.analysisStrokePx : roleWidth,
-			opacity: primary || (token && band !== 'unloaded') ? 1 : defaults.secondaryOpacity
+			opacity: primary || (token && band !== 'unloaded') ? 1 : defaults.secondaryOpacity,
+			// At the back of the frame, neutral strokes lose the same share used for rank.
+			recede: token ? 0 : 1 - defaults.secondaryOpacity
 		}
 	};
 }

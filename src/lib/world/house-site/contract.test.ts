@@ -7,16 +7,20 @@ import {
 	createCellSpace,
 	createStoreyStack,
 	readCellStoreys,
+	readStoreyElevation,
 	type CellSubgridGenerator
 } from '../../domain/cell-space';
-import { columnRoof, levelHeight } from '../../domain/city-volume';
+import { columnRoof, createCityLattice, levelHeight } from '../../domain/city-volume';
+import { runGravity, createMemberGraph } from '../../domain/structure';
 import { houseFigures, houseStyles } from '../../domain/house-court';
 import { example, parcelFrameExample } from './example';
 import {
 	createParcelHouse,
 	createParcelHouseObject,
 	createParcelSpace,
-	createTownHouseStudy
+	createTownHouseStudy,
+	placeTownBlockHouses,
+	readHouseOccupancyLoads
 } from './index';
 
 test('the parcel example stays on its common lattice base', () => {
@@ -340,4 +344,81 @@ test('uses the actual placed roof and plinth chain for two house bearings', () =
 		status: 'rejected',
 		reason: 'no-grounded-bearing'
 	});
+});
+
+test('mixed occupied storeys load the highest actual joints of their own band', () => {
+	const site = parcelAtDatumZero(3);
+	const vertical = { levelHeightM: 7, storeyHeightsM: [4, 3] };
+	const placed = createParcelHouse(
+		{ ...site, groundAt: undefined, recipe: { vertical } },
+		{ seed: 3, height: 11 }
+	);
+	if (placed.status !== 'placed') throw new Error(placed.reason);
+	const columns = [...site.columns.values()];
+	const lattice = createCityLattice(columns, site.datumZ, 'box', vertical);
+	const options = { weightKNM3: 0.02, linearToleranceM: site.linearToleranceM };
+	const loads = readHouseOccupancyLoads(lattice, [{ columns, houses: [placed] }], options);
+	const cells = new Map(placed.space.cells.map((cell) => [cell.id, cell]));
+	const byElevation = new Map<number, number>();
+	for (const { id, fromStorey, toStorey } of placed.house.cells) {
+		const areaM2 = cellAreaM2(required(cells.get(id), 'fixture cell'));
+		for (let storey = fromStorey; storey < toStorey; storey++) {
+			const capZ = (Math.floor(storey / 2) + 1) * vertical.levelHeightM;
+			const heightM = vertical.storeyHeightsM[storey % 2];
+			byElevation.set(capZ, (byElevation.get(capZ) ?? 0) + areaM2 * heightM * options.weightKNM3);
+		}
+	}
+	expect(byElevation.size).toBe(2);
+	expect(placed.house.cells.some(({ toStorey, fromStorey }) => toStorey <= fromStorey)).toBe(true);
+	const positions = new Map(lattice.nodes.map(({ position, id }) => [id, position]));
+	expect(loads).toHaveLength(8);
+	for (const { joint, forceKN } of loads) {
+		const z = required(positions.get(joint), 'loaded fixture joint')[2];
+		expect(forceKN).toBeCloseTo(required(byElevation.get(z), 'fixture band force') / 4);
+	}
+	const graph = createMemberGraph({
+		joints: lattice.nodes.map(({ id, position, groundContact }) => ({
+			id,
+			position,
+			support: groundContact ? 'pinned' : 'free'
+		})),
+		members: lattice.edges.map(({ id, from, to }) => ({
+			id,
+			from,
+			to,
+			role: 'column',
+			section: 'light'
+		}))
+	});
+	const gravity = runGravity(graph, loads);
+	expect(gravity.reactedKN).toBeCloseTo([...byElevation.values()].reduce((a, b) => a + b, 0));
+	expect(readHouseOccupancyLoads(lattice, [{ columns, houses: [] }], options)).toEqual([]);
+});
+
+test('cropping a merged house keeps only the occupied load share of the selected column', () => {
+	const town = createTownHouseStudy();
+	const block = town.blocks.merged;
+	const { placed } = placeTownBlockHouses(town, block, { seed: 3 }, houseStyles.neutral);
+	expect(placed).toHaveLength(1);
+	const columns = block.memberCellIds.map((id) => required(town.columns.get(id), 'hall column'));
+	const options = { weightKNM3: 0.02, linearToleranceM: town.holdings.linearToleranceM };
+	const force = (selection: typeof columns) => {
+		const lattice = createCityLattice(selection, town.layout.datumZ, 'box', town.site.recipe);
+		return readHouseOccupancyLoads(lattice, [{ columns, houses: placed }], options).reduce(
+			(sum, { forceKN }) => sum + forceKN,
+			0
+		);
+	};
+	const [house] = placed;
+	const cells = new Map(house.space.cells.map((cell) => [cell.id, cell]));
+	const weightKN = house.house.cells.reduce((sum, { id, fromStorey, toStorey }) => {
+		if (fromStorey >= toStorey) return sum;
+		const heightM =
+			readStoreyElevation(house.space, toStorey) - readStoreyElevation(house.space, fromStorey);
+		return sum + cellAreaM2(required(cells.get(id), 'hall cell')) * heightM * options.weightKNM3;
+	}, 0);
+	const shares = columns.map((column) => force([column]));
+	expect(shares.every((share) => share > 0 && share < weightKN)).toBe(true);
+	expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(weightKN);
+	expect(force(columns)).toBeCloseTo(weightKN);
 });

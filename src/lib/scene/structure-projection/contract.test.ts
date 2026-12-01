@@ -151,3 +151,31 @@ test('axial projection distinguishes tie tension, rafter compression and unavail
 		['--ink-3', '--ink-3']
 	);
 });
+
+test('terrain bearing pads rise from their addressed seats and neutral members recede with depth', () => {
+	const graph = createMemberGraph({
+		joints: [
+			{ id: 'seat', position: [0, 0, 5], support: 'pinned' },
+			{ id: 'rim', position: [0, 0, 10], support: 'free' },
+			{ id: 'inner', position: [1, 0, 10], support: 'free' }
+		],
+		members: [
+			{ id: 'upright', from: 'seat', to: 'rim', role: 'column', section: 'heavy' },
+			{ id: 'chord', from: 'rim', to: 'inner', role: 'beam', section: 'light' }
+		]
+	});
+	const parts = projectStructure(graph, {
+		supportPlacement: 'above-ground',
+		markerSizing: { supportHeightM: 1 }
+	});
+	const pad = parts.find(({ id }) => id === 'structure/pinned-support')?.shape;
+	if (pad?.kind !== 'mesh') throw new Error('Expected a terrain bearing pad');
+	const elevations = pad.positions.filter((_, i) => i % 3 === 2);
+	expect(Math.min(...elevations)).toBe(5);
+	expect(Math.max(...elevations)).toBe(6);
+	const primary = parts.find(({ id }) => id.includes('/heavy/'))?.stroke;
+	const secondary = parts.find(({ id }) => id.includes('/light/'))?.stroke;
+	expect(primary?.width ?? 0).toBeGreaterThan(secondary?.width ?? Infinity);
+	expect(primary?.opacity ?? 0).toBeGreaterThan(secondary?.opacity ?? Infinity);
+	expect(primary?.recede ?? 0).toBeGreaterThan(0);
+});

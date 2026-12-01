@@ -48,3 +48,10 @@ export {
 	/** A world-meter frame baseline, placed houses, and the terrain under their bearings. */
 	type ParcelFrameSpec
 } from './parcel-frame';
+
+export {
+	/** Transfers occupied house storeys to the addressed seats of a structural lattice. */
+	readHouseOccupancyLoads,
+	/** Placed houses and the full set of coarse columns in their parcel block. */
+	type HouseLoadBlock
+} from './occupancy-loads';

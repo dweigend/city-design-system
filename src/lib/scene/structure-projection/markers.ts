@@ -15,6 +15,9 @@ const markerDefaults = {
 /** Bearing and force marker dimensions in world meters, with a force scale in kN per meter. */
 export type MarkerSizing = Readonly<Record<keyof typeof markerDefaults, number>>;
 
+/** Whether a pad sits under a free-standing frame or rises from sampled terrain. */
+export type SupportPlacement = 'below-joint' | 'above-ground';
+
 function addArrow(
 	shape: ReturnType<typeof mesh>,
 	[x, y, z]: Vec3,
@@ -40,7 +43,8 @@ export function markers(
 	loads: readonly JointLoad[] = [],
 	result?: GravityResult,
 	showSupports = true,
-	overrides?: Partial<MarkerSizing>
+	overrides?: Partial<MarkerSizing>,
+	supportPlacement: SupportPlacement = 'below-joint'
 ) {
 	const sizing: MarkerSizing = overrides
 		? {
@@ -69,19 +73,20 @@ export function markers(
 	for (const { id, support } of graph.joints) {
 		const point = positions.get(id) as Vec3;
 		const [x, y, z] = point;
+		const onTerrain = supportPlacement === 'above-ground';
+		const baseZ = onTerrain ? z : z - sizing.supportHeightM;
 		if (showSupports && support !== 'free') {
 			addSegment(
 				parts[`${support}-support`],
-				[x, y, z - sizing.supportHeightM],
-				point,
+				[x, y, baseZ],
+				[x, y, onTerrain ? z + sizing.supportHeightM : z],
 				sizing.supportWidthM
 			);
 		}
 		const load = applied.get(id);
 		if (load) addArrow(parts.load, point, load, 'down', sizing);
 		const reaction = reactions.get(id);
-		if (reaction)
-			addArrow(parts.reaction, [x, y, z - sizing.supportHeightM], reaction, 'up', sizing);
+		if (reaction) addArrow(parts.reaction, [x, y, baseZ], reaction, 'up', sizing);
 	}
 	return parts;
 }

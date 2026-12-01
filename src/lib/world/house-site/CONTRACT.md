@@ -38,3 +38,18 @@ under the full bearing pad. The sampler checks that the plate still reaches terr
 keeps a detached upper house volume from taking a bearing. Volumes under the placed house parts' upper faces
 reserve clearance conservatively. The result uses the structural frame contract and carries
 one stable dock address per bay.
+
+## Occupied storey loads
+
+`readHouseOccupancyLoads` uses each occupied fine-cell run and the elevations of its
+storey boundaries. Empty cells and open storeys contribute no load. A storey contributes
+the fine quad's plan area times its storey height times the caller's nominal density.
+In a merged block, the clipped plan areas give the shares carried by each member
+column. Shares use the full block so cropping the lattice omits the corresponding
+weight without redistributing it.
+
+A storey belongs to the coarse band containing its midpoint. Each column's share goes
+equally to the highest joints of the solids addressed to that bay. Using the model's
+actual joint IDs preserves the member graph and its existing ground bearings, including
+models whose upper plane uses centers or edge midpoints. A load case contains one force
+per joint and can be passed directly to the gravity solver.

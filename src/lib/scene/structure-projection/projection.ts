@@ -12,7 +12,7 @@ import {
 import { resolveSurfaces, type SurfaceAssignment } from '../surface';
 import { markerSurfaces, memberAppearance, utilizationBand, type AxialBand } from './appearance';
 import { structureFocusPreset, type StructureView } from './focus';
-import { markers, type MarkerSizing } from './markers';
+import { markers, type MarkerSizing, type SupportPlacement } from './markers';
 
 type Options = Readonly<{
 	view?: StructureView;
@@ -21,6 +21,7 @@ type Options = Readonly<{
 	tensionMembers?: ReadonlySet<string>;
 	arrows?: readonly JointLoad[];
 	supports?: boolean;
+	supportPlacement?: SupportPlacement;
 	markerSizing?: Partial<MarkerSizing>;
 	toLocal?: (position: Vec3) => Vec3;
 }>;
@@ -89,7 +90,8 @@ export function projectStructure(graph: MemberGraph, options: Options = {}) {
 		arrows,
 		arrows && options.analysis,
 		options.supports,
-		options.markerSizing
+		options.markerSizing,
+		options.supportPlacement
 	);
 	const markersPresent = Object.entries(markerParts).flatMap(([slot, marker]) => {
 		const shape = marker.shape();
