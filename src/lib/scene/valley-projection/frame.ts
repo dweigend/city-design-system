@@ -10,7 +10,14 @@ export type ValleyWindow = Readonly<{
 	width: number;
 }>;
 
-export function windowFrame(valley: Valley, { origin: [cx, cy], bearing, length }: ValleyWindow) {
+export function windowFrame(valley: Valley, window: ValleyWindow) {
+	return bindValley(valley, windowTransform(window, valley.course.xy));
+}
+
+function windowTransform(
+	{ origin: [cx, cy], bearing, length }: ValleyWindow,
+	xy: readonly number[]
+) {
 	const fx = Math.cos(bearing);
 	const fy = Math.sin(bearing);
 	const toLocal = (x: number, y: number): Vec2 => [
@@ -18,13 +25,14 @@ export function windowFrame(valley: Valley, { origin: [cx, cy], bearing, length 
 		(y - cy) * fx - (x - cx) * fy
 	];
 	const toWorld = (x: number, y: number): Vec2 => [cx + x * fx - y * fy, cy + x * fy + y * fx];
+	return { length, xy, toLocal, toWorld };
+}
+
+export function bindValley(valley: Valley, frame: ReturnType<typeof windowTransform>) {
 	return {
-		length,
-		xy: valley.course.xy,
-		toLocal,
-		toWorld,
+		...frame,
 		sample(x: number, y: number) {
-			return valley.sampleGround(...toWorld(x, y));
+			return valley.sampleTerrain(...frame.toWorld(x, y));
 		}
 	};
 }
@@ -32,7 +40,11 @@ export function windowFrame(valley: Valley, { origin: [cx, cy], bearing, length 
 export type ReachFrame = ReturnType<typeof windowFrame>;
 
 export function reachFrame(valley: Valley, width: number) {
-	const reach = clipPolylineToSquare(valley.course.xy, VALLEY_MEASUREMENT_PROTOCOL.regionalWindowM);
+	return bindValley(valley, reachTransform(valley.course.xy, width));
+}
+
+export function reachTransform(course: readonly number[], width: number) {
+	const reach = clipPolylineToSquare(course, VALLEY_MEASUREMENT_PROTOCOL.regionalWindowM);
 	if (!reach) throw new RangeError('The river does not cross the regional window');
 	const xy = Object.freeze(Array.from(reach.xy));
 	const [startX, startY] = xy;
@@ -51,11 +63,13 @@ export function reachFrame(valley: Valley, width: number) {
 		high = Math.max(high, across);
 	}
 	const offset = (low + high) / 2;
-	const frame = windowFrame(valley, {
-		origin: [cx - offset * fy, cy + offset * fx],
-		bearing: Math.atan2(dy, dx),
-		length,
-		width
-	});
-	return { ...frame, xy };
+	return windowTransform(
+		{
+			origin: [cx - offset * fy, cy + offset * fx],
+			bearing: Math.atan2(dy, dx),
+			length,
+			width
+		},
+		xy
+	);
 }

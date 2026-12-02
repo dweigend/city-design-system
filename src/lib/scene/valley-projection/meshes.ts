@@ -1,7 +1,8 @@
 import { defaults } from '../../../config/valley-projection';
 import type { TerrainField } from '../surface';
 import type { ReachFrame } from './frame';
-import { sectionCuts } from './sections';
+import { sectionCutsByStation } from './sections';
+import { time, type RecordTiming } from './timing';
 import { skirt } from './skirt';
 import { slopeSpacing } from './spacing';
 import { mesh, waterSections, waterSurface, type Mesh, type SectionPoint } from './water';
@@ -14,10 +15,9 @@ function section(
 	scale: number,
 	field: TerrainField,
 	count: number,
-	polygons: Water['polygons']
+	crossings: ReturnType<typeof sectionCutsByStation>[number]
 ) {
 	const half = field.depth / 2;
-	const crossings = sectionCuts(polygons, x);
 	const regular = [-half, ...slopeSpacing(field, x, -half, half, count)];
 	const points: SectionPoint[] = [];
 	for (const y of regular) {
@@ -163,7 +163,8 @@ export function terrainMeshes(
 	scale: number,
 	field: TerrainField,
 	water: Water,
-	budget: number
+	budget: number,
+	onTiming?: RecordTiming
 ) {
 	const count = Math.max(
 		defaults.valleyAcrossMinSegments,
@@ -182,9 +183,18 @@ export function terrainMeshes(
 			) - defaults.valleyAlongReserveRows
 		)
 	);
-	const rows = stations(frame, field, count, water.polygons).map((x) =>
-		section(frame, x, scale, field, lateral, water.polygons)
-	);
+	const { xs, cuts } = time(onTiming, 'sectionCuts', () => {
+		const xs = stations(frame, field, count, water.polygons);
+		return { xs, cuts: sectionCutsByStation(water.polygons, xs) };
+	});
+	const { ground, rows } = time(onTiming, 'groundMesh', () => {
+		const rows = xs.map((x, i) => section(frame, x, scale, field, lateral, cuts[i]));
+		return { rows, ground: groundMesh(rows) };
+	});
+	return time(onTiming, 'earthSides', () => earthSides(rows, ground, water, scale));
+}
+
+function earthSides(rows: readonly Row[], ground: Mesh, water: Water, scale: number) {
 	const sides = [
 		rows.map((row) => row[0]),
 		rows[rows.length - 1],
@@ -194,7 +204,7 @@ export function terrainMeshes(
 	let lowest = Infinity;
 	for (const row of rows) for (const { z } of row) lowest = Math.min(lowest, z);
 	const parts = [
-		{ id: 'ground', slot: 'ground', shape: groundMesh(rows) },
+		{ id: 'ground', slot: 'ground', shape: ground },
 		{ id: 'earth', slot: 'earth', shape: skirt(sides, lowest - defaults.valleySkirtDepthM * scale) }
 	];
 	if (water.surface.indices.length)

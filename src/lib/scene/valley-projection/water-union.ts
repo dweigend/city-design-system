@@ -5,26 +5,137 @@ const { waterSeamToleranceM, waterUnionAreaEpsilonM2, waterUnionBucketM } = defa
 type Polygon = readonly Vec3[];
 export type WaterFace = Readonly<{ polygon: Polygon; split: boolean }>;
 
-function bins(polygon: Polygon) {
-	const xs = polygon.map(([x]) => Math.floor(x / waterUnionBucketM));
-	const ys = polygon.map(([, y]) => Math.floor(y / waterUnionBucketM));
+type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
+type BoundedPolygon = { polygon: Polygon; bounds: Bounds };
+
+// A seam can extend by a tolerance along and perpendicular to an edge.
+const seamMargin = 2 * waterSeamToleranceM;
+
+type SeamEdge = {
+	x: number;
+	y: number;
+	z: number;
+	endZ: number;
+	dx: number;
+	dy: number;
+	lengthSquared: number;
+	crossLimit: number;
+	fractionTolerance: number;
+};
+
+type SeamFace = BoundedPolygon & { edges: readonly SeamEdge[] };
+
+function seamEdges(polygon: Polygon): SeamEdge[] {
+	const edges: SeamEdge[] = [];
+	for (let i = 0; i < polygon.length; i++) {
+		const [x, y, z] = polygon[i];
+		const [endX, endY, endZ] = polygon[(i + 1) % polygon.length];
+		const dx = endX - x;
+		const dy = endY - y;
+		const length = Math.hypot(dx, dy);
+		if (!length) continue;
+		edges.push({
+			x,
+			y,
+			z,
+			endZ,
+			dx,
+			dy,
+			lengthSquared: length ** 2,
+			crossLimit: waterSeamToleranceM * length,
+			fractionTolerance: waterSeamToleranceM / length
+		});
+	}
+	return edges;
+}
+
+function bounds(polygon: Polygon): Bounds {
+	let minX = Infinity;
+	let minY = Infinity;
+	let maxX = -Infinity;
+	let maxY = -Infinity;
+	for (const [x, y] of polygon) {
+		minX = Math.min(minX, x);
+		minY = Math.min(minY, y);
+		maxX = Math.max(maxX, x);
+		maxY = Math.max(maxY, y);
+	}
+	return { minX, minY, maxX, maxY };
+}
+
+function overlaps(a: Bounds, b: Bounds, margin: number) {
+	return (
+		a.maxX + margin >= b.minX &&
+		b.maxX + margin >= a.minX &&
+		a.maxY + margin >= b.minY &&
+		b.maxY + margin >= a.minY
+	);
+}
+
+function bins({ minX, minY, maxX, maxY }: Bounds) {
 	const result: string[] = [];
-	for (let x = Math.min(...xs); x <= Math.max(...xs); x++) {
-		for (let y = Math.min(...ys); y <= Math.max(...ys); y++) result.push(`${x},${y}`);
+	for (
+		let x = Math.floor(minX / waterUnionBucketM);
+		x <= Math.floor(maxX / waterUnionBucketM);
+		x++
+	) {
+		for (
+			let y = Math.floor(minY / waterUnionBucketM);
+			y <= Math.floor(maxY / waterUnionBucketM);
+			y++
+		)
+			result.push(`${x},${y}`);
 	}
 	return result;
 }
 
+function candidates<T extends BoundedPolygon>(
+	index: ReadonlyMap<string, T[]>,
+	keys: readonly string[],
+	query: Bounds
+) {
+	const result = new Set<T>();
+	for (const key of keys) {
+		for (const item of index.get(key) ?? []) {
+			if (overlaps(query, item.bounds, seamMargin)) result.add(item);
+		}
+	}
+	return result;
+}
+
+function insert<T>(index: Map<string, T[]>, item: T, keys: readonly string[]) {
+	for (const key of keys) {
+		const list = index.get(key);
+		if (list) list.push(item);
+		else index.set(key, [item]);
+	}
+}
+
 function slice(polygon: Polygon, a: Vec3, b: Vec3) {
+	const dx = b[0] - a[0];
+	const dy = b[1] - a[1];
+	const ax = a[0];
+	const ay = a[1];
+	const sides = [];
+	let insideCount = 0;
+	for (let i = 0; i < polygon.length; i++) {
+		const point = polygon[i];
+		const side = dx * (point[1] - ay) - dy * (point[0] - ax);
+		sides.push(side);
+		if (side >= 0) insideCount++;
+	}
+	if (insideCount === polygon.length) return undefined;
+	if (!insideCount) return null;
 	const inside: Vec3[] = [];
 	const outside: Vec3[] = [];
-	const side = ([x, y]: Vec3) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
-	for (const [i, start] of polygon.entries()) {
-		const end = polygon[(i + 1) % polygon.length];
-		const from = side(start);
-		const to = side(end);
+	for (let i = 0; i < polygon.length; i++) {
+		const next = (i + 1) % polygon.length;
+		const start = polygon[i];
+		const from = sides[i];
+		const to = sides[next];
 		(from >= 0 ? inside : outside).push(start);
 		if (from >= 0 === to >= 0) continue;
+		const end = polygon[next];
 		const t = from / (from - to);
 		const point: Vec3 = [
 			start[0] + (end[0] - start[0]) * t,
@@ -40,10 +151,14 @@ function slice(polygon: Polygon, a: Vec3, b: Vec3) {
 function subtract(subject: Polygon, cover: Polygon) {
 	let remaining = subject;
 	const pieces: Polygon[] = [];
-	for (const [i, a] of cover.entries()) {
+	for (let i = 0; i < cover.length; i++) {
+		const a = cover[i];
 		const b = cover[(i + 1) % cover.length];
 		if (a[0] === b[0] && a[1] === b[1]) continue;
-		const { inside, outside } = slice(remaining, a, b);
+		const section = slice(remaining, a, b);
+		if (section === undefined) continue;
+		if (section === null) return [subject];
+		const { inside, outside } = section;
 		if (outside.length >= 3 && measurePolygon(outside).area > waterUnionAreaEpsilonM2)
 			pieces.push(outside);
 		if (inside.length < 3 || measurePolygon(inside).area <= waterUnionAreaEpsilonM2)
@@ -53,21 +168,26 @@ function subtract(subject: Polygon, cover: Polygon) {
 	return pieces;
 }
 
-function seamPoint(point: Vec3, covers: ReadonlySet<Polygon>): Vec3 {
+function seamPoint(point: Vec3, covers: ReadonlySet<SeamFace>): Vec3 {
 	const [x, y] = point;
-	for (const cover of covers) {
-		for (const [i, [a, b, z]] of cover.entries()) {
-			const [u, v, endZ] = cover[(i + 1) % cover.length];
-			const dx = u - a;
-			const dy = v - b;
-			const length = Math.hypot(dx, dy);
-			if (!length || Math.abs(dx * (y - b) - dy * (x - a)) > waterSeamToleranceM * length) continue;
-			const t = ((x - a) * dx + (y - b) * dy) / length ** 2;
-			const tolerance = waterSeamToleranceM / length;
+	for (const { bounds, edges } of covers) {
+		if (
+			x < bounds.minX - seamMargin ||
+			x > bounds.maxX + seamMargin ||
+			y < bounds.minY - seamMargin ||
+			y > bounds.maxY + seamMargin
+		)
+			continue;
+		for (const edge of edges) {
+			const u = x - edge.x;
+			const v = y - edge.y;
+			if (Math.abs(edge.dx * v - edge.dy * u) > edge.crossLimit) continue;
+			const t = (u * edge.dx + v * edge.dy) / edge.lengthSquared;
+			const tolerance = edge.fractionTolerance;
 			if (t < -tolerance || t > 1 + tolerance) continue;
-			if (t <= tolerance) return [x, y, z];
-			if (t >= 1 - tolerance) return [x, y, endZ];
-			return [x, y, z + (endZ - z) * t];
+			if (t <= tolerance) return [x, y, edge.z];
+			if (t >= 1 - tolerance) return [x, y, edge.endZ];
+			return [x, y, edge.z + (edge.endZ - edge.z) * t];
 		}
 	}
 	return point;
@@ -89,9 +209,10 @@ function hasCollinearVertex(polygon: Polygon): boolean {
 	return false;
 }
 
-function joinSeams(piece: Polygon, earlier: ReadonlySet<Polygon>): WaterFace {
+function joinSeams(piece: Polygon, earlier: ReadonlySet<SeamFace>): WaterFace {
 	const polygon: Vec3[] = [];
-	for (const [i, a] of piece.entries()) {
+	for (let i = 0; i < piece.length; i++) {
+		const a = piece[i];
 		polygon.push(seamPoint(a, earlier));
 		const b = piece[(i + 1) % piece.length];
 		const dx = b[0] - a[0];
@@ -100,12 +221,21 @@ function joinSeams(piece: Polygon, earlier: ReadonlySet<Polygon>): WaterFace {
 		if (length <= 2 * waterSeamToleranceM) continue;
 		const tolerance = waterSeamToleranceM / length;
 		const fractions: number[] = [];
-		for (const cover of earlier) {
-			for (const [x, y] of cover) {
-				const u = x - a[0];
-				const v = y - a[1];
-				if (Math.abs(dx * v - dy * u) > waterSeamToleranceM * length) continue;
-				const t = (u * dx + v * dy) / length ** 2;
+		const crossLimit = waterSeamToleranceM * length;
+		const squared = length ** 2;
+		const edgeBounds = {
+			minX: Math.min(a[0], b[0]),
+			maxX: Math.max(a[0], b[0]),
+			minY: Math.min(a[1], b[1]),
+			maxY: Math.max(a[1], b[1])
+		};
+		for (const { polygon, bounds } of earlier) {
+			if (!overlaps(bounds, edgeBounds, seamMargin)) continue;
+			for (const p of polygon) {
+				const u = p[0] - a[0];
+				const v = p[1] - a[1];
+				if (Math.abs(dx * v - dy * u) > crossLimit) continue;
+				const t = (u * dx + v * dy) / squared;
 				if (t > tolerance && t < 1 - tolerance) fractions.push(t);
 			}
 		}
@@ -122,33 +252,29 @@ function joinSeams(piece: Polygon, earlier: ReadonlySet<Polygon>): WaterFace {
 /** Takes convex water polygons in priority order and returns only the area each adds.
  * This keeps reach joins and caps flush without drawing overlapping water faces. */
 export function waterUnion() {
-	const index = new Map<string, Polygon[]>();
-	const seams = new Map<string, Polygon[]>();
+	const index = new Map<string, BoundedPolygon[]>();
+	const seams = new Map<string, SeamFace[]>();
 	return (polygon: Polygon) => {
 		if (polygon.length < 3) return [];
 		const area = measurePolygon(polygon).area;
 		if (Math.abs(area) <= waterUnionAreaEpsilonM2) return [];
 		const ordered = area > 0 ? polygon : [...polygon].reverse();
-		const keys = bins(ordered);
-		const covers = new Set(keys.flatMap((id) => index.get(id) ?? []));
+		const box = bounds(ordered);
+		const keys = bins(box);
+		const covers = candidates(index, keys, box);
 		let pieces = [ordered];
-		for (const cover of covers) {
-			pieces = pieces.flatMap((piece) => subtract(piece, cover));
+		for (const { polygon: cover } of covers) {
+			const clipped: Polygon[] = [];
+			for (const piece of pieces) clipped.push(...subtract(piece, cover));
+			pieces = clipped;
 			if (!pieces.length) return [];
 		}
-		const earlier = new Set(keys.flatMap((id) => seams.get(id) ?? []));
+		const earlier = candidates(seams, keys, box);
 		const joined = pieces.map((piece) => joinSeams(piece, earlier));
-		for (const id of keys) {
-			const list = index.get(id) ?? [];
-			list.push(ordered);
-			index.set(id, list);
-		}
+		insert(index, { polygon: ordered, bounds: box }, keys);
 		for (const { polygon } of joined) {
-			for (const id of bins(polygon)) {
-				const list = seams.get(id) ?? [];
-				list.push(polygon);
-				seams.set(id, list);
-			}
+			const box = bounds(polygon);
+			insert(seams, { polygon, bounds: box, edges: seamEdges(polygon) }, bins(box));
 		}
 		return joined;
 	};

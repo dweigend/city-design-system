@@ -1,8 +1,8 @@
 import type { Reach } from './reaches';
 import { defaults } from './settings';
-import type { terrainSampler } from './terrain-sample';
+import type { SampleTerrain } from './terrain-sample';
 
-type Sample = ReturnType<typeof terrainSampler>;
+type Sample = SampleTerrain;
 
 /** Square survey window centered on the origin, in meters. */
 export type SurveyWindow = Readonly<{ sideM: number; spacingM: number; gentleSlopeLimit: number }>;

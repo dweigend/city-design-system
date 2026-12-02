@@ -1,6 +1,6 @@
 import { defaults } from './settings';
 import { radius } from './catchment-grid';
-import type { terrainSampler, WaterKind } from './terrain-sample';
+import type { SampleTerrain, WaterKind } from './terrain-sample';
 
 const { groundSlopeProbeHalfSpanM } = defaults;
 
@@ -20,11 +20,7 @@ export type GroundReading = Readonly<{
 const probeM = groundSlopeProbeHalfSpanM;
 
 /** Reads one point with a central-difference slope over 5 m and its cover. */
-export function readGround(
-	sample: ReturnType<typeof terrainSampler>,
-	x: number,
-	y: number
-): GroundReading {
+export function readGround(sample: SampleTerrain, x: number, y: number): GroundReading {
 	const { height, water, bank, waterKind } = sample(x, y);
 	let slope: number | undefined;
 	const cover: GroundCover = waterKind === null ? 'dry' : waterKind === 'lake' ? 'lake' : 'river';

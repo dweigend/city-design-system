@@ -109,6 +109,7 @@ export function lakeGeometry({
 	membership,
 	receiver
 }: ReturnType<typeof solveDrainage>) {
+	if (!basins.length) return Object.freeze([]);
 	const outlines = basins.map(outline);
 	const clip = (a: number, b: number, c: number) => {
 		const id = Math.max(membership[a], membership[b], membership[c]);

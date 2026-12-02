@@ -3,33 +3,59 @@ import type { Vec3 } from '../../core/geometry';
 
 type Crossing = { across: number; water: number };
 
-function span(polygon: readonly Vec3[], x: number) {
-	const edges: Crossing[] = [];
-	for (let i = 0; i < polygon.length; i++) {
-		const [ax, ay, az] = polygon[i];
-		const [bx, by, bz] = polygon[(i + 1) % polygon.length];
-		if (
-			x < Math.min(ax, bx) - defaults.valleySectionEdgeToleranceM ||
-			x > Math.max(ax, bx) + defaults.valleySectionEdgeToleranceM
-		)
-			continue;
-		const t = ax === bx ? 0 : (x - ax) / (bx - ax);
-		edges.push({ across: ay + t * (by - ay), water: az + t * (bz - az) });
+type Span = readonly [Crossing, Crossing];
+
+function firstStation(stations: readonly number[], minimum: number) {
+	let from = 0;
+	let to = stations.length;
+	while (from < to) {
+		const middle = Math.floor((from + to) / 2);
+		if (stations[middle] < minimum) from = middle + 1;
+		else to = middle;
 	}
-	edges.sort((a, b) => a.across - b.across);
-	return edges.length < 2 ? null : ([edges[0], edges[edges.length - 1]] as const);
+	return from;
 }
 
-export function sectionCuts(polygons: readonly (readonly Vec3[])[], x: number) {
-	const spans = [];
+/** Bins each edge into only the sorted stations it crosses. Keep polygon and
+ * edge order so equal across-coordinates resolve as in the original stable sort. */
+export function sectionCutsByStation(
+	polygons: readonly (readonly Vec3[])[],
+	stations: readonly number[]
+) {
+	const spans = stations.map((): Span[] => []);
+	const crossings = stations.map((): Crossing[] => []);
+	const tolerance = defaults.valleySectionEdgeToleranceM;
 	for (const polygon of polygons) {
-		const endpoints = span(polygon, x);
-		if (
-			endpoints &&
-			endpoints[1].across - endpoints[0].across > defaults.valleySectionSpanToleranceM
-		)
-			spans.push(endpoints);
+		const touched: number[] = [];
+		for (let i = 0; i < polygon.length; i++) {
+			const [ax, ay, az] = polygon[i];
+			const [bx, by, bz] = polygon[(i + 1) % polygon.length];
+			const high = Math.max(ax, bx) + tolerance;
+			for (
+				let row = firstStation(stations, Math.min(ax, bx) - tolerance);
+				row < stations.length && stations[row] <= high;
+				row++
+			) {
+				const t = ax === bx ? 0 : (stations[row] - ax) / (bx - ax);
+				const point = { across: ay + t * (by - ay), water: az + t * (bz - az) };
+				const edges = crossings[row];
+				if (!edges.length) touched.push(row);
+				edges.push(point);
+			}
+		}
+		for (const row of touched) {
+			const edges = crossings[row];
+			edges.sort((a, b) => a.across - b.across);
+			const a = edges[0];
+			const b = edges[edges.length - 1];
+			if (b.across - a.across > defaults.valleySectionSpanToleranceM) spans[row].push([a, b]);
+			edges.length = /* Exact arithmetic: clear the station for the next polygon. */ 0;
+		}
 	}
+	return spans.map(sampleSpans);
+}
+
+function sampleSpans(spans: Span[]) {
 	spans.sort(([a], [b]) => a.across - b.across);
 	const merged: [Crossing, Crossing][] = [];
 	for (const [a, b] of spans) {

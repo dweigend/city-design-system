@@ -6,16 +6,23 @@ import type { ReachStation } from './reaches';
 
 const { guideWetToBankfullWidthRatio } = defaults;
 
-export function trunkCourse(
-	terrain: ReturnType<typeof drainageTerrain>,
-	bearing: number
-): RiverCourse {
+export function trunkCenterline(
+	terrain: Pick<ReturnType<typeof drainageTerrain>, 'path' | 'guide'>
+) {
 	const xy: number[] = [];
-	const widths: { width: number; length: number }[] = [];
 	for (const id of terrain.path) {
 		const station = terrain.guide.get(id);
 		xy.push(...(station ? [station.x, station.y] : position(id)));
 	}
+	return Object.freeze(xy);
+}
+
+export function trunkCourse(
+	terrain: ReturnType<typeof drainageTerrain>,
+	bearing: number,
+	xy: readonly number[]
+): RiverCourse {
+	const widths: { width: number; length: number }[] = [];
 	for (const { trunk, stations } of terrain.reaches) {
 		if (!trunk) continue;
 		let previous: ReachStation = stations[0];
@@ -35,7 +42,7 @@ export function trunkCourse(
 		if (middle <= 0) break;
 	}
 	return Object.freeze({
-		xy: Object.freeze(xy),
+		xy,
 		bearing,
 		wetWidth,
 		bankfullWidth: wetWidth / guideWetToBankfullWidthRatio

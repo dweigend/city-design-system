@@ -7,10 +7,20 @@ type Triangle = readonly [Vec3, Vec3, Vec3];
 const epsilon = defaults.terrainDrapeTolerance;
 
 function* buckets(points: readonly Vec2[] | readonly Vec3[], bucketSize: number) {
-	const xs = points.map(([x]) => Math.floor(x / bucketSize));
-	const ys = points.map(([, y]) => Math.floor(y / bucketSize));
-	for (let x = Math.min(...xs); x <= Math.max(...xs); x++) {
-		for (let y = Math.min(...ys); y <= Math.max(...ys); y++) yield `${x},${y}`;
+	let left = Infinity;
+	let right = -Infinity;
+	let bottom = Infinity;
+	let top = -Infinity;
+	for (const point of points) {
+		const x = Math.floor(point[0] / bucketSize);
+		const y = Math.floor(point[1] / bucketSize);
+		left = Math.min(left, x);
+		right = Math.max(right, x);
+		bottom = Math.min(bottom, y);
+		top = Math.max(top, y);
+	}
+	for (let x = left; x <= right; x++) {
+		for (let y = bottom; y <= top; y++) yield `${x},${y}`;
 	}
 }
 
@@ -46,22 +56,42 @@ function clip(start: number[], end: number[]) {
 
 export function createTerrainDrape(
 	{ positions, indices }: Extract<Shape, { kind: 'mesh' }>,
-	bucketSize: number = defaults.terrainDrapeBucketM
+	bucketSize: number = defaults.terrainDrapeBucketM,
+	coverage?: readonly (readonly [Vec2, Vec2])[]
 ) {
 	if (!(Number.isFinite(bucketSize) && bucketSize > 0))
 		throw new RangeError('Expected a positive triangle bucket size');
-	const points: Vec3[] = [];
-	for (let i = 0; i < positions.length; i += 3)
-		points.push([positions[i], positions[i + 1], positions[i + 2]]);
 	const triangles = new Map<string, Triangle[]>();
+	for (const segment of coverage ?? []) {
+		for (const key of buckets(segment, bucketSize)) triangles.set(key, []);
+	}
+	const stride = /* Exact arithmetic: three coordinates per point. */ 3;
+	const readPoint = (i: number): Vec3 => [positions[i], positions[i + 1], positions[i + 2]];
 	for (let i = 0; i < indices.length; i += 3) {
-		const [a, b, c] = [points[indices[i]], points[indices[i + 1]], points[indices[i + 2]]];
-		if ((b[0] - a[0]) * (c[1] - a[1]) === (b[1] - a[1]) * (c[0] - a[0])) continue;
-		const triangle: Triangle = [a, b, c];
-		for (const key of buckets(triangle, bucketSize)) {
-			const bin = triangles.get(key);
-			if (bin) bin.push(triangle);
-			else triangles.set(key, [triangle]);
+		const a = indices[i] * stride;
+		const b = indices[i + 1] * stride;
+		const c = indices[i + 2] * stride;
+		const ax = positions[a];
+		const ay = positions[a + 1];
+		const bx = positions[b];
+		const by = positions[b + 1];
+		const cx = positions[c];
+		const cy = positions[c + 1];
+		if ((bx - ax) * (cy - ay) === (by - ay) * (cx - ax)) continue;
+		const left = Math.floor(Math.min(ax, bx, cx) / bucketSize);
+		const right = Math.floor(Math.max(ax, bx, cx) / bucketSize);
+		const bottom = Math.floor(Math.min(ay, by, cy) / bucketSize);
+		const top = Math.floor(Math.max(ay, by, cy) / bucketSize);
+		let facet: Triangle | undefined;
+		for (let x = left; x <= right; x++) {
+			for (let y = bottom; y <= top; y++) {
+				const key = `${x},${y}`;
+				const bin = triangles.get(key);
+				if (!bin && coverage) continue;
+				facet ??= [readPoint(a), readPoint(b), readPoint(c)];
+				if (bin) bin.push(facet);
+				else triangles.set(key, [facet]);
+			}
 		}
 	}
 	function facets(outline: readonly Vec2[]): ReadonlySet<Triangle> {
@@ -108,7 +138,8 @@ export function createTerrainDrape(
 
 export function createTerrainSegmentProjector(
 	ground: Extract<Shape, { kind: 'mesh' }>,
-	bucketSize?: number
+	bucketSize?: number,
+	coverage?: readonly (readonly [Vec2, Vec2])[]
 ) {
-	return createTerrainDrape(ground, bucketSize).segment;
+	return createTerrainDrape(ground, bucketSize, coverage).segment;
 }

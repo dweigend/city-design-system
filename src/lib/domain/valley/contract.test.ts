@@ -62,6 +62,23 @@ test('derives the adjustable trunk from reaches and scales width by runoff', () 
 	expect(reaches.some(({ trunk }) => trunk)).toBe(true);
 });
 
+test('reuses the solved catchment across runoff changes and matches a fresh solve', () => {
+	const seed = 42;
+	const parameters = { relief: 1 };
+	const catchment = Valley.createCatchment({ seed, parameters, wetWidth: 100 });
+	const first = catchment.create();
+	const wetter = catchment.create(1.5);
+	const fresh = Valley.create({ seed, parameters: { ...parameters, runoff: 1.5 }, wetWidth: 100 });
+	expect(wetter.course.xy).toBe(first.course.xy);
+	expect(wetter.lakes).toBe(first.lakes);
+	expect(wetter.lakes.length).toBeGreaterThan(0);
+	expect(wetter.course).toEqual(fresh.course);
+	expect(wetter.reaches).toEqual(fresh.reaches);
+	expect(wetter.checkDrainage()).toEqual(fresh.checkDrainage());
+	expect(catchment.create().reaches).toEqual(first.reaches);
+	expect(() => catchment.create(Infinity)).toThrow(RangeError);
+});
+
 test('reads a lower terrace frame on each side of the valley axis', () => {
 	const valley = Valley.create({ seed: 1201 });
 	for (const side of ['narrow', 'wide'] as const) {

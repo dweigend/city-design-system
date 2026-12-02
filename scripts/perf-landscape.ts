@@ -6,9 +6,14 @@ import {
 	surveyValley,
 	Valley,
 	valleyParams,
+	type ValleyCatchment,
 	type ValleySettings
 } from '../src/lib/domain/valley';
-import { projectValley } from '../src/lib/scene/valley-projection';
+import {
+	createValleyProjector,
+	readValleyKpis,
+	type ValleyProjectionStage
+} from '../src/lib/scene/valley-projection';
 import { round } from './perf/host';
 
 const warmupRuns = 2;
@@ -16,7 +21,14 @@ const measuredRuns = 10;
 const runoffAfterChange = 1.5;
 const surveyNodes = (Math.ceil(surveyDefaults.sideM / surveyDefaults.spacingM) + 1) ** 2;
 const coordinatesPerStroke = 6; // Two XYZ endpoints per explicit stroke segment.
-const stages = ['Valley.create', 'projectValley', 'measureRiver', 'surveyValley', 'total'] as const;
+const stages = [
+	'Valley',
+	'projectValley',
+	'measureRiver',
+	'liveKpis',
+	'total',
+	'surveyValley'
+] as const;
 
 type Scenario = { name: string; seed: number; parameters: ValleySettings };
 
@@ -35,15 +47,25 @@ function git(...args: string[]) {
 	return execFileSync('git', args, { cwd: import.meta.dir, encoding: 'utf8' }).trim();
 }
 
-function measureLandscape({ seed, parameters }: Scenario) {
+function measureLandscape(
+	{ seed, parameters: { relief, sinuosity, runoff } }: Scenario,
+	project: ReturnType<typeof createValleyProjector>,
+	prepared?: ValleyCatchment
+) {
 	const start = performance.now();
-	const valley = Valley.create({ seed, parameters });
+	const catchment = prepared ?? Valley.createCatchment({ seed, parameters: { relief, sinuosity } });
+	const valley = catchment.create(runoff);
 	const generated = performance.now();
-	const projection = projectValley(valley);
+	const projectionMs = {} as Record<ValleyProjectionStage, number>;
+	const projection = project(valley, undefined, (stage, ms) => {
+		projectionMs[stage] = ms;
+	});
 	const projected = performance.now();
 	const { course } = valley;
 	measureRiver({ ...course, xy: projection.reach }, course.xy);
 	const measured = performance.now();
+	const kpis = readValleyKpis(projection);
+	const ready = performance.now();
 	const survey = surveyValley(valley);
 	const surveyed = performance.now();
 
@@ -55,22 +77,28 @@ function measureLandscape({ seed, parameters }: Scenario) {
 	);
 
 	return {
+		catchment,
+		projectionMs,
 		timingsMs: {
-			'Valley.create': generated - start,
+			Valley: generated - start,
 			projectValley: projected - generated,
 			measureRiver: measured - projected,
-			surveyValley: surveyed - measured,
-			total: surveyed - start
+			liveKpis: ready - measured,
+			total: ready - start,
+			surveyValley: surveyed - ready
 		},
 		output: {
 			triangleCount: projection.triangleCount,
 			strokeCount,
 			terrainField: { columns: field.columns, rows: field.rows, bytes: field.samples.byteLength },
 			surveyNodes,
-			lakeAreaM2: survey.lakeArea
+			liveKpis: kpis,
+			surveyLakeAreaM2: survey.lakeArea
 		}
 	};
 }
+
+type LandscapeSample = Omit<ReturnType<typeof measureLandscape>, 'catchment'>;
 
 function summarize(samples: number[]) {
 	const sorted = samples.toSorted((a, b) => a - b);
@@ -82,16 +110,18 @@ function summarize(samples: number[]) {
 	};
 }
 
-function reportRun(
-	input: Scenario,
-	runoffBefore: number | null,
-	samples: ReturnType<typeof measureLandscape>[]
-) {
+function reportRun(input: Scenario, runoffBefore: number | null, samples: LandscapeSample[]) {
 	return {
 		...input,
 		runoffBefore,
 		timingsMs: Object.fromEntries(
 			stages.map((stage) => [stage, summarize(samples.map(({ timingsMs }) => timingsMs[stage]))])
+		),
+		projectionMs: Object.fromEntries(
+			(Object.keys(samples[0].projectionMs) as ValleyProjectionStage[]).map((stage) => [
+				stage,
+				summarize(samples.map(({ projectionMs }) => projectionMs[stage]))
+			])
 		),
 		output: samples[0].output
 	};
@@ -102,15 +132,16 @@ function benchmarkScenario(scenario: Scenario) {
 		...scenario,
 		parameters: { ...scenario.parameters, runoff: runoffAfterChange }
 	};
-	const baselineSamples = [];
-	const changedSamples = [];
+	const baselineSamples: LandscapeSample[] = [];
+	const changedSamples: LandscapeSample[] = [];
 	for (let run = 0; run < warmupRuns + measuredRuns; run++) {
 		// Prepare the original inputs before measuring a slider change on the same seed.
-		const baseline = measureLandscape(scenario);
-		const afterChange = measureLandscape(changed);
+		const project = createValleyProjector();
+		const { catchment, ...baseline } = measureLandscape(scenario, project);
+		const { timingsMs, projectionMs, output } = measureLandscape(changed, project, catchment);
 		if (run < warmupRuns) continue;
 		baselineSamples.push(baseline);
-		changedSamples.push(afterChange);
+		changedSamples.push({ timingsMs, projectionMs, output });
 	}
 	return [
 		reportRun(scenario, null, baselineSamples),
@@ -140,7 +171,7 @@ const runs = scenarios.flatMap(benchmarkScenario);
 if (args.includes('--json')) {
 	console.log(JSON.stringify({ metadata, runs }, null, 2));
 } else {
-	console.log('/landscape preparation baseline (headless)');
+	console.log('/landscape preparation (headless)');
 	console.log(JSON.stringify(metadata, null, 2));
 	const label = ({ name, parameters, runoffBefore }: Scenario & { runoffBefore: number | null }) =>
 		runoffBefore === null ? name : `${name} (runoff ${runoffBefore} → ${parameters.runoff})`;
@@ -153,6 +184,15 @@ if (args.includes('--json')) {
 		)
 	);
 	console.table(
+		runs.flatMap((run) =>
+			Object.entries(run.projectionMs).map(([stage, stats]) => ({
+				scenario: label(run),
+				stage,
+				...stats
+			}))
+		)
+	);
+	console.table(
 		runs.map(({ output, ...run }) => ({
 			scenario: label(run),
 			triangles: output.triangleCount,
@@ -160,7 +200,8 @@ if (args.includes('--json')) {
 			field: `${output.terrainField.columns} × ${output.terrainField.rows}`,
 			fieldBytes: output.terrainField.bytes,
 			surveyNodes: output.surveyNodes,
-			lakeAreaM2: output.lakeAreaM2
+			lakeAreaM2: round(output.liveKpis.lakeArea),
+			surveyLakeAreaM2: output.surveyLakeAreaM2
 		}))
 	);
 }

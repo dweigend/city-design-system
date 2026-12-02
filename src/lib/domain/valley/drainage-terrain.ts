@@ -20,6 +20,16 @@ export function drainageTerrain(
 	runoff: number,
 	wetWidth?: number
 ) {
+	return buildDrainageTerrain(prepareDrainageTerrain(guide, axis, root, relief, wetWidth), runoff);
+}
+
+export function prepareDrainageTerrain(
+	guide: RiverCourse,
+	axis: ValleyAxis,
+	root: Random,
+	relief: number,
+	wetWidth?: number
+) {
 	const start = performance.now();
 	const { grid, spine, field } = createCatchment(guide, axis, root, relief);
 	const baseMs = performance.now() - start;
@@ -29,10 +39,6 @@ export function drainageTerrain(
 	const flow = solveDrainage(grid, inlet, importedArea, spine);
 	const floodMs = performance.now() - flood;
 	const geometry = performance.now();
-	const threshold =
-		tributaryAreaThresholdM2 +
-		(1 - relief) ** tributaryAreaReliefExponent * lowReliefTributaryAreaIncreaseM2;
-	const network = extractReaches(flow, spine, runoff, threshold);
 	const lakes = lakeGeometry(flow);
 	return {
 		check: (height: (x: number, y: number) => number) =>
@@ -42,8 +48,25 @@ export function drainageTerrain(
 			}),
 		flow,
 		field,
-		...network,
+		spine,
 		lakes,
+		threshold:
+			tributaryAreaThresholdM2 +
+			(1 - relief) ** tributaryAreaReliefExponent * lowReliefTributaryAreaIncreaseM2,
 		timing: { baseMs, floodMs, reachesMs: performance.now() - geometry }
+	};
+}
+
+export function buildDrainageTerrain(
+	prepared: ReturnType<typeof prepareDrainageTerrain>,
+	runoff: number
+) {
+	const { flow, spine, threshold, timing } = prepared;
+	const start = performance.now();
+	const network = extractReaches(flow, spine, runoff, threshold);
+	return {
+		...prepared,
+		...network,
+		timing: { ...timing, reachesMs: timing.reachesMs + (performance.now() - start) }
 	};
 }

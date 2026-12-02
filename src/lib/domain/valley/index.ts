@@ -6,12 +6,12 @@ import { resolveParams } from '../../core/params';
 import { generateCourse, type RiverCourse } from './course';
 import { heightGrid, valleyBands, windowSize, type HeightGrid } from './ground';
 import { valleyParams } from './parameters';
-import { drainageTerrain } from './drainage-terrain';
+import { buildDrainageTerrain, prepareDrainageTerrain } from './drainage-terrain';
 import type { DrainageLake } from './lake-geometry';
 import type { DrainageCheck } from './drainage-check';
 import type { Reach } from './reaches';
-import { terrainSampler } from './terrain-sample';
-import { trunkCourse } from './trunk-course';
+import { terrainSampler, type SampleTerrain } from './terrain-sample';
+import { trunkCenterline, trunkCourse } from './trunk-course';
 import { readGround, type GroundReading } from './reading';
 import {
 	surveyDefaults,
@@ -126,7 +126,10 @@ export type Valley = Readonly<{
 	/** Checks the solved graph, uncarved dry triangles and spill elevations after incision. */
 	checkDrainage(): DrainageCheck;
 	/** Samples ground with the identity and kind of surface water, when present. */
-	sampleTerrain: ReturnType<typeof terrainSampler>;
+	sampleTerrain: SampleTerrain;
+	/** Conservative test for channel or spill corrections at valid solve coordinates.
+	 * A sample is reusable between valleys from one prepared catchment when both return false. */
+	hasRunoffInfluence(x: number, y: number): boolean;
 	grid: HeightGrid;
 	bands: typeof valleyBands;
 	/** Returns a frozen frame at the lower terrace center, at a signed downstream station
@@ -153,16 +156,49 @@ const drySearchDirections = /* Exact arithmetic: search both directions from the
 	1, -1
 ] as const;
 
-/** Builds one deterministic catchment and routes water from a seeded ancestral valley. */
-function create({ seed, parameters, wetWidth, onTiming }: ValleyOptions): Valley {
-	if (!Number.isInteger(seed) || seed < 0 || seed >= uint32Limit)
-		throw new RangeError('invalid-seed');
+/** Inputs to the runoff-independent catchment stage. */
+export type ValleyCatchmentOptions = Readonly<{
+	seed: number;
+	parameters?: Partial<Omit<ValleySettings, 'runoff'>>;
+	wetWidth?: number;
+}>;
+
+/** Reuses the solved catchment, lake geometry and trunk centerline for each runoff value. */
+export type ValleyCatchment = Readonly<{ create(runoff?: number): Valley }>;
+
+function resolveSettings(parameters: ValleyOptions['parameters']): ValleySettings {
 	const resolved = resolveParams(valleyParams, parameters);
-	const settings = Object.freeze({
+	return Object.freeze({
 		sinuosity: Number(resolved.sinuosity.toFixed(sinuosityRoundingDigits)),
 		relief: Number(resolved.relief.toFixed(reliefRoundingDigits)),
 		runoff: Number(resolved.runoff.toFixed(runoffRoundingDigits))
 	});
+}
+
+function validateSeed(seed: number) {
+	if (!Number.isInteger(seed) || seed < 0 || seed >= uint32Limit)
+		throw new RangeError('invalid-seed');
+}
+
+/** Builds one deterministic catchment and routes water from a seeded ancestral valley. */
+function create({ seed, parameters, wetWidth, onTiming }: ValleyOptions): Valley {
+	validateSeed(seed);
+	const settings = resolveSettings(parameters);
+	return prepareCatchment(seed, settings, wetWidth)(settings.runoff, onTiming);
+}
+
+function createCatchment({ seed, parameters, wetWidth }: ValleyCatchmentOptions): ValleyCatchment {
+	validateSeed(seed);
+	const settings = resolveSettings(parameters);
+	const finish = prepareCatchment(seed, settings, wetWidth);
+	return Object.freeze({
+		create(runoff = valleyParams.runoff.default) {
+			return finish(resolveSettings({ runoff }).runoff);
+		}
+	});
+}
+
+function prepareCatchment(seed: number, settings: ValleySettings, wetWidth?: number) {
 	const root = Random.create({ seed });
 	const openSide = root.derive('open-bank').number() < openBankPositiveSideProbability ? 1 : -1;
 	const guide = generateCourse(
@@ -177,10 +213,36 @@ function create({ seed, parameters, wetWidth, onTiming }: ValleyOptions): Valley
 	)
 		throw new RangeError('Wet width must fit inside the generated bankfull channel');
 	const axis = createValleyAxis(root.derive('ground'), guide, openSide);
-	const terrain = drainageTerrain(guide, axis, root, settings.relief, settings.runoff, wetWidth);
+	const catchment = prepareDrainageTerrain(guide, axis, root, settings.relief, wetWidth);
+	let xy: RiverCourse['xy'] | undefined;
+	return (runoff: number, onTiming?: ValleyOptions['onTiming']) => {
+		const terrain = buildDrainageTerrain(catchment, runoff);
+		// Receiver routing and its guide stations do not depend on runoff.
+		xy ??= trunkCenterline(terrain);
+		return buildValley(
+			seed,
+			Object.freeze({ ...settings, runoff }),
+			terrain,
+			axis,
+			xy,
+			guide.bearing,
+			onTiming
+		);
+	};
+}
+
+function buildValley(
+	seed: number,
+	settings: ValleySettings,
+	terrain: ReturnType<typeof buildDrainageTerrain>,
+	axis: ReturnType<typeof createValleyAxis>,
+	xy: RiverCourse['xy'],
+	bearing: number,
+	onTiming?: ValleyOptions['onTiming']
+): Valley {
 	const rasterStart = performance.now();
-	const course = trunkCourse(terrain, guide.bearing);
-	const sample = terrainSampler(terrain, settings.relief);
+	const course = trunkCourse(terrain, bearing, xy);
+	const { sampleTerrain: sample, hasRunoffInfluence } = terrainSampler(terrain, settings.relief);
 	let grid: HeightGrid | undefined;
 	const readGrid = () => (grid ??= heightGrid(sample, axis));
 	if (onTiming) {
@@ -200,6 +262,7 @@ function create({ seed, parameters, wetWidth, onTiming }: ValleyOptions): Valley
 		},
 		bands: valleyBands,
 		sampleTerrain: sample,
+		hasRunoffInfluence,
 		sampleGround(x: number, y: number) {
 			const { height, water, bank } = sample(x, y);
 			return { height, water, bank };
@@ -249,4 +312,8 @@ function create({ seed, parameters, wetWidth, onTiming }: ValleyOptions): Valley
 }
 
 /** Factory for the seeded large-lowland valley. */
-export const Valley = Object.freeze({ create });
+export const Valley = Object.freeze({
+	create,
+	/** Solves the seeded catchment once for multiple runoff values. */
+	createCatchment
+});

@@ -142,12 +142,13 @@ export function measurePolygon(points: readonly (Vec2 | Vec3)[]) {
 	let twiceArea = 0;
 	let xMoment = 0;
 	let yMoment = 0;
-	for (const [i, [x, y]] of points.entries()) {
-		const [nextX, nextY] = points[(i + 1) % points.length];
-		const ax = x - ox;
-		const ay = y - oy;
-		const bx = nextX - ox;
-		const by = nextY - oy;
+	for (let i = 0; i < points.length; i++) {
+		const point = points[i];
+		const next = points[(i + 1) % points.length];
+		const ax = point[0] - ox;
+		const ay = point[1] - oy;
+		const bx = next[0] - ox;
+		const by = next[1] - oy;
 		const cross = ax * by - bx * ay;
 		twiceArea += cross;
 		xMoment += (ax + bx) * cross;

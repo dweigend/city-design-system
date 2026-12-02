@@ -8,7 +8,8 @@ import { createTerrainSegmentProjector } from './drape';
 
 /** Indexes the rendered ground mesh and returns a segment projector in local meters.
  * The optional bucket side in meters defaults to 16. Each segment follows crossed triangles
- * and throws if it leaves the mesh. */
+ * and throws if it leaves the mesh. When coverage is supplied, pass the segments that will be
+ * projected so only their buckets are indexed. */
 export { createTerrainSegmentProjector };
 
 /** Indexes a mesh in local meters for segment draping and planar facet lookup. Facets are

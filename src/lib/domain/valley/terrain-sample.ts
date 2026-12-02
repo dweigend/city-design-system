@@ -57,7 +57,7 @@ export function terrainSampler(terrain: ReturnType<typeof drainageTerrain>, reli
 				lakeId: null
 			};
 		}
-		const shore = index.shore(x, y, undefined);
+		const shore = lakes.length ? index.shore(x, y, undefined) : undefined;
 		const bank = Math.min(channel?.bank ?? bankLimit, shore?.bank ?? bankLimit);
 		const reference =
 			shore && shore.bank <= (channel?.bank ?? bankLimit) ? shore.lake.level : channel?.water;
@@ -85,7 +85,14 @@ export function terrainSampler(terrain: ReturnType<typeof drainageTerrain>, reli
 			lakeId: null
 		};
 	}
-	if (!lakes.length) return (x: number, y: number) => sample(x, y);
-	const correct = spillBarriers(flow, (x, y) => sample(x, y).height);
-	return (x: number, y: number) => sample(x, y, correct);
+	const correct = lakes.length ? spillBarriers(flow, (x, y) => sample(x, y).height) : undefined;
+	return {
+		sampleTerrain: (x: number, y: number) => sample(x, y, correct),
+		// In the absence of both channel candidates and an edited sill facet, the
+		// sampler depends only on the prepared bed, terraces, datum and lake shores.
+		hasRunoffInfluence: (x: number, y: number) =>
+			index.hasChannelCandidates(x, y) || (correct !== undefined && correct(triangle(x, y)) !== 0)
+	};
 }
+
+export type SampleTerrain = ReturnType<typeof terrainSampler>['sampleTerrain'];

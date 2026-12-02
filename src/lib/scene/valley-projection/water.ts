@@ -1,5 +1,5 @@
 import { defaults } from '../../../config/valley-projection';
-import { sum, scaled, type Vec3 } from '../../core/geometry';
+import { measurePolygon, sum, scaled, type Vec3 } from '../../core/geometry';
 import { channelPolygons, type Valley } from '../../domain/valley';
 import type { ReachFrame } from './frame';
 import { waterUnion, type WaterFace } from './water-union';
@@ -31,6 +31,14 @@ function clip(polygon: Polygon, axis: 0 | 1, bound: number, side: number): Polyg
 }
 
 function clipWindow(polygon: Polygon, x: number, y: number): Polygon {
+	let inside = true;
+	for (const p of polygon) {
+		if (p[0] < -x || p[0] > x || p[1] < -y || p[1] > y) {
+			inside = false;
+			break;
+		}
+	}
+	if (inside) return polygon;
 	const along = /* Exact arithmetic: X coordinate index. */ 0;
 	const across = /* Exact arithmetic: Y coordinate index. */ 1;
 	const low = /* Exact arithmetic: outward sign at the low bound. */ -1;
@@ -46,7 +54,8 @@ function clipWindow(polygon: Polygon, x: number, y: number): Polygon {
 function weld(surface: Mesh) {
 	const byPosition = new Map<string, number>();
 	return (p: Vec3) => {
-		const key = p.map((v) => Math.round(v * defaults.valleyWaterWeldPerM)).join(',');
+		const unit = defaults.valleyWaterWeldPerM;
+		const key = `${Math.round(p[0] * unit)},${Math.round(p[1] * unit)},${Math.round(p[2] * unit)}`;
 		const previous = byPosition.get(key);
 		if (previous !== undefined) return previous;
 		const index = surface.positions.length / 3;
@@ -61,6 +70,7 @@ export function waterSurface(valley: Valley, frame: ReachFrame, width: number, s
 	const point = weld(surface);
 	const polygons: Polygon[] = [];
 	const union = waterUnion();
+	let area = 0;
 	const append = ({ polygon, split }: WaterFace) => {
 		const indices = polygon.map(point);
 		// A fan from a boundary vertex can skip collinear seam edges. Use an interior fan
@@ -82,6 +92,7 @@ export function waterSurface(valley: Valley, frame: ReachFrame, width: number, s
 			else surface.indices.push(first, indices[next], indices[i]);
 		}
 		polygons.push(polygon);
+		area += measurePolygon(polygon).area;
 	};
 	const add = (world: Polygon) => {
 		const local = world.map(([x, y, z]): Vec3 => [...frame.toLocal(x, y), z * scale]);
@@ -92,11 +103,12 @@ export function waterSurface(valley: Valley, frame: ReachFrame, width: number, s
 			add([indices[i], indices[i + 1], indices[i + 2]].map((index) => [...vertices[index], level]));
 		}
 	}
+	const lakeArea = area;
 	const trunk = valley.reaches.filter(({ trunk }) => trunk);
 	const tributaries = valley.reaches.filter(({ trunk }) => !trunk);
 	for (const polygon of channelPolygons(trunk)) add(polygon);
 	for (const polygon of channelPolygons(tributaries)) add(polygon);
-	return { surface, polygons };
+	return { surface, polygons, area, lakeArea };
 }
 
 export type SectionPoint = { x: number; y: number; z: number; water: number; bankSide: -1 | 0 | 1 };

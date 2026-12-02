@@ -10,7 +10,8 @@ const { waterBucketSizeM, waterBankDistanceCapM, waterBucketRowStride } = defaul
 const size = waterBucketSizeM;
 export const bankLimit: number = waterBankDistanceCapM;
 type Edge = {
-	a: Vec2;
+	ax: number;
+	ay: number;
 	dx: number;
 	dy: number;
 	inverse: number;
@@ -34,7 +35,8 @@ function edge(a: Vec2, b: Vec2): Edge {
 	const halfX = Math.abs(dx) / 2;
 	const halfY = Math.abs(dy) / 2;
 	return {
-		a,
+		ax: a[0],
+		ay: a[1],
 		dx,
 		dy,
 		inverse: 1 / (dx * dx + dy * dy),
@@ -76,13 +78,16 @@ function spatial<T>() {
 	};
 }
 
-function projection({ a, dx, dy, inverse }: Edge, x: number, y: number) {
-	return Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) * inverse));
+function projection(edge: Edge, x: number, y: number) {
+	return Math.min(
+		1,
+		Math.max(0, ((x - edge.ax) * edge.dx + (y - edge.ay) * edge.dy) * edge.inverse)
+	);
 }
 
-function separation({ a, dx, dy }: Edge, x: number, y: number, t: number) {
-	const u = x - a[0] - dx * t;
-	const v = y - a[1] - dy * t;
+function separation(edge: Edge, x: number, y: number, t: number) {
+	const u = x - edge.ax - edge.dx * t;
+	const v = y - edge.ay - edge.dy * t;
 	return Math.sqrt(u * u + v * v);
 }
 
@@ -131,12 +136,17 @@ export function waterIndex(reaches: readonly Reach[], lakes: readonly DrainageLa
 		}
 	}
 	return {
+		hasChannelCandidates(x: number, y: number) {
+			return channels.at(x, y) !== undefined;
+		},
 		channel(x: number, y: number) {
 			let closest: Channel | undefined;
 			let trunk: { edge: Channel; t: number; distance: number } | undefined;
 			let bank = bankLimit;
 			let t = 0;
-			for (const candidate of channels.at(x, y) ?? []) {
+			const candidates = channels.at(x, y);
+			if (!candidates) return null;
+			for (const candidate of candidates) {
 				// Box distance bounds the segment distance. Keep trunk candidates that
 				// can win the wet-overlap preference even when a tributary is closer.
 				const limit = Math.max(
@@ -176,6 +186,11 @@ export function waterIndex(reaches: readonly Reach[], lakes: readonly DrainageLa
 			let distance = bankLimit;
 			let lake = inside;
 			for (const candidate of shores.at(x, y) ?? []) {
+				if (
+					Math.abs(x - candidate.midX) - candidate.halfX > distance ||
+					Math.abs(y - candidate.midY) - candidate.halfY > distance
+				)
+					continue;
 				if (inside && candidate.lake !== inside) continue;
 				const t = projection(candidate, x, y);
 				const d = separation(candidate, x, y, t);

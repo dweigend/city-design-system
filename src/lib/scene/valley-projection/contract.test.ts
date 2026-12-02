@@ -2,10 +2,16 @@ import { expect, test } from 'bun:test';
 import { TerrainGrid } from '../../domain/terrain-grid';
 import { Valley } from '../../domain/valley';
 import { reachFrame, windowFrame } from './frame';
-import { sectionCuts } from './sections';
+import { sectionCutsByStation } from './sections';
 import { waterSurface } from './water';
 import { waterUnion } from './water-union';
-import { projectValley, projectValleyWindow, valleyTriangleBudget } from './index';
+import {
+	createValleyProjector,
+	projectValley,
+	projectValleyWindow,
+	readValleyKpis,
+	valleyTriangleBudget
+} from './index';
 
 test('frames the regional reach as a cut block within the triangle budget', () => {
 	const valley = Valley.create({ seed: 1201 });
@@ -121,15 +127,17 @@ test('covers every wet area of a reversed or crosswise window with upward water'
 });
 
 test('inserts both banks and bed samples for three streams between raster rows', () => {
-	const cuts = sectionCuts(
+	const [before, cuts, after] = sectionCutsByStation(
 		[-180, 7, 99].map((y) => [
 			[4, y, 2],
 			[20, y, 1],
 			[20, y + 4.8, 1],
 			[4, y + 4.8, 2]
 		]),
-		12
+		[0, 12, 24]
 	);
+	expect(before).toHaveLength(0);
+	expect(after).toHaveLength(0);
 	expect(cuts.filter(({ bank }) => bank)).toHaveLength(6);
 	expect(cuts.filter(({ bank }) => !bank).map(({ across }) => Math.round(across))).toEqual([
 		-178, 9, 101
@@ -263,4 +271,31 @@ test('marks a later water face with an existing collinear seam vertex for interi
 		[1, 0, 1],
 		[2, 0, 0]
 	]);
+});
+
+test('reuses raster samples across runoff with detached output and exact replay', () => {
+	const project = createValleyProjector();
+	for (const [seed, relief] of [
+		[1201, 0],
+		[42, 1]
+	]) {
+		const catchment = Valley.createCatchment({ seed, parameters: { relief } });
+		const previous = project(catchment.create());
+		const field = previous.drawables.find(({ terrainField }) => terrainField)?.terrainField;
+		if (!field) throw new Error('Expected the projected raster');
+		// Uploaded texels are mutable and may be transferred by a worker.
+		field.samples.fill(NaN);
+		const changed = catchment.create(1.5);
+		const cached = project(changed);
+		const fresh = projectValley(changed);
+		expect(cached.reach).toBe(previous.reach);
+		expect(cached).toEqual(fresh);
+		const kpis = readValleyKpis(cached);
+		expect(kpis.reliefM).toBeGreaterThan(0);
+		expect(kpis.waterShare).toBeGreaterThan(0);
+		expect(kpis.waterShare).toBeLessThan(1);
+		if (relief === 0) expect(kpis.lakeArea).toBe(0);
+		else expect(kpis.lakeArea).toBeGreaterThan(0);
+		expect(project(catchment.create())).toEqual(projectValley(catchment.create()));
+	}
 });
