@@ -1,0 +1,130 @@
+import { expect, test } from 'bun:test';
+import { defineInput } from '$lib/core/params';
+import { createSession, toStage, type SessionOptions } from './session';
+import type { CodeResult, Frame, Input } from './types';
+
+const schema = defineInput({
+	height: { label: 'Height', unit: 'm', min: 1, max: 10, step: 1, default: 2 }
+});
+const presets = [
+	{ id: 'small', label: 'Small', source: '// small', input: { height: 2 } },
+	{ id: 'large', label: 'Large', source: '// large', input: { height: 8 } }
+] as const;
+
+function frame(input: Input): Frame {
+	return {
+		kind: 'frame',
+		input,
+		view: 'iso',
+		drawables: [],
+		readings: [{ id: 'height', label: 'Height', value: input.height as number }]
+	};
+}
+
+function options(overrides: Partial<SessionOptions> = {}): SessionOptions {
+	return {
+		schema,
+		presets,
+		produce: frame,
+		initialFrame: frame(presets[0].input),
+		initialView: 'iso',
+		...overrides
+	};
+}
+
+test('view changes compose accepted geometry and leave model work current', async () => {
+	const pending = Promise.withResolvers<Frame>();
+	const session = createSession(options({ produce: () => pending.promise }));
+	session.setInput({ height: 3 });
+	const { revision, frame: accepted } = session.snapshot;
+	session.setView('plan');
+	expect(session.snapshot.revision).toBe(revision);
+	expect(toStage(session.snapshot)).toEqual({ view: 'plan', drawables: accepted.drawables });
+	pending.resolve(frame({ height: 3 }));
+	await pending.promise;
+	expect(session.snapshot.view).toBe('plan');
+	expect(session.snapshot.frame.readings[0].value).toBe(3);
+	session.close();
+});
+
+test('overlapping edit, slider move and preset switch reject stale replies', async () => {
+	const started = Promise.withResolvers<AbortSignal>();
+	const code = Promise.withResolvers<CodeResult>();
+	const slider = Promise.withResolvers<Frame>();
+	const preset = Promise.withResolvers<Frame>();
+	let sliderSignal: AbortSignal | undefined;
+	const session = createSession(
+		options({
+			evaluate(_source, _input, signal) {
+				started.resolve(signal);
+				return code.promise;
+			},
+			produce(input, signal) {
+				if (input.height === 8) return preset.promise;
+				sliderSignal = signal;
+				return slider.promise;
+			}
+		})
+	);
+	session.setCodeOpen(true);
+	session.editSource('// keep this comment');
+	const codeSignal = await started.promise;
+	session.setInput({ height: 5 }, false);
+	expect(codeSignal.aborted).toBe(true);
+	expect(session.snapshot.source).toBe('// keep this comment');
+	expect(session.snapshot.modified).toBe(true);
+	const revision = session.snapshot.revision;
+	session.commitInput();
+	expect(session.snapshot.revision).toBe(revision);
+	session.selectPreset('large');
+	expect(sliderSignal?.aborted).toBe(true);
+	expect(session.snapshot.revision).toBe(revision + 1);
+	preset.resolve(frame({ height: 8 }));
+	await preset.promise;
+	code.resolve({ ok: true, output: frame({ height: 7 }) });
+	slider.resolve(frame({ height: 5 }));
+	await slider.promise;
+	expect(session.snapshot.frame.input).toEqual({ height: 8 });
+	expect(session.snapshot.source).toBe('// large');
+	expect(session.snapshot.modified).toBe(false);
+	session.close();
+});
+
+test('reset restores authored source, input and the inspector marker', async () => {
+	const session = createSession(options());
+	session.setCodeOpen(true);
+	session.editSource('// user comment');
+	session.setInput({ height: 6 });
+	await Promise.resolve();
+	expect(session.snapshot.frame.input).toEqual({ height: 6 });
+	expect(session.snapshot.modified).toBe(true);
+	expect(session.snapshot.source).toBe('// user comment');
+	session.reset();
+	await Promise.resolve();
+	expect(session.snapshot.frame.input).toEqual({ height: 2 });
+	expect(session.snapshot.modified).toBe(false);
+	expect(session.snapshot.source).toBe('// small');
+	session.close();
+});
+
+test('diagnostics retain the last accepted frame and its readings', async () => {
+	const result = Promise.withResolvers<CodeResult>();
+	const started = Promise.withResolvers<void>();
+	const session = createSession(
+		options({
+			evaluate: () => {
+				started.resolve();
+				return result.promise;
+			}
+		})
+	);
+	const { frame } = session.snapshot;
+	session.setCodeOpen(true);
+	session.editSource('broken');
+	await started.promise;
+	result.resolve({ ok: false, diagnostic: { message: 'Unexpected token', from: 0, to: 1 } });
+	await result.promise;
+	expect(session.snapshot.frame).toBe(frame);
+	expect(session.snapshot.diagnostics[0].message).toBe('Unexpected token');
+	session.close();
+});

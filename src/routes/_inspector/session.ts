@@ -1,0 +1,208 @@
+import type { InputSchema } from '$lib/core/params';
+import type { View } from '$lib/scene/stage';
+import type { Diagnostic } from '$lib/ui/code-editor';
+import { defaults } from '../../config/inspector';
+import { normalizeInput } from './input';
+import type { CodeResult, Frame, Input, Preset } from './types';
+
+type Evaluate = (source: string, input: Input, signal: AbortSignal) => Promise<CodeResult>;
+
+export type SessionOptions = Readonly<{
+	schema: InputSchema;
+	presets: readonly Preset[];
+	initialFrame: Frame;
+	initialPreset?: string;
+	initialView: View;
+	produce: (input: Input, signal: AbortSignal) => Frame | Promise<Frame>;
+	evaluate?: Evaluate;
+}>;
+
+type Snapshot = Readonly<{
+	preset: Preset;
+	source: string;
+	input: Input;
+	frame: Frame;
+	view: View;
+	revision: number;
+	codeOpen: boolean;
+	modified: boolean;
+	pending: boolean;
+	diagnostics: readonly Diagnostic[];
+}>;
+
+type Job = {
+	controller: AbortController;
+	viewRevision: number;
+	kind: 'source' | 'draft' | 'model';
+};
+
+export function toStage({ frame, view }: Pick<Snapshot, 'frame' | 'view'>) {
+	return { drawables: frame.drawables, view };
+}
+
+export function createSession(options: SessionOptions, publish?: (snapshot: Snapshot) => void) {
+	const { schema, presets, produce } = options;
+	const findPreset = (id: string) => {
+		const preset = presets.find((preset) => preset.id === id);
+		if (!preset) throw new RangeError(`Unknown preset "${id}"`);
+		return preset;
+	};
+	const initial =
+		options.initialPreset === undefined ? presets[0] : findPreset(options.initialPreset);
+	if (!initial) throw new Error('An inspector session needs a preset');
+	let snapshot: Snapshot = {
+		preset: initial,
+		source: initial.source,
+		input: normalizeInput(schema, options.initialFrame.input, true),
+		frame: options.initialFrame,
+		view: options.initialFrame.view ?? initial.view ?? options.initialView,
+		revision: 0,
+		codeOpen: false,
+		modified: false,
+		pending: false,
+		diagnostics: []
+	};
+	let active: Job | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let viewRevision = 0;
+	let closed = false;
+
+	function update(patch: Partial<Snapshot>) {
+		if (closed) return;
+		snapshot = { ...snapshot, ...patch };
+		publish?.(snapshot);
+	}
+
+	function cancel() {
+		clearTimeout(timer);
+		timer = undefined;
+		active?.controller.abort();
+		active = undefined;
+	}
+
+	function begin(kind: Job['kind'], patch: Partial<Snapshot>) {
+		cancel();
+		const job = { controller: new AbortController(), viewRevision, kind };
+		active = job;
+		update({ ...patch, revision: snapshot.revision + 1, pending: true, diagnostics: [] });
+		return job;
+	}
+
+	function current(job: Job) {
+		return active === job && !closed;
+	}
+
+	function accept(job: Job, frame: Frame) {
+		if (!current(job)) return;
+		const input = normalizeInput(schema, frame.input, true);
+		active = undefined;
+		update({
+			input,
+			frame,
+			pending: false,
+			view: job.viewRevision === viewRevision ? (frame.view ?? snapshot.view) : snapshot.view
+		});
+	}
+
+	function fail(job: Job, diagnostic: Diagnostic) {
+		if (!current(job)) return;
+		active = undefined;
+		update({ pending: false, diagnostics: [diagnostic] });
+	}
+
+	function report(job: Job, error: unknown) {
+		fail(job, {
+			message: error instanceof Error ? error.message : 'Could not generate the preset'
+		});
+	}
+
+	async function generate(job: Job, input: Input) {
+		try {
+			accept(job, await produce(input, job.controller.signal));
+		} catch (error) {
+			report(job, error);
+		}
+	}
+
+	async function evaluate(job: Job, source: string, input: Input) {
+		try {
+			const signal = job.controller.signal;
+			const result = options.evaluate
+				? await options.evaluate(source, input, signal)
+				: await import('./code-client').then(({ runCode }) =>
+						current(job) ? runCode({ source, input, schema }, signal) : undefined
+					);
+			if (!result) return;
+			if (!current(job)) return;
+			if (!result.ok) fail(job, result.diagnostic);
+			else if (result.output.kind === 'request') {
+				await generate(job, normalizeInput(schema, result.output.input));
+			} else accept(job, result.output);
+		} catch (error) {
+			report(job, error);
+		}
+	}
+
+	function selectPreset(id: string) {
+		if (closed) return;
+		const preset = findPreset(id);
+		const input = normalizeInput(schema, preset.input);
+		const job = begin('model', {
+			preset,
+			input,
+			source: preset.source,
+			modified: false,
+			view: preset.view ?? options.initialView
+		});
+		void generate(job, input);
+	}
+
+	function setInput(input: Input, commit = true) {
+		if (closed) return;
+		const normalized = normalizeInput(schema, input);
+		const job = begin(commit ? 'model' : 'draft', { input: normalized, modified: true });
+		if (commit) void generate(job, normalized);
+	}
+
+	return {
+		get snapshot() {
+			return snapshot;
+		},
+		presets,
+		setCodeOpen(codeOpen: boolean) {
+			if (closed || codeOpen === snapshot.codeOpen) return;
+			if (!codeOpen && active?.kind === 'source') {
+				cancel();
+				update({ codeOpen, pending: false });
+			} else update({ codeOpen });
+		},
+		editSource(source: string) {
+			if (closed || !snapshot.codeOpen || source === snapshot.source) return;
+			const { input } = snapshot;
+			const job = begin('source', { source, modified: false });
+			timer = setTimeout(() => {
+				timer = undefined;
+				void evaluate(job, source, input);
+			}, defaults.codeDebounceMs);
+		},
+		setInput,
+		commitInput() {
+			if (closed || active?.kind !== 'draft') return;
+			active.kind = 'model';
+			void generate(active, snapshot.input);
+		},
+		setView(view: View) {
+			if (closed || snapshot.view === view) return;
+			viewRevision++;
+			update({ view });
+		},
+		selectPreset,
+		reset() {
+			selectPreset(snapshot.preset.id);
+		},
+		close() {
+			cancel();
+			closed = true;
+		}
+	};
+}

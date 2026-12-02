@@ -50,6 +50,7 @@ const configOwners = {
 	'lib/scene/sandbox-projection': 'sandbox-projection',
 	'lib/scene/sandbox-interaction': 'sandbox-interaction',
 	'routes/surfaces': 'surface-specimens',
+	'routes/_inspector': 'inspector',
 	'routes/blocks': 'blocks-board',
 	'routes/sandbox': 'sandbox-brush',
 	'routes/town': 'town-parks|town-review',

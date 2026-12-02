@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import { chapterAt } from '../chapters';
 	import ColorSpecimen from './ColorSpecimen.svelte';
@@ -65,6 +66,7 @@
 </section>
 
 <InspectorSpecimen />
+<p><a href={resolve('/interface/live')}>Live preset example</a></p>
 <ControlsSpecimen />
 <ColorSpecimen />
 
