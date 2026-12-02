@@ -110,6 +110,7 @@
 			<InspectorPanel
 				{groups}
 				modified={snapshot.modified}
+				canReset={snapshot.canReset}
 				onReset={() => session.reset()}
 				portalTo={fullscreen ? root : undefined}
 			>

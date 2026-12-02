@@ -3,6 +3,7 @@ import { PlaceableObject, type Shape } from '$lib/core/object';
 import { defineInput } from '$lib/core/params';
 import { defaults } from '../../config/inspector';
 import { createMeshRegistry, decodeOutput, encodeOutput } from './codec';
+import { createSession } from './session';
 import type { Frame } from './types';
 
 const schema = defineInput({
@@ -91,6 +92,95 @@ test('rejects Float32 overflow and invalid indices', () => {
 	expect(() => encodeOutput(frame({ ...triangle, indices: [0, 1, 3] }), schema)).toThrow(
 		'in-range'
 	);
+});
+
+test('rejects empty mesh warp offsets and retains the last accepted frame', async () => {
+	const accepted = frame();
+	const rejected = {
+		...accepted,
+		drawables: [{ ...accepted.drawables[0], warp: { fill: [], amount: 1 } }],
+		readings: []
+	};
+	const settled = Promise.withResolvers<void>();
+	const session = createSession(
+		{
+			schema,
+			presets: [
+				{ id: 'triangle', label: 'Triangle', source: '// original', input: accepted.input }
+			],
+			initialFrame: accepted,
+			initialView: 'plan',
+			produce: () => accepted
+		},
+		({ revision, pending }) => {
+			if (revision && !pending) settled.resolve();
+		}
+	);
+	try {
+		session.setCodeOpen(true);
+		session.editSource(`export default () => (${JSON.stringify(rejected)})`);
+		await settled.promise;
+		expect(session.snapshot.diagnostics[0]?.message).toContain(
+			'Preset output.drawables[0].warp.fill: expected 6 offsets'
+		);
+		expect(session.snapshot.frame).toBe(accepted);
+	} finally {
+		session.close();
+	}
+});
+
+test('requires a pair of warp offsets per explicit stroke endpoint', () => {
+	const value = frame();
+	const drawable = {
+		...value.drawables[0],
+		strokeSegments: [0, 0, 0, 1, 0, 0],
+		warp: { fill: [0, 0, 1, 0, 0, 1], stroke: [0, 0, 1, 0], amount: 1 }
+	};
+	const warped = { ...value, drawables: [drawable] };
+	expect(decodeOutput(encodeOutput(warped, schema).output)).toEqual(warped);
+	expect(() =>
+		encodeOutput(
+			{ ...value, drawables: [{ ...drawable, warp: { ...drawable.warp, stroke: [0, 0] } }] },
+			schema
+		)
+	).toThrow('warp.stroke: expected 4 offsets');
+	expect(() =>
+		encodeOutput({ ...value, drawables: [{ ...drawable, strokeSegments: undefined }] }, schema)
+	).toThrow('warp.stroke: expected explicit stroke segments');
+});
+
+test('counts fill offsets for boxes and prisms with a repeated closing point', () => {
+	const box = { kind: 'box', center: [1, 2, 3], rotation: 1, size: [4, 5, 6] } as const;
+	const flatPrism = {
+		kind: 'prism',
+		polygon: [
+			[0, 0],
+			[1, 0],
+			[0, 1],
+			[0, 0]
+		],
+		base: 2,
+		top: 2
+	} as const;
+	for (const [shape, count] of [
+		[box, 16],
+		[flatPrism, 6],
+		[{ ...flatPrism, top: 3 }, 12]
+	] as const) {
+		const value = frame(shape);
+		const withOffsets = (count: number) => ({
+			...value,
+			drawables: [
+				{ ...value.drawables[0], warp: { fill: Array<number>(count).fill(0), amount: 1 } }
+			]
+		});
+		expect(decodeOutput(encodeOutput(withOffsets(count), schema).output)).toEqual(
+			withOffsets(count)
+		);
+		expect(() => encodeOutput(withOffsets(count - 2), schema)).toThrow(
+			`warp.fill: expected ${count} offsets`
+		);
+	}
 });
 
 test('rejects oversized terrain texture axes before uploading data', () => {

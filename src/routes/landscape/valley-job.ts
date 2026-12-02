@@ -2,7 +2,7 @@ import { measureRiver } from '$lib/domain/river-metrics';
 import { Valley, type ValleyCatchment } from '$lib/domain/valley';
 import { createValleyProjector, readValleyKpis } from '$lib/scene/valley-projection';
 import type { Frame } from '../_inspector/types';
-import type { ValleyRequest } from './descriptor';
+import { riverReadings, type ValleyRequest } from './descriptor';
 
 export type ValleyTiming = { generationMs: number; projectionMs: number };
 export type TimedFrame = Frame & { telemetry: ValleyTiming & { triangles: number } };
@@ -57,7 +57,9 @@ export function createValleyJob() {
 					value: metrics.riverLength / 1000,
 					unit: 'km',
 					precision: 3
-				}
+				},
+				{ ...riverReadings.valleyLength, value: metrics.valleyLength / 1000 },
+				{ ...riverReadings.wetWidth, value: metrics.wetWidth }
 			],
 			telemetry: {
 				generationMs: generated - start,

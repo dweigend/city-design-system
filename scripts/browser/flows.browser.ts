@@ -1095,6 +1095,12 @@ journeys(
 		await expect(readings).toContainText('Relief');
 		await expect(readings).toContainText('Water share');
 		await expect(readings).toContainText('Lake area');
+		await expect(readings.locator('div').filter({ hasText: 'Valley length' })).toHaveText(
+			/Valley length\s*[\d,.]+\.\d{3}\s*km/
+		);
+		await expect(readings.locator('div').filter({ hasText: 'Median river width' })).toHaveText(
+			/Median river width\s*[\d,]+\s*m/
+		);
 		for (const attribute of ['data-generation-ms', 'data-projection-ms', 'data-triangles']) {
 			await expect(hero).toHaveAttribute(attribute, /^\d/);
 		}
@@ -1157,7 +1163,28 @@ journeys(
 		expect(fetched(clientAsset)).toBe(true);
 		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
 		await expect(hero.locator('canvas')).toHaveCount(1);
+		const reset = hero.getByRole('button', { name: 'Reset to preset' });
+		await expect(reset).toBeVisible();
+		await expect(hero.getByText('Modified by inspector')).toHaveCount(0);
+		await content.fill('export default (');
+		await expect(source.getByLabel('Code diagnostics')).toBeVisible();
+		await expect(reset).toBeVisible();
+		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
+			'aria-valuenow',
+			'1.5'
+		);
 		await hero.screenshot({ path: journeys.info().outputPath('landscape-code-desktop.png') });
+		await reset.focus();
+		await expect(reset).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(hero.getByRole('group', { name: 'Inspector', exact: true })).toBeFocused();
+		await expect(content).toContainText("return { kind: 'request', input }");
+		await expect(reset).toHaveCount(0);
+		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
+		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
+			'aria-valuenow',
+			'1'
+		);
 		await hero.getByRole('button', { name: 'Hide code' }).click();
 		await expect(source).toHaveCount(0);
 	}

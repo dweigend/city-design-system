@@ -29,6 +29,7 @@ type Snapshot = Readonly<{
 	revision: number;
 	codeOpen: boolean;
 	modified: boolean;
+	canReset: boolean;
 	pending: boolean;
 	diagnostics: readonly Diagnostic[];
 }>;
@@ -53,15 +54,20 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	const initial =
 		options.initialPreset === undefined ? presets[0] : findPreset(options.initialPreset);
 	if (!initial) throw new Error('An inspector session needs a preset');
+	let presetInput = normalizeInput(schema, initial.input);
+	const differsFromPreset = (input: Input) =>
+		Object.entries(presetInput).some(([key, value]) => !Object.is(input[key], value));
+	const initialInput = normalizeInput(schema, options.initialFrame.input, true);
 	let snapshot: Snapshot = {
 		preset: initial,
 		source: initial.source,
-		input: normalizeInput(schema, options.initialFrame.input, true),
+		input: initialInput,
 		frame: options.initialFrame,
 		view: options.initialFrame.view ?? initial.view ?? options.initialView,
 		revision: 0,
 		codeOpen: false,
 		modified: false,
+		canReset: differsFromPreset(initialInput),
 		pending: false,
 		diagnostics: []
 	};
@@ -69,11 +75,16 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let viewRevision = 0;
 	let closed = false;
+	let resumeSource = false;
 	let edited: { kind: 'frame'; source: string } | { kind: 'request' } | undefined;
 
 	function update(patch: Partial<Snapshot>) {
 		if (closed) return;
-		snapshot = { ...snapshot, ...patch };
+		const next = { ...snapshot, ...patch };
+		snapshot = {
+			...next,
+			canReset: next.source !== next.preset.source || differsFromPreset(next.input)
+		};
 		publish?.(snapshot);
 	}
 
@@ -166,6 +177,8 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		if (closed) return;
 		const preset = findPreset(id);
 		const input = normalizeInput(schema, preset.input);
+		presetInput = input;
+		resumeSource = false;
 		edited = undefined;
 		const job = begin('preset', {
 			preset,
@@ -197,8 +210,14 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		setCodeOpen(codeOpen: boolean) {
 			if (closed || codeOpen === snapshot.codeOpen) return;
 			if (!codeOpen && active?.kind === 'source') {
+				resumeSource = true;
 				cancel();
 				update({ codeOpen, pending: false });
+			} else if (codeOpen && resumeSource) {
+				resumeSource = false;
+				const { source, input } = snapshot;
+				const job = begin('source', { codeOpen });
+				void evaluate(job, source, input);
 			} else update({ codeOpen });
 		},
 		editSource(source: string) {

@@ -1,3 +1,4 @@
+import { resolveExtrusionProfile } from '$lib/core/object';
 import type { InputSchema } from '$lib/core/params';
 import { invalid, normalizeInput } from './input';
 import {
@@ -104,8 +105,39 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 			object({ fill: numbers, stroke: optional(numbers), amount: coordinate }, ['fill', 'amount'])
 		)
 	} satisfies { [K in keyof Drawable]-?: Reader<WireDrawable[K]> };
-	return (value, path) =>
-		required(readFields(value, path, readers), path, ['id', 'shape', 'color', 'finish']);
+	return (value, path) => {
+		const drawable = required(readFields(value, path, readers), path, [
+			'id',
+			'shape',
+			'color',
+			'finish'
+		]);
+		validateWarp(drawable, path);
+		return drawable;
+	};
+}
+
+function validateWarp({ shape, strokeSegments, warp }: WireDrawable, path: string) {
+	if (!warp) return;
+	// The stage uses two horizontal offsets per XYZ vertex or explicit stroke endpoint.
+	const fillOffsets = fillVertexCount(shape) * 2;
+	if (warp.fill.length !== fillOffsets)
+		invalid(`${path}.warp.fill`, `expected ${fillOffsets} offsets for fill vertices`);
+	if (!warp.stroke) return;
+	if (!strokeSegments || strokeSegments.length % 6 !== 0)
+		invalid(`${path}.warp.stroke`, 'expected explicit stroke segments with two XYZ endpoints each');
+	const strokeOffsets = (strokeSegments.length / 3) * 2;
+	if (warp.stroke.length !== strokeOffsets)
+		invalid(
+			`${path}.warp.stroke`,
+			`expected ${strokeOffsets} offsets for explicit stroke endpoints`
+		);
+}
+
+function fillVertexCount(shape: WireShape) {
+	if (shape.kind === 'mesh') return shape.positions.length / 3;
+	const { ring, base, top } = resolveExtrusionProfile(shape);
+	return ring.length * (base === top ? 1 : 2);
 }
 
 const precision: Reader<number> = (value, path) => {

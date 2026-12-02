@@ -15,8 +15,10 @@
 		open?: string[];
 		/** Render a preset selector above the controls. */
 		preset?: Snippet;
-		/** Set when the committed values differ from the current preset. */
+		/** Show the inspector override status. */
 		modified?: boolean;
+		/** Show the reset action. Defaults to the inspector override status. */
+		canReset?: boolean;
 		onReset?: () => void;
 		/** Portal container for choice menus, for example in fullscreen. */
 		portalTo?: string | Element;
@@ -28,12 +30,14 @@
 		open = $bindable(),
 		preset,
 		modified = false,
+		canReset,
 		onReset,
 		portalTo
 	}: Props = $props();
 
 	const items = $derived(groups.map(({ id, label }) => ({ value: id, label })));
 	const openGroups = $derived(open ?? items.slice(0, 1).map(({ value }) => value));
+	const showReset = $derived((canReset ?? modified) && onReset !== undefined);
 	let panelRoot: HTMLDivElement;
 
 	function setOpenGroups(next: string[]) {
@@ -98,11 +102,11 @@
 			{/if}
 		{/snippet}
 	</Accordion>
-	<div class="inspector-status" data-modified={modified}>
+	<div class="inspector-status" data-visible={modified || showReset}>
 		<span class="small" class:inspector-visually-hidden={!modified} role="status">
 			{modified ? 'Modified by inspector' : ''}
 		</span>
-		{#if modified && onReset}
+		{#if showReset}
 			<Button label="Reset to preset" size="s" onclick={reset} />
 		{/if}
 	</div>

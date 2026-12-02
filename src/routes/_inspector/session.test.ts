@@ -126,8 +126,54 @@ test('diagnostics retain the last accepted frame and its readings', async () => 
 	await result.promise;
 	expect(session.snapshot.frame).toBe(frame);
 	expect(session.snapshot.diagnostics[0].message).toBe('Unexpected token');
+	expect(session.snapshot.modified).toBe(false);
+	expect(session.snapshot.canReset).toBe(true);
+	session.reset();
+	expect(session.snapshot.canReset).toBe(false);
 	session.close();
 });
+
+for (const timing of ['during debounce', 'during evaluation']) {
+	test(`reopening evaluates the retained source after hiding ${timing}`, async () => {
+		const started = Promise.withResolvers<AbortSignal>();
+		const stale = Promise.withResolvers<CodeResult>();
+		const output = frame({ height: 7 });
+		const sources: string[] = [];
+		const session = createSession(
+			options({
+				evaluate(source, _input, signal) {
+					sources.push(source);
+					if (timing === 'during evaluation' && sources.length === 1) {
+						started.resolve(signal);
+						return stale.promise;
+					}
+					return Promise.resolve({ ok: true, output });
+				}
+			})
+		);
+		try {
+			const accepted = session.snapshot.frame;
+			const source = '// edited frame';
+			session.setCodeOpen(true);
+			session.editSource(source);
+			const signal = timing === 'during evaluation' ? await started.promise : undefined;
+			session.setCodeOpen(false);
+			if (signal) expect(signal.aborted).toBe(true);
+			expect(session.snapshot.source).toBe(source);
+			expect(session.snapshot.frame).toBe(accepted);
+			expect(session.snapshot.pending).toBe(false);
+			session.setCodeOpen(true);
+			await Promise.resolve();
+			expect(session.snapshot.frame).toBe(output);
+			stale.resolve({ ok: true, output: frame({ height: 5 }) });
+			await stale.promise;
+			expect(session.snapshot.frame.readings[0].value).toBe(7);
+			expect(sources).toEqual(signal ? [source, source] : [source]);
+		} finally {
+			session.close();
+		}
+	});
+}
 
 test('a live frame can return a request on the next change and hand subsequent inputs to the model', async () => {
 	const evaluated = Promise.withResolvers<void>();

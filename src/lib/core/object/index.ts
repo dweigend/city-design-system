@@ -22,3 +22,5 @@ export type {
 
 /** Creates the fixed house fixture in meters, with detached parts and anchors. */
 export { example as houseExample } from './house-example';
+/** Resolves the planar ring and heights used to extrude a box or prism. */
+export { resolveExtrusionProfile } from './extrusion';

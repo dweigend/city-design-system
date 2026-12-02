@@ -1099,17 +1099,18 @@
 	.inspector-panel .control-select-field, .inspector-controls > .cluster { min-inline-size: 0; }
 	.inspector-panel .control-select-field .control { justify-content: space-between; white-space: normal; }
 	.inspector-controls { display: grid; gap: var(--space-4); }
-	.inspector-preset, .inspector-status[data-modified='true'] {
+	.inspector-preset, .inspector-status[data-visible='true'] {
 		display: grid;
 		padding: var(--space-3) var(--space-4);
 	}
 	.inspector-preset { border-block-end: var(--hair) solid var(--line); }
-	.inspector-status[data-modified='true'] {
+	.inspector-status[data-visible='true'] {
 		grid-template-columns: 1fr auto;
 		align-items: center;
 		gap: var(--space-2);
 		border-block-start: var(--hair) solid var(--line);
 	}
+	.inspector-status > button { grid-column: 2; }
 	.inspector-kpis dl { margin: 0; }
 	.inspector-kpi {
 		display: flex;

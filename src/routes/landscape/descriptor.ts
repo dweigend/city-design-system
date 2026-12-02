@@ -13,6 +13,11 @@ export const terrainSchema = defineInput({
 
 export type ValleyRequest = InputValues<typeof terrainSchema>;
 
+export const riverReadings = {
+	valleyLength: { id: 'valley-length', label: 'Valley length', unit: 'km', precision: 3 },
+	wetWidth: { id: 'median-river-width', label: 'Median river width', unit: 'm', precision: 0 }
+} as const;
+
 export const viewParameter = {
 	id: 'view',
 	description: 'Camera projection.',
