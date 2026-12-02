@@ -39,8 +39,12 @@ export {
 	/** The perimeter holding, its neighboring perimeter block, and the merged hall of the Town study. */
 	type TownHouseBlock
 } from './parcel-town';
-/** Builds the mixed-use town house recipe within the site's coarse spacing. */
-export { createCityHouseRecipe, townHouseRecipe } from './town-program';
+export {
+	/** Builds the city house recipe using the active profile and shared datum schedule. */
+	createCityHouseRecipe,
+	/** Builds the mixed-use town house recipe within the site's coarse spacing. */
+	townHouseRecipe
+} from './town-program';
 
 export {
 	/** Places a grounded spanning frame on parcel-house roofs or dedicated terrain piers. */
@@ -58,8 +62,12 @@ export {
 
 /** Reads the park and shore policy overlay over addressed holdings. */
 export { readCityParkMask } from './park-mask';
-/** Intersects the common bay and sampled terrain with complete bands on the city datum. */
-export { createParcelStoreySizing, readCityStoreyElevation } from './vertical';
+export {
+	/** Intersects the common bay and sampled terrain with complete bands on the city datum. */
+	createParcelStoreySizing,
+	/** Reads the elevation of one boundary of the repeating city storey schedule. */
+	readCityStoreyElevation
+} from './vertical';
 /** Reads the common coarse base and roof levels of parcel members. */
 export { readParcelStoreyWindow } from './base';
 

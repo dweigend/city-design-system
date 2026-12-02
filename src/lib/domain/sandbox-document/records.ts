@@ -236,19 +236,68 @@ export function savedEdit(operation: SandboxEdit, world: WorldIdentity) {
 		: operation;
 }
 
-export function replayEdit(input: unknown, world: WorldIdentity, readsOverrides = true) {
+function replayHost(input: unknown, worldId: string) {
+	const host = readWorldReference(input);
+	if (!host || host.world !== worldId) throw new SandboxDataError('Invalid saved host reference');
+	return host.kind === 'ground'
+		? { kind: host.kind, point: groundKey(host.key) }
+		: { kind: host.kind, id: host.key };
+}
+
+function rebasePlacementId(id: string, sourceId: string, targetId: string) {
+	let value: unknown;
+	try {
+		value = JSON.parse(id);
+	} catch (cause) {
+		throw new SandboxDataError('Invalid saved placement ID', { cause });
+	}
+	// A slot ID combines the world scope, kind and local key.
+	if (!Array.isArray(value) || value.length !== 3)
+		throw new SandboxDataError('Invalid saved placement ID');
+	const parts: readonly unknown[] = value;
+	const [world, kind, key] = parts;
+	if (
+		world !== sourceId ||
+		typeof kind !== 'string' ||
+		typeof key !== 'string' ||
+		encodeKey([world, kind, key]) !== id
+	)
+		throw new SandboxDataError('Invalid saved placement ID');
+	return encodeKey([targetId, kind, key]);
+}
+
+function rebaseEdit(operation: SandboxEdit, sourceId: string, targetId: string): SandboxEdit {
+	if (operation.kind === 'remove')
+		return { ...operation, id: rebasePlacementId(operation.id, sourceId, targetId) };
+	const overrides = operation.finishOverrides?.map(({ ref, ...finish }) => {
+		if (ref.world !== sourceId) throw new SandboxDataError('Invalid saved finish reference');
+		return { ...finish, ref: createWorldReference(targetId, ref.kind, ref.key) };
+	});
+	const id =
+		operation.kind === 'replace' ? rebasePlacementId(operation.id, sourceId, targetId) : undefined;
+	return {
+		...operation,
+		...(id === undefined ? {} : { id }),
+		...(overrides ? { finishOverrides: overrides } : {})
+	};
+}
+
+export function replayEdit(
+	input: unknown,
+	world: WorldIdentity,
+	readsOverrides: boolean,
+	targetWorldId: string
+) {
 	const source = record(input);
-	const operation: Record<string, unknown> = readsOverrides
+	const operation = readsOverrides
 		? source
 		: { ...source, cellOverrides: undefined, finishOverrides: undefined };
-	if (operation.kind !== 'place') return edit(operation);
-	const host = readWorldReference(operation.host);
-	if (!host || host.world !== world.id) throw new SandboxDataError('Invalid saved host reference');
-	const local =
-		host.kind === 'ground'
-			? { kind: host.kind, point: groundKey(host.key) }
-			: { kind: host.kind, id: host.key };
-	return edit({ ...operation, host: local });
+	const parsed = edit(
+		operation.kind === 'place'
+			? { ...operation, host: replayHost(operation.host, world.id) }
+			: operation
+	);
+	return world.id === targetWorldId ? parsed : rebaseEdit(parsed, world.id, targetWorldId);
 }
 
 // Exact arithmetic: a serialized ground key has three integer coordinates.

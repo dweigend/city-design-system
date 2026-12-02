@@ -371,14 +371,16 @@ function createDocument(
 
 /** Restores a versioned document by replaying every stroke, then moving to the saved position.
  * Rejects malformed data, invalid strokes, a different world or an incompatible registry.
- * The caller may list earlier registry revisions whose builders are compatible with this world.
+ * The caller may list compatible registry revisions and one earlier ID for the same plan.
+ * When that earlier ID matches the save, replay uses the current world ID for its addresses.
  * An unavailable host becomes an orphan that stays in history and is omitted from projection. */
 export function restoreSandboxDocument(
 	json: string,
 	expectedWorld?: WorldIdentity,
 	resolveParams?: ResolveParams,
 	compatibleRegistryRevisions: readonly string[] = [],
-	validate?: ValidatePlacement
+	validate?: ValidatePlacement,
+	compatibleWorldId?: string
 ) {
 	if (
 		json.length > defaults.maxRestoreBytes ||
@@ -421,7 +423,7 @@ export function restoreSandboxDocument(
 	const saved = worldIdentity(world);
 	const identity = expectedWorld ? worldIdentity(expectedWorld) : saved;
 	if (
-		saved.id !== identity.id ||
+		(saved.id !== identity.id && saved.id !== compatibleWorldId) ||
 		(saved.planScope !== undefined && saved.planScope !== identity.planScope)
 	)
 		throw new SandboxDataError('This document belongs to a different world');
@@ -430,9 +432,11 @@ export function restoreSandboxDocument(
 		!compatibleRegistryRevisions.includes(saved.registryRevision)
 	)
 		throw new SandboxDataError('This document uses a different asset registry revision');
+	const readEdit = (operation: unknown) =>
+		replayEdit(operation, saved, version === format, identity.id);
 	let replaying = true;
 	const stockEdits = stock.map((operation): StockEdit => {
-		const edit = replayEdit(operation, saved);
+		const edit = readEdit(operation);
 		if (edit.kind !== 'place') throw new SandboxDataError('Expected a stock place edit');
 		return edit;
 	});
@@ -443,11 +447,7 @@ export function restoreSandboxDocument(
 		() => replaying
 	);
 	for (const input of strokes) {
-		if (
-			!Array.isArray(input) ||
-			!document.apply(input.map((operation) => replayEdit(operation, saved, version === format)))
-				.length
-		)
+		if (!Array.isArray(input) || !document.apply(input.map(readEdit)).length)
 			throw new SandboxDataError('Expected a stroke that changes the document');
 	}
 	while (document.readHistory().position > position) document.undo();

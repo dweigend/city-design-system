@@ -1,7 +1,10 @@
 <script lang="ts">
+	import type { View } from '$lib/scene/stage';
 	import { ToggleGroup } from '../../../lib/ui/toggle-group';
 	import ChapterHeader from '../../ChapterHeader.svelte';
-	import ChapterViewer from '../../ChapterViewer.svelte';
+	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import StageViewer from '../../StageViewer.svelte';
+	import { SidebarSection } from '$lib/ui/sidebar';
 	import { createEntranceFixture, eastDoors, type EastDoor } from './fixture';
 	import { crossingDirection, entranceContext, entranceFit } from './view';
 
@@ -14,7 +17,7 @@
 		...scene.trace.drawables.map((part) => ({ ...part, fillVisible: false })),
 		...crossingDirection(scene.route)
 	]);
-	const format = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
+	let view = $state<View>('iso');
 </script>
 
 <svelte:head>
@@ -26,46 +29,27 @@
 	lead="Follow the stair around the west house and cross above the ground lane to the east house."
 />
 
-<section class="chapter-hero paths-hero" aria-label="House entrance route fixture">
-	<ChapterViewer
-		stage={{
-			drawables,
-			view: 'iso',
-			display: 'normal',
-			fit: entranceFit,
-			label:
-				'An outdoor stair wraps around the west house and meets a walkway above the ground lane'
-		}}
-	>
-		{#snippet controls()}
-			<div class="control-choice">
-				<ToggleGroup
-					label="Connect to"
-					showLabel
-					items={eastDoors}
-					bind:value={
-						() => entrance,
-						(value) => (entrance = value === 'east-north' ? 'east-north' : 'east-south')
-					}
-				/>
-			</div>
-		{/snippet}
-	</ChapterViewer>
-
-	<dl
-		class="paths-metrics chapter-aspect-values data"
-		aria-label="Route metrics"
-		aria-live="polite"
-	>
-		{#if scene.route}
-			<div>
-				<dt>Route length</dt>
-				<dd>{format.format(scene.route.lengthM)}&nbsp;m</dd>
-			</div>
-			<div>
-				<dt>Climb</dt>
-				<dd>{format.format(scene.route.climbM)}&nbsp;m</dd>
-			</div>
-		{/if}
-	</dl>
-</section>
+<DemoShell heroLabel="House entrance route fixture" bind:view openSections={['entrance']}>
+	{#snippet stage()}
+		<StageViewer
+			{drawables}
+			{view}
+			display="normal"
+			fit={entranceFit}
+			label="An outdoor stair wraps around the west house and meets a walkway above the ground lane"
+		/>
+	{/snippet}
+	{#snippet sections()}
+		<SidebarSection value="entrance" label="Entrance">
+			<ToggleGroup
+				label="Connect to"
+				showLabel
+				items={eastDoors}
+				bind:value={
+					() => entrance,
+					(value) => (entrance = value === 'east-north' ? 'east-north' : 'east-south')
+				}
+			/>
+		</SidebarSection>
+	{/snippet}
+</DemoShell>

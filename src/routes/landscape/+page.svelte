@@ -7,6 +7,7 @@
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
+	import { toStage } from '../_inspector/session';
 	import { chapterAt } from '../chapters';
 	import { createLandscapeDemo, fit, parameters, terrainGroups, terrainTelemetry } from './demo';
 	import { nextSeed, presetDefaults, type PresetId } from './descriptor';
@@ -44,9 +45,9 @@
 			</div>
 		</SidebarSection>
 	{/snippet}
-	{#snippet stage(stageState)}
+	{#snippet stage()}
 		<StageViewer
-			{...stageState}
+			{...toStage(session.snapshot)}
 			display="normal"
 			label={presetDefaults[session.snapshot.preset.id as PresetId].sceneLabel}
 			landscape

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { defineChoice, defineInput, resolveInput, type InputValues } from '$lib/core/params';
-	import { InspectorPanel, KpiList, ParameterTable, type InspectorGroup } from '$lib/ui/inspector';
+	import { InspectorControls, ParameterTable, type InspectorGroup } from '$lib/ui/inspector';
+	import { IconButton } from '$lib/ui/icon-button';
+	import { Sidebar, SidebarSection } from '$lib/ui/sidebar';
 	import { Select } from '$lib/ui/select';
 
 	const schema = defineInput({
@@ -42,6 +44,7 @@
 	let presetId = $state('court');
 	let values = $state<Values>(resolveInput(schema));
 	let drawing = $state(1);
+	let presetTrigger = $state<HTMLButtonElement | null>(null);
 	const presetValues = $derived(
 		resolveInput(schema, presets.find((item) => item.value === presetId)?.overrides)
 	);
@@ -51,7 +54,6 @@
 			values.grid !== presetValues.grid ||
 			values.view !== presetValues.view
 	);
-	const viewLabel = $derived(view.options.find((option) => option.value === values.view)?.label);
 	const groups = $derived<InspectorGroup[]>([
 		{
 			id: 'footprint',
@@ -103,29 +105,41 @@
 
 <section class="stack" aria-labelledby="inspector-specimen">
 	<h2 id="inspector-specimen">Inspector</h2>
-	<div class="grid grid-aside inspector-specimen">
-		<InspectorPanel {groups} {modified} onReset={reset}>
-			{#snippet preset()}
-				<Select label="Preset" items={presets} bind:value={() => presetId, selectPreset} />
-			{/snippet}
-		</InspectorPanel>
-		<KpiList
-			readings={[
-				{
-					id: 'area',
-					label: 'Footprint area',
-					value: values.width * values.depth,
-					unit: 'm²',
-					precision: 1
-				},
-				{ id: 'view', label: 'Drawing view', value: viewLabel ?? null },
-				{ id: 'clearance', label: 'Roof clearance', value: null, unit: 'm' }
-			]}
-		>
-			{#snippet legend()}
-				<p class="data" role="status">Drawing {drawing} · Grid {values.grid ? 'on' : 'off'}</p>
-			{/snippet}
-		</KpiList>
+	<div class="inspector-specimen">
+		<Sidebar label="Drawing controls" open={['preset', 'footprint']}>
+			<SidebarSection value="preset" label="Preset">
+				<div class="sidebar-preset">
+					<Select
+						label="Preset"
+						items={presets}
+						bind:ref={presetTrigger}
+						bind:value={() => presetId, selectPreset}
+					/>
+					{#if modified}
+						<div class="sidebar-status">
+							<span class="small" role="status">Modified by inspector</span>
+							<IconButton
+								label="Reset to preset"
+								icon="reset"
+								size="s"
+								onclick={() => {
+									presetTrigger?.focus();
+									reset();
+								}}
+							/>
+						</div>
+					{/if}
+				</div>
+			</SidebarSection>
+			{#each groups as group (group.id)}
+				<SidebarSection value={group.id} label={group.label}>
+					<InspectorControls {group} />
+					{#if group.id === 'drawing'}
+						<p class="small" role="status">Drawing {drawing} · Grid {values.grid ? 'on' : 'off'}</p>
+					{/if}
+				</SidebarSection>
+			{/each}
+		</Sidebar>
 	</div>
 	<ParameterTable parameters={[width, depth, grid, view]} />
 </section>

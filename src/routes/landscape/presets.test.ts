@@ -41,3 +41,27 @@ test('relief preserves contour bands and omits the water mesh', () => {
 	expect(low.readings[1]).toMatchObject({ value: 1, unit: 'm' });
 	expect(high.readings[1]).toMatchObject({ value: 5, unit: 'm' });
 });
+
+test('the overview and side-lake requests retain their metric readings', async () => {
+	const { createValleyJob } = await import('./valley-job');
+	const build = createValleyJob();
+	const overview = build(presetDefaults.overview.input);
+	for (const [id, unit] of [
+		['relief', 'm'],
+		['water-share', '%'],
+		['valley-length', 'km'],
+		['median-river-width', 'm']
+	] as const) {
+		const reading = overview.readings.find((reading) => reading.id === id);
+		expect(reading?.unit).toBe(unit);
+		expect(Number(reading?.value)).toBeGreaterThan(0);
+	}
+
+	const { input } = presetDefaults['side-lake'];
+	const lake = build(input);
+	const raisedRunoff = build({ ...input, runoff: 1.5 });
+	expect(Number(lake.readings.find(({ id }) => id === 'lake-area')?.value)).toBeGreaterThan(0);
+	expect(
+		Number(raisedRunoff.readings.find(({ id }) => id === 'water-share')?.value)
+	).toBeGreaterThan(Number(lake.readings.find(({ id }) => id === 'water-share')?.value));
+});

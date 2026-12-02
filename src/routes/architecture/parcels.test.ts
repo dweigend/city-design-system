@@ -37,3 +37,19 @@ test('the massing specimen uses the existing addressed envelope part IDs across 
 	expect(memphis.baseline.base.styleId).toBe('memphis');
 	expect(combined.drawables.length).toBeGreaterThan(0);
 });
+
+test('massing reductions keep the occupied cells, terraces and openings measurable', () => {
+	const specimen = massingSpecimen('rectangle', 'memphis', 3);
+	const [baseline, ...variants] = massingVariants.map(
+		(variant) => massingSheet(specimen, variant).measurements
+	);
+	const value = (readings: typeof baseline, id: string) =>
+		Number(readings.find((reading) => reading.id === id)?.value);
+	for (const readings of variants) {
+		expect(value(readings, 'occupied-cells')).toBeLessThan(value(baseline, 'occupied-cells'));
+	}
+	const combined = variants.at(-1);
+	if (!combined) throw new Error('Expected the combined massing variant');
+	expect(value(combined, 'terraces')).toBeGreaterThan(0);
+	expect(value(combined, 'pass-throughs')).toBeGreaterThan(0);
+});

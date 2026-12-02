@@ -5,6 +5,7 @@
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
+	import { toStage } from '../_inspector/session';
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
 	import { houseUses } from '../house-uses';
@@ -39,8 +40,8 @@
 
 <div class="supply-demo">
 	<DemoShell {session} {groups} {heroLabel}>
-		{#snippet stage(stageState)}
-			<StageViewer {...stageState} {...stageProps} />
+		{#snippet stage()}
+			<StageViewer {...toStage(session.snapshot)} {...stageProps} />
 		{/snippet}
 	</DemoShell>
 

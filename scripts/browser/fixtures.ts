@@ -61,8 +61,7 @@ export async function readyStages(page: Page, count: number) {
 
 export async function distinctPixels(canvas: Locator) {
 	// The compositor's screenshot can read WebGPU output after presenting the swapchain.
-	// Hide the HUD so its controls cannot make a blank sandbox canvas pass.
-	const png = await canvas.screenshot({ style: '.sandbox-hud { visibility: hidden !important; }' });
+	const png = await canvas.screenshot();
 	return canvas.page().evaluate(async (base64) => {
 		const image = await createImageBitmap(
 			await (await fetch('data:image/png;base64,' + base64)).blob()

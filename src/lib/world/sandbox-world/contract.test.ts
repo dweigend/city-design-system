@@ -22,7 +22,8 @@ import {
 	createParcelHouse,
 	createParcelHouseObject,
 	createTownHouseStudy,
-	readParcelHouseWalls
+	readParcelHouseWalls,
+	townHouseRecipe
 } from '../house-site';
 import { readCityDistricts, readCityGrid, type CityGrid, type CitySite } from '../city-site';
 import { readAsset } from '../asset-registry';
@@ -696,61 +697,9 @@ test('persists mixed house and grove placement geometry through erasure and sand
 
 // Captured by the sandbox serializer at 1a8229d4f07419765908ef7cb485fd24582e8b55.
 // Both placements are active, with the grove removal still in the redo log.
-const preSculptureSave = String.raw`{
-	"format": "sandbox/3",
-	"world": {
-		"id": "[\"city-plan/1\",1201,\"organic\",60,[0,0],-1.5707963267948966,[\"valley\",1201]]",
-		"planScope": "[\"terrain-plan/1\",null,\"organic\",1201,65,0,0,-1.5707963267948966]",
-		"seed": 1201,
-		"terrainRevision": "[\"valley\",4,1201,{\"sinuosity\":1.15,\"relief\":0,\"runoff\":1}]",
-		"topologyRevision": "2992ab70a4f9fad2",
-		"registryRevision": "city-assets/3"
-	},
-	"strokes": [
-		[
-			{
-				"kind": "place",
-				"assetId": "house/court-neutral",
-				"host": {
-					"v": 1,
-					"world": "[\"city-plan/1\",1201,\"organic\",60,[0,0],-1.5707963267948966,[\"valley\",1201]]",
-					"kind": "parcel",
-					"key": "[\"[\\\"face/base/-2,4/base/-3,4/base/-3,5/split/base/-2,4\\\"]\",[0,0,0,0]]"
-				},
-				"params": {
-					"complexity": 0.5,
-					"height": 4,
-					"width": 9
-				},
-				"seed": 3665137930
-			}
-		],
-		[
-			{
-				"kind": "place",
-				"assetId": "park/grove",
-				"host": {
-					"v": 1,
-					"world": "[\"city-plan/1\",1201,\"organic\",60,[0,0],-1.5707963267948966,[\"valley\",1201]]",
-					"kind": "parcel",
-					"key": "[\"[\\\"face/base/-2,4/base/-3,4/base/-3,5/split/base/-2,4\\\"]\",[0,0,0,1]]"
-				},
-				"params": {
-					"density": 5,
-					"height": 8
-				},
-				"seed": 1771340845
-			}
-		],
-		[
-			{
-				"kind": "remove",
-				"id": "[\"[\\\"city-plan/1\\\",1201,\\\"organic\\\",60,[0,0],-1.5707963267948966,[\\\"valley\\\",1201]]\",\"parcel\",\"[\\\"[\\\\\\\"face/base/-2,4/base/-3,4/base/-3,5/split/base/-2,4\\\\\\\"]\\\",[0,0,0,1]]\"]"
-			}
-		]
-	],
-	"position": 2
-}`;
+const preSculptureSave = await Bun.file(
+	new URL('./sandbox-3.fixture.json', import.meta.url)
+).text();
 
 test('restores the pre-sculpture sandbox/3 log with identical placement geometry and history', () => {
 	const { world } = example();
@@ -836,3 +785,57 @@ test('keeps the parcel brush list unchanged when the sculpture family is install
 		'park/grove'
 	]);
 });
+
+test('the sandbox upgrades unprogrammed saves for its own plan and keeps the edit log', () => {
+	const {
+		world,
+		town: { site, layout, columns }
+	} = example();
+	const programmed = createSandboxWorld(
+		site,
+		layout,
+		columns,
+		undefined,
+		undefined,
+		townHouseRecipe(site.recipe)
+	);
+	const options = { allowUnprogrammedHouses: true };
+	expect(programmed.world.id).not.toBe(world.world.id);
+	expect(() => programmed.restore(preSculptureSave)).toThrow('different world');
+	const upgraded = programmed.restore(preSculptureSave, options);
+	expect(upgraded.readOrphans()).toEqual([]);
+	expect(upgraded.readHistory()).toEqual({ placements: 2, position: 2, strokes: 3 });
+	upgraded.redo();
+	expect(upgraded.readHistory().placements).toBe(1);
+	upgraded.undo();
+	expect(upgraded.readHistory().placements).toBe(2);
+
+	const earlier = world.restore(preSculptureSave);
+	const house = earlier.readPlacements().find(({ assetId }) => assetId === 'house/court-neutral');
+	if (house?.host.kind !== 'parcel') throw new Error('Expected the saved house on a parcel');
+	const key = encodeKey(['house/' + house.host.id, 'roof']);
+	earlier.apply([
+		{
+			kind: 'replace',
+			id: house.id,
+			params: house.params,
+			seed: house.seed + 1,
+			finishOverrides: [
+				{ ref: createWorldReference(world.world.id, 'house-part', key), family: 'cork' }
+			]
+		}
+	]);
+	const restored = programmed.restore(earlier.serialize(), options);
+	expect(restored.readPlacement(house.host)).toMatchObject({
+		id: readPlacementId(programmed.world, house.host),
+		params: house.params,
+		seed: house.seed + 1,
+		finishOverrides: [
+			{ ref: createWorldReference(programmed.world.id, 'house-part', key), family: 'cork' }
+		]
+	});
+	expect(programmed.restore(restored.serialize()).serialize()).toBe(restored.serialize());
+
+	const differentPlan = createSandboxWorld(site, readCityGrid(site, 600, 'triangle'), new Map());
+	expect(() => differentPlan.restore(preSculptureSave, options)).toThrow('different world');
+}, 20_000);

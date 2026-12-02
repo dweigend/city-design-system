@@ -127,12 +127,18 @@ for (const viewport of [
 				const original = await canvas.elementHandle();
 				const hero = page.getByRole('region', { name: 'Valley through time' });
 				const date = hero.locator('.story-date');
+				await expect(hero.getByRole('complementary')).toHaveCount(1);
+				await expect(hero.locator('.stage-view button')).toHaveCount(0);
+				await expectNoMeasurements(hero);
 				const years = hero.getByRole('radiogroup', { name: 'Valley year' });
 				await expect(date).toHaveText('2030 Handover');
 				await expect(hero.getByText(/^Sandbox handover/)).toBeVisible();
 				await expect.poll(() => distinctPixels(canvas)).toBe(true);
 				const frameWidth = await canvas.getAttribute('data-stage-width');
 				if (viewport.width === 1440 || colorScheme === 'light') {
+					await hero.screenshot({
+						path: journeys.info().outputPath(`story-${viewport.width}-${colorScheme}.png`)
+					});
 					await storyShot(
 						page,
 						`story-2030-${viewport.width === 1440 ? 'desktop' : 'mobile'}-${colorScheme}`
@@ -406,9 +412,7 @@ for (const [width, colorScheme] of [
 		const canvas = (await readyStages(page, 1)).first();
 		if (width === 1440) await choose(page, 'Show', 'Massing operators');
 		const hero = page.getByRole('region', { name: 'Massing operators' });
-		const occupied = metric(hero, 'Occupied storey cells');
-		const baseline = Number(await occupied.textContent());
-		expect(baseline).toBeGreaterThan(0);
+		await expectNoMeasurements(hero);
 		await expect(canvas).toHaveAttribute('aria-label', 'Massing operators · Baseline');
 		const originalWidth = await canvas.getAttribute('data-stage-width');
 
@@ -416,11 +420,6 @@ for (const [width, colorScheme] of [
 			await renderedChange(canvas, () => choose(page, 'Variant', variant));
 			await expect(canvas).toHaveAttribute('aria-label', `Massing operators · ${variant}`);
 			await expect(canvas).toHaveAttribute('data-stage-width', originalWidth ?? '');
-			expect(Number(await occupied.textContent())).toBeLessThan(baseline);
-			if (variant.includes('Porosity')) {
-				expect(Number(await metric(hero, 'Terraces').textContent())).toBeGreaterThan(0);
-				expect(Number(await metric(hero, 'Pass-through voids').textContent())).toBeGreaterThan(0);
-			}
 		}
 
 		await renderedChange(canvas, () => choose(page, 'Dissection', 'Explode'));
@@ -456,25 +455,23 @@ for (const [width, colorScheme] of [
 		const canvas = (await readyStages(page, 1)).first();
 		const original = await canvas.elementHandle();
 		await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
-		for (const [label, reading, sheet] of [
-			['Face docking', 'Docked modules', 'docking'],
-			['Supported frame', 'Plug-in rooms', 'frame'],
-			['Elevated tubes', 'Walkway span', 'tubes'],
-			['Spanned envelope', 'Surveyed canopy grips', 'envelope']
+		for (const [label, sheet] of [
+			['Face docking', 'docking'],
+			['Supported frame', 'frame'],
+			['Elevated tubes', 'tubes'],
+			['Spanned envelope', 'envelope']
 		]) {
 			await renderedChange(canvas, () => choose(page, 'Show', label));
 			await expect.poll(() => new URL(page.url()).searchParams.get('sheet')).toBe(sheet);
 			const hero = page.getByRole('region', { name: label, exact: true });
-			await expect(metric(hero, reading)).toHaveCount(1);
+			await expectNoMeasurements(hero);
 			await expect(canvas).toHaveAttribute('aria-label', label);
 			await expect.poll(() => distinctPixels(canvas)).toBe(true);
 			expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 			if (sheet === 'tubes') {
-				await expect(metric(hero, 'Water service')).toHaveText('Concealed');
 				await renderedChange(canvas, () => choose(page, 'Fill', 'Transparency'));
 				await expect(canvas).toHaveAttribute('data-stage-display', 'transparency');
-				await expect(metric(hero, 'Water service')).toHaveText('Visible');
 			}
 			if (sheet === 'envelope') {
 				await renderedChange(canvas, () => choose(page, 'Membrane sag', 'Zero sag'));
@@ -493,9 +490,10 @@ for (const [width, colorScheme] of [
 	});
 }
 
-/** A demo reading from the shell's off-screen telemetry; the page shows no measurement box. */
-function metric(hero: Locator, label: string) {
-	return hero.locator(`data[data-reading="${label}"]`);
+async function expectNoMeasurements(hero: Locator) {
+	await expect(
+		hero.locator('.inspector-kpis, .city-measurements, .paths-metrics, data[data-reading]')
+	).toHaveCount(0);
 }
 
 async function choose(page: Page, control: string, option: string) {
@@ -505,17 +503,21 @@ async function choose(page: Page, control: string, option: string) {
 	await expect(trigger).toHaveText(option);
 }
 
-const hideHud = { style: '.sandbox-hud { visibility: hidden !important; }' };
+const unobstructedCanvas = {
+	style: '.demo-shell:fullscreen > .sidebar { visibility: hidden !important; }'
+};
 
 async function renderedChange(canvas: Locator, change: () => Promise<void>) {
-	const before = await canvas.screenshot(hideHud);
+	const before = await canvas.screenshot(unobstructedCanvas);
 	const frame = Number(await canvas.getAttribute('data-stage-frames'));
 	await change();
 	await expect
 		.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
 		.toBeGreaterThan(frame);
 	await expect(canvas).toHaveAttribute('data-stage-ready', 'true');
-	await expect.poll(async () => (await canvas.screenshot(hideHud)).equals(before)).toBe(false);
+	await expect
+		.poll(async () => (await canvas.screenshot(unobstructedCanvas)).equals(before))
+		.toBe(false);
 }
 
 for (const viewport of [
@@ -531,7 +533,7 @@ for (const viewport of [
 			const original = await canvas.elementHandle();
 			await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
 			const study = page.getByRole('region', { name: 'Face docking study' });
-			const measurements = study.locator('dl');
+			await expectNoMeasurements(study);
 			const model = study.getByRole('combobox', { name: 'Lattice model' });
 			await model.focus();
 			await model.press('Enter');
@@ -540,10 +542,7 @@ for (const viewport of [
 			await expect(model).toBeFocused();
 
 			async function studyFrame(name: string) {
-				const counts = (await measurements.locator('dd').allTextContents()).map(Number);
-				expect(counts[0]).toBeGreaterThan(0);
-				expect(counts[1]).toBeGreaterThan(0);
-				expect(counts[2]).toBe(counts[0]);
+				await expect.poll(() => distinctPixels(canvas)).toBe(true);
 				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
 					viewport.width
 				);
@@ -598,21 +597,19 @@ for (const width of [1440, 390]) {
 		const hero = page.getByRole('region', { name: 'Sponge city comparison' });
 		const canvas = (await readyStages(page, 1)).first();
 		const original = await canvas.elementHandle();
-		const cistern = metric(hero, 'Cistern');
+		await expectNoMeasurements(hero);
 		const transparency = hero.getByRole('switch', { name: 'Transparency' });
 
 		for (const theme of ['Light', 'Dark']) {
 			await page.getByRole('radio', { name: theme, exact: true }).click();
 			await expect(canvas).toHaveAttribute('data-stage-theme', theme.toLowerCase());
-			await expect(cistern).toHaveText('Shortage');
-			for (const [control, option, storage] of [
-				['Condition', 'Wet', 'Overflowing'],
-				['Measures', 'With sponge city', 'Buffered'],
-				['Condition', 'Dry', 'Buffer available'],
-				['Measures', 'Without sponge city', 'Shortage']
+			for (const [control, option] of [
+				['Condition', 'Wet'],
+				['Measures', 'With sponge city'],
+				['Condition', 'Dry'],
+				['Measures', 'Without sponge city']
 			]) {
 				await renderedChange(canvas, () => choose(page, control, option));
-				await expect(cistern).toHaveText(storage);
 			}
 
 			await choose(page, 'Condition', 'Wet');
@@ -620,7 +617,6 @@ for (const width of [1440, 390]) {
 			await expect(page.getByText('Housing', { exact: true })).toBeVisible();
 			await renderedChange(canvas, () => transparency.click());
 			await expect(transparency).toBeChecked();
-			await expect(cistern).toHaveText('Overflowing');
 			await expect(page.getByText('Housing', { exact: true })).toHaveCount(0);
 			await expect(page.getByText('Water', { exact: true })).toBeVisible();
 			await expect(page.getByText('Power', { exact: true })).toBeVisible();
@@ -634,7 +630,6 @@ for (const width of [1440, 390]) {
 		const condition = hero.getByRole('combobox', { name: 'Condition' });
 		await accordion.press('Enter');
 		await expect(condition).toBeHidden();
-		await expect(cistern).toHaveCount(1);
 		await accordion.press('Enter');
 		await expect(condition).toBeVisible();
 
@@ -659,7 +654,8 @@ for (const width of [1440, 390]) {
 		await renderedChange(canvas, () => choose(page, 'Picture', 'Component reuse'));
 		const hero = page.getByRole('region', { name: 'Component reuse chain' });
 		await expect(hero.getByRole('combobox', { name: 'Condition' })).toHaveCount(0);
-		await expect(metric(hero, 'Reuse step')).toHaveText('Deconstruction');
+		await expect(canvas).toHaveAccessibleName(/Deconstruction$/);
+		await expectNoMeasurements(hero);
 		for (const [step, condition] of [
 			['Storage', 'Inspected · Tagged in the depot'],
 			['Roadless transport', 'Secured in a rail cradle'],
@@ -667,20 +663,17 @@ for (const width of [1440, 390]) {
 			['Rejected', 'Fractured joint · Unsuitable for reinstallation · Raw material recovery']
 		]) {
 			await renderedChange(canvas, () => choose(page, 'Reuse step', step));
-			await expect(metric(hero, 'Reuse step')).toHaveText(step);
-			await expect(metric(hero, 'Condition')).toHaveText(condition);
-			await expect(metric(hero, 'Component')).toHaveText(
-				step === 'Rejected' ? 'component/bay-09' : 'component/bay-04'
+			const component =
+				step === 'Rejected' ? 'component/bay-09 · 1,380 kg' : 'component/bay-04 · 1,420 kg';
+			await expect(canvas).toHaveAccessibleName(
+				`Precast façade bay · ${component} · ${condition} · ${step}`
 			);
-			await expect(metric(hero, 'Mass')).toHaveText(step === 'Rejected' ? '1,380 kg' : '1,420 kg');
 			expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 		}
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 		await hero.screenshot({ path: journeys.info().outputPath('reuse.png') });
 		await renderedChange(canvas, () => choose(page, 'Picture', 'Sponge city'));
-		await expect(
-			metric(page.getByRole('region', { name: 'Sponge city comparison' }), 'Cistern')
-		).toHaveText('Shortage');
+		await expect(canvas).toHaveAccessibleName(/Two mixed-use houses with bare roofs/);
 	});
 }
 
@@ -769,7 +762,7 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 		});
 	});
 	await openLandscape(page);
-	await expect(metric(page.locator('.demo-shell'), 'Water share')).toHaveCount(1);
+	await expectNoMeasurements(page.locator('.demo-shell'));
 	const canvas = (await readyStages(page, 1)).first();
 	const builds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
 	const slider = page.getByRole('slider', { name: 'Runoff (ratio)', exact: true });
@@ -1031,7 +1024,7 @@ for (const viewport of [
 			await expect(sidebar.getByRole('button', { name })).toBeVisible();
 		await expect(sidebar.getByRole('combobox', { name: 'Preset' })).toBeVisible();
 		await expect(hero.locator('.stage-view button')).toHaveCount(0);
-		await expect(hero.locator('data[data-reading]').first()).toBeHidden();
+		await expectNoMeasurements(hero);
 		const inspector = sidebar;
 		for (const name of ['Meander', 'Relief', 'Runoff']) {
 			await expect(inspector.getByRole('slider', { name: `${name} (ratio)` })).toBeVisible();
@@ -1197,7 +1190,6 @@ journeys(
 		await openLandscape(page);
 		const canvas = (await readyStages(page, 1)).first();
 		const hero = page.getByRole('region', { name: 'River valley' });
-		const reading = (label: string) => metric(hero, label);
 		const preset = hero.getByRole('combobox', { name: 'Preset' });
 		const manifest = JSON.parse(
 			await readFile(
@@ -1212,10 +1204,7 @@ journeys(
 		const codeWorkers = () => workers.filter((url) => /\/code\.worker[.-]/.test(url));
 
 		await expect(preset).toHaveText('Valley overview');
-		for (const label of ['Relief', 'Water share', 'Lake area'])
-			await expect(reading(label)).toHaveCount(1);
-		await expect(reading('Valley length')).toHaveText(/^[\d,.]+\.\d{3}\s*km$/);
-		await expect(reading('Median river width')).toHaveText(/^[\d,]+\s*m$/);
+		await expectNoMeasurements(hero);
 		for (const attribute of ['data-generation-ms', 'data-projection-ms', 'data-triangles']) {
 			await expect(hero).toHaveAttribute(attribute, /^\d/);
 		}
@@ -1227,16 +1216,12 @@ journeys(
 		await choose(page, 'Preset', 'River meander');
 		await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
 		await expect(canvas).toHaveAttribute('data-stage-drawables', '1');
-		await expect(reading('Measured sinuosity')).toHaveCount(1);
-		await expect(reading('River length')).toHaveCount(1);
 		expect(await distinctPixels(canvas)).toBe(true);
 		await choose(page, 'Preset', 'Relief and contours');
 		await expect(canvas).toHaveAttribute('data-stage-view', 'iso');
 		await expect(canvas).toHaveAttribute('data-stage-drawables', '2');
-		await expect(reading('Contour interval')).toHaveCount(1);
-		await choose(page, 'Preset', 'Tributary and side-lake');
+		await renderedChange(canvas, () => choose(page, 'Preset', 'Tributary and side-lake'));
 		await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
-		await expect(reading('Lake area')).toHaveCount(1);
 		await expect(hero.getByText('Seed 42', { exact: true })).toBeVisible();
 		await expect(hero.getByRole('slider', { name: 'Relief (ratio)' })).toHaveAttribute(
 			'aria-valuenow',
@@ -1274,7 +1259,7 @@ journeys(
 		await expect
 			.poll(async () => Number(await canvas.getAttribute('data-stage-drawable-builds')))
 			.toBeGreaterThan(builds);
-		expect(codeWorkers()).toHaveLength(1);
+		await expect.poll(() => codeWorkers()).toHaveLength(1);
 		expect(fetched(clientAsset)).toBe(true);
 		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
 		await expect(hero.locator('canvas')).toHaveCount(1);
@@ -1325,7 +1310,10 @@ journeys(
 		await reset.focus();
 		await expect(reset).toBeFocused();
 		await page.keyboard.press('Enter');
-		await expect(hero.locator('.sidebar-preset')).toBeFocused();
+		await expect(preset).toBeFocused();
+		await expect(preset).toHaveCSS('outline-style', 'solid');
+		await expect(preset).toBeInViewport({ ratio: 1 });
+		expect(await preset.evaluate((trigger) => trigger.matches(':focus-visible'))).toBe(true);
 		await expect(reset).toHaveCount(0);
 		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
 			'aria-valuenow',
@@ -1353,7 +1341,6 @@ journeys('opens the landscape side-lake deep link in Plan', async ({ page }) => 
 		'1'
 	);
 	await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
-	await expect(metric(hero, 'Lake area')).toHaveText(/(?:[1-9]\d*\.\d+|0\.\d*[1-9])\s*km²/);
 });
 
 // City tabs and focus must change the displayed subject. This catches dead controls
@@ -1383,20 +1370,20 @@ for (const viewport of [
 	{ width: 390, height: 844 }
 ]) {
 	journeys(
-		`keeps the city hero and fullscreen HUD usable at ${viewport.width}px`,
+		`keeps the city hero and fullscreen sidebar usable at ${viewport.width}px`,
 		async ({ page }) => {
 			await page.setViewportSize(viewport);
 			await page.emulateMedia({ colorScheme: viewport.width === 390 ? 'dark' : 'light' });
 			await open(page, '/city?seed=42&step=01');
 			const canvas = (await readyStages(page, 1)).first();
-			const hero = page.locator('.city-hero');
+			const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
 			const tabs = hero.getByRole('tablist', { name: 'City steps' });
 			const plan = tabs.getByRole('tab', { name: 'Plan', exact: true });
 			const lattice = tabs.getByRole('tab', { name: 'Lattice', exact: true });
 			const enter = hero.getByRole('button', { name: 'Enter fullscreen' });
 			const exit = hero.getByRole('button', { name: 'Exit fullscreen' });
 			const focus = hero.getByRole('combobox', { name: 'Focus', exact: true });
-			const disclosure = page.locator('.city-specialist-panel > summary');
+			const disclosure = hero.getByRole('button', { name: 'Terrain and profile' });
 			const terrainSliders = ['Meander', 'Relief', 'Runoff'].map((name) =>
 				page.getByRole('slider', { name, exact: true })
 			);
@@ -1404,19 +1391,15 @@ for (const viewport of [
 			const view = hero.getByRole('radiogroup', { name: 'View' });
 			const overflow = () => page.evaluate(() => document.documentElement.scrollWidth);
 
-			for (const control of [
-				canvas,
-				tabs,
-				hero.getByRole('combobox', { name: 'Plan grid' }),
-				focus,
-				view,
-				enter
-			]) {
-				await expect(control).toBeInViewport({ ratio: 1 });
-			}
-			expect((await canvas.boundingBox())?.width).toBeGreaterThan(viewport.width * 0.85);
+			const sidebar = hero.getByRole('complementary');
+			await expect(sidebar).toHaveCount(1);
+			for (const control of [tabs, focus, view, enter]) await expect(control).toBeVisible();
+			await expect(canvas).toBeInViewport({ ratio: 1 });
+			await expect(enter).toBeInViewport({ ratio: 1 });
+			await expect(hero.locator('.stage-view button')).toHaveCount(0);
+			await expectNoMeasurements(hero);
 			expect(await overflow()).toBe(viewport.width);
-			expect(await page.evaluate(() => scrollY)).toBe(0);
+			await hero.screenshot({ path: journeys.info().outputPath(`city-${viewport.width}.png`) });
 			await expect(plan).toHaveAttribute('aria-selected', 'true');
 			for (const slider of terrainSliders) await expect(slider).toBeHidden();
 			await disclosure.click();
@@ -1431,7 +1414,7 @@ for (const viewport of [
 			await expect(profile).toBeHidden();
 			await lattice.click();
 			await page.evaluate(() => window.scrollTo(0, 0));
-			await expect(hero.getByRole('combobox', { name: 'Lattice' })).toBeInViewport({ ratio: 1 });
+			await expect(hero.getByRole('combobox', { name: 'Lattice' })).toBeVisible();
 			await expect(enter).toBeInViewport({ ratio: 1 });
 			expect(await overflow()).toBe(viewport.width);
 
@@ -1453,7 +1436,7 @@ for (const viewport of [
 				await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
 			}
 
-			const fullscreen = hero.locator('.chapter-viewer:fullscreen');
+			const fullscreen = page.locator('.demo-shell:fullscreen');
 			let before = await frames();
 			await enter.click();
 			await expect(fullscreen.locator('canvas')).toHaveCount(1);
@@ -1464,13 +1447,25 @@ for (const viewport of [
 				.toEqual(viewport);
 			await expectSameStage(before);
 			const canvasBox = await canvas.boundingBox();
-			const hudBox = await fullscreen.locator('.chapter-viewer-hud').boundingBox();
-			if (!canvasBox || !hudBox) throw new Error('Expected fullscreen canvas and HUD boxes');
-			expect(hudBox.x).toBeGreaterThan(canvasBox.x);
-			expect(hudBox.x + hudBox.width).toBeLessThan(canvasBox.x + canvasBox.width);
-			expect(hudBox.y).toBeGreaterThan(canvasBox.y + canvasBox.height / 2);
-			expect(hudBox.y + hudBox.height).toBeLessThan(canvasBox.y + canvasBox.height);
+			const sidebarBox = await sidebar.boundingBox();
+			if (!canvasBox || !sidebarBox)
+				throw new Error('Expected fullscreen canvas and sidebar boxes');
+			expect(sidebarBox.x).toBeGreaterThan(canvasBox.x);
+			expect(sidebarBox.x + sidebarBox.width).toBeLessThan(canvasBox.x + canvasBox.width);
+			expect(sidebarBox.y).toBeGreaterThan(canvasBox.y);
+			expect(sidebarBox.y + sidebarBox.height).toBeLessThan(canvasBox.y + canvasBox.height);
+			await expect(sidebar).toHaveCSS('backdrop-filter', /^blur/);
+			await fullscreen.screenshot({
+				path: journeys.info().outputPath(`city-fullscreen-${viewport.width}.png`)
+			});
 			await expectStageIdle(page, canvas);
+			const shownFrame = await frames();
+			const hide = sidebar.getByRole('button', { name: 'Hide controls' });
+			await hide.click();
+			await expect(focus).toBeHidden();
+			await sidebar.getByRole('button', { name: 'Show controls' }).click();
+			await expect(focus).toBeVisible();
+			expect(await frames()).toBe(shownFrame);
 
 			await choose(page, 'Focus', 'Parcels');
 			await choose(page, 'Focus', 'All');
@@ -1557,13 +1552,13 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 	await expect.poll(() => stageCount('drawable-builds')).toBeGreaterThan(builds);
 
 	const citySummary = async () => {
-		const measurements = await page.locator('.city-measurements').innerText();
+		const scene = await canvas.screenshot();
 		const focus = page.getByRole('combobox', { name: 'Focus', exact: true });
 		await focus.click();
 		await expect(page.getByRole('option', { name: 'Parcels', exact: true })).toBeVisible();
 		const choices = await page.getByRole('option').allTextContents();
 		await page.keyboard.press('Escape');
-		return { measurements, choices, active: await focus.innerText() };
+		return { scene, choices, active: await focus.innerText() };
 	};
 	const committed = await citySummary();
 	await open(page, '/city?step=04&seed=42&city=4000&height=63&complexity=0.5&taper=0');
@@ -1594,7 +1589,7 @@ journeys('changes the /surfaces plate level and transparency on one stage', asyn
 	const hero = page.getByRole('region', { name: 'Material specimens' });
 	const transparency = hero.getByRole('switch', { name: 'Transparency' });
 	const builds = () => canvas.getAttribute('data-stage-drawable-builds');
-	await expect(metric(hero, 'Body triangles')).toHaveCount(1);
+	await expectNoMeasurements(hero);
 	await renderedChange(canvas, () => choose(page, 'Walls', 'Stripe laminate'));
 	const module = hero.getByRole('slider', { name: /Pattern scale/ });
 	await module.press('ArrowRight');
@@ -1604,10 +1599,7 @@ journeys('changes the /surfaces plate level and transparency on one stage', asyn
 	await expect(module).toHaveAttribute('aria-valuenow', '1.25');
 	await expect(canvas).toHaveAttribute('aria-label', /^Sample plates:/);
 	await expect(hero.getByRole('combobox', { name: 'Walls' })).toHaveCount(0);
-	const triangles = metric(hero, 'All plate triangles');
-	const before = await triangles.textContent();
 	await renderedChange(canvas, () => choose(page, 'Level', 'Plain'));
-	await expect(triangles).not.toHaveText(before ?? '');
 
 	const beforeDisplay = await builds();
 	for (const display of ['transparency', 'normal']) {
@@ -1618,7 +1610,7 @@ journeys('changes the /surfaces plate level and transparency on one stage', asyn
 	await renderedChange(canvas, () => choose(page, 'Specimen', 'Body'));
 	await expect(canvas).toHaveAttribute('aria-label', /^Stripe laminate library model/);
 	await expect(hero.getByRole('combobox', { name: 'Level' })).toHaveText('Plain');
-	await expect(metric(hero, 'Body triangles')).toHaveCount(1);
+	await expectNoMeasurements(hero);
 	expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 });
 
@@ -1690,10 +1682,10 @@ for (const [width, colorScheme] of [
 	});
 }
 
-for (const [route, preset, filename, edit, reading, value] of [
-	['surfaces', 'Stripe laminate', 'stripes', "body: 'cork'", 'Body triangles', /[0-9]/],
-	['supply', 'Wet with retention', 'buffered', "measures: 'baseline'", 'Cistern', /Overflowing/],
-	['architecture', 'Setback', 'setback', "variant: 'baseline'", 'Occupied storey cells', /[0-9]/]
+for (const [route, preset, filename, edit] of [
+	['surfaces', 'Stripe laminate', 'stripes', "body: 'cork'"],
+	['supply', 'Wet with retention', 'buffered', "measures: 'baseline'"],
+	['architecture', 'Setback', 'setback', "variant: 'baseline'"]
 ] as const) {
 	journeys(`edits the /${route} preset in the shared code panel`, async ({ page }) => {
 		await open(page, `/${route}`);
@@ -1701,10 +1693,11 @@ for (const [route, preset, filename, edit, reading, value] of [
 		const shell = page.locator('.demo-shell');
 		await expect(shell.locator('.cm-editor')).toHaveCount(0);
 		await choose(page, 'Preset', preset);
-		const readingValue = metric(shell, reading);
-		await expect(readingValue).toHaveCount(1);
-		const before = await readingValue.textContent();
+		await expectNoMeasurements(shell);
 		await renderedChange(canvas, () => shell.getByRole('radio', { name: 'Plan' }).click());
+		// Side-wall cladding edits need an oblique view to show in the rendered pixels.
+		if (route === 'surfaces')
+			await renderedChange(canvas, () => shell.getByRole('radio', { name: 'Iso' }).click());
 		await shell.getByRole('button', { name: 'Code', exact: true }).click();
 		const editor = shell.locator('.cm-content');
 		await expect(editor).toContainText(`function ${filename}`);
@@ -1712,21 +1705,23 @@ for (const [route, preset, filename, edit, reading, value] of [
 			new URL(`../../src/routes/${route}/presets/${filename}.ts`, import.meta.url),
 			'utf8'
 		);
-		await editor.fill(
-			route === 'surfaces'
-				? original.replace(
-						"kind: 'request', input",
-						`kind: 'request', input: { ...input, ${edit} }`
-					)
-				: original.replace(`{ ...input, ${edit.split(':')[0]} }`, `{ ...input, ${edit} }`)
+		await renderedChange(canvas, () =>
+			editor.fill(
+				route === 'surfaces'
+					? original.replace(
+							"kind: 'request', input",
+							`kind: 'request', input: { ...input, ${edit} }`
+						)
+					: original.replace(`{ ...input, ${edit.split(':')[0]} }`, `{ ...input, ${edit} }`)
+			)
 		);
-		await expect(readingValue).not.toHaveText(before ?? '');
-		await expect(readingValue).toHaveText(value);
 		await expect(shell.getByLabel('Code diagnostics')).toHaveCount(0);
 		await shell.screenshot({ path: journeys.info().outputPath(`${route}-code.png`) });
 		await shell.getByRole('button', { name: 'Code', exact: true }).click();
-		await shell.getByRole('button', { name: 'Reset to preset' }).click();
-		await expect(readingValue).toHaveText(before ?? '');
+		await renderedChange(canvas, () =>
+			shell.getByRole('button', { name: 'Reset to preset' }).click()
+		);
+		await expect(shell.getByRole('combobox', { name: 'Preset' })).toBeFocused();
 		await expect(shell.locator('canvas')).toHaveCount(1);
 	});
 }
@@ -1735,11 +1730,31 @@ journeys('keeps the Court house preset when opening /architecture?sheet=town', a
 	await open(page, '/architecture?sheet=town');
 	await readyStages(page, 1);
 	const shell = page.locator('.demo-shell');
-	await expect(metric(shell, 'Houses')).toHaveCount(1);
+	await expect(shell.getByRole('combobox', { name: 'Show' })).toHaveText('Town');
 	await shell.getByRole('button', { name: 'Reset to preset' }).click();
-	await expect(metric(shell, 'Houses')).toHaveCount(0);
-	await expect(metric(shell, 'Floor area')).toHaveCount(1);
 	await expect(shell.getByRole('combobox', { name: 'Show' })).toContainText('One house');
+});
+
+journeys('uses the accordion drawing specimen and restores preset focus', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await open(page, '/interface');
+	const sidebar = page.getByRole('complementary', { name: 'Drawing controls' });
+	const preset = sidebar.getByRole('combobox', { name: 'Preset' });
+	const width = sidebar.getByRole('slider', { name: 'Block width (m)' });
+	await expect(width).toHaveAttribute('aria-valuenow', '12');
+	await width.press('ArrowRight');
+	await expect(width).toHaveAttribute('aria-valuenow', '13');
+	await sidebar.getByRole('button', { name: 'Reset to preset' }).press('Enter');
+	await expect(preset).toBeFocused();
+	await expect(preset).toHaveCSS('outline-style', 'solid');
+	await expect(preset).toBeInViewport({ ratio: 1 });
+	await expect(width).toHaveAttribute('aria-valuenow', '12');
+	await sidebar.getByRole('button', { name: 'Drawing', exact: true }).click();
+	await sidebar.getByRole('button', { name: 'New drawing' }).click();
+	await expect(sidebar.getByText('Drawing 2 · Grid on')).toBeVisible();
+	await expectNoMeasurements(page.getByRole('region', { name: 'Inspector', exact: true }));
+	await sidebar.screenshot({ path: journeys.info().outputPath('inspector-specimen-390.png') });
 });
 
 // Filtering must show the selected specimen kind and reset must restore the complete list.
@@ -1816,6 +1831,54 @@ journeys(
 	}
 );
 
+journeys('loads a sandbox/3 save through the mobile fullscreen sidebar', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await open(page, '/sandbox');
+	const canvas = (await readyStages(page, 1)).first();
+	const hero = page.getByRole('region', { name: 'Editable town' });
+	const sidebar = hero.getByRole('complementary', { name: 'Editable town controls' });
+	const stage = page.locator('[data-sandbox-placements]');
+	await expect(hero.locator('.stage-view button')).toHaveCount(0);
+	await expectNoMeasurements(hero);
+
+	const enter = sidebar.getByRole('button', { name: 'Enter fullscreen' });
+	await enter.click();
+	await expect(page.locator('.demo-shell:fullscreen')).toHaveCount(1);
+	await expect(sidebar).toHaveCSS('backdrop-filter', /^blur/);
+	const chooser = page.waitForEvent('filechooser');
+	await sidebar.getByRole('button', { name: 'Load' }).click();
+	await (
+		await chooser
+	).setFiles({
+		name: 'sandbox-3.json',
+		mimeType: 'application/json',
+		buffer: await readFile(
+			new URL('../../src/lib/world/sandbox-world/sandbox-3.fixture.json', import.meta.url)
+		)
+	});
+	await expect(stage).toHaveAttribute('data-sandbox-placements', '2');
+	await expect(stage).toHaveAttribute('data-sandbox-waiting', '0');
+	await sidebar.getByRole('button', { name: 'Redo', exact: true }).click();
+	await expect(stage).toHaveAttribute('data-sandbox-placements', '1');
+	await sidebar.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(stage).toHaveAttribute('data-sandbox-placements', '2');
+	await expect(stage).toHaveAttribute('data-sandbox-waiting', '0');
+
+	await sidebar.getByRole('button', { name: 'Hide controls' }).click();
+	await expect(sidebar.getByRole('button', { name: 'Load' })).toBeHidden();
+	await sidebar.getByRole('button', { name: 'Show controls' }).click();
+	await hero.screenshot({ path: journeys.info().outputPath('sandbox-fullscreen-390.png') });
+	await sidebar.getByRole('button', { name: 'Exit fullscreen' }).click();
+	await expect(enter).toBeFocused();
+	await expect(canvas).toHaveAttribute('data-stage-ready', 'true');
+	const saved = JSON.parse(
+		await readFile(await saveSandbox(page, 'sandbox-upgraded.json'), 'utf8')
+	);
+	expect(saved).toMatchObject({ format: 'sandbox/4', position: 2 });
+	expect(saved.strokes).toHaveLength(3);
+});
+
 // Painting and erasing change the document, and history and file actions preserve its contents.
 // This catches broken pointer handling, queue drains and file wiring beyond model tests.
 // Inputs are real mouse strokes and a browser download. No app hooks are added.
@@ -1841,14 +1904,14 @@ journeys('paints, erases, uses history and reloads the saved sandbox', async ({ 
 		await page.mouse.move(box.x + box.width * 0.65, y, { steps: 16 });
 		await page.mouse.up();
 	};
-	const beforePaint = await canvas.screenshot(hideHud);
+	const beforePaint = await canvas.screenshot();
 	await stroke();
 	await expect.poll(placements).toBeGreaterThan(0);
 	await expect(page.getByRole('status')).toContainText(/\b[1-9]\d* houses? placed\b/);
 	await expect(stage).toHaveAttribute('data-sandbox-waiting', '0');
 	// Park the pointer off the canvas so the hover contour clears before comparing drawn houses.
 	await page.mouse.move(0, 0);
-	await expect.poll(async () => (await canvas.screenshot(hideHud)).equals(beforePaint)).toBe(false);
+	await expect.poll(async () => (await canvas.screenshot()).equals(beforePaint)).toBe(false);
 	const painted = await placements();
 
 	await erase.click();
@@ -1925,7 +1988,7 @@ journeys(
 		const beforeDoc = JSON.parse(await readFile(beforeFile, 'utf8'));
 		expect(beforeDoc.strokes.length).toBeGreaterThan(0);
 
-		await page.getByRole('radio', { name: '3D', exact: true }).click();
+		await page.getByRole('radio', { name: 'Iso', exact: true }).click();
 		await expect(canvas).toHaveAttribute('data-stage-view', 'iso');
 		await page.getByRole('radio', { name: 'Preview storeys', exact: true }).click();
 		const baseCount = Number(await canvas.getAttribute('data-stage-drawables'));
@@ -1958,7 +2021,7 @@ journeys(
 		await expect(canvas).toHaveAttribute('data-stage-drawables', String(baseCount + 1));
 		const afterFile = await saveSandbox(page, 'sandbox-after-preview.json');
 		expect(JSON.parse(await readFile(afterFile, 'utf8'))).toEqual(beforeDoc);
-		await page.getByRole('radio', { name: '3D', exact: true }).click();
+		await page.getByRole('radio', { name: 'Iso', exact: true }).click();
 		await expect(page.getByRole('combobox', { name: 'Storey', exact: true })).toHaveCount(0);
 		await expect(canvas).toHaveAttribute('data-stage-drawables', String(baseCount));
 	}
@@ -2124,29 +2187,26 @@ for (const viewport of [
 				const canvas = (await readyStages(page, 1)).first();
 				await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
 				expect(await distinctPixels(canvas)).toBe(true);
-				expect((await canvas.boundingBox())?.width).toBeGreaterThan(viewport.width * 0.85);
+				const hero = page.getByRole('region', { name: 'Walking network schematic' });
+				const sidebar = hero.getByRole('complementary');
 				const overflow = () => page.evaluate(() => document.documentElement.scrollWidth);
-				const metrics = page.locator('.paths-metrics dd');
-				const ground = ['8', '8', '0', '162.4 m', '0 m', '0'];
-				await expect(metrics).toHaveText(ground);
+				await expect(sidebar).toHaveCount(1);
+				await expect(hero.locator('.stage-view button')).toHaveCount(0);
+				await expectNoMeasurements(hero);
 				expect(await overflow()).toBe(viewport.width);
 
 				await renderedChange(canvas, () => choose(page, 'Walkway level', 'Level 1 (+7 m)'));
-				await expect(metrics).toHaveText(['10', '11', '3', '144 m', '7 m', '2']);
 				await renderedChange(canvas, () => choose(page, 'Walkway level', 'Level 2 (+14 m)'));
-				await expect(metrics).toHaveText(['12', '14', '6', '124.3 m', '14 m', '2']);
 				expect(await overflow()).toBe(viewport.width);
 
 				await renderedChange(canvas, () => choose(page, 'Route', 'Gate → Quay'));
-				await expect(metrics).toHaveText(['12', '14', '6', '138.1 m', '14 m', '2']);
 				await renderedChange(canvas, () => choose(page, 'Inspect', 'Edge · upper-deck'));
-				await expect(page.locator('.paths-inspection')).toContainText(
+				await expect(sidebar.getByRole('status')).toContainText(
 					'Edge upper-deck (walkway) · upper-entry ↔ upper-exit'
 				);
 				await choose(page, 'Route', 'Gate → Court');
 				await renderedChange(canvas, () => choose(page, 'Walkway level', 'Ground only'));
-				await expect(metrics).toHaveText(ground);
-				await expect(page.locator('.paths-inspection')).toHaveCount(0);
+				await expect(sidebar.getByRole('status')).toHaveCount(0);
 				await expect(page.getByRole('combobox', { name: 'Inspect', exact: true })).toHaveText(
 					'None'
 				);
@@ -2171,13 +2231,15 @@ for (const viewport of [
 				const enter = page.getByRole('button', { name: 'Enter fullscreen' });
 				await enter.focus();
 				await page.keyboard.press('Enter');
-				const fullscreen = page.locator('.chapter-viewer:fullscreen');
+				const fullscreen = page.locator('.demo-shell:fullscreen');
 				await expect(fullscreen.locator('canvas')).toHaveCount(1);
-				await choose(page, 'Walkway level', 'Level 1 (+7 m)');
+				await renderedChange(canvas, () => choose(page, 'Walkway level', 'Level 1 (+7 m)'));
 				await fullscreen.getByRole('button', { name: 'Exit fullscreen' }).click();
 				await expect(enter).toBeFocused();
-				await expect(metrics).toHaveText(['10', '11', '3', '144 m', '7 m', '2']);
 
+				await hero.screenshot({
+					path: journeys.info().outputPath(`paths-${viewport.width}-${colorScheme}.png`)
+				});
 				await expect(page.getByRole('link', { name: 'City and valley demo' })).toHaveAttribute(
 					'href',
 					'/paths/valley'

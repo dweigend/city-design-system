@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
-	import type { ViewFit } from '../../lib/scene/stage';
+	import type { View, ViewFit } from '../../lib/scene/stage';
 	import type { Drawable } from '../../lib/scene/surface';
 	import { Button } from '../../lib/ui/button';
 	import { Select } from '../../lib/ui/select';
 	import { Slider } from '../../lib/ui/slider';
 	import { ToggleGroup } from '../../lib/ui/toggle-group';
 	import ChapterHeader from '../ChapterHeader.svelte';
-	import ChapterViewer from '../ChapterViewer.svelte';
+	import DemoShell from '../_inspector/DemoShell.svelte';
+	import StageViewer from '../StageViewer.svelte';
+	import { SidebarSection } from '$lib/ui/sidebar';
 	import { chapterAt } from '../chapters';
 	import {
 		defaultSeed,
@@ -65,6 +67,7 @@
 	let failed = $state(false);
 	let playing = $state(false);
 	let dissection = $state<Dissection>('assembled');
+	let view = $state<View>('iso');
 
 	const adoption = $derived(handover?.adoption);
 	const year = $derived(shown?.year ?? foundingYear);
@@ -86,7 +89,7 @@
 		}))
 	);
 	const drawables = $derived(shown ? showStoryFrame(shown, timeline.parts, dissection) : empty);
-	const stage: ComponentProps<typeof ChapterViewer>['stage'] = $derived({
+	const stageProps: ComponentProps<typeof StageViewer> = $derived({
 		drawables,
 		fit:
 			dissection === 'transparency'
@@ -95,7 +98,7 @@
 					? fit
 					: (shown?.detailFit ?? fit),
 		display: dissection === 'transparency' ? 'transparency' : 'normal',
-		view: 'iso',
+		view,
 		landscape: true,
 		interactive: true,
 		onRender,
@@ -234,112 +237,119 @@
 <ChapterHeader number={chapter.number} title={chapter.title} lead={chapter.lead} />
 
 <div class="stack">
-	<section class="story-hero" aria-label="Valley through time">
-		<ChapterViewer {stage}>
-			{#snippet controls()}
-				<div class="story-overview">
-					<p class="story-date" role="status">
-						{#if shown}
-							<strong><time datetime={String(year)}>{year}</time></strong>
-							{milestone ?? ''}
-						{:else if failed}
-							Select New City to retry.
-						{:else}
-							Surveying the valley…
-						{/if}
-					</p>
-					<span class="small story-seed">Seed {setup.seed}</span>
-					<ToggleGroup
-						label="Valley year"
-						items={dates}
-						bind:value={
-							() => (milestone ? String(year) : ''),
-							(value) => seek(timeline.checkpoints.get(Number(value)))
-						}
-					/>
-				</div>
-				<div class="story-controls">
-					<Select
-						label="Scale"
-						items={presetItems}
-						bind:value={
-							() => setup.preset,
-							(value) => {
-								if (value !== setup.preset)
-									start({ ...setup, preset: value as StorySetup['preset'] }, true);
-							}
-						}
-						portalTo=".chapter-viewer"
-					/>
-					<Select
-						label="Plan family"
-						items={planItems}
-						bind:value={
-							() => setup.planFamily,
-							(value) => {
-								if (value !== setup.planFamily)
-									start({ ...setup, planFamily: value as StorySetup['planFamily'] }, true);
-							}
-						}
-						portalTo=".chapter-viewer"
-					/>
-					<Select
-						label="Dissection"
-						items={dissectionItems}
-						bind:value={() => dissection, (value) => (dissection = value as Dissection)}
-						portalTo=".chapter-viewer"
+	<DemoShell
+		heroLabel="Valley through time"
+		bind:view
+		openSections={['timeline', 'setup', 'dissection']}
+	>
+		{#snippet stage()}
+			<StageViewer {...stageProps} />
+		{/snippet}
+		{#snippet sections(portalTo)}
+			<SidebarSection value="timeline" label="Timeline">
+				<p class="story-date" role="status">
+					{#if shown}
+						<strong><time datetime={String(year)}>{year}</time></strong>
+						{milestone ?? ''}
+					{:else if failed}
+						Select New City to retry.
+					{:else}
+						Surveying the valley…
+					{/if}
+				</p>
+				<ToggleGroup
+					label="Valley year"
+					items={dates}
+					bind:value={
+						() => (milestone ? String(year) : ''),
+						(value) => seek(timeline.checkpoints.get(Number(value)))
+					}
+				/>
+				<div class="cluster sidebar-row">
+					<Button
+						label={playing ? 'Pause' : 'Play'}
+						disabled={!shown || failed}
+						onclick={togglePlayback}
 					/>
 					<Button
-						label="New City"
-						onclick={() => start({ ...setup, seed: nextStorySeed(setup.seed) })}
+						label="Back"
+						ariaLabel="Step backward"
+						disabled={count <= 1}
+						onclick={() => seek(frameAt(count - 1))}
+					/>
+					<Button
+						label="Next"
+						ariaLabel="Step forward"
+						disabled={count >= limit}
+						onclick={() => seek(frameAt(count + 1))}
 					/>
 				</div>
-				<div class="story-playback">
-					<div class="story-transport">
-						<Button
-							label={playing ? 'Pause' : 'Play'}
-							disabled={!shown || failed}
-							onclick={togglePlayback}
-						/>
-						<Button
-							label="Back"
-							ariaLabel="Step backward"
-							disabled={count <= 1}
-							onclick={() => seek(frameAt(count - 1))}
-						/>
-						<Button
-							label="Next"
-							ariaLabel="Step forward"
-							disabled={count >= limit}
-							onclick={() => seek(frameAt(count + 1))}
-						/>
-					</div>
-					{#if limit > 1}
-						<Slider
-							label="Scrub events"
-							min={1}
-							max={limit}
-							step={1}
-							bind:value={() => count, (value: number) => seek(frameAt(value))}
-						/>
-					{/if}
-				</div>
-				{#if dissection === 'transparency' && shown?.serviceFit}
-					<p class="small story-stock">Water service visible</p>
-				{:else if failed && shown}
-					<p class="small story-stock" role="alert">
+				{#if limit > 1}
+					<Slider
+						label="Scrub events"
+						min={1}
+						max={limit}
+						step={1}
+						bind:value={() => count, (value: number) => seek(frameAt(value))}
+					/>
+				{/if}
+				{#if handoverSettled && handover}
+					<p class="small">
+						Sandbox handover · {handover.buildings} buildings · {handover.publicAssets} public assets
+						· {handover.placements}
+						editable placements
+					</p>
+				{/if}
+				{#if failed && shown}
+					<p class="small" role="alert">
 						The timeline could not finish. Select New City to try again.
 					</p>
 				{/if}
-			{/snippet}
-		</ChapterViewer>
-		{#if handoverSettled && handover}
-			<p class="small story-stock">
-				Sandbox handover · {handover.buildings} buildings · {handover.publicAssets} public assets · {handover.placements}
-				editable placements
-			</p>
-		{/if}
-	</section>
+			</SidebarSection>
+			<SidebarSection value="setup" label="City setup">
+				<span class="small story-seed">Seed {setup.seed}</span>
+				<Select
+					label="Scale"
+					items={presetItems}
+					bind:value={
+						() => setup.preset,
+						(value) => {
+							if (value !== setup.preset)
+								start({ ...setup, preset: value as StorySetup['preset'] }, true);
+						}
+					}
+					{portalTo}
+				/>
+				<Select
+					label="Plan family"
+					items={planItems}
+					bind:value={
+						() => setup.planFamily,
+						(value) => {
+							if (value !== setup.planFamily)
+								start({ ...setup, planFamily: value as StorySetup['planFamily'] }, true);
+						}
+					}
+					{portalTo}
+				/>
+				<Button
+					label="New City"
+					onclick={() => start({ ...setup, seed: nextStorySeed(setup.seed) })}
+				/>
+			</SidebarSection>
+			<SidebarSection value="dissection" label="Model display">
+				<Select
+					label="Dissection"
+					items={dissectionItems}
+					bind:value={() => dissection, (value) => (dissection = value as Dissection)}
+					{portalTo}
+				/>
+				{#if dissection === 'transparency' && shown?.serviceFit}
+					<p class="small">Water service visible</p>
+				{/if}
+			</SidebarSection>
+		{/snippet}
+	</DemoShell>
 	<section class="stack" aria-labelledby="story-precedent">
 		<h2 id="story-precedent">{storyPrecedent.project}</h2>
 		<p class="small">

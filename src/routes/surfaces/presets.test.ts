@@ -35,3 +35,18 @@ test('capture URLs keep plate order and display changes reuse cladding geometry'
 	expect(transparent.readings).toEqual(solid.readings);
 	expect(transparent.drawables[0].shape).toBe(solid.drawables[0].shape);
 });
+
+test('surface readings record triangle changes as the plate and body specifications change', async () => {
+	const { readSurfaceQuery } = await import('./descriptor');
+	const { createSurfaceProducer } = await import('./production');
+	const query = readSurfaceQuery(new URLSearchParams());
+	const produce = createSurfaceProducer(query);
+	const body = produce(surfacePresets.stripes.input);
+	const cork = produce({ ...surfacePresets.stripes.input, body: 'cork' });
+	expect(cork.readings[0].value).not.toBe(body.readings[0].value);
+
+	const board = produce({ ...query.input, specimen: 'board' });
+	const plain = produce({ ...query.input, specimen: 'board', level: 'plain' });
+	expect(plain.readings[0]).toMatchObject({ label: 'All plate triangles' });
+	expect(Number(plain.readings[0].value)).toBeLessThan(Number(board.readings[0].value));
+});

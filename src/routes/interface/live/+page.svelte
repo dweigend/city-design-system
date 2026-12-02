@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { onDestroy, type ComponentProps } from 'svelte';
+	import { onDestroy } from 'svelte';
 	import { defineInput, resolveInput } from '$lib/core/params';
 	import StageViewer from '../../StageViewer.svelte';
 	import type { InspectorGroup } from '$lib/ui/inspector';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import { toStage } from '../../_inspector/session';
 	import { createDemoSession } from '../../_inspector/session.svelte';
 	import type { Frame, Input, Preset } from '../../_inspector/types';
 
@@ -76,8 +77,8 @@ export default { kind: 'request', input: { height } };
 <section class="stack">
 	<h1>Live preset</h1>
 	<DemoShell {session} {groups}>
-		{#snippet stage(props: Pick<ComponentProps<typeof StageViewer>, 'drawables' | 'view'>)}
-			<StageViewer {...props} display="normal" label="Preset block" />
+		{#snippet stage()}
+			<StageViewer {...toStage(session.snapshot)} display="normal" label="Preset block" />
 		{/snippet}
 	</DemoShell>
 </section>

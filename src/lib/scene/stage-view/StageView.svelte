@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack, type Snippet } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { Vec2 } from '../../core/geometry';
 	import {
 		Stage,
@@ -35,7 +35,6 @@
 		dragSlopPx?: number;
 		/** The host can reserve R for its own shortcut. */
 		resetKey?: boolean;
-		cameraControls?: Snippet<[reset: () => void]>;
 		/** Receives the camera reset while navigation is active, and undefined when it ends, so
 		 * a host can offer the reset outside the canvas. */
 		onCameraReset?: (reset: (() => void) | undefined) => void;
@@ -61,7 +60,6 @@
 		touchOrbit,
 		dragSlopPx,
 		resetKey = true,
-		cameraControls,
 		onCameraReset,
 		frameWork
 	}: Props = $props();
@@ -191,10 +189,5 @@
 				? `+ - ArrowUp ArrowDown ArrowLeft ArrowRight Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Home${resetKey ? ' R' : ''}`
 				: undefined}
 		></canvas>
-		{#if interactive && navigation && cameraControls}
-			<div class="stage-camera-controls">
-				{@render cameraControls(navigation.reset)}
-			</div>
-		{/if}
 	{/if}
 </div>
