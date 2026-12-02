@@ -144,6 +144,7 @@
 	let open: Draft | undefined;
 	let press: { x: number; y: number } | undefined;
 	let mounted = true;
+	let specimenTask: ReturnType<typeof setTimeout> | undefined;
 	let loadToken = 0;
 
 	const fit = $derived(
@@ -191,11 +192,6 @@
 			cache = opened.createCache(documentModel);
 			pointer = createStrokePointer(opened.world.polygons, opened.projection.toWorld);
 			layout = opened.projection.background;
-			specimens = [...opened.createSpecimens()].map(([value, sketch]) => ({
-				value,
-				label: styleNames[value] ?? value,
-				sketch
-			}));
 			town = opened;
 		} catch (error) {
 			fail(error);
@@ -203,8 +199,26 @@
 		return () => {
 			mounted = false;
 			loadToken++;
+			if (specimenTask !== undefined) clearTimeout(specimenTask);
 		};
 	});
+
+	function scheduleSpecimens() {
+		const opened = town;
+		if (!opened || specimenTask !== undefined) return;
+		// The stage has rendered the town. Let the browser paint it before building the brushes.
+		specimenTask = setTimeout(() => {
+			try {
+				specimens = [...opened.createSpecimens()].map(([value, sketch]) => ({
+					value,
+					label: styleNames[value] ?? value,
+					sketch
+				}));
+			} catch (error) {
+				fail(error);
+			}
+		});
+	}
 
 	function fail(error: unknown) {
 		status = error instanceof Error ? error.message : 'Could not update the sandbox.';
@@ -787,6 +801,8 @@
 				interactive
 				panOnDrag={(tool === 'select' || panning) && !loading}
 				onGroundPointer={groundPointer}
+				onRender={scheduleSpecimens}
+				onUnavailable={scheduleSpecimens}
 				{frameWork}
 			/>
 			<div class="sandbox-hud">

@@ -3,12 +3,12 @@ import { required } from '../../lib/core/invariant';
 import { mesh, squareSegment } from '../../lib/core/mesh';
 import type { Drawable } from '../../lib/scene/surface';
 import type { Shape } from '../../lib/core/object';
-import { houses, rectangle, slab } from './district';
+import { rectangle, slab, type buildDistrictHouses } from './district';
 import { waterSupply } from './waterworks';
 
 const powerSupply: Vec3 = [-39, -6, 0.48];
 
-export const powerStation = [
+export const buildPowerStation = () => [
 	slab('power-station/base', rectangle(-42, -8, -36, -4), 0, 0.45, '--ground-stone'),
 	slab('power-station/cabinet', rectangle(-41.6, -7.6, -36.4, -4.4), 0.45, 2.9, '--model-grey'),
 	slab('power-station/terminal', rectangle(-41.6, -7.6, -36.4, -4.4), 2.9, 3.13, '--energy')
@@ -35,15 +35,10 @@ const lines = [
 	}
 ] as const;
 
-function drawLine({
-	kind,
-	color,
-	mainY,
-	frontageShare,
-	riserY,
-	top,
-	supply
-}: (typeof lines)[number]) {
+function drawLine(
+	houses: ReturnType<typeof buildDistrictHouses>,
+	{ kind, color, mainY, frontageShare, riserY, top, supply }: (typeof lines)[number]
+) {
 	const height = supply[2];
 	const services = houses.map(({ id, frontage: { west, east, y } }) => {
 		const serviceX = west + (east - west) * frontageShare;
@@ -103,4 +98,6 @@ function drawLine({
 	];
 }
 
-export const conduits = lines.flatMap(drawLine);
+export function buildConduits(houses: ReturnType<typeof buildDistrictHouses>) {
+	return lines.flatMap((line) => drawLine(houses, line));
+}

@@ -114,6 +114,7 @@
 			relief: numberFromQuery('relief') ?? valleyParams.relief.default
 		}).relief
 	);
+	let reliefDraft = $derived(relief);
 	let grid = $derived(
 		cityPlanVariants.find((value) => value === query.get('grid')) ?? cityPlanVariants[0]
 	);
@@ -136,7 +137,12 @@
 	);
 	const movement = $derived(readCityMovement(site, layout, columns, Number(offset), rail, heads));
 	const routeEnds = $derived(heads.map((id) => movement.elevatedNodeIds.get(id) ?? 'ground/' + id));
-	const route = $derived(portalRoute(site, movement, rail, heads));
+	const showRoute = $derived(routeMode === 'on');
+	const route = $derived(
+		showRoute || (extent !== 'valley' && query.get('frame') === 'route')
+			? portalRoute(site, movement, rail, heads)
+			: undefined
+	);
 
 	const terrain = $derived.by(() => {
 		if (extent !== 'valley' || !rail) return projectCityTerrain(site, layout.grid, layout.plan);
@@ -164,7 +170,9 @@
 	);
 	const paths = $derived(projectMovement(movement.network, mode, terrain));
 	const transit = $derived(projectTransitLine(rail, terrain));
-	const highlight = $derived(projectMovementRoute(movement.network, route, mode, terrain));
+	const highlight = $derived(
+		showRoute && route ? projectMovementRoute(movement.network, route, mode, terrain).drawables : []
+	);
 	const focus = $derived(
 		pathsFocusPreset.selectFocus(
 			[
@@ -201,16 +209,16 @@
 		...envelope.drawables,
 		...paths.drawables,
 		...transit.drawables,
-		...highlight.drawables
+		...highlight
 	]);
 	const presentation = $derived(
 		pathsPresentation(
 			context,
 			paths.drawables,
 			transit.drawables,
-			highlight.drawables,
+			highlight,
 			focus.active,
-			routeMode === 'on'
+			showRoute
 		)
 	);
 	const camera = $derived({
@@ -272,7 +280,7 @@
 		...distances,
 		{ label: 'Rail', value: format.format((rail?.lengthM ?? 0) / 1000), unit: 'km' },
 		{ label: 'Stations', value: format.format(rail?.stations.length ?? 0), unit: '' },
-		...(routeMode === 'on' && route
+		...(showRoute && route
 			? [
 					{ label: 'Route', value: format.format(route.lengthM), unit: 'm' },
 					{ label: 'Climb', value: format.format(route.climbM), unit: 'm' }
@@ -323,7 +331,7 @@
 				</div>
 			{/each}
 		</dl>
-		{#if routeMode === 'on' && !route}
+		{#if showRoute && !route}
 			<p class="small" role="status">No parcel portal reaches a station on the opposite bank.</p>
 		{/if}
 	</div>
@@ -357,7 +365,8 @@
 				min={valleyParams.relief.min}
 				max={valleyParams.relief.max}
 				step={valleyParams.relief.step}
-				bind:value={relief}
+				bind:value={reliefDraft}
+				onCommit={(value: number) => (relief = value)}
 			/>
 		{/if}
 	</div>

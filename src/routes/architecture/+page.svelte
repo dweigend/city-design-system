@@ -1,8 +1,3 @@
-<script module lang="ts">
-	export const lead =
-		'A house is a rule over the cells of its parcel: it fills some, keeps others open, and the court is the space it leaves. A style changes how the cells are filled, not the rule.';
-</script>
-
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -30,7 +25,7 @@
 	} from './massing';
 	import { parcelShapes, type ParcelShape } from './parcels';
 	import { blockInputs, readQuery } from './query';
-	import { sheets, single, styleNames } from './sheets';
+	import { measureHouse, sheets, single, styleNames } from './sheets';
 	import { readStudy, studies, type StudyPainter } from './studies';
 	import { townSheet, townStage, type TownDetail, type TownScope, type TownStyles } from './town';
 
@@ -114,16 +109,21 @@
 	let shape = $state<ParcelShape>(initial.setup.shape);
 	let style = $state<HouseStyleName>(initial.setup.style);
 	let height = $state(initial.setup.height);
+	let heightDraft = $derived(height);
 	let width = $state(initial.setup.width);
+	let widthDraft = $derived(width);
 	let complexity = $state(initial.setup.complexity);
+	let complexityDraft = $derived(complexity);
 	let seed = $state(initial.setup.seed);
 	let level = $state<DisplayLevel>(initial.setup.level);
 	let sheet = $state<string>(initial.sheet);
 	let variant = $state<MassingVariant>(massingVariants[0]);
 	let dissection = $state<string>('assembled');
 	let gap = $state(defaultStoreyHeightM / 2);
+	let gapDraft = $derived(gap);
 	// Start inside a cell so the cut opens the envelope away from the shared center faces.
 	let cut = $state(55);
+	let cutDraft = $derived(cut);
 	let massingDisplay = $state<Display>('normal');
 	let view = $state<View>(initial.view);
 	let block = $state<TownScope>(initial.block);
@@ -202,9 +202,8 @@
 		}
 		if (townResult) return townResult;
 		if (study) return studyResult ?? { drawables: [], measurements: [] };
-		const house = single(setup);
 		const draw = Object.hasOwn(sheets, sheet) ? sheets[sheet as keyof typeof sheets] : undefined;
-		return { drawables: draw ? draw(setup) : house.drawables, figures: house.figures };
+		return draw ? { drawables: draw(setup), figures: measureHouse(setup) } : single(setup);
 	});
 	const measurements = $derived.by(() => {
 		if ('measurements' in shown) return shown.measurements;
@@ -244,7 +243,7 @@
 	<title>{chapter.title} · City Design System</title>
 </svelte:head>
 
-<ChapterHeader number={chapter.number} title={chapter.title} {lead} />
+<ChapterHeader number={chapter.number} title={chapter.title} lead={chapter.lead} />
 
 {#snippet styleSelect()}
 	<Select
@@ -369,10 +368,18 @@
 					min={0}
 					max={defaultStoreyHeightM}
 					step={0.25}
-					bind:value={gap}
+					bind:value={gapDraft}
+					onCommit={(value: number) => (gap = value)}
 				/>
 			{:else if dissection === 'section'}
-				<Slider label="Cut depth (%)" min={0} max={fullPercent} step={5} bind:value={cut} />
+				<Slider
+					label="Cut depth (%)"
+					min={0}
+					max={fullPercent}
+					step={5}
+					bind:value={cutDraft}
+					onCommit={(value: number) => (cut = value)}
+				/>
 			{/if}
 			<ToggleGroup
 				label="Fill"
@@ -467,21 +474,24 @@
 				min={blockInputs.height.min}
 				max={blockInputs.height.max}
 				step={blockInputs.height.step}
-				bind:value={height}
+				bind:value={heightDraft}
+				onCommit={(value: number) => (height = value)}
 			/>
 			<Slider
 				label={blockInputs.width.label}
 				min={blockInputs.width.min}
 				max={blockInputs.width.max}
 				step={blockInputs.width.step}
-				bind:value={width}
+				bind:value={widthDraft}
+				onCommit={(value: number) => (width = value)}
 			/>
 			<Slider
 				label={blockInputs.complexity.label}
 				min={blockInputs.complexity.min}
 				max={blockInputs.complexity.max}
 				step={blockInputs.complexity.step}
-				bind:value={complexity}
+				bind:value={complexityDraft}
+				onCommit={(value: number) => (complexity = value)}
 			/>
 		{/if}
 	</div>

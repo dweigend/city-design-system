@@ -3,11 +3,11 @@ import type { Drawable } from '../../lib/scene/surface';
 import { box, facadeBay, fracturedBay } from './reuse-bay';
 import {
 	building,
+	buildYard,
 	cantileverHoist,
 	depot,
 	railSled,
 	recoveryCrib,
-	yard,
 	yardFit
 } from './reuse-yard';
 
@@ -100,9 +100,14 @@ function stageParts(step: ReuseStep, [x, y, z]: Vec3): Drawable[] {
 	}
 }
 
-/** R19 Picture 2. Returns a fresh frame over the fixed yard and camera. The seed varies only
- * the rejected lintel's displacement. Component identity and mass are fixed in kilograms. */
-export function reusePicture(step: ReuseStep, seed = 139) {
+const defaultSeed = 139;
+
+function buildFrame(
+	step: ReuseStep,
+	yard: readonly Drawable[],
+	parts: readonly Drawable[],
+	seed: number
+) {
 	const { label, condition, origin } = steps[step];
 	const component = step === 'rejected' ? unsuitable : tracked;
 	const bay =
@@ -117,6 +122,24 @@ export function reusePicture(step: ReuseStep, seed = 139) {
 		origin,
 		fit: yardFit,
 		view: 'iso' as const,
-		drawables: [...yard, ...stageParts(step, origin), ...bay]
+		drawables: [...yard, ...parts, ...bay]
 	};
+}
+
+/** R19 Picture 2. Builds the yard and its fixed steps on demand for one viewer.
+ * Custom seeds affect only the rejected lintel's displacement and are not cached. */
+export function createReusePicture() {
+	let yard: ReturnType<typeof buildYard> | undefined;
+	const frames = new Map<ReuseStep, ReturnType<typeof buildFrame>>();
+	function readFrame(step: ReuseStep, seed = defaultSeed) {
+		yard ??= buildYard();
+		if (step === 'rejected' && seed !== defaultSeed)
+			return buildFrame(step, yard, stageParts(step, steps[step].origin), seed);
+		const saved = frames.get(step);
+		if (saved) return saved;
+		const frame = buildFrame(step, yard, stageParts(step, steps[step].origin), defaultSeed);
+		frames.set(step, frame);
+		return frame;
+	}
+	return readFrame;
 }

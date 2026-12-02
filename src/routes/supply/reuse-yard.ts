@@ -9,7 +9,7 @@ const railY = -3.5;
 const railGauge = 2;
 const railTop = 0.29;
 
-export const yard = [
+export const buildYard = () => [
 	box('yard/plinth', [0, 0, -0.71], [2 * yardHalfWidth, 2 * yardHalfDepth, 1.12], 'plinth'),
 	box('yard/deck', [0, 0, -0.075], [2 * yardHalfWidth, 2 * yardHalfDepth, 0.15], 'yard'),
 	...Array.from({ length: 13 }, (_, index) =>

@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import { reusePicture, reuseSteps } from './reuse';
+import { createReusePicture, reuseSteps } from './reuse';
+
+const reusePicture = createReusePicture();
 
 const seed = 139;
 const chain = [

@@ -1,8 +1,3 @@
-<script module lang="ts">
-	export const lead =
-		'An architectural model of a library and a board of sample plates show how the city’s workshop materials read at different levels of detail.';
-</script>
-
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -80,7 +75,9 @@
 	let level = $derived(surfaceLevels.find((value) => value === queryLevel) ?? 'near');
 	let transparent = $derived(queryDisplay === 'transparency');
 	let moduleScale = $derived(readControl(queryModule, specimenSettings.moduleScaleBand));
+	let moduleScaleDraft = $derived(moduleScale);
 	let seed = $derived(readControl(querySeed, specimenSettings.seedBand));
+	let seedDraft = $derived(seed);
 	let bodyFamily = $derived<string>(familyNames.find((family) => family === queryBody) ?? 'board');
 	function selectLevel(value: string) {
 		level = surfaceLevels.find((item) => item === value) ?? 'near';
@@ -167,9 +164,17 @@
 					min={moduleMin}
 					max={moduleMax}
 					step={moduleStep}
-					bind:value={moduleScale}
+					bind:value={moduleScaleDraft}
+					onCommit={(value: number) => (moduleScale = value)}
 				/>
-				<Slider label="Seed" min={seedMin} max={seedMax} step={seedStep} bind:value={seed} />
+				<Slider
+					label="Seed"
+					min={seedMin}
+					max={seedMax}
+					step={seedStep}
+					bind:value={seedDraft}
+					onCommit={(value: number) => (seed = value)}
+				/>
 			</div>
 		{/snippet}
 	</ChapterViewer>
@@ -191,7 +196,7 @@
 </section>
 
 <div class="chapter-notes stack">
-	<p class="lead">{lead}</p>
+	<p class="lead">{chapter.lead}</p>
 	<p>
 		The lower library bar and cantilevered reading room share one wall material. Stripes and
 		perforations follow the same coordinates across both volumes. Flat roof slabs frame the massing,

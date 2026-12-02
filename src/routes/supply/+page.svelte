@@ -1,8 +1,3 @@
-<script module lang="ts">
-	export const lead =
-		'Water, energy, food and materials circulate within each district through systems you can see in the city.';
-</script>
-
 <script lang="ts">
 	import { page } from '$app/state';
 	import { Switch } from '../../lib/ui/switch';
@@ -11,11 +6,13 @@
 	import ChapterViewer from '../ChapterViewer.svelte';
 	import { chapterAt } from '../chapters';
 	import { houseUses } from '../house-uses';
-	import { reuseOptions, reusePicture, reuseSteps, type ReuseStep } from './reuse';
-	import { spongePicture } from './sponge';
+	import { createReusePicture, reuseOptions, reuseSteps, type ReuseStep } from './reuse';
+	import { createSpongePicture } from './sponge';
 	import type { Condition, Measures } from './waterworks';
 
 	const chapter = chapterAt('/supply');
+	const spongePicture = createSpongePicture();
+	const reusePicture = createReusePicture();
 	const pictures = [
 		{ value: 'sponge', label: 'Sponge city' },
 		{ value: 'reuse', label: 'Component reuse' }
@@ -146,5 +143,5 @@
 </section>
 
 <div class="chapter-notes stack">
-	<p class="lead">{lead}</p>
+	<p class="lead">{chapter.lead}</p>
 </div>

@@ -80,8 +80,11 @@ function plinth(id: string, x: number, y: number) {
 	return resolveSurfaces(base, { plinth: existing.roof });
 }
 
-/** Builds every listed specimen with the registry defaults on one metric display grid. */
-export function buildBoard(assets: readonly AssetDefinition[]) {
+/** Places registry specimens on a metric grid. A viewer can retain unplaced results across filters. */
+export function buildBoard(
+	assets: readonly AssetDefinition[],
+	built = new Map<string, ReturnType<typeof buildAssetResult>>()
+) {
 	const specimens: Drawable[] = [];
 	const bases: Drawable[] = [];
 	const columns =
@@ -92,7 +95,12 @@ export function buildBoard(assets: readonly AssetDefinition[]) {
 		const { id } = asset;
 		const x = (index % columns) * boardColumnPitchM;
 		const y = -Math.floor(index / columns) * boardRowPitchM;
-		const { object, metadata } = buildAssetResult(id, specimenHost(asset), {}, boardSeed);
+		let result = built.get(id);
+		if (!result) {
+			result = buildAssetResult(id, specimenHost(asset), {}, boardSeed);
+			built.set(id, result);
+		}
+		const { object, metadata } = result;
 		const mounted = mountSpecimen(object, x, y, boardPlotSideM);
 		for (const part of paint(mounted, asset.kind, metadata))
 			specimens.push({ ...part, id: `${id}/${part.id}` });

@@ -3,7 +3,9 @@ import { bounds, type Vec3 } from '../../lib/core/geometry';
 import { shapeArrays } from '../../lib/scene/stage';
 import type { Drawable } from '../../lib/scene/surface';
 import { houseUseColors } from '../../lib/scene/house-projection';
-import { spongePicture } from './sponge';
+import { createSpongePicture } from './sponge';
+
+const spongePicture = createSpongePicture();
 
 const states = [
 	['dry', 'baseline'],

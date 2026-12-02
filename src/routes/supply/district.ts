@@ -160,9 +160,15 @@ function buildHouse({ id, outline, uses, seed }: (typeof parcels)[number]) {
 	};
 }
 
-export const houses = parcels.map(buildHouse);
+/** Builds the district houses and their service frontages in parcel order. */
+export function buildDistrictHouses() {
+	return parcels.map(buildHouse);
+}
 
-export function houseDrawing(transparent: boolean): Drawable[] {
+export function houseDrawing(
+	houses: ReturnType<typeof buildDistrictHouses>,
+	transparent: boolean
+): Drawable[] {
 	return houses.flatMap(({ drawables }) =>
 		drawables.map((part) => {
 			if (!transparent) return paintHouseUse(part);

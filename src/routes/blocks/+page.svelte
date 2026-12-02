@@ -1,14 +1,11 @@
-<script module lang="ts">
-	export const lead = 'Placeable objects and the library modules that build them.';
-</script>
-
 <script lang="ts">
+	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
 	import { defaults } from '../../config/blocks-board';
 	import { createFocusResolver } from '../../lib/scene/focus';
 	import { StageView } from '../../lib/scene/stage-view';
 	import { Select } from '../../lib/ui/select';
-	import { listAssets } from '../../lib/world/asset-registry';
+	import { listAssets, type buildAssetResult } from '../../lib/world/asset-registry';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import { chapterAt } from '../chapters';
 	import { buildBoard, presentBoard } from './board';
@@ -17,7 +14,9 @@
 	let { data }: { data: { catalogue: ModuleRow[] } } = $props();
 	const chapter = chapterAt('/blocks');
 	const allAssets = listAssets();
-	const allBoard = buildBoard(allAssets);
+	const specimenBuilds = new Map<string, ReturnType<typeof buildAssetResult>>();
+	// The static page only needs the asset labels. The stage opens in the browser.
+	const allBoard = $derived(browser ? buildBoard(allAssets, specimenBuilds) : undefined);
 	const kindLabels: Record<string, string> = {
 		house: 'Houses',
 		park: 'Parks',
@@ -55,7 +54,9 @@
 	let kind = $state('all');
 	let display = $state('full');
 	const assets = $derived(kind === 'all' ? allAssets : listAssets({ kind }));
-	const board = $derived(assets.length === allAssets.length ? allBoard : buildBoard(assets));
+	const board = $derived(
+		!browser ? undefined : kind === 'all' ? allBoard : buildBoard(assets, specimenBuilds)
+	);
 	const focus = $derived(
 		boardFocus.selectFocus(
 			['specimens'],
@@ -64,6 +65,7 @@
 		)
 	);
 	const presentation = $derived.by(() => {
+		if (!board) return undefined;
 		const styled = presentBoard(board, focus.readLevel('specimens'));
 		return () => styled;
 	});
@@ -82,7 +84,7 @@
 	<title>{chapter.title} · City Design System</title>
 </svelte:head>
 
-<ChapterHeader number={chapter.number} title={chapter.title} {lead} />
+<ChapterHeader number={chapter.number} title={chapter.title} lead={chapter.lead} />
 
 <section class="stack blocks-assets" aria-labelledby="assets">
 	<h2 id="assets">Assets</h2>
@@ -92,7 +94,7 @@
 	</div>
 	{#if assets.length}
 		<StageView
-			drawables={board.drawables}
+			drawables={board?.drawables ?? []}
 			{presentation}
 			{fit}
 			view="iso"

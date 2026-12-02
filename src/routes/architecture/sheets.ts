@@ -34,10 +34,21 @@ export type HouseSetup = Readonly<{
 export const styleNames = Object.keys(houseStyles) as HouseStyleName[];
 const builtStyles = styleNames.filter((name) => name !== 'neutral');
 
-function build(setup: HouseSetup) {
+function buildCourt(setup: HouseSetup) {
 	const style = houseStyles[setup.style];
 	const space = createCellSpace(parcelShapes[setup.shape].parcel);
 	const house = createHouseCourt(space, setup, style);
+	return { space, house, style };
+}
+
+/** Measures the selected house without preparing its model or cladding. */
+export function measureHouse(setup: HouseSetup) {
+	const { space, house } = buildCourt(setup);
+	return houseFigures(space, house);
+}
+
+function build(setup: HouseSetup) {
+	const { space, house, style } = buildCourt(setup);
 	const detail = readHouseDetail(setup.level);
 	const object = createHouseObject(space, house, detail, style);
 	return { space, house, object, faces: houseFaces(space, house, detail, style) };

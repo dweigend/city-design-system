@@ -30,7 +30,7 @@ const rim = '--ink-2';
 // The water run passes above the power main where the two routes cross.
 export const waterSupply: Vec3 = [east - 4, north, 1.18];
 
-export const waterworks = [
+export const buildWaterworks = () => [
 	slab('cistern/floor', rectangle(west, south, east, north), 0, floor, lining),
 	slab('cistern/back-wall', rectangle(west, north - wall, east, north), floor, tankRim, lining),
 	slab(
@@ -152,7 +152,7 @@ export function storage(condition: Condition, measures: Measures) {
 }
 
 const plantingBed = rectangle(-32, -12.9, 4, -9.6);
-const plantedBank = grove('swale/planting', plantingBed, 0.04, 63);
+export const buildPlantedBank = () => grove('swale/planting', plantingBed, 0.04, 63);
 
 function swaleBanks(planted: boolean): Drawable {
 	const banks = mesh();
@@ -174,7 +174,11 @@ function swaleBanks(planted: boolean): Drawable {
 	};
 }
 
-export function retention(condition: Condition, measures: Measures): Drawable[] {
+export function retention(
+	condition: Condition,
+	measures: Measures,
+	plantedBank: readonly Drawable[]
+): Drawable[] {
 	const planted = measures === 'sponge';
 	const banks = swaleBanks(planted);
 	if (!planted && condition === 'dry') return [banks];
