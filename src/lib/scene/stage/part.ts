@@ -9,6 +9,7 @@ import {
 	MinEquation,
 	NormalBlending,
 	OneFactor,
+	Sphere,
 	Vector3,
 	Vector4
 } from 'three/webgpu';
@@ -28,6 +29,7 @@ import { shapeArrays } from './geometry';
 import { fillMaterial } from './material';
 import type { PartLook } from './rows';
 import { levels, type drawingPalette } from './tone';
+import { updateWarpNormals } from './warp-normals';
 
 type StrokeSpec = { kind: 'edge' | 'grid' | 'rim' | 'explicit'; edges: Edges };
 export type StrokeSource = StrokeSpec & { bounds: Box3 };
@@ -343,6 +345,13 @@ function warpNormals(
 	}
 }
 
+function updateWarpBounds(geometry: BufferGeometry, vertices: ArrayLike<number>) {
+	const box = (geometry.boundingBox ??= new Box3()).setFromArray(vertices);
+	// The box encloses every warped vertex. Its sphere is conservative for culling.
+	box.getBoundingSphere((geometry.boundingSphere ??= new Sphere()));
+	return box;
+}
+
 export function warpPart({ fill, drawable, bounds, individual, warpPositions }: ProjectedPart) {
 	const amount = drawable.warp?.amount ?? 0;
 	if (!fill || !fill.warpTargets.length || amount === fill.warpAmount) return;
@@ -356,17 +365,16 @@ export function warpPart({ fill, drawable, bounds, individual, warpPositions }: 
 	}
 	const geometry = fill.mesh.geometry;
 	geometry.attributes.position.needsUpdate = true;
-	geometry.computeVertexNormals();
-	geometry.computeBoundingBox();
-	geometry.computeBoundingSphere();
-	if (geometry.boundingBox) bounds.copy(geometry.boundingBox);
+	// Shadow fills are flat-shaded and never use their vertex normals.
+	if (drawable.finish !== 'shadow') updateWarpNormals(geometry);
+	bounds.copy(updateWarpBounds(geometry, geometry.getAttribute('position').array));
 	const strokes = new Map(individual.map(({ line, faces }) => [line.geometry, faces]));
 	for (const [geometry, faces] of strokes) {
 		if (faces && warpPositions && drawable.warp)
 			warpNormals(geometry, faces, warpPositions, drawable.warp.fill, amount);
-		segmentData(geometry).needsUpdate = true;
-		geometry.computeBoundingBox();
-		geometry.computeBoundingSphere();
+		const endpoints = segmentData(geometry);
+		endpoints.needsUpdate = true;
+		updateWarpBounds(geometry, endpoints.array);
 	}
 }
 

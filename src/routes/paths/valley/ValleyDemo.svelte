@@ -25,7 +25,7 @@
 		type MovementDrawing
 	} from '../../../lib/scene/paths-projection';
 	import { projectFocus, type View } from '../../../lib/scene/stage';
-	import { StageView } from '../../../lib/scene/stage-view';
+	import StageViewer from '../../StageViewer.svelte';
 	import { projectValleyWindow } from '../../../lib/scene/valley-projection';
 	import { Button } from '../../../lib/ui/button';
 	import { Select } from '../../../lib/ui/select';
@@ -295,7 +295,7 @@
 
 <section class="grid grid-aside" aria-label="Walking network and elevated rail">
 	<div class="city-stage">
-		<StageView
+		<StageViewer
 			{drawables}
 			{view}
 			display="normal"

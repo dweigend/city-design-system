@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import type { Vec2 } from '../../core/geometry';
 	import {
 		Stage,
@@ -27,7 +27,11 @@
 		onRender?: (drawables: readonly Drawable[]) => void;
 		onUnavailable?: () => void;
 		onGroundPointer?: (pointer: GroundPointer) => void;
+		/** Set true for primary-drag pan, or false to reserve primary drag for a tool. */
 		panOnDrag?: boolean;
+		/** The host can reserve R for its own shortcut. */
+		resetKey?: boolean;
+		cameraControls?: Snippet<[reset: () => void]>;
 		/** Budgeted work run at the start of each frame while `run` returns true. Pass a new object
 		 * to restart it after it finished. */
 		frameWork?: Readonly<{ run: () => boolean }>;
@@ -40,13 +44,15 @@
 		label,
 		landscape = false,
 		fit,
-		interactive = false,
+		interactive = true,
 		presentation,
 		onViewport,
 		onRender,
 		onUnavailable,
 		onGroundPointer,
-		panOnDrag = true,
+		panOnDrag,
+		resetKey = true,
+		cameraControls,
 		frameWork
 	}: Props = $props();
 	let canvas = $state<HTMLCanvasElement>();
@@ -54,14 +60,16 @@
 	let unavailable = $state(false);
 	let navigation = $state.raw<ReturnType<typeof stageNavigation>>();
 	let interaction = $state.raw<ViewFit>({});
+	const origin = /* Exact arithmetic: a missing offset adds no pan. */ [0, 0] as const;
 	function combine(value: ViewFit) {
+		const base = fit ?? {};
+		const [x, y] = base.offset ?? origin;
+		const [dx, dy] = value.offset ?? origin;
 		return {
-			...fit,
-			zoom: (fit?.zoom ?? 1) * (value.zoom ?? 1),
-			offset: [
-				(fit?.offset?.[0] ?? 0) + (value.offset?.[0] ?? 0),
-				(fit?.offset?.[1] ?? 0) + (value.offset?.[1] ?? 0)
-			] as const
+			...base,
+			...value,
+			zoom: (base.zoom ?? 1) * (value.zoom ?? 1),
+			offset: [x + dx, y + dy] as const
 		};
 	}
 	function groundPointer(event: PointerEvent) {
@@ -117,22 +125,22 @@
 
 	$effect(() => {
 		if (!canvas || !stage || !interactive) return;
+		const opened = stage;
 		const next = stageNavigation(
 			canvas,
-			() => stage?.readViewport().metersPerPixel ?? 1,
+			() => opened.readViewport().metersPerPixel,
 			(value) => (interaction = value),
-			(value) => {
-				const frame = stage?.readFrame(combine(value));
-				if (!frame) throw new Error('The stage closed during navigation');
-				return frame;
-			},
-			() => panOnDrag
+			(value) => opened.readFrame(combine(value)),
+			() => panOnDrag,
+			{ wheelRequiresFocus: true, resetKey }
 		);
 		navigation = next;
 		return () => next.delete();
 	});
 	$effect.pre(() => {
-		if (fit || view) untrack(() => navigation?.reset());
+		void fit;
+		void view;
+		untrack(() => navigation?.reset());
 	});
 	$effect(() => stage?.show(drawables, presentation));
 	$effect(() => stage?.setWork(frameWork?.run));
@@ -141,13 +149,13 @@
 	$effect(() => stage?.setFit(cameraFit));
 </script>
 
-<div class="frame">
+<div class="frame stage-view">
 	{#if unavailable}
 		<p class="small" role="status">Use a browser with WebGPU to see this view.</p>
 	{:else}
 		<canvas
 			class:stage-interactive={interactive}
-			class:stage-paint={Boolean(onGroundPointer) && !panOnDrag}
+			class:stage-paint={Boolean(onGroundPointer) && panOnDrag === false}
 			onpointerdown={groundPointer}
 			onpointermove={groundPointer}
 			onpointerup={groundPointer}
@@ -157,8 +165,13 @@
 			aria-label={label}
 			tabindex={interactive ? 0 : undefined}
 			aria-keyshortcuts={interactive
-				? '+ - ArrowUp ArrowDown ArrowLeft ArrowRight Home'
+				? `+ - ArrowUp ArrowDown ArrowLeft ArrowRight Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Home${resetKey ? ' R' : ''}`
 				: undefined}
 		></canvas>
+		{#if interactive && navigation && cameraControls}
+			<div class="stage-camera-controls">
+				{@render cameraControls(navigation.reset)}
+			</div>
+		{/if}
 	{/if}
 </div>

@@ -1,8 +1,8 @@
 <script module lang="ts">
 	import type { ComponentProps } from 'svelte';
-	import { StageView } from '../lib/scene/stage-view';
+	import StageViewer from './StageViewer.svelte';
 
-	type StageProps = ComponentProps<typeof StageView>;
+	type StageProps = ComponentProps<typeof StageViewer>;
 	type AspectFrame = Readonly<{
 		stage: Pick<StageProps, 'drawables' | 'view' | 'fit' | 'label'>;
 		args: Readonly<Record<string, number>>;
@@ -147,7 +147,7 @@
 <svelte:document onfullscreenchange={syncFullscreen} onkeydown={exitOnEscape} />
 
 <div class="chapter-viewer" bind:this={viewer}>
-	<StageView {...shown} />
+	<StageViewer {...shown} />
 	{#if controls || supported}
 		<div class="chapter-viewer-hud">
 			{#if !active}

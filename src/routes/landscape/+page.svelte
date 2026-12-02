@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
-	import { StageView } from '$lib/scene/stage-view';
 	import { IconButton } from '$lib/ui/icon-button';
+	import StageViewer from '../StageViewer.svelte';
 	import { ParameterTable } from '$lib/ui/inspector';
 	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import ChapterHeader from '../ChapterHeader.svelte';
@@ -51,7 +51,7 @@
 		/>
 	{/snippet}
 	{#snippet stage(stageState)}
-		<StageView
+		<StageViewer
 			{...stageState}
 			display="normal"
 			label={presetDefaults[session.snapshot.preset.id as PresetId].sceneLabel}

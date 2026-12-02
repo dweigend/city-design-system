@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { defaults } from '../../config/blocks-board';
 	import { createFocusResolver } from '../../lib/scene/focus';
-	import { StageView } from '../../lib/scene/stage-view';
+	import StageViewer from '../StageViewer.svelte';
 	import { Select } from '../../lib/ui/select';
 	import { listAssets, type buildAssetResult } from '../../lib/world/asset-registry';
 	import ChapterHeader from '../ChapterHeader.svelte';
@@ -93,7 +93,7 @@
 		<Select label="Display level" items={focus.items} bind:value={display} />
 	</div>
 	{#if assets.length}
-		<StageView
+		<StageViewer
 			drawables={board?.drawables ?? []}
 			{presentation}
 			{fit}

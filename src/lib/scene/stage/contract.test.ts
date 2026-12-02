@@ -548,6 +548,54 @@ test('keeps the ground point under the cursor when a zoom also lowers the camera
 	expect(Math.abs(drift / naive.metersPerPixel)).toBeGreaterThan(5);
 });
 
+test.each(['iso', 'plan'] as const)(
+	'orbits a panned %s frame around its target and resets to the named framing',
+	(view) => {
+		const bounds = stageExample().bounds;
+		const target = Object.assign(new EventTarget(), {
+			getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }),
+			focus: () => {},
+			setPointerCapture: () => {}
+		});
+		const frame = (fit: ViewFit) => {
+			const [x, y] = fit.offset ?? [0, 0];
+			const camera = fitCamera(view, bounds, 4 / 3, true, { ...fit, offset: [20 + x, 40 + y] });
+			return cameraFrame(camera, 400);
+		};
+		let fit: ViewFit = {};
+		const navigation = stageNavigation(
+			target as unknown as HTMLCanvasElement,
+			() => frame(fit).metersPerPixel,
+			(next) => (fit = next),
+			frame
+		);
+		const pointer = (type: string, clientX: number, clientY: number) =>
+			target.dispatchEvent(
+				Object.assign(new Event(type), {
+					pointerId: 1,
+					pointerType: 'mouse',
+					button: 0,
+					clientX,
+					clientY
+				})
+			);
+		try {
+			const start = frame(fit);
+			pointer('pointerdown', 200, 150);
+			pointer('pointermove', 260, 120);
+			pointer('pointerup', 260, 120);
+			const orbited = frame(fit);
+			expect(orbited.center).toEqual(start.center);
+			expect(orbited.metersPerPixel).toBe(start.metersPerPixel);
+			expect(orbited.direction).not.toEqual(start.direction);
+			target.dispatchEvent(Object.assign(new Event('keydown'), { key: 'r' }));
+			expect(frame(fit)).toEqual(start);
+		} finally {
+			navigation.delete();
+		}
+	}
+);
+
 test('keeps a terrain point above the frame plane under the cursor through a tilting zoom', () => {
 	// At relief 1 the cursor sees ground 100 m above the plane through the frame centre.
 	const bounds = { min: [-1500, -1000, 0], max: [1500, 1000, 200] } as const;
@@ -628,6 +676,10 @@ test('moves warped fills with their normals and bounds', () => {
 	const normal = geometry.getAttribute('normal');
 	expect(Math.abs(normal.getX(0))).toBeLessThan(0.99);
 	expect(Math.abs(normal.getZ(0))).toBeGreaterThan(0.5);
+	const reference = geometry.clone();
+	reference.computeVertexNormals();
+	expect(normal.array).toEqual(reference.getAttribute('normal').array);
+	reference.dispose();
 	content.delete();
 });
 

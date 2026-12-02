@@ -27,7 +27,8 @@
 		type StrokeEffect
 	} from '../../lib/scene/sandbox-interaction';
 	import { projectFocus, type CameraRay, type View } from '../../lib/scene/stage';
-	import { StageView, type GroundPointer } from '../../lib/scene/stage-view';
+	import StageViewer from '../StageViewer.svelte';
+	import type { GroundPointer } from '../../lib/scene/stage-view';
 	import type { Drawable } from '../../lib/scene/surface';
 	import { Button } from '../../lib/ui/button';
 	import { FilePicker } from '../../lib/ui/file-picker';
@@ -562,16 +563,23 @@
 	let lastPointer = -1;
 
 	function selectPointer({ event, ground }: GroundPointer) {
+		if (panning || tool !== 'select') return;
+		const { type, clientX: x, clientY: y } = event;
+		if (type === 'pointercancel' || type === 'lostpointercapture') {
+			press = undefined;
+			return;
+		}
+		if (type === 'pointerup') {
+			const start = press;
+			press = undefined;
+			if (!start || Math.hypot(x - start.x, y - start.y) > (town?.clickSlopPx ?? 0)) return;
+		}
 		const position = ground && town?.projection.toWorld(ground[0], ground[1]);
 		const before = hoveredRequest?.placement.id;
 		hovered = position && town?.world.polygons.readPoint(position);
-		if (panning || tool !== 'select') return;
 		if (hoveredRequest?.placement.id !== before) submit();
-		if (event.type === 'pointerdown') press = { x: event.clientX, y: event.clientY };
-		if (event.type !== 'pointerup' || !press) return;
-		const travel = Math.hypot(event.clientX - press.x, event.clientY - press.y);
-		press = undefined;
-		if (travel > (town?.clickSlopPx ?? 0)) return;
+		if (type === 'pointerdown') press = { x, y };
+		if (type !== 'pointerup') return;
 		const request = hovered && readRequest(hovered.id);
 		selectedId = request?.placement.id;
 		status = request ? '' : 'Nothing to select here.';
@@ -791,7 +799,7 @@
 			data-sandbox-waiting={waiting}
 			data-sandbox-placements={history.placements}
 		>
-			<StageView
+			<StageViewer
 				{drawables}
 				{view}
 				{fit}
@@ -799,6 +807,7 @@
 				label="Editable town parcels"
 				landscape
 				interactive
+				resetKey={false}
 				panOnDrag={(tool === 'select' || panning) && !loading}
 				onGroundPointer={groundPointer}
 				onRender={scheduleSpecimens}

@@ -13,7 +13,7 @@
 	} from '../../../lib/domain/structure';
 	import { cityCameraBearingRad } from '../../../lib/scene/city-volume-projection';
 	import { projectFocus } from '../../../lib/scene/stage';
-	import { StageView } from '../../../lib/scene/stage-view';
+	import StageViewer from '../../StageViewer.svelte';
 	import {
 		projectStructure,
 		structureFocusPreset,
@@ -181,7 +181,7 @@
 		/>
 	</div>
 	<div class="city-stage">
-		<StageView
+		<StageViewer
 			{drawables}
 			view="iso"
 			display="normal"

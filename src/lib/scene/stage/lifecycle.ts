@@ -144,6 +144,8 @@ export async function createStage(
 					stageDisplay: display,
 					stageTheme: dark ? 'dark' : 'light',
 					stageWidth: String(width),
+					stageCenter: center.join(','),
+					stageDirection: displayedFrame.direction.join(','),
 					stageFrameCpuMs: (performance.now() - start).toFixed(defaults.stageTimingDigits)
 				});
 			} finally {
@@ -210,21 +212,25 @@ export async function createStage(
 			const camera = cameraFrame(framing, widthPx);
 			const width = framing.halfWidth * 2;
 			const nextViewport = { width, metersPerPixel: camera.metersPerPixel, center: camera.center };
-			const nextPresentation = present?.(nextViewport);
 			const sameViewport =
 				presentAt !== undefined &&
 				presentAt.width === nextViewport.width &&
 				presentAt.metersPerPixel === nextViewport.metersPerPixel &&
 				presentAt.center.every((value, axis) => value === nextViewport.center[axis]);
+			let nextPresentation: readonly Drawable[] | undefined;
+			const readPresentation = () =>
+				(nextPresentation ??= sameViewport ? presented : present?.(nextViewport));
 			return {
 				...camera,
 				hit: content.hit,
 				locateGround: (point: Vec3, direction: Vec3) => {
-					if (!nextPresentation || sameViewport) return content.locateGround(point, direction);
+					if (sameViewport) return content.locateGround(point, direction);
+					const next = readPresentation();
+					if (!next) return content.locateGround(point, direction);
 					const previous = presented ?? content.parts.map(({ drawable }) => drawable);
 					const { display } = state.read();
 					const dark = canvas.ownerDocument.documentElement.dataset.theme === 'dark';
-					content.style(nextPresentation);
+					content.style(next);
 					styleContent(display, dark);
 					try {
 						return content.locateGround(point, direction);
@@ -236,7 +242,7 @@ export async function createStage(
 				displayGround: (anchor: TerrainAnchor) =>
 					displayTerrainAnchor(
 						anchor,
-						nextPresentation?.[anchor.index] ?? content.parts[anchor.index].drawable
+						readPresentation()?.[anchor.index] ?? content.parts[anchor.index].drawable
 					)
 			};
 		},

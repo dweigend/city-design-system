@@ -319,10 +319,20 @@
 	.frame, .panel { border: var(--hair) solid var(--line); }
 	.frame > :is(img, canvas) { inline-size: 100%; block-size: 100%; object-fit: contain; }
 	.frame > canvas { display: block; min-inline-size: 0; min-block-size: 0; }
-	.stage-interactive { touch-action: none; cursor: grab; }
+	.stage-view { position: relative; touch-action: pan-y; }
+	.stage-interactive { cursor: grab; }
+	:fullscreen .stage-interactive, .stage-paint { touch-action: none; }
 	.stage-interactive:focus-visible { outline-offset: calc(-1 * var(--stroke)); }
 	.stage-interactive:active { cursor: grabbing; }
 	.stage-paint, .stage-paint:active { cursor: crosshair; }
+	.stage-camera-controls {
+		position: absolute;
+		inset-block-start: var(--space-3);
+		inset-inline-end: var(--space-3);
+	}
+	@media (min-width: 721px) {
+		.sandbox-stage .stage-camera-controls { inset-inline: auto; }
+	}
 	.page > .sandbox { display: grid; gap: var(--space-3); margin-block-start: 0; }
 	.sandbox h1 { margin: 0; }
 	.sandbox-stage { display: grid; grid-template-rows: max(26rem, 72svh); }

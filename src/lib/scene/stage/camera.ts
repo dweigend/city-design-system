@@ -55,6 +55,10 @@ export type ViewFit = Readonly<{
 	zoom?: number;
 	width?: number;
 	offset?: Vec2;
+	/** Bearing and elevation in radians around the fitted target. */
+	orbit?: Vec2;
+	/** World-space translation in meters, independent of orbit. */
+	translation?: Vec3;
 	focus?: Bounds3;
 	subject?: ProjectedFocus;
 }>;
@@ -80,6 +84,20 @@ function axes(view: View, fit: ViewFit) {
 	const right = unitVector(crossProduct(up, direction));
 	const imageUp = crossProduct(direction, right);
 	return { direction, right, imageUp, up };
+}
+
+function orbitAxes([bearing, elevation]: Vec2) {
+	const direction: Vec3 = [
+		Math.sin(bearing) * Math.cos(elevation),
+		-Math.cos(bearing) * Math.cos(elevation),
+		Math.sin(elevation)
+	];
+	const right: Vec3 = [
+		Math.cos(bearing),
+		Math.sin(bearing),
+		/* Exact arithmetic: the right vector is horizontal. */ 0
+	];
+	return { direction, up: crossProduct(direction, right) };
 }
 
 /** Measures a subject in the image plane once for the supplied view and camera angles. */
@@ -154,16 +172,16 @@ export function fitCamera(
 		(fit.width === undefined ? Math.max(objectFit, shadowFitHeight) : fit.width / (2 * aspect)) /
 		(fit.zoom ?? 1);
 	const {
-		direction,
+		direction: fittedDirection,
 		right: panRight,
 		imageUp: panUp,
-		up
+		up: fittedUp
 	} = fit.elevationAtWidth && view === 'iso'
 		? axes(view, { ...fit, elevation: fit.elevationAtWidth(halfHeight * 2 * aspect) })
 		: baseAxes;
 	const offset = fit.offset ?? /* Exact arithmetic: zero pan offset. */ [0, 0];
 	const pan = sum(scaled(panRight, offset[0]), scaled(panUp, offset[1]));
-	const center = sum(
+	const fittedCenter = sum(
 		sum(
 			fit.subject?.center ??
 				interpolation(
@@ -175,6 +193,10 @@ export function fitCamera(
 		),
 		pan
 	);
+	const center = fit.translation ? sum(fittedCenter, fit.translation) : fittedCenter;
+	const { direction, up } = fit.orbit
+		? orbitAxes(fit.orbit)
+		: { direction: fittedDirection, up: fittedUp };
 	const sceneHalf = scaled(
 		displacement(clippingBounds.min, clippingBounds.max),
 		/* Exact arithmetic: take the midpoint or half extent. */ 0.5
@@ -195,14 +217,17 @@ export function fitCamera(
 		half[2] * defaults.stageSubjectHeightDepthMarginRatio,
 		depth * defaults.stageSceneDepthMarginRatio
 	);
+	const fittedDistance = depth + depthShift + depthMarginM;
+	const eyeDistance = Math.max(depthMarginM, fittedDistance);
+	const clipShift = eyeDistance - fittedDistance;
 	return {
 		center,
-		eye: sum(center, scaled(direction, depth + depthShift + depthMarginM)),
+		eye: sum(center, scaled(direction, eyeDistance)),
 		up,
 		halfWidth: halfHeight * aspect,
 		halfHeight,
-		near: depthMarginM / 2,
-		far: 2 * depth + 2 * depthMarginM
+		near: depthMarginM / 2 + clipShift,
+		far: 2 * depth + 2 * depthMarginM + clipShift
 	};
 }
 

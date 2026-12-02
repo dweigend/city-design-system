@@ -11,7 +11,7 @@
 	} from '../../lib/scene/city-volume-projection';
 	import { projectFocus, type View } from '../../lib/scene/stage';
 	import type { Drawable } from '../../lib/scene/surface';
-	import { StageView } from '../../lib/scene/stage-view';
+	import StageViewer from '../StageViewer.svelte';
 	import { Switch } from '../../lib/ui/switch';
 	import { Select } from '../../lib/ui/select';
 	import { ToggleGroup } from '../../lib/ui/toggle-group';
@@ -208,7 +208,7 @@
 	{/if}
 	{#if review && fit}
 		<div class="city-stage">
-			<StageView
+			<StageViewer
 				{drawables}
 				{view}
 				{fit}
