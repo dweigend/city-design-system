@@ -54,13 +54,13 @@ export function frameSheet() {
 	return {
 		drawables: [...stock, ...projectHouse(frame.object, 'full'), ...projectHouse(room, 'full')],
 		measurements: [
-			{ label: 'Roof hosts', value: '2', unit: '' },
+			{ id: 'roof-hosts', label: 'Roof hosts', value: 2 },
 			{
+				id: 'terrain-bearings',
 				label: 'Terrain bearings',
-				value: String(frame.bearings.filter(({ support }) => support.kind === 'pier').length),
-				unit: ''
+				value: frame.bearings.filter(({ support }) => support.kind === 'pier').length
 			},
-			{ label: 'Plug-in rooms', value: '1', unit: '' }
+			{ id: 'plug-in-rooms', label: 'Plug-in rooms', value: 1 }
 		]
 	};
 }

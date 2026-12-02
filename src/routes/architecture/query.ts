@@ -47,7 +47,7 @@ export function readQuery(query: Pick<URLSearchParams, 'get' | 'has'>) {
 		styles: query.get('styles') === 'mixed' ? ('mixed' as const) : ('one' as const),
 		detail: query.get('detail') === 'plain' ? ('plain' as const) : ('salient' as const),
 		relief: relief !== undefined && relief >= 0 && relief <= 1 ? relief : undefined,
-		sheet: sheet === 'house' ? 'one' : pickKey(sheetNames, sheet, 'one'),
+		sheet: sheet === 'house' ? 'one' : pickKey<keyof typeof sheetNames>(sheetNames, sheet, 'one'),
 		bearing: number(query, 'bearing') ?? 212,
 		elevation: number(query, 'elevation') ?? 36,
 		view: query.get('view') === 'plan' ? ('plan' as const) : ('iso' as const)

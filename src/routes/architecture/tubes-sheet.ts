@@ -32,8 +32,13 @@ export function tubesSheet() {
 	return (display: MaterialDisplay) => ({
 		drawables: [...stock, ...walkway.drawables, ...paintServicePipe(pipe, display)],
 		measurements: [
-			{ label: 'Walkway span', value: '24', unit: 'm' },
-			{ label: 'Water service', value: display === 'normal' ? 'Concealed' : 'Visible', unit: '' }
+			{ id: 'walkway-span', label: 'Walkway span', value: 24, unit: 'm' },
+			{
+				id: 'water-service',
+				label: 'Water service',
+				value: display === 'normal' ? 'Concealed' : 'Visible',
+				unit: ''
+			}
 		]
 	});
 }

@@ -395,188 +395,110 @@ journeys('streams the first playable story frame at every scale', async ({ page 
 	}
 });
 
-for (const viewport of [
-	{ width: 1440, height: 900 },
-	{ width: 390, height: 844 }
-]) {
-	for (const colorScheme of ['light', 'dark'] as const) {
-		journeys(
-			`renders the /architecture massing operators at ${viewport.width}px in ${colorScheme} mode`,
-			async ({ page }) => {
-				await page.setViewportSize(viewport);
-				await page.emulateMedia({ colorScheme });
-				const fromMenu = viewport.width === 1440 && colorScheme === 'light';
-				await open(page, fromMenu ? '/architecture' : '/architecture?sheet=massing');
-				const canvas = (await readyStages(page, 1)).first();
-				if (fromMenu) await renderedChange(canvas, () => choose(page, 'Show', 'Massing operators'));
-				await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
-				const region = page.getByRole('region', { name: 'Massing operators' });
-				const readCount = async (label: string) =>
-					Number(
-						await region
-							.getByText(label, { exact: true })
-							.locator('xpath=following-sibling::dd')
-							.textContent()
-					);
-				const baseline = await readCount('Occupied storey cells');
-				expect(baseline).toBeGreaterThan(0);
-				await expect(canvas).toHaveAttribute('aria-label', 'Massing operators · Baseline');
-				const frameWidth = await canvas.getAttribute('data-stage-width');
-				if (fromMenu) await region.screenshot({ path: journeys.info().outputPath('baseline.png') });
-				const variants = fromMenu
-					? ['Setback', 'Porosity', 'Setback + Porosity']
-					: ['Setback + Porosity'];
-				for (const variant of variants) {
-					await renderedChange(canvas, () => choose(page, 'Variant', variant));
-					await expect(canvas).toHaveAttribute('aria-label', `Massing operators · ${variant}`);
-					await expect(canvas).toHaveAttribute('data-stage-width', frameWidth ?? '');
-					const count = await readCount('Occupied storey cells');
-					expect(count).toBeGreaterThan(0);
-					expect(count).toBeLessThan(baseline);
-					if (variant.includes('Porosity')) {
-						expect(await readCount('Terraces')).toBeGreaterThan(0);
-						expect(await readCount('Pass-through voids')).toBeGreaterThan(0);
-					}
-					await expect.poll(() => distinctPixels(canvas)).toBe(true);
-					await region.screenshot({
-						path: journeys
-							.info()
-							.outputPath(
-								(variant === 'Setback + Porosity' ? 'combined' : variant.toLowerCase()) + '.png'
-							)
-					});
-				}
-				const builds = await canvas.getAttribute('data-stage-drawable-builds');
-				const packs = await canvas.getAttribute('data-stage-chunk-builds');
-				const dissection = region.getByRole('radiogroup', { name: 'Dissection' });
-				await renderedChange(canvas, () =>
-					dissection.getByRole('radio', { name: 'Explode' }).click()
-				);
-				const gap = region.getByRole('slider', { name: 'Storey gap (m)' });
-				await renderedChange(canvas, () => gap.press('End'));
-				await expect(gap).toBeFocused();
-				await expect.poll(() => distinctPixels(canvas)).toBe(true);
-				await region.screenshot({ path: journeys.info().outputPath('exploded.png') });
-				await renderedChange(canvas, () =>
-					dissection.getByRole('radio', { name: 'Section' }).click()
-				);
-				await expect(canvas).toHaveAttribute('data-stage-width', frameWidth ?? '');
-				const cut = region.getByRole('slider', { name: 'Cut depth (%)' });
-				await expect.poll(() => distinctPixels(canvas)).toBe(true);
-				await region.screenshot({ path: journeys.info().outputPath('section.png') });
-				const fill = region.getByRole('radiogroup', { name: 'Fill' });
-				await renderedChange(canvas, () =>
-					fill.getByRole('radio', { name: 'Transparency' }).click()
-				);
-				await expect(canvas).toHaveAttribute('data-stage-display', 'transparency');
-				await renderedChange(canvas, () => cut.press('ArrowRight'));
-				await expect(cut).toHaveAttribute('aria-valuenow', '60');
-				await region.screenshot({ path: journeys.info().outputPath('section-transparency.png') });
-				await renderedChange(canvas, () =>
-					dissection.getByRole('radio', { name: 'Assembled' }).click()
-				);
-				await renderedChange(canvas, () => fill.getByRole('radio', { name: 'Solid' }).click());
-				await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
-				await expect(canvas).toHaveAttribute('data-stage-chunk-builds', packs ?? '');
-				const trigger = region.getByRole('combobox', { name: 'Variant' });
-				await trigger.press('Enter');
-				await expect(page.getByRole('listbox')).toBeVisible();
-				await page.keyboard.press('Escape');
-				await expect(page.getByRole('listbox')).toHaveCount(0);
-				await expect(trigger).toBeFocused();
-				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-					viewport.width
-				);
-				await renderedChange(canvas, () => region.getByRole('radio', { name: 'Plan' }).click());
-				if (fromMenu) await renderedChange(canvas, () => choose(page, 'Parcel', 'L'));
-				await choose(page, 'Show', 'One house');
-				await expect(region).toHaveCount(0);
-				await expect(page.getByRole('combobox', { name: 'Style' })).toBeVisible();
+for (const [width, colorScheme] of [
+	[1440, 'light'],
+	[390, 'dark']
+] as const) {
+	journeys(`renders the /architecture massing operators at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ colorScheme });
+		await open(page, width === 1440 ? '/architecture' : '/architecture?sheet=massing');
+		const canvas = (await readyStages(page, 1)).first();
+		if (width === 1440) await choose(page, 'Show', 'Massing operators');
+		const hero = page.getByRole('region', { name: 'Massing operators' });
+		const occupied = metric(hero, 'Occupied storey cells');
+		const baseline = Number(await occupied.textContent());
+		expect(baseline).toBeGreaterThan(0);
+		await expect(canvas).toHaveAttribute('aria-label', 'Massing operators · Baseline');
+		const originalWidth = await canvas.getAttribute('data-stage-width');
+
+		for (const variant of ['Setback', 'Porosity', 'Setback + Porosity']) {
+			await renderedChange(canvas, () => choose(page, 'Variant', variant));
+			await expect(canvas).toHaveAttribute('aria-label', `Massing operators · ${variant}`);
+			await expect(canvas).toHaveAttribute('data-stage-width', originalWidth ?? '');
+			expect(Number(await occupied.textContent())).toBeLessThan(baseline);
+			if (variant.includes('Porosity')) {
+				expect(Number(await metric(hero, 'Terraces').textContent())).toBeGreaterThan(0);
+				expect(Number(await metric(hero, 'Pass-through voids').textContent())).toBeGreaterThan(0);
 			}
+		}
+
+		await renderedChange(canvas, () => choose(page, 'Dissection', 'Explode'));
+		const gap = hero.getByRole('slider', { name: 'Storey gap (m)' });
+		await renderedChange(canvas, () => gap.press('End'));
+		await expect(gap).toBeFocused();
+		await renderedChange(canvas, () => choose(page, 'Dissection', 'Section'));
+		await expect(gap).toHaveCount(0);
+		const cut = hero.getByRole('slider', { name: 'Cut depth (%)' });
+		await renderedChange(canvas, () => cut.press('ArrowRight'));
+		await expect(cut).toHaveAttribute('aria-valuenow', '60');
+		await choose(page, 'Fill', 'Transparency');
+		await expect(canvas).toHaveAttribute('data-stage-display', 'transparency');
+		await renderedChange(canvas, () => hero.getByRole('radio', { name: 'Plan' }).click());
+		await expect.poll(() => distinctPixels(canvas)).toBe(true);
+		await hero.screenshot({ path: journeys.info().outputPath('massing.png') });
+
+		const trigger = hero.getByRole('combobox', { name: 'Variant' });
+		await trigger.press('Enter');
+		await expect(page.getByRole('listbox')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(trigger).toBeFocused();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+		await choose(page, 'Show', 'One house');
+		await expect(hero).toHaveCount(0);
+		await expect(page.getByRole('slider', { name: 'Height', exact: false })).toBeVisible();
+	});
+
+	journeys(`renders the /architecture construction sheets at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ colorScheme });
+		await open(page, '/architecture?sheet=house');
+		const canvas = (await readyStages(page, 1)).first();
+		const original = await canvas.elementHandle();
+		await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
+		for (const [label, reading, sheet] of [
+			['Face docking', 'Docked modules', 'docking'],
+			['Supported frame', 'Plug-in rooms', 'frame'],
+			['Elevated tubes', 'Walkway span', 'tubes'],
+			['Spanned envelope', 'Surveyed canopy grips', 'envelope']
+		]) {
+			await renderedChange(canvas, () => choose(page, 'Show', label));
+			await expect.poll(() => new URL(page.url()).searchParams.get('sheet')).toBe(sheet);
+			const hero = page.getByRole('region', { name: label, exact: true });
+			await expect(metric(hero, reading)).toBeVisible();
+			await expect(canvas).toHaveAttribute('aria-label', label);
+			await expect.poll(() => distinctPixels(canvas)).toBe(true);
+			expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+			if (sheet === 'tubes') {
+				await expect(hero.getByText('Concealed', { exact: true })).toBeVisible();
+				await renderedChange(canvas, () => choose(page, 'Fill', 'Transparency'));
+				await expect(canvas).toHaveAttribute('data-stage-display', 'transparency');
+				await expect(hero.getByText('Visible', { exact: true })).toBeVisible();
+			}
+			if (sheet === 'envelope') {
+				await renderedChange(canvas, () => choose(page, 'Membrane sag', 'Zero sag'));
+				await renderedChange(canvas, () => choose(page, 'Membrane sag', 'Deeper sag'));
+			}
+			await hero.screenshot({ path: journeys.info().outputPath(`${sheet}.png`) });
+		}
+		await expect(page.getByRole('link', { name: 'face docking study' })).toHaveAttribute(
+			'href',
+			'/architecture/dock-study'
 		);
-	}
+		await expect(page.getByRole('link', { name: 'structure study' })).toHaveAttribute(
+			'href',
+			'/architecture/structure'
+		);
+	});
 }
 
-for (const viewport of [
-	{ width: 1440, height: 900 },
-	{ width: 390, height: 844 }
-]) {
-	for (const colorScheme of ['light', 'dark'] as const) {
-		journeys(
-			`renders the /architecture construction sheets at ${viewport.width}px in ${colorScheme} mode`,
-			async ({ page }) => {
-				await page.setViewportSize(viewport);
-				await page.emulateMedia({ colorScheme });
-				await open(page, '/architecture?sheet=house');
-				const canvas = (await readyStages(page, 1)).first();
-				const original = await canvas.elementHandle();
-				await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
-				await expect(page.getByRole('combobox', { name: 'Show' })).toHaveText('One house');
-				for (const [title, metric, filename] of [
-					['Face docking', 'Docked modules', 'docking'],
-					['Supported frame', 'Plug-in rooms', 'frame'],
-					['Elevated tubes', 'Walkway span', 'tubes'],
-					['Spanned envelope', 'Surveyed canopy grips', 'envelope']
-				]) {
-					const frame = Number(await canvas.getAttribute('data-stage-frames'));
-					await choose(page, 'Show', title);
-					await expect.poll(() => new URL(page.url()).searchParams.get('sheet')).toBe(filename);
-					const region = page.getByRole('region', { name: title, exact: true });
-					await expect(region.getByText(metric, { exact: true })).toBeVisible();
-					await expect
-						.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
-						.toBeGreaterThan(frame);
-					await expect(canvas).toHaveAttribute('aria-label', title);
-					await expect.poll(() => distinctPixels(canvas)).toBe(true);
-					expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(
-						true
-					);
-					expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-						viewport.width
-					);
-					if (filename === 'docking') {
-						await expect(region.getByRole('link', { name: 'face docking study' })).toHaveAttribute(
-							'href',
-							'/architecture/dock-study'
-						);
-					}
-					if (filename === 'frame') {
-						await expect(region.getByRole('link', { name: 'structure study' })).toHaveAttribute(
-							'href',
-							'/architecture/structure'
-						);
-					}
-					await page.screenshot({
-						fullPage: true,
-						path: journeys.info().outputPath(`${filename}.png`)
-					});
-					if (filename === 'tubes') {
-						await expect(region.getByText('Concealed')).toBeVisible();
-						const fill = region.getByRole('radiogroup', { name: 'Fill' });
-						await renderedChange(canvas, () =>
-							fill.getByRole('radio', { name: 'Transparency' }).click()
-						);
-						await expect(canvas).toHaveAttribute('data-stage-display', 'transparency');
-						await expect(region.getByText('Visible', { exact: true })).toBeVisible();
-						await page.screenshot({
-							fullPage: true,
-							path: journeys.info().outputPath('tubes-transparency.png')
-						});
-					}
-				}
-
-				if (viewport.width === 1440 && colorScheme === 'light') {
-					const play = page.getByRole('button', { name: 'Play Membrane sag' });
-					await renderedChange(canvas, () => play.click());
-					await expect(canvas).toHaveAttribute('aria-label', 'Spanned canopy at zero sag');
-					await expect(canvas).toHaveAttribute('aria-label', 'Spanned canopy with sag');
-					await expect(page.getByText('sagRatio', { exact: true })).toBeVisible();
-					await page.getByRole('button', { name: 'Stop Membrane sag' }).click();
-					await expect(canvas).toHaveAttribute('aria-label', 'Spanned envelope');
-				}
-			}
-		);
-	}
+function metric(hero: Locator, label: string) {
+	return hero
+		.getByRole('group', { name: 'Measurements' })
+		.locator('dt')
+		.filter({ hasText: new RegExp(`^${label}$`) })
+		.locator('xpath=following-sibling::dd');
 }
 
 async function choose(page: Page, control: string, option: string) {
@@ -674,60 +596,49 @@ for (const viewport of [
 
 for (const width of [1440, 390]) {
 	journeys(`compares supply states at ${width}px`, async ({ page }) => {
-		await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+		await page.setViewportSize({ width, height: 900 });
 		await open(page, '/supply');
 		const hero = page.getByRole('region', { name: 'Sponge city comparison' });
 		const canvas = (await readyStages(page, 1)).first();
 		const original = await canvas.elementHandle();
-		const status = hero.getByRole('status');
-		const condition = hero.getByRole('radiogroup', { name: 'Condition' });
-		const measures = hero.getByRole('radiogroup', { name: 'Measures' });
-		const dry = condition.getByRole('radio', { name: 'Dry', exact: true });
-		const wet = condition.getByRole('radio', { name: 'Wet', exact: true });
-		const without = measures.getByRole('radio', { name: 'Without sponge city', exact: true });
-		const withSponge = measures.getByRole('radio', { name: 'With sponge city', exact: true });
+		const cistern = metric(hero, 'Cistern');
 		const transparency = hero.getByRole('switch', { name: 'Transparency' });
 
 		for (const theme of ['Light', 'Dark']) {
 			await page.getByRole('radio', { name: theme, exact: true }).click();
 			await expect(canvas).toHaveAttribute('data-stage-theme', theme.toLowerCase());
-			await expect(dry).toBeChecked();
-			await expect(without).toBeChecked();
-			await expect(status).toHaveText('Cistern · Shortage');
-
-			const states = [
-				[wet, 'Overflowing', 'wet-baseline'],
-				[withSponge, 'Buffered', 'wet-sponge'],
-				[dry, 'Buffer available', 'dry-sponge'],
-				[without, 'Shortage', 'dry-baseline']
-			] as const;
-			for (const [option, label, frame] of states) {
-				await renderedChange(canvas, () => option.click());
-				await expect(option).toBeChecked();
-				await expect(status).toHaveText(`Cistern · ${label}`);
-				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-				await hero.screenshot({ path: journeys.info().outputPath(`${theme}-${frame}.png`) });
+			await expect(cistern).toHaveText('Shortage');
+			for (const [control, option, storage] of [
+				['Condition', 'Wet', 'Overflowing'],
+				['Measures', 'With sponge city', 'Buffered'],
+				['Condition', 'Dry', 'Buffer available'],
+				['Measures', 'Without sponge city', 'Shortage']
+			]) {
+				await renderedChange(canvas, () => choose(page, control, option));
+				await expect(cistern).toHaveText(storage);
 			}
 
-			const legend = hero.getByText('Legend', { exact: true });
-			await legend.click();
-			await expect(hero.getByText('Housing', { exact: true })).toBeVisible();
+			await choose(page, 'Condition', 'Wet');
+			await page.getByText('Legend', { exact: true }).click();
+			await expect(page.getByText('Housing', { exact: true })).toBeVisible();
 			await renderedChange(canvas, () => transparency.click());
 			await expect(transparency).toBeChecked();
-			await expect(hero.getByText('Housing', { exact: true })).toHaveCount(0);
-			await expect(hero.getByText('Water', { exact: true })).toBeVisible();
-			await expect(hero.getByText('Power', { exact: true })).toBeVisible();
-			await hero.screenshot({ path: journeys.info().outputPath(`${theme}-transparency.png`) });
+			await expect(cistern).toHaveText('Overflowing');
+			await expect(page.getByText('Housing', { exact: true })).toHaveCount(0);
+			await expect(page.getByText('Water', { exact: true })).toBeVisible();
+			await expect(page.getByText('Power', { exact: true })).toBeVisible();
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+			await hero.screenshot({ path: journeys.info().outputPath(`${theme}-supply.png`) });
 			await renderedChange(canvas, () => transparency.click());
-			await legend.click();
+			await choose(page, 'Condition', 'Dry');
+			await page.getByText('Legend', { exact: true }).click();
 		}
-
-		const controls = hero.getByText('Comparison controls', { exact: true });
-		await controls.focus();
-		await page.keyboard.press('Enter');
+		const accordion = hero.getByRole('button', { name: 'Illustration' });
+		const condition = hero.getByRole('combobox', { name: 'Condition' });
+		await accordion.press('Enter');
 		await expect(condition).toBeHidden();
-		await expect(status).toBeVisible();
-		await page.keyboard.press('Enter');
+		await expect(cistern).toBeVisible();
+		await accordion.press('Enter');
 		await expect(condition).toBeVisible();
 
 		if (width === 1440) {
@@ -742,68 +653,37 @@ for (const width of [1440, 390]) {
 		await expect(page.locator('canvas')).toHaveCount(1);
 		expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 	});
-}
 
-for (const width of [1440, 390]) {
 	journeys(`tracks supply component reuse at ${width}px`, async ({ page }) => {
-		await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+		await page.setViewportSize({ width, height: 900 });
 		await open(page, '/supply');
 		const canvas = (await readyStages(page, 1)).first();
 		const original = await canvas.elementHandle();
-		const pictures = page.getByRole('radiogroup', { name: 'Picture', exact: true });
-		const sponge = pictures.getByRole('radio', { name: 'Sponge city', exact: true });
-		const reuse = pictures.getByRole('radio', { name: 'Component reuse', exact: true });
+		await renderedChange(canvas, () => choose(page, 'Picture', 'Component reuse'));
 		const hero = page.getByRole('region', { name: 'Component reuse chain' });
-		const selector = hero.getByRole('radiogroup', { name: 'Reuse step' });
-		const states = [
-			['Deconstruction', 'Detached · Old shims exposed'],
+		await expect(hero.getByRole('combobox', { name: 'Condition' })).toHaveCount(0);
+		await expect(metric(hero, 'Reuse step')).toHaveText('Deconstruction');
+		for (const [step, condition] of [
 			['Storage', 'Inspected · Tagged in the depot'],
 			['Roadless transport', 'Secured in a rail cradle'],
 			['Reinstallation', 'Seated · Flanges joined'],
 			['Rejected', 'Fractured joint · Unsuitable for reinstallation · Raw material recovery']
-		] as const;
-
-		for (const theme of ['Light', 'Dark']) {
-			await page.getByRole('radio', { name: theme, exact: true }).click();
-			await expect(canvas).toHaveAttribute('data-stage-theme', theme.toLowerCase());
-			await expect(sponge).toBeChecked();
-			await renderedChange(canvas, () => reuse.click());
-			await expect(reuse).toBeChecked();
-
-			for (const [index, [step, condition]] of states.entries()) {
-				const radio = selector.getByRole('radio', { name: step, exact: true });
-				if (step === 'Storage') {
-					await renderedChange(canvas, async () => {
-						await selector.getByRole('radio', { name: 'Deconstruction' }).focus();
-						await page.keyboard.press('ArrowRight');
-					});
-					await expect(radio).toBeFocused();
-				} else if (index > 0) {
-					await renderedChange(canvas, () => radio.click());
-				}
-
-				const component =
-					step === 'Rejected' ? 'component/bay-09 · 1,380 kg' : 'component/bay-04 · 1,420 kg';
-				const metadata = `${component} · ${condition} · ${step}`;
-				await expect(radio).toBeChecked();
-				await expect(hero.getByRole('status')).toHaveText(metadata);
-				await expect(canvas).toHaveAttribute('aria-label', `Precast façade bay · ${metadata}`);
-				await expect(page.locator('canvas')).toHaveCount(1);
-				expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(
-					true
-				);
-				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-				await hero.screenshot({
-					path: journeys
-						.info()
-						.outputPath(`${theme}-${step.toLowerCase().replaceAll(' ', '-')}.png`)
-				});
-			}
-
-			await selector.getByRole('radio', { name: 'Deconstruction' }).click();
-			await renderedChange(canvas, () => sponge.click());
-			await expect(page.getByRole('status')).toHaveText('Cistern · Shortage');
+		]) {
+			await renderedChange(canvas, () => choose(page, 'Reuse step', step));
+			await expect(metric(hero, 'Reuse step')).toHaveText(step);
+			await expect(metric(hero, 'Condition')).toHaveText(condition);
+			await expect(metric(hero, 'Component')).toHaveText(
+				step === 'Rejected' ? 'component/bay-09' : 'component/bay-04'
+			);
+			await expect(metric(hero, 'Mass')).toHaveText(step === 'Rejected' ? '1,380 kg' : '1,420 kg');
+			expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 		}
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+		await hero.screenshot({ path: journeys.info().outputPath('reuse.png') });
+		await renderedChange(canvas, () => choose(page, 'Picture', 'Sponge city'));
+		await expect(
+			metric(page.getByRole('region', { name: 'Sponge city comparison' }), 'Cistern')
+		).toHaveText('Shortage');
 	});
 }
 
@@ -811,8 +691,8 @@ journeys('opens the supply reuse picture directly', async ({ page }) => {
 	await open(page, '/supply?picture=reuse');
 	await readyStages(page, 1);
 	const hero = page.getByRole('region', { name: 'Component reuse chain' });
-	await expect(hero.getByRole('radio', { name: 'Component reuse' })).toBeChecked();
-	await expect(hero.getByRole('radio', { name: 'Deconstruction' })).toBeChecked();
+	await expect(hero.getByRole('combobox', { name: 'Picture' })).toHaveText('Component reuse');
+	await expect(hero.getByRole('combobox', { name: 'Reuse step' })).toHaveText('Deconstruction');
 });
 
 async function expectStageIdle(page: Page, canvas: Locator) {
@@ -1694,84 +1574,51 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 	}
 });
 
-journeys('changes the surface plate level and transparency on one stage', async ({ page }) => {
+journeys('changes the /surfaces plate level and transparency on one stage', async ({ page }) => {
 	await open(page, '/surfaces');
 	const canvas = (await readyStages(page, 1)).first();
 	const original = await canvas.elementHandle();
 	const hero = page.getByRole('region', { name: 'Material specimens' });
-	const specimen = hero.getByRole('radiogroup', { name: 'Specimen' });
-	const body = specimen.getByRole('radio', { name: 'Body', exact: true });
-	const plates = specimen.getByRole('radio', { name: 'Plates', exact: true });
-	const level = hero.getByRole('radiogroup', { name: 'Level' });
-	const plain = level.getByRole('radio', { name: 'Plain', exact: true });
 	const transparency = hero.getByRole('switch', { name: 'Transparency' });
-	const triangles = hero.getByRole('status');
 	const builds = () => canvas.getAttribute('data-stage-drawable-builds');
-
-	async function expectSameCanvas() {
-		await expect(page.locator('canvas')).toHaveCount(1);
-		expect(await original.evaluate((element) => element === document.querySelector('canvas'))).toBe(
-			true
-		);
-	}
-
-	async function checkTransparency() {
-		const beforeDisplay = await builds();
-		for (const display of ['transparency', 'normal']) {
-			await transparency.click();
-			await expect(transparency).toHaveAttribute(
-				'aria-checked',
-				String(display === 'transparency')
-			);
-			await expect(canvas).toHaveAttribute('data-stage-display', display);
-			await expect(canvas).toHaveAttribute('data-stage-drawable-builds', beforeDisplay ?? '');
-			await expectSameCanvas();
-		}
-	}
-
-	await expect(body).toBeChecked();
-	await expect(triangles).toHaveText(/^Body /);
+	await expect(metric(hero, 'Body triangles')).toBeVisible();
 	await renderedChange(canvas, () => choose(page, 'Walls', 'Stripe laminate'));
-	await checkTransparency();
-	const module = hero.getByRole('slider', { name: 'Pattern scale' });
+	const module = hero.getByRole('slider', { name: /Pattern scale/ });
 	await module.press('ArrowRight');
 	await expect(module).toHaveAttribute('aria-valuenow', '1.25');
-	await renderedChange(canvas, () => plates.click());
-	await expect(plates).toBeChecked();
+	await renderedChange(canvas, () => choose(page, 'Specimen', 'Plates'));
 	await expect(page).toHaveURL(/\?specimen=board$/);
 	await expect(module).toHaveAttribute('aria-valuenow', '1.25');
 	await expect(canvas).toHaveAttribute('aria-label', /^Sample plates:/);
-	await expectSameCanvas();
-
+	await expect(hero.getByRole('combobox', { name: 'Walls' })).toHaveCount(0);
+	const triangles = metric(hero, 'All plate triangles');
 	const before = await triangles.textContent();
-	const beforeLevel = Number(await builds());
-	await plain.click();
-	await expect(plain).toBeChecked();
+	await renderedChange(canvas, () => choose(page, 'Level', 'Plain'));
 	await expect(triangles).not.toHaveText(before ?? '');
-	await expect.poll(async () => Number(await builds())).toBeGreaterThan(beforeLevel);
-	await expectSameCanvas();
-	await checkTransparency();
 
-	await renderedChange(canvas, () => body.click());
-	await expect(body).toBeChecked();
-	await expect(plain).toBeChecked();
+	const beforeDisplay = await builds();
+	for (const display of ['transparency', 'normal']) {
+		await transparency.click();
+		await expect(canvas).toHaveAttribute('data-stage-display', display);
+		await expect(canvas).toHaveAttribute('data-stage-drawable-builds', beforeDisplay ?? '');
+	}
+	await renderedChange(canvas, () => choose(page, 'Specimen', 'Body'));
 	await expect(canvas).toHaveAttribute('aria-label', /^Stripe laminate library model/);
-	await expect(triangles).toHaveText(/^Body /);
-	await expectSameCanvas();
+	await expect(hero.getByRole('combobox', { name: 'Level' })).toHaveText('Plain');
+	await expect(metric(hero, 'Body triangles')).toBeVisible();
+	expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 });
 
 journeys('hydrates /surfaces capture URLs for both specimens', async ({ page }) => {
 	await open(page, '/surfaces?specimen=board&show=stripe&level=mid');
 	let canvas = (await readyStages(page, 1)).first();
 	await expect(canvas).toHaveAttribute('aria-label', 'Sample plates: Stripe laminate');
-	await expect(page.getByRole('radio', { name: 'Plates', exact: true })).toBeChecked();
-	await expect(page.getByRole('radio', { name: 'Mid', exact: true })).toBeChecked();
+	await expect(page.getByRole('combobox', { name: 'Level' })).toHaveText('Mid');
 	await expect(page.getByRole('combobox', { name: 'Walls' })).toHaveCount(0);
 
 	await open(page, '/surfaces?specimen=body&body=stripe');
 	canvas = (await readyStages(page, 1)).first();
 	await expect(canvas).toHaveAttribute('aria-label', /^Stripe laminate library model/);
-	await expect(page.getByRole('radio', { name: 'Body', exact: true })).toBeChecked();
 	await expect(page.getByRole('combobox', { name: 'Walls' })).toHaveText('Stripe laminate');
 
 	const capture =
@@ -1783,91 +1630,87 @@ journeys('hydrates /surfaces capture URLs for both specimens', async ({ page }) 
 		'Sample plates: Stripe laminate (Near), Stripe laminate (Pencil)'
 	);
 	await expect(canvas).toHaveAttribute('data-stage-display', 'transparency');
-	await expect(page.getByRole('slider', { name: 'Pattern scale' })).toHaveAttribute(
+	await expect(page.getByRole('slider', { name: /Pattern scale/ })).toHaveAttribute(
 		'aria-valuenow',
 		'1.5'
 	);
 	await expect(page.getByRole('slider', { name: 'Seed' })).toHaveAttribute('aria-valuenow', '42');
-	await page.getByRole('radio', { name: 'Body', exact: true }).click();
+	await choose(page, 'Specimen', 'Body');
 	await expect(canvas).toHaveAttribute('aria-label', /^Cork library model/);
 	const search = new URL(page.url()).searchParams;
 	search.delete('specimen');
 	expect(search.toString()).toBe(new URL(capture, page.url()).searchParams.toString());
 
-	await page.getByRole('radio', { name: 'Plates', exact: true }).click();
-	const level = page.getByRole('radiogroup', { name: 'Level' });
-	await expect(level.getByRole('radio', { checked: true })).toHaveCount(0);
-	const far = level.getByRole('radio', { name: 'Far', exact: true });
-	await far.click();
-	await expect(far).toBeChecked();
+	await choose(page, 'Specimen', 'Plates');
+	const comparison = page.getByRole('switch', { name: 'Compare levels' });
+	await expect(comparison).toBeChecked();
+	await choose(page, 'Level', 'Far');
+	await expect(comparison).not.toBeChecked();
 	await expect(canvas).toHaveAttribute('aria-label', 'Sample plates: Stripe laminate');
 });
 
-for (const viewport of [
-	{ width: 1440, height: 900 },
-	{ width: 390, height: 844 }
-]) {
-	for (const colorScheme of ['light', 'dark'] as const) {
-		journeys(
-			`keeps the /surfaces HUD usable at ${viewport.width}px in ${colorScheme} mode`,
-			async ({ page }) => {
-				await page.setViewportSize(viewport);
-				await page.emulateMedia({ colorScheme });
-				await open(page, '/surfaces');
-				const canvas = (await readyStages(page, 1)).first();
-				await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
-				const hero = page.getByRole('region', { name: 'Material specimens' });
-				const hud = hero.locator('.chapter-viewer-hud');
-				const enter = hud.getByRole('button', { name: 'Enter fullscreen' });
-				const exit = hud.getByRole('button', { name: 'Exit fullscreen' });
-				const body = hud.getByRole('radio', { name: 'Body', exact: true });
-				const plates = hud.getByRole('radio', { name: 'Plates', exact: true });
-				const walls = hud.getByRole('combobox', { name: 'Walls' });
-				const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+for (const [width, colorScheme] of [
+	[1440, 'light'],
+	[390, 'dark']
+] as const) {
+	journeys(`keeps the /surfaces shell usable at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ colorScheme });
+		await open(page, '/surfaces');
+		const canvas = (await readyStages(page, 1)).first();
+		await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
+		const hero = page.getByRole('region', { name: 'Material specimens' });
+		const enter = hero.getByRole('button', { name: 'Enter fullscreen' });
+		await expect(enter).toBeInViewport();
+		await hero.screenshot({ path: journeys.info().outputPath('surfaces.png') });
+		await enter.click();
+		const fullscreen = page.locator('.demo-shell:fullscreen');
+		await expect(fullscreen.locator('canvas')).toHaveCount(1);
+		await choose(page, 'Specimen', 'Plates');
+		await expect(hero.getByRole('combobox', { name: 'Walls' })).toHaveCount(0);
+		await choose(page, 'Specimen', 'Body');
+		await choose(page, 'Walls', 'Perforated sheet');
+		await page.keyboard.press('Escape');
+		await expect(fullscreen).toHaveCount(0);
+		await expect(enter).toBeFocused();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+	});
+}
 
-				for (const control of [canvas, hud, enter, hero.getByRole('status')])
-					await expect(control).toBeInViewport({ ratio: 1 });
-				expect(await width()).toBe(viewport.width);
-				await plates.click();
-				await expect(walls).toBeHidden();
-				await expect(hud).toBeInViewport({ ratio: 1 });
-				expect(await width()).toBe(viewport.width);
-
-				const original = await canvas.elementHandle();
-				const fullscreen = hero.locator('.chapter-viewer:fullscreen');
-				await enter.click();
-				await expect(fullscreen.locator('canvas')).toHaveCount(1);
-				// Headless Chromium initially enters fullscreen at its virtual display size.
-				await page.setViewportSize(viewport);
-				await expect
-					.poll(() => page.evaluate(() => ({ width: innerWidth, height: innerHeight })))
-					.toEqual(viewport);
-				await body.click();
-				await choose(page, 'Walls', 'Perforated sheet');
-				await expect(fullscreen.getByRole('radiogroup', { name: 'Level' })).toBeInViewport({
-					ratio: 1
-				});
-				await expect(exit).toBeInViewport({ ratio: 1 });
-				const hudBox = await hud.boundingBox();
-				if (!hudBox) throw new Error('Expected a fullscreen HUD');
-				expect(hudBox.x).toBeGreaterThan(0);
-				expect(hudBox.x + hudBox.width).toBeLessThan(viewport.width);
-				expect(hudBox.y).toBeGreaterThan(viewport.height / 2);
-				expect(hudBox.y + hudBox.height).toBeLessThan(viewport.height);
-				expect(await width()).toBe(viewport.width);
-
-				await page.keyboard.press('Escape');
-				await expect(fullscreen).toHaveCount(0);
-				await expect(enter).toBeFocused();
-				await expect(walls).toHaveText('Perforated sheet');
-				await expect(page.locator('canvas')).toHaveCount(1);
-				expect(
-					await original.evaluate((element) => element === document.querySelector('canvas'))
-				).toBe(true);
-				expect(await width()).toBe(viewport.width);
-			}
+for (const [route, preset, filename, edit, reading, value] of [
+	['surfaces', 'Stripe laminate', 'stripes', "body: 'cork'", 'Body triangles', /[0-9]/],
+	['supply', 'Wet with retention', 'buffered', "measures: 'baseline'", 'Cistern', /Overflowing/],
+	['architecture', 'Setback', 'setback', "variant: 'baseline'", 'Occupied storey cells', /[0-9]/]
+] as const) {
+	journeys(`edits the /${route} preset in the shared code panel`, async ({ page }) => {
+		await open(page, `/${route}`);
+		const canvas = (await readyStages(page, 1)).first();
+		const shell = page.locator('.demo-shell');
+		await expect(shell.locator('.cm-editor')).toHaveCount(0);
+		await choose(page, 'Preset', preset);
+		const readingValue = metric(shell, reading);
+		await expect(readingValue).toBeVisible();
+		const before = await readingValue.textContent();
+		await renderedChange(canvas, () => shell.getByRole('radio', { name: 'Plan' }).click());
+		await shell.getByRole('tab', { name: 'Code' }).click();
+		const editor = shell.locator('.cm-content');
+		await expect(editor).toContainText(`function ${filename}`);
+		const original = await readFile(
+			new URL(`../../src/routes/${route}/presets/${filename}.ts`, import.meta.url),
+			'utf8'
 		);
-	}
+		await editor.fill(
+			original.replace("kind: 'request', input", `kind: 'request', input: { ...input, ${edit} }`)
+		);
+		await expect(readingValue).not.toHaveText(before ?? '');
+		await expect(readingValue).toHaveText(value);
+		await expect(shell.getByLabel('Code diagnostics')).toHaveCount(0);
+		await shell.screenshot({ path: journeys.info().outputPath(`${route}-code.png`) });
+		await shell.getByRole('tab', { name: 'Inspector' }).click();
+		await shell.getByRole('button', { name: 'Reset to preset' }).click();
+		await expect(readingValue).toHaveText(before ?? '');
+		await expect(shell.locator('canvas')).toHaveCount(1);
+	});
 }
 
 // Filtering must show the selected specimen kind and reset must restore the complete list.

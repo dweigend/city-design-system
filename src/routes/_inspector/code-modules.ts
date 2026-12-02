@@ -3,7 +3,8 @@ import { measureRiver } from '$lib/domain/river-metrics';
 import { channelPolygons, Valley } from '$lib/domain/valley';
 import { projectValley, readValleyKpis } from '$lib/scene/valley-projection';
 import { PlaceableObject } from '$lib/core/object';
-import { resolveInput } from '$lib/core/params';
+import { createBlockInputs, resolveInput, resolveParams } from '$lib/core/params';
+import { readSurfaceLevelName } from '$lib/domain/material';
 import { landscape, resolveSurfaces } from '$lib/scene/surface';
 import type { createMeshRegistry } from './codec';
 
@@ -17,7 +18,8 @@ export function codeModules(meshes: ReturnType<typeof createMeshRegistry>) {
 				isValidated: PlaceableObject.isValidated
 			})
 		},
-		'$lib/core/params': { resolveInput },
+		'$lib/core/params': { createBlockInputs, resolveInput, resolveParams },
+		'$lib/domain/material': { readSurfaceLevelName },
 		'$lib/domain/river-metrics': { measureRiver },
 		'$lib/domain/valley': { Valley: Object.freeze({ create: Valley.create }), channelPolygons },
 		'$lib/scene/valley-projection': {

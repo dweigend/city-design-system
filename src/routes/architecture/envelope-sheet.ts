@@ -78,8 +78,8 @@ export function envelopeSheet(sagRatio?: number) {
 			}))
 		],
 		measurements: [
-			{ label: 'Frontage bays', value: String(frontage.length - 1), unit: '' },
-			{ label: 'Surveyed canopy grips', value: String(patch.anchors.length), unit: '' }
+			{ id: 'frontage-bays', label: 'Frontage bays', value: frontage.length - 1 },
+			{ id: 'canopy-grips', label: 'Surveyed canopy grips', value: patch.anchors.length }
 		]
 	};
 }

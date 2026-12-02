@@ -1,9 +1,9 @@
 import type { Display, ViewFit } from '../../lib/scene/stage';
 import type { Drawable } from '../../lib/scene/surface';
 
-type Measurement = Readonly<{ label: string; value: string; unit: string }>;
-type Study = Readonly<{ drawables: readonly Drawable[]; measurements: readonly Measurement[] }>;
-export type StudyPainter = (display: Display) => Study;
+import type { KpiReading } from '$lib/ui/inspector';
+type Study = Readonly<{ drawables: readonly Drawable[]; measurements: readonly KpiReading[] }>;
+export type StudyPainter = (display: Display, sag: 'flat' | 'surveyed' | 'deep') => Study;
 
 type StudySheet = Readonly<{
 	label: string;
@@ -23,8 +23,8 @@ export const studies = {
 			const study = {
 				drawables: result.drawables,
 				measurements: [
-					{ label: 'Docked modules', value: String(result.docked), unit: '' },
-					{ label: 'Socket collars', value: String(result.joints), unit: '' }
+					{ id: 'docked-modules', label: 'Docked modules', value: result.docked },
+					{ id: 'socket-collars', label: 'Socket collars', value: result.joints }
 				]
 			};
 			return () => study;
@@ -53,8 +53,14 @@ export const studies = {
 		fit: { ...isometric, bearing: Math.PI / 9, elevation: Math.PI / 5 },
 		load: async () => {
 			const { envelopeSheet } = await import('./envelope-sheet');
-			const study = envelopeSheet();
-			return () => study;
+			const surveyed = envelopeSheet();
+			let flat: Study | undefined;
+			let deep: Study | undefined;
+			return (_display, sag) => {
+				if (sag === 'flat') return (flat ??= envelopeSheet(0));
+				if (sag === 'deep') return (deep ??= envelopeSheet(0.28));
+				return surveyed;
+			};
 		}
 	}
 } as const satisfies Record<string, StudySheet>;

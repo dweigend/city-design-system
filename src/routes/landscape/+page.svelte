@@ -8,11 +8,11 @@
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { chapterAt } from '../chapters';
+	import { viewIcons } from '../view-icons';
 	import { createLandscapeDemo, fit, parameters, terrainGroups, terrainTelemetry } from './demo';
 	import { nextSeed, presetDefaults, viewParameter, type PresetId } from './descriptor';
 
 	const chapter = chapterAt('/landscape');
-	const viewIcons = { iso: 'box', plan: 'square' } as const;
 	const demo = $derived(createLandscapeDemo(page.url.searchParams));
 	const session = $derived(demo.session);
 	const seed = $derived(Number(session.snapshot.input.seed));

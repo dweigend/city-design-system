@@ -99,9 +99,9 @@ export function massingSheet(
 		drawables: projectHouse(object, 'full'),
 		storeys: storeyIndices(parts, space.storeyElevationsM),
 		measurements: [
-			{ label: 'Occupied storey cells', value: String(parts.length), unit: '' },
-			{ label: 'Terraces', value: String(terraces), unit: '' },
-			{ label: 'Pass-through voids', value: String(passThroughs), unit: '' }
+			{ id: 'occupied-cells', label: 'Occupied storey cells', value: parts.length },
+			{ id: 'terraces', label: 'Terraces', value: terraces },
+			{ id: 'pass-throughs', label: 'Pass-through voids', value: passThroughs }
 		]
 	};
 }
