@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { dotProduct, length, type Vec3 } from '../geometry';
-import { bounds, move, PlaceableObject, type Part, type Shape } from './index';
+import { bounds, move, PlaceableObject, readMeshBuffers, type Part, type Shape } from './index';
 import { example } from './example';
 
 const box = { kind: 'box', center: [2, 3, 1], size: [4, 2, 2], rotation: Math.PI / 2 } as const;
@@ -29,6 +29,28 @@ function objectWith(shape: Shape) {
 		anchors: [{ name: 'joint', position: [2, 3, 1], normal: [1, 0, 0] }]
 	});
 }
+
+test('copies transferable mesh data without exposing the frozen object arrays', () => {
+	const positions: number[] = [...mesh.positions];
+	const indices = [...mesh.indices];
+	const { shape } = objectWith({ kind: 'mesh', positions, indices }).parts[0];
+	if (shape.kind !== 'mesh') throw new Error('Expected a mesh');
+	positions[0] = 100;
+	indices[0] = 2;
+
+	const buffers = readMeshBuffers(shape);
+	expect([...buffers.positions]).toEqual([...mesh.positions]);
+	expect([...buffers.indices]).toEqual([...mesh.indices]);
+	structuredClone(buffers, { transfer: [buffers.positions.buffer, buffers.indices.buffer] });
+
+	expect(Object.isFrozen(shape)).toBe(true);
+	expect(Object.isFrozen(shape.positions)).toBe(true);
+	expect(Object.isFrozen(shape.indices)).toBe(true);
+	expect(shape.positions).toEqual(mesh.positions);
+	expect(shape.indices).toEqual(mesh.indices);
+	expect(shape.positions).toBe(shape.positions);
+	expect(shape.indices).toBe(shape.indices);
+});
 
 test('requires unique part ids and declared slots', () => {
 	const object = objectWith(box);

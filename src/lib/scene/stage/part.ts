@@ -1,6 +1,7 @@
 import { defaults } from '../../../config/stage';
 import {
 	Box3,
+	BufferAttribute,
 	BufferGeometry,
 	CustomBlending,
 	Float32BufferAttribute,
@@ -102,6 +103,9 @@ export function segmentData(geometry: LineSegmentsGeometry) {
 	throw new Error('Expected interleaved line endpoints');
 }
 
+// Three reserves the largest uint16 value as the primitive restart index.
+const firstUint32Index = /* Exact arithmetic: reserved maximum uint16 index. */ 0xffff;
+
 function plainGeometry(arrays: ReturnType<typeof shapeArrays>, smooth: boolean) {
 	const indexed = new BufferGeometry()
 		.setAttribute(
@@ -111,11 +115,71 @@ function plainGeometry(arrays: ReturnType<typeof shapeArrays>, smooth: boolean) 
 				/* Exact arithmetic: XYZ components per vertex. */ 3
 			)
 		)
-		.setIndex([...arrays.indices]);
+		.setIndex(
+			new BufferAttribute(
+				arrays.indices.some((value) => value >= firstUint32Index)
+					? new Uint32Array(arrays.indices)
+					: new Uint16Array(arrays.indices),
+				/* Exact arithmetic: one scalar per vertex index. */ 1
+			)
+		);
 	const fill = smooth ? indexed : indexed.toNonIndexed();
 	fill.computeVertexNormals();
 	fill.computeBoundingBox();
 	return fill;
+}
+
+/** Reuses the standalone terrain mesh and field texture when the raster window is unchanged. */
+export function replaceTerrain(part: ProjectedPart, drawable: Drawable) {
+	const { fill, drawable: previous } = part;
+	const field = drawable.terrainField;
+	const oldField = previous.terrainField;
+	if (
+		!fill?.drawing.atlas ||
+		fill.warpTargets.length ||
+		drawable.finish !== 'terrain' ||
+		previous.finish !== 'terrain' ||
+		drawable.warp ||
+		drawable.creaseAngleRad !== undefined ||
+		drawable.strokeSegments ||
+		drawable.boundaryStroke ||
+		part.sources.length ||
+		part.individual.length ||
+		!field ||
+		!oldField ||
+		field.columns !== oldField.columns ||
+		field.rows !== oldField.rows ||
+		field.width !== oldField.width ||
+		field.depth !== oldField.depth
+	)
+		return false;
+
+	const arrays = shapeArrays(drawable.shape);
+	const geometry = fill.mesh.geometry;
+	const position = geometry.getAttribute('position');
+	const index = geometry.getIndex();
+	if (
+		index &&
+		position.array.length === arrays.positions.length &&
+		index.array.length === arrays.indices.length &&
+		(index.array instanceof Uint32Array ||
+			!arrays.indices.some((value) => value >= firstUint32Index))
+	) {
+		position.array.set(arrays.positions);
+		index.array.set(arrays.indices);
+		position.needsUpdate = index.needsUpdate = true;
+		geometry.computeVertexNormals();
+		geometry.computeBoundingBox();
+		if (geometry.boundingSphere) geometry.computeBoundingSphere();
+	} else {
+		const next = plainGeometry(arrays, true);
+		fill.mesh.geometry = next;
+		if (fill.veil) fill.veil.geometry = next;
+		geometry.dispose();
+	}
+	part.bounds.setFromArray(arrays.positions);
+	if (field !== oldField) fill.drawing.atlas.update(field.samples);
+	return true;
 }
 
 function separateFill(

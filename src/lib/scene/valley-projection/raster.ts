@@ -9,6 +9,7 @@ const channels = /* Exact arithmetic: RGBA channels per texel. */ 4;
 export type RasterSamples = {
 	heights: Float64Array;
 	banks: Float32Array;
+	influenced: Uint8Array;
 	hasRunoffInfluence: Valley['hasRunoffInfluence'];
 };
 
@@ -28,6 +29,9 @@ export function terrainField(
 	const previous = cache?.samples;
 	const heights = cache && new Float64Array(columns * rows);
 	const banks = cache && new Float32Array(columns * rows);
+	const influenced = cache && new Uint8Array(columns * rows);
+	// Cache the previous influence mask so dry nodes do not query two channel indices.
+	const sameRunoff = previous?.hasRunoffInfluence === valley.hasRunoffInfluence;
 	let low = Infinity;
 	let high = -Infinity;
 	for (let row = 0; row < rows; row++) {
@@ -37,12 +41,11 @@ export function terrainField(
 			const node = row * columns + column;
 			let height: number;
 			let bank: number;
-			if (
-				previous &&
-				(previous.hasRunoffInfluence === valley.hasRunoffInfluence ||
-					(!valley.hasRunoffInfluence(worldX, worldY) &&
-						!previous.hasRunoffInfluence(worldX, worldY)))
-			) {
+			const hasInfluence = sameRunoff
+				? previous?.influenced[node]
+				: Number(cache !== undefined && valley.hasRunoffInfluence(worldX, worldY));
+			if (influenced) influenced[node] = hasInfluence ?? 0;
+			if (previous && (sameRunoff || (!hasInfluence && !previous.influenced[node]))) {
 				height = previous.heights[node];
 				bank = previous.banks[node];
 			} else {
@@ -64,8 +67,8 @@ export function terrainField(
 			high = Math.max(high, height);
 		}
 	}
-	if (cache && heights && banks)
-		cache.samples = { heights, banks, hasRunoffInfluence: valley.hasRunoffInfluence };
+	if (cache && heights && banks && influenced)
+		cache.samples = { heights, banks, influenced, hasRunoffInfluence: valley.hasRunoffInfluence };
 	const stride = channels * columns;
 	// Average the cross-axis derivative over an 80 m band so that shadow does not
 	// pick out individual solve-grid diagonals. Contours still read the true 20 m heights.

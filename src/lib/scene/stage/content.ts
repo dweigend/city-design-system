@@ -20,7 +20,7 @@ import {
 import { individualSectionMask, verticalTransform } from './dissection';
 import type { strokeMaterials } from './edges';
 import { projectGround } from './ground';
-import { projectPart, styleIndividual, warpPart } from './part';
+import { projectPart, replaceTerrain, styleIndividual, warpPart } from './part';
 import { batchMaterials, createRows, type PartLook } from './rows';
 import type { drawingPalette } from './tone';
 
@@ -198,9 +198,17 @@ export function createContent(
 		if (box.equals(nextBox) && footprint.equals(nextFootprint)) return;
 		box.copy(nextBox);
 		footprint.copy(nextFootprint);
-		removeGround();
-		if (footprint.isEmpty()) return;
-		ground = projectGround(toBounds(box), toBounds(footprint), strokes.ground);
+		if (footprint.isEmpty()) {
+			removeGround();
+			return;
+		}
+		const bounds = toBounds(box);
+		const base = toBounds(footprint);
+		if (ground) {
+			ground.update(bounds, base);
+			return;
+		}
+		ground = projectGround(bounds, base, strokes.ground);
 		ground.outline.visible = !landscape;
 		group.add(ground.shadow, ground.outline);
 	}
@@ -265,7 +273,7 @@ export function createContent(
 			fill.mesh.dispose();
 			fill.mesh.geometry.dispose();
 			fill.mesh.material.dispose();
-			fill.drawing.atlas?.dispose();
+			fill.drawing.atlas?.image.dispose();
 		}
 		const geometry = new Set(individual.map(({ line }) => line.geometry));
 		for (const { line, owned } of individual) {
@@ -403,6 +411,18 @@ export function createContent(
 					const [part] = matches.splice(index, 1);
 					assign(part, drawable);
 					next.push(part);
+				} else if (
+					landscape &&
+					matches?.length === /* Exact arithmetic: a unique match is unambiguous. */ 1 &&
+					replaceTerrain(matches[0], drawable)
+				) {
+					const [part] = matches;
+					available.delete(drawable.id);
+					assign(part, drawable);
+					next.push(part);
+					groundChanged = true;
+					boundsChanged = true;
+					builds++;
 				} else {
 					const part = add(drawable);
 					next.push(part);

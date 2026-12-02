@@ -111,17 +111,16 @@ function insert<T>(index: Map<string, T[]>, item: T, keys: readonly string[]) {
 	}
 }
 
-function slice(polygon: Polygon, a: Vec3, b: Vec3) {
+function slice(polygon: Polygon, a: Vec3, b: Vec3, sides: number[]) {
 	const dx = b[0] - a[0];
 	const dy = b[1] - a[1];
 	const ax = a[0];
 	const ay = a[1];
-	const sides = [];
 	let insideCount = 0;
 	for (let i = 0; i < polygon.length; i++) {
 		const point = polygon[i];
 		const side = dx * (point[1] - ay) - dy * (point[0] - ax);
-		sides.push(side);
+		sides[i] = side;
 		if (side >= 0) insideCount++;
 	}
 	if (insideCount === polygon.length) return undefined;
@@ -148,14 +147,14 @@ function slice(polygon: Polygon, a: Vec3, b: Vec3) {
 	return { inside, outside };
 }
 
-function subtract(subject: Polygon, cover: Polygon) {
+function subtract(subject: Polygon, cover: Polygon, sides: number[]) {
 	let remaining = subject;
 	const pieces: Polygon[] = [];
 	for (let i = 0; i < cover.length; i++) {
 		const a = cover[i];
 		const b = cover[(i + 1) % cover.length];
 		if (a[0] === b[0] && a[1] === b[1]) continue;
-		const section = slice(remaining, a, b);
+		const section = slice(remaining, a, b, sides);
 		if (section === undefined) continue;
 		if (section === null) return [subject];
 		const { inside, outside } = section;
@@ -254,6 +253,7 @@ function joinSeams(piece: Polygon, earlier: ReadonlySet<SeamFace>): WaterFace {
 export function waterUnion() {
 	const index = new Map<string, BoundedPolygon[]>();
 	const seams = new Map<string, SeamFace[]>();
+	const sides: number[] = [];
 	return (polygon: Polygon) => {
 		if (polygon.length < 3) return [];
 		const area = measurePolygon(polygon).area;
@@ -263,9 +263,11 @@ export function waterUnion() {
 		const keys = bins(box);
 		const covers = candidates(index, keys, box);
 		let pieces = [ordered];
-		for (const { polygon: cover } of covers) {
+		for (const { polygon: cover, bounds } of covers) {
+			if (!overlaps(box, bounds, /* Exact arithmetic: subtraction requires actual overlap. */ 0))
+				continue;
 			const clipped: Polygon[] = [];
-			for (const piece of pieces) clipped.push(...subtract(piece, cover));
+			for (const piece of pieces) clipped.push(...subtract(piece, cover, sides));
 			pieces = clipped;
 			if (!pieces.length) return [];
 		}

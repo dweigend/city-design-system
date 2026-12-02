@@ -51,6 +51,27 @@ export function projectGround(bounds: Bounds3, footprint: Bounds3, pencil: Line2
 	const shadow = new Mesh(geometry, material);
 	shadow.renderOrder = defaults.stageShadowOrder;
 
+	const outlineGeometry = new LineSegmentsGeometry().setPositions(outlinePositions(footprint));
+	const outline = new LineSegments2(outlineGeometry, pencil);
+	const shadowPosition = geometry.getAttribute('position');
+	const outlinePosition = outlineGeometry.getAttribute('instanceStart');
+	if (!('data' in outlinePosition)) throw new Error('Expected interleaved ground outline');
+	return {
+		shadow,
+		outline,
+		update(bounds: Bounds3, footprint: Bounds3) {
+			shadowPosition.array.set(shadowPolygon(bounds).flat());
+			shadowPosition.needsUpdate = true;
+			geometry.computeBoundingSphere();
+			outlinePosition.data.array.set(outlinePositions(footprint));
+			outlinePosition.data.needsUpdate = true;
+			outlineGeometry.computeBoundingBox();
+			outlineGeometry.computeBoundingSphere();
+		}
+	};
+}
+
+function outlinePositions(footprint: Bounds3) {
 	const { min, max } = footprint;
 	const pad = Math.min(max[0] - min[0], max[1] - min[1]) * defaults.stageGroundOutlinePad;
 	const z = min[2] - defaults.stageGroundOutlineOffsetM;
@@ -60,10 +81,5 @@ export function projectGround(bounds: Bounds3, footprint: Bounds3, pencil: Line2
 		[max[0] + pad, max[1] + pad, z],
 		[min[0] - pad, max[1] + pad, z]
 	];
-	const positions = corners.flatMap((corner, i) => [
-		...corner,
-		...corners[(i + 1) % corners.length]
-	]);
-	const outline = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), pencil);
-	return { shadow, outline };
+	return corners.flatMap((corner, i) => [...corner, ...corners[(i + 1) % corners.length]]);
 }

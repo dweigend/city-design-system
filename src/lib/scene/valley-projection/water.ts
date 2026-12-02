@@ -51,15 +51,35 @@ function clipWindow(polygon: Polygon, x: number, y: number): Polygon {
 	);
 }
 
+const weldHashFactors =
+	/* Exact arithmetic: multiplicative hash factors for XYZ lattice coordinates. */ [
+		73856093, 19349663, 83492791
+	] as const;
+
 function weld(surface: Mesh) {
-	const byPosition = new Map<string, number>();
-	return (p: Vec3) => {
+	const byPosition = new Map<number, number>();
+	const rounded: number[] = [];
+	const next: number[] = [];
+	return ([x, y, z]: Vec3) => {
 		const unit = defaults.valleyWaterWeldPerM;
-		const key = `${Math.round(p[0] * unit)},${Math.round(p[1] * unit)},${Math.round(p[2] * unit)}`;
-		const previous = byPosition.get(key);
-		if (previous !== undefined) return previous;
-		const index = surface.positions.length / 3;
-		surface.positions.push(...p);
+		const qx = Math.round(x * unit);
+		const qy = Math.round(y * unit);
+		const qz = Math.round(z * unit);
+		// Hash the rounded coordinates, then compare the full coordinates on collisions.
+		const key =
+			Math.imul(qx, weldHashFactors[0]) ^
+			Math.imul(qy, weldHashFactors[1]) ^
+			Math.imul(qz, weldHashFactors[2]);
+		const head = byPosition.get(key) ?? -1;
+		for (let index = head; index >= 0; index = next[index]) {
+			const offset = index * /* Exact arithmetic: XYZ components per vertex. */ 3;
+			if (rounded[offset] === qx && rounded[offset + 1] === qy && rounded[offset + 2] === qz)
+				return index;
+		}
+		const index = next.length;
+		rounded.push(qx, qy, qz);
+		next.push(head);
+		surface.positions.push(x, y, z);
 		byPosition.set(key, index);
 		return index;
 	};

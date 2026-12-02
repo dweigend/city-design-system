@@ -97,10 +97,6 @@ function finite(value: number): number {
 	return value;
 }
 
-function copyCoordinates<T extends readonly number[]>(values: T): T {
-	return Object.freeze(Array.from(values, finite)) as T;
-}
-
 function validateVector(value: Vec2 | Vec3, arity: 2 | 3): void {
 	if (!geometry.isFiniteVector(value, arity))
 		throw new RangeError(`Expected ${arity} finite coordinates`);
@@ -135,7 +131,17 @@ const coordinateStride = /* Exact arithmetic: XYZ coordinate stride. */ 3;
 // Exact arithmetic: each mesh face is a triangle with three indices.
 const triangleVertexCount = /* Exact arithmetic: vertices per triangle. */ 3;
 
-function copyMesh({ positions, indices }: Extract<Shape, { kind: 'mesh' }>): Shape {
+type MeshShape = Extract<Shape, { kind: 'mesh' }>;
+const meshArrays = new WeakMap<MeshShape, Omit<MeshShape, 'kind'>>();
+
+/** Copies mesh coordinates in meters and triangle indices into detached transfer buffers.
+ * Both arrays preserve double precision, including signed zero. */
+export function readMeshBuffers(shape: MeshShape) {
+	const { positions, indices } = meshArrays.get(shape) ?? shape;
+	return { positions: new Float64Array(positions), indices: new Float64Array(indices) };
+}
+
+function copyMesh({ positions, indices }: MeshShape): MeshShape {
 	const vertexCount = positions.length / coordinateStride;
 	if (
 		positions.length % coordinateStride ||
@@ -143,17 +149,41 @@ function copyMesh({ positions, indices }: Extract<Shape, { kind: 'mesh' }>): Sha
 		indices.length % triangleVertexCount
 	)
 		throw new RangeError('Mesh requires XYZ positions and nonempty index triples');
-	const triangles = [...indices];
-	const isVertexIndex = (index: number) =>
-		Number.isInteger(index) && index >= 0 && index < vertexCount;
-	if (!triangles.every(isVertexIndex))
-		throw new RangeError('Mesh index is outside its vertex array');
+	// Materialize custom iterators as before. Ordinary arrays can be copied without callbacks.
+	const inputIndices =
+		indices[Symbol.iterator] === Array.prototype[Symbol.iterator] ? indices : [...indices];
+	const triangles: number[] = [];
+	for (let i = 0; i < inputIndices.length; i++) {
+		const index = inputIndices[i];
+		if (!Number.isInteger(index) || index < 0 || index >= vertexCount)
+			throw new RangeError('Mesh index is outside its vertex array');
+		triangles.push(index);
+	}
 	for (let offset = 0; offset < triangles.length; offset += triangleVertexCount) {
-		const [a, b, c] = [triangles[offset], triangles[offset + 1], triangles[offset + 2]];
+		const a = triangles[offset];
+		const b = triangles[offset + 1];
+		const c = triangles[offset + 2];
 		if (a === b || b === c || a === c) throw new RangeError('Mesh triangle repeats a vertex index');
 	}
-	const points = copyCoordinates(positions);
-	return Object.freeze({ kind: 'mesh', positions: points, indices: Object.freeze(triangles) });
+	const inputPositions =
+		positions[Symbol.iterator] === Array.prototype[Symbol.iterator] ? positions : [...positions];
+	const points: number[] = [];
+	for (let i = 0; i < inputPositions.length; i++) points.push(finite(inputPositions[i]));
+	// Freeze only the public array views when read. Eagerly freezing densely packed arrays
+	// can move each entry to property storage. Transfer buffers never expose this storage.
+	let publicPoints: readonly number[] | undefined;
+	let publicTriangles: readonly number[] | undefined;
+	const mesh: MeshShape = Object.freeze({
+		kind: 'mesh',
+		get positions() {
+			return (publicPoints ??= Object.freeze(points));
+		},
+		get indices() {
+			return (publicTriangles ??= Object.freeze(triangles));
+		}
+	});
+	meshArrays.set(mesh, { positions: points, indices: triangles });
+	return mesh;
 }
 
 // Exact arithmetic: Boxes use XYZ tuples and prism footprints use XY tuples.

@@ -4,11 +4,15 @@ import type { TerrainField } from '../surface';
 
 export function projectTerrainField(field: TerrainField) {
 	const { samples, columns, rows, width, depth } = field;
-	const data = Uint16Array.from(samples, (value) => DataUtils.toHalfFloat(value));
+	const data = new Uint16Array(samples.length);
 	const image = new DataTexture(data, columns, rows, RGBAFormat, HalfFloatType);
 	image.minFilter = LinearFilter;
 	image.magFilter = LinearFilter;
-	image.needsUpdate = true;
+	function update(samples: Float32Array) {
+		for (let i = 0; i < samples.length; i++) data[i] = DataUtils.toHalfFloat(samples[i]);
+		image.needsUpdate = true;
+	}
+	update(samples);
 	const size = vec2(columns, rows);
 	const point = positionWorld.xy
 		.div(vec2(width, depth))
@@ -50,5 +54,5 @@ export function projectTerrainField(field: TerrainField) {
 	const bottom = texture(image, vec2(low.x, high.y))
 		.mul(first.x)
 		.add(texture(image, high).mul(last.x));
-	return { image, sample: top.mul(first.y).add(bottom.mul(last.y)) };
+	return { image, update, sample: top.mul(first.y).add(bottom.mul(last.y)) };
 }

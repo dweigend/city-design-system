@@ -5,7 +5,9 @@ export {
 	/** Returns detached world bounds of the parts in meters. */
 	bounds,
 	/** Rotates about the world Z axis in radians, then translates in meters. */
-	move
+	move,
+	/** Copies metric mesh coordinates and triangle indices into detached transfer buffers. */
+	readMeshBuffers
 } from './object';
 export type {
 	/** A named metric attachment with a unit normal and an optional unit transverse. */

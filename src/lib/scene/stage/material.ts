@@ -108,7 +108,7 @@ export function fillMaterial(palette: ReturnType<typeof drawingPalette>, field?:
 		hatch,
 		faces,
 		grain: { amount: grainAmount, cell: grainCell },
-		atlas: atlas?.image
+		atlas
 	};
 }
 

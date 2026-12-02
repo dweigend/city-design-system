@@ -56,6 +56,7 @@ for (const [route, count] of routes) {
 			});
 		}
 		await open(page, route);
+		if (route === '/landscape') await expectLandscapeFrame(page);
 		if (!count) return;
 		const stages = await readyStages(page, count);
 		if (route === '/town') {
@@ -835,10 +836,99 @@ async function expectStageIdle(page: Page, canvas: Locator) {
 	expect(Number(await canvas.getAttribute('data-stage-frames'))).toBe(framesAtIdle);
 }
 
+async function expectLandscapeFrame(page: Page) {
+	await expect(page.locator('.chapter-hero canvas')).toHaveAttribute(
+		'data-stage-drawables',
+		/^[1-9]/
+	);
+}
+
+async function openLandscape(page: Page) {
+	await open(page, '/landscape');
+	await expectLandscapeFrame(page);
+}
+
+journeys('renders the landscape shell and coalesces rapid runoff changes', async ({ page }) => {
+	const url = new URL('/landscape', process.env.CITY_BROWSER_URL);
+	const response = await page.request.get(url.href);
+	expect(response.status()).toBe(200);
+	const html = await response.text();
+	expect(html).toContain('New terrain');
+	expect(html).not.toContain('data-generation-ms');
+	expect(html).not.toContain('Displayed strip');
+
+	await page.addInitScript(() => {
+		const OriginalWorker = window.Worker;
+		const sent: number[] = [];
+		const replies = new Map<number, () => void>();
+		class HeldWorker extends OriginalWorker {
+			constructor(url: string | URL, options?: WorkerOptions) {
+				super(url, options);
+				Object.defineProperty(this, 'onmessage', {
+					set: (handler: Worker['onmessage']) => {
+						this.addEventListener('message', (event) => {
+							if (sent.length === 1) handler?.call(this, event);
+							else replies.set(sent.length, () => handler?.call(this, event));
+						});
+					}
+				});
+			}
+
+			override postMessage(input: { runoff: number }) {
+				sent.push(input.runoff);
+				super.postMessage(input);
+			}
+		}
+		window.Worker = HeldWorker;
+		Object.assign(window, {
+			landscapeRequests: sent,
+			releaseLandscapeReply: (number: number) => {
+				const reply = replies.get(number);
+				replies.delete(number);
+				reply?.();
+				return reply !== undefined;
+			}
+		});
+	});
+	await openLandscape(page);
+	await expect(page.getByText('Displayed strip', { exact: false })).toBeVisible();
+	const canvas = (await readyStages(page, 1)).first();
+	const builds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
+	const slider = page.getByRole('slider', { name: 'Runoff' });
+	const initial = Number(await slider.getAttribute('aria-valuenow'));
+	await slider.focus();
+	for (let i = 0; i < 4; i++) await slider.press('ArrowRight');
+	const last = Number(await slider.getAttribute('aria-valuenow'));
+	expect(last).toBeGreaterThan(initial);
+	const requests = () =>
+		page.evaluate(
+			() => (window as Window & { landscapeRequests?: number[] }).landscapeRequests ?? []
+		);
+	await expect.poll(requests).toHaveLength(2);
+	expect((await requests())[0]).toBe(initial);
+	expect((await requests())[1]).toBeLessThan(last);
+	const release = (number: number) =>
+		page.evaluate(
+			(n) =>
+				(
+					window as Window & { releaseLandscapeReply?: (n: number) => boolean }
+				).releaseLandscapeReply?.(n),
+			number
+		);
+	await expect.poll(() => release(2)).toBe(true);
+	await expect.poll(requests).toEqual([initial, (await requests())[1], last]);
+	await expect(canvas).toHaveAttribute('data-stage-drawable-builds', String(builds));
+	await expect.poll(() => release(3)).toBe(true);
+	await expect
+		.poll(async () => Number(await canvas.getAttribute('data-stage-drawable-builds')))
+		.toBeGreaterThan(builds);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 // Changing the camera must render without rebuilding geometry (R07). This catches replacement
 // of GPU drawables that headless checks cannot observe. Uses the existing stage metrics.
 journeys('switches landscape camera without rebuilding drawables', async ({ page }) => {
-	await open(page, '/landscape');
+	await openLandscape(page);
 	const canvas = (await readyStages(page, 1)).first();
 	const builds = await canvas.getAttribute('data-stage-drawable-builds');
 	expect(Number(builds)).toBeGreaterThan(0);
@@ -853,6 +943,19 @@ journeys('switches landscape camera without rebuilding drawables', async ({ page
 		await expect(canvas).toHaveAttribute('data-stage-view', value);
 		await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
 	}
+	const width = await canvas.getAttribute('data-stage-width');
+	await canvas.press('+');
+	await expect(canvas).not.toHaveAttribute('data-stage-width', width ?? '');
+	const frames = Number(await canvas.getAttribute('data-stage-frames'));
+	await canvas.press('ArrowLeft');
+	await expect
+		.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
+		.toBeGreaterThan(frames);
+	await page.setViewportSize({ width: 1200, height: 800 });
+	await expect
+		.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
+		.toBeGreaterThan(frames + 1);
+	await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
 });
 
 for (const viewport of [
@@ -863,7 +966,7 @@ for (const viewport of [
 		`shows the landscape hero and controls above the fold at ${viewport.width}px`,
 		async ({ page }) => {
 			await page.setViewportSize(viewport);
-			await open(page, '/landscape');
+			await openLandscape(page);
 			const canvas = (await readyStages(page, 1)).first();
 			const heroElements = [
 				page.getByRole('heading', { name: 'Landscape and typography', level: 1 }),
@@ -886,7 +989,7 @@ for (const viewport of [
 }
 
 journeys('keeps the landscape stage and controls through fullscreen and exit', async ({ page }) => {
-	await open(page, '/landscape');
+	await openLandscape(page);
 	const canvas = (await readyStages(page, 1)).first();
 	const original = await canvas.elementHandle();
 	const builds = await canvas.getAttribute('data-stage-drawable-builds');
@@ -953,7 +1056,7 @@ journeys('keeps the landscape stage and controls through fullscreen and exit', a
 // A delayed first import must not replace the latest selection. Exercise the real chunks,
 // exact source, keyboard activation and StageView lifecycle because Bun only runs the demos.
 journeys('runs and stops lazy landscape aspects on one stage', async ({ page }) => {
-	await open(page, '/landscape');
+	await openLandscape(page);
 	const canvas = (await readyStages(page, 1)).first();
 	const original = await canvas.elementHandle();
 	const hero = page.getByRole('region', { name: 'River valley' });
@@ -1790,7 +1893,7 @@ journeys('preserves town review focus, frame and view across reloads', async ({ 
 // Protects the stage's three.js demand-render and teardown lifecycle on upgrades: a mounted stage
 // must render a frame, stay idle without spinning requestAnimationFrame, and release cleanly on unmount.
 journeys('renders on demand, stays idle and tears down cleanly after unmount', async ({ page }) => {
-	await open(page, '/landscape');
+	await openLandscape(page);
 	const canvas = (await readyStages(page, 1)).first();
 	const framesAtIdle = Number(await canvas.getAttribute('data-stage-frames'));
 	expect(framesAtIdle).toBeGreaterThan(0);

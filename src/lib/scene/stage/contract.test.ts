@@ -684,6 +684,47 @@ test('one edit repacks only its tile and retains the terrain and its hit surface
 	content.delete();
 });
 
+test('updates a matching terrain window in place and releases its buffers on replacement', () => {
+	const { content } = contentOf();
+	const field = { columns: 2, rows: 2, width: 2, depth: 2, samples: new Float32Array(16) };
+	function terrain(height: number, terrainField: typeof field): Drawable {
+		return {
+			id: 'ground',
+			color: '--paper',
+			finish: 'terrain',
+			shape: {
+				kind: 'mesh',
+				positions: [0, 0, height, 1, 0, height, 0, 1, height],
+				indices: [0, 1, 2]
+			},
+			terrainField
+		};
+	}
+	content.show([terrain(0, field)]);
+	const fill = required(content.parts[0].fill, 'terrain fill');
+	const atlas = required(fill.drawing.atlas, 'terrain atlas').image;
+	const geometry = fill.mesh.geometry;
+	const image = atlas.image;
+	const version = atlas.version;
+	let disposed = 0;
+	atlas.addEventListener('dispose', () => disposed++);
+	geometry.addEventListener('dispose', () => disposed++);
+
+	content.show([terrain(4, { ...field, samples: new Float32Array(16).fill(1) })]);
+	expect(content.parts[0].fill).toBe(fill);
+	expect(fill.mesh.geometry).toBe(geometry);
+	expect(atlas.image).toBe(image);
+	expect(atlas.version).toBeGreaterThan(version);
+	expect(image.data?.[0]).toBe(0x3c00); // Half-float encoding of 1.
+	expect(content.hit([0.25, 0.25, 0], [0, 0, -1])).toEqual([0.25, 0.25, 4]);
+	expect(disposed).toBe(0);
+
+	content.show([terrain(4, { ...field, width: 3 })]);
+	expect(disposed).toBe(2);
+	content.delete();
+	expect(disposed).toBe(2);
+});
+
 test('reconciles a moving hover marker without reattaching fixed children', () => {
 	const { content } = contentOf();
 	const background: Drawable[] = Array.from({ length: 519 }, (_, i) => ({
