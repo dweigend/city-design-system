@@ -128,3 +128,40 @@ test('diagnostics retain the last accepted frame and its readings', async () => 
 	expect(session.snapshot.diagnostics[0].message).toBe('Unexpected token');
 	session.close();
 });
+
+test('a live frame can return a request on the next change and hand subsequent inputs to the model', async () => {
+	const evaluated = Promise.withResolvers<void>();
+	const requested = Promise.withResolvers<void>();
+	const productions: string[] = [];
+	let evaluations = 0;
+	const session = createSession(
+		options({
+			evaluate(_source, input) {
+				evaluations++;
+				if (input.height === 2) {
+					evaluated.resolve();
+					return Promise.resolve({ ok: true, output: frame(input) });
+				}
+				return Promise.resolve({ ok: true, output: { kind: 'request', input } });
+			},
+			produce(input, _signal, { kind }) {
+				productions.push(kind);
+				requested.resolve();
+				return frame(input);
+			}
+		})
+	);
+	session.setCodeOpen(true);
+	session.editSource('// edited frame');
+	await evaluated.promise;
+	await Promise.resolve();
+	session.setInput({ height: 3 });
+	await requested.promise;
+	await Promise.resolve();
+	session.setInput({ height: 4 });
+	await Promise.resolve();
+	expect(productions).toEqual(['request', 'request']);
+	expect(evaluations).toBe(2);
+	expect(session.snapshot.frame.input).toEqual({ height: 4 });
+	session.close();
+});

@@ -656,18 +656,7 @@
 		font: var(--text-xs) / 1.5 var(--font-mono);
 		tab-size: 2;
 	}
-	.valley-sliders {
-		display: grid;
-		flex: 1 1 24rem;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: var(--space-4);
-		min-inline-size: 0;
-	}
 	.valley-controls { align-items: center; column-gap: var(--space-2); margin-inline-end: auto; }
-	.valley-observations { gap: var(--space-2); }
-	.valley-observations dl { display: grid; gap: var(--space-1); margin: 0; }
-	.valley-observations dl > div { display: flex; justify-content: space-between; }
-	.valley-observations dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 	/* Book frame */
 	.site-header { border-block-end: var(--hair) solid var(--ink); }
@@ -1170,6 +1159,16 @@
 	.demo-inspector { display: grid; gap: var(--space-3); min-inline-size: 0; }
 	.demo-stage { min-inline-size: 0; }
 	.demo-stage > .frame { inline-size: 100%; }
+	.chapter-hero.demo-shell {
+		--landscape-frame-height: clamp(20rem, 54svh, 34rem);
+		touch-action: auto;
+	}
+	.chapter-hero .demo-stage > .frame { block-size: var(--landscape-frame-height); aspect-ratio: auto; }
+	.chapter-hero[data-code-open='true'] .demo-inspector {
+		grid-column: 1 / -1;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+	}
 	.demo-shell[data-code-open='true'] .demo-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.demo-shell[data-mode='drawer'] .demo-layout { grid-template-columns: minmax(0, 1fr); }
 	.demo-shell:fullscreen {
@@ -1178,6 +1177,7 @@
 		background: var(--paper);
 		padding: var(--space-4);
 	}
+	.chapter-hero.demo-shell:fullscreen { --landscape-frame-height: clamp(20rem, 75svh, 52rem); }
 	.demo-shell:fullscreen .demo-toolbar { position: sticky; inset-block-start: 0; z-index: 1; background: var(--paper); }
 	.code-editor {
 		min-inline-size: 0;
@@ -1196,6 +1196,11 @@
 	}
 	.code-editor-diagnostics .control { white-space: normal; text-align: start; text-transform: none; max-inline-size: 100%; }
 	@media (max-width: 720px) {
+		.chapter-hero .demo-toolbar { column-gap: var(--space-1); }
+		.chapter-hero .valley-controls { display: grid; gap: var(--space-1); }
+		.chapter-hero.demo-shell { --landscape-frame-height: clamp(17rem, 40svh, 23rem); }
+		.chapter-hero.demo-shell:fullscreen { --landscape-frame-height: clamp(17rem, 58svh, 30rem); }
+		.chapter-hero[data-code-open='true'] .demo-inspector { grid-template-columns: minmax(0, 1fr); }
 		.demo-shell .demo-layout,
 		.demo-shell[data-code-open='true'] .demo-layout { grid-template-columns: minmax(0, 1fr); }
 	}
@@ -1205,6 +1210,9 @@
 .code-editor .code-editor-host .cm-editor {
 	font-size: var(--text-s);
 	block-size: clamp(14rem, 40vh, 30rem);
+}
+.chapter-hero .code-editor .code-editor-host .cm-editor {
+	block-size: calc(var(--landscape-frame-height) - 2 * var(--hair));
 }
 .code-editor .code-editor-host .cm-scroller {
 	font-family: var(--font-mono);

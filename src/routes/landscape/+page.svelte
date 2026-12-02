@@ -1,92 +1,28 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { resolve } from '$app/paths';
-	import { onMount } from 'svelte';
-	import { valleyParams } from '../../lib/domain/valley';
-	import type { View } from '../../lib/scene/stage';
-	import { Button } from '../../lib/ui/button';
-	import { Slider } from '../../lib/ui/slider';
-	import { ToggleGroup } from '../../lib/ui/toggle-group';
+	import { untrack } from 'svelte';
+	import { StageView } from '$lib/scene/stage-view';
+	import { Button } from '$lib/ui/button';
+	import { ParameterTable } from '$lib/ui/inspector';
+	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import ChapterHeader from '../ChapterHeader.svelte';
-	import ChapterViewer from '../ChapterViewer.svelte';
+	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { chapterAt } from '../chapters';
-	import { aspects } from './aspects';
-	import { openValleyWorker } from './valley-client';
-	import type { ValleyFrame } from './valley-job';
+	import { createLandscapeDemo, fit, parameters, terrainGroups, terrainTelemetry } from './demo';
+	import { nextSeed, presetDefaults, viewParameter, type PresetId } from './descriptor';
 
 	const chapter = chapterAt('/landscape');
-	const seeds = [1201, 1301, 1409, 7, 42, 314, 2718, 9001, 65535, 424242, 31337, 8086];
-	const { label, min, max, step, default: defaultSinuosity } = valleyParams.sinuosity;
-	const reliefParam = valleyParams.relief;
-	const runoffParam = valleyParams.runoff;
-	const fit = { bearing: (28 * Math.PI) / 180, elevation: (39 * Math.PI) / 180, fill: 0.96 };
-	const views = [
-		{ value: 'iso', label: 'Iso' },
-		{ value: 'plan', label: 'Plan' }
-	];
-	const startSeedIndex = $derived(
-		Math.max(0, seeds.indexOf(Number(page.url.searchParams.get('seed'))))
-	);
-	let seedIndex = $derived(startSeedIndex);
-	const seed = $derived(seeds[seedIndex]);
-	function clampedQuery(name: string, fallback: number, low: number, high: number) {
-		const value = Number(page.url.searchParams.get(name) ?? fallback);
-		return Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback;
-	}
-	const startRelief = $derived(
-		clampedQuery('relief', reliefParam.default, reliefParam.min, reliefParam.max)
-	);
-	const startRunoff = $derived(
-		clampedQuery('runoff', runoffParam.default, runoffParam.min, runoffParam.max)
-	);
-	const querySinuosity = $derived(
-		Number(page.url.searchParams.get('sinuosity') ?? defaultSinuosity)
-	);
-	const startSinuosity = $derived(
-		Number.isFinite(querySinuosity)
-			? Math.min(max, Math.max(min, Number(querySinuosity.toFixed(2))))
-			: defaultSinuosity
-	);
-	const startView = $derived<View>(page.url.searchParams.get('view') === 'plan' ? 'plan' : 'iso');
-	let relief = $derived(startRelief);
-	let runoff = $derived(startRunoff);
-	let sinuosity = $derived(startSinuosity);
-	let view = $derived(startView);
+	const demo = $derived(createLandscapeDemo(page.url.searchParams));
+	const session = $derived(demo.session);
+	const seed = $derived(Number(session.snapshot.input.seed));
+	const groups = $derived(terrainGroups(session));
+	const telemetry = $derived(terrainTelemetry(session.snapshot.frame));
 
-	function resetHero() {
-		seedIndex = startSeedIndex;
-		sinuosity = startSinuosity;
-		relief = startRelief;
-		runoff = startRunoff;
-		view = startView;
-	}
-
-	const emptyDrawables: ValleyFrame['drawables'] = [];
-	let model = $state.raw<ValleyFrame>();
-	let error = $state<string>();
-	let worker = $state.raw<ReturnType<typeof openValleyWorker>>();
-
-	onMount(() => {
-		const client = openValleyWorker(
-			(frame) => {
-				model = frame;
-				error = undefined;
-			},
-			(message) => (error = message)
-		);
-		worker = client;
-		return client.close;
+	$effect(() => {
+		const current = demo;
+		untrack(current.start);
+		return () => current.close();
 	});
-
-	$effect(() => worker?.request({ seed, sinuosity, relief, runoff }));
-
-	function nextValley() {
-		seedIndex = (seedIndex + 1) % seeds.length;
-	}
-
-	function selectView(value: string) {
-		view = value === 'plan' ? 'plan' : 'iso';
-	}
 </script>
 
 <svelte:head>
@@ -95,115 +31,83 @@
 
 <ChapterHeader title={chapter.title} />
 
-<section
-	class="chapter-hero"
-	aria-label="River valley"
-	data-generation-ms={model?.generationMs.toFixed(2)}
-	data-projection-ms={model?.projectionMs.toFixed(2)}
-	data-triangles={model?.triangleCount}
->
-	<ChapterViewer
-		{aspects}
-		resetKey={page.url.search}
-		onAspectStop={resetHero}
-		stage={{
-			drawables: model?.drawables ?? emptyDrawables,
-			view,
-			display: 'normal',
-			label:
-				'Relief map of the river valley with its floodplain, terraces, slopes and any mountains or lake',
-			landscape: true,
-			fit
-		}}
-	>
-		{#snippet controls()}
-			<div class="valley-sliders">
-				<Slider {label} {min} {max} {step} bind:value={sinuosity} />
-				<Slider
-					label={reliefParam.label}
-					min={reliefParam.min}
-					max={reliefParam.max}
-					step={reliefParam.step}
-					bind:value={relief}
-				/>
-				<Slider
-					label={runoffParam.label}
-					min={runoffParam.min}
-					max={runoffParam.max}
-					step={runoffParam.step}
-					bind:value={runoff}
-				/>
-			</div>
-			<div class="cluster valley-controls">
-				<Button label="New terrain" onclick={nextValley} />
-				<span class="data">Seed {seed}</span>
-				<ToggleGroup label="View" items={views} bind:value={() => view, selectView} />
-			</div>
-		{/snippet}
-	</ChapterViewer>
-	{#if error}
-		<p class="small" role="alert">Could not build terrain. {error}</p>
-	{/if}
-</section>
+<DemoShell {session} {groups} {telemetry} heroLabel="River valley">
+	{#snippet hud()}
+		<div class="cluster valley-controls">
+			<Button
+				size="s"
+				label="New terrain"
+				onclick={() => session.setInput({ ...session.snapshot.input, seed: nextSeed(seed) })}
+			/>
+			<span class="data">Seed {seed}</span>
+		</div>
+		<ToggleGroup
+			label={viewParameter.label}
+			items={viewParameter.options}
+			bind:value={
+				() => session.snapshot.view, (value) => session.setView(value === 'plan' ? 'plan' : 'iso')
+			}
+		/>
+	{/snippet}
+	{#snippet stage(stageState)}
+		<StageView
+			{...stageState}
+			display="normal"
+			label={presetDefaults[session.snapshot.preset.id as PresetId].sceneLabel}
+			landscape
+			{fit}
+		/>
+	{/snippet}
+</DemoShell>
 
-<div class="grid grid-aside chapter-notes">
-	<div class="stack">
-		<p class="lead">{chapter.lead}</p>
-		<p>
-			The river cuts its course through the valley, leaving a floodplain below and terraces along
-			the slopes.
-		</p>
-		<p>
-			Runoff gathers in tributaries and widens the river downstream. Where the ground traps water, a
-			lake fills to its lowest outlet.
-		</p>
-		<p>The first settlement, its paths and the city that follows all stand on that ground.</p>
-		<p>
-			The same typeface names the river, marks elevations on the map and labels the controls in the
-			game.
-		</p>
-	</div>
-	<div class="stack">
-		<a href={resolve('/landscape?seed=42&relief=1&view=plan')}>Side-lake example</a>
-		{#if model}
-			<div class="stack valley-observations">
-				<p class="caption">
-					{(model.footprint.width / 1000).toFixed(1)} × {(model.footprint.depth / 1000).toFixed(
-						1
-					)}&nbsp;km
-					<span class="data"> · Heights ×{model.heightScale} · Displayed strip</span>
-				</p>
-				<dl class="data">
-					<div>
-						<dt>Sinuosity</dt>
-						<dd>{model.metrics.sinuosity.toFixed(3)}</dd>
-					</div>
-					<div>
-						<dt>River length</dt>
-						<dd>{(model.metrics.riverLength / 1000).toFixed(3)}&nbsp;km</dd>
-					</div>
-					<div>
-						<dt>Valley length</dt>
-						<dd>{(model.metrics.valleyLength / 1000).toFixed(3)}&nbsp;km</dd>
-					</div>
-					<div>
-						<dt>Median river width</dt>
-						<dd>{Math.round(model.metrics.wetWidth)}&nbsp;m</dd>
-					</div>
-					<div>
-						<dt>Relief range</dt>
-						<dd>{Math.round(model.kpis.reliefM)}&nbsp;m</dd>
-					</div>
-					<div>
-						<dt>Water share</dt>
-						<dd>{(model.kpis.waterShare * 100).toFixed(1)}&nbsp;%</dd>
-					</div>
-					<div>
-						<dt>Lake area</dt>
-						<dd>{(model.kpis.lakeArea / 1e6).toFixed(2)}&nbsp;km²</dd>
-					</div>
-				</dl>
-			</div>
-		{/if}
-	</div>
+<div class="stack chapter-notes">
+	<p class="lead">
+		<code translate="no">domain/valley</code> generates a deterministic catchment and exposes
+		terrain and water queries for the city. <code translate="no">scene/valley-projection</code>
+		turns that model into a regional strip with ground, water and cut sides for the shared stage.
+	</p>
+
+	<h2>Generation and projection</h2>
+	<ol class="stack">
+		<li>
+			<p>
+				<strong>Catchment and drainage.</strong> The seed, sinuosity and relief shape the base terrain.
+				A drainage solve finds downstream receivers and spill elevations.
+			</p>
+		</li>
+		<li>
+			<p>
+				<strong>Reaches and lakes.</strong> The receiver graph supplies the trunk, tributaries, junctions
+				and lake outlets. Runoff sets channel discharge and wet widths. The prepared catchment can be
+				reused across runoff values.
+			</p>
+		</li>
+		<li>
+			<p>
+				<strong>Terrain field and water union.</strong> The projector samples terrain heights and ground
+				bands, assigns a contour interval, and clips and joins water surfaces within the displayed strip.
+			</p>
+		</li>
+		<li>
+			<p>
+				<strong>Stage projection.</strong> Ground, water and cut sides become indexed meshes. The stage
+				draws them with contour bands and tributary strokes. Relief and lake area report true metric values
+				even where the scene exaggerates height.
+			</p>
+		</li>
+	</ol>
+
+	<h2>Included subsystems</h2>
+	<p>
+		The valley model exposes the river course, reaches, lakes, a height grid and point queries for
+		elevation, slope and water cover. The projection supplies the display geometry and measurements
+		for relief, water coverage and lake area. River metrics measure channel length and sinuosity.
+	</p>
+
+	<h2>API parameter reference</h2>
+	<p>
+		<code translate="no">Valley.create</code> accepts a seed and an optional set of terrain ratios.
+		The demo URL accepts those same values and a <code translate="no">view</code> for the camera.
+	</p>
+	<ParameterTable label="Landscape API parameters" {parameters} />
 </div>

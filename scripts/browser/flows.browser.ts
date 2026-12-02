@@ -855,11 +855,12 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 	const html = await response.text();
 	expect(html).toContain('New terrain');
 	expect(html).not.toContain('data-generation-ms');
-	expect(html).not.toContain('Displayed strip');
+	expect(html).not.toContain('Water share');
+	expect(html).toContain('Landscape API parameters');
 
 	await page.addInitScript(() => {
 		const OriginalWorker = window.Worker;
-		const sent: number[] = [];
+		const sent: { revision: number; job: string; input: { runoff: number } }[] = [];
 		const replies = new Map<number, () => void>();
 		class HeldWorker extends OriginalWorker {
 			constructor(url: string | URL, options?: WorkerOptions) {
@@ -874,9 +875,9 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 				});
 			}
 
-			override postMessage(input: { runoff: number }) {
-				sent.push(input.runoff);
-				super.postMessage(input);
+			override postMessage(job: (typeof sent)[number]) {
+				sent.push(job);
+				super.postMessage(job);
 			}
 		}
 		window.Worker = HeldWorker;
@@ -891,22 +892,33 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 		});
 	});
 	await openLandscape(page);
-	await expect(page.getByText('Displayed strip', { exact: false })).toBeVisible();
+	await expect(page.getByRole('group', { name: 'Measurements' })).toContainText('Water share');
 	const canvas = (await readyStages(page, 1)).first();
 	const builds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
-	const slider = page.getByRole('slider', { name: 'Runoff' });
+	const slider = page.getByRole('slider', { name: 'Runoff (ratio)', exact: true });
 	const initial = Number(await slider.getAttribute('aria-valuenow'));
 	await slider.focus();
 	for (let i = 0; i < 4; i++) await slider.press('ArrowRight');
 	const last = Number(await slider.getAttribute('aria-valuenow'));
 	expect(last).toBeGreaterThan(initial);
 	const requests = () =>
-		page.evaluate(
-			() => (window as Window & { landscapeRequests?: number[] }).landscapeRequests ?? []
-		);
+		page.evaluate(() => {
+			const sent = Reflect.get(window, 'landscapeRequests') as {
+				revision: number;
+				job: string;
+				input: { runoff: number };
+			}[];
+			return sent.map(({ revision, job, input }) => ({
+				revision,
+				job,
+				runoff: Number(input.runoff.toFixed(2))
+			}));
+		});
 	await expect.poll(requests).toHaveLength(2);
-	expect((await requests())[0]).toBe(initial);
-	expect((await requests())[1]).toBeLessThan(last);
+	const [first, second] = await requests();
+	expect(first).toEqual({ revision: 1, job: 'preset', runoff: initial });
+	expect(second.job).toBe('standard');
+	expect(second.runoff).toBeLessThan(last);
 	const release = (number: number) =>
 		page.evaluate(
 			(n) =>
@@ -916,7 +928,9 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 			number
 		);
 	await expect.poll(() => release(2)).toBe(true);
-	await expect.poll(requests).toEqual([initial, (await requests())[1], last]);
+	await expect
+		.poll(requests)
+		.toEqual([first, second, { revision: 5, job: 'standard', runoff: last }]);
 	await expect(canvas).toHaveAttribute('data-stage-drawable-builds', String(builds));
 	await expect.poll(() => release(3)).toBe(true);
 	await expect
@@ -928,11 +942,27 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 // Changing the camera must render without rebuilding geometry (R07). This catches replacement
 // of GPU drawables that headless checks cannot observe. Uses the existing stage metrics.
 journeys('switches landscape camera without rebuilding drawables', async ({ page }) => {
+	await page.addInitScript(() => {
+		const post = Worker.prototype.postMessage;
+		let jobs = 0;
+		Object.defineProperty(window, 'terrainJobs', { get: () => jobs });
+		Worker.prototype.postMessage = function (
+			this: Worker,
+			message: unknown,
+			options?: Transferable[] | StructuredSerializeOptions
+		) {
+			jobs++;
+			if (Array.isArray(options)) post.call(this, message, { transfer: options });
+			else post.call(this, message, options);
+		};
+	});
 	await openLandscape(page);
 	const canvas = (await readyStages(page, 1)).first();
 	const builds = await canvas.getAttribute('data-stage-drawable-builds');
 	expect(Number(builds)).toBeGreaterThan(0);
 	const view = page.getByRole('radiogroup', { name: 'View' });
+	const jobs = await page.evaluate(() => Reflect.get(window, 'terrainJobs'));
+	expect(jobs).toBe(1);
 	for (const [name, value] of [
 		['Plan', 'plan'],
 		['Iso', 'iso']
@@ -949,37 +979,37 @@ journeys('switches landscape camera without rebuilding drawables', async ({ page
 		.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
 		.toBeGreaterThan(frames);
 	await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
+	expect(await page.evaluate(() => Reflect.get(window, 'terrainJobs'))).toBe(jobs);
 });
 
 for (const viewport of [
 	{ width: 1440, height: 900 },
 	{ width: 390, height: 844 }
 ]) {
-	journeys(
-		`shows the landscape hero and controls above the fold at ${viewport.width}px`,
-		async ({ page }) => {
-			await page.setViewportSize(viewport);
-			await openLandscape(page);
-			const canvas = (await readyStages(page, 1)).first();
-			await expect(canvas).toHaveCSS('touch-action', 'auto');
-			const heroElements = [
-				page.getByRole('heading', { name: 'Landscape and typography', level: 1 }),
-				canvas,
-				...['Meander', 'Relief', 'Runoff'].map((name) => page.getByRole('slider', { name })),
-				page.getByRole('button', { name: 'New terrain' }),
-				...['Iso', 'Plan'].map((name) => page.getByRole('radio', { name }))
-			];
-			for (const element of heroElements) {
-				await expect(element).toBeInViewport({ ratio: 1 });
-			}
-			expect((await canvas.boundingBox())?.width).toBeGreaterThan(viewport.width * 0.85);
-			await expect(page.getByRole('button', { name: 'Enter fullscreen' })).toBeInViewport({
-				ratio: 1
-			});
-			expect(await page.evaluate(() => window.scrollY)).toBe(0);
-			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+	journeys(`lays out the landscape hero and inspector at ${viewport.width}px`, async ({ page }) => {
+		await page.setViewportSize(viewport);
+		await openLandscape(page);
+		const canvas = (await readyStages(page, 1)).first();
+		const hero = page.getByRole('region', { name: 'River valley' });
+		await expect(hero).toHaveCSS('touch-action', 'auto');
+		await expect(canvas).toHaveCSS('touch-action', 'auto');
+		await expect(canvas).toBeInViewport({ ratio: 1 });
+		await expect(page.getByRole('combobox', { name: 'Preset' })).toBeInViewport({ ratio: 1 });
+		await expect(page.getByRole('button', { name: 'Enter fullscreen' })).toBeInViewport({
+			ratio: 1
+		});
+		const inspector = hero.getByRole('group', { name: 'Inspector', exact: true });
+		for (const name of ['Meander', 'Relief', 'Runoff']) {
+			await expect(inspector.getByRole('slider', { name: `${name} (ratio)` })).toBeVisible();
 		}
-	);
+		expect(await page.evaluate(() => window.scrollY)).toBe(0);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+		if (viewport.width < 500) {
+			await page.getByRole('radio', { name: 'Dark' }).click();
+			await expect(canvas).toHaveAttribute('data-stage-theme', 'dark');
+		}
+		await hero.screenshot({ path: journeys.info().outputPath(`landscape-${viewport.width}.png`) });
+	});
 }
 
 journeys('keeps the landscape stage and controls through fullscreen and exit', async ({ page }) => {
@@ -1006,22 +1036,12 @@ journeys('keeps the landscape stage and controls through fullscreen and exit', a
 		).toBe(fullscreen);
 	}
 
-	const hud = page.locator('.chapter-viewer-hud');
-	async function expectFloatingBottomHud() {
-		const canvasBox = await canvas.boundingBox();
-		const hudBox = await hud.boundingBox();
-		if (!canvasBox || !hudBox) throw new Error('Expected fullscreen canvas and HUD boxes');
-		expect(hudBox.y).toBeGreaterThanOrEqual(canvasBox.y);
-		expect(hudBox.y + hudBox.height).toBeLessThanOrEqual(canvasBox.y + canvasBox.height + 1);
-		expect(hudBox.y + hudBox.height).toBeGreaterThanOrEqual(canvasBox.y + canvasBox.height * 0.6);
-	}
-
 	let previousFrame = Number(await canvas.getAttribute('data-stage-frames'));
 	await enter.click();
 	await expect(exit).toBeVisible();
 	await expectSameStage(true, previousFrame);
 	await expect(plan).toBeInViewport({ ratio: 1 });
-	await expectFloatingBottomHud();
+	await expect(page.locator('.demo-shell:fullscreen .demo-toolbar')).toBeInViewport();
 	await expectStageIdle(page, canvas);
 	await plan.click();
 	await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
@@ -1036,7 +1056,7 @@ journeys('keeps the landscape stage and controls through fullscreen and exit', a
 	await enter.click();
 	await expect(exit).toBeVisible();
 	await expectSameStage(true, previousFrame);
-	await expectFloatingBottomHud();
+	await expect(page.locator('.demo-shell:fullscreen .demo-toolbar')).toBeInViewport();
 	await plan.focus();
 	previousFrame = Number(await canvas.getAttribute('data-stage-frames'));
 	await page.keyboard.press('Escape');
@@ -1047,186 +1067,121 @@ journeys('keeps the landscape stage and controls through fullscreen and exit', a
 	await expectStageIdle(page, canvas);
 });
 
-// A delayed first import must not replace the latest selection. Exercise the real chunks,
-// exact source, keyboard activation and StageView lifecycle because Bun only runs the demos.
-journeys('runs and stops lazy landscape aspects on one stage', async ({ page }) => {
-	await openLandscape(page);
-	const canvas = (await readyStages(page, 1)).first();
-	const original = await canvas.elementHandle();
-	const hero = page.getByRole('region', { name: 'River valley' });
-	const enter = page.getByRole('button', { name: 'Enter fullscreen' });
-	const width = await canvas.getAttribute('data-stage-width');
-	const drawableCount = await canvas.getAttribute('data-stage-drawables');
-	const meander = 'River meander';
-	const relief = 'Valley relief and contours';
-	const tributary = 'Tributary runoff and side-lake';
-	const card = (name: string) =>
-		hero.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
-	const play = (name: string) => card(name).getByRole('button', { name: `Play ${name}` });
-	const disclosure = (name: string) =>
-		hero.locator('details.chapter-aspect-disclosure').filter({ hasText: `Source · ${name}` });
-	const source = (name: string) => page.getByRole('region', { name: `${name} source` });
-	const readAspectFile = (name: string) =>
-		readFile(new URL(`../../src/routes/landscape/aspects/${name}.ts`, import.meta.url), 'utf8');
-	const frames = async () => Number(await canvas.getAttribute('data-stage-frames'));
+journeys(
+	'switches landscape presets and updates the scene from live TypeScript',
+	async ({ page }) => {
+		const requested: string[] = [];
+		const workers: string[] = [];
+		page.on('request', (request) => requested.push(request.url()));
+		page.on('worker', (worker) => workers.push(worker.url()));
+		await openLandscape(page);
+		const canvas = (await readyStages(page, 1)).first();
+		const hero = page.getByRole('region', { name: 'River valley' });
+		const readings = hero.getByRole('group', { name: 'Measurements' });
+		const preset = hero.getByRole('combobox', { name: 'Preset' });
+		const manifest = JSON.parse(
+			await readFile(
+				new URL('../../.svelte-kit/output/client/.vite/manifest.json', import.meta.url),
+				'utf8'
+			)
+		) as Record<string, { file: string }>;
+		const editorAsset = manifest['src/lib/ui/code-editor/editor.ts'].file;
+		const clientAsset = manifest['src/routes/_inspector/code-client.ts'].file;
+		const fetched = (asset: string) =>
+			requested.some((url) => new URL(url).pathname.endsWith('/' + asset));
+		const codeWorkers = () => workers.filter((url) => /\/code\.worker[.-]/.test(url));
 
-	await expect(page.locator('.chapter-aspect-disclosure')).toHaveCount(0);
-	await page.getByRole('button', { name: 'New terrain' }).click();
-	await page.getByRole('radio', { name: 'Plan' }).click();
-	await expect(hero.getByText('Seed 1301')).toBeVisible();
+		await expect(preset).toHaveText('Valley overview');
+		await expect(readings).toContainText('Relief');
+		await expect(readings).toContainText('Water share');
+		await expect(readings).toContainText('Lake area');
+		for (const attribute of ['data-generation-ms', 'data-projection-ms', 'data-triangles']) {
+			await expect(hero).toHaveAttribute(attribute, /^\d/);
+		}
+		const reference = page.getByRole('table', { name: 'Landscape API parameters' });
+		for (const name of ['seed', 'sinuosity', 'relief', 'runoff', 'view']) {
+			await expect(reference.getByRole('rowheader', { name, exact: true })).toBeVisible();
+		}
 
-	const beforePlay = await frames();
-	await play(meander).focus();
-	await page.keyboard.press('Enter');
-	await expect(disclosure(meander)).toBeVisible();
-	await expect(source(meander)).toBeHidden();
-	await disclosure(meander).locator('summary').focus();
-	await page.keyboard.press('Enter');
-	await expect(source(meander)).toBeVisible();
-	expect(await source(meander).locator('code').textContent()).toBe(await readAspectFile('meander'));
-	await page.keyboard.press('Space');
-	await expect(source(meander)).toBeHidden();
-	await expect(canvas).toHaveAttribute('aria-label', 'Plan of the isolated main river channel');
-	await expect(page.locator('canvas')).toHaveCount(1);
-	await expect(canvas).toHaveAttribute('data-stage-drawables', '1');
-	await expect.poll(frames).toBeGreaterThan(beforePlay);
-	expect(await distinctPixels(canvas)).toBe(true);
-	const meanderMetric = hero.getByText('Measured sinuosity', { exact: true }).locator('..');
-	await expect(meanderMetric).toContainText('1.255');
-	await hero.screenshot({ path: journeys.info().outputPath('landscape-aspect-desktop.png') });
+		await choose(page, 'Preset', 'River meander');
+		await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
+		await expect(canvas).toHaveAttribute('data-stage-drawables', '1');
+		await expect(readings).toContainText('Measured sinuosity');
+		await expect(readings).toContainText('River length');
+		expect(await distinctPixels(canvas)).toBe(true);
+		await choose(page, 'Preset', 'Relief and contours');
+		await expect(canvas).toHaveAttribute('data-stage-view', 'iso');
+		await expect(canvas).toHaveAttribute('data-stage-drawables', '2');
+		await expect(readings).toContainText('Contour interval');
+		await choose(page, 'Preset', 'Tributary and side-lake');
+		await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
+		await expect(readings).toContainText('Lake area');
+		await expect(hero.getByText('Seed 42', { exact: true })).toBeVisible();
+		await expect(hero.getByRole('slider', { name: 'Relief (ratio)' })).toHaveAttribute(
+			'aria-valuenow',
+			'1'
+		);
+		expect(fetched(editorAsset)).toBe(false);
+		expect(fetched(clientAsset)).toBe(false);
+		expect(requested.some((url) => /\/code\.worker[.-]/.test(url))).toBe(false);
+		expect(codeWorkers()).toEqual([]);
+		await expect(hero.locator('.cm-editor')).toHaveCount(0);
 
-	const manifest = JSON.parse(
-		await readFile(
-			new URL('../../.svelte-kit/output/client/.vite/manifest.json', import.meta.url),
+		const builds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
+		await hero.getByRole('button', { name: 'Edit code' }).click();
+		const source = hero.getByRole('region', { name: 'Preset source' });
+		const content = source.locator('.cm-content');
+		await expect(content).toBeVisible();
+		await expect(content).toContainText('sideLake');
+		expect(fetched(editorAsset)).toBe(true);
+		expect(fetched(clientAsset)).toBe(false);
+		expect(codeWorkers()).toEqual([]);
+		const original = await readFile(
+			new URL('../../src/routes/landscape/presets/side-lake.ts', import.meta.url),
 			'utf8'
-		)
-	) as Record<string, { file: string }>;
-	const reliefFile = manifest['src/routes/landscape/aspects/relief.ts'].file;
-	const reliefChunk = (url: URL) => url.pathname.endsWith('/' + reliefFile);
-	let held = false;
-	const release = Promise.withResolvers<void>();
-	await page.route(reliefChunk, async (route) => {
-		held = true;
-		await release.promise;
-		await route.continue();
-	});
-	try {
-		await play(relief).click();
-		await expect.poll(() => held).toBe(true);
-		await expect(card(relief).getByRole('status')).toHaveText('Loading demo…');
-		await play(tributary).click();
-		await expect(disclosure(tributary)).toBeVisible();
-		const loaded = page.waitForResponse((response) => reliefChunk(new URL(response.url())));
-		release.resolve();
-		await (await loaded).finished();
-	} finally {
-		release.resolve();
-		await page.unroute(reliefChunk);
+		);
+		await content.fill(
+			original.replace(
+				"return { kind: 'request', input }",
+				"return { kind: 'request', input: { ...input, runoff: 1.5 } }"
+			)
+		);
+		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
+			'aria-valuenow',
+			'1.5'
+		);
+		await expect
+			.poll(async () => Number(await canvas.getAttribute('data-stage-drawable-builds')))
+			.toBeGreaterThan(builds);
+		expect(codeWorkers()).toHaveLength(1);
+		expect(fetched(clientAsset)).toBe(true);
+		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
+		await expect(hero.locator('canvas')).toHaveCount(1);
+		await hero.screenshot({ path: journeys.info().outputPath('landscape-code-desktop.png') });
+		await hero.getByRole('button', { name: 'Hide code' }).click();
+		await expect(source).toHaveCount(0);
 	}
-	await expect(disclosure(tributary)).toBeVisible();
-	await disclosure(tributary).locator('summary').click();
-	await expect(source(tributary)).toBeVisible();
-	expect(await source(tributary).locator('code').textContent()).toBe(
-		await readAspectFile('tributary')
+);
+
+journeys('opens the landscape side-lake deep link in Plan', async ({ page }) => {
+	await open(page, '/landscape?seed=42&relief=1&view=plan');
+	await expectLandscapeFrame(page);
+	const canvas = (await readyStages(page, 1)).first();
+	const hero = page.getByRole('region', { name: 'River valley' });
+	await expect(hero.getByRole('combobox', { name: 'Preset' })).toHaveText(
+		'Tributary and side-lake'
 	);
-	await expect(disclosure(relief)).toHaveCount(0);
-	await expect(hero.getByText('Peak river discharge', { exact: true })).toBeVisible();
-
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.getByRole('radio', { name: 'Dark' }).click();
-	await expect(canvas).toHaveAttribute('data-stage-theme', 'dark');
-	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-	await hero.screenshot({ path: journeys.info().outputPath('landscape-aspect-mobile-dark.png') });
-	await expect(disclosure(tributary)).toBeVisible();
-	await expect(disclosure(relief)).toHaveCount(0);
-	await page.setViewportSize({ width: 1366, height: 900 });
-	await expect(page.locator('canvas')).toHaveCount(1);
-
-	await card(tributary)
-		.getByRole('button', { name: `Stop ${tributary}` })
-		.click();
-	await expect(disclosure(tributary)).toHaveCount(0);
-	await expect(hero.getByText('Seed 1201')).toBeVisible();
-	await page.getByRole('radio', { name: 'Plan' }).click();
-	await play(relief).click();
-	await expect(disclosure(relief)).toBeVisible();
-	await disclosure(relief).locator('summary').click();
-	expect(await source(relief).locator('code').textContent()).toBe(await readAspectFile('relief'));
-	await expect(hero.getByText('Contour interval', { exact: true })).toBeVisible();
-	// Exiting fullscreen via Escape directly while an aspect runs stops it and restores focus.
-	await enter.click();
-	const fullscreen = page.locator('.chapter-viewer:fullscreen');
-	await expect(fullscreen.locator('canvas')).toHaveCount(1);
-	await expect(fullscreen.getByRole('button', { name: `Stop ${relief}` })).toBeVisible();
-	await page.keyboard.press('Escape');
-	await expect(enter).toHaveAccessibleName('Enter fullscreen');
-	await expect(enter).toBeFocused();
-
-	await expect(canvas).toHaveAttribute('data-stage-view', 'iso');
-	await expect(canvas).toHaveAttribute('data-stage-width', width ?? '');
-	await expect(canvas).toHaveAttribute('data-stage-drawables', drawableCount ?? '');
-	await expect(hero.getByText('Seed 1201')).toBeVisible();
-	await expect(page.locator('.chapter-aspect-disclosure')).toHaveCount(0);
-	await expect(page.locator('canvas')).toHaveCount(1);
-	expect(await original.evaluate((element) => element === document.querySelector('canvas'))).toBe(
-		true
+	await expect(hero.getByText('Seed 42', { exact: true })).toBeVisible();
+	await expect(hero.getByRole('slider', { name: 'Relief (ratio)' })).toHaveAttribute(
+		'aria-valuenow',
+		'1'
 	);
-
-	// Wait beyond the comparison delay to catch both an idle frame loop and an uncancelled timer.
-	const idleFrames = await frames();
-	const idleRafs = await page.evaluate(
-		() =>
-			new Promise<number>((resolve) => {
-				const original = window.requestAnimationFrame.bind(window);
-				let scheduled = 0;
-				window.requestAnimationFrame = (callback) => {
-					scheduled++;
-					return original(callback);
-				};
-				window.setTimeout(() => {
-					window.requestAnimationFrame = original;
-					resolve(scheduled);
-				}, 2800);
-			})
-	);
-	expect(idleRafs).toBe(0);
-	expect(await frames()).toBe(idleFrames);
-	await expect(page.locator('.chapter-aspect-disclosure')).toHaveCount(0);
-
-	// Same-route query navigation cancels an active aspect and shows the requested seed-42 plan.
-	await play(meander).click();
-	await expect(disclosure(meander)).toBeVisible();
-	await page.getByRole('link', { name: 'Side-lake example', exact: true }).click();
-	await expect(page).toHaveURL(/seed=42&relief=1&view=plan/);
-	await expect(page.locator('.chapter-aspect-disclosure')).toHaveCount(0);
-	await expect(hero.getByText('Seed 42')).toBeVisible();
 	await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
-	expect(await original.evaluate((element) => element === document.querySelector('canvas'))).toBe(
-		true
-	);
-
-	// Navigating away mid-aspect cleans up timers and stage resources with zero leaked frames.
-	await play(tributary).click();
-	await expect(disclosure(tributary)).toBeVisible();
-	await page.getByRole('link', { name: 'City Design System', exact: true }).click();
-	await expect(page).toHaveURL(/\/$/);
-	await expect(page.locator('canvas')).toHaveCount(0);
-	const postNavRafs = await page.evaluate(
-		() =>
-			new Promise<number>((resolve) => {
-				const original = window.requestAnimationFrame.bind(window);
-				let scheduled = 0;
-				window.requestAnimationFrame = (callback) => {
-					scheduled++;
-					return original(callback);
-				};
-				window.setTimeout(() => {
-					window.requestAnimationFrame = original;
-					resolve(scheduled);
-				}, 200);
-			})
-	);
-	expect(postNavRafs).toBe(0);
+	const lake = hero
+		.getByRole('group', { name: 'Measurements' })
+		.getByText('Lake area')
+		.locator('..');
+	await expect(lake).toContainText(/(?:[1-9]\d*\.\d+|0\.\d*[1-9])\s*km²/);
 });
 
 // City tabs and focus must change the displayed subject. This catches dead controls
@@ -1886,50 +1841,53 @@ journeys('preserves town review focus, frame and view across reloads', async ({ 
 
 // Protects the stage's three.js demand-render and teardown lifecycle on upgrades: a mounted stage
 // must render a frame, stay idle without spinning requestAnimationFrame, and release cleanly on unmount.
-journeys('renders on demand, stays idle and tears down cleanly after unmount', async ({ page }) => {
-	await openLandscape(page);
-	const canvas = (await readyStages(page, 1)).first();
-	const framesAtIdle = Number(await canvas.getAttribute('data-stage-frames'));
-	expect(framesAtIdle).toBeGreaterThan(0);
+journeys(
+	'renders landscape on demand, stays idle and tears down cleanly after unmount',
+	async ({ page }) => {
+		await openLandscape(page);
+		const canvas = (await readyStages(page, 1)).first();
+		const framesAtIdle = Number(await canvas.getAttribute('data-stage-frames'));
+		expect(framesAtIdle).toBeGreaterThan(0);
 
-	const idleRafs = await page.evaluate(
-		() =>
-			new Promise<number>((resolve) => {
-				const original = window.requestAnimationFrame.bind(window);
-				let scheduled = 0;
-				window.requestAnimationFrame = (callback) => {
-					scheduled++;
-					return original(callback);
-				};
-				window.setTimeout(() => {
-					window.requestAnimationFrame = original;
-					resolve(scheduled);
-				}, 250);
-			})
-	);
-	expect(idleRafs).toBe(0);
-	expect(Number(await canvas.getAttribute('data-stage-frames'))).toBe(framesAtIdle);
+		const idleRafs = await page.evaluate(
+			() =>
+				new Promise<number>((resolve) => {
+					const original = window.requestAnimationFrame.bind(window);
+					let scheduled = 0;
+					window.requestAnimationFrame = (callback) => {
+						scheduled++;
+						return original(callback);
+					};
+					window.setTimeout(() => {
+						window.requestAnimationFrame = original;
+						resolve(scheduled);
+					}, 250);
+				})
+		);
+		expect(idleRafs).toBe(0);
+		expect(Number(await canvas.getAttribute('data-stage-frames'))).toBe(framesAtIdle);
 
-	await page.getByRole('link', { name: 'City Design System', exact: true }).click();
-	await expect(page).toHaveURL(/\/$/);
-	await expect(page.locator('canvas[data-stage-ready]')).toHaveCount(0);
-	const postUnmountRafs = await page.evaluate(
-		() =>
-			new Promise<number>((resolve) => {
-				const original = window.requestAnimationFrame.bind(window);
-				let scheduled = 0;
-				window.requestAnimationFrame = (callback) => {
-					scheduled++;
-					return original(callback);
-				};
-				window.setTimeout(() => {
-					window.requestAnimationFrame = original;
-					resolve(scheduled);
-				}, 150);
-			})
-	);
-	expect(postUnmountRafs).toBe(0);
-});
+		await page.getByRole('link', { name: 'City Design System', exact: true }).click();
+		await expect(page).toHaveURL(/\/$/);
+		await expect(page.locator('canvas[data-stage-ready]')).toHaveCount(0);
+		const postUnmountRafs = await page.evaluate(
+			() =>
+				new Promise<number>((resolve) => {
+					const original = window.requestAnimationFrame.bind(window);
+					let scheduled = 0;
+					window.requestAnimationFrame = (callback) => {
+						scheduled++;
+						return original(callback);
+					};
+					window.setTimeout(() => {
+						window.requestAnimationFrame = original;
+						resolve(scheduled);
+					}, 150);
+				})
+		);
+		expect(postUnmountRafs).toBe(0);
+	}
+);
 
 for (const viewport of [
 	{ width: 1440, height: 900 },

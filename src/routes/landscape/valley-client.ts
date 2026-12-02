@@ -1,62 +1,87 @@
-import type { ValleyFrame, ValleyRequest } from './valley-job';
-import { unpackFrame, type ValleyReply } from './valley-wire';
+import type { TimedFrame } from './valley-job';
+import { unpackFrame, type ValleyJob, type ValleyReply } from './valley-wire';
 
-export function openValleyWorker(
-	onFrame: (frame: ValleyFrame) => void,
-	onError: (message: string) => void
-) {
+type Request = {
+	job: ValleyJob;
+	signal: AbortSignal;
+	resolve: (frame: TimedFrame) => void;
+	reject: (error: Error) => void;
+};
+
+export function openValleyWorker() {
 	let worker: Worker | undefined;
-	let busy = false;
-	let pending: ValleyRequest | undefined;
+	let active: Request | undefined;
+	let pending: Request | undefined;
+	const cancelled = () => new DOMException('Terrain request cancelled', 'AbortError');
 
 	function close() {
 		worker?.terminate();
 		worker = undefined;
-		busy = false;
+		active?.reject(cancelled());
+		pending?.reject(cancelled());
+		active = undefined;
 		pending = undefined;
 	}
 
 	function fail(message: string) {
+		worker?.terminate();
+		worker = undefined;
+		active?.reject(new Error(message));
+		advance();
+	}
+
+	function advance() {
 		const next = pending;
-		close();
-		if (next) request(next);
-		else onError(message);
+		pending = undefined;
+		active = undefined;
+		if (next) send(next);
 	}
 
 	function start() {
-		const active = new Worker(new URL('./valley.worker.ts', import.meta.url), { type: 'module' });
-		active.onmessage = ({ data }: MessageEvent<ValleyReply>) => {
-			if (active !== worker) return;
-			busy = false;
-			const next = pending;
-			pending = undefined;
-			if (next) request(next);
-			else if (data.kind === 'error') onError(data.message);
-			else onFrame(unpackFrame(data.frame));
+		const opened = new Worker(new URL('./valley.worker.ts', import.meta.url), { type: 'module' });
+		opened.onmessage = ({ data }: MessageEvent<ValleyReply>) => {
+			if (opened !== worker || !active || data.revision !== active.job.revision) return;
+			if (pending || active.signal.aborted) active.reject(cancelled());
+			else if (data.kind === 'error') active.reject(new Error(data.message));
+			else active.resolve(unpackFrame(data.frame));
+			advance();
 		};
-		active.onerror = (event) => {
+		opened.onerror = (event) => {
 			event.preventDefault();
-			if (active === worker) fail(event.message || 'The terrain worker stopped.');
+			if (opened === worker) fail(event.message || 'The terrain worker stopped.');
 		};
-		active.onmessageerror = () => {
-			if (active === worker) fail('The terrain worker sent an unreadable frame.');
+		opened.onmessageerror = () => {
+			if (opened === worker) fail('The terrain worker sent an unreadable frame.');
 		};
-		return active;
+		return opened;
 	}
 
-	function request(input: ValleyRequest) {
-		if (busy) {
-			pending = input;
+	function send(request: Request) {
+		if (request.signal.aborted) {
+			request.reject(cancelled());
 			return;
 		}
+		active = request;
 		try {
 			worker ??= start();
-			busy = true;
-			worker.postMessage(input);
+			worker.postMessage(request.job);
 		} catch (error) {
 			fail(error instanceof Error ? error.message : String(error));
 		}
 	}
 
-	return { request, close };
+	return {
+		request(job: ValleyJob, signal: AbortSignal) {
+			return new Promise<TimedFrame>((resolve, reject) => {
+				const request = { job, signal, resolve, reject };
+				if (signal.aborted) reject(cancelled());
+				else if (!active) send(request);
+				else {
+					pending?.reject(cancelled());
+					pending = request;
+				}
+			});
+		},
+		close
+	};
 }

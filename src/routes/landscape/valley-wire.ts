@@ -1,11 +1,19 @@
-import type { readMeshBuffers } from '../../lib/core/object';
-import type { ValleyFrame } from './valley-job';
+import type { readMeshBuffers } from '$lib/core/object';
+import type { PresetId, ValleyRequest } from './descriptor';
+import type { TimedFrame } from './valley-job';
 
-type Drawable = ValleyFrame['drawables'][number];
+export type ValleyJob = {
+	revision: number;
+	input: ValleyRequest;
+} & ({ job: 'standard' } | { job: 'preset'; preset: PresetId });
+
+type Drawable = TimedFrame['drawables'][number];
 type MeshBuffers = ReturnType<typeof readMeshBuffers>;
 type WireDrawable = Omit<Drawable, 'shape'> & { shape: { kind: 'mesh' } & MeshBuffers };
-type WireFrame = Omit<ValleyFrame, 'drawables'> & { drawables: WireDrawable[] };
-export type ValleyReply = { kind: 'ready'; frame: WireFrame } | { kind: 'error'; message: string };
+type WireFrame = Omit<TimedFrame, 'drawables'> & { drawables: WireDrawable[] };
+export type ValleyReply = { revision: number } & (
+	{ kind: 'ready'; frame: WireFrame } | { kind: 'error'; message: string }
+);
 
 function unpackArray(buffer: Float64Array): number[] {
 	const array: number[] = [];
@@ -13,7 +21,7 @@ function unpackArray(buffer: Float64Array): number[] {
 	return array;
 }
 
-export function unpackFrame(frame: WireFrame): ValleyFrame {
+export function unpackFrame(frame: WireFrame): TimedFrame {
 	return {
 		...frame,
 		drawables: frame.drawables.map(({ shape, ...style }) => ({

@@ -7,13 +7,16 @@ import type { CodeResult, Frame, Input, Preset } from './types';
 
 type Evaluate = (source: string, input: Input, signal: AbortSignal) => Promise<CodeResult>;
 
+type Production = Readonly<{ revision: number }> &
+	(Readonly<{ kind: 'preset' | 'model'; preset: Preset }> | Readonly<{ kind: 'request' }>);
+
 export type SessionOptions = Readonly<{
 	schema: InputSchema;
 	presets: readonly Preset[];
 	initialFrame: Frame;
 	initialPreset?: string;
 	initialView: View;
-	produce: (input: Input, signal: AbortSignal) => Frame | Promise<Frame>;
+	produce: (input: Input, signal: AbortSignal, job: Production) => Frame | Promise<Frame>;
 	evaluate?: Evaluate;
 }>;
 
@@ -33,7 +36,7 @@ type Snapshot = Readonly<{
 type Job = {
 	controller: AbortController;
 	viewRevision: number;
-	kind: 'source' | 'draft' | 'model';
+	kind: 'source' | 'draft' | 'model' | 'preset';
 };
 
 export function toStage({ frame, view }: Pick<Snapshot, 'frame' | 'view'>) {
@@ -66,6 +69,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let viewRevision = 0;
 	let closed = false;
+	let edited: { kind: 'frame'; source: string } | { kind: 'request' } | undefined;
 
 	function update(patch: Partial<Snapshot>) {
 		if (closed) return;
@@ -116,9 +120,21 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		});
 	}
 
-	async function generate(job: Job, input: Input) {
+	async function generate(
+		job: Job,
+		input: Input,
+		origin: 'inspector' | 'edited request' = 'inspector'
+	) {
 		try {
-			accept(job, await produce(input, job.controller.signal));
+			const { revision, preset } = snapshot;
+			const request = origin === 'edited request' || edited?.kind === 'request';
+			const production: Production = request
+				? { revision, kind: 'request' }
+				: { revision, kind: job.kind === 'preset' ? 'preset' : 'model', preset };
+			const frame = await produce(input, job.controller.signal, production);
+			if (!current(job)) return;
+			accept(job, frame);
+			if (request) edited = { kind: 'request' };
 		} catch (error) {
 			report(job, error);
 		}
@@ -136,8 +152,11 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			if (!current(job)) return;
 			if (!result.ok) fail(job, result.diagnostic);
 			else if (result.output.kind === 'request') {
-				await generate(job, normalizeInput(schema, result.output.input));
-			} else accept(job, result.output);
+				await generate(job, normalizeInput(schema, result.output.input), 'edited request');
+			} else {
+				accept(job, result.output);
+				edited = { kind: 'frame', source };
+			}
 		} catch (error) {
 			report(job, error);
 		}
@@ -147,7 +166,8 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		if (closed) return;
 		const preset = findPreset(id);
 		const input = normalizeInput(schema, preset.input);
-		const job = begin('model', {
+		edited = undefined;
+		const job = begin('preset', {
 			preset,
 			input,
 			source: preset.source,
@@ -157,11 +177,16 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		void generate(job, input);
 	}
 
+	function commitModel(job: Job, input: Input) {
+		if (edited?.kind === 'frame') void evaluate(job, edited.source, input);
+		else void generate(job, input);
+	}
+
 	function setInput(input: Input, commit = true) {
 		if (closed) return;
 		const normalized = normalizeInput(schema, input);
 		const job = begin(commit ? 'model' : 'draft', { input: normalized, modified: true });
-		if (commit) void generate(job, normalized);
+		if (commit) commitModel(job, normalized);
 	}
 
 	return {
@@ -189,7 +214,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		commitInput() {
 			if (closed || active?.kind !== 'draft') return;
 			active.kind = 'model';
-			void generate(active, snapshot.input);
+			commitModel(active, snapshot.input);
 		},
 		setView(view: View) {
 			if (closed || snapshot.view === view) return;

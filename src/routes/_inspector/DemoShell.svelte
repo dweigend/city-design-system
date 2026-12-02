@@ -14,6 +14,7 @@
 		stage,
 		hud,
 		mode = 'hero',
+		heroLabel,
 		telemetry
 	}: {
 		session: DemoSession;
@@ -21,6 +22,7 @@
 		stage?: Snippet<[ReturnType<typeof toStage>]>;
 		hud?: Snippet;
 		mode?: 'hero' | 'drawer';
+		heroLabel?: string;
 		telemetry?: { generationMs?: number; projectionMs?: number; triangles?: number };
 	} = $props();
 
@@ -65,11 +67,12 @@
 
 <section
 	class="demo-shell"
-	aria-label="Demo inspector"
+	class:chapter-hero={heroLabel !== undefined}
+	aria-label={heroLabel ?? 'Demo inspector'}
 	data-mode={mode}
 	data-code-open={snapshot.codeOpen}
-	data-generation-ms={telemetry?.generationMs}
-	data-projection-ms={telemetry?.projectionMs}
+	data-generation-ms={telemetry?.generationMs?.toFixed(2)}
+	data-projection-ms={telemetry?.projectionMs?.toFixed(2)}
 	data-triangles={telemetry?.triangles}
 	bind:this={root}
 >
