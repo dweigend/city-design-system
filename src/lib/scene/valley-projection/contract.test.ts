@@ -319,3 +319,25 @@ test('samples the full raster when either valley lacks runoff influence metadata
 	expect(project(legacy)).toEqual(projectValley(legacy));
 	expect(project(initial)).toEqual(projectValley(initial));
 });
+
+test('re-samples influenced nodes when distinct valley snapshots share one prototype method', () => {
+	const base = Valley.create({ seed: 1201 });
+	const sharedInfluence = () => true;
+	const first: Valley = {
+		...base,
+		hasRunoffInfluence: sharedInfluence,
+		sampleTerrain(x, y) {
+			return { ...base.sampleTerrain(x, y), height: 1 };
+		}
+	};
+	const second: Valley = {
+		...base,
+		hasRunoffInfluence: sharedInfluence,
+		sampleTerrain(x, y) {
+			return { ...base.sampleTerrain(x, y), height: 2 };
+		}
+	};
+	const project = createValleyProjector();
+	expect(project(first)).toEqual(projectValley(first));
+	expect(project(second)).toEqual(projectValley(second));
+});

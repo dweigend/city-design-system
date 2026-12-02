@@ -10,7 +10,7 @@ export type RasterSamples = {
 	heights: Float64Array;
 	banks: Float32Array;
 	influenced: Uint8Array;
-	hasRunoffInfluence: NonNullable<Valley['hasRunoffInfluence']>;
+	valley: Valley;
 };
 
 /** Samples elevations and distance to the bank independently of the visible triangle grid.
@@ -31,8 +31,8 @@ export function terrainField(
 	const heights = influence && new Float64Array(columns * rows);
 	const banks = influence && new Float32Array(columns * rows);
 	const influenced = influence && new Uint8Array(columns * rows);
-	// Cache the previous influence mask so dry nodes do not query two channel indices.
-	const sameRunoff = previous !== undefined && previous.hasRunoffInfluence === influence;
+	// Only reuse the full snapshot when projecting the exact same valley instance.
+	const sameRunoff = previous !== undefined && previous.valley === valley;
 	let low = Infinity;
 	let high = -Infinity;
 	for (let row = 0; row < rows; row++) {
@@ -71,7 +71,7 @@ export function terrainField(
 	if (cache)
 		cache.samples =
 			influence && heights && banks && influenced
-				? { heights, banks, influenced, hasRunoffInfluence: influence }
+				? { heights, banks, influenced, valley }
 				: undefined;
 	const stride = channels * columns;
 	// Average the cross-axis derivative over an 80 m band so that shadow does not
