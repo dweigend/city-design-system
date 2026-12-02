@@ -211,3 +211,47 @@ test('a live frame can return a request on the next change and hand subsequent i
 	expect(session.snapshot.frame.input).toEqual({ height: 4 });
 	session.close();
 });
+
+test('evaluates an unapplied source edit on reopen after an inspector change cancelled debounce', async () => {
+	const calls: Array<{
+		source: string;
+		input: Readonly<Record<string, string | number | boolean>>;
+	}> = [];
+	const evaluated = Promise.withResolvers<void>();
+	const session = createSession(
+		options({
+			evaluate(source, input) {
+				calls.push({ source, input });
+				evaluated.resolve();
+				return Promise.resolve({ ok: true, output: frame(input) });
+			},
+			produce(input) {
+				return frame(input);
+			}
+		})
+	);
+	session.setCodeOpen(true);
+	session.editSource('// unapplied edit');
+	session.setInput({ height: 5 });
+	await Promise.resolve();
+	session.setCodeOpen(false);
+	session.setCodeOpen(true);
+	await evaluated.promise;
+	await Promise.resolve();
+	expect(calls).toEqual([{ source: '// unapplied edit', input: { height: 5 } }]);
+	expect(session.snapshot.pending).toBe(false);
+	session.close();
+});
+
+test('clears modified badge when slider returns to the preset value with unchanged source', async () => {
+	const session = createSession(options());
+	session.setInput({ height: 5 });
+	await Promise.resolve();
+	expect(session.snapshot.modified).toBe(true);
+	expect(session.snapshot.canReset).toBe(true);
+	session.setInput({ height: 2 });
+	await Promise.resolve();
+	expect(session.snapshot.modified).toBe(false);
+	expect(session.snapshot.canReset).toBe(false);
+	session.close();
+});

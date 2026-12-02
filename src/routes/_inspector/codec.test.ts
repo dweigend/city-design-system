@@ -206,3 +206,16 @@ test('rejects oversized terrain texture axes before uploading data', () => {
 		)
 	).toThrow('terrain texture axis');
 });
+
+test('rejects explicit strokeSegments whose length is not divisible by six without warp', () => {
+	const value = frame();
+	expect(() =>
+		encodeOutput(
+			{
+				...value,
+				drawables: [{ ...value.drawables[0], strokeSegments: [0, 0, 0] }]
+			},
+			schema
+		)
+	).toThrow('strokeSegments: expected explicit stroke segments with two XYZ endpoints each');
+});

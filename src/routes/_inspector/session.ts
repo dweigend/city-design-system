@@ -81,9 +81,11 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	function update(patch: Partial<Snapshot>) {
 		if (closed) return;
 		const next = { ...snapshot, ...patch };
+		const canReset = next.source !== next.preset.source || differsFromPreset(next.input);
 		snapshot = {
 			...next,
-			canReset: next.source !== next.preset.source || differsFromPreset(next.input)
+			modified: canReset && next.modified,
+			canReset
 		};
 		publish?.(snapshot);
 	}
@@ -197,6 +199,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 
 	function setInput(input: Input, commit = true) {
 		if (closed) return;
+		if (active?.kind === 'source') resumeSource = true;
 		const normalized = normalizeInput(schema, input);
 		const job = begin(commit ? 'model' : 'draft', { input: normalized, modified: true });
 		if (commit) commitModel(job, normalized);
@@ -222,6 +225,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		},
 		editSource(source: string) {
 			if (closed || !snapshot.codeOpen || source === snapshot.source) return;
+			resumeSource = false;
 			const { input } = snapshot;
 			const job = begin('source', { source, modified: false });
 			timer = setTimeout(() => {

@@ -118,13 +118,18 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 }
 
 function validateWarp({ shape, strokeSegments, warp }: WireDrawable, path: string) {
+	if (strokeSegments && strokeSegments.length % 6 !== 0)
+		invalid(
+			`${path}.strokeSegments`,
+			'expected explicit stroke segments with two XYZ endpoints each'
+		);
 	if (!warp) return;
 	// The stage uses two horizontal offsets per XYZ vertex or explicit stroke endpoint.
 	const fillOffsets = fillVertexCount(shape) * 2;
 	if (warp.fill.length !== fillOffsets)
 		invalid(`${path}.warp.fill`, `expected ${fillOffsets} offsets for fill vertices`);
 	if (!warp.stroke) return;
-	if (!strokeSegments || strokeSegments.length % 6 !== 0)
+	if (!strokeSegments)
 		invalid(`${path}.warp.stroke`, 'expected explicit stroke segments with two XYZ endpoints each');
 	const strokeOffsets = (strokeSegments.length / 3) * 2;
 	if (warp.stroke.length !== strokeOffsets)
