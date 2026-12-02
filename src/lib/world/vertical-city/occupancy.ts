@@ -21,6 +21,7 @@ export type Run = Readonly<{
 	id: string;
 	cellId: string;
 	side: number;
+	datumIndex: number;
 	footprint: readonly Vec2[];
 	from: Vec3;
 	to: Vec3;
@@ -67,6 +68,7 @@ function layout(frame: PortFrame, bandHeight: number) {
 	};
 }
 
+/** Validated route from a public portal to a building entrance, in world meters. */
 export type EntranceApproach = Readonly<{
 	via: readonly Vec3[];
 	stair?: readonly [Vec3, Vec3];
@@ -158,6 +160,7 @@ function terminalStock(
 		if (!built(building, cell.id, band + 1)) break;
 		runs.push({
 			id: encodeKey([cell.id, side, building.space.datumIndex + band]),
+			datumIndex: building.space.datumIndex + band + 1,
 			cellId: cell.id,
 			side,
 			footprint: core.void,
@@ -177,13 +180,10 @@ function terminalStock(
 }
 
 export function readTerminalStock(
-	building: PlacedParcelHouse,
-	planId: string,
+	{ building, owner, solids }: ReturnType<typeof readOccupiedBuilding>,
 	access: GroundAccess | undefined
 ): TerminalStock {
-	const { house, space, parcel } = building;
-	const owner = encodeKey([planId, parcel.id, space.id]);
-	const solids = readBuildingSolids(building, owner);
+	const { house, space } = building;
 	const stock = { building, owner, solids, ports: [] as BuildingPort[], runs: [] as Run[] };
 	const entrance = readEntranceSide(space, house.entrances);
 	if (!access || !entrance) return stock;
@@ -232,9 +232,10 @@ export function readTerminalStock(
 	};
 }
 
-export function readBuildingSolids(building: PlacedParcelHouse, owner: string): VerticalSolid[] {
-	const { house, space, groundZ } = building;
-	return space.cells.flatMap((cell, i) => {
+export function readOccupiedBuilding(planId: string, building: PlacedParcelHouse) {
+	const { house, space, groundZ, parcel } = building;
+	const owner = encodeKey([planId, parcel.id, space.id]);
+	const solids = space.cells.flatMap((cell, i) => {
 		const { fromStorey, toStorey } = house.cells[i];
 		if (toStorey <= fromStorey) return [];
 		return [
@@ -246,4 +247,5 @@ export function readBuildingSolids(building: PlacedParcelHouse, owner: string): 
 			}
 		];
 	});
+	return { building, owner, solids };
 }

@@ -1,6 +1,12 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
+	railVehicleClearanceM: {
+		value: 5,
+		unit: 'm',
+		meaning: 'Vertical railway loading and clearance gauge above the guideway',
+		rationale: 'Reserve vehicle height and running clearance beneath any crossing building span.'
+	},
 	railWidthM: {
 		value: 5.2,
 		unit: 'm',

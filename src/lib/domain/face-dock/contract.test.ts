@@ -1,5 +1,22 @@
-import { createObjectPort, moveObjectPort, objectPortVersion } from '../../core/object';
-import { hasDockContact } from './index';
+import { expect, test } from 'bun:test';
+import { crossProduct, displacement, dotProduct, length, type Vec3 } from '../../core/geometry';
+import {
+	createObjectPort,
+	moveObjectPort,
+	objectPortVersion,
+	type PlaceableObject,
+	type Shape
+} from '../../core/object';
+import { createCityLattice, type LatticeVariant } from '../city-volume';
+import { example } from './example';
+import {
+	createDockedModule,
+	createFaceSocket,
+	fitDockedModule,
+	hasDockContact,
+	readLatticeFaceSockets,
+	type FaceSocket
+} from './index';
 
 function housePort() {
 	return createObjectPort({
@@ -16,19 +33,6 @@ function housePort() {
 		]
 	});
 }
-
-import { expect, test } from 'bun:test';
-import { crossProduct, displacement, dotProduct, length, type Vec3 } from '../../core/geometry';
-import type { PlaceableObject, Shape } from '../../core/object';
-import { createCityLattice, type LatticeVariant } from '../city-volume';
-import { example } from './example';
-import {
-	createDockedModule,
-	createFaceSocket,
-	fitDockedModule,
-	readLatticeFaceSockets,
-	type FaceSocket
-} from './index';
 
 const plan: readonly Vec3[] = [
 	[0, 0, 0],

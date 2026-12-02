@@ -105,10 +105,9 @@ function houseParts(
 		const key = runKey(port.cellId, port.side);
 		maxBand.set(key, Math.max(maxBand.get(key) ?? -Infinity, port.datumIndex));
 	}
-	const runs = stock.runs.filter(({ cellId, side, to }) => {
-		const band = space.storeyElevationsM.indexOf(to[2]) + space.datumIndex;
-		return band <= (maxBand.get(runKey(cellId, side)) ?? -Infinity);
-	});
+	const runs = stock.runs.filter(
+		({ cellId, side, datumIndex }) => datumIndex <= (maxBand.get(runKey(cellId, side)) ?? -Infinity)
+	);
 	const door = stock.door;
 	if (door)
 		cuts = [
@@ -143,7 +142,7 @@ function houseParts(
 			const top = space.storeyElevationsM[band + 1];
 			const id = encodeKey([cell.id, space.datumIndex + band]);
 			const run = runs.find(
-				({ cellId, to }) => cellId === cell.id && Math.abs(to[2] - base) < defaults.toleranceM
+				({ cellId, datumIndex }) => cellId === cell.id && datumIndex === space.datumIndex + band
 			);
 			const polygons = serviceHoles(ports, cell, base).reduce<readonly (readonly Vec2[])[]>(
 				(polygons, cut) => polygons.flatMap((polygon) => floorPolygons(polygon, cut)),

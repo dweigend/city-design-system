@@ -33,7 +33,7 @@
 		readCitySubjectPoints
 	} from './city';
 	import { valleyParams } from '../../lib/domain/valley';
-	import { cityHeightScaleM } from '../../lib/scene/surface';
+	import { cityHeightScaleM, type Drawable } from '../../lib/scene/surface';
 	import { Button } from '../../lib/ui/button';
 	import { ScaleLegend } from '../../lib/ui/scale-legend';
 	import { Select } from '../../lib/ui/select';
@@ -49,13 +49,14 @@
 		readCityDistricts,
 		readCityGrid,
 		readCityParcels,
-		riverCityRecipe
+		riverCityRecipe,
+		readCitySeed
 	} from '../../lib/world/city-site';
 	import TerrainControls from '../TerrainControls.svelte';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import ChapterViewer from '../ChapterViewer.svelte';
 	import { chapterAt } from '../chapters';
-	import { readCityStock } from './stock';
+	import { readCityStock, type CityStockDetail } from './stock';
 
 	const chapter = chapterAt('/city');
 	const portalTo = '.city-hero .chapter-viewer';
@@ -94,7 +95,7 @@
 		{ value: '03', label: 'Buildings' },
 		{ value: '04', label: 'Lattice' }
 	];
-	const { citySize: sizeParam, seed: seedParam } = citySiteParams;
+	const { citySize: sizeParam } = citySiteParams;
 	const settlementLabels: Record<SettlementKind, string> = {
 		village: 'Village',
 		town: 'Town',
@@ -133,9 +134,7 @@
 	const sizeDraft = $derived(citySize.draft);
 	const heightDraft = $derived(height.draft);
 	const complexityDraft = $derived(complexity.draft);
-	let seed = $derived(
-		resolveParams(citySiteParams, { seed: valueFromQuery('seed') ?? seedParam.default }).seed
-	);
+	let seed = $derived(readCitySeed(valueFromQuery('seed')));
 	let taper = $derived(
 		resolveParams({ taper: taperParam }, { taper: valueFromQuery('taper') ?? taperParam.default })
 			.taper
@@ -201,15 +200,22 @@
 	);
 	const ground = $derived([...terrain.drawables, ...planLines, ...parcelDrawables]);
 	const stock = $derived(readCityStock(city, plan, holdings, columns, terrain));
+	type Stock = ReturnType<typeof readCityStock>;
+	let stockWork = $state.raw<{ stock: Stock; run: () => boolean }>();
+	let settledStock = $state.raw<{ stock: Stock; detail: CityStockDetail }>();
+	const stockDetail = $derived(
+		step === '03' && settledStock?.stock === stock ? settledStock.detail : undefined
+	);
+
 	const peak = $derived(step === '03' ? stock.peakHeightM : districts.peakHeight);
 	const { tiles, wires } = $derived(
 		readCityStepDrawables(
 			step,
-			() => (step === '03' ? stock.drawables : envelope.drawables),
+			() => (step === '03' ? (stockDetail?.drawables ?? stock.drawables) : envelope.drawables),
 			() => members.drawables
 		)
 	);
-	const connections = $derived(step === '03' && focusState.active !== 'parcels' ? stock.links : []);
+	const connections = $derived(stockDetail?.links ?? []);
 	const drawables = $derived([...ground, ...tiles, ...wires, ...connections]);
 	const heightFactor = $derived(
 		cityProfile(
@@ -240,6 +246,23 @@
 	function setViewport(value: Viewport) {
 		viewport = value;
 	}
+	function confirmStock(shown: readonly Drawable[]) {
+		if (step !== '03' || shown !== drawables) return;
+		const requested = stock;
+		if (settledStock?.stock === requested || stockWork?.stock === requested) return;
+		const details = requested.readDetails(ground);
+		stockWork = {
+			stock: requested,
+			run() {
+				if (step !== '03' || stock !== requested) return false;
+				const next = details.next();
+				if (!next.done) return true;
+				settledStock = { stock: requested, detail: next.value };
+				return false;
+			}
+		};
+	}
+
 	const stage = {
 		get drawables() {
 			return drawables;
@@ -261,6 +284,10 @@
 			return presentation;
 		},
 		onViewport: setViewport,
+		onRender: confirmStock,
+		get frameWork() {
+			return step === '03' && stockWork?.stock === stock ? stockWork : undefined;
+		},
 		// Keep focus and presentation changes from invalidating StageView's navigation fit.
 		get fit() {
 			return cityFit;

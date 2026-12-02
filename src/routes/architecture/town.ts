@@ -153,11 +153,7 @@ export function townStage(
 	};
 }
 
-export function readTownHouseStyle(
-	setup: HouseSetup,
-	styles: TownStyles,
-	index: number
-): HouseStyleName {
+function readTownHouseStyle(setup: HouseSetup, styles: TownStyles, index: number): HouseStyleName {
 	if (styles === 'one') return setup.style;
 	const names = Object.keys(houseStyles) as HouseStyleName[];
 	return names[(names.indexOf(setup.style) + index + names.length) % names.length] ?? setup.style;
@@ -170,17 +166,21 @@ export function prepareTownSheet(
 	scope: TownScope,
 	setup: HouseSetup,
 	styles: TownStyles,
-	visibleBlocks?: ReadonlySet<string>
+	visibleBlocks?: ReadonlySet<string>,
+	readStockBlock?: (
+		block: ParcelBlock
+	) => ReturnType<typeof placeTownBlockHouses> & { style: HouseStyleName }
 ) {
 	const { groundAt, placement, toLocal } = town;
 	const { chosen, drawables } = town.context(scope);
 	const detail = readHouseDetail(setup.level);
-	const results = chosen.map((block, index) => {
+	const visible = chosen.flatMap((block, index) => {
+		if (visibleBlocks && !visibleBlocks.has(block.id)) return [];
+		if (readStockBlock) return [{ ...readStockBlock(block), block }];
 		const style = readTownHouseStyle(setup, styles, index);
-		return { block, style, ...placeTownBlockHouses(town, block, setup, houseStyles[style]) };
+		return [{ block, style, ...placeTownBlockHouses(town, block, setup, houseStyles[style]) }];
 	});
-	const placed = results.flatMap(({ placed }) => placed);
-	const visible = results.filter(({ block }) => !visibleBlocks || visibleBlocks.has(block.id));
+	const placed = visible.flatMap(({ placed }) => placed);
 
 	function project(
 		house: PlacedParcelHouse,
@@ -214,6 +214,7 @@ export function prepareTownSheet(
 	const houses = visible.flatMap(({ style, placed }) =>
 		placed.map((house) => ({
 			id: house.space.id,
+			building: house,
 			build: () => project(house, style, 'block', 'plain', [], [], 0)
 		}))
 	);

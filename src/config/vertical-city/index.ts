@@ -5,7 +5,7 @@ export const settings = defineSettings({
 		value: 42,
 		unit: 'm',
 		meaning: 'Maximum unsupported building-to-building span',
-		principle: 'CITY-5'
+		principle: 'CITY-17'
 	},
 	minSpanM: {
 		value: 1,
@@ -17,7 +17,7 @@ export const settings = defineSettings({
 		value: 0.083,
 		unit: 'ratio',
 		meaning: 'Maximum pedestrian span rise over run',
-		principle: 'CITY-5'
+		principle: 'CITY-17'
 	},
 	minNormalDot: {
 		value: 0.94,
@@ -41,22 +41,22 @@ export const settings = defineSettings({
 		value: 1.4,
 		unit: 'm',
 		meaning: 'Clear skywalk deck width',
-		principle: 'CITY-5'
+		principle: 'CITY-17'
 	},
 	headroomM: {
 		value: 2.1,
 		unit: 'm',
 		meaning: 'Clear height above deck and stair treads',
-		principle: 'CITY-5'
+		principle: 'CITY-17'
 	},
-	deckM: { value: 0.16, unit: 'm', meaning: 'Deck and floor slab thickness', principle: 'CITY-5' },
+	deckM: { value: 0.16, unit: 'm', meaning: 'Deck and floor slab thickness', principle: 'CITY-17' },
 	wallM: {
 		value: 0.14,
 		unit: 'm',
 		meaning: 'Wall thickness beside the clear deck and facade void',
-		principle: 'CITY-5'
+		principle: 'CITY-17'
 	},
-	pipeDiameterM: { value: 0.28, unit: 'm', meaning: 'Outside pipe diameter', principle: 'COLOR-8' },
+	pipeDiameterM: { value: 0.28, unit: 'm', meaning: 'Outside pipe diameter', principle: 'CITY-17' },
 	pipeClearanceM: {
 		value: 0.08,
 		unit: 'm',
@@ -79,7 +79,7 @@ export const settings = defineSettings({
 		value: 1,
 		unit: 'm',
 		meaning: 'Clear width of the dedicated stair run',
-		principle: 'CITY-5'
+		principle: 'CITY-17'
 	},
 	coreStairRunRatio: {
 		value: 1.55,
@@ -91,7 +91,19 @@ export const settings = defineSettings({
 		value: 1.1,
 		unit: 'm',
 		meaning: 'Clear landing at each end of the run',
-		principle: 'CITY-5'
+		principle: 'CITY-17'
+	},
+	terrainSlopeBoundRatio: {
+		value: 2,
+		unit: 'm/m',
+		meaning: 'Terrain grade envelope for vertical connections',
+		rationale: 'Bound terrain and water surface elevation between probes.'
+	},
+	approachProbeM: {
+		value: 0.1,
+		unit: 'm',
+		meaning: 'Maximum side of an entrance corridor survey cell',
+		rationale: 'Keep slope and water clearance margins below the entrance step allowance.'
 	},
 	terrainProbeM: {
 		value: 2,

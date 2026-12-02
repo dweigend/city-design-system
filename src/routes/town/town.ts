@@ -1,11 +1,16 @@
 import { defaults } from '../../config/town-review';
-import { move, PlaceableObject } from '../../lib/core/object';
 import type { Vec2, Vec3 } from '../../lib/core/geometry';
 import { required } from '../../lib/core/invariant';
 import { columnRoof, createCityLattice } from '../../lib/domain/city-volume';
 import type { ParcelBlock } from '../../lib/domain/parcels';
 import { createFocusResolver, type DisplayLevel } from '../../lib/scene/focus';
-import { houseLevels, paintHouseUse, projectHouse } from '../../lib/scene/house-projection';
+import {
+	houseLevels,
+	paintHouseUse,
+	projectConnectedHouse,
+	projectOccupiedHouseSilhouette,
+	urbanFrameTriangleBudget
+} from '../../lib/scene/house-projection';
 import {
 	projectMovement,
 	projectBuildingLinks,
@@ -14,12 +19,16 @@ import {
 } from '../../lib/scene/paths-projection';
 import { createBuildQueue, type BuildJob } from '../../lib/scene/sandbox-interaction';
 import { projectStructure } from '../../lib/scene/structure-projection';
-import type { Drawable } from '../../lib/scene/surface';
+import { readDrawableTriangleCount, type Drawable } from '../../lib/scene/surface';
 import type { CityMovementKind } from '../../lib/world/city-movement';
-import { readConnectedBuildings, readVerticalCity } from '../../lib/world/vertical-city';
+import {
+	readConnectedBuildings,
+	readVerticalCity,
+	readVisibleVerticalLinks
+} from '../../lib/world/vertical-city';
 import { riverCityRecipe } from '../../lib/world/city-site';
 import { createCityStructure } from '../../lib/world/city-structure';
-import { createTownStock, townHouseSetup } from './stock';
+import { createTownStock } from './stock';
 
 const choices = {
 	town: { label: 'Everything', subject: [] },
@@ -95,49 +104,18 @@ function styleParts(parts: TownParts, focus: TownFocus) {
 
 /** Builds the silhouette from occupancy, reserved parks and the walking and rail networks.
  * Garden geometry and the salient houses' faces and models are deferred until after rendering. */
-export function createTownReview(seed = townHouseSetup.seed, citySize?: number) {
-	const { town, parkPlan, sheet, frames } = createTownStock(citySize, seed, true);
+export function createTownReview(seed?: number, citySize?: number) {
+	const { town, parkPlan, sheet, frames, stock } = createTownStock(citySize, seed, true);
 	const reserved = parkPlan.reservedPlantings.map(parkPlan.draw);
 	const gardens = parkPlan.readGardens(sheet.unbuildable);
 	const columns = [...town.columns.values()];
 	const { site, layout, terrain } = town;
 	const recipe = site.recipe ?? riverCityRecipe;
-	const snapshot = readVerticalCity(site, layout, columns, sheet.placed);
-	const { rail } = snapshot;
-	const shells = readConnectedBuildings(snapshot.stock, snapshot.spans, snapshot.openings);
-	const blocks = sheet.houses.map(({ id, build }) => {
-		const parts = shells.get(id);
-		if (!parts) return { id, drawing: build() };
-		const { translation, radians } = town.placement;
-		const object = move(
-			PlaceableObject.create({
-				id,
-				slots: ['mass'],
-				parts,
-				anchors: [],
-				footprint: { width: 0, depth: 0 }
-			}),
-			translation,
-			radians
-		);
-		return { id, drawing: { drawables: projectHouse(object, 'full'), triangles: 0 } };
-	});
+	const blocks = sheet.houses.map(({ id, building }) => ({
+		id,
+		drawing: { drawables: projectOccupiedHouseSilhouette(building, terrain.toLocal) }
+	}));
 	const visibleBuildings = new Set(sheet.houses.map(({ id }) => id));
-	const visibleOwners = new Set(
-		snapshot.stock
-			.filter(({ building }) => visibleBuildings.has(building.space.id))
-			.map(({ owner }) => owner)
-	);
-	const paths = [
-		...projectMovement(snapshot.movement, movementDrawing, terrain).drawables,
-		...projectBuildingLinks(
-			snapshot.spans.filter(({ ports }) =>
-				ports.every(({ object }) => visibleOwners.has(object.owner))
-			),
-			terrain
-		)
-	];
-	const transit = projectTransitLine(rail, terrain).drawables;
 	const heights = sheet.points.map(([, , z]) => z);
 	const wholeLow = Math.min(...heights);
 	const wholeTop = Math.max(...heights);
@@ -175,7 +153,12 @@ export function createTownReview(seed = townHouseSetup.seed, citySize?: number) 
 		};
 	}
 
-	function parts(details: ReadonlyMap<string, Drawing>, green: readonly Drawing[]): TownParts {
+	function parts(
+		details: ReadonlyMap<string, Drawing>,
+		green: readonly Drawing[],
+		paths: readonly Drawable[] = [],
+		transit: readonly Drawable[] = []
+	): TownParts {
 		return [
 			['ground', sheet.drawables],
 			['houses', blocks.flatMap(({ id, drawing }) => (details.get(id) ?? drawing).drawables)],
@@ -188,8 +171,8 @@ export function createTownReview(seed = townHouseSetup.seed, citySize?: number) 
 	const figures = {
 		houses: sheet.houses.length,
 		unbuildable: sheet.unbuildable.length,
-		railKm: (rail?.lengthM ?? 0) / 1000,
-		stations: rail?.stations.length ?? 0
+		railKm: 0,
+		stations: 0
 	};
 	const completed = new Map<string, Drawing>();
 	const gardenJobs = gardens.map((garden) => ({
@@ -199,18 +182,86 @@ export function createTownReview(seed = townHouseSetup.seed, citySize?: number) 
 	let structureDrawables: readonly Drawable[] | undefined;
 	const readStructureDrawables = () => (structureDrawables ??= readStructure().drawables);
 	type Job = Pick<BuildJob<Drawing>, 'id' | 'run'>;
-	let detailJobs: readonly Job[] | undefined;
+	let detailJobs: ReturnType<typeof prepareDetails> | undefined;
 	let cancelPass: (() => void) | undefined;
 
-	function settle(houses: readonly Job[]) {
+	function prepareDetails() {
+		const snapshot = readVerticalCity(site, layout, columns, stock.readBuildings());
+		const selection = readVisibleVerticalLinks(
+			snapshot,
+			visibleBuildings,
+			defaults.detailedHouseCap
+		);
+		const connected: Job[] = selection.stock.map((entry) => {
+			const id = entry.building.space.id;
+			return {
+				id,
+				run() {
+					const shell = required(
+						readConnectedBuildings([entry], selection.spans, selection.openings).get(id),
+						'connected house shell'
+					);
+					const drawables = projectConnectedHouse(id, shell, town.placement);
+					return { drawables, triangles: readDrawableTriangleCount(drawables) };
+				}
+			};
+		});
+		const regular: Job[] = sheet
+			.readDetails(
+				defaults.detailedHouseCap - connected.length,
+				new Map(connected.map(({ id }) => [id, true]))
+			)
+			.map(({ id, build }) => ({ id, run: build }));
+		return {
+			connected,
+			regular,
+			links: projectBuildingLinks(selection.spans, terrain),
+			paths: projectMovement(snapshot.movement, movementDrawing, terrain).drawables,
+			transit: projectTransitLine(snapshot.rail, terrain).drawables,
+			rail: snapshot.rail
+		};
+	}
+
+	function settle(detail: ReturnType<typeof prepareDetails>) {
 		const read = ({ id }: { id: string }) => required(completed.get(id), 'completed town drawing');
-		const details = new Map(houses.map((job) => [job.id, read(job)]));
 		const green = [...reserved, ...gardenJobs.map(read)];
-		const settled = parts(details, green);
+		const details = new Map<string, Drawing>();
+		const base = parts(details, green, detail.paths, detail.transit);
+		const count = (parts: TownParts) =>
+			readDrawableTriangleCount(parts.flatMap(([, drawables]) => drawables));
+		const trianglesByHouse = new Map(
+			blocks.map(({ id, drawing }) => [id, readDrawableTriangleCount(drawing.drawables)])
+		);
+		const extra = (job: Job) =>
+			readDrawableTriangleCount(read(job).drawables) - (trianglesByHouse.get(job.id) ?? 0);
+		let available = urbanFrameTriangleBudget - count(base);
+		const linkCost =
+			readDrawableTriangleCount(detail.links) +
+			detail.connected.reduce((sum, job) => sum + extra(job), 0);
+		const links = linkCost <= available ? detail.links : [];
+		if (links.length) {
+			for (const job of detail.connected) details.set(job.id, read(job));
+			available -= linkCost;
+		}
+		for (const job of detail.regular) {
+			const cost = extra(job);
+			if (cost > available) continue;
+			details.set(job.id, read(job));
+			available -= cost;
+		}
+		const settled = parts(details, green, [...detail.paths, ...links], detail.transit);
 		return {
 			figures: {
 				...figures,
+				railKm: (detail.rail?.lengthM ?? 0) / 1000,
+				stations: detail.rail?.stations.length ?? 0,
+				detailedHouses: details.size,
+				frameTriangles: urbanFrameTriangleBudget - available,
 				triangles: [...details.values()].reduce((sum, { triangles }) => sum + triangles, 0),
+				claddingTriangles: detail.regular.reduce(
+					(sum, { id }) => sum + (details.get(id)?.triangles ?? 0),
+					0
+				),
 				parks: {
 					parks: reserved.filter(({ kind }) => kind === 'parks').length,
 					shore: reserved.filter(({ kind }) => kind === 'shore').length,
@@ -230,7 +281,7 @@ export function createTownReview(seed = townHouseSetup.seed, citySize?: number) 
 
 	return {
 		subjects,
-		figures: { ...figures, triangles: 0 },
+		figures: { ...figures, triangles: 0, claddingTriangles: 0 },
 		draw: (focus: TownFocus): readonly Drawable[] => styleParts(silhouette, focus),
 		/** Creates work for one rendered request. Interrupted requests can reuse finished products
 		 * for this review seed. Publish all finished geometry together so stage batches stay stable
@@ -252,11 +303,12 @@ export function createTownReview(seed = townHouseSetup.seed, citySize?: number) 
 				},
 				advance() {
 					if (!rendered || !open) return;
-					detailJobs ??= sheet
-						.readDetails(defaults.detailedHouseCap, shells)
-						.map(({ id, build }) => ({ id, run: build }));
+					if (!detailJobs) {
+						detailJobs = prepareDetails();
+						return;
+					}
 					if (!jobs) {
-						jobs = [...detailJobs, ...gardenJobs];
+						jobs = [...detailJobs.regular, ...detailJobs.connected, ...gardenJobs];
 						for (const job of jobs)
 							if (!completed.has(job.id)) queue.submit({ ...job, key: job.id });
 					}

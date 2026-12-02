@@ -2,6 +2,24 @@ import { defineSettings, settingValues } from '../setting';
 
 /** Settings of placing a house on a city parcel. */
 export const settings = defineSettings({
+	cityHouseHeightM: {
+		value: 14,
+		unit: 'm',
+		meaning: 'Nominal stock house height before filling the occupied profile',
+		principle: 'CITY-17'
+	},
+	cityHouseWidthM: {
+		value: 28,
+		unit: 'm',
+		meaning: 'Nominal width of stock house cells',
+		principle: 'CITY-17'
+	},
+	cityHouseComplexityRatio: {
+		value: 0.6,
+		unit: 'ratio',
+		meaning: 'Stock house occupancy variation',
+		principle: 'CITY-17'
+	},
 	minimumPlantingAreaM2: {
 		value: 90,
 		unit: 'm²',

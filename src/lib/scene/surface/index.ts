@@ -67,3 +67,5 @@ export {
 	/** One tone of the model palette. */
 	type ModelTone
 } from './palette';
+
+export { readDrawableTriangleCount } from './triangles';

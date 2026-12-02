@@ -17,7 +17,6 @@
 	import { Select } from '../../lib/ui/select';
 	import { ToggleGroup } from '../../lib/ui/toggle-group';
 	import { createTownReview, townFocus, townFrames, type TownFrame } from './town';
-	import { readQuery } from '../architecture/query';
 	import { houseUses } from '../house-uses';
 
 	type Review = ReturnType<typeof createTownReview>;
@@ -72,7 +71,11 @@
 	const citySize = $derived(extent === 'city' ? grownCitySizeM : undefined);
 	const view = $derived<View>(query('view') === 'plan' ? 'plan' : 'iso');
 	const transparent = $derived(query('display') === 'transparency');
-	const seed = $derived(readQuery(location.searchParams).setup.seed);
+	const seed = $derived.by(() => {
+		const raw = query('seed');
+		const value = raw === null ? NaN : Number(raw);
+		return Number.isFinite(value) ? value : undefined;
+	});
 	const selection = $derived({ review, focus, frame, view, transparent });
 	let armed = $state.raw<{ selection: typeof selection; pass: DetailPass; run: () => boolean }>();
 	const frameWork = $derived(armed?.selection === selection ? armed : undefined);
@@ -92,7 +95,13 @@
 					{ label: 'Houses', value: String(figures.houses), unit: '' },
 					{ label: 'Unbuildable parcels', value: String(figures.unbuildable), unit: '' },
 					...(settled
-						? [{ label: 'Cladding', value: format.format(figures.triangles), unit: 'triangles' }]
+						? [
+								{
+									label: 'Cladding',
+									value: format.format(figures.claddingTriangles),
+									unit: 'triangles'
+								}
+							]
 						: []),
 					{ label: 'Rail', value: format.format(figures.railKm), unit: 'km' },
 					{ label: 'Stations', value: String(figures.stations), unit: '' }

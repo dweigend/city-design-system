@@ -20,7 +20,7 @@ type Planting = Readonly<{ kind: ParkKind; garden: Garden }>;
 
 /** Selects review greenery above the existing city plan. Only directly reserved holdings are
  * omitted from the house sheet; lanes, squares, topology and growth retain their addresses. */
-export function createTownParks(town: Town) {
+export function createTownParks(town: Town, stockMask?: ReturnType<typeof readCityParkMask>) {
 	const { holdings, blocks, layout, site } = town;
 	const random = Random.create({ seed: layout.seed }).derive('town-parks');
 	const study = new Set(Object.values(blocks).map(({ id }) => id));
@@ -31,7 +31,7 @@ export function createTownParks(town: Town) {
 			.sort((a, b) => a.rank - b.rank)
 			.map(({ item }) => item);
 
-	const mask = readCityParkMask(holdings, site, layout.seed, study);
+	const mask = stockMask ?? readCityParkMask(holdings, site, layout.seed, study);
 	const { parkParcels, shoreParcels } = mask;
 
 	const open = holdings.blocks.flatMap(({ id: blockId, publicGround, plannedKind }) =>

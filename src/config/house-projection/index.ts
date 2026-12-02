@@ -2,6 +2,12 @@ import { defineSettings, settingValues } from '../setting';
 
 /** Stroke and fill settings of the house drawing, in CSS pixels and unitless shares. */
 export const settings = defineSettings({
+	urbanFrameTriangleBudget: {
+		value: 250000,
+		unit: 'triangles',
+		meaning: 'Maximum fill triangles when adding connected urban shells',
+		rationale: 'The RFC caps geometry submitted by the City and Town study.'
+	},
 	bodyStrokePx: {
 		value: 1.1,
 		unit: 'px',

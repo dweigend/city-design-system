@@ -7,7 +7,8 @@ import {
 	createCitySite,
 	readCityDistricts,
 	readCityGrid,
-	readCityParcels
+	readCityParcels,
+	readCitySeed
 } from '../city-site';
 import { createTownParcelSites } from './town-sites';
 
@@ -21,13 +22,15 @@ export type TownHouseBlock = 'block' | 'neighbour' | 'merged';
  * context and `groundAt`, the sampled ground elevation at a plan point. */
 export function createTownHouseStudy({
 	citySize = citySiteParams.citySize.default,
+	seed: requestedSeed,
 	...terrain
-}: Readonly<{ relief?: number; citySize?: number }> = {}) {
-	const site = createCitySite(undefined, terrain);
-	const layout = readCityGrid(site, citySize);
+}: Readonly<{ relief?: number; citySize?: number; seed?: number }> = {}) {
+	const seed = readCitySeed(requestedSeed);
+	const site = createCitySite(undefined, { ...terrain, seed });
+	const layout = readCityGrid(site, citySize, undefined, seed);
 	const holdings = readCityParcels(site, layout);
 	const columns = new Map(
-		readCityColumns(layout.grid, readCityDistricts(site, layout)).map((column) => [
+		readCityColumns(layout.grid, readCityDistricts(site, layout, seed)).map((column) => [
 			column.planCellId,
 			column
 		])

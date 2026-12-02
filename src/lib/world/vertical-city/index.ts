@@ -12,8 +12,8 @@ import {
 import type { PlacedParcelHouse } from '../house-site';
 import { connections } from './graph';
 import { createVerticalMatches, obstructs, type VerticalMatchInput } from './match';
-import { readBuildingSolids, readTerminalStock, type EntranceApproach } from './occupancy';
-import { approach, approachVolume, terrainUpper } from './approach';
+import { readOccupiedBuilding, readTerminalStock, type EntranceApproach } from './occupancy';
+import { readEntranceApproach, approachVolume, terrainUpper } from './approach';
 import { readInfrastructure } from './infrastructure';
 
 export { createVerticalMatches, type VerticalMatchInput } from './match';
@@ -28,6 +28,7 @@ export type {
 } from './types';
 export type { EntranceApproach } from './occupancy';
 export type { ServiceEdge } from './graph';
+export { readEntranceApproach } from './approach';
 export { readConnectedBuildings } from './shell';
 
 type Survey = Parameters<typeof readCityMovement>;
@@ -41,11 +42,10 @@ export function readVerticalCity(
 	buildings: readonly PlacedParcelHouse[],
 	rail?: ReturnType<typeof readCityRail>
 ) {
-	const occupied = buildings.flatMap((building) =>
-		readBuildingSolids(building, building.space.id).map(({ outline, top }) => ({
-			outline,
-			topM: top
-		}))
+	const planId = JSON.stringify([layout.plan.identity?.scope, layout.variant, layout.seed]);
+	const occupied = buildings.map((building) => readOccupiedBuilding(planId, building));
+	const railObstacles = occupied.flatMap(({ solids }) =>
+		solids.map(({ outline, top }) => ({ outline, topM: top }))
 	);
 	const infrastructure =
 		rail ??
@@ -54,16 +54,14 @@ export function readVerticalCity(
 			layout,
 			columns,
 			createCityRailSurvey(site, layout, readCityCrossingHeads(layout)),
-			occupied
+			railObstacles
 		);
-	const ground = readCityMovement(site, layout, columns, infrastructure, occupied);
-	const planId = JSON.stringify([layout.plan.identity?.scope, layout.variant, layout.seed]);
-	return createVerticalCity(
-		planId,
-		buildings,
+	const ground = readCityMovement(site, layout, columns, infrastructure, railObstacles);
+	return composeVerticalCity(
+		occupied,
 		ground,
 		(footprint) => terrainUpper(site, footprint),
-		(a, b) => approach(site, a, b),
+		(a, b) => readEntranceApproach(site, a, b),
 		infrastructure
 	);
 }
@@ -78,10 +76,26 @@ export function createVerticalCity(
 	readApproach: (from: Vec3, to: PortFrame) => EntranceApproach | undefined,
 	rail?: ReturnType<typeof readCityRail>
 ) {
+	return composeVerticalCity(
+		buildings.map((building) => readOccupiedBuilding(planId, building)),
+		ground,
+		terrainUpperM,
+		readApproach,
+		rail
+	);
+}
+
+function composeVerticalCity(
+	occupied: readonly ReturnType<typeof readOccupiedBuilding>[],
+	ground: ReturnType<typeof readCityMovement>,
+	terrainUpperM: VerticalMatchInput['terrainUpperM'],
+	readApproach: (from: Vec3, to: PortFrame) => EntranceApproach | undefined,
+	rail: ReturnType<typeof readCityRail>
+) {
 	const publicNodes = new Set(
 		ground.network.edges.filter(({ kind }) => kind === 'lane').flatMap(({ nodeIds }) => nodeIds)
 	);
-	const housing = buildings.flatMap((building) => readBuildingSolids(building, building.space.id));
+	const housing = occupied.flatMap(({ solids }) => solids);
 	const obstructions = [...housing, ...readInfrastructure(ground.network, rail)];
 	const index = createPolygonIndex(obstructions);
 	const clear = (from: Vec3, frame: PortFrame) => {
@@ -94,16 +108,13 @@ export function createVerticalCity(
 		});
 		if (!blocked) return path;
 	};
-	const stock = buildings
-		.toSorted((a, b) => (a.space.id < b.space.id ? -1 : Number(a.space.id > b.space.id)))
-		.map((building) => {
+	const stock = occupied
+		.toSorted((a, b) => (a.owner < b.owner ? -1 : Number(a.owner > b.owner)))
+		.map((entry) => {
+			const { building } = entry;
 			const id = ground.portalNodeIds.get(building.portal.id);
 			const node = id && publicNodes.has(id) ? ground.network.readNode(id) : undefined;
-			return readTerminalStock(
-				building,
-				planId,
-				node ? { ground: node, readApproach: clear } : undefined
-			);
+			return readTerminalStock(entry, node ? { ground: node, readApproach: clear } : undefined);
 		});
 	const entranceStairs = stock.flatMap(({ owner, entranceStair }) => {
 		const volume = entranceStair && approachVolume(...entranceStair);
@@ -128,3 +139,5 @@ export function createVerticalCity(
 		}
 	};
 }
+
+export { readVisibleVerticalLinks } from './display';

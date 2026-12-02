@@ -127,7 +127,7 @@ function styleBody(
 	// Stock out of focus is drawn as plain boxes, unless a visible lattice needs its envelope.
 	const boxes = !full && !open;
 	const block = part.role.startsWith('block');
-	if (!part.connected && block !== boxes) return { ...part, visible: false };
+	if (block !== boxes) return { ...part, visible: false };
 	const ramp = full && analysis === 'height';
 	const veiled = full && open;
 	const weight = roleStroke(look, part.role);
@@ -210,6 +210,10 @@ export function cityPresentation({
 		typeof focus === 'string' ? (part: Subsystem) => readFocusLevel(focus, part) : focus.readLevel;
 	const latticeDrawing = readDisplayPresentation(readLevel('lattice'));
 	const open = members.length > 0 && latticeDrawing.visible;
+	const connected = (['detached', 'block', 'center'] as const).every(
+		(kind) => readLevel(kind) === 'full'
+	);
+
 	const groundDrawings = terrain.map((part) =>
 		readDisplayPresentation(readLevel(groundSubsystem(part)))
 	);
@@ -234,13 +238,17 @@ export function cityPresentation({
 			...terrain.map((part, index) => styleGround(part, groundDrawings[index], frame)),
 			...envelope.map((part, index) => {
 				const drawing = bodyDrawings[index];
-				if (!drawing.visible) return { ...part, visible: false };
+				if (
+					!drawing.visible ||
+					(part.shellLayer !== undefined && (part.shellLayer === 'connected') !== connected)
+				)
+					return { ...part, visible: false };
 				if (part.role === 'contact' || part.role === 'cast')
 					return styleShade(part, drawing, open, frame);
 				return styleBody(part, drawing, open, analysis, frame);
 			}),
 			...members.map((part) => styleMember(part, latticeDrawing, frame)),
-			...connections.map((part) => ({ ...part, vertical: frame.vertical }))
+			...connections.map((part) => ({ ...part, visible: connected, vertical: frame.vertical }))
 		];
 		last = { width, metersPerPixel, drawables };
 		return drawables;

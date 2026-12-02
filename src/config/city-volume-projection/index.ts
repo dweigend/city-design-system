@@ -12,6 +12,12 @@ export {
 } from './looks';
 
 const projectionSettings = defineSettings({
+	cityExactHoldingCap: {
+		value: 256,
+		unit: 'holdings',
+		meaning: 'Maximum exact holdings projected in the full-size City study',
+		rationale: 'Use coarse districts outside the bounded RFC study window.'
+	},
 	cityCameraBearingRad: {
 		value: (34 * Math.PI) / 180,
 		unit: 'rad',

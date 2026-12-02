@@ -85,6 +85,11 @@ export const citySiteParams = defineParams({
 /** Equivalent square side of a typical coarse plan cell, in meters. */
 export const coarseCellSize = citySiteConfig.coarseCellSizeM;
 
+/** Resolves the shared terrain, plan, district and house seed for an urban review. */
+export function readCitySeed(seed?: number): number {
+	return resolveParams(citySiteParams, { seed: seed ?? citySiteParams.seed.default }).seed;
+}
+
 function siteParams(citySize?: number, seed?: number) {
 	return resolveParams(citySiteParams, {
 		...(citySize === undefined ? {} : { citySize }),

@@ -1,4 +1,16 @@
 import { expect, spyOn, test } from 'bun:test';
+import { readCityStock } from '../city/stock';
+import { readCityColumns } from '../../lib/domain/city-volume';
+import { projectCityTerrain } from '../../lib/scene/city-volume-projection';
+import {
+	citySiteParams,
+	createCitySite,
+	readCityDistricts,
+	readCityGrid,
+	readCityParcels,
+	readCitySeed
+} from '../../lib/world/city-site';
+import { readVerticalCity } from '../../lib/world/vertical-city';
 import { defaults } from '../../config/town-review';
 import * as houseCourt from '../../lib/domain/house-court';
 import { createTownReview } from './town';
@@ -19,16 +31,14 @@ test('only a confirmed silhouette can start a capped and cancellable detail pass
 	try {
 		const town = createTownReview();
 		const first = town.draw('houses');
-		const links = town.draw('paths').filter(({ visible }) => visible);
-		expect(links.some(({ id }) => id.includes('/glazing/'))).toBe(true);
-		for (const role of ['water', 'energy']) {
-			expect(links.some(({ id }) => id.startsWith(JSON.stringify([role]).slice(0, -1)))).toBe(true);
-		}
+		expect(town.draw('paths').some(({ id }) => id.includes('/glazing/'))).toBe(false);
 		expect(town.figures.triangles).toBe(0);
 		expect(first.some(({ id }) => id.includes('/clad/') || id.includes('/opening'))).toBe(false);
 		expect(first.filter(({ id }) => id.startsWith('["grove",'))).not.toHaveLength(0);
-		expect(first.some(({ id, visible }) => visible && id.includes('/addition-frame/'))).toBe(true);
-		expect(assemblies.mock.calls.length + objects.mock.calls.length).toBeGreaterThan(0);
+		expect(first.some(({ id, visible }) => visible && id.endsWith('/occupied-silhouette'))).toBe(
+			true
+		);
+		expect(assemblies.mock.calls.length + objects.mock.calls.length).toBe(0);
 		expect(fullBuilds()).toHaveLength(0);
 
 		let time = 0;
@@ -37,6 +47,8 @@ test('only a confirmed silhouette can start a capped and cancellable detail pass
 		expect(interrupted.advance()).toBeUndefined();
 		expect(fullBuilds()).toHaveLength(0);
 		interrupted.confirmSilhouette();
+		expect(interrupted.advance()).toBeUndefined();
+		expect(fullBuilds()).toHaveLength(0);
 		expect(interrupted.advance()).toBeUndefined();
 		expect(fullBuilds()).toHaveLength(1);
 
@@ -54,7 +66,9 @@ test('only a confirmed silhouette can start a capped and cancellable detail pass
 		const built = fullBuilds();
 		expect(built.length).toBeGreaterThan(0);
 		expect(built.length).toBeLessThanOrEqual(defaults.detailedHouseCap);
-		expect(built).toHaveLength(48);
+		expect(settled.figures.detailedHouses).toBeGreaterThan(0);
+		expect(settled.figures.detailedHouses).toBeLessThanOrEqual(defaults.detailedHouseCap);
+		expect(settled.figures.frameTriangles).toBeLessThanOrEqual(250_000);
 		expect(new Set(built.map(([space]) => space.id)).size).toBe(built.length);
 		expectSettlement(settled);
 	} finally {
@@ -65,6 +79,11 @@ test('only a confirmed silhouette can start a capped and cancellable detail pass
 
 function expectSettlement(town: NonNullable<ReturnType<DetailPass['advance']>>) {
 	const draw = town.draw('town');
+	const links = town.draw('paths').filter(({ visible }) => visible);
+	expect(links.some(({ id }) => id.includes('/glazing/'))).toBe(true);
+	for (const role of ['water', 'energy']) {
+		expect(links.some(({ id }) => id.startsWith(JSON.stringify([role]).slice(0, -1)))).toBe(true);
+	}
 	expect(draw.some(({ id }) => id.startsWith('structure/'))).toBe(false);
 	const ids = draw.map(({ id }) => id);
 	expect(new Set(ids).size).toBe(ids.length);
@@ -153,3 +172,42 @@ test('the grown city occupies tall profile bands while low zones stay low', () =
 		lowCount: low.length
 	});
 }, 30_000);
+
+test('City and Town resolve the same occupied, port and span addresses at seed 42', () => {
+	const seed = 42;
+	const selected = readCitySeed(seed);
+	const site = createCitySite(undefined, { seed: selected });
+	const layout = readCityGrid(site, citySiteParams.citySize.default, undefined, selected);
+	const holdings = readCityParcels(site, layout);
+	const columns = readCityColumns(layout.grid, readCityDistricts(site, layout, selected));
+	const terrain = projectCityTerrain(site, layout.grid, layout.plan);
+	const city = readCityStock(site, layout, holdings, columns, terrain);
+	const { town, stock } = createTownStock(layout.citySize, seed);
+	const townSnapshot = readVerticalCity(
+		town.site,
+		town.layout,
+		[...town.columns.values()],
+		stock.readBuildings()
+	);
+	const ids = (snapshot: typeof townSnapshot) => ({
+		buildings: snapshot.stock.map(({ owner }) => owner),
+		ports: snapshot.stock.flatMap(({ ports }) => ports.map(({ id }) => id)),
+		spans: snapshot.spans.map(({ id }) => id)
+	});
+	const snapshot = ids(townSnapshot);
+	expect(snapshot.buildings.length).toBeGreaterThan(0);
+	expect(snapshot.ports.length).toBeGreaterThan(0);
+	expect(snapshot.spans.length).toBeGreaterThan(0);
+	expect(ids(city.readSnapshot())).toEqual(snapshot);
+	const ground = [
+		...terrain.drawables,
+		...terrain.projectWetPlan(layout.selectedCrossings),
+		...terrain.projectParcels(holdings)
+	];
+	const details = city.readDetails(ground);
+	let result = details.next();
+	while (!result.done) result = details.next();
+	expect(result.value.links.length).toBeGreaterThan(0);
+	expect(result.value.triangles).toBeLessThanOrEqual(250_000);
+	expect(city.readDetails(ground).next()).toEqual(result);
+}, 45_000);

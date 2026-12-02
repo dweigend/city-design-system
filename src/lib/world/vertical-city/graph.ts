@@ -32,10 +32,11 @@ export function connections(spans: readonly VerticalSpan[]) {
 		}
 		if (a.access.kind !== 'people' || b.access.kind !== 'people')
 			throw new RangeError('Missing landing access');
-		for (const port of [a, b]) {
+		for (const [port, { ground, via }] of [
+			[a, a.access],
+			[b, b.access]
+		] as const) {
 			const position = port.object.frame.origin;
-			if (port.access.kind !== 'people') continue;
-			const { ground, via } = port.access;
 			nodes.push({ id: port.id, level: port.datumIndex, position });
 			edges.push({
 				id: 'interior/' + port.id,

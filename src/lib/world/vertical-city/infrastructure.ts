@@ -10,6 +10,7 @@ import {
 	createStationPlatformObject,
 	railDeckThicknessM,
 	railGuidewayWidthM,
+	railVehicleClearanceM,
 	type TransitLine
 } from '../../domain/transit-line';
 import { bridgeDeckWidthM } from '../city-movement';
@@ -28,7 +29,7 @@ function railVolumes(rail: TransitLine) {
 	const w = railGuidewayWidthM / 2;
 	const side: Vec2 = [(-track[1] / length) * w, (track[0] / length) * w];
 	const shift = ([x, y]: Vec3, edge: 'left' | 'right'): Vec2 => {
-		const sign = edge === 'left' ? -1 : 1;
+		const sign = edge === 'right' ? -1 : 1;
 		return [x + sign * side[0], y + sign * side[1]];
 	};
 	return [
@@ -36,7 +37,7 @@ function railVolumes(rail: TransitLine) {
 			id: 'rail/guideway',
 			outline: [shift(a, 'right'), shift(b, 'right'), shift(b, 'left'), shift(a, 'left')],
 			bottom: a[2] - railDeckThicknessM,
-			top: a[2]
+			top: a[2] + railVehicleClearanceM
 		},
 		...rail.piers.map(({ base, top }, i) =>
 			objectVolume('rail/pier/' + i, createRailPierObject('pier', base, top))

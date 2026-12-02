@@ -23,6 +23,7 @@ import {
 	houseMaterials,
 	planHouseMaterials,
 	projectCladHouse,
+	projectOccupiedHouseSilhouette,
 	readHouseSalience
 } from './index';
 
@@ -38,6 +39,23 @@ function block(name: HouseStyleName) {
 		faces: houseFaces(house.space, house.house, 'full', style, house.adjoiningWalls)
 	}));
 }
+
+test('occupied silhouette caps and walls have independent normals', () => {
+	const [house] = createTownBlockHouses(town, town.blocks.block, setup, houseStyles.neutral).placed;
+	const [silhouette] = projectOccupiedHouseSilhouette(house, (x, y) => [x, y]);
+	const { positions, indices } = shapeArrays(silhouette.shape);
+	const height = (index: number) => positions[index * 3 + 2];
+	const caps = new Set<number>();
+	const walls = new Set<number>();
+	for (let i = 0; i < indices.length; i += 3) {
+		const [a, b, c] = indices.slice(i, i + 3);
+		const vertices = height(a) === height(b) && height(b) === height(c) ? caps : walls;
+		for (const index of [a, b, c]) vertices.add(index);
+	}
+	expect(caps.size).toBeGreaterThan(0);
+	expect(walls.size).toBeGreaterThan(0);
+	expect([...caps].some((index) => walls.has(index))).toBe(false);
+});
 
 test('a block of model houses stays within the block budget, a small share of the relief block', () => {
 	for (const name of ['neutral', 'memphis'] as const) {

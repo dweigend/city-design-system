@@ -1,10 +1,11 @@
 /** Module: Projects house objects and their cladding into the shared stage. */
 
-import type { PlaceableObject } from '../../core/object';
+import { move, PlaceableObject, type Part } from '../../core/object';
 import { defaults } from '../../../config/house-projection';
 import type { DisplayLevel } from '../focus';
 import { resolveSurfaces, type Drawable, type SurfaceAssignment } from '../surface';
 import { houseLevels } from './levels';
+import type { HousePlacement } from './clad';
 
 /** The drawing of a house at each display level of COLOR-6: which object detail it reads and how the slots look. `hidden` draws nothing. */
 export { houseLevels } from './levels';
@@ -80,3 +81,28 @@ export function projectHouse(object: PlaceableObject, level: DisplayLevel): Draw
 
 /** Applies semantic part finishes to a previously projected addressed house. */
 export { paintHouseFinishes } from './finishes';
+
+/** Maximum fill triangles for the occupied urban study. */
+export const urbanFrameTriangleBudget = defaults.urbanFrameTriangleBudget;
+
+/** Maximum houses receiving detail in one urban study. */
+export const urbanDetailedHouseCap = defaults.salientViewCap;
+
+/** Projects a connected shell in the same frame and material as the stock mass. */
+export function projectConnectedHouse(
+	id: string,
+	parts: readonly Part[],
+	{ translation, radians }: HousePlacement
+): Drawable[] {
+	const fitExtent = /* Exact arithmetic: the already placed shell needs no plan-fit extent. */ 0;
+	const object = PlaceableObject.create({
+		id,
+		slots: ['mass'],
+		parts,
+		anchors: [],
+		footprint: { width: fitExtent, depth: fitExtent }
+	});
+	return projectHouse(move(object, translation, radians), 'full');
+}
+
+export { projectOccupiedHouseSilhouette } from './silhouette';

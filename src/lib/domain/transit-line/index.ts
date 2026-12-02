@@ -131,3 +131,6 @@ export {
 
 /** Outside width of the physical rail guideway in meters. */
 export const railGuidewayWidthM = defaults.railWidthM;
+
+/** Reserved railway loading and clearance gauge above the guideway, in meters. */
+export const railVehicleClearanceM = defaults.railVehicleClearanceM;

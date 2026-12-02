@@ -1,7 +1,6 @@
 import { defaults } from '../../../config/vertical-city';
 import { distance, interpolation, readVertexMean, type Vec2, type Vec3 } from '../../core/geometry';
 import type { PortFrame } from '../../core/object';
-import { cityRailTerrainSlopeBound } from '../city-movement';
 import type { CitySite } from '../city-site';
 import type { EntranceApproach } from './occupancy';
 import type { VerticalSolid } from './types';
@@ -12,28 +11,41 @@ export function terrainUpper(site: CitySite, footprint: readonly Vec2[]) {
 	const sample = site.sampleGround(...center);
 	return (
 		Math.max(sample.height, sample.waterHeight ?? -Infinity) +
-		Math.max(...radii) * cityRailTerrainSlopeBound
+		Math.max(...radii) * defaults.terrainSlopeBoundRatio
 	);
 }
 
 function dryPath(site: CitySite, a: Vec3, b: Vec3, mode: 'surface' | 'above' = 'surface') {
-	const horizontal = Math.hypot(a[0] - b[0], a[1] - b[1]);
-	const count = Math.max(1, Math.ceil(horizontal / defaults.terrainProbeM));
-	for (let i = 0; i <= count; i++) {
-		const [x, y, z] = interpolation(a, b, i / count);
-		const sample = site.sampleGround(x, y);
-		const below = z - sample.height;
-		if (
-			sample.waterKind !== null ||
-			below < -defaults.approachLiftM ||
-			(mode === 'surface' && below > defaults.approachLiftM)
-		)
-			return false;
+	const [x, y] = a;
+	const dx = b[0] - x;
+	const dy = b[1] - y;
+	const lengthM = Math.hypot(dx, dy);
+	if (lengthM <= defaults.toleranceM) return Math.abs(a[2] - b[2]) <= defaults.toleranceM;
+	const widthM = defaults.coreStairWidthM;
+	const rows = Math.ceil(lengthM / defaults.approachProbeM);
+	const columns = Math.ceil(widthM / defaults.approachProbeM);
+	const radius = Math.hypot(lengthM / rows, widthM / columns) / 2;
+	const heightMargin = radius * defaults.terrainSlopeBoundRatio + Math.abs(a[2] - b[2]) / rows / 2;
+	for (let i = 0; i < rows; i++) {
+		const [px, py, z] = interpolation(a, b, (i + 1 / 2) / rows);
+		for (let j = 0; j < columns; j++) {
+			const side = ((j + 1 / 2) / columns - 1 / 2) * widthM;
+			const sample = site.sampleGround(px - (side * dy) / lengthM, py + (side * dx) / lengthM);
+			const gap = z - sample.height;
+			if (
+				sample.waterKind !== null ||
+				sample.waterClearance <= radius ||
+				gap < heightMargin - defaults.approachLiftM ||
+				(mode === 'surface' && gap + heightMargin > defaults.approachLiftM)
+			)
+				return false;
+		}
 	}
 	return true;
 }
 
-export function approach(
+/** Surveys each entrance segment across the usable stair width, including terrain and bank margins. */
+export function readEntranceApproach(
 	site: CitySite,
 	portal: Vec3,
 	{ origin, normal }: PortFrame

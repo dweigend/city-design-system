@@ -1,5 +1,4 @@
 import { type Vec2 } from '../../core/geometry';
-import { required } from '../../core/invariant';
 import type { CityColumn } from '../../domain/city-volume';
 import {
 	createMovementNetwork,
@@ -10,7 +9,7 @@ import type { CityMovementKind } from '../city-movement';
 import { createParcelHouse, type ParcelHouseSite } from '../house-site';
 import { createVerticalCity } from './index';
 
-function placedHouse(id: string, x: number, seed: number, baseZ: number) {
+export function placedHouse(id: string, x: number, seed: number, baseZ: number) {
 	const outline: readonly Vec2[] = [
 		[x, 0],
 		[x + 20, 0],
@@ -77,39 +76,40 @@ function placedHouse(id: string, x: number, seed: number, baseZ: number) {
 	return result;
 }
 
-/** Two occupied buildings share a lane and face each other across an eight-meter gap. */
-export function verticalExample(baseZ = 0) {
-	const buildings = [placedHouse('west', 0, 3, baseZ), placedHouse('east', 28, 4, baseZ)];
-	const nodes: MovementNode[] = buildings.flatMap(({ portal }, i) => {
+export function fixtureGround(buildings: readonly ReturnType<typeof placedHouse>[]) {
+	const nodes: MovementNode[] = buildings.flatMap(({ portal }) => {
 		const [x] = portal.points[0];
 		return [
 			{ id: portal.id, position: [x + 10, -1, 0], level: 'ground' },
-			{ id: 'lane/' + i, position: [x + 10, -3, 0], level: 'ground' }
+			{ id: 'lane/' + portal.parcelId, position: [x + 10, -3, 0], level: 'ground' }
 		];
 	});
-	const links: MovementLink<CityMovementKind>[] = buildings.map(({ portal }, i) => ({
+	const links: MovementLink<CityMovementKind>[] = buildings.map(({ portal }) => ({
 		id: 'tap/' + portal.id,
 		kind: 'lane',
-		nodeIds: ['lane/' + i, portal.id],
+		nodeIds: ['lane/' + portal.parcelId, portal.id],
 		cost: 2
 	}));
-	const ground = {
+	return {
 		network: createMovementNetwork(nodes, links),
 		portalNodeIds: new Map(buildings.map(({ portal }) => [portal.id, portal.id]))
 	};
+}
+
+export const fixtureApproach: Parameters<typeof createVerticalCity>[4] = (from, to) => ({
+	via: [[to.origin[0], from[1], from[2]]]
+});
+
+/** Two occupied buildings share a lane and face each other across an eight-meter gap. */
+export function verticalExample(baseZ = 0) {
+	const buildings = [placedHouse('west', 0, 3, baseZ), placedHouse('east', 28, 4, baseZ)];
 	const read = (next = buildings) =>
-		createVerticalCity(
-			'flat',
-			next,
-			ground,
-			() => 0,
-			(from, to) => ({ via: [[to.origin[0], from[1], from[2]]] })
-		);
+		createVerticalCity('flat', next, fixtureGround(next), () => 0, fixtureApproach);
 	return {
 		buildings,
 		read,
 		city: read(),
-		start: required(nodes[1], 'west lane').id,
-		end: required(nodes[3], 'east lane').id
+		start: 'lane/west',
+		end: 'lane/east'
 	};
 }

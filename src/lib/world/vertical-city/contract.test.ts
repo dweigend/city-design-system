@@ -1,8 +1,16 @@
 import { expect, test } from 'bun:test';
-import { createObjectPort, moveObjectPort } from '../../core/object';
-import type { Vec2 } from '../../core/geometry';
-import { createVerticalMatches, readConnectedBuildings } from './index';
-import { verticalExample } from './example';
+import { createObjectPort } from '../../core/object';
+import type { Vec2, Vec3 } from '../../core/geometry';
+import {
+	createVerticalCity,
+	createVerticalMatches,
+	readConnectedBuildings,
+	readEntranceApproach,
+	readVisibleVerticalLinks,
+	type VerticalRole
+} from './index';
+import { createCitySite, type CitySite } from '../city-site';
+import { fixtureApproach, fixtureGround, placedHouse, verticalExample } from './example';
 
 test('occupied faces open atomically and connect walking and directed service graphs', () => {
 	const { city, start, end } = verticalExample();
@@ -93,41 +101,86 @@ test('a fresh snapshot removes ownerless spans and matches identically after inp
 	expect(read(partial).openings).toEqual([]);
 });
 
-test('rigid placement preserves canonical pairs and demolition reopens a blocked nonincident pair', () => {
-	const { city } = verticalExample();
-	const pair = city.spans.find(({ role }) => role === 'people');
-	if (!pair) throw new Error('Missing fixture skywalk');
-	const owners = new Set(pair.ports.map(({ object }) => object.owner));
-	const input = { owners, ports: pair.ports, obstacles: [], terrainUpperM: () => 0 };
-	const fresh = createVerticalMatches(input);
-	const obstacle = {
-		id: 'unrelated-building',
-		outline: [
-			[22, 0],
-			[24, 0],
-			[24, 20],
-			[22, 20]
-		] as const,
-		bottom: 0,
-		top: 20
+const allRoles: VerticalRole[] = ['energy', 'people', 'water'];
+type FixtureHouse = ReturnType<typeof placedHouse>;
+
+function rematch(buildings: readonly FixtureHouse[]) {
+	return createVerticalCity('flat', buildings, fixtureGround(buildings), () => 0, fixtureApproach);
+}
+
+function links(snapshot: ReturnType<typeof rematch>) {
+	return { spans: snapshot.spans, openings: snapshot.openings, services: snapshot.services.edges };
+}
+
+test('moving entire occupied buildings preserves role-specific pair IDs and translates every span', () => {
+	const initial = rematch([placedHouse('west', 0, 3, 0), placedHouse('east', 28, 4, 0)]);
+	const buildings = [placedHouse('east', 108, 4, 0), placedHouse('west', 80, 3, 0)];
+	const moved = rematch(buildings);
+	expect(links(moved)).toEqual(links(rematch(buildings.toReversed())));
+	expect([...new Set(moved.spans.map(({ role }) => role))].sort()).toEqual(allRoles);
+	expect(moved.spans.map(({ id }) => id)).toEqual(initial.spans.map(({ id }) => id));
+	for (const [i, span] of moved.spans.entries()) {
+		const [from, to] = initial.spans[i].centerline;
+		const translate = ([x, y, z]: Vec3): Vec3 => [x + 80, y, z];
+		expect(span.centerline).toEqual([translate(from), translate(to)]);
+	}
+});
+
+function occupiedStoreys(building: FixtureHouse, storeys: number): FixtureHouse {
+	return {
+		...building,
+		house: {
+			...building.house,
+			storeys,
+			cells: building.house.cells.map((cell) => ({
+				...cell,
+				toStorey: Math.min(cell.toStorey, storeys)
+			}))
+		}
 	};
-	expect(createVerticalMatches({ ...input, obstacles: [obstacle] }).spans).toHaveLength(0);
-	expect(createVerticalMatches(input)).toEqual(fresh);
-	const placement = {
-		origin: [70, -20, 5],
-		u: [0, 1, 0],
-		v: [-1, 0, 0],
-		normal: [0, 0, 1]
-	} as const;
-	const moved = pair.ports.map((port) => ({
-		...port,
-		object: moveObjectPort(port.object, placement)
-	}));
-	const shifted = createVerticalMatches({ ...input, ports: moved });
-	expect(shifted.spans.map(({ id }) => id)).toEqual(fresh.spans.map(({ id }) => id));
-	expect(shifted.openings.map(({ id, leftM, rightM }) => [id, leftM, rightM])).toEqual(
-		fresh.openings.map(({ id, leftM, rightM }) => [id, leftM, rightM])
+}
+
+test('one additional occupied storey grants new people, water and energy spans', () => {
+	const a = placedHouse('west', 0, 3, 0);
+	const c = placedHouse('east', 28, 4, 0);
+	const before = rematch([a, occupiedStoreys(c, 2)]);
+	const after = rematch([a, occupiedStoreys(c, 3)]);
+	expect(links(after)).toEqual(links(rematch([occupiedStoreys(c, 3), a])));
+	const prior = new Set(before.spans.map(({ id }) => id));
+	expect(after.spans.filter(({ id }) => prior.has(id)).map(({ id }) => id)).toEqual([...prior]);
+	const added = after.spans.filter(({ id }) => !prior.has(id));
+	expect([...new Set(added.map(({ role }) => role))].sort()).toEqual(allRoles);
+	expect(added.every(({ ports }) => ports.every(({ datumIndex }) => datumIndex === 2))).toBe(true);
+});
+
+test('demolishing the preferred owner restores the other complete three-role pair', () => {
+	const a = placedHouse('west', 0, 3, 0);
+	const b = placedHouse('rear', -25, 2, 0);
+	const c = placedHouse('east', 28, 4, 0);
+	const before = rematch([a, b, c]);
+	const owner = (snapshot: ReturnType<typeof rematch>, id: string) =>
+		snapshot.stock.find(({ building }) => building.parcel.id === id)?.owner;
+	const competing = before.spans.filter(({ ports }) =>
+		ports.some(({ object }) => object.owner === owner(before, 'east'))
 	);
+	expect([...new Set(competing.map(({ role }) => role))].sort()).toEqual(allRoles);
+	expect(
+		competing.every(({ ports }) =>
+			ports.some(({ object }) => object.owner === owner(before, 'west'))
+		)
+	).toBe(true);
+	const cropped = readVisibleVerticalLinks(before, new Set([b.space.id, c.space.id]), 48);
+	expect(cropped.spans).toHaveLength(0);
+	expect(cropped.openings).toHaveLength(0);
+	const after = rematch([b, c]);
+	expect(links(after)).toEqual(links(rematch([c, b])));
+	expect([...new Set(after.spans.map(({ role }) => role))].sort()).toEqual(allRoles);
+	expect(
+		after.spans.every(({ ports }) =>
+			ports.some(({ object }) => object.owner === owner(after, 'rear'))
+		)
+	).toBe(true);
+	expect(after.openings).toHaveLength(after.spans.length * 2);
 });
 
 test('carved ground entrances connect their real stair run to the occupied core', () => {
@@ -144,4 +197,62 @@ test('carved ground entrances connect their real stair run to the occupied core'
 				parts.some(({ id }) => id.includes('entrance-stair'))
 		)
 	).toBe(true);
+});
+
+test('entrance rejects a bank or a cut inside the running width while the centerline stays dry', () => {
+	const { buildings } = verticalExample();
+	const ground = fixtureGround(buildings);
+	const flat = createCitySite(() => ({ height: 0, waterKind: null, waterClearance: Infinity }));
+	const read = (site: CitySite) =>
+		createVerticalCity(
+			'flat',
+			buildings,
+			ground,
+			() => 0,
+			(from, frame) => readEntranceApproach(site, from, frame)
+		);
+	expect(read(flat).spans.some(({ role }) => role === 'people')).toBe(true);
+	// The terminal fixture's front door is at x=5 or x=15. A side strip covers
+	// part of both eligible perpendicular approaches without touching their axes.
+	for (const obstacle of ['water', 'slope']) {
+		const site = createCitySite((x, y) => {
+			const side =
+				(Math.abs((x % 28) - 5) > 0.25 && Math.abs((x % 28) - 5) < 0.5) ||
+				(Math.abs((x % 28) - 15) > 0.25 && Math.abs((x % 28) - 15) < 0.5);
+			const hit = side && y < -0.3 && y > -0.9;
+			if (hit && obstacle === 'water')
+				return { height: 0, waterKind: 'river', waterClearance: -0.1, waterHeight: 0 };
+			return { height: hit ? 0.3 : 0, waterKind: null, waterClearance: Infinity };
+		});
+		expect(read(site).spans).toHaveLength(0);
+	}
+});
+
+test('a skywalk one meter above an active guideway is inside its railway clearance', () => {
+	const { buildings, city } = verticalExample();
+	const span = city.spans.find(({ role }) => role === 'people');
+	if (!span) throw new Error('Missing fixture skywalk');
+	const height = span.centerline[0][2] - 1;
+	const rail = {
+		points: [
+			[24, -10, height],
+			[24, 30, height]
+		] as const,
+		piers: [],
+		stations: [],
+		wetRuns: 0,
+		lengthM: 40,
+		gradeRatio: 0,
+		minimumRadiusM: Infinity
+	};
+	const active = createVerticalCity(
+		'flat',
+		buildings,
+		fixtureGround(buildings),
+		() => 0,
+		fixtureApproach,
+		rail
+	);
+	expect(active.spans.some(({ id }) => id === span.id)).toBe(false);
+	expect(active.openings.some(({ id }) => id === span.ports[0].id)).toBe(false);
 });

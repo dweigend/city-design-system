@@ -309,3 +309,6 @@ export function projectCityLattice(
 		})
 	};
 }
+
+/** Reads the exact study and coarse district columns for occupied City. */
+export { readCityStockWindow } from './study';

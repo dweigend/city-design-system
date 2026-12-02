@@ -65,3 +65,5 @@ export { readParcelStoreyWindow } from './base';
 
 /** Minimum area of existing land that takes a planted grove, in square meters. */
 export { minimumPlantingAreaM2 } from './park-mask';
+
+export { createCityHouseStock } from './city-stock';

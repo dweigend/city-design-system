@@ -14,7 +14,7 @@ import {
 } from '../../world/city-site';
 import { createParcelPlan } from '../../domain/parcels';
 import type { TerrainGrid } from '../../domain/terrain-grid';
-import type { FocusChoice } from './index';
+import type { CityDrawable, FocusChoice } from './index';
 import type { Drawable } from '../surface';
 import { drawnInPencil } from './blocks';
 import { example } from './example';
@@ -495,4 +495,39 @@ test('projects roofs and wall wires on the requested coarse planes', () => {
 			new Set(role.endsWith('roof') ? [roof] : [datumZ + levelHeightM, datumZ + 2 * levelHeightM])
 		);
 	}
+});
+
+test('City switches atomically from connected shells and spans to sealed stock boxes', () => {
+	const body: CityDrawable = {
+		id: 'solid',
+		role: 'body',
+		shellLayer: 'solid',
+		kind: 'block',
+		drawn: false,
+		levels: 2,
+		shape: { kind: 'box', center: [0, 0, 3], size: [2, 2, 6], rotation: 0 },
+		color: '--paper',
+		finish: 'matte'
+	};
+	const shell: CityDrawable = { ...body, id: 'shell', shellLayer: 'connected' };
+	const box: CityDrawable = { ...body, id: 'box', role: 'block', shellLayer: undefined };
+	const link: Drawable = { id: 'skywalk', shape: body.shape, color: '--path', finish: 'matte' };
+	const ids = (focus: FocusChoice) =>
+		cityPresentation({
+			terrain: [],
+			envelope: [body, shell, box],
+			members: [],
+			connections: [link],
+			focus,
+			peak: 12,
+			relief: 0,
+			trueScale: true,
+			maxProfileScale: 1,
+			taper: 0
+		})({ width: 100, metersPerPixel: 1, center: [0, 0, 0] })
+			.filter(({ visible }) => visible !== false)
+			.map(({ id }) => id);
+	expect(ids('all')).toEqual(['shell', 'skywalk']);
+	expect(ids('center')).toEqual(['box']);
+	expect(ids('block')).toEqual(['solid']);
 });

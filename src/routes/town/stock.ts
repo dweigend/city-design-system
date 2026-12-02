@@ -2,22 +2,21 @@ import { defaults } from '../../config/town-review';
 import { move } from '../../lib/core/object';
 import { distance, readVertexMean, type Vec3 } from '../../lib/core/geometry';
 import { projectCityTerrain } from '../../lib/scene/city-volume-projection';
-import { citySiteParams, cityWindow, riverCityRecipe } from '../../lib/world/city-site';
-import { createCityHouseRecipe, createTownHouseStudy } from '../../lib/world/house-site';
+import { citySiteParams, cityWindow } from '../../lib/world/city-site';
+import { createCityHouseStock, createTownHouseStudy } from '../../lib/world/house-site';
 import { readQuery } from '../architecture/query';
 import { prepareTownSheet } from '../architecture/town';
 import { createTownParks } from './parks';
 
 export const townHouseSetup = readQuery(new URLSearchParams()).setup;
 
-export function createTownStock(citySize: number | undefined, seed: number, frameCenter = false) {
-	const study = createTownHouseStudy({ citySize });
+export function createTownStock(citySize: number | undefined, seed?: number, frameCenter = false) {
+	const study = createTownHouseStudy({ citySize, seed });
 	const { site, layout, holdings } = study;
 	const terrain = projectCityTerrain(site, layout.grid, layout.plan);
 	const bearing = -cityWindow(site, layout.plan).bearing;
 	const translation = [...terrain.toLocal(0, 0), 0] as const;
 	const toLocal = ([x, y, z]: Vec3): Vec3 => [...terrain.toLocal(x, y), z];
-	const recipe = createCityHouseRecipe(site.recipe ?? riverCityRecipe);
 	const byHeight = holdings.blocks.map((block) => {
 		const members = block.memberCellIds.map((id) => study.columns.get(id));
 		const levels = members.some((member) => member?.kind === 'center')
@@ -45,10 +44,6 @@ export function createTownStock(citySize: number | undefined, seed: number, fram
 		local: (object: Parameters<typeof move>[0]) => move(object, translation, bearing),
 		placement: { translation, radians: bearing },
 		toLocal,
-		readParcelSite(id: string) {
-			const parcel = study.readParcelSite(id);
-			return parcel && { ...parcel, recipe };
-		},
 		context() {
 			return {
 				chosen: holdings.blocks,
@@ -63,13 +58,15 @@ export function createTownStock(citySize: number | undefined, seed: number, fram
 			};
 		}
 	};
-	const parkPlan = createTownParks(town);
+	const stock = createCityHouseStock(site, layout, holdings, town.columns);
+	const parkPlan = createTownParks(town, stock.parkMask);
 	const sheet = prepareTownSheet(
 		{ ...town, parcelsByBlock: parkPlan.parcelsByBlock },
 		'all',
-		{ ...townHouseSetup, seed },
+		{ ...townHouseSetup, seed: stock.seed },
 		'mixed',
-		chosenIds
+		chosenIds,
+		stock.readBlock
 	);
 	const frames = peak
 		? {
@@ -80,5 +77,5 @@ export function createTownStock(citySize: number | undefined, seed: number, fram
 				block: town.blocks.block,
 				quarter: [town.blocks.block, town.blocks.neighbour, town.blocks.merged]
 			};
-	return { town, parkPlan, sheet, frames };
+	return { town, parkPlan, sheet, frames, stock };
 }

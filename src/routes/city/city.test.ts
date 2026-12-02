@@ -1,8 +1,11 @@
 import { expect, mock, test } from 'bun:test';
+import { readCityStock } from './stock';
+import { readDrawableTriangleCount } from '../../lib/scene/surface';
 import { get, derived } from 'svelte/store';
 import { cityVolumeParams, createCityLattice, readCityColumns } from '../../lib/domain/city-volume';
 import {
 	cityElevation,
+	readCityStockWindow,
 	projectCityDistricts,
 	projectCityTerrain
 } from '../../lib/scene/city-volume-projection';
@@ -229,3 +232,31 @@ test('fits the city with relief-dependent fill and preserves explicit navigation
 	expect(fit(500).subject).toBeDefined();
 	expect(fit(500).elevationAtWidth?.(500)).toBe(cityElevation(0.5, 500));
 });
+
+test('full-size City projects at most 256 exact holdings and keeps the remaining districts coarse', () => {
+	const seed = 42;
+	const site = createCitySite(undefined, { seed });
+	const layout = readCityGrid(site, citySiteParams.citySize.max, undefined, seed);
+	const holdings = readCityParcels(site, layout);
+	const columns = readCityColumns(layout.grid, readCityDistricts(site, layout, seed));
+	const { blocks, coarse } = readCityStockWindow(layout, holdings, columns);
+	const study = new Set(blocks.map(({ id }) => id));
+	const exact = holdings.parcels.filter(({ blockId }) => study.has(blockId));
+	expect(exact.length).toBeGreaterThan(0);
+	expect(exact.length).toBeLessThanOrEqual(256);
+	expect(coarse.length).toBeGreaterThan(0);
+	const terrain = projectCityTerrain(site, layout.grid, layout.plan);
+	const stock = readCityStock(site, layout, holdings, columns, terrain);
+	expect(stock.visible.size).toBeLessThanOrEqual(256);
+	const ground = [
+		...terrain.drawables,
+		...terrain.projectWetPlan(layout.selectedCrossings),
+		...terrain.projectParcels(holdings)
+	];
+	const firstFrame = [...ground, ...stock.drawables.filter(({ role }) => role === 'body')];
+	expect(readDrawableTriangleCount(firstFrame)).toBeLessThanOrEqual(250_000);
+
+	expect(coarse.length + new Set(blocks.flatMap(({ memberCellIds }) => memberCellIds)).size).toBe(
+		columns.length
+	);
+}, 30_000);
