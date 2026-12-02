@@ -465,16 +465,16 @@ for (const [width, colorScheme] of [
 			await renderedChange(canvas, () => choose(page, 'Show', label));
 			await expect.poll(() => new URL(page.url()).searchParams.get('sheet')).toBe(sheet);
 			const hero = page.getByRole('region', { name: label, exact: true });
-			await expect(metric(hero, reading)).toBeVisible();
+			await expect(metric(hero, reading)).toHaveCount(1);
 			await expect(canvas).toHaveAttribute('aria-label', label);
 			await expect.poll(() => distinctPixels(canvas)).toBe(true);
 			expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 			if (sheet === 'tubes') {
-				await expect(hero.getByText('Concealed', { exact: true })).toBeVisible();
+				await expect(metric(hero, 'Water service')).toHaveText('Concealed');
 				await renderedChange(canvas, () => choose(page, 'Fill', 'Transparency'));
 				await expect(canvas).toHaveAttribute('data-stage-display', 'transparency');
-				await expect(hero.getByText('Visible', { exact: true })).toBeVisible();
+				await expect(metric(hero, 'Water service')).toHaveText('Visible');
 			}
 			if (sheet === 'envelope') {
 				await renderedChange(canvas, () => choose(page, 'Membrane sag', 'Zero sag'));
@@ -493,12 +493,9 @@ for (const [width, colorScheme] of [
 	});
 }
 
+/** A demo reading from the shell's off-screen telemetry; the page shows no measurement box. */
 function metric(hero: Locator, label: string) {
-	return hero
-		.getByRole('group', { name: 'Measurements' })
-		.locator('dt')
-		.filter({ hasText: new RegExp(`^${label}$`) })
-		.locator('xpath=following-sibling::dd');
+	return hero.locator(`data[data-reading="${label}"]`);
 }
 
 async function choose(page: Page, control: string, option: string) {
@@ -637,7 +634,7 @@ for (const width of [1440, 390]) {
 		const condition = hero.getByRole('combobox', { name: 'Condition' });
 		await accordion.press('Enter');
 		await expect(condition).toBeHidden();
-		await expect(cistern).toBeVisible();
+		await expect(cistern).toHaveCount(1);
 		await accordion.press('Enter');
 		await expect(condition).toBeVisible();
 
@@ -772,7 +769,7 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 		});
 	});
 	await openLandscape(page);
-	await expect(page.getByRole('group', { name: 'Measurements' })).toContainText('Water share');
+	await expect(metric(page.locator('.demo-shell'), 'Water share')).toHaveCount(1);
 	const canvas = (await readyStages(page, 1)).first();
 	const builds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
 	const slider = page.getByRole('slider', { name: 'Runoff (ratio)', exact: true });
@@ -1023,11 +1020,19 @@ for (const viewport of [
 		await expect(hero).toHaveCSS('touch-action', 'auto');
 		await expect(canvas).toHaveCSS('touch-action', 'auto');
 		await expect(canvas).toBeInViewport({ ratio: 1 });
-		await expect(page.getByRole('combobox', { name: 'Preset' })).toBeInViewport({ ratio: 1 });
-		await expect(page.getByRole('button', { name: 'Enter fullscreen' })).toBeInViewport({
+		const sidebar = hero.getByRole('complementary', { name: 'River valley controls' });
+		await expect(sidebar.getByRole('button', { name: 'Enter fullscreen' })).toBeInViewport({
 			ratio: 1
 		});
-		const inspector = hero.getByRole('group', { name: 'Inspector', exact: true });
+		// One sidebar holds every control; nothing floats over the canvas.
+		for (const name of ['Plan', 'Iso'])
+			await expect(sidebar.getByRole('radio', { name })).toBeVisible();
+		for (const name of ['Reset view', 'New terrain'])
+			await expect(sidebar.getByRole('button', { name })).toBeVisible();
+		await expect(sidebar.getByRole('combobox', { name: 'Preset' })).toBeVisible();
+		await expect(hero.locator('.stage-view button')).toHaveCount(0);
+		await expect(hero.locator('data[data-reading]').first()).toBeHidden();
+		const inspector = sidebar;
 		for (const name of ['Meander', 'Relief', 'Runoff']) {
 			await expect(inspector.getByRole('slider', { name: `${name} (ratio)` })).toBeVisible();
 		}
@@ -1039,10 +1044,10 @@ for (const viewport of [
 		}
 		await hero.screenshot({ path: journeys.info().outputPath(`landscape-${viewport.width}.png`) });
 
-		await hero.getByRole('tab', { name: 'Code', exact: true }).click();
+		await hero.getByRole('button', { name: 'Code', exact: true }).click();
 		const source = hero.getByRole('region', { name: 'Preset source' });
-		await expect(source.locator('.cm-content')).toBeVisible();
-		await expect(canvas).toBeInViewport({ ratio: 1 });
+		await expect(source.locator('.cm-content')).toBeAttached();
+		if (viewport.width > 720) await expect(canvas).toBeInViewport({ ratio: 1 });
 		const stageBox = await canvas.boundingBox();
 		const sourceBox = await source.boundingBox();
 		if (!stageBox || !sourceBox) throw new Error('The stage and editor need layout boxes');
@@ -1139,7 +1144,23 @@ journeys('keeps the landscape stage and controls through fullscreen and exit', a
 	await expect(exit).toBeVisible();
 	await expectSameStage(true, previousFrame);
 	await expect(plan).toBeInViewport({ ratio: 1 });
-	await expect(page.locator('.demo-shell:fullscreen .demo-toolbar')).toBeInViewport();
+	// The stage fills the screen and the translucent sidebar floats over it.
+	const floating = page.locator('.demo-shell:fullscreen > .sidebar');
+	await expect(floating).toBeInViewport();
+	await expect(floating).toHaveCSS('position', 'absolute');
+	await expect(floating).toHaveCSS('backdrop-filter', /blur/);
+	const screenBox = await page.locator('.demo-shell:fullscreen').boundingBox();
+	const fullBox = await canvas.boundingBox();
+	expect(fullBox?.width).toBeCloseTo(screenBox?.width ?? 0, 0);
+	expect(fullBox?.height).toBeCloseTo(screenBox?.height ?? 0, 0);
+	await page.screenshot({ path: journeys.info().outputPath('landscape-fullscreen-1366.png') });
+	const hide = page.getByRole('button', { name: 'Hide controls' });
+	await hide.click();
+	await expect(plan).toBeHidden();
+	await page.getByRole('button', { name: 'Show controls' }).click();
+	await expect(plan).toBeVisible();
+	// Let the sidebar's own presence frames settle before measuring the stage at rest.
+	await page.waitForTimeout(300);
 	await expectStageIdle(page, canvas);
 	await plan.click();
 	await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
@@ -1154,7 +1175,8 @@ journeys('keeps the landscape stage and controls through fullscreen and exit', a
 	await enter.click();
 	await expect(exit).toBeVisible();
 	await expectSameStage(true, previousFrame);
-	await expect(page.locator('.demo-shell:fullscreen .demo-toolbar')).toBeInViewport();
+	await expect(page.locator('.demo-shell:fullscreen > .sidebar')).toBeInViewport();
+	await page.screenshot({ path: journeys.info().outputPath('landscape-fullscreen-390.png') });
 	await plan.focus();
 	previousFrame = Number(await canvas.getAttribute('data-stage-frames'));
 	await page.keyboard.press('Escape');
@@ -1175,7 +1197,7 @@ journeys(
 		await openLandscape(page);
 		const canvas = (await readyStages(page, 1)).first();
 		const hero = page.getByRole('region', { name: 'River valley' });
-		const readings = hero.getByRole('group', { name: 'Measurements' });
+		const reading = (label: string) => metric(hero, label);
 		const preset = hero.getByRole('combobox', { name: 'Preset' });
 		const manifest = JSON.parse(
 			await readFile(
@@ -1190,15 +1212,10 @@ journeys(
 		const codeWorkers = () => workers.filter((url) => /\/code\.worker[.-]/.test(url));
 
 		await expect(preset).toHaveText('Valley overview');
-		await expect(readings).toContainText('Relief');
-		await expect(readings).toContainText('Water share');
-		await expect(readings).toContainText('Lake area');
-		await expect(readings.locator('div').filter({ hasText: 'Valley length' })).toHaveText(
-			/Valley length\s*[\d,.]+\.\d{3}\s*km/
-		);
-		await expect(readings.locator('div').filter({ hasText: 'Median river width' })).toHaveText(
-			/Median river width\s*[\d,]+\s*m/
-		);
+		for (const label of ['Relief', 'Water share', 'Lake area'])
+			await expect(reading(label)).toHaveCount(1);
+		await expect(reading('Valley length')).toHaveText(/^[\d,.]+\.\d{3}\s*km$/);
+		await expect(reading('Median river width')).toHaveText(/^[\d,]+\s*m$/);
 		for (const attribute of ['data-generation-ms', 'data-projection-ms', 'data-triangles']) {
 			await expect(hero).toHaveAttribute(attribute, /^\d/);
 		}
@@ -1210,16 +1227,16 @@ journeys(
 		await choose(page, 'Preset', 'River meander');
 		await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
 		await expect(canvas).toHaveAttribute('data-stage-drawables', '1');
-		await expect(readings).toContainText('Measured sinuosity');
-		await expect(readings).toContainText('River length');
+		await expect(reading('Measured sinuosity')).toHaveCount(1);
+		await expect(reading('River length')).toHaveCount(1);
 		expect(await distinctPixels(canvas)).toBe(true);
 		await choose(page, 'Preset', 'Relief and contours');
 		await expect(canvas).toHaveAttribute('data-stage-view', 'iso');
 		await expect(canvas).toHaveAttribute('data-stage-drawables', '2');
-		await expect(readings).toContainText('Contour interval');
+		await expect(reading('Contour interval')).toHaveCount(1);
 		await choose(page, 'Preset', 'Tributary and side-lake');
 		await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
-		await expect(readings).toContainText('Lake area');
+		await expect(reading('Lake area')).toHaveCount(1);
 		await expect(hero.getByText('Seed 42', { exact: true })).toBeVisible();
 		await expect(hero.getByRole('slider', { name: 'Relief (ratio)' })).toHaveAttribute(
 			'aria-valuenow',
@@ -1232,10 +1249,10 @@ journeys(
 		await expect(hero.locator('.cm-editor')).toHaveCount(0);
 
 		const builds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
-		const panels = hero.getByRole('tablist', { name: 'Demo panel' });
-		const codeTab = panels.getByRole('tab', { name: 'Code', exact: true });
-		const inspectorTab = panels.getByRole('tab', { name: 'Inspector', exact: true });
-		await expect(inspectorTab).toHaveAttribute('aria-selected', 'true');
+		// Opening and closing the Code section stands in for the former panel tabs.
+		const codeTab = hero.getByRole('button', { name: 'Code', exact: true });
+		const inspectorTab = codeTab;
+		await expect(codeTab).toHaveAttribute('aria-expanded', 'false');
 		await codeTab.click();
 		const source = hero.getByRole('region', { name: 'Preset source' });
 		const content = source.locator('.cm-content');
@@ -1261,7 +1278,7 @@ journeys(
 		expect(fetched(clientAsset)).toBe(true);
 		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
 		await expect(hero.locator('canvas')).toHaveCount(1);
-		// The stage keeps its place and the side column holds the editor beside it.
+		// The stage keeps its place and the sidebar holds the editor beside it.
 		const stageBox = await canvas.boundingBox();
 		const sourceBox = await source.boundingBox();
 		expect(sourceBox && stageBox && sourceBox.x).toBeGreaterThan(
@@ -1308,7 +1325,7 @@ journeys(
 		await reset.focus();
 		await expect(reset).toBeFocused();
 		await page.keyboard.press('Enter');
-		await expect(hero.getByRole('group', { name: 'Inspector', exact: true })).toBeFocused();
+		await expect(hero.locator('.sidebar-preset')).toBeFocused();
 		await expect(reset).toHaveCount(0);
 		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
 			'aria-valuenow',
@@ -1336,11 +1353,7 @@ journeys('opens the landscape side-lake deep link in Plan', async ({ page }) => 
 		'1'
 	);
 	await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
-	const lake = hero
-		.getByRole('group', { name: 'Measurements' })
-		.getByText('Lake area')
-		.locator('..');
-	await expect(lake).toContainText(/(?:[1-9]\d*\.\d+|0\.\d*[1-9])\s*km²/);
+	await expect(metric(hero, 'Lake area')).toHaveText(/(?:[1-9]\d*\.\d+|0\.\d*[1-9])\s*km²/);
 });
 
 // City tabs and focus must change the displayed subject. This catches dead controls
@@ -1581,7 +1594,7 @@ journeys('changes the /surfaces plate level and transparency on one stage', asyn
 	const hero = page.getByRole('region', { name: 'Material specimens' });
 	const transparency = hero.getByRole('switch', { name: 'Transparency' });
 	const builds = () => canvas.getAttribute('data-stage-drawable-builds');
-	await expect(metric(hero, 'Body triangles')).toBeVisible();
+	await expect(metric(hero, 'Body triangles')).toHaveCount(1);
 	await renderedChange(canvas, () => choose(page, 'Walls', 'Stripe laminate'));
 	const module = hero.getByRole('slider', { name: /Pattern scale/ });
 	await module.press('ArrowRight');
@@ -1605,7 +1618,7 @@ journeys('changes the /surfaces plate level and transparency on one stage', asyn
 	await renderedChange(canvas, () => choose(page, 'Specimen', 'Body'));
 	await expect(canvas).toHaveAttribute('aria-label', /^Stripe laminate library model/);
 	await expect(hero.getByRole('combobox', { name: 'Level' })).toHaveText('Plain');
-	await expect(metric(hero, 'Body triangles')).toBeVisible();
+	await expect(metric(hero, 'Body triangles')).toHaveCount(1);
 	expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 });
 
@@ -1689,10 +1702,10 @@ for (const [route, preset, filename, edit, reading, value] of [
 		await expect(shell.locator('.cm-editor')).toHaveCount(0);
 		await choose(page, 'Preset', preset);
 		const readingValue = metric(shell, reading);
-		await expect(readingValue).toBeVisible();
+		await expect(readingValue).toHaveCount(1);
 		const before = await readingValue.textContent();
 		await renderedChange(canvas, () => shell.getByRole('radio', { name: 'Plan' }).click());
-		await shell.getByRole('tab', { name: 'Code' }).click();
+		await shell.getByRole('button', { name: 'Code', exact: true }).click();
 		const editor = shell.locator('.cm-content');
 		await expect(editor).toContainText(`function ${filename}`);
 		const original = await readFile(
@@ -1711,7 +1724,7 @@ for (const [route, preset, filename, edit, reading, value] of [
 		await expect(readingValue).toHaveText(value);
 		await expect(shell.getByLabel('Code diagnostics')).toHaveCount(0);
 		await shell.screenshot({ path: journeys.info().outputPath(`${route}-code.png`) });
-		await shell.getByRole('tab', { name: 'Inspector' }).click();
+		await shell.getByRole('button', { name: 'Code', exact: true }).click();
 		await shell.getByRole('button', { name: 'Reset to preset' }).click();
 		await expect(readingValue).toHaveText(before ?? '');
 		await expect(shell.locator('canvas')).toHaveCount(1);
@@ -1722,10 +1735,10 @@ journeys('keeps the Court house preset when opening /architecture?sheet=town', a
 	await open(page, '/architecture?sheet=town');
 	await readyStages(page, 1);
 	const shell = page.locator('.demo-shell');
-	await expect(metric(shell, 'Houses')).toBeVisible();
+	await expect(metric(shell, 'Houses')).toHaveCount(1);
 	await shell.getByRole('button', { name: 'Reset to preset' }).click();
 	await expect(metric(shell, 'Houses')).toHaveCount(0);
-	await expect(metric(shell, 'Floor area')).toBeVisible();
+	await expect(metric(shell, 'Floor area')).toHaveCount(1);
 	await expect(shell.getByRole('combobox', { name: 'Show' })).toContainText('One house');
 });
 

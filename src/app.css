@@ -12,6 +12,8 @@
 	/* Stock out of focus: pale veil, pencil paper, graphite edges and ground shade */
 	--stock-veil: color-mix(in oklab, var(--paper) 88%, var(--ink-3));
 	--stock-pencil: color-mix(in oklab, var(--paper) 94%, var(--ink-3));
+	/* A translucent surface floating over a fullscreen view; the blur keeps its text legible. */
+	--overlay-surface: color-mix(in oklab, var(--paper) 80%, transparent);
 	--stock-line: color-mix(in oklab, var(--ink) 62%, var(--ink-2));
 	--ground-shadow: color-mix(in oklab, var(--paper-2) 64%, var(--ink-2));
 	--cat-living: oklch(0.75 0.125 62);
@@ -147,6 +149,7 @@
 	--bar: 8px;
 	--hair: 1px;
 	--stroke: 2px;
+	--overlay-blur: 12px;
 	--ease: cubic-bezier(0.2, 0, 0, 1);
 	--fast: 120ms;
 }
@@ -166,6 +169,7 @@
 	--height-line: #633b22;
 	--stock-veil: color-mix(in oklab, var(--paper) 74%, var(--ink-3));
 	--stock-pencil: color-mix(in oklab, var(--paper) 82%, var(--ink-3));
+	--overlay-surface: color-mix(in oklab, var(--paper) 74%, transparent);
 	--stock-line: var(--ink-2);
 	--district-detached: oklch(from var(--blueprint) calc(l + 0.03) calc(c * 0.9) h);
 	--district-block: oklch(from var(--blueprint) calc(l - 0.05) c h);
@@ -604,7 +608,6 @@
 		font: var(--text-xs) / 1.5 var(--font-mono);
 		tab-size: 2;
 	}
-	.valley-controls { align-items: center; column-gap: var(--space-2); margin-inline-end: auto; }
 
 	/* Book frame */
 	.site-header {
@@ -1113,40 +1116,84 @@
 
 /* prettier-ignore */
 @layer interface {
-	.demo-shell { display: grid; gap: var(--space-3); min-inline-size: 0; }
-	.demo-toolbar { justify-content: flex-end; align-items: center; column-gap: var(--space-2); }
-	.demo-toolbar .control { --control-size: var(--ctl-c); }
-	.demo-toolbar > .control-switch-field { margin-inline-end: auto; }
-	/* The side column keeps its place beside the stage; the Code tab only widens it. */
-	.demo-layout {
+	/* One frame for every lead demo: the stage and one accordion sidebar beside it. */
+	.demo-shell {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
 		align-items: start;
 		gap: var(--space-3);
+		min-inline-size: 0;
 	}
-	.demo-shell[data-code-open='true'] .demo-layout { grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem); }
-	.demo-shell[data-mode='drawer'] .demo-layout { grid-template-columns: minmax(0, 1fr); }
+	.demo-shell[data-code-open='true'] { grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem); }
+	.demo-shell > p { grid-column: 1 / -1; margin: 0; }
 	.demo-stage { min-inline-size: 0; }
 	.demo-stage > .frame { inline-size: 100%; }
-	.demo-side { display: grid; gap: var(--space-3); min-inline-size: 0; }
-	.demo-side > .control-tabs { inline-size: 100%; min-inline-size: 0; }
-	.demo-side .control-tabs-list { gap: 0; }
-	.demo-side .control-tab[data-icon] { --control-size: var(--ctl-c); border: var(--hair) solid var(--ink); border-block-end: 0; }
-	.demo-side .control-tab[data-icon] + .control-tab[data-icon] { margin-inline-start: calc(-1 * var(--hair)); }
-	.demo-side .control-tab-panel { padding: 0; }
 	.chapter-hero.demo-shell {
 		--landscape-frame-height: clamp(20rem, 54svh, 34rem);
 		touch-action: auto;
 	}
 	.chapter-hero .demo-stage > .frame { block-size: var(--landscape-frame-height); aspect-ratio: auto; }
-	.demo-shell:fullscreen {
+	.sidebar {
+		display: grid;
 		align-content: start;
-		overflow: auto;
+		min-inline-size: 0;
+		border: var(--hair) solid var(--ink);
 		background: var(--paper);
-		padding: var(--space-4);
 	}
-	.chapter-hero.demo-shell:fullscreen { --landscape-frame-height: clamp(20rem, 75svh, 52rem); }
-	.demo-shell:fullscreen .demo-toolbar { position: sticky; inset-block-start: 0; z-index: 1; background: var(--paper); }
+	.chapter-hero > .sidebar { max-block-size: var(--landscape-frame-height); overflow-y: auto; overscroll-behavior: contain; }
+	.sidebar-head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+		border-block-end: var(--hair) solid var(--line);
+	}
+	.sidebar[data-collapsed='true'] > .sidebar-head { border-block-end: 0; }
+	.sidebar-head .control { --control-size: var(--ctl-c); }
+	.sidebar-title { margin-inline-end: auto; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.sidebar .control-accordion, .sidebar .control-slider-field { inline-size: 100%; }
+	.sidebar .control-accordion > * + * { margin-block-start: 0; }
+	.sidebar .control-accordion-heading { border-block-start-color: var(--line); }
+	.sidebar .control-accordion > :first-child .control-accordion-heading { border-block-start: 0; }
+	.sidebar .control-accordion-trigger { background: var(--paper-2); color: var(--ink); }
+	.sidebar .control-accordion-trigger:is(:hover, :focus-visible) { background: var(--paper-3); }
+	.sidebar .control-accordion-panel { padding: var(--space-3) var(--space-4) var(--space-4); }
+	.sidebar .control-select-field, .sidebar .inspector-controls > .cluster { min-inline-size: 0; }
+	.sidebar .control-select-field .control { justify-content: space-between; white-space: normal; }
+	.sidebar-row { align-items: center; column-gap: var(--space-2); }
+	.sidebar-row .control { --control-size: var(--ctl-c); }
+	.sidebar-preset { display: grid; gap: var(--space-3); }
+	.sidebar-preset:focus { outline: none; }
+	.sidebar-status { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-2); }
+	.sidebar-status > .control-icon-button { --control-size: var(--ctl-c); }
+	.sidebar .control-accordion-panel:has(> .code-editor) { padding: 0; }
+	.sidebar .code-editor { border: 0; }
+	/* Fullscreen: the stage fills the screen and the sidebar floats over it. */
+	.demo-shell:fullscreen { display: block; position: relative; overflow: hidden; background: var(--paper); }
+	.demo-shell:fullscreen > .demo-stage, .demo-shell:fullscreen > .demo-stage > .frame { block-size: 100%; }
+	.demo-shell:fullscreen > .demo-stage > .frame { border: 0; }
+	.demo-shell:fullscreen > .sidebar {
+		position: absolute;
+		inset-block-start: var(--space-4);
+		inset-inline-end: var(--space-4);
+		inline-size: min(20rem, calc(100% - 2 * var(--space-4)));
+		max-block-size: calc(100% - 2 * var(--space-4));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		border-color: var(--line);
+		background: var(--overlay-surface);
+		backdrop-filter: blur(var(--overlay-blur));
+	}
+	.demo-shell[data-code-open='true']:fullscreen > .sidebar { inline-size: min(30rem, calc(100% - 2 * var(--space-4))); }
+	.demo-shell:fullscreen .sidebar :is(.control-accordion-trigger, .control-accordion-panel) { background: transparent; }
+	.demo-shell:fullscreen .sidebar .control-accordion-trigger:is(:hover, :focus-visible) { background: var(--ink); color: var(--paper); }
+	.demo-shell:fullscreen > p {
+		position: absolute;
+		inset-block-end: var(--space-4);
+		inset-inline-start: var(--space-4);
+		padding: var(--space-2) var(--space-3);
+		background: var(--overlay-surface);
+	}
 	.code-editor {
 		min-inline-size: 0;
 		border: var(--hair) solid var(--ink);
@@ -1164,11 +1211,16 @@
 	}
 	.code-editor-diagnostics .control { white-space: normal; text-align: start; text-transform: none; max-inline-size: 100%; }
 	@media (max-width: 720px) {
-		.chapter-hero .demo-toolbar { column-gap: var(--space-1); }
 		.chapter-hero.demo-shell { --landscape-frame-height: clamp(17rem, 40svh, 23rem); }
-		.chapter-hero.demo-shell:fullscreen { --landscape-frame-height: clamp(17rem, 58svh, 30rem); }
-		.demo-shell .demo-layout,
-		.demo-shell[data-code-open='true'] .demo-layout { grid-template-columns: minmax(0, 1fr); }
+		.demo-shell, .demo-shell[data-code-open='true'] { grid-template-columns: minmax(0, 1fr); }
+		.chapter-hero > .sidebar { max-block-size: none; overflow-y: visible; }
+		.demo-shell:fullscreen > .sidebar,
+		.demo-shell[data-code-open='true']:fullscreen > .sidebar {
+			inset-block: auto var(--space-3);
+			inset-inline: var(--space-3);
+			inline-size: auto;
+			max-block-size: 45%;
+		}
 	}
 }
 
@@ -1176,10 +1228,6 @@
 .code-editor .code-editor-host .cm-editor {
 	font-size: var(--text-s);
 	block-size: clamp(14rem, 40vh, 30rem);
-}
-/* Tab strip plus editor match the stage height beside them. */
-.chapter-hero .code-editor .code-editor-host .cm-editor {
-	block-size: calc(var(--landscape-frame-height) - var(--ctl-c) - 2 * var(--hair));
 }
 .code-editor .code-editor-host .cm-scroller {
 	font-family: var(--font-mono);

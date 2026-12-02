@@ -5,13 +5,11 @@
 	import { untrack } from 'svelte';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { ParameterTable } from '$lib/ui/inspector';
-	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
-	import { viewItems } from '../view-icons';
 	import { createArchitectureDemo } from './demo';
 	import { architectureGroups, parameters } from './descriptor';
 	import { houseLabel } from './production';
@@ -60,13 +58,6 @@
 <ChapterHeader number={chapter.number} title={chapter.title} />
 
 <DemoShell {session} {groups} {heroLabel}>
-	{#snippet hud()}
-		<ToggleGroup
-			label="View"
-			items={viewItems}
-			bind:value={() => view, (value) => session.setView(value === 'plan' ? 'plan' : 'iso')}
-		/>
-	{/snippet}
 	{#snippet stage(stageState)}
 		<!-- Landscape rendering is selected when the stage opens. -->
 		{#key Boolean(stageProps.landscape)}

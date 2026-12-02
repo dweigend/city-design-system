@@ -660,10 +660,10 @@ const ui: DesignPrinciple[] = [
 		id: 'UI-3',
 		page: 'interface',
 		title: 'Lead demo, then single demos',
-		rule: 'Each chapter opens with a combined lead demo on one persistent StageView, with optional chapter controls and a floating HUD in fullscreen, followed by two to five lazy-loaded single-aspect demos with only Play and Stop and at most one running at a time.',
+		rule: 'Each chapter opens with a combined lead demo on one persistent StageView beside one accordion sidebar (UI-6), followed by two to five lazy-loaded single-aspect demos with only Play and Stop and at most one running at a time.',
 		reason:
 			'Readers can explore the chapter as a whole before isolating one aspect. Each single-aspect demo starts still and returns to that state when stopped.',
-		decided: '2026-11-25'
+		decided: '2026-12-02'
 	},
 	{
 		id: 'UI-4',
@@ -683,6 +683,16 @@ const ui: DesignPrinciple[] = [
 			'Short text labels in capitals compete with the drawing and push panels apart. An icon keeps the same meaning in a fraction of the space: theme, view, new terrain, fullscreen, reset and panel tabs carry icons, while names, values and section headings stay in words.',
 		decided: '2026-12-02',
 		demo: { route: '/interface', label: 'Use the icon controls' }
+	},
+	{
+		id: 'UI-6',
+		page: 'interface',
+		title: 'One accordion sidebar',
+		rule: 'Every lead demo keeps all its controls (seed, view, camera reset, fullscreen, preset, parameters and code) in one sidebar of collapsible sections beside the view, and in fullscreen the view fills the screen while that sidebar floats over it on a translucent, blurred surface that the reader can hide, with no measurement box and no buttons on the canvas.',
+		reason:
+			'Controls scattered over and around the canvas compete with the drawing and change from chapter to chapter. One frame with the same top bar, view and sidebar everywhere lets each chapter add only its own sections, and the picture stays free of chrome.',
+		decided: '2026-12-02',
+		demo: { route: '/landscape', label: 'Open the sidebar sections' }
 	}
 ];
 

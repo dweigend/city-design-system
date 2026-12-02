@@ -5,13 +5,11 @@
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { resolveInput } from '$lib/core/params';
 	import { ParameterTable } from '$lib/ui/inspector';
-	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
-	import { viewItems } from '../view-icons';
 	import { createSurfaceDemo } from './demo';
 	import { parameters, surfaceGroups, surfaceSchema } from './descriptor';
 	import { readSurfaceStage } from './production';
@@ -52,15 +50,6 @@
 <ChapterHeader title={chapter.title} />
 
 <DemoShell {session} {groups} heroLabel="Material specimens">
-	{#snippet hud()}
-		<ToggleGroup
-			label="View"
-			items={viewItems}
-			bind:value={
-				() => session.snapshot.view, (value) => session.setView(value === 'plan' ? 'plan' : 'iso')
-			}
-		/>
-	{/snippet}
 	{#snippet stage(stageState)}
 		<StageViewer {...stageState} {...stageProps} />
 	{/snippet}

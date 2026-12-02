@@ -2,8 +2,12 @@
 
 /** Edit caller-owned values and run actions in independently collapsible groups. */
 export { default as InspectorPanel } from './InspectorPanel.svelte';
+/** Show one group's controls and actions, for example inside a sidebar section. */
+export { default as InspectorControls } from './InspectorControls.svelte';
 /** Display numeric and text measurements, with a pending state and optional legend. */
 export { default as KpiList } from './KpiList.svelte';
+/** Format a reading value with its precision and unit, such as "1,420 kg". */
+export { formatReading } from './format';
 /** Document the same parameter metadata used by the inspector controls. */
 export { default as ParameterTable } from './ParameterTable.svelte';
 export type {

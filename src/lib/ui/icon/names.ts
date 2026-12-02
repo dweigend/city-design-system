@@ -21,4 +21,6 @@ export type IconName =
 	| 'sliders'
 	| 'reset'
 	| 'box'
-	| 'square';
+	| 'square'
+	| 'panel-close'
+	| 'panel-open';

@@ -42,6 +42,7 @@ const configOwners = {
 	'lib/ui/select': 'select',
 	'lib/ui/slider': 'slider',
 	'lib/ui/tabs': 'tabs',
+	'lib/ui/sidebar': 'sidebar',
 	'lib/scene/stage': 'stage',
 	'lib/scene/surface': 'surface',
 	'lib/domain/material': 'material',

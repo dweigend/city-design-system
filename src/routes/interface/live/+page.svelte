@@ -2,7 +2,6 @@
 	import { onDestroy, type ComponentProps } from 'svelte';
 	import { defineInput, resolveInput } from '$lib/core/params';
 	import StageViewer from '../../StageViewer.svelte';
-	import { Switch } from '$lib/ui/switch';
 	import type { InspectorGroup } from '$lib/ui/inspector';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import { createDemoSession } from '../../_inspector/session.svelte';
@@ -79,14 +78,6 @@ export default { kind: 'request', input: { height } };
 	<DemoShell {session} {groups}>
 		{#snippet stage(props: Pick<ComponentProps<typeof StageViewer>, 'drawables' | 'view'>)}
 			<StageViewer {...props} display="normal" label="Preset block" />
-		{/snippet}
-		{#snippet hud()}
-			<Switch
-				label="Plan view"
-				bind:checked={
-					() => session.snapshot.view === 'plan', (plan) => session.setView(plan ? 'plan' : 'iso')
-				}
-			/>
 		{/snippet}
 	</DemoShell>
 </section>

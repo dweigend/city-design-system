@@ -36,6 +36,9 @@
 		/** The host can reserve R for its own shortcut. */
 		resetKey?: boolean;
 		cameraControls?: Snippet<[reset: () => void]>;
+		/** Receives the camera reset while navigation is active, and undefined when it ends, so
+		 * a host can offer the reset outside the canvas. */
+		onCameraReset?: (reset: (() => void) | undefined) => void;
 		/** Budgeted work run at the start of each frame while `run` returns true. Pass a new object
 		 * to restart it after it finished. */
 		frameWork?: Readonly<{ run: () => boolean }>;
@@ -59,6 +62,7 @@
 		dragSlopPx,
 		resetKey = true,
 		cameraControls,
+		onCameraReset,
 		frameWork
 	}: Props = $props();
 	let canvas = $state<HTMLCanvasElement>();
@@ -153,7 +157,13 @@
 			{ wheelRequiresFocus: true, resetKey, touchOrbit: () => touchOrbit ?? false, dragSlopPx }
 		);
 		navigation = next;
-		return () => next.delete();
+		// Read the callback once: props must not be read again while the view tears down.
+		const publish = untrack(() => onCameraReset);
+		publish?.(next.reset);
+		return () => {
+			publish?.(undefined);
+			next.delete();
+		};
 	});
 	$effect.pre(() => {
 		void fit;

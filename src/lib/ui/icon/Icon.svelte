@@ -13,6 +13,8 @@
 		Minimize,
 		Moon,
 		MousePointer2,
+		PanelRightClose,
+		PanelRightOpen,
 		Paintbrush,
 		Redo2,
 		RotateCcw,
@@ -48,7 +50,9 @@
 		sliders: SlidersHorizontal,
 		reset: RotateCcw,
 		box: Box,
-		square: Square
+		square: Square,
+		'panel-close': PanelRightClose,
+		'panel-open': PanelRightOpen
 	} satisfies Record<IconName, typeof X>;
 
 	interface Props {

@@ -2,14 +2,12 @@
 	import { page } from '$app/state';
 	import { resolveInput } from '$lib/core/params';
 	import { ParameterTable } from '$lib/ui/inspector';
-	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
 	import { houseUses } from '../house-uses';
-	import { viewItems } from '../view-icons';
 	import { createSupplyDemo } from './demo';
 	import { parameters, supplyGroups, supplySchema } from './descriptor';
 	import { readSupplyStage } from './production';
@@ -41,15 +39,6 @@
 
 <div class="supply-demo">
 	<DemoShell {session} {groups} {heroLabel}>
-		{#snippet hud()}
-			<ToggleGroup
-				label="View"
-				items={viewItems}
-				bind:value={
-					() => session.snapshot.view, (value) => session.setView(value === 'plan' ? 'plan' : 'iso')
-				}
-			/>
-		{/snippet}
 		{#snippet stage(stageState)}
 			<StageViewer {...stageState} {...stageProps} />
 		{/snippet}

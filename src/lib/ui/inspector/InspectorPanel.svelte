@@ -1,11 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Accordion } from '../accordion';
-	import { Button } from '../button';
 	import { IconButton } from '../icon-button';
-	import { Select } from '../select';
-	import { Switch } from '../switch';
-	import InspectorSlider from './InspectorSlider.svelte';
+	import InspectorControls from './InspectorControls.svelte';
 	import type { InspectorGroup } from './types';
 
 	interface Props {
@@ -45,11 +42,6 @@
 		open = next;
 	}
 
-	function choiceId(value: string | number) {
-		// Select accepts string IDs. Keep 1 and '1' distinct and reserve the empty ID.
-		return `${typeof value}:${value}`;
-	}
-
 	function reset() {
 		panelRoot.focus();
 		onReset?.();
@@ -64,42 +56,7 @@
 		{#snippet panel(id)}
 			{@const group = groups.find((group) => group.id === id)}
 			{#if group}
-				<div class="inspector-controls">
-					{#each group.controls as control (control.id)}
-						{#if control.kind === 'number'}
-							<InspectorSlider {control} />
-						{:else if control.kind === 'boolean'}
-							<Switch
-								label={control.label}
-								disabled={control.disabled}
-								bind:checked={() => control.value, control.onChange}
-							/>
-						{:else}
-							<Select
-								label={control.label}
-								items={control.options.map((option) => ({
-									...option,
-									value: choiceId(option.value)
-								}))}
-								{portalTo}
-								bind:value={
-									() => choiceId(control.value),
-									(id) => {
-										const option = control.options.find((option) => choiceId(option.value) === id);
-										if (option && !option.disabled) control.onChange(option.value);
-									}
-								}
-							/>
-						{/if}
-					{/each}
-					{#if group.actions?.length}
-						<div class="cluster">
-							{#each group.actions as action (action.id)}
-								<Button label={action.label} disabled={action.disabled} onclick={action.onClick} />
-							{/each}
-						</div>
-					{/if}
-				</div>
+				<InspectorControls {group} {portalTo} />
 			{/if}
 		{/snippet}
 	</Accordion>

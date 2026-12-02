@@ -4,13 +4,12 @@
 	import { IconButton } from '$lib/ui/icon-button';
 	import StageViewer from '../StageViewer.svelte';
 	import { ParameterTable } from '$lib/ui/inspector';
-	import { ToggleGroup } from '$lib/ui/toggle-group';
+	import { SidebarSection } from '$lib/ui/sidebar';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { chapterAt } from '../chapters';
-	import { viewIcons } from '../view-icons';
 	import { createLandscapeDemo, fit, parameters, terrainGroups, terrainTelemetry } from './demo';
-	import { nextSeed, presetDefaults, viewParameter, type PresetId } from './descriptor';
+	import { nextSeed, presetDefaults, type PresetId } from './descriptor';
 
 	const chapter = chapterAt('/landscape');
 	const demo = $derived(createLandscapeDemo(page.url.searchParams));
@@ -32,23 +31,18 @@
 
 <ChapterHeader title={chapter.title} />
 
-<DemoShell {session} {groups} {telemetry} heroLabel="River valley">
-	{#snippet hud()}
-		<div class="cluster valley-controls">
-			<IconButton
-				icon="dices"
-				label="New terrain"
-				onclick={() => session.setInput({ ...session.snapshot.input, seed: nextSeed(seed) })}
-			/>
-			<span class="data">Seed {seed}</span>
-		</div>
-		<ToggleGroup
-			label={viewParameter.label}
-			items={viewParameter.options.map((option) => ({ ...option, icon: viewIcons[option.value] }))}
-			bind:value={
-				() => session.snapshot.view, (value) => session.setView(value === 'plan' ? 'plan' : 'iso')
-			}
-		/>
+<DemoShell {session} {groups} {telemetry} heroLabel="River valley" openSections={['seed']}>
+	{#snippet sections()}
+		<SidebarSection value="seed" label="Seed">
+			<div class="cluster sidebar-row">
+				<IconButton
+					icon="dices"
+					label="New terrain"
+					onclick={() => session.setInput({ ...session.snapshot.input, seed: nextSeed(seed) })}
+				/>
+				<span class="data">Seed {seed}</span>
+			</div>
+		</SidebarSection>
 	{/snippet}
 	{#snippet stage(stageState)}
 		<StageViewer
