@@ -939,9 +939,7 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-// Changing the camera must render without rebuilding geometry (R07). This catches replacement
-// of GPU drawables that headless checks cannot observe. Uses the existing stage metrics.
-journeys('switches landscape camera without rebuilding drawables', async ({ page }) => {
+async function trackTerrainJobs(page: Page) {
 	await page.addInitScript(() => {
 		const post = Worker.prototype.postMessage;
 		let jobs = 0;
@@ -956,12 +954,18 @@ journeys('switches landscape camera without rebuilding drawables', async ({ page
 			else post.call(this, message, options);
 		};
 	});
+	return () => page.evaluate(() => Reflect.get(window, 'terrainJobs'));
+}
+
+// Changing the camera must render without rebuilding geometry (R07).
+journeys('switches landscape camera without rebuilding drawables', async ({ page }) => {
+	const readJobs = await trackTerrainJobs(page);
 	await openLandscape(page);
 	const canvas = (await readyStages(page, 1)).first();
 	const builds = await canvas.getAttribute('data-stage-drawable-builds');
 	expect(Number(builds)).toBeGreaterThan(0);
 	const view = page.getByRole('radiogroup', { name: 'View' });
-	const jobs = await page.evaluate(() => Reflect.get(window, 'terrainJobs'));
+	const jobs = await readJobs();
 	expect(jobs).toBe(1);
 	for (const [name, value] of [
 		['Plan', 'plan'],
@@ -979,7 +983,152 @@ journeys('switches landscape camera without rebuilding drawables', async ({ page
 		.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
 		.toBeGreaterThan(frames);
 	await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
-	expect(await page.evaluate(() => Reflect.get(window, 'terrainJobs'))).toBe(jobs);
+	expect(await readJobs()).toBe(jobs);
+});
+
+async function cameraState(canvas: Locator) {
+	return canvas.evaluate((element) => {
+		const { stageCenter, stageDirection, stageWidth } = (element as HTMLCanvasElement).dataset;
+		const rounded = (value: string | undefined) =>
+			value
+				?.split(',')
+				.map((coordinate) => Math.round(Number(coordinate) * 1e6) / 1e6)
+				.join(',');
+		return {
+			center: rounded(stageCenter),
+			direction: rounded(stageDirection),
+			width: Number(stageWidth)
+		};
+	});
+}
+
+async function canvasCenter(canvas: Locator) {
+	await canvas.scrollIntoViewIfNeeded();
+	const box = await canvas.boundingBox();
+	if (!box) throw new Error('The canvas needs a layout box');
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+async function mouseDrag(page: Page, canvas: Locator, button: 'left' | 'right' = 'left') {
+	const { x, y } = await canvasCenter(canvas);
+	await page.mouse.move(x, y);
+	await page.mouse.down({ button });
+	await page.mouse.move(x + 54, y - 25, { steps: 4 });
+	await page.mouse.up({ button });
+}
+
+journeys(
+	'navigates the desktop landscape camera without model work or idle frames (#168)',
+	async ({ page }) => {
+		const readJobs = await trackTerrainJobs(page);
+		await openLandscape(page);
+		const canvas = (await readyStages(page, 1)).first();
+		const initial = await cameraState(canvas);
+		const builds = await canvas.getAttribute('data-stage-drawable-builds');
+		const jobs = await readJobs();
+		expect(jobs).toBe(1);
+
+		await mouseDrag(page, canvas);
+		await expect
+			.poll(async () => (await cameraState(canvas)).direction)
+			.not.toBe(initial.direction);
+		const orbit = await cameraState(canvas);
+		expect(orbit.center).toBe(initial.center);
+		expect(orbit.width).toBe(initial.width);
+
+		await mouseDrag(page, canvas, 'right');
+		await expect.poll(async () => (await cameraState(canvas)).center).not.toBe(orbit.center);
+		const rightPan = await cameraState(canvas);
+		expect(rightPan.direction).toBe(orbit.direction);
+		await page.keyboard.down('Shift');
+		await mouseDrag(page, canvas);
+		await page.keyboard.up('Shift');
+		await expect.poll(async () => (await cameraState(canvas)).center).not.toBe(rightPan.center);
+		const shiftPan = await cameraState(canvas);
+		expect(shiftPan.direction).toBe(orbit.direction);
+		expect(shiftPan.width).toBe(initial.width);
+
+		await page.getByRole('button', { name: 'Reset view' }).focus();
+		const { x, y } = await canvasCenter(canvas);
+		await page.mouse.move(x, y);
+		const scroll = await page.evaluate(() => scrollY);
+		await page.mouse.wheel(0, 100);
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scroll);
+		expect(await cameraState(canvas)).toEqual(shiftPan);
+
+		await canvas.focus();
+		const focused = await canvasCenter(canvas);
+		await page.mouse.move(focused.x, focused.y);
+		await page.mouse.wheel(0, -180);
+		await expect.poll(async () => (await cameraState(canvas)).width).toBeLessThan(initial.width);
+		await page.getByRole('button', { name: 'Reset view' }).click();
+		await expect.poll(() => cameraState(canvas)).toEqual(initial);
+		await expectStageIdle(page, canvas);
+		await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
+		expect(await readJobs()).toBe(jobs);
+	}
+);
+
+journeys.describe('390px touch camera (#168)', () => {
+	journeys.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+	journeys('scrolls the page and orbits and pinches in sandbox Select', async ({ page }) => {
+		await open(page, '/sandbox');
+		const canvas = (await readyStages(page, 1)).first();
+		await expect(canvas).toHaveAttribute('data-stage-drawables', /^[1-9]/);
+		await page.getByRole('radio', { name: 'Select', exact: true }).tap();
+		const controls = page.getByRole('button', { name: 'Reset view' });
+		const cdp = await page.context().newCDPSession(page);
+		const gesture = async (...paths: { x: number; y: number }[][]) => {
+			for (const [index, touchPoints] of paths.entries()) {
+				await cdp.send('Input.dispatchTouchEvent', {
+					type: index === 0 ? 'touchStart' : 'touchMove',
+					touchPoints
+				});
+			}
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		};
+		let { x, y } = await canvasCenter(canvas);
+		const initial = await cameraState(canvas);
+		const scroll = await page.evaluate(() => scrollY);
+		await gesture([{ x, y }], [{ x, y: y - 35 }], [{ x, y: y - 95 }], [{ x, y: y - 150 }]);
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scroll);
+		expect(await cameraState(canvas)).toEqual(initial);
+
+		({ x, y } = await canvasCenter(canvas));
+		await gesture([{ x, y }], [{ x: x + 24, y }], [{ x: x + 70, y }]);
+		await expect
+			.poll(async () => (await cameraState(canvas)).direction)
+			.not.toBe(initial.direction);
+		const orbit = await cameraState(canvas);
+		expect(orbit.center).toBe(initial.center);
+		expect(orbit.width).toBe(initial.width);
+
+		await gesture(
+			[
+				{ x: x - 30, y },
+				{ x: x + 30, y }
+			],
+			[
+				{ x: x - 45, y },
+				{ x: x + 75, y }
+			],
+			[
+				{ x: x - 50, y },
+				{ x: x + 90, y }
+			]
+		);
+		await expect.poll(async () => (await cameraState(canvas)).width).toBeLessThan(orbit.width);
+		const pinched = await cameraState(canvas);
+		expect(pinched.center).not.toBe(orbit.center);
+		expect(pinched.direction).toBe(orbit.direction);
+		await expect(page.getByRole('status')).not.toContainText('Nothing to select here.');
+		await page.touchscreen.tap(x, y);
+		await expect(page.getByRole('status')).toContainText('Nothing to select here.');
+		await controls.tap();
+		await expect.poll(() => cameraState(canvas)).toEqual(initial);
+		await canvas.screenshot({ path: journeys.info().outputPath('sandbox-touch-390.png') });
+	});
 });
 
 for (const viewport of [
@@ -1250,13 +1399,31 @@ journeys(
 		await expect(hero.getByText('Modified by inspector')).toHaveCount(0);
 		await codeTab.click();
 		await expect(content).toContainText('runoff: 1.5');
+		const editedBuilds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
+		await content.fill(
+			original.replace(
+				"return { kind: 'request', input }",
+				"return { kind: 'request', input: { ...input, runoff: 1.3 } }"
+			)
+		);
+		await inspectorTab.click();
+		await expect(source).toHaveCount(0);
+		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
+			'aria-valuenow',
+			'1.3'
+		);
+		await expect
+			.poll(async () => Number(await canvas.getAttribute('data-stage-drawable-builds')))
+			.toBeGreaterThan(editedBuilds);
+		await codeTab.click();
+		await expect(content).toContainText('runoff: 1.3');
 		await content.fill('export default (');
 		await expect(source.getByLabel('Code diagnostics')).toBeVisible();
 		await inspectorTab.click();
 		await expect(reset).toBeVisible();
 		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
 			'aria-valuenow',
-			'1.5'
+			'1.3'
 		);
 		await reset.focus();
 		await expect(reset).toBeFocused();
@@ -1749,6 +1916,33 @@ journeys('saves the default town with engine-portable revisions', async ({ page 
 		registryRevision: 'city-assets/4'
 	});
 });
+
+journeys(
+	'pans with the sandbox Paint tool active and keeps R for Reseed (#168)',
+	async ({ page }) => {
+		await open(page, '/sandbox');
+		const canvas = (await readyStages(page, 1)).first();
+		await expect(canvas).toHaveAttribute('data-stage-drawables', /^[1-9]/);
+		const stage = page.locator('[data-sandbox-placements]');
+		await expect(page.getByRole('radio', { name: 'Paint', exact: true })).toBeChecked();
+		await expect(stage).toHaveAttribute('data-sandbox-placements', '0');
+		const initial = await cameraState(canvas);
+		await mouseDrag(page, canvas, 'right');
+		await expect.poll(async () => (await cameraState(canvas)).center).not.toBe(initial.center);
+		const panned = await cameraState(canvas);
+		expect(panned.direction).toBe(initial.direction);
+		expect(panned.width).toBe(initial.width);
+		await expect(stage).toHaveAttribute('data-sandbox-placements', '0');
+		await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+		await expect(canvas).toBeFocused();
+		await page.keyboard.press('r');
+		await expect(page.getByRole('radio', { name: 'Reseed', exact: true })).toBeChecked();
+		expect(await cameraState(canvas)).toEqual(panned);
+		await page.getByRole('button', { name: 'Reset view' }).click();
+		await expect.poll(() => cameraState(canvas)).toEqual(initial);
+		await stage.screenshot({ path: journeys.info().outputPath('sandbox-desktop.png') });
+	}
+);
 
 // Painting and erasing change the document, and history and file actions preserve its contents.
 // This catches broken pointer handling, queue drains and file wiring beyond model tests.

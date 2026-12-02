@@ -47,8 +47,8 @@
 		code: CodeXml,
 		sliders: SlidersHorizontal,
 		reset: RotateCcw,
-		iso: Box,
-		plan: Square
+		box: Box,
+		square: Square
 	} satisfies Record<IconName, typeof X>;
 
 	interface Props {

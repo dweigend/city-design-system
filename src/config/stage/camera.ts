@@ -25,6 +25,30 @@ export const cameraSettings = defineSettings({
 		meaning: 'Default oblique camera elevation',
 		rationale: 'Shows the top while keeping walls prominent.'
 	},
+	stageOrbitBearingRate: {
+		value: 2 * Math.PI,
+		unit: 'rad/frame width',
+		meaning: 'Bearing change across the full width of the canvas',
+		rationale: 'A full-width drag makes one turn around the subject.'
+	},
+	stageOrbitElevationRate: {
+		value: Math.PI,
+		unit: 'rad/frame height',
+		meaning: 'Elevation change across the full height of the canvas',
+		rationale: 'A half-height drag covers the available elevation range.'
+	},
+	stageOrbitMinElevationRad: {
+		value: (3 * Math.PI) / 180,
+		unit: 'rad',
+		meaning: 'Minimum elevation while orbiting',
+		rationale: 'Keeps the view above the terrain underside.'
+	},
+	stageOrbitMaxElevationRad: {
+		value: Math.PI / 2,
+		unit: 'rad',
+		meaning: 'Maximum elevation while orbiting',
+		rationale: 'Stops at the overhead view.'
+	},
 	stageObliqueFill: {
 		value: 0.7,
 		unit: 'ratio',

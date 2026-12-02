@@ -29,7 +29,6 @@ import { shapeArrays } from './geometry';
 import { fillMaterial } from './material';
 import type { PartLook } from './rows';
 import { levels, type drawingPalette } from './tone';
-import { updateWarpNormals } from './warp-normals';
 
 type StrokeSpec = { kind: 'edge' | 'grid' | 'rim' | 'explicit'; edges: Edges };
 export type StrokeSource = StrokeSpec & { bounds: Box3 };
@@ -366,7 +365,7 @@ export function warpPart({ fill, drawable, bounds, individual, warpPositions }: 
 	const geometry = fill.mesh.geometry;
 	geometry.attributes.position.needsUpdate = true;
 	// Shadow fills are flat-shaded and never use their vertex normals.
-	if (drawable.finish !== 'shadow') updateWarpNormals(geometry);
+	if (drawable.finish !== 'shadow') geometry.computeVertexNormals();
 	bounds.copy(updateWarpBounds(geometry, geometry.getAttribute('position').array));
 	const strokes = new Map(individual.map(({ line, faces }) => [line.geometry, faces]));
 	for (const [geometry, faces] of strokes) {

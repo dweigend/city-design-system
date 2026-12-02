@@ -66,6 +66,7 @@ import { readDisplay } from './material';
 import { stageState } from './state';
 import { openDemandRenderer } from './renderer';
 import { createStage, type StageGpu } from './lifecycle';
+import { touchNavigation } from './touch-navigation';
 
 test('has no camera ray before a frame is displayed', () => {
 	expect(readRay(undefined, [15, -20])).toBeUndefined();
@@ -503,6 +504,107 @@ test('keeps the world point under the wheel and releases its listener on deletio
 	expect(projectFocus('iso', {}, [])).toBeUndefined();
 });
 
+test('touch navigation preserves vertical scrolling and pairs fingers for anchored pan and pinch', () => {
+	const target = new EventTarget();
+	const listeners = new AbortController();
+	const orbits: unknown[] = [];
+	const pans: unknown[] = [];
+	touchNavigation(
+		target as unknown as HTMLCanvasElement,
+		listeners.signal,
+		() => 'orbit',
+		() => false,
+		(from, to) => orbits.push([from, to]),
+		(from, to, ratio) => pans.push([from, to, ratio]),
+		6
+	);
+	const touch = (type: string, ...points: readonly [number, number][]) =>
+		target.dispatchEvent(
+			Object.assign(new Event(type, { cancelable: true }), {
+				targetTouches: points.map(([clientX, clientY]) => ({ clientX, clientY }))
+			})
+		);
+	try {
+		touch('touchstart', [10, 10]);
+		expect(touch('touchmove', [12, 40])).toBe(true);
+		expect(touch('touchmove', [80, 40])).toBe(true);
+		expect(orbits).toHaveLength(0);
+		touch('touchend');
+
+		touch('touchstart', [10, 10]);
+		expect(touch('touchmove', [14, 10])).toBe(true);
+		expect(touch('touchmove', [40, 12])).toBe(false);
+		expect(orbits).toEqual([
+			[
+				{ x: 10, y: 10 },
+				{ x: 40, y: 12 }
+			]
+		]);
+
+		touch('touchstart', [40, 12], [60, 12]);
+		expect(pans).toHaveLength(0);
+		expect(touch('touchmove', [45, 22], [85, 22])).toBe(false);
+		expect(pans).toEqual([[{ x: 50, y: 12 }, { x: 65, y: 22 }, 2]]);
+		touch('touchend', [85, 22]);
+		expect(touch('touchmove', [105, 22])).toBe(true);
+		expect(orbits).toHaveLength(1);
+		touch('touchend');
+		touch('touchstart', [10, 10]);
+		expect(touch('touchmove', [40, 10])).toBe(false);
+		expect(orbits).toHaveLength(2);
+	} finally {
+		listeners.abort();
+	}
+});
+
+test('owns secondary drags and pans along the orbited frame without a frame reader', () => {
+	const target = Object.assign(new EventTarget(), {
+		getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }),
+		focus: () => {},
+		setPointerCapture: () => {}
+	});
+	let fit: ViewFit = {};
+	const navigation = stageNavigation(
+		target as unknown as HTMLCanvasElement,
+		() => 2,
+		(next) => (fit = next)
+	);
+	const pointer = (type: string, button: number, clientX: number, clientY: number) =>
+		target.dispatchEvent(
+			Object.assign(new Event(type), {
+				pointerId: 1,
+				pointerType: 'mouse',
+				button,
+				clientX,
+				clientY
+			})
+		);
+	try {
+		pointer('pointerdown', 0, 100, 150);
+		pointer('pointermove', 0, 200, 30);
+		pointer('pointerup', 0, 200, 30);
+		pointer('lostpointercapture', 0, 200, 30);
+		expect(fit.orbit?.[1]).toBeGreaterThan(0);
+		const frame = cameraFrame(fitCamera('iso', stageExample().bounds, 4 / 3, true, fit), 400);
+
+		pointer('pointerdown', 2, 200, 150);
+		expect(navigation.owns(1)).toBe(true);
+		expect(navigation.owns(2)).toBe(false);
+		pointer('pointermove', 2, 210, 165);
+		const next = cameraFrame(fitCamera('iso', stageExample().bounds, 4 / 3, true, fit), 400);
+		const translation = displacement(frame.center, next.center);
+		expect(dotProduct(translation, frame.right)).toBeCloseTo(-20);
+		expect(dotProduct(translation, frame.imageUp)).toBeCloseTo(30);
+		expect(dotProduct(translation, frame.direction)).toBeCloseTo(0);
+		pointer('pointerup', 2, 210, 165);
+		expect(navigation.owns(1)).toBe(true);
+		pointer('lostpointercapture', 2, 210, 165);
+		expect(navigation.owns(1)).toBe(false);
+	} finally {
+		navigation.delete();
+	}
+});
+
 test('keeps the ground point under the cursor when a zoom also lowers the camera', () => {
 	// A 1,000 × 800 canvas zooms from a 2,400 m to a 1,200 m span; the camera pitch follows the span.
 	const bounds = { min: [-1500, -1000, 0], max: [1500, 1000, 40] } as const;
@@ -584,6 +686,7 @@ test.each(['iso', 'plan'] as const)(
 			pointer('pointerdown', 200, 150);
 			pointer('pointermove', 260, 120);
 			pointer('pointerup', 260, 120);
+			pointer('lostpointercapture', 260, 120);
 			const orbited = frame(fit);
 			expect(orbited.center).toEqual(start.center);
 			expect(orbited.metersPerPixel).toBe(start.metersPerPixel);

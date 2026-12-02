@@ -29,6 +29,10 @@
 		onGroundPointer?: (pointer: GroundPointer) => void;
 		/** Set true for primary-drag pan, or false to reserve primary drag for a tool. */
 		panOnDrag?: boolean;
+		/** Use single-touch orbit even when primary mouse drag pans. */
+		touchOrbit?: boolean;
+		/** Keep unmodified primary presses within this CSS pixel distance available as taps. */
+		dragSlopPx?: number;
 		/** The host can reserve R for its own shortcut. */
 		resetKey?: boolean;
 		cameraControls?: Snippet<[reset: () => void]>;
@@ -51,6 +55,8 @@
 		onUnavailable,
 		onGroundPointer,
 		panOnDrag,
+		touchOrbit,
+		dragSlopPx,
 		resetKey = true,
 		cameraControls,
 		frameWork
@@ -73,7 +79,7 @@
 		};
 	}
 	function groundPointer(event: PointerEvent) {
-		if (!canvas || !stage || !onGroundPointer) return;
+		if (!canvas || !stage || !onGroundPointer || navigation?.owns(event.pointerId)) return;
 		const { left, top, width, height } = canvas.getBoundingClientRect();
 		const offset: Vec2 = [event.clientX - left - width / 2, event.clientY - top - height / 2];
 		onGroundPointer({
@@ -89,6 +95,17 @@
 	onMount(() => {
 		if (!canvas) return;
 		const target = canvas;
+		const listeners = new AbortController();
+		// Navigation claims in capture. Subscribe here before its release listeners so
+		// the ground tool can still check ownership on up, cancel and lost capture.
+		for (const type of [
+			'pointerdown',
+			'pointermove',
+			'pointerup',
+			'pointercancel',
+			'lostpointercapture'
+		] as const)
+			target.addEventListener(type, groundPointer, { signal: listeners.signal });
 		let mounted = true;
 		let openedStage: typeof stage;
 		let resize: ResizeObserver | undefined;
@@ -118,6 +135,7 @@
 		);
 		return () => {
 			mounted = false;
+			listeners.abort();
 			resize?.disconnect();
 			void openedStage?.delete();
 		};
@@ -132,7 +150,7 @@
 			(value) => (interaction = value),
 			(value) => opened.readFrame(combine(value)),
 			() => panOnDrag,
-			{ wheelRequiresFocus: true, resetKey }
+			{ wheelRequiresFocus: true, resetKey, touchOrbit: () => touchOrbit ?? false, dragSlopPx }
 		);
 		navigation = next;
 		return () => next.delete();
@@ -156,11 +174,6 @@
 		<canvas
 			class:stage-interactive={interactive}
 			class:stage-paint={Boolean(onGroundPointer) && panOnDrag === false}
-			onpointerdown={groundPointer}
-			onpointermove={groundPointer}
-			onpointerup={groundPointer}
-			onpointercancel={groundPointer}
-			onlostpointercapture={groundPointer}
 			bind:this={canvas}
 			aria-label={label}
 			tabindex={interactive ? 0 : undefined}

@@ -546,6 +546,7 @@
 		touchPanning = touch.panning;
 		if (touch.started) {
 			// A second finger turns the gesture into navigation; the open stroke is taken back.
+			press = undefined;
 			for (const next of stroke.read({ type: 'cancel', pointer: lastPointer, hits: [], tool }))
 				effect(next);
 			pointer.release();
@@ -565,20 +566,21 @@
 	function selectPointer({ event, ground }: GroundPointer) {
 		if (panning || tool !== 'select') return;
 		const { type, clientX: x, clientY: y } = event;
+		if (press && Math.hypot(x - press.x, y - press.y) > (town?.clickSlopPx ?? 0)) press = undefined;
 		if (type === 'pointercancel' || type === 'lostpointercapture') {
 			press = undefined;
 			return;
 		}
 		if (type === 'pointerup') {
-			const start = press;
+			if (!press) return;
 			press = undefined;
-			if (!start || Math.hypot(x - start.x, y - start.y) > (town?.clickSlopPx ?? 0)) return;
 		}
+		if (type === 'pointerdown') press = { x, y };
+		if (event.pointerType === 'touch' && type !== 'pointerup') return;
 		const position = ground && town?.projection.toWorld(ground[0], ground[1]);
 		const before = hoveredRequest?.placement.id;
 		hovered = position && town?.world.polygons.readPoint(position);
 		if (hoveredRequest?.placement.id !== before) submit();
-		if (type === 'pointerdown') press = { x, y };
 		if (type !== 'pointerup') return;
 		const request = hovered && readRequest(hovered.id);
 		selectedId = request?.placement.id;
@@ -809,6 +811,8 @@
 				interactive
 				resetKey={false}
 				panOnDrag={(tool === 'select' || panning) && !loading}
+				touchOrbit={tool === 'select' && !loading && !panning}
+				dragSlopPx={town?.clickSlopPx}
 				onGroundPointer={groundPointer}
 				onRender={scheduleSpecimens}
 				onUnavailable={scheduleSpecimens}

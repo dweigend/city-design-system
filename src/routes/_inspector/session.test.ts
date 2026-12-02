@@ -133,42 +133,39 @@ test('diagnostics retain the last accepted frame and its readings', async () => 
 	session.close();
 });
 
-for (const timing of ['during debounce', 'during evaluation']) {
-	test(`reopening evaluates the retained source after hiding ${timing}`, async () => {
+for (const timing of ['during-debounce', 'during-evaluation']) {
+	test(`keeps-source-current-when-switching-to-inspector-${timing}`, async () => {
 		const started = Promise.withResolvers<AbortSignal>();
-		const stale = Promise.withResolvers<CodeResult>();
-		const output = frame({ height: 7 });
+		const code = Promise.withResolvers<CodeResult>();
+		const output = { ...frame({ height: 7 }), view: 'plan' } as const;
 		const sources: string[] = [];
 		const session = createSession(
 			options({
 				evaluate(source, _input, signal) {
 					sources.push(source);
-					if (timing === 'during evaluation' && sources.length === 1) {
-						started.resolve(signal);
-						return stale.promise;
-					}
-					return Promise.resolve({ ok: true, output });
+					started.resolve(signal);
+					return code.promise;
 				}
 			})
 		);
 		try {
-			const accepted = session.snapshot.frame;
-			const source = '// edited frame';
+			const source = `export default () => (${JSON.stringify(output)})`;
 			session.setCodeOpen(true);
 			session.editSource(source);
-			const signal = timing === 'during evaluation' ? await started.promise : undefined;
+			if (timing === 'during-evaluation') await started.promise;
 			session.setCodeOpen(false);
-			if (signal) expect(signal.aborted).toBe(true);
+			expect(session.snapshot.codeOpen).toBe(false);
+			expect(session.snapshot.pending).toBe(true);
+			expect((await started.promise).aborted).toBe(false);
+			code.resolve({ ok: true, output });
+			await code.promise;
 			expect(session.snapshot.source).toBe(source);
-			expect(session.snapshot.frame).toBe(accepted);
+			expect(session.snapshot.frame).toBe(output);
+			expect(toStage(session.snapshot)).toEqual({ view: 'plan', drawables: output.drawables });
+			expect(session.snapshot.input).toEqual({ height: 7 });
 			expect(session.snapshot.pending).toBe(false);
 			session.setCodeOpen(true);
-			await Promise.resolve();
-			expect(session.snapshot.frame).toBe(output);
-			stale.resolve({ ok: true, output: frame({ height: 5 }) });
-			await stale.promise;
-			expect(session.snapshot.frame.readings[0].value).toBe(7);
-			expect(sources).toEqual(signal ? [source, source] : [source]);
+			expect(sources).toEqual([source]);
 		} finally {
 			session.close();
 		}

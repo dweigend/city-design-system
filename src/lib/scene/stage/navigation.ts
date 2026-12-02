@@ -1,6 +1,6 @@
 import { defaults } from '../../../config/stage';
 import { scaled, sum, type Vec2, type Vec3 } from '../../core/geometry';
-import { anchoredPan, groundAt, type CameraFrame, type ViewFit } from './camera';
+import { anchoredPan, groundAt, orbitAxes, type CameraFrame, type ViewFit } from './camera';
 
 import { point, touchNavigation, type Drag } from './touch-navigation';
 
@@ -18,6 +18,8 @@ type NavigationOptions = ZoomLimits &
 	Readonly<{
 		wheelRequiresFocus?: boolean;
 		resetKey?: boolean;
+		touchOrbit?: () => boolean;
+		dragSlopPx?: number;
 	}>;
 
 /** Pointer and keyboard navigation. With `readFrame`, a zoom keeps the ground point under the
@@ -34,7 +36,9 @@ export function stageNavigation(
 		minZoom = defaults.navigationMinZoom,
 		maxZoom = defaults.navigationMaxZoom,
 		wheelRequiresFocus = false,
-		resetKey = true
+		resetKey = true,
+		touchOrbit,
+		dragSlopPx = /* Exact arithmetic: no waiting distance when the host has no tap handling. */ 0
 	}: NavigationOptions = {}
 ) {
 	if (!Number.isFinite(minZoom) || !Number.isFinite(maxZoom) || minZoom <= 0 || maxZoom < minZoom)
@@ -47,17 +51,18 @@ export function stageNavigation(
 	let translation: Vec3 | undefined;
 	let metersPerPixel = 1;
 	let previousScale = 1;
-	let drag: { id: number; point: Point; mode: Drag; cameraOnly: boolean } | undefined;
+	let drag: { id: number; point: Point; mode: Drag; owned: boolean } | undefined;
 
 	function currentFit(next = zoom): NavigationFit {
 		return { zoom: next, offset, ...(orbit && { orbit }), ...(translation && { translation }) };
 	}
 
 	function translate([x, y]: Vec2, frame?: CameraFrame) {
-		if (orbit && frame) {
+		if (orbit) {
+			const { right, imageUp } = frame ?? orbitAxes(orbit);
 			translation = sum(
 				translation ?? /* Exact arithmetic: zero translation in world space. */ [0, 0, 0],
-				sum(scaled(frame.right, x), scaled(frame.imageUp, y))
+				sum(scaled(right, x), scaled(imageUp, y))
 			);
 		} else offset = [offset[0] + x, offset[1] + y];
 	}
@@ -114,8 +119,14 @@ export function stageNavigation(
 			orbit?.[1] ??
 			(frame ? Math.asin(Math.min(1, frame.direction[2])) : defaults.stageElevationRad);
 		orbit = [
-			(bearing - (dx / rect.width) * 2 * Math.PI) % (2 * Math.PI),
-			Math.max(0, Math.min(Math.PI / 2, elevation + (dy / rect.height) * Math.PI))
+			bearing - (dx / rect.width) * defaults.stageOrbitBearingRate,
+			Math.max(
+				defaults.stageOrbitMinElevationRad,
+				Math.min(
+					defaults.stageOrbitMaxElevationRad,
+					elevation + (dy / rect.height) * defaults.stageOrbitElevationRate
+				)
+			)
 		];
 		fit(currentFit());
 	}
@@ -164,46 +175,47 @@ export function stageNavigation(
 			if (event.pointerType === 'touch' || drag) return;
 			const mode = mouseDrag(event);
 			if (!mode) return;
-			const cameraOnly = event.button !== 0 || event.shiftKey || event.altKey;
-			if (cameraOnly) event.stopPropagation();
+			const owned = dragSlopPx === 0 || event.button !== 0 || event.shiftKey || event.altKey;
 			canvas.focus({ preventScroll: true });
 			canvas.setPointerCapture(event.pointerId);
-			drag = { id: event.pointerId, point: point(event), mode, cameraOnly };
+			drag = { id: event.pointerId, point: point(event), mode, owned };
 		},
-		{ signal }
+		{ signal, capture: true }
 	);
 	canvas.addEventListener(
 		'pointermove',
 		(event) => {
 			if (drag?.id !== event.pointerId) return;
-			event.stopPropagation();
 			const next = point(event);
+			if (!drag.owned && Math.hypot(next.x - drag.point.x, next.y - drag.point.y) <= dragSlopPx)
+				return;
+			drag.owned = true;
 			if (drag.mode === 'orbit') rotate(drag.point, next);
 			else move(drag.point, next);
 			drag.point = next;
 		},
-		{ signal }
+		{ signal, capture: true }
 	);
-	for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
-		canvas.addEventListener(
-			type,
-			(event) => {
-				if (drag?.id !== (event as PointerEvent).pointerId) return;
-				if (drag.cameraOnly) event.stopPropagation();
-				drag = undefined;
-			},
-			{ signal }
-		);
-	canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
-	canvas.addEventListener('auxclick', (event) => event.preventDefault(), { signal });
+	// The browser releases capture after up or cancel. Keep ownership through all
+	// three events so a camera gesture cannot end an editing gesture.
 	canvas.addEventListener(
-		'dblclick',
+		'lostpointercapture',
 		(event) => {
-			if (event.button === 0 && primaryDrag()) reset();
+			if (drag?.id === event.pointerId) drag = undefined;
 		},
 		{ signal }
 	);
-	touchNavigation(canvas, signal, primaryDrag, fullscreen, rotate, move);
+	canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
+	canvas.addEventListener('auxclick', (event) => event.preventDefault(), { signal });
+	touchNavigation(
+		canvas,
+		signal,
+		() => (touchOrbit?.() ? 'orbit' : primaryDrag()),
+		fullscreen,
+		rotate,
+		move,
+		dragSlopPx
+	);
 
 	function mouseDrag(event: PointerEvent): Drag | undefined {
 		if (
@@ -252,6 +264,11 @@ export function stageNavigation(
 
 	return {
 		reset,
-		delete: () => listeners.abort()
+		/** True once navigation claims a pointer, through release of its capture. */
+		owns: (pointerId: number) => drag?.id === pointerId && drag.owned,
+		delete() {
+			drag = undefined;
+			listeners.abort();
+		}
 	};
 }

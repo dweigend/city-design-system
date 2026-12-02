@@ -25,7 +25,8 @@ export function touchNavigation(
 	primaryDrag: () => Drag | undefined,
 	fullscreen: () => boolean,
 	rotate: (from: Point, to: Point) => void,
-	move: (from: Point, to: Point, ratio?: number) => void
+	move: (from: Point, to: Point, ratio?: number) => void,
+	dragSlopPx: number
 ) {
 	let previous: ReturnType<typeof touchFrame>;
 	let intent: 'pending' | 'camera' | 'page' = 'pending';
@@ -55,7 +56,7 @@ export function touchNavigation(
 				if (intent === 'pending') {
 					const dx = next.point.x - previous.point.x;
 					const dy = next.point.y - previous.point.y;
-					if (dx === 0 && dy === 0) return;
+					if (Math.hypot(dx, dy) <= dragSlopPx) return;
 					intent = Math.abs(dx) > Math.abs(dy) ? 'camera' : 'page';
 					if (intent === 'page') return;
 				}

@@ -212,11 +212,9 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		presets,
 		setCodeOpen(codeOpen: boolean) {
 			if (closed || codeOpen === snapshot.codeOpen) return;
-			if (!codeOpen && active?.kind === 'source') {
-				resumeSource = true;
-				cancel();
-				update({ codeOpen, pending: false });
-			} else if (codeOpen && resumeSource) {
+			// Hiding the editor leaves its current job running. Retry only a draft
+			// superseded by an explicit inspector edit.
+			if (codeOpen && resumeSource) {
 				resumeSource = false;
 				const { source, input } = snapshot;
 				const job = begin('source', { codeOpen });

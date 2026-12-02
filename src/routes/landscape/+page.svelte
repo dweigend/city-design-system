@@ -12,7 +12,7 @@
 	import { nextSeed, presetDefaults, viewParameter, type PresetId } from './descriptor';
 
 	const chapter = chapterAt('/landscape');
-	const viewIcons = { iso: 'iso', plan: 'plan' } as const;
+	const viewIcons = { iso: 'box', plan: 'square' } as const;
 	const demo = $derived(createLandscapeDemo(page.url.searchParams));
 	const session = $derived(demo.session);
 	const seed = $derived(Number(session.snapshot.input.seed));

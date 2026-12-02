@@ -20,5 +20,5 @@ export type IconName =
 	| 'code'
 	| 'sliders'
 	| 'reset'
-	| 'iso'
-	| 'plan';
+	| 'box'
+	| 'square';

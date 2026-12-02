@@ -86,7 +86,8 @@ function axes(view: View, fit: ViewFit) {
 	return { direction, right, imageUp, up };
 }
 
-function orbitAxes([bearing, elevation]: Vec2) {
+/** Builds the world-space image axes from orbit angles in radians. */
+export function orbitAxes([bearing, elevation]: Vec2) {
 	const direction: Vec3 = [
 		Math.sin(bearing) * Math.cos(elevation),
 		-Math.cos(bearing) * Math.cos(elevation),
@@ -97,7 +98,7 @@ function orbitAxes([bearing, elevation]: Vec2) {
 		Math.sin(bearing),
 		/* Exact arithmetic: the right vector is horizontal. */ 0
 	];
-	return { direction, up: crossProduct(direction, right) };
+	return { direction, right, imageUp: crossProduct(direction, right) };
 }
 
 /** Measures a subject in the image plane once for the supplied view and camera angles. */
@@ -194,9 +195,9 @@ export function fitCamera(
 		pan
 	);
 	const center = fit.translation ? sum(fittedCenter, fit.translation) : fittedCenter;
-	const { direction, up } = fit.orbit
+	const { direction, imageUp: up }: { direction: Vec3; imageUp: Vec3 } = fit.orbit
 		? orbitAxes(fit.orbit)
-		: { direction: fittedDirection, up: fittedUp };
+		: { direction: fittedDirection, imageUp: fittedUp };
 	const sceneHalf = scaled(
 		displacement(clippingBounds.min, clippingBounds.max),
 		/* Exact arithmetic: take the midpoint or half extent. */ 0.5
