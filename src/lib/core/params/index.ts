@@ -1,4 +1,4 @@
-/** Module: Defines numeric parameter schemas and resolves player overrides. */
+/** Module: Defines parameter schemas and resolves player overrides. */
 import { defaults } from '../../../config/inputs';
 
 type NumberParam = Readonly<{
@@ -11,37 +11,137 @@ type NumberParam = Readonly<{
 }>;
 /** A named table of numeric parameter metadata. */
 export type ParameterSchema = Readonly<Record<string, NumberParam>>;
-type DefinedSchema<S extends ParameterSchema> = { readonly [K in keyof S]: Readonly<S[K]> };
+
+type BooleanParam = Readonly<{ kind: 'boolean'; label: string; default: boolean }>;
+type ChoiceValue = string | number;
+type ChoiceOption<V extends ChoiceValue> = Readonly<{ value: V; label: string }>;
+type ChoiceParam<V extends ChoiceValue> = Readonly<{
+	kind: 'choice';
+	label: string;
+	default: V;
+	options: readonly ChoiceOption<V>[];
+}>;
+type InputParam =
+	(NumberParam & { readonly kind?: 'number' }) | BooleanParam | ChoiceParam<ChoiceValue>;
+
+/** A named table of numeric, boolean and choice parameters. */
+export type InputSchema = Readonly<Record<string, InputParam>>;
+
+type InputValue<F> = F extends ChoiceParam<infer V> ? V : F extends BooleanParam ? boolean : number;
+
+/** Resolved values in schema order and units, with choice literals preserved. */
+export type InputValues<S extends InputSchema> = {
+	readonly [K in keyof S]: InputValue<S[K]>;
+};
+
+type DefinedSchema<S> = { readonly [K in keyof S]: Readonly<S[K]> };
 type Values<S extends ParameterSchema> = { readonly [K in keyof S]: number };
+
+/** Defines a detached choice field. The options determine the allowed default and value type. */
+export function defineChoice<const Options extends readonly ChoiceOption<ChoiceValue>[]>(field: {
+	readonly label: string;
+	readonly default: NoInfer<Options[number]['value']>;
+	readonly options: Options;
+}): ChoiceParam<Options[number]['value']> {
+	return freezeChoice({ ...field, kind: 'choice' }, field.label);
+}
+
+function freezeChoice<V extends ChoiceValue>(field: ChoiceParam<V>, key: string): ChoiceParam<V> {
+	const options = field.options;
+	if (typeof field.label !== 'string' || !Array.isArray(field.options)) {
+		throw new TypeError(`Invalid metadata for parameter "${key}"`);
+	}
+	const values = new Set<V>();
+	for (const option of options) {
+		if (
+			typeof option?.label !== 'string' ||
+			(typeof option.value !== 'string' && !Number.isFinite(option.value))
+		) {
+			throw new TypeError(`Invalid choice option for parameter "${key}"`);
+		}
+		if (values.has(option.value)) {
+			throw new RangeError(`Duplicate option for parameter "${key}"`);
+		}
+		values.add(option.value);
+	}
+	if (!values.has(field.default)) {
+		throw new RangeError(`Default must be an option for parameter "${key}"`);
+	}
+	return Object.freeze({
+		...field,
+		options: Object.freeze(options.map((option) => Object.freeze({ ...option })))
+	});
+}
+
+function freezeNumber(key: string, field: NumberParam): NumberParam {
+	const { label, unit, min, max, step, default: value } = field;
+	if (
+		typeof label !== 'string' ||
+		typeof unit !== 'string' ||
+		![min, max, step, value].every((number) => typeof number === 'number')
+	) {
+		throw new TypeError(`Invalid metadata for parameter "${key}"`);
+	}
+	if (
+		![min, max, step, value].every(Number.isFinite) ||
+		step <= 0 ||
+		min > max ||
+		value < min ||
+		value > max ||
+		(max - min) / step > Number.MAX_SAFE_INTEGER
+	) {
+		throw new RangeError(`Invalid bounds, step or default for parameter "${key}"`);
+	}
+	return Object.freeze({ ...field });
+}
 
 /** Validates numeric fields in their declared units and returns a detached, frozen schema.
  * Invalid metadata types throw TypeError. Invalid bounds, steps or defaults throw RangeError.
  * Leaves the source schema and fields untouched.
  */
 export function defineParams<const S extends ParameterSchema>(schema: S): DefinedSchema<S> {
-	const fields = Object.entries(schema).map(([key, field]) => {
-		const { label, unit, min, max, step, default: value } = field;
-		if (
-			typeof label !== 'string' ||
-			typeof unit !== 'string' ||
-			![min, max, step, value].every((number) => typeof number === 'number')
-		) {
-			throw new TypeError(`Invalid metadata for parameter "${key}"`);
-		}
-		if (
-			![min, max, step, value].every(Number.isFinite) ||
-			step <= 0 ||
-			min > max ||
-			value < min ||
-			value > max ||
-			(max - min) / step > Number.MAX_SAFE_INTEGER
-		) {
-			throw new RangeError(`Invalid bounds, step or default for parameter "${key}"`);
-		}
-		return [key, Object.freeze({ ...field })];
-	});
+	const fields = Object.entries(schema).map(([key, field]) => [key, freezeNumber(key, field)]);
 	// The mapping retains each input key and clones its field without changing its values.
 	return Object.freeze(Object.fromEntries(fields)) as DefinedSchema<S>;
+}
+
+/** Validates and freezes mixed input metadata, including a detached list of choice options. */
+export function defineInput<const S extends InputSchema>(schema: S): DefinedSchema<S> {
+	const fields = Object.entries(schema).map(([key, field]) => {
+		switch (field.kind) {
+			case undefined:
+			case 'number':
+				return [key, freezeNumber(key, field)];
+			case 'boolean':
+				if (typeof field.label !== 'string' || typeof field.default !== 'boolean') {
+					throw new TypeError(`Invalid metadata for parameter "${key}"`);
+				}
+				return [key, Object.freeze({ ...field })];
+			case 'choice':
+				return [key, freezeChoice(field, key)];
+			default:
+				throw new TypeError(`Unknown kind for parameter "${key}"`);
+		}
+	});
+	return Object.freeze(Object.fromEntries(fields)) as DefinedSchema<S>;
+}
+
+function validateOverrideKeys(schema: InputSchema, overrides: object) {
+	for (const key of Reflect.ownKeys(overrides)) {
+		if (typeof key !== 'string' || !Object.hasOwn(schema, key)) {
+			throw new TypeError(`Unknown parameter "${String(key)}"`);
+		}
+	}
+}
+
+function resolveNumber(key: string, field: NumberParam, value: unknown): number {
+	const { min, max, step, default: fallback } = field;
+	if (typeof value !== 'number') throw new TypeError(`Parameter "${key}" must be numeric`);
+	if (!Number.isFinite(value)) throw new RangeError(`Parameter "${key}" must be finite`);
+	if (value === fallback) return fallback;
+	const bounded = Math.max(min, Math.min(max, value));
+	const snapped = min + Math.round((bounded - min) / step) * step;
+	return Math.min(max, snapped);
 }
 
 /** Returns detached numbers in schema order and units, using defaults for omitted keys.
@@ -54,23 +154,48 @@ export function resolveParams<const S extends ParameterSchema>(
 	schema: S,
 	overrides: Partial<Values<NoInfer<S>>> = {}
 ): Values<S> {
-	for (const key of Reflect.ownKeys(overrides)) {
-		if (typeof key !== 'string' || !Object.hasOwn(schema, key)) {
-			throw new TypeError(`Unknown parameter "${String(key)}"`);
-		}
-	}
-	const values = Object.entries(schema).map(([key, { min, max, step, default: fallback }]) => {
-		if (!Object.hasOwn(overrides, key)) return [key, fallback];
-		const value = overrides[key];
-		if (typeof value !== 'number') throw new TypeError(`Parameter "${key}" must be numeric`);
-		if (!Number.isFinite(value)) throw new RangeError(`Parameter "${key}" must be finite`);
-		if (value === fallback) return [key, fallback];
-		const bounded = Math.max(min, Math.min(max, value));
-		const snapped = min + Math.round((bounded - min) / step) * step;
-		return [key, Math.min(max, snapped)];
-	});
+	validateOverrideKeys(schema, overrides);
+	const values = Object.entries(schema).map(([key, field]) => [
+		key,
+		Object.hasOwn(overrides, key) ? resolveNumber(key, field, overrides[key]) : field.default
+	]);
 	// Each schema key contributes exactly one number.
 	return Object.fromEntries(values) as Values<S>;
+}
+
+function resolveBoolean(value: unknown, fallback: boolean): boolean {
+	if (value === true || value === 1 || value === 'true' || value === '1') return true;
+	if (value === false || value === 0 || value === 'false' || value === '0') return false;
+	return fallback;
+}
+
+/** Resolves mixed overrides and fills omitted keys from the schema. Numbers follow resolveParams.
+ * Choices use exact value matching. Booleans accept true/false, 1/0 and their string forms.
+ * Unrecognized choice or boolean inputs use the declared default. Unknown keys throw TypeError.
+ */
+export function resolveInput<const S extends InputSchema>(
+	schema: S,
+	overrides: Partial<Record<keyof NoInfer<S>, unknown>> = {}
+): InputValues<S> {
+	validateOverrideKeys(schema, overrides);
+	const values = Object.entries(schema).map(([key, field]) => {
+		if (!Object.hasOwn(overrides, key)) return [key, field.default];
+		const value = overrides[key as keyof NoInfer<S>];
+		switch (field.kind) {
+			case undefined:
+			case 'number':
+				return [key, resolveNumber(key, field, value)];
+			case 'boolean':
+				return [key, resolveBoolean(value, field.default)];
+			case 'choice':
+				if (value === field.default) return [key, field.default];
+				return [
+					key,
+					field.options.find((option) => option.value === value)?.value ?? field.default
+				];
+		}
+	});
+	return Object.fromEntries(values) as InputValues<S>;
 }
 
 /** Creates the city block preset. Height and width are bounding-box meters, and complexity

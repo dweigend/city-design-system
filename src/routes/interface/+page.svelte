@@ -3,6 +3,7 @@
 	import { chapterAt } from '../chapters';
 	import ColorSpecimen from './ColorSpecimen.svelte';
 	import ControlsSpecimen from './ControlsSpecimen.svelte';
+	import InspectorSpecimen from './InspectorSpecimen.svelte';
 
 	const chapter = chapterAt('/interface');
 </script>
@@ -63,6 +64,7 @@
 	</table>
 </section>
 
+<InspectorSpecimen />
 <ControlsSpecimen />
 <ColorSpecimen />
 

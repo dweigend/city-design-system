@@ -1,5 +1,13 @@
-import { expect, test } from 'bun:test';
-import { createBlockInputs, defineParams, resolveParams } from './index';
+import { expect, expectTypeOf, test } from 'bun:test';
+import {
+	createBlockInputs,
+	defineChoice,
+	defineInput,
+	defineParams,
+	resolveInput,
+	resolveParams,
+	type ParameterSchema
+} from '$lib/core/params';
 
 const blockInputs = createBlockInputs();
 
@@ -64,4 +72,95 @@ test.each([
 	const resolved = resolveParams(schema, input);
 	expect(resolved.width).toBe(expected);
 	expect(resolveParams(schema, resolved)).toEqual(resolved);
+});
+
+const mixed = defineInput({
+	width: { label: 'Width', unit: 'm', min: 1.25, max: 3, step: 0.5, default: 1.25 },
+	guides: { kind: 'boolean', label: 'Show guides', default: true },
+	view: defineChoice({
+		label: 'Drawing view',
+		default: 'plan',
+		options: [
+			{ value: 'plan', label: 'Plan' },
+			{ value: '1', label: 'Named section' },
+			{ value: 1, label: 'Section one' }
+		]
+	})
+});
+
+test('resolves mixed defaults and snap steps and replays normalized inputs', () => {
+	expect(resolveInput(mixed)).toEqual({ width: 1.25, guides: true, view: 'plan' });
+	expect(resolveInput(mixed, { width: -2 }).width).toBe(1.25);
+	expect(resolveInput(mixed, { width: 4 }).width).toBe(3);
+	const resolved = resolveInput(mixed, { width: 1.51, guides: 'false', view: 1 });
+	expect(resolved).toEqual({ width: 1.75, guides: false, view: 1 });
+	expect(resolveInput(mixed, resolved)).toEqual(resolved);
+	expect(() => resolveInput(mixed, { width: '2' })).toThrow(TypeError);
+	expect(() => resolveInput(mixed, { width: Infinity })).toThrow(RangeError);
+	const overrides = { guides: false, other: 2 };
+	expect(() => resolveInput(mixed, overrides)).toThrow(TypeError);
+});
+
+test('normalizes booleans explicitly and takes defaults for unrecognized values', () => {
+	for (const guides of [false, 0, '0', 'false']) {
+		expect(resolveInput(mixed, { guides }).guides).toBe(false);
+	}
+	const disabled = defineInput({ guides: { ...mixed.guides, default: false } });
+	for (const guides of [true, 1, '1', 'true']) {
+		expect(resolveInput(disabled, { guides }).guides).toBe(true);
+	}
+	for (const guides of [undefined, null, [], {}, 'off', 'TRUE', 2]) {
+		expect(resolveInput(mixed, { guides }).guides).toBe(true);
+		expect(resolveInput(disabled, { guides }).guides).toBe(false);
+	}
+});
+
+test('retains the choice literal union and matches number and string values exactly', () => {
+	const values = resolveInput(mixed, { view: '1' });
+	expectTypeOf(values.view).toEqualTypeOf<'plan' | '1' | 1>();
+	expect(values.view).toBe('1');
+	expect(resolveInput(mixed, { view: 1 }).view).toBe(1);
+	for (const view of [undefined, null, true, 'unknown', 2]) {
+		expect(resolveInput(mixed, { view }).view).toBe('plan');
+	}
+});
+
+test('detaches choice options and rejects invalid mixed metadata', () => {
+	const options = [{ value: 1, label: 'One' }];
+	const choice = defineChoice({ label: 'Section', default: 1, options });
+	options[0].label = 'Changed';
+	options.push({ value: 2, label: 'Two' });
+	expect(choice.options).toEqual([{ value: 1, label: 'One' }]);
+	expect(Object.isFrozen(choice.options)).toBe(true);
+	expect(Object.isFrozen(choice.options[0])).toBe(true);
+	expect(() => defineChoice({ label: 'Section', default: 3, options })).toThrow(RangeError);
+	expect(() =>
+		defineChoice({ label: 'Section', default: 1, options: [options[0], options[0]] })
+	).toThrow(RangeError);
+	expect(() =>
+		defineChoice({
+			label: 'Section',
+			default: Infinity,
+			options: [{ value: Infinity, label: 'Infinity' }]
+		})
+	).toThrow(TypeError);
+	const raw = { ...mixed, guides: { ...mixed.guides, default: 1 } };
+	// @ts-expect-error Exercise invalid metadata from a caller outside the typed API.
+	expect(() => defineInput(raw)).toThrow(TypeError);
+});
+
+test('keeps ParameterSchema numeric-only and reproduces legacy numeric results', () => {
+	expectTypeOf<ParameterSchema[string]['default']>().toEqualTypeOf<number>();
+	const numeric = defineInput(blockInputs);
+	for (const overrides of [
+		{},
+		{ height: 40, width: 8.26, complexity: 0.523 },
+		{ height: -4, width: -1, complexity: -0.1 },
+		{ height: 2.49, width: 5.32 }
+	]) {
+		const resolved = resolveParams(blockInputs, overrides);
+		expect(Object.keys(resolveInput(numeric, overrides))).toEqual(Object.keys(resolved));
+		expect(resolveInput(numeric, overrides)).toEqual(resolved);
+		expect(resolveParams(blockInputs, resolved)).toEqual(resolved);
+	}
 });

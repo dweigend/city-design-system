@@ -1,8 +1,17 @@
+import { fileURLToPath } from 'node:url';
 import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+	resolve: {
+		alias: [
+			{
+				find: /^\$lib\/(.+)$/,
+				replacement: fileURLToPath(new URL('./src/lib/$1/index.ts', import.meta.url))
+			}
+		]
+	},
 	// Make the dev server reachable over Tailscale too (tailscale serve, own tailnet only).
 	server: { allowedHosts: ['.ts.net'] },
 	plugins: [

@@ -4,19 +4,18 @@
 	import type { Snippet } from 'svelte';
 	import { Icon } from '../icon';
 
-	interface Props {
+	type Props = {
 		/** Rows in order, such as [{ value: 'survey', label: 'Survey notes' }]. */
 		items: readonly { value: string; label: string; disabled?: boolean }[];
-		/** Bind the open row ID, or use "" to close all rows. */
-		value?: string;
 		/** Render details by row ID, for example {#snippet panel(row)}. */
 		panel: Snippet<[string]>;
-	}
+	} & ({ type?: 'single'; value?: string } | { type: 'multiple'; value?: string[] });
 
-	let { items, value = $bindable(''), panel }: Props = $props();
+	let { items, type = 'single', value = $bindable(), panel }: Props = $props();
+	const closedRows: string[] = [];
 </script>
 
-<Primitive.Root class="control-accordion" type="single" bind:value>
+{#snippet rows()}
 	{#each items as item (item.value)}
 		<Primitive.Item value={item.value} disabled={item.disabled}>
 			<Primitive.Header class="control-accordion-heading" level={defaults.accordionHeadingLevel}>
@@ -30,4 +29,22 @@
 			</Primitive.Content>
 		</Primitive.Item>
 	{/each}
-</Primitive.Root>
+{/snippet}
+
+{#if type === 'multiple'}
+	<Primitive.Root
+		class="control-accordion"
+		type="multiple"
+		bind:value={() => (Array.isArray(value) ? value : closedRows), (next) => (value = next)}
+	>
+		{@render rows()}
+	</Primitive.Root>
+{:else}
+	<Primitive.Root
+		class="control-accordion"
+		type="single"
+		bind:value={() => (typeof value === 'string' ? value : ''), (next) => (value = next)}
+	>
+		{@render rows()}
+	</Primitive.Root>
+{/if}

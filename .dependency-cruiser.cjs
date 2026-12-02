@@ -68,7 +68,8 @@ module.exports = {
 				`downward-only-${layer}`,
 				{ path: `^src/lib/${layer}/` },
 				{
-					dependencyTypes: ['local', 'localmodule'],
+					// Dependency-cruiser resolves $lib paths but classifies their edges as undetermined.
+					dependencyTypes: ['local', 'localmodule', 'undetermined'],
 					pathNot: `^src/(?:lib/(?:${allowed.join('|')})/|routes/|app\\.css$|config/(?:${allowedConfigEntries})/index\\.ts$)`
 				}
 			)
