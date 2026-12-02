@@ -63,9 +63,8 @@ Use US English for repository text and names, including `center` and `color`. Th
 | passage / passageway                        | Durchgang                            | Public cut-through through the perimeter block into the courtyard.                         |
 | transit stop / stop                         | Haltepunkt / Halt                    | Public transit node.                                                                       |
 | elevated walkway / skywalk                  | Hochweg                              | Walkable connection above alley level.                                                     |
-| elevated walkway network                    | Hochwegnetz                          | Connected path network on level 2 (8 m) and level 4 (16 m).                                |
-| gallery walkway                             | Galerie / Laubengang                 | Elevated walkway at 8 m height (level 2) along the facade or around the courtyard.         |
-| rooftop walkway                             | Dachweg                              | Elevated walkway at 16 m height (level 4).                                                 |
+| gallery walkway                             | Galerie / Laubengang                 | Elevated walkway along a facade or around a courtyard.                                     |
+| rooftop walkway                             | Dachweg                              | Walkable route on a roof.                                                                  |
 | footbridge / catwalk                        | Steg                                 | Narrow, lightly spanning pedestrian bridge.                                                |
 | walking distance                            | Gehweite                             | Accessibility on foot (e.g., 15-minute city).                                              |
 | landmark                                    | Landmarke                            | Single tall cell in calm surroundings.                                                     |
@@ -80,7 +79,7 @@ Use US English for repository text and names, including `center` and `color`. Th
 | building volume / massing         | Baukörper / Körper       | Three-dimensional building volume.                                               |
 | floor / story                     | Geschoss                 | Architectural story; do not confuse with discrete _level_.                       |
 | ground floor                      | Erdgeschoss              | Lowest story at the public path.                                                 |
-| eaves height / eaves              | Traufhöhe / Traufe       | Roof edge of existing buildings (often 8 m = elevated walkway connection).       |
+| eaves height / eaves              | Traufhöhe / Traufe       | Roof edge of an existing building.                                               |
 | building zone / zone              | Bauzone / Zone           | Vertical articulation of a building.                                             |
 | plinth / base                     | Sockel                   | Lower public zone of a building.                                                 |
 | stack                             | Stapel                   | Middle program zone of stacked stories.                                          |

@@ -1471,6 +1471,7 @@ journeys('switches city steps and focuses on parcels', async ({ page }) => {
 	for (const [step, label] of [
 		['Plan', 'City plan showing pedestrian lanes, bridges and holdings'],
 		['Districts', 'Stepped district heights above the city plan'],
+		['Buildings', 'Occupied buildings on the city height profile'],
 		['Lattice', 'Continuous carrier lattice under the stepped district envelope']
 	] as const) {
 		const tab = page.getByRole('tab', { name: step, exact: true });
@@ -1601,7 +1602,7 @@ function readout(slider: Locator) {
 }
 
 journeys('commits city geometry sliders and previews taper live', async ({ page }) => {
-	await open(page, '/city?seed=42&city=1000&height=21&complexity=0&taper=-1');
+	await open(page, '/city?step=04&seed=42&city=1000&height=21&complexity=0&taper=-1');
 	const canvas = (await readyStages(page, 1)).first();
 	const paint = () => page.screenshot();
 	const stageCount = async (name: 'builds' | 'drawable-builds' | 'frames') =>
@@ -1672,7 +1673,7 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 		return { measurements, choices, active: await focus.innerText() };
 	};
 	const committed = await citySummary();
-	await open(page, '/city?seed=42&city=4000&height=63&complexity=0.5&taper=0');
+	await open(page, '/city?step=04&seed=42&city=4000&height=63&complexity=0.5&taper=0');
 	await readyStages(page, 1);
 	expect(await citySummary()).toEqual(committed);
 	for (const { label, values } of inputs.slice(1)) {
@@ -1687,8 +1688,7 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 	for (const [label, value] of [
 		['City size', '1800'],
 		['Height', '105'],
-		['Complexity', '0.35'],
-		['Taper', '1']
+		['Complexity', '0.35']
 	]) {
 		await expect(readout(page.getByRole('slider', { name: label, exact: true }))).toHaveText(value);
 	}
@@ -2151,6 +2151,39 @@ journeys('preserves town review focus, frame and view across reloads', async ({ 
 			.getByRole('radio', { name: 'Quarter', exact: true })
 	).toBeChecked();
 });
+
+journeys(
+	'renders the grown /town skyline and ground-access /paths/valley',
+	async ({ page }, info) => {
+		journeys.setTimeout(120_000);
+		page.setDefaultTimeout(townSwiftShaderTimeoutMs);
+		await open(page, '/town?extent=city');
+		await expect(page.getByRole('radio', { name: 'Grown center' })).toBeChecked();
+		await expect(page.locator('canvas[data-stage-ready="true"]')).toBeVisible({
+			timeout: townSwiftShaderTimeoutMs
+		});
+		const town = (await readyStages(page, 1)).first();
+		await expect.poll(() => distinctPixels(town), { timeout: townSwiftShaderTimeoutMs }).toBe(true);
+		await town.screenshot({ path: info.outputPath('grown-town.png') });
+		await open(page, '/paths/valley?route=on&frame=route');
+		const valley = (await readyStages(page, 1)).first();
+		await expect(page.getByRole('combobox', { name: 'Walkway level' })).toHaveCount(0);
+		await expect(page.locator('.city-measurements')).toContainText('Station docks');
+		await expect(page.locator('.city-measurements')).toContainText('Route');
+		await expect.poll(() => distinctPixels(valley)).toBe(true);
+		await valley.screenshot({ path: info.outputPath('valley-station-route.png') });
+
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page
+			.getByRole('radiogroup', { name: 'View' })
+			.getByRole('radio', { name: 'Plan' })
+			.click();
+		await expect(valley).toHaveAttribute('data-stage-view', 'plan');
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+		await valley.screenshot({ path: info.outputPath('valley-mobile.png') });
+	}
+);
 
 // Protects the stage's three.js demand-render and teardown lifecycle on upgrades: a mounted stage
 // must render a frame, stay idle without spinning requestAnimationFrame, and release cleanly on unmount.

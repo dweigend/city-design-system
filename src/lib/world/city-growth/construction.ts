@@ -12,14 +12,10 @@ import { createDatedPrism, type Construction, type StoreyPlanes } from './buildi
 import type { Burgage } from './burgage';
 import type { CityGrowthPart } from './types';
 
-function readBurgageDatum(
-	{ placed, frontId, rearId, groundByCell }: Burgage,
-	planes: StoreyPlanes
-) {
+export function readBurgageGround({ placed, frontId, rearId, groundByCell }: Burgage) {
 	const front = required(groundByCell.get(frontId), 'front wing ground');
 	const rear = required(groundByCell.get(rearId), 'rear wing ground');
-	const requiredIndex = planes.indexAtOrAbove(Math.max(front.highest, rear.highest));
-	return Math.max(placed.space.datumIndex, requiredIndex);
+	return Math.max(placed.space.baseZ, front.highest, rear.highest);
 }
 
 // Each run describes only construction in this event. Retained storeys stay outside both cutters.
@@ -124,10 +120,10 @@ export function createWing(
 	burgage: Burgage,
 	cellId: string,
 	planes: StoreyPlanes,
+	first: number,
 	storeys: number,
 	construction: Construction
 ): readonly CityGrowthPart[] {
-	const first = readBurgageDatum(burgage, planes);
 	const storeyParts = createCellConstruction(
 		buildingId,
 		burgage,

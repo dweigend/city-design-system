@@ -19,9 +19,12 @@ export type TownHouseBlock = 'block' | 'neighbour' | 'merged';
  * and the nearest single-parcel merged hall to the first selected bridge landing, and the perimeter
  * block nearest the first that shares a lane with it. Returns their permanent addresses, the city
  * context and `groundAt`, the sampled ground elevation at a plan point. */
-export function createTownHouseStudy(settings: Readonly<{ relief?: number }> = {}) {
-	const site = createCitySite(undefined, settings);
-	const layout = readCityGrid(site, citySiteParams.citySize.default);
+export function createTownHouseStudy({
+	citySize = citySiteParams.citySize.default,
+	...terrain
+}: Readonly<{ relief?: number; citySize?: number }> = {}) {
+	const site = createCitySite(undefined, terrain);
+	const layout = readCityGrid(site, citySize);
 	const holdings = readCityParcels(site, layout);
 	const columns = new Map(
 		readCityColumns(layout.grid, readCityDistricts(site, layout)).map((column) => [

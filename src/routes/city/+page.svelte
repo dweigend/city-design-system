@@ -55,6 +55,7 @@
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import ChapterViewer from '../ChapterViewer.svelte';
 	import { chapterAt } from '../chapters';
+	import { readCityStock } from './stock';
 
 	const chapter = chapterAt('/city');
 	const portalTo = '.city-hero .chapter-viewer';
@@ -90,7 +91,8 @@
 	const steps = [
 		{ value: '01', label: 'Plan' },
 		{ value: '02', label: 'Districts' },
-		{ value: '03', label: 'Lattice' }
+		{ value: '03', label: 'Buildings' },
+		{ value: '04', label: 'Lattice' }
 	];
 	const { citySize: sizeParam, seed: seedParam } = citySiteParams;
 	const settlementLabels: Record<SettlementKind, string> = {
@@ -198,10 +200,12 @@
 		])
 	);
 	const ground = $derived([...terrain.drawables, ...planLines, ...parcelDrawables]);
+	const stock = $derived(readCityStock(city, plan, holdings, columns, terrain));
+	const peak = $derived(step === '03' ? stock.peakHeightM : districts.peakHeight);
 	const { tiles, wires } = $derived(
 		readCityStepDrawables(
 			step,
-			() => envelope.drawables,
+			() => (step === '03' ? stock.drawables : envelope.drawables),
 			() => members.drawables
 		)
 	);
@@ -210,7 +214,7 @@
 		cityProfile(
 			viewport.width,
 			viewport.metersPerPixel,
-			districts.peakHeight,
+			peak,
 			cityElevation(relief, viewport.width),
 			profile === 'true',
 			maxProfileScale
@@ -222,7 +226,7 @@
 			envelope: tiles,
 			members: wires,
 			focus: focusState.active,
-			peak: step === '01' ? 0 : districts.peakHeight,
+			peak: step === '01' ? 0 : peak,
 			relief,
 			trueScale: profile === 'true',
 			maxProfileScale,
@@ -246,6 +250,7 @@
 			if (focusState.active === 'parcels' || step === '01')
 				return 'City plan showing pedestrian lanes, bridges and holdings';
 			if (step === '02') return 'Stepped district heights above the city plan';
+			if (step === '03') return 'Occupied buildings on the city height profile';
 			return 'Continuous carrier lattice under the stepped district envelope';
 		},
 		landscape: true,
@@ -271,7 +276,7 @@
 			? []
 			: [
 					...districtMeasurements(columns),
-					{ label: 'Peak', value: format.format(districts.peakHeight), unit: 'm' },
+					{ label: 'Peak', value: format.format(peak), unit: 'm' },
 					{ label: 'Height', value: `×${heightFactor.toFixed(1)}`, unit: '' }
 				])
 	]);
@@ -324,7 +329,7 @@
 										cityPlanVariants.find((variant) => variant === value) ?? cityPlanVariants[0])
 							}
 						/>
-						{#if step === '03'}
+						{#if step === '04'}
 							<Select
 								label="Lattice"
 								items={frames}
@@ -404,13 +409,15 @@
 							bind:value={$complexityDraft}
 							onCommit={complexity.commit}
 						/>
-						<Slider
-							label={taperParam.label}
-							min={taperParam.min}
-							max={taperParam.max}
-							step={taperParam.step}
-							bind:value={taper}
-						/>
+						{#if active !== '03'}
+							<Slider
+								label={taperParam.label}
+								min={taperParam.min}
+								max={taperParam.max}
+								step={taperParam.step}
+								bind:value={taper}
+							/>
+						{/if}
 					{/if}
 				</div>
 				<Button label="New city" onclick={drawSeed} />
@@ -427,7 +434,7 @@
 						A village keeps two storeys. A town adds six-storey blocks. Only a city of several
 						square kilometres grows a center, falling in steps from its peak to the block eaves.
 					</p>
-				{:else}
+				{:else if active === '04'}
 					<p>The coarse lattice rises on shared 7 m levels. Plots and finer grids follow.</p>
 				{/if}
 				{#if active !== '01' && focusState.analysis === 'height'}

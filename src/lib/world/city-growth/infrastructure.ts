@@ -46,14 +46,7 @@ export function prepareInfrastructure(
 	);
 	const rail = readCityRail(site, layout, columns, survey);
 	if (!rail?.stations.length) return { landmarks, lanesAtNode };
-	const { network } = readCityMovement(
-		site,
-		{ ...layout, selectedCrossings: [] },
-		columns,
-		/* Exact arithmetic: zero offset for a ground network with no upper walkway centers. */ 0,
-		rail,
-		[]
-	);
+	const { network } = readCityMovement(site, { ...layout, selectedCrossings: [] }, columns, rail);
 	return { rail, network, landmarks, lanesAtNode };
 }
 

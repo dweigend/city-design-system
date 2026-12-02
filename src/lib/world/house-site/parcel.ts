@@ -11,7 +11,7 @@ import {
 	parcelEdgeId,
 	type ParcelCorner
 } from '../../domain/cell-space';
-import type { CityColumn } from '../../domain/city-volume';
+import { readLevelIndex, type CityColumn } from '../../domain/city-volume';
 import {
 	createHouseCourt,
 	createHouseObject,
@@ -29,7 +29,7 @@ import {
 	type CityVerticalRecipeInput
 } from '../city-site';
 import { createParcelStoreySizing } from './vertical';
-import { readBaseLevel } from './base';
+import { readParcelStoreyWindow } from './base';
 import { parcelGroundRange } from './parcel-ground';
 
 const { contactToleranceM, cornerSineRatio } = defaults;
@@ -39,6 +39,8 @@ export type ParcelHouseRecipe = Readonly<{
 	/** Stable revision for custom program or subdivision code used by a sandbox world. */
 	key?: string;
 	vertical?: CityVerticalRecipeInput;
+	/** Occupy the active profile with the reach of the parcel footprint. */
+	fillProfile?: boolean;
 	subgridId?: string;
 	subgridOptions?: CellSubgridOptions;
 	subgridCatalog?: Catalog<CellSubgridGenerator>;
@@ -138,10 +140,8 @@ function prepareParcelSpace({
 	});
 	const vertical = recipe?.vertical ? createCityVerticalRecipe(recipe.vertical) : riverCityRecipe;
 	const { levelHeightM } = vertical;
-	const bases = members.map((member) => readBaseLevel(member, datumZ, levelHeightM));
-	const baseLevel = Math.max(...bases);
-	const roofLevel = Math.min(...members.map(({ levels }, i) => bases[i] + levels));
-	if (!(roofLevel > baseLevel)) return undefined;
+	const { baseLevel, roofLevel } = readParcelStoreyWindow(members, datumZ, levelHeightM);
+	if (!(roofLevel > baseLevel)) return { reason: 'no-common-bay' } as const;
 
 	const corners = frontageCorners(parcel, portal.side);
 	const ring = corners.map(({ position }) => position);
@@ -149,6 +149,7 @@ function prepareParcelSpace({
 	const edge = /* Exact arithmetic: first parcel side is the entrance edge. */ 0;
 	const edgeId = (i: number) => parcelEdgeId(corners[i].id, corners[(i + 1) % corners.length].id);
 	const sizing = createParcelStoreySizing(vertical, datumZ, baseLevel, roofLevel);
+	if (sizing.status === 'empty') return { reason: sizing.reason } as const;
 	const bay = createSubgridSpace(
 		{
 			id: parcel.id,
@@ -171,17 +172,28 @@ function prepareParcelSpace({
 				),
 				high: sizing.baseZ
 			};
-	const space = groundAt
-		? createCellSpaceStoreys(
-				bay,
-				createParcelStoreySizing(vertical, datumZ, baseLevel, roofLevel, terrain.high)
-			)
-		: bay;
-	return { space, baseLevel, ring, edge, sizing, terrain };
+	// Specimen and persisted parcel houses use the existing terrain-based plinth datum.
+	const activeBase =
+		groundAt && !recipe?.fillProfile
+			? Math.min(baseLevel, Math.floor(readLevelIndex(datumZ, terrain.high, levelHeightM)))
+			: baseLevel;
+	const active = groundAt
+		? createParcelStoreySizing(vertical, datumZ, activeBase, roofLevel, terrain.high)
+		: sizing;
+	if (active.status === 'empty') return { reason: active.reason } as const;
+	const space = groundAt ? createCellSpaceStoreys(bay, active) : bay;
+	return {
+		space,
+		baseLevel,
+		ring,
+		edge,
+		terrain,
+		programDatum: recipe?.fillProfile ? space.datumIndex : sizing.datumIndex
+	};
 }
 
 /** Builds a private parcel's fine-cell and storey space from its common bay and terrain datum,
- * without validating house occupancy. Returns undefined only when member bays share no vertical overlap. */
+ * without validating house occupancy. Returns undefined when no complete band fits. */
 export function createParcelSpace(site: ParcelHouseSite) {
 	return prepareParcelSpace(site)?.space;
 }
@@ -200,14 +212,14 @@ export function createParcelHouse(
 ) {
 	const { parcel, portal, block, groundAt, scale, recipe } = site;
 	const prepared = prepareParcelSpace(site);
-	if (!prepared)
+	if (prepared.reason)
 		return Object.freeze({
 			status: 'unbuildable',
-			reason: 'no-common-bay',
+			reason: prepared.reason,
 			parcel,
 			portal
 		} as const);
-	const { space, baseLevel, ring, edge, sizing, terrain } = prepared;
+	const { space, baseLevel, ring, edge, terrain, programDatum } = prepared;
 	const house = createHouseCourt(
 		space,
 		{ ...inputs, seed: Random.create({ seed: inputs.seed }).derive(parcel.id).seed },
@@ -217,7 +229,8 @@ export function createParcelHouse(
 			corner: isCorner(ring, edge, block),
 			groundZ: terrain.low,
 			scale: scale === 'by-area' ? houseScale(space) : scale,
-			storeyProgram: recipe?.storeyProgram?.(parcel.id, sizing.datumIndex ?? 0)
+			fillProfile: recipe?.fillProfile,
+			storeyProgram: recipe?.storeyProgram?.(parcel.id, programDatum)
 		}
 	);
 	if (house.unbuildable)

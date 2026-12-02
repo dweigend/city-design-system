@@ -58,6 +58,7 @@ export function readFineCells(
 		bay.level,
 		bay.level + 1
 	);
+	if (sizing.status === 'empty') return [];
 	const space = createCellSpace(
 		{
 			id: bay.planCellId,

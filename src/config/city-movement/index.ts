@@ -1,30 +1,6 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
-	walkwayLevelOffsets: {
-		value: [-1, 0, 1],
-		unit: 'levels',
-		meaning: 'Walkway levels relative to the local eaves plane',
-		principle: 'CITY-4'
-	},
-	walkwayRoofClearanceM: {
-		value: 1,
-		unit: 'm',
-		meaning: 'Minimum underside allowance over the incident roof envelopes',
-		rationale: 'Keep the whole deck above the taller column'
-	},
-	walkwaySideClearanceM: {
-		value: 3.5,
-		unit: 'm',
-		meaning: 'Lateral clearance around the pedestrian centerline',
-		rationale: 'Cover half the walkway ribbon and its widened corners'
-	},
-	walkwayCatchmentM: {
-		value: 240,
-		unit: 'm',
-		meaning: 'Extent of walkway branches from caller-selected anchors',
-		rationale: 'One visible quarter around the crossing'
-	},
 	groundTraceStepM: {
 		value: 8,
 		unit: 'm',

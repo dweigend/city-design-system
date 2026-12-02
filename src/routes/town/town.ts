@@ -22,10 +22,7 @@ import {
 } from '../../lib/world/city-movement';
 import { riverCityRecipe } from '../../lib/world/city-site';
 import { createCityStructure } from '../../lib/world/city-structure';
-import { townHouseRecipe } from '../../lib/world/house-site';
-import { readQuery } from '../architecture/query';
-import { prepareTownSheet, townStage } from '../architecture/town';
-import { createTownParks } from './parks';
+import { createTownStock, townHouseSetup } from './stock';
 
 const choices = {
 	town: { label: 'Everything', subject: [] },
@@ -68,8 +65,8 @@ export const townFocus = createFocusResolver(choices, policy);
 /** A focus choice of the review view. */
 export type TownFocus = (typeof townFocus.choices)[number];
 
-/** How much of the town a frame shows: all of it, the three study blocks, or one street block. */
-export const townFrames = ['whole', 'quarter', 'street'] as const;
+/** How much of the town a frame shows: all of it, the three study blocks, or one block. */
+export const townFrames = ['whole', 'quarter', 'block'] as const;
 
 /** A framing preset of the review view. */
 export type TownFrame = (typeof townFrames)[number];
@@ -80,13 +77,11 @@ const movementDrawing: Record<CityMovementKind, MovementDrawing> = {
 	lane: 'ground',
 	bridge: 'bridge',
 	stair: 'stairs',
-	walkway: 'deck'
+	'station-dock': 'deck'
 };
 
 type TownParts = readonly (readonly [Subsystem, readonly Drawable[]])[];
 type Drawing = Readonly<{ drawables: readonly Drawable[]; triangles: number }>;
-
-const defaultSetup = readQuery(new URLSearchParams()).setup;
 
 function styleParts(parts: TownParts, focus: TownFocus) {
 	return parts.flatMap(([part, drawables]) => {
@@ -101,15 +96,8 @@ function styleParts(parts: TownParts, focus: TownFocus) {
 
 /** Builds the silhouette from occupancy, reserved parks and the walking and rail networks.
  * Garden geometry and the salient houses' faces and models are deferred until after rendering. */
-export function createTownReview(seed = defaultSetup.seed) {
-	const town = townStage(undefined, townHouseRecipe);
-	const parkPlan = createTownParks(town);
-	const sheet = prepareTownSheet(
-		{ ...town, parcelsByBlock: parkPlan.parcelsByBlock },
-		'all',
-		{ ...defaultSetup, seed },
-		'mixed'
-	);
+export function createTownReview(seed = townHouseSetup.seed, citySize?: number) {
+	const { town, parkPlan, sheet, frames } = createTownStock(citySize, seed, true);
 	const reserved = parkPlan.reservedPlantings.map(parkPlan.draw);
 	const gardens = parkPlan.readGardens(sheet.unbuildable);
 	const blocks = sheet.houses.map(({ id, build }) => ({ id, drawing: build() }));
@@ -118,7 +106,7 @@ export function createTownReview(seed = defaultSetup.seed) {
 	const recipe = site.recipe ?? riverCityRecipe;
 	const heads = readCityCrossingHeads(layout);
 	const rail = readCityRail(site, layout, columns, createCityRailSurvey(site, layout, heads));
-	const movement = readCityMovement(site, layout, columns, 0, rail, heads);
+	const movement = readCityMovement(site, layout, columns, rail);
 	const paths = projectMovement(movement.network, movementDrawing, terrain).drawables;
 	const transit = projectTransitLine(rail, terrain).drawables;
 	const heights = sheet.points.map(([, , z]) => z);
@@ -141,13 +129,9 @@ export function createTownReview(seed = defaultSetup.seed) {
 	};
 	const subjects: Record<TownFrame, readonly Vec3[]> = {
 		whole: sheet.points,
-		quarter: outline([town.blocks.block, town.blocks.neighbour, town.blocks.merged]),
-		street: outline([town.blocks.block])
+		quarter: outline(frames.quarter),
+		block: outline([frames.block])
 	};
-	const kilometres = (kind: CityMovementKind) =>
-		movement.network.edges
-			.filter((edge) => edge.kind === kind)
-			.reduce((sum, { lengthM }) => sum + lengthM, 0) / 1000;
 
 	function readStructure() {
 		const lattice = createCityLattice(columns, layout.datumZ, 'braced', recipe);
@@ -175,7 +159,7 @@ export function createTownReview(seed = defaultSetup.seed) {
 	const figures = {
 		houses: sheet.houses.length,
 		unbuildable: sheet.unbuildable.length,
-		walkwaysKm: kilometres('walkway'),
+		walkwaysKm: 0,
 		railKm: (rail?.lengthM ?? 0) / 1000,
 		stations: rail?.stations.length ?? 0
 	};

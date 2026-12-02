@@ -15,8 +15,12 @@ Each block's placement opts into area-based scale and supplies coincident bounda
 to face and opening derivation after the occupied spans of its houses are known.
 
 The house recipe selects the subgrid, sizes the coarse level and its storeys, and can assign
-uses and construction phases. Terrain-aware placement clips the common datum stack at the first
-boundary at or above the sampled terrain, leaving at least one storey below the common roof.
+uses and construction phases. Profile-driven stock intersects the highest common member base,
+the sampled parcel ground and the lowest member roof, then occupies complete datum bands.
+A window with zero full bands leaves the holding vacant and retains its portal. Specimen and
+persisted parcel houses retain the terrain-based floor datum for their original geometry.
+City and Town use the same park and shore policy over the existing plan. Its selections
+exclude stock while retaining parcel outlines, identities and frontage addresses.
 
 ## Fine cells in a coarse bay
 

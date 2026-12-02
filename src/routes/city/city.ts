@@ -31,7 +31,7 @@ export function readCityPlanDrawables(
 	};
 }
 
-type CityStep = '01' | '02' | '03';
+type CityStep = '01' | '02' | '03' | '04';
 type CitySlider = Readable<number> & {
 	draft: Writable<number>;
 	commit: (value: number) => void;
@@ -56,9 +56,9 @@ export function createCitySlider(param: ParameterSchema[string], queryValue?: nu
 	};
 }
 
-/** Selects the city step from the query, defaulting to the complete lattice view. */
+/** Selects the city step from the query, defaulting to occupied buildings. */
 export function readCityStep(value: string | null): CityStep {
-	return value === '01' || value === '02' ? value : '03';
+	return value === '01' || value === '02' || value === '04' ? value : '03';
 }
 
 /** Reads only the visible geometry for the step, using lazy projection readers. */
@@ -69,7 +69,7 @@ export function readCityStepDrawables(
 ) {
 	return {
 		tiles: step === '01' ? [] : readEnvelope(),
-		wires: step === '03' ? readMembers() : []
+		wires: step === '04' ? readMembers() : []
 	};
 }
 
@@ -85,7 +85,7 @@ export function readCityStepFocus(
 	return cityFocus(
 		{
 			shares: plan ? { detached: 0, block: 0, center: 0 } : shares,
-			lattice: step === '03',
+			lattice: step === '04',
 			planDrawables
 		},
 		requested,

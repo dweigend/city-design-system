@@ -1136,3 +1136,38 @@ test('area-driven skyline caps new work and retains floors when occupied area co
 	const retained = activeBuilding(readCitySnapshot(run), holdingId);
 	expect(retained.parts).toEqual(built.parts.map((part) => ({ ...part, phase: 'retained' })));
 }, 30_000);
+
+test('founding, infill and extension share the active two-storey village window', () => {
+	const input: CityGrowthRecipe = {
+		...continuityRecipe,
+		initialStoreys: 6,
+		development: { railFromYear: 9999 },
+		stockChanges: []
+	};
+	const village = createCityGrowth(site, input, seed);
+	const { id: holdingId } = burgageHolding(readCitySnapshot(village));
+	const run = advanceCityGrowth(
+		createCityGrowth(
+			site,
+			{
+				...input,
+				stockChanges: [
+					{ kind: 'infill', holdingId, year: 1971, storeys: 6 },
+					{ kind: 'extend', holdingId, year: 1972, storeys: 6 }
+				]
+			},
+			seed
+		),
+		1972
+	);
+	const { parts: front } = activeBuilding(readCitySnapshot(village), holdingId);
+	const rear = required(
+		run.events.find((event) => event.kind === 'building-infill'),
+		'village infill'
+	);
+	const bands = (parts: readonly Pick<(typeof front)[number], 'kind' | 'datumIndex'>[]) =>
+		parts.filter(({ kind }) => kind === 'storey').map(({ datumIndex }) => datumIndex);
+	expect(bands(front)).toHaveLength(2);
+	expect(bands(rear.parts)).toEqual(bands(front));
+	expect(run.events.some(({ kind }) => kind === 'building-extended')).toBe(false);
+});

@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { defaults } from '../../config/town-review';
 	import { valleyParams } from '../../lib/domain/valley';
 	import {
 		cityCameraBearingRad,
@@ -23,6 +24,7 @@
 	type DetailPass = ReturnType<Review['createDetailPass']>;
 
 	const relief = valleyParams.relief.default;
+	const { grownCitySizeM } = defaults;
 	const format = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 	const views = [
 		{ value: 'iso', label: '3D' },
@@ -33,10 +35,14 @@
 		label: townFocus.readFocusChoice(value).label
 	}));
 	const frameLabels: Record<TownFrame, string> = {
-		whole: 'Whole town',
+		whole: 'Overview',
 		quarter: 'Quarter',
-		street: 'Street'
+		block: 'Block'
 	};
+	const extents = [
+		{ value: 'town', label: 'Town' },
+		{ value: 'city', label: 'Grown center' }
+	];
 	const frameItems = townFrames.map((value) => ({ value, label: frameLabels[value] }));
 	const camera = { bearing: cityCameraBearingRad, elevation: cityElevation(relief) };
 
@@ -57,7 +63,13 @@
 	const location = $derived(page.shallow?.url ?? page.url);
 	const query = (key: string) => location.searchParams.get(key);
 	const focus = $derived(townFocus.choices.find((value) => value === query('focus')) ?? 'town');
-	const frame = $derived(townFrames.find((value) => value === query('frame')) ?? 'whole');
+	const frame = $derived(
+		townFrames.find(
+			(value) => value === (query('frame') === 'street' ? 'block' : query('frame'))
+		) ?? 'whole'
+	);
+	const extent = $derived(query('extent') === 'city' ? 'city' : 'town');
+	const citySize = $derived(extent === 'city' ? grownCitySizeM : undefined);
 	const view = $derived<View>(query('view') === 'plan' ? 'plan' : 'iso');
 	const transparent = $derived(query('display') === 'transparency');
 	const seed = $derived(readQuery(location.searchParams).setup.seed);
@@ -91,6 +103,7 @@
 
 	$effect(() => {
 		const requestedSeed = seed;
+		const requestedSize = citySize;
 		review = undefined;
 		settled = undefined;
 		painted = false;
@@ -99,7 +112,7 @@
 		// Let the heading and controls paint before laying out the town.
 		const timer = setTimeout(() => {
 			try {
-				review = createTownReview(requestedSeed);
+				review = createTownReview(requestedSeed, requestedSize);
 			} catch (error) {
 				reportFailure(error);
 			}
@@ -169,10 +182,7 @@
 
 <header class="stack">
 	<h1>Town review</h1>
-	<p class="small">
-		New storeys and elevated walkways rise above the retained street fronts. The house functions
-		view reveals the uses stacked within each building.
-	</p>
+	<p class="small">The house functions view reveals the uses stacked within each building.</p>
 </header>
 
 <section class="stack" aria-label="Whole-town review">
@@ -181,6 +191,11 @@
 			label="Focus"
 			items={focusItems}
 			bind:value={() => focus, (value: string) => select('focus', value)}
+		/>
+		<ToggleGroup
+			label="Extent"
+			items={extents}
+			bind:value={() => extent, (value: string) => select('extent', value)}
 		/>
 		<ToggleGroup
 			label="Frame"
@@ -218,7 +233,9 @@
 				display={transparent ? 'transparency' : 'normal'}
 				landscape
 				interactive
-				label="The whole default town with its houses, parks, paths, rail and structure"
+				label={extent === 'city'
+					? 'The grown city center'
+					: 'The town with its houses, parks, paths, rail and structure'}
 			/>
 		</div>
 		<dl class="data cluster city-measurements" aria-live="polite">

@@ -3,9 +3,8 @@ import { columnRoof, levelHeight } from '../../domain/city-volume';
 import { createMovementNetwork } from '../../domain/movement-network';
 import { railConstraints } from '../../domain/transit-line';
 import { citySiteParams, readCityParcels } from '../city-site';
-import { defaults } from '../../../config/city-movement';
 import { required } from '../../core/invariant';
-import { walkwayClearance } from './clearance';
+import { columnClearance } from './clearance';
 import { cityMovementExample } from './example';
 import {
 	createCityRailSurvey,
@@ -23,8 +22,8 @@ for (const variant of [
 	'bands',
 	'contour'
 ] as const) {
-	test(variant + ' routes at-grade neighborhoods, bridges and supported upper decks', () => {
-		const { site, layout, network, heads, elevatedNodeIds, rail, columns, portalNodeIds } =
+	test(variant + ' routes at-grade neighborhoods, bridges and supported station access', () => {
+		const { site, layout, network, heads, rail, columns, portalNodeIds } =
 			cityMovementExample(variant);
 		const components = network.readComponents();
 		const plan = readCityParcels(site, layout);
@@ -80,37 +79,20 @@ for (const variant of [
 			);
 		}
 		expect(heads).toHaveLength(2);
-		const ends = heads.map((id) => elevatedNodeIds.get(id) ?? 'ground/' + id);
+		const ends = heads.map((id) => 'ground/' + id);
 		const route = network.readRoute(ends[0], ends[1]);
 		expect(route).toBeDefined();
-		for (const [vertex, id] of elevatedNodeIds)
-			expect(components.get(id)).toBe(components.get('ground/' + vertex));
-
-		const roofs = new Map<string, number>();
-		for (const column of columns) {
-			const roof = columnRoof(column, layout.datumZ);
-			for (const { id } of column.corners)
-				roofs.set(id, Math.max(roof, roofs.get(id) ?? -Infinity));
-		}
-		for (const edge of network.edges.filter(({ kind }) => kind === 'walkway')) {
-			expect(edge.supports).toHaveLength(edge.id.startsWith('dock/') ? 1 : 2);
-			expect(edge.supports?.map(({ top }) => top)).toEqual(
-				edge.id.startsWith('dock/')
-					? [edge.points[0]]
-					: [edge.points[0], edge.points[edge.points.length - 1]]
-			);
+		expect(route?.edges.some(({ kind }) => kind === 'bridge')).toBe(true);
+		for (const edge of network.edges.filter(({ kind }) => kind === 'station-dock')) {
+			expect(edge.id.startsWith('dock/')).toBe(true);
+			expect(edge.supports).toHaveLength(1);
+			expect(edge.supports?.map(({ top }) => top)).toEqual([edge.points[0]]);
 			for (const { base, top } of edge.supports ?? []) {
 				expect(site.valley.readGround(base[0], base[1]).cover).toBe('dry');
 				expect(top[2]).toBeGreaterThan(base[2]);
 				expect(plan.parcels.some(({ outline }) => insideOutline(base[0], base[1], outline))).toBe(
 					false
 				);
-			}
-			for (const id of edge.nodeIds) {
-				const node = network.readNode(id);
-				expect(node?.level).toBe((edge.points[0][2] - layout.datumZ) / levelHeight);
-				const vertex = id.split('/ground/')[1];
-				if (vertex) expect(node?.position[2]).toBeGreaterThan(roofs.get(vertex) ?? -Infinity);
 			}
 			checkColumns(edge.points, columns, layout.datumZ);
 		}
@@ -128,7 +110,9 @@ for (const variant of [
 			const id = 'station/' + station.id;
 			expect(network.readNode(id)?.position).toEqual(station.position);
 			const dock = network.readRoute(station.approachId, id);
-			expect(dock?.edges.every(({ kind }) => kind === 'stair' || kind === 'walkway')).toBe(true);
+			expect(dock?.edges.every(({ kind }) => kind === 'stair' || kind === 'station-dock')).toBe(
+				true
+			);
 		}
 	});
 }
@@ -190,17 +174,17 @@ test('the shared valley survey docks the two named stations to the default town 
 	const rail = required(readCityRail(site, layout, columns, survey), 'valley rail');
 	expect(rail.stations.map(({ id }) => id)).toEqual(['upstream', 'downstream']);
 
-	const movement = readCityMovement(site, layout, columns, 0, rail, heads);
+	const movement = readCityMovement(site, layout, columns, rail);
 	const { network, portalNodeIds } = movement;
 	const portals = [...portalNodeIds.entries()];
 	const edges = network.edges.map(({ id, kind, lengthM, cost }) => ({ id, kind, lengthM, cost }));
 	expect(portals).toHaveLength(2213);
-	expect(edges).toHaveLength(5304);
+	expect(edges).toHaveLength(5236);
 	expect(await sha256Hex(portals)).toBe(
 		'dd81f208fb7dc512576ee5a411c8070240f42a79dc835f7da3d6d074249c096f'
 	);
 	expect(await sha256Hex(edges)).toBe(
-		'c61643793dd98ca1a302b01a734d78cb4dabf938bdba9a25c9d1c21c71ac0b61'
+		'e6d2f5757feda23f81e8ba7cb190ec2a9d97f3424c77a12856e7d87e8bc729f1'
 	);
 
 	for (const [index, expectedApproach] of [
@@ -253,15 +237,9 @@ test('rejects invalid valley terrain at the midpoint of a rail survey span', () 
 	expect(() => survey.readSpanUpperM([0, 0], [8, 0])).toThrow(RangeError);
 });
 
-test('organic seed 1201 stairs clear the column at the primary crossing', () => {
-	const { network, columns, layout, site, heads, elevatedNodeIds } = cityMovementExample('organic');
-	const [from, to] = heads.map((id) => elevatedNodeIds.get(id) ?? 'ground/' + id);
-	expect(network.readRoute(from, to)?.edges.map(({ id }) => id)).toContain(
-		'upper/bridge/' + layout.selectedCrossings[0].id
-	);
-	const point = [276.94, 21.97, 0.96] as const;
-	const reproduced = network.edges.find(({ id }) => id === 'stair/base/-1,2');
-	expect(network.edges.some(({ id }) => id.startsWith('stair/'))).toBe(true);
+test('station access stairs clear parcel interiors and columns', () => {
+	const { network, columns, layout, site } = cityMovementExample('organic');
+	expect(network.edges.some(({ kind }) => kind === 'stair')).toBe(true);
 	const plan = readCityParcels(site, layout);
 	for (const edge of network.edges.filter(({ kind }) => kind === 'stair')) {
 		for (let i = 1; i < edge.points.length; i++) {
@@ -278,28 +256,23 @@ test('organic seed 1201 stairs clear the column at the primary crossing', () => 
 				expect(site.sampleGround(p[0], p[1]).waterKind).toBeNull();
 				expect(plan.parcels.some(({ outline }) => insideOutline(p[0], p[1], outline))).toBe(false);
 				checkColumns([p, [p[0] + 1e-7, p[1], p[2]]], columns, layout.datumZ);
-				if (edge === reproduced)
-					expect(Math.hypot(p[0] - point[0], p[1] - point[1], p[2] - point[2])).toBeGreaterThan(
-						0.2
-					);
 			}
 		}
 	}
 });
 
-test('empty walkway centres keep the ground graph without inventing an eaves network', () => {
-	const { network, elevatedNodeIds, heads } = cityMovementExample('organic', 1800, 0, false);
+test('ground-only movement publishes no elevated links', () => {
+	const { network, heads } = cityMovementExample('organic', 1800, 0, false);
 	expect(heads).toEqual([]);
-	expect(elevatedNodeIds.size).toBe(0);
 	expect(network.edges.some(({ kind }) => kind === 'lane')).toBe(true);
 	expect(network.edges.some(({ id }) => id.startsWith('upper/') || id.startsWith('walkway/'))).toBe(
 		false
 	);
 });
 
-test('uses the site spacing to clear roofs and address walkway and rail levels', () => {
+test('uses site spacing for column clearance and station levels', () => {
 	const levelHeightM = 15.7;
-	const { layout, columns, heads, network, rail, level, elevationM } = cityMovementExample(
+	const { layout, columns, heads, network, rail } = cityMovementExample(
 		'organic',
 		undefined,
 		undefined,
@@ -309,19 +282,6 @@ test('uses the site spacing to clear roofs and address walkway and rail levels',
 	const { datumZ } = layout;
 	const headColumns = columns.filter(({ corners }) => corners.some(({ id }) => heads.includes(id)));
 	expect(headColumns.length).toBeGreaterThan(0);
-	const highestRoof = Math.max(
-		...headColumns.map((column) => columnRoof(column, datumZ, levelHeightM))
-	);
-	const expectedLevel = Math.ceil(
-		(highestRoof + defaults.walkwayRoofClearanceM - datumZ) / levelHeightM
-	);
-	expect(level).toBe(expectedLevel);
-	expect(elevationM).toBe(datumZ + expectedLevel * levelHeightM);
-	const walkways = network.edges.filter(
-		({ kind, id }) => kind === 'walkway' && !id.startsWith('dock/')
-	);
-	expect(walkways.length).toBeGreaterThan(0);
-	for (const { points } of walkways) checkColumns(points, columns, datumZ, levelHeightM);
 	for (const station of required(rail, 'custom-spacing rail').stations) {
 		const level = (station.position[2] - datumZ) / levelHeightM;
 		expect(level).toBeCloseTo(Math.round(level));
@@ -334,6 +294,6 @@ test('uses the site spacing to clear roofs and address walkway and rail levels',
 	const roof = columnRoof(column, datumZ, levelHeightM);
 	expect(roof).toBeGreaterThan(oldRoof);
 	const inBetween = (oldRoof + roof) / 2;
-	expect(walkwayClearance([column], datumZ, levelHeight, inBetween, 0, 0)(a, b)).toBe(true);
-	expect(walkwayClearance([column], datumZ, levelHeightM, inBetween, 0, 0)(a, b)).toBe(false);
+	expect(columnClearance([column], datumZ, levelHeight)(inBetween, 0, 0)(a, b)).toBe(true);
+	expect(columnClearance([column], datumZ, levelHeightM)(inBetween, 0, 0)(a, b)).toBe(false);
 });

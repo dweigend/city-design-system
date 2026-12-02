@@ -13,11 +13,13 @@ import {
 import { columnRoof, createCityLattice, levelHeight } from '../../domain/city-volume';
 import { runGravity, createMemberGraph } from '../../domain/structure';
 import { houseFigures, houseStyles } from '../../domain/house-court';
+import { createCityVerticalRecipe } from '../city-site';
 import { example, parcelFrameExample } from './example';
 import {
 	createParcelHouse,
 	createParcelHouseObject,
 	createParcelSpace,
+	createParcelStoreySizing,
 	createTownHouseStudy,
 	placeTownBlockHouses,
 	readHouseOccupancyLoads
@@ -421,4 +423,45 @@ test('cropping a merged house keeps only the occupied load share of the selected
 	expect(shares.every((share) => share > 0 && share < weightKN)).toBe(true);
 	expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(weightKN);
 	expect(force(columns)).toBeCloseTo(weightKN);
+});
+
+test('uniform and mixed stacks cannot place a partial band inside terrain', () => {
+	const site = parcelAtDatumZero(1);
+	for (const [groundZ, vertical] of [
+		[6, { storeyHeightM: 3.5, storeysPerLevel: 2 }],
+		[5, { levelHeightM: 7, storeyHeightsM: [4.2, 2.8] }]
+	] as const) {
+		expect(createParcelStoreySizing(createCityVerticalRecipe(vertical), 0, 0, 1, groundZ)).toEqual({
+			status: 'empty',
+			reason: 'no-full-storey',
+			storeyCount: 0,
+			lowerZ: groundZ,
+			upperZ: 7
+		});
+		const flooded = { ...site, groundAt: () => groundZ, recipe: { vertical } };
+		expect(createParcelSpace(flooded)).toBeUndefined();
+		expect(createParcelHouse(flooded, { seed: 3 })).toMatchObject({
+			status: 'unbuildable',
+			reason: 'no-full-storey'
+		});
+	}
+});
+
+test('complete bands respect profile levels and a negative datum index', () => {
+	const vertical = createCityVerticalRecipe({ levelHeightM: 7, storeyHeightsM: [4.2, 2.8] });
+	for (const [levels, count] of [
+		[1, 2],
+		[3, 6],
+		[10, 20]
+	] as const) {
+		const sizing = createParcelStoreySizing(vertical, 0, -1, levels - 1, -7);
+		expect(sizing).toMatchObject({
+			status: 'sized',
+			datumIndex: -2,
+			storeyCount: count,
+			baseZ: -7
+		});
+	}
+	const sizing = createParcelStoreySizing(vertical, 0, -1, 0, -2.8);
+	expect(sizing).toMatchObject({ status: 'sized', datumIndex: -1, storeyCount: 1 });
 });

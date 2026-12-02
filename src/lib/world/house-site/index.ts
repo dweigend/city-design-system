@@ -40,7 +40,7 @@ export {
 	type TownHouseBlock
 } from './parcel-town';
 /** Builds the mixed-use town house recipe within the site's coarse spacing. */
-export { townHouseRecipe } from './town-program';
+export { createCityHouseRecipe, townHouseRecipe } from './town-program';
 
 export {
 	/** Places a grounded spanning frame on parcel-house roofs or dedicated terrain piers. */
@@ -55,3 +55,13 @@ export {
 	/** Placed houses and the full set of coarse columns in their parcel block. */
 	type HouseLoadBlock
 } from './occupancy-loads';
+
+/** Reads the park and shore policy overlay over addressed holdings. */
+export { readCityParkMask } from './park-mask';
+/** Intersects the common bay and sampled terrain with complete bands on the city datum. */
+export { createParcelStoreySizing, readCityStoreyElevation } from './vertical';
+/** Reads the common coarse base and roof levels of parcel members. */
+export { readParcelStoreyWindow } from './base';
+
+/** Minimum area of existing land that takes a planted grove, in square meters. */
+export { minimumPlantingAreaM2 } from './park-mask';

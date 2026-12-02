@@ -39,17 +39,19 @@ test('chooses step-appropriate focus and recognizes the water-plan overlay', () 
 	expect(readCityStep('02')).toBe('02');
 	expect(readCityStepFocus(readCityStep('01'), shares, overlays, 'lattice').active).toBe('plan');
 	expect(readCityStepFocus('02', shares, overlays, 'lattice').active).toBe('all');
-	expect(readCityStepFocus('03', shares, overlays, 'lattice').active).toBe('lattice');
+	expect(readCityStepFocus('03', shares, overlays, 'lattice').active).toBe('all');
+	expect(readCityStepFocus('04', shares, overlays, 'lattice').active).toBe('lattice');
 	expect(readCityStepFocus('03', shares, overlays, 'height').analysis).toBe('height');
 
 	const withHoldings = [...overlays, { id: 'holding-outlines' }, { id: 'larger-holdings' }];
-	const choices = (step: '01' | '02' | '03') =>
+	const choices = (step: '01' | '02' | '03' | '04') =>
 		readCityStepFocus(step, shares, withHoldings).items.map(({ value }) => value);
 	const districts = ['center', 'block', 'detached'] as const;
 	const ground = ['landscape', 'parcels', 'plan'] as const;
 	expect(choices('01')).toEqual(['all', ...ground]);
 	expect(choices('02')).toEqual(['all', ...districts, 'height', ...ground]);
-	expect(choices('03')).toEqual(['all', 'districts', ...districts, 'lattice', 'height', ...ground]);
+	expect(choices('03')).toEqual(choices('02'));
+	expect(choices('04')).toEqual(['all', 'districts', ...districts, 'lattice', 'height', ...ground]);
 });
 
 test('projects districts and lattice only on the steps that display them', () => {
@@ -63,6 +65,8 @@ test('projects districts and lattice only on the steps that display them', () =>
 	expect(projectLattice).not.toHaveBeenCalled();
 	readCityStepDrawables('03', projectDistricts, projectLattice);
 	expect(projectDistricts).toHaveBeenCalledTimes(2);
+	expect(projectLattice).not.toHaveBeenCalled();
+	readCityStepDrawables('04', projectDistricts, projectLattice);
 	expect(projectLattice).toHaveBeenCalledTimes(1);
 });
 

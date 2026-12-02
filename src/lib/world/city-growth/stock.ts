@@ -2,10 +2,10 @@ import type { Random } from '../../core/random';
 import { subdivideParcelFrontage } from '../../domain/parcels';
 import { createPrismRun, type Construction } from './building';
 import type { GrowthCarrier } from './carrier';
-import { createCellConstruction, createWing } from './construction';
+import { createCellConstruction, createWing, readBurgageGround } from './construction';
 import type { createStock } from './history';
 import { readEra, splitMinimums } from './recipe';
-import { readBuildingStoreys, readStoreyCaps } from './skyline';
+import { readBuildingRoof, readStoreyCaps } from './skyline';
 import type {
 	CityGrowthBuilding,
 	CityGrowthEvent,
@@ -59,6 +59,7 @@ function createAddition(
 	carrier: GrowthCarrier,
 	building: CityGrowthBuilding,
 	change: Addition,
+	first: number,
 	construction: Construction,
 	date: EventDate
 ): CityGrowthEvent | undefined {
@@ -76,6 +77,7 @@ function createAddition(
 		burgage,
 		burgage.rearId,
 		carrier.planes,
+		first,
 		change.storeys,
 		construction
 	);
@@ -174,14 +176,25 @@ function proposeChange(
 		case 'infill':
 		case 'extend': {
 			if (!building) return;
-			const cap = readCap?.(holding) ?? Infinity;
-			const existing = change.kind === 'extend' ? readBuildingStoreys(building) : 0;
-			const storeys = Math.min(change.storeys, cap - existing);
+			const burgage = carrier.readBurgage(holding.id);
+			if (change.kind === 'infill' && !burgage) return;
+			const ground = burgage ? readBurgageGround(burgage) : -Infinity;
+			const roof = readBuildingRoof(building);
+			const window = readCap?.(holding, ground) ?? {
+				first: burgage
+					? Math.max(burgage.placed.space.datumIndex, carrier.planes.indexAtOrAbove(ground))
+					: roof,
+				end: Infinity
+			};
+			if (change.kind === 'extend' && roof < window.first) return;
+			const first = change.kind === 'extend' ? roof : window.first;
+			const storeys = Math.min(change.storeys, window.end - first);
 			if (storeys > 0)
 				return createAddition(
 					carrier,
 					building,
 					{ ...change, storeys },
+					first,
 					{
 						builtYear: date.year,
 						era: readEra(recipe, date.year),

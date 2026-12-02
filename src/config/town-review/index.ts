@@ -1,6 +1,18 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
+	grownCitySizeM: {
+		value: 4200,
+		unit: 'm',
+		meaning: 'Extent of the grown Town preset with an occupied high-rise center',
+		principle: 'CITY-12'
+	},
+	grownCenterRadiusM: {
+		value: 420,
+		unit: 'm',
+		meaning: 'Radius of the Town study around the grown city peak',
+		rationale: 'Keeps the high-rise center large enough to read its occupied storeys.'
+	},
 	detailedHouseCap: {
 		value: 48,
 		unit: 'houses',

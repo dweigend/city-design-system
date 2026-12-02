@@ -77,7 +77,7 @@ function measure(largest: boolean) {
 				).placed
 		)
 	);
-	const movement = stage('movement', () => readCityMovement(site, layout, [], 0, undefined, []));
+	const movement = stage('movement', () => readCityMovement(site, layout, []));
 	const projection = stage('groundDrawables', () =>
 		createSandboxProjection(site, layout, holdings)
 	);

@@ -30,7 +30,7 @@ export function groundSurvey(site: CitySite, layout: CityGrid) {
 // Exact arithmetic: distance along the bridge starts at zero chainage.
 export function groundLanes(site: CitySite, layout: CityGrid) {
 	const { plan, selectedCrossings } = layout;
-	const { nodes, edges, clear, holdings } = groundSurvey(site, layout);
+	const { nodes, clear, holdings } = groundSurvey(site, layout);
 	const portalNodeIds = new Map<string, string>();
 	const frontage = new Map<string, MovementNode>();
 	const node = (id: string) => required(nodes.get(id), 'ground lane node');
@@ -50,7 +50,12 @@ export function groundLanes(site: CitySite, layout: CityGrid) {
 			links
 		);
 	const points = new Map(plan.vertices.map(({ id, position }) => [id, position]));
-	const crossings = selectedCrossings.map(({ id, heads: [first, last], path, span }) => {
+	for (const {
+		id,
+		heads: [first, last],
+		path,
+		span
+	} of selectedCrossings) {
 		const from = node(first.nodeId);
 		const to = node(last.nodeId);
 		const via = span
@@ -71,11 +76,6 @@ export function groundLanes(site: CitySite, layout: CityGrid) {
 		]);
 		const bridge = link('bridge/' + id, 'bridge', from, to, midpoints);
 		links.push(bridge);
-		return {
-			first: first.nodeId,
-			last: last.nodeId,
-			bridge
-		};
-	});
-	return { nodes, frontage, portalNodeIds, node, edges, crossings, links, clear };
+	}
+	return { nodes, frontage, portalNodeIds, links, clear };
 }

@@ -64,6 +64,8 @@ export type HouseSite = Readonly<{
 	corner?: boolean;
 	groundZ?: number;
 	scale?: HouseScale;
+	/** Uses the full storey window and footprint reach for city stock. */
+	fillProfile?: boolean;
 	storeyProgram?: (datumIndex: number, cellId: string) => StoreyProgram | undefined;
 }>;
 
@@ -346,14 +348,15 @@ export function createHouseOccupancy(
 	);
 	const distances = new Map(space.cells.map((cell) => [cell.id, frontageDistance(cell, segments)]));
 	const farthest = Math.max(...distances.values());
-	const reach = scale === 'large' ? Infinity : width;
+	const reach = site.fillProfile || scale === 'large' ? Infinity : width;
 	const roofRoom = largeRoofHasFigure ? 1 : 0;
 	const cap =
-		scale === 'large'
+		!site.fillProfile && scale === 'large'
 			? Math.max(1, Math.min(largeStoreys, space.storeyCount - roofRoom))
 			: space.storeyCount;
-	const top = Math.max(1, Math.min(space.storeyCount, cap, storeysAtHeight(space, height)));
-	const front = scale === 'calm' ? eaves(top, cap, random, site.corner ?? false) : top;
+	const top = site.fillProfile ? cap : Math.max(1, Math.min(cap, storeysAtHeight(space, height)));
+	const front =
+		!site.fillProfile && scale === 'calm' ? eaves(top, cap, random, site.corner ?? false) : top;
 	const plan: Plan = new Map();
 	const minimumWidthM = space.houseRules?.minimumWidthM ?? 0;
 	for (const cell of space.cells) {
@@ -371,7 +374,7 @@ export function createHouseOccupancy(
 				role: 'garden',
 				storeys: /* Exact arithmetic: open garden has no built stories. */ 0
 			});
-		else if ((scale === 'calm' && fronting(cell)) || scale === 'large')
+		else if (((site.fillProfile || scale === 'calm') && fronting(cell)) || scale === 'large')
 			plan.set(cell.id, { role: 'wing', storeys: front });
 		else {
 			const faceCourt = cell.sides.some(

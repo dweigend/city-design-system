@@ -2,18 +2,6 @@ import { convexHull, type Vec2, type Vec3 } from '../../core/geometry';
 import { createPolygonIndex } from '../../core/polygon-index';
 import { columnRoof, type CityColumn } from '../../domain/city-volume';
 
-export function walkwayClearance(
-	columns: readonly CityColumn[],
-	datumZ: number,
-	levelHeightM: number,
-	z: number,
-	verticalM: number,
-	sideM: number,
-	allowTouch = false
-) {
-	return columnClearance(columns, datumZ, levelHeightM)(z, verticalM, sideM, allowTouch);
-}
-
 export function columnClearance(
 	columns: readonly CityColumn[],
 	datumZ: number,

@@ -14,7 +14,7 @@ import {
 	readCityRail
 } from './index';
 
-/** Builds a seeded valley settlement with walkway centres and rail catchments supplied by the caller. */
+/** Builds a seeded valley settlement with crossing heads and rail catchments. */
 export function cityMovementExample(
 	variant: CityPlanVariant = 'organic',
 	size = citySiteParams.citySize.default,
@@ -35,6 +35,6 @@ export function cityMovementExample(
 			{ id: 'south', center: [center[0], center[1] - 350] }
 		]
 	});
-	const movement = readCityMovement(site, layout, columns, 0, rail, heads);
+	const movement = readCityMovement(site, layout, columns, rail);
 	return { site, layout, columns, rail, heads, ...movement };
 }

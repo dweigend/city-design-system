@@ -9,6 +9,7 @@ import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import type { AddressedParcel, ParcelPortal } from '../../domain/parcels';
 import type { CityVerticalRecipe } from '../city-site';
+import { readCityStoreyElevation } from '../house-site';
 import type { CityConstructionEra, CityGrowthBuilding, CityGrowthPart } from './types';
 
 function boundaryDistance(point: Vec2, outline: readonly Vec2[]) {
@@ -58,19 +59,7 @@ export function readFootprint(parcel: AddressedParcel, portal: ParcelPortal, rad
 
 export function readStoreyPlanes(datumZ: number, recipe: CityVerticalRecipe) {
 	const { levelHeightM, storeysPerLevel } = recipe;
-	const offsets = /* Exact arithmetic: the first storey starts at the coarse plane. */ [0];
-	for (let i = 1; i < storeysPerLevel; i++) {
-		offsets.push(
-			recipe.storeyHeightsM
-				? offsets[i - 1] + recipe.storeyHeightsM[i - 1]
-				: i * recipe.storeyHeightM
-		);
-	}
-	const atIndex = (index: number) => {
-		const level = Math.floor(index / storeysPerLevel);
-		const storey = index - level * storeysPerLevel;
-		return datumZ + level * levelHeightM + offsets[storey];
-	};
+	const atIndex = (index: number) => readCityStoreyElevation(recipe, datumZ, index);
 	const indexAtOrAbove = (height: number) => {
 		const level = Math.floor((height - datumZ) / levelHeightM);
 		const first = level * storeysPerLevel;
@@ -149,7 +138,8 @@ export function createPrismRun(
 export function createBuilding(
 	id: string,
 	holdingId: string,
-	{ footprint: polygon, lowest, highest }: BuildingGround,
+	{ footprint: polygon, lowest }: BuildingGround,
+	first: number,
 	storeys: number,
 	planes: StoreyPlanes,
 	construction: Construction,
@@ -161,7 +151,6 @@ export function createBuilding(
 		use
 	} = construction;
 	if (cellParts) return Object.freeze({ id, holdingId, builtYear, styleId, use, parts: cellParts });
-	const first = planes.indexAtOrAbove(highest);
 	const floorZ = planes.atIndex(first);
 	const parts = [];
 	if (floorZ > lowest)

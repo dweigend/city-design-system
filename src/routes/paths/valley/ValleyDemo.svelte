@@ -36,7 +36,6 @@
 		readCityCrossingHeads,
 		readCityMovement,
 		readCityRail,
-		walkwayLevelOffsets,
 		type CityMovementKind
 	} from '../../../lib/world/city-movement';
 	import {
@@ -64,10 +63,6 @@
 		voronoi: 'Voronoi'
 	};
 	const gridItems = cityPlanVariants.map((value) => ({ value, label: grids[value] }));
-	const levels = walkwayLevelOffsets.map((offset, index) => ({
-		value: String(offset),
-		label: ['Lower', 'Eaves', 'Upper'][index]
-	}));
 	const views = [
 		{ value: 'iso', label: 'Iso' },
 		{ value: 'plan', label: 'Plan' }
@@ -84,13 +79,13 @@
 		lane: 'ground',
 		bridge: 'bridge',
 		stair: 'stairs',
-		walkway: 'deck'
+		'station-dock': 'deck'
 	};
 	const kinds: Record<CityMovementKind, string> = {
 		lane: 'Lanes',
 		bridge: 'Bridges',
 		stair: 'Stairs',
-		walkway: 'Walkways'
+		'station-dock': 'Station docks'
 	};
 
 	// The prerendered page uses defaults. The browser applies the requested acceptance view.
@@ -118,7 +113,6 @@
 	let grid = $derived(
 		cityPlanVariants.find((value) => value === query.get('grid')) ?? cityPlanVariants[0]
 	);
-	let offset = $derived(levels.find(({ value }) => value === query.get('level'))?.value ?? '0');
 	let view = $derived<View>(query.get('view') === 'plan' ? 'plan' : 'iso');
 	let extent = $derived(query.get('extent') === 'valley' ? 'valley' : 'town');
 	let routeMode = $derived(query.get('route') === 'on' ? 'on' : 'off');
@@ -135,8 +129,8 @@
 	const rail = $derived(
 		readCityRail(site, layout, columns, createCityRailSurvey(site, layout, heads))
 	);
-	const movement = $derived(readCityMovement(site, layout, columns, Number(offset), rail, heads));
-	const routeEnds = $derived(heads.map((id) => movement.elevatedNodeIds.get(id) ?? 'ground/' + id));
+	const movement = $derived(readCityMovement(site, layout, columns, rail));
+	const routeEnds = $derived(heads.map((id) => 'ground/' + id));
 	const showRoute = $derived(routeMode === 'on');
 	const route = $derived(
 		showRoute || (extent !== 'valley' && query.get('frame') === 'route')
@@ -268,7 +262,12 @@
 		offset: [numberFromQuery('x') ?? 0, numberFromQuery('y') ?? 0] as const
 	});
 	const distances = $derived.by(() => {
-		const totals: Record<CityMovementKind, number> = { lane: 0, bridge: 0, stair: 0, walkway: 0 };
+		const totals: Record<CityMovementKind, number> = {
+			lane: 0,
+			bridge: 0,
+			stair: 0,
+			'station-dock': 0
+		};
 		for (const { kind, lengthM } of movement.network.edges) totals[kind] += lengthM;
 		return (Object.keys(totals) as CityMovementKind[]).map((kind) => ({
 			label: kinds[kind],
@@ -336,10 +335,7 @@
 		{/if}
 	</div>
 	<div class="stack">
-		<p>
-			Pink lanes show the ground reserved for walking. Stairs connect them to raised paths and
-			station docks.
-		</p>
+		<p>Pink lanes show the ground reserved for walking. Stairs connect them to station docks.</p>
 		<Button label="New town" onclick={drawSeed} />
 		<Select
 			label="Plan grid"
@@ -350,7 +346,6 @@
 					(grid = cityPlanVariants.find((variant) => variant === value) ?? cityPlanVariants[0])
 			}
 		/>
-		<Select label="Walkway level" items={levels} bind:value={offset} />
 		<div class="control-choice">
 			<ToggleGroup
 				label="Portal to station route"

@@ -79,6 +79,11 @@ single-footprint building and remains eligible for plain vertical extensions. Te
 for both plans are captured before advance. The stock-change events preserve earlier parts and
 the reserved open cells (CITY-3, CITY-15, FORM-1, GROW-2, GROW-3).
 
+The development schedule intersects first construction, rear infill and extensions with
+the complete terrain-clearing bands of the active district profile. Adjacent occupied roofs
+can lower the cap on new work. Previously built floors remain if the profile contracts.
+Scripted recipes without a development schedule keep their authored storey requests.
+
 Setback and porosity shape new upper slices on the cell plan. Both keep each occupied
 column's first slice for that construction event. Setback removes upper slices by cell
 depth from the frontage and porosity uses a keyed seed to carve supported openings.

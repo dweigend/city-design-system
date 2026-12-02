@@ -40,3 +40,10 @@ export function townHouseRecipe({
 		}
 	});
 }
+
+/** Uses the shared datum schedule and active profile for City and Town stock. */
+export function createCityHouseRecipe(
+	vertical: CityVerticalRecipe = riverCityRecipe
+): ParcelHouseRecipe {
+	return { ...townHouseRecipe(vertical), key: 'city-house-program/1', vertical, fillProfile: true };
+}

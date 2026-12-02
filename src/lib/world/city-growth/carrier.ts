@@ -293,6 +293,7 @@ export function prepareGrowth(site: CitySite, recipe: CityGrowthRecipe, seed: nu
 		linearToleranceM,
 		readBurgage,
 		planScope: layout.growth.planScope,
+		vertical,
 		planes,
 		holdingsByLane,
 		accessByLane,

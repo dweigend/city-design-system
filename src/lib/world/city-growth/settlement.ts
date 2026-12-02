@@ -1,13 +1,14 @@
+import { districtLevels } from '../../domain/city-volume';
 import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import type { Random } from '../../core/random';
 import { createBuilding, type Construction } from './building';
 import type { GrowthCarrier, HoldingCandidate } from './carrier';
-import { createWing } from './construction';
+import { createWing, readBurgageGround } from './construction';
 import { createStock } from './history';
 import { developmentDefaults, readEra } from './recipe';
 import { selectStockChange } from './stock';
-import { limitInitialStoreys } from './skyline';
+import { readAllowedStoreys, readStoreyCaps } from './skyline';
 import { createPublicWorks } from './public-works';
 import { readPendingAccess, type LaneAccess } from './lanes';
 import type {
@@ -87,6 +88,7 @@ function createEvent(
 	sequence: number,
 	reason: HoldingSettled['reason'],
 	random: Random,
+	first: number,
 	storeys: number,
 	center?: { id: string; use: HoldingSettled['building']['use'] }
 ): HoldingSettled {
@@ -110,7 +112,7 @@ function createEvent(
 	};
 	const parts =
 		burgage &&
-		createWing(buildingId, burgage, burgage.frontId, carrier.planes, storeys, construction);
+		createWing(buildingId, burgage, burgage.frontId, carrier.planes, first, storeys, construction);
 	return Object.freeze({
 		kind: 'holding-settled',
 		year,
@@ -122,6 +124,7 @@ function createEvent(
 			buildingId,
 			holding.id,
 			ground,
+			first,
 			storeys,
 			carrier.planes,
 			construction,
@@ -157,10 +160,27 @@ export function createSettlement(
 		reason: HoldingSettled['reason'],
 		centerId?: string
 	) {
-		const { parcel, memberCellIds } = site.candidate;
-		const storeys = recipe.development
-			? limitInitialStoreys(carrier, stock, { id: parcel.id, memberCellIds }, recipe.initialStoreys)
-			: recipe.initialStoreys;
+		const { parcel, ground } = site.candidate;
+		const burgage = carrier.readBurgage(parcel.id);
+		const groundZ = burgage ? readBurgageGround(burgage) : ground.highest;
+		let window: { first: number; end: number };
+		if (recipe.development) {
+			const detached = readAllowedStoreys(
+				carrier,
+				site.candidate,
+				groundZ,
+				() => districtLevels.detached
+			);
+			window =
+				detached.end - detached.first >= recipe.initialStoreys
+					? detached
+					: readStoreyCaps(carrier, stock, site.candidate)(site.candidate, groundZ);
+		} else {
+			const first = carrier.planes.indexAtOrAbove(groundZ);
+			window = { first: Math.max(first, burgage?.placed.space.datumIndex ?? first), end: Infinity };
+		}
+		const storeys = Math.min(recipe.initialStoreys, window.end - window.first);
+		if (storeys <= 0) return false;
 		const programs = new Set<CityGrowthBuilding['use']>();
 		if (centerId) {
 			for (const [id, { use }] of stock.buildings)
@@ -170,7 +190,21 @@ export function createSettlement(
 		if (!programs.has('workshop')) use = 'workshop';
 		else if (!programs.has('public')) use = 'public';
 		const center = centerId ? { id: centerId, use } : undefined;
-		commit(createEvent(carrier, recipe, site, year, sequence, reason, random, storeys, center));
+		commit(
+			createEvent(
+				carrier,
+				recipe,
+				site,
+				year,
+				sequence,
+				reason,
+				random,
+				window.first,
+				storeys,
+				center
+			)
+		);
+		return true;
 	}
 	function settle(
 		year: number,
@@ -180,20 +214,24 @@ export function createSettlement(
 		catchment?: ReadonlySet<string>,
 		centerId?: string
 	) {
-		const site = readBest(
-			Array.from(frontier.access.values(), (access) => readPendingAccess(access, frontier.lanes)),
-			carrier,
-			recipe,
-			random.derive(JSON.stringify([reason, year, ordinal])),
-			({ lengthM }) => recipe.laneAccessWeight / (1 + lengthM / recipe.accessDistanceScaleM),
-			(id) => !frontier.settledIds.has(id) && (!catchment || catchment.has(id))
-		);
-		if (!site) return false;
-		const center =
-			centerId ??
-			[...(works?.centers ?? [])].find(([, ids]) => ids.has(site.candidate.parcel.id))?.[0];
-		build(site, year, sequence, reason, center);
-		return true;
+		const rejected = new Set<string>();
+		for (;;) {
+			const site = readBest(
+				Array.from(frontier.access.values(), (access) => readPendingAccess(access, frontier.lanes)),
+				carrier,
+				recipe,
+				random.derive(JSON.stringify([reason, year, ordinal])),
+				({ lengthM }) => recipe.laneAccessWeight / (1 + lengthM / recipe.accessDistanceScaleM),
+				(id) =>
+					!rejected.has(id) && !frontier.settledIds.has(id) && (!catchment || catchment.has(id))
+			);
+			if (!site) return false;
+			const center =
+				centerId ??
+				[...(works?.centers ?? [])].find(([, ids]) => ids.has(site.candidate.parcel.id))?.[0];
+			if (build(site, year, sequence, reason, center)) return true;
+			rejected.add(site.candidate.parcel.id);
+		}
 	}
 	function openPublicWorks(year: number) {
 		const schedule = recipe.development;
@@ -231,7 +269,7 @@ export function createSettlement(
 			);
 			if (!founder) return;
 			const firstSequence = /* Exact arithmetic: sequence starts at zero each year. */ 0;
-			build(founder, recipe.startYear, firstSequence, 'founding');
+			if (!build(founder, recipe.startYear, firstSequence, 'founding')) return;
 			for (let sequence = 1; sequence < recipe.minimumFoundingHoldings; sequence++) {
 				if (!settle(recipe.startYear, sequence, 'founding'))
 					throw Error('Missing reachable founding holding');
