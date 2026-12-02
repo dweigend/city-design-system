@@ -42,9 +42,10 @@
 		{ value: 'pick', label: 'Pick', icon: 'pointer', shortcut: 'V' }
 	] as const;
 	// Two hand-drawn isometric blocks: a cube and a slab, in the specimen's own units.
+	// One shared view box fits the tallest block with a unit margin, so both stand on one ground line.
 	const block = (tone: `--${string}`, high: number) =>
 		({
-			viewBox: '-9 -9 18 18',
+			viewBox: '-8 -13 16 14',
 			faces: [
 				{ points: `0,${-high} 7,${-high - 4} 0,${-high - 8} -7,${-high - 4}`, tone, shade: 'top' },
 				{ points: `0,${-high} 7,${-high - 4} 7,-4 0,0`, tone, shade: 'lit' },

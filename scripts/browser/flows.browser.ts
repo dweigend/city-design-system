@@ -1009,7 +1009,76 @@ for (const viewport of [
 			await expect(canvas).toHaveAttribute('data-stage-theme', 'dark');
 		}
 		await hero.screenshot({ path: journeys.info().outputPath(`landscape-${viewport.width}.png`) });
+
+		await hero.getByRole('tab', { name: 'Code', exact: true }).click();
+		const source = hero.getByRole('region', { name: 'Preset source' });
+		await expect(source.locator('.cm-content')).toBeVisible();
+		await expect(canvas).toBeInViewport({ ratio: 1 });
+		const stageBox = await canvas.boundingBox();
+		const sourceBox = await source.boundingBox();
+		if (!stageBox || !sourceBox) throw new Error('The stage and editor need layout boxes');
+		// Desktop keeps the editor beside the stage; phones stack it under the stage.
+		if (viewport.width > 720)
+			expect(sourceBox.x).toBeGreaterThanOrEqual(stageBox.x + stageBox.width);
+		else expect(sourceBox.y).toBeGreaterThanOrEqual(stageBox.y + stageBox.height);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+		await hero.screenshot({
+			path: journeys.info().outputPath(`landscape-code-${viewport.width}.png`)
+		});
 	});
+}
+
+for (const viewport of [
+	{ width: 1440, height: 900 },
+	{ width: 390, height: 844 }
+]) {
+	journeys(
+		`keeps the slim header sticky over interface controls at ${viewport.width}px`,
+		async ({ page }) => {
+			await page.setViewportSize(viewport);
+			await open(page, '/interface');
+			const banner = page.getByRole('banner');
+			const theme = banner.getByRole('radiogroup', { name: 'Theme' });
+			const slider = page.getByRole('slider', { name: 'Height', exact: true });
+			const tower = page.getByRole('radio', { name: 'Tower', exact: true });
+			expect((await banner.boundingBox())?.height).toBeLessThanOrEqual(44);
+			await tower.scrollIntoViewIfNeeded();
+			await expect(tower).toBeInViewport({ ratio: 1 });
+			const tile = await tower.boundingBox();
+			if (!tile) throw new Error('The specimen tile needs a layout box');
+			// Every drawn face stays inside its tile instead of crossing the border.
+			for (const face of await tower.locator('polygon').all()) {
+				const box = await face.boundingBox();
+				expect(box?.y).toBeGreaterThanOrEqual(tile.y);
+				expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(tile.y + tile.height);
+			}
+			await slider.scrollIntoViewIfNeeded();
+			await page.mouse.wheel(0, 120);
+			await expect(slider).toBeInViewport();
+			expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+			expect((await banner.boundingBox())?.y).toBe(0);
+			await slider.focus();
+			await slider.press('ArrowRight');
+			await expect(slider).toHaveAttribute('aria-valuenow', '5');
+			for (const name of ['Light', 'Dark']) {
+				const radio = theme.getByRole('radio', { name, exact: true });
+				await radio.click();
+				await expect(radio).toBeChecked();
+				await expect(radio).toHaveAttribute('title', name);
+				await expect(page.locator('html')).toHaveAttribute('data-theme', name.toLowerCase());
+				// Frame the specimen tiles and the slider under the stuck header.
+				await tower.evaluate((element) =>
+					element.closest('.control-sample')?.scrollIntoView({ block: 'start' })
+				);
+				expect((await banner.boundingBox())?.y).toBe(0);
+				await expect(tower).toBeInViewport({ ratio: 1 });
+				await page.screenshot({
+					path: journeys.info().outputPath(`interface-${name.toLowerCase()}-${viewport.width}.png`)
+				});
+			}
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+		}
+	);
 }
 
 journeys('keeps the landscape stage and controls through fullscreen and exit', async ({ page }) => {
@@ -1134,7 +1203,11 @@ journeys(
 		await expect(hero.locator('.cm-editor')).toHaveCount(0);
 
 		const builds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
-		await hero.getByRole('button', { name: 'Edit code' }).click();
+		const panels = hero.getByRole('tablist', { name: 'Demo panel' });
+		const codeTab = panels.getByRole('tab', { name: 'Code', exact: true });
+		const inspectorTab = panels.getByRole('tab', { name: 'Inspector', exact: true });
+		await expect(inspectorTab).toHaveAttribute('aria-selected', 'true');
+		await codeTab.click();
 		const source = hero.getByRole('region', { name: 'Preset source' });
 		const content = source.locator('.cm-content');
 		await expect(content).toBeVisible();
@@ -1152,10 +1225,6 @@ journeys(
 				"return { kind: 'request', input: { ...input, runoff: 1.5 } }"
 			)
 		);
-		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
-			'aria-valuenow',
-			'1.5'
-		);
 		await expect
 			.poll(async () => Number(await canvas.getAttribute('data-stage-drawable-builds')))
 			.toBeGreaterThan(builds);
@@ -1163,29 +1232,45 @@ journeys(
 		expect(fetched(clientAsset)).toBe(true);
 		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
 		await expect(hero.locator('canvas')).toHaveCount(1);
+		// The stage keeps its place and the side column holds the editor beside it.
+		const stageBox = await canvas.boundingBox();
+		const sourceBox = await source.boundingBox();
+		expect(sourceBox && stageBox && sourceBox.x).toBeGreaterThan(
+			(stageBox?.x ?? 0) + (stageBox?.width ?? 0) - 1
+		);
+		await hero.screenshot({ path: journeys.info().outputPath('landscape-code-desktop.png') });
+		await inspectorTab.click();
+		await expect(source).toHaveCount(0);
+		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
+			'aria-valuenow',
+			'1.5'
+		);
 		const reset = hero.getByRole('button', { name: 'Reset to preset' });
 		await expect(reset).toBeVisible();
 		await expect(hero.getByText('Modified by inspector')).toHaveCount(0);
+		await codeTab.click();
+		await expect(content).toContainText('runoff: 1.5');
 		await content.fill('export default (');
 		await expect(source.getByLabel('Code diagnostics')).toBeVisible();
+		await inspectorTab.click();
 		await expect(reset).toBeVisible();
 		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
 			'aria-valuenow',
 			'1.5'
 		);
-		await hero.screenshot({ path: journeys.info().outputPath('landscape-code-desktop.png') });
 		await reset.focus();
 		await expect(reset).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(hero.getByRole('group', { name: 'Inspector', exact: true })).toBeFocused();
-		await expect(content).toContainText("return { kind: 'request', input }");
 		await expect(reset).toHaveCount(0);
-		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
 		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
 			'aria-valuenow',
 			'1'
 		);
-		await hero.getByRole('button', { name: 'Hide code' }).click();
+		await codeTab.click();
+		await expect(content).toContainText("return { kind: 'request', input }");
+		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
+		await inspectorTab.click();
 		await expect(source).toHaveCount(0);
 	}
 );
@@ -1341,6 +1426,13 @@ for (const viewport of [
 
 // Readouts must follow the pointer, while drawable builds wait for a commit.
 // Taper must render during the gesture and reuse existing geometry.
+// The visible value sits in the slider's label row beside its name.
+function readout(slider: Locator) {
+	return slider.locator(
+		'xpath=ancestor::div[contains(@class, "control-slider-field")][1]//*[contains(@class, "control-slider-value")]'
+	);
+}
+
 journeys('commits city geometry sliders and previews taper live', async ({ page }) => {
 	await open(page, '/city?seed=42&city=1000&height=21&complexity=0&taper=-1');
 	const canvas = (await readyStages(page, 1)).first();
@@ -1371,7 +1463,7 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 			const frames = await stageCount('frames');
 			const fraction = (Number(value) - min) / (max - min);
 			await page.mouse.move(track.x + track.width * fraction, y);
-			await expect(slider).toHaveText(value);
+			await expect(readout(slider)).toHaveText(value);
 			if (label === 'Taper') {
 				await expect.poll(() => stageCount('frames')).toBeGreaterThan(frames);
 			}
@@ -1400,7 +1492,7 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 	const size = page.getByRole('slider', { name: 'City size', exact: true });
 	const builds = await stageCount('drawable-builds');
 	await size.press('ArrowRight');
-	await expect(size).toHaveText('4000');
+	await expect(readout(size)).toHaveText('4000');
 	await expect.poll(() => stageCount('drawable-builds')).toBeGreaterThan(builds);
 
 	const citySummary = async () => {
@@ -1417,11 +1509,11 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 	await readyStages(page, 1);
 	expect(await citySummary()).toEqual(committed);
 	for (const { label, values } of inputs.slice(1)) {
-		await expect(page.getByRole('slider', { name: label, exact: true })).toHaveText(
+		await expect(readout(page.getByRole('slider', { name: label, exact: true }))).toHaveText(
 			values[values.length - 1]
 		);
 	}
-	await expect(size).toHaveText('4000');
+	await expect(readout(size)).toHaveText('4000');
 
 	await page.getByRole('link', { name: 'City', exact: true }).click();
 	await expect(page).toHaveURL(/\/city$/);
@@ -1431,7 +1523,7 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 		['Complexity', '0.35'],
 		['Taper', '1']
 	]) {
-		await expect(page.getByRole('slider', { name: label, exact: true })).toHaveText(value);
+		await expect(readout(page.getByRole('slider', { name: label, exact: true }))).toHaveText(value);
 	}
 });
 

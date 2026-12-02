@@ -673,6 +673,16 @@ const ui: DesignPrinciple[] = [
 		reason:
 			'References scatter the reader and make a page depend on others. Each page explains what it shows by itself; the site navigation leads from chapter to chapter.',
 		decided: '2026-11-21'
+	},
+	{
+		id: 'UI-5',
+		page: 'interface',
+		title: 'More icons, less text',
+		rule: 'Controls favor one crisp Lucide icon with an accessible name and tooltip over a text button, under a slim sticky top bar that never crowds the view.',
+		reason:
+			'Short text labels in capitals compete with the drawing and push panels apart. An icon keeps the same meaning in a fraction of the space: theme, view, new terrain, fullscreen, reset and panel tabs carry icons, while names, values and section headings stay in words.',
+		decided: '2026-12-02',
+		demo: { route: '/interface', label: 'Use the icon controls' }
 	}
 ];
 

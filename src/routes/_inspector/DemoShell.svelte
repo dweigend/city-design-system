@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import { Button } from '$lib/ui/button';
 	import { CodeEditor } from '$lib/ui/code-editor';
 	import { IconButton } from '$lib/ui/icon-button';
 	import { InspectorPanel, KpiList, type InspectorGroup } from '$lib/ui/inspector';
 	import { Select } from '$lib/ui/select';
+	import { Tabs } from '$lib/ui/tabs';
 	import type { DemoSession } from './session.svelte';
 	import { toStage } from './session';
 
@@ -34,6 +34,10 @@
 	const snapshot = $derived(session.snapshot);
 	const stageState = $derived(toStage(snapshot));
 	const presets = $derived(session.presets.map(({ id, label }) => ({ value: id, label })));
+	const panels = [
+		{ value: 'inspector', label: 'Inspector', icon: 'sliders' },
+		{ value: 'code', label: 'Code', icon: 'code' }
+	] as const;
 
 	onMount(() => {
 		supported = document.fullscreenEnabled && typeof root?.requestFullscreen === 'function';
@@ -78,11 +82,6 @@
 >
 	<div class="demo-toolbar cluster">
 		{@render hud?.()}
-		<Button
-			size="s"
-			label={snapshot.codeOpen ? 'Hide code' : 'Edit code'}
-			onclick={() => session.setCodeOpen(!snapshot.codeOpen)}
-		/>
 		{#if supported && mode === 'hero'}
 			<IconButton
 				bind:ref={fullscreenButton}
@@ -99,30 +98,44 @@
 		{#if stage && mode === 'hero'}
 			<div class="demo-stage" aria-busy={snapshot.pending}>{@render stage(stageState)}</div>
 		{/if}
-		{#if snapshot.codeOpen}
-			<CodeEditor
-				source={snapshot.source}
-				diagnostics={snapshot.diagnostics}
-				onChange={(source: string) => session.editSource(source)}
-			/>
-		{/if}
-		<div class="demo-inspector">
-			<InspectorPanel
-				{groups}
-				modified={snapshot.modified}
-				canReset={snapshot.canReset}
-				onReset={() => session.reset()}
-				portalTo={fullscreen ? root : undefined}
+		<div class="demo-side">
+			<Tabs
+				label="Demo panel"
+				items={panels}
+				bind:value={
+					() => (snapshot.codeOpen ? 'code' : 'inspector'),
+					(value: string) => session.setCodeOpen(value === 'code')
+				}
 			>
-				{#snippet preset()}
-					<Select
-						label="Preset"
-						items={presets}
-						portalTo={fullscreen ? root : undefined}
-						bind:value={() => snapshot.preset.id, (id: string) => session.selectPreset(id)}
-					/>
+				{#snippet panel(id)}
+					{#if id === 'code'}
+						{#if snapshot.codeOpen}
+							<CodeEditor
+								source={snapshot.source}
+								diagnostics={snapshot.diagnostics}
+								onChange={(source: string) => session.editSource(source)}
+							/>
+						{/if}
+					{:else}
+						<InspectorPanel
+							{groups}
+							modified={snapshot.modified}
+							canReset={snapshot.canReset}
+							onReset={() => session.reset()}
+							portalTo={fullscreen ? root : undefined}
+						>
+							{#snippet preset()}
+								<Select
+									label="Preset"
+									items={presets}
+									portalTo={fullscreen ? root : undefined}
+									bind:value={() => snapshot.preset.id, (id: string) => session.selectPreset(id)}
+								/>
+							{/snippet}
+						</InspectorPanel>
+					{/if}
 				{/snippet}
-			</InspectorPanel>
+			</Tabs>
 			{#if snapshot.frame.readings.length}
 				<KpiList readings={snapshot.frame.readings} />
 			{/if}

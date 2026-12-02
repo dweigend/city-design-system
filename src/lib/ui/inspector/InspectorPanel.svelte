@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { Accordion } from '../accordion';
 	import { Button } from '../button';
+	import { IconButton } from '../icon-button';
 	import { Select } from '../select';
 	import { Switch } from '../switch';
 	import InspectorSlider from './InspectorSlider.svelte';
@@ -107,7 +108,7 @@
 			{modified ? 'Modified by inspector' : ''}
 		</span>
 		{#if showReset}
-			<Button label="Reset to preset" size="s" onclick={reset} />
+			<IconButton label="Reset to preset" icon="reset" size="s" onclick={reset} />
 		{/if}
 	</div>
 </div>

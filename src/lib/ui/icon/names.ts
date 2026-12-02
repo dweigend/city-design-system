@@ -14,4 +14,11 @@ export type IconName =
 	| 'redo'
 	| 'trash'
 	| 'download'
-	| 'upload';
+	| 'upload'
+	| 'sun'
+	| 'moon'
+	| 'code'
+	| 'sliders'
+	| 'reset'
+	| 'iso'
+	| 'plan';

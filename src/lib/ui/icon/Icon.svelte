@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { defaults } from '../../../config/icon';
 	import {
+		Box,
 		ChevronDown,
+		CodeXml,
 		Dices,
 		Download,
 		Eraser,
@@ -9,9 +11,14 @@
 		LocateFixed,
 		Maximize,
 		Minimize,
+		Moon,
 		MousePointer2,
 		Paintbrush,
 		Redo2,
+		RotateCcw,
+		SlidersHorizontal,
+		Square,
+		Sun,
 		Trash2,
 		Undo2,
 		Upload,
@@ -34,7 +41,14 @@
 		redo: Redo2,
 		trash: Trash2,
 		download: Download,
-		upload: Upload
+		upload: Upload,
+		sun: Sun,
+		moon: Moon,
+		code: CodeXml,
+		sliders: SlidersHorizontal,
+		reset: RotateCcw,
+		iso: Box,
+		plan: Square
 	} satisfies Record<IconName, typeof X>;
 
 	interface Props {

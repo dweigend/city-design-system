@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { StageView } from '$lib/scene/stage-view';
-	import { Button } from '$lib/ui/button';
+	import { IconButton } from '$lib/ui/icon-button';
 	import { ParameterTable } from '$lib/ui/inspector';
 	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import ChapterHeader from '../ChapterHeader.svelte';
@@ -12,6 +12,7 @@
 	import { nextSeed, presetDefaults, viewParameter, type PresetId } from './descriptor';
 
 	const chapter = chapterAt('/landscape');
+	const viewIcons = { iso: 'iso', plan: 'plan' } as const;
 	const demo = $derived(createLandscapeDemo(page.url.searchParams));
 	const session = $derived(demo.session);
 	const seed = $derived(Number(session.snapshot.input.seed));
@@ -34,8 +35,8 @@
 <DemoShell {session} {groups} {telemetry} heroLabel="River valley">
 	{#snippet hud()}
 		<div class="cluster valley-controls">
-			<Button
-				size="s"
+			<IconButton
+				icon="dices"
 				label="New terrain"
 				onclick={() => session.setInput({ ...session.snapshot.input, seed: nextSeed(seed) })}
 			/>
@@ -43,7 +44,7 @@
 		</div>
 		<ToggleGroup
 			label={viewParameter.label}
-			items={viewParameter.options}
+			items={viewParameter.options.map((option) => ({ ...option, icon: viewIcons[option.value] }))}
 			bind:value={
 				() => session.snapshot.view, (value) => session.setView(value === 'plan' ? 'plan' : 'iso')
 			}

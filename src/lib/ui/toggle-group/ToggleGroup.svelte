@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { ToggleGroup as Primitive } from 'bits-ui';
+	import { Icon, type IconName } from '../icon';
 
 	interface Props {
 		/** Name the whole choice, for example "View mode". */
 		label: string;
 		/** Show the group label alongside its accessible name. */
 		showLabel?: boolean;
-		/** Supply segments in order, such as [{ value: 'all', label: 'All items' }]. */
-		items: readonly { value: string; label: string; disabled?: boolean }[];
+		/** Supply segments in order, such as [{ value: 'all', label: 'All items' }]. An icon replaces the visible label. */
+		items: readonly { value: string; label: string; icon?: IconName; disabled?: boolean }[];
 		/** Bind the selected segment ID, for example bind:value={mode}. */
 		value: string;
 	}
@@ -46,8 +47,18 @@
 					disabled={item.disabled}
 				>
 					{#snippet child({ props })}
-						<button {...props} tabindex={value === item.value || (!value && index === 0) ? 0 : -1}>
-							{item.label}
+						<button
+							{...props}
+							tabindex={value === item.value || (!value && index === 0) ? 0 : -1}
+							data-icon={item.icon ? '' : undefined}
+							aria-label={item.icon ? item.label : undefined}
+							title={item.icon ? item.label : undefined}
+						>
+							{#if item.icon}
+								<Icon name={item.icon} />
+							{:else}
+								{item.label}
+							{/if}
 						</button>
 					{/snippet}
 				</Primitive.Item>

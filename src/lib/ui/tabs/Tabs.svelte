@@ -2,12 +2,13 @@
 	import { defaults } from '../../../config/tabs';
 	import { Tabs as Primitive } from 'bits-ui';
 	import type { Snippet } from 'svelte';
+	import { Icon, type IconName } from '../icon';
 
 	interface Props {
 		/** Name the tab list, for example "Drawing sections". */
 		label: string;
-		/** Sections in order, such as [{ value: 'plan', label: 'Plan' }]. */
-		items: readonly { value: string; label: string; disabled?: boolean }[];
+		/** Sections in order, such as [{ value: 'plan', label: 'Plan' }]. An icon replaces the visible label. */
+		items: readonly { value: string; label: string; icon?: IconName; disabled?: boolean }[];
 		/** Bind the active section ID, for example bind:value={section}. */
 		value: string;
 		/** Render a section by ID, for example {#snippet panel(section)}. */
@@ -22,12 +23,25 @@
 {#snippet tabList()}
 	<Primitive.List class="control-tabs-list" aria-label={label}>
 		{#each items as item, index (item.value)}
-			<Primitive.Trigger class="control control-tab" value={item.value} disabled={item.disabled}>
-				<span class="data" aria-hidden="true"
-					>{String(index + 1).padStart(defaults.tabNumberDigits, '0')}</span
+			{#if item.icon}
+				<Primitive.Trigger
+					class="control control-tab"
+					data-icon=""
+					value={item.value}
+					disabled={item.disabled}
+					aria-label={item.label}
+					title={item.label}
 				>
-				{item.label}
-			</Primitive.Trigger>
+					<Icon name={item.icon} />
+				</Primitive.Trigger>
+			{:else}
+				<Primitive.Trigger class="control control-tab" value={item.value} disabled={item.disabled}>
+					<span class="data" aria-hidden="true"
+						>{String(index + 1).padStart(defaults.tabNumberDigits, '0')}</span
+					>
+					{item.label}
+				</Primitive.Trigger>
+			{/if}
 		{/each}
 	</Primitive.List>
 {/snippet}
