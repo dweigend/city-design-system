@@ -2,6 +2,7 @@ import { expect, spyOn, test } from 'bun:test';
 import { readCityStock } from '../city/stock';
 import { readCityColumns } from '../../lib/domain/city-volume';
 import { projectCityTerrain } from '../../lib/scene/city-volume-projection';
+import { readDrawableTriangleCount } from '../../lib/scene/surface';
 import {
 	citySiteParams,
 	createCitySite,
@@ -13,7 +14,7 @@ import {
 import { readVerticalCity } from '../../lib/world/vertical-city';
 import { defaults } from '../../config/town-review';
 import * as houseCourt from '../../lib/domain/house-court';
-import { createTownReview } from './town';
+import { createTownReview, townFocus } from './town';
 import { createTownStock, townHouseSetup } from './stock';
 import { readStoreyElevation } from '../../lib/domain/cell-space';
 import { houseUseColors } from '../../lib/scene/house-projection';
@@ -21,7 +22,16 @@ import { readCityParkMask } from '../../lib/world/house-site';
 import { townStage } from '../architecture/town';
 import { createTownParks } from './parks';
 
-type DetailPass = ReturnType<ReturnType<typeof createTownReview>['createDetailPass']>;
+type TownReview = ReturnType<typeof createTownReview>;
+type DetailPass = ReturnType<TownReview['createDetailPass']>;
+
+function expectFocusBudgets(town: Pick<TownReview, 'draw'>) {
+	const byFocus = Object.fromEntries(
+		townFocus.choices.map((focus) => [focus, readDrawableTriangleCount(town.draw(focus))])
+	);
+	for (const triangles of Object.values(byFocus)) expect(triangles).toBeLessThanOrEqual(250_000);
+	return byFocus;
+}
 
 test('only a confirmed silhouette can start a capped and cancellable detail pass', () => {
 	const assemblies = spyOn(houseCourt, 'createHouseAssembly');
@@ -30,6 +40,7 @@ test('only a confirmed silhouette can start a capped and cancellable detail pass
 		[...assemblies.mock.calls, ...objects.mock.calls].filter(([, , detail]) => detail === 'full');
 	try {
 		const town = createTownReview();
+		expectFocusBudgets(town);
 		const first = town.draw('houses');
 		expect(town.draw('paths').some(({ id }) => id.includes('/glazing/'))).toBe(false);
 		expect(town.figures.triangles).toBe(0);
@@ -78,6 +89,9 @@ test('only a confirmed silhouette can start a capped and cancellable detail pass
 }, 30_000);
 
 function expectSettlement(town: NonNullable<ReturnType<DetailPass['advance']>>) {
+	const byFocus = expectFocusBudgets(town);
+	console.log('Town fill triangles by focus', byFocus);
+	expect(town.figures.frameTriangles).toBe(Math.max(...Object.values(byFocus)));
 	const draw = town.draw('town');
 	const links = town.draw('paths').filter(({ visible }) => visible);
 	expect(links.some(({ id }) => id.includes('/glazing/'))).toBe(true);
@@ -121,6 +135,20 @@ function expectSettlement(town: NonNullable<ReturnType<DetailPass['advance']>>) 
 		pathHouses.every(({ preserveColor, color }) => !preserveColor && color === '--paper')
 	).toBe(true);
 }
+
+test('the grown Town stays within the fill budget in every focus', () => {
+	const town = createTownReview(undefined, defaults.grownCitySizeM);
+	expectFocusBudgets(town);
+	let time = 0;
+	const pass = town.createDetailPass(() => (time += 100));
+	pass.confirmSilhouette();
+	let settled: ReturnType<DetailPass['advance']>;
+	for (let frame = 0; frame < 1000 && !settled; frame++) settled = pass.advance();
+	if (!settled) throw new Error('The grown town did not settle');
+	const byFocus = expectFocusBudgets(settled);
+	console.log('Grown Town fill triangles by focus', byFocus);
+	expect(settled.figures.frameTriangles).toBe(Math.max(...Object.values(byFocus)));
+}, 90_000);
 
 test('whole-block parks leave the named town study blocks available', () => {
 	const town = townStage();
@@ -181,7 +209,12 @@ test('City and Town resolve the same occupied, port and span addresses at seed 4
 	const holdings = readCityParcels(site, layout);
 	const columns = readCityColumns(layout.grid, readCityDistricts(site, layout, selected));
 	const terrain = projectCityTerrain(site, layout.grid, layout.plan);
-	const city = readCityStock(site, layout, holdings, columns, terrain);
+	const ground = [
+		...terrain.drawables,
+		...terrain.projectWetPlan(layout.selectedCrossings),
+		...terrain.projectParcels(holdings)
+	];
+	const city = readCityStock(site, layout, holdings, columns, terrain, ground);
 	const { town, stock } = createTownStock(layout.citySize, seed);
 	const townSnapshot = readVerticalCity(
 		town.site,
@@ -199,15 +232,10 @@ test('City and Town resolve the same occupied, port and span addresses at seed 4
 	expect(snapshot.ports.length).toBeGreaterThan(0);
 	expect(snapshot.spans.length).toBeGreaterThan(0);
 	expect(ids(city.readSnapshot())).toEqual(snapshot);
-	const ground = [
-		...terrain.drawables,
-		...terrain.projectWetPlan(layout.selectedCrossings),
-		...terrain.projectParcels(holdings)
-	];
-	const details = city.readDetails(ground);
+	const details = city.readDetails();
 	let result = details.next();
 	while (!result.done) result = details.next();
 	expect(result.value.links.length).toBeGreaterThan(0);
 	expect(result.value.triangles).toBeLessThanOrEqual(250_000);
-	expect(city.readDetails(ground).next()).toEqual(result);
+	expect(city.readDetails().next()).toEqual(result);
 }, 45_000);

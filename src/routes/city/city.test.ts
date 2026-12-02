@@ -15,6 +15,7 @@ import {
 	readCityDistricts,
 	readCityGrid,
 	readCityParcels,
+	readCitySeed,
 	riverCityRecipe,
 	type CitySite
 } from '../../lib/world/city-site';
@@ -233,30 +234,45 @@ test('fits the city with relief-dependent fill and preserves explicit navigation
 	expect(fit(500).elevationAtWidth?.(500)).toBe(cityElevation(0.5, 500));
 });
 
-test('full-size City projects at most 256 exact holdings and keeps the remaining districts coarse', () => {
-	const seed = 42;
-	const site = createCitySite(undefined, { seed });
-	const layout = readCityGrid(site, citySiteParams.citySize.max, undefined, seed);
-	const holdings = readCityParcels(site, layout);
-	const columns = readCityColumns(layout.grid, readCityDistricts(site, layout, seed));
-	const { blocks, coarse } = readCityStockWindow(layout, holdings, columns);
-	const study = new Set(blocks.map(({ id }) => id));
-	const exact = holdings.parcels.filter(({ blockId }) => study.has(blockId));
-	expect(exact.length).toBeGreaterThan(0);
-	expect(exact.length).toBeLessThanOrEqual(256);
-	expect(coarse.length).toBeGreaterThan(0);
-	const terrain = projectCityTerrain(site, layout.grid, layout.plan);
-	const stock = readCityStock(site, layout, holdings, columns, terrain);
-	expect(stock.visible.size).toBeLessThanOrEqual(256);
-	const ground = [
-		...terrain.drawables,
-		...terrain.projectWetPlan(layout.selectedCrossings),
-		...terrain.projectParcels(holdings)
-	];
-	const firstFrame = [...ground, ...stock.drawables.filter(({ role }) => role === 'body')];
-	expect(readDrawableTriangleCount(firstFrame)).toBeLessThanOrEqual(250_000);
+test('empty seed queries use the shared default and an explicit zero stays zero', () => {
+	for (const query of ['', '?seed=', '?seed=%20%09']) {
+		expect(readCitySeed(new URLSearchParams(query).get('seed'))).toBe(1201);
+	}
+	expect(readCitySeed('0')).toBe(0);
+});
 
-	expect(coarse.length + new Set(blocks.flatMap(({ memberCellIds }) => memberCellIds)).size).toBe(
-		columns.length
-	);
-}, 30_000);
+test.each([6800, citySiteParams.citySize.max])(
+	'City at %i m keeps exact holdings and fills within budget',
+	(citySize) => {
+		const seed = 42;
+		const site = createCitySite(undefined, { seed });
+		const layout = readCityGrid(site, citySize, undefined, seed);
+		const holdings = readCityParcels(site, layout);
+		const columns = readCityColumns(layout.grid, readCityDistricts(site, layout, seed));
+		const { blocks, coarse } = readCityStockWindow(holdings, columns);
+		const study = new Set(blocks.map(({ id }) => id));
+		const exact = holdings.parcels.filter(({ blockId }) => study.has(blockId));
+		expect(exact.length).toBeGreaterThan(0);
+		expect(exact.length).toBeLessThanOrEqual(256);
+		expect(coarse.length).toBeGreaterThan(0);
+		const terrain = projectCityTerrain(site, layout.grid, layout.plan);
+		const { planLines, parcelDrawables } = readCityPlanDrawables(
+			terrain,
+			layout.selectedCrossings,
+			holdings
+		);
+		const ground = [...terrain.drawables, ...planLines, ...parcelDrawables];
+		const stock = readCityStock(site, layout, holdings, columns, terrain, ground);
+		expect(stock.visible.size).toBeGreaterThan(0);
+		expect(stock.visible.size).toBeLessThanOrEqual(256);
+		const firstFrame = [...ground, ...stock.drawables.filter(({ role }) => role === 'body')];
+		const triangles = readDrawableTriangleCount(firstFrame);
+		console.log('City fill triangles', { citySize, seed, triangles });
+		expect(triangles).toBeLessThanOrEqual(250_000);
+
+		expect(coarse.length + new Set(blocks.flatMap(({ memberCellIds }) => memberCellIds)).size).toBe(
+			columns.length
+		);
+	},
+	30_000
+);

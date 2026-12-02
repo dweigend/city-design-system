@@ -15,7 +15,7 @@ const projectionSettings = defineSettings({
 	cityExactHoldingCap: {
 		value: 256,
 		unit: 'holdings',
-		meaning: 'Maximum exact holdings projected in the full-size City study',
+		meaning: 'Maximum exact holdings projected in the City study',
 		rationale: 'Use coarse districts outside the bounded RFC study window.'
 	},
 	cityCameraBearingRad: {

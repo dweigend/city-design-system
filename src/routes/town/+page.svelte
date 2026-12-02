@@ -12,6 +12,7 @@
 	} from '../../lib/scene/city-volume-projection';
 	import { projectFocus, type View } from '../../lib/scene/stage';
 	import type { Drawable } from '../../lib/scene/surface';
+	import { readCitySeed } from '../../lib/world/city-site';
 	import StageViewer from '../StageViewer.svelte';
 	import { Switch } from '../../lib/ui/switch';
 	import { Select } from '../../lib/ui/select';
@@ -71,11 +72,7 @@
 	const citySize = $derived(extent === 'city' ? grownCitySizeM : undefined);
 	const view = $derived<View>(query('view') === 'plan' ? 'plan' : 'iso');
 	const transparent = $derived(query('display') === 'transparency');
-	const seed = $derived.by(() => {
-		const raw = query('seed');
-		const value = raw === null ? NaN : Number(raw);
-		return Number.isFinite(value) ? value : undefined;
-	});
+	const seed = $derived(readCitySeed(query('seed')));
 	const selection = $derived({ review, focus, frame, view, transparent });
 	let armed = $state.raw<{ selection: typeof selection; pass: DetailPass; run: () => boolean }>();
 	const frameWork = $derived(armed?.selection === selection ? armed : undefined);

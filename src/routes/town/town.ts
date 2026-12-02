@@ -143,14 +143,7 @@ export function createTownReview(seed?: number, citySize?: number) {
 	function readStructure() {
 		const lattice = createCityLattice(columns, layout.datumZ, 'braced', recipe);
 		const { graph } = createCityStructure(lattice, layout.datumZ, recipe.levelHeightM);
-		return {
-			triangles: 0,
-			drawables: projectStructure(graph, {
-				view: 'primary',
-				supports: false,
-				toLocal: town.toLocal
-			})
-		};
+		return projectStructure(graph, { view: 'primary', supports: false, toLocal: town.toLocal });
 	}
 
 	function parts(
@@ -179,8 +172,6 @@ export function createTownReview(seed?: number, citySize?: number) {
 		id: JSON.stringify(['garden', garden.garden.id]),
 		run: () => parkPlan.draw(garden)
 	}));
-	let structureDrawables: readonly Drawable[] | undefined;
-	const readStructureDrawables = () => (structureDrawables ??= readStructure().drawables);
 	type Job = Pick<BuildJob<Drawing>, 'id' | 'run'>;
 	let detailJobs: ReturnType<typeof prepareDetails> | undefined;
 	let cancelPass: (() => void) | undefined;
@@ -218,6 +209,7 @@ export function createTownReview(seed?: number, citySize?: number) {
 			links: projectBuildingLinks(selection.spans, terrain),
 			paths: projectMovement(snapshot.movement, movementDrawing, terrain).drawables,
 			transit: projectTransitLine(snapshot.rail, terrain).drawables,
+			structure: readStructure(),
 			rail: snapshot.rail
 		};
 	}
@@ -235,19 +227,28 @@ export function createTownReview(seed?: number, citySize?: number) {
 		const extra = (job: Job) =>
 			readDrawableTriangleCount(read(job).drawables) - (trianglesByHouse.get(job.id) ?? 0);
 		let available = urbanFrameTriangleBudget - count(base);
-		const linkCost =
-			readDrawableTriangleCount(detail.links) +
-			detail.connected.reduce((sum, job) => sum + extra(job), 0);
-		const links = linkCost <= available ? detail.links : [];
+		const structureContext = readDrawableTriangleCount(styleParts(base, 'structure'));
+		const structureCost = readDrawableTriangleCount(detail.structure);
+		const structureFits = structureContext + structureCost <= urbanFrameTriangleBudget;
+		const structure = structureFits
+			? detail.structure
+			: detail.structure.map((member) => ({ ...member, fillVisible: false }));
+		let structureAvailable =
+			urbanFrameTriangleBudget - structureContext - (structureFits ? structureCost : 0);
+		const shellCost = detail.connected.reduce((sum, job) => sum + extra(job), 0);
+		const linkCost = shellCost + readDrawableTriangleCount(detail.links);
+		const links = linkCost <= available && shellCost <= structureAvailable ? detail.links : [];
 		if (links.length) {
 			for (const job of detail.connected) details.set(job.id, read(job));
 			available -= linkCost;
+			structureAvailable -= shellCost;
 		}
 		for (const job of detail.regular) {
 			const cost = extra(job);
-			if (cost > available) continue;
+			if (cost > available || cost > structureAvailable) continue;
 			details.set(job.id, read(job));
 			available -= cost;
+			structureAvailable -= cost;
 		}
 		const settled = parts(details, green, [...detail.paths, ...links], detail.transit);
 		return {
@@ -256,7 +257,7 @@ export function createTownReview(seed?: number, citySize?: number) {
 				railKm: (detail.rail?.lengthM ?? 0) / 1000,
 				stations: detail.rail?.stations.length ?? 0,
 				detailedHouses: details.size,
-				frameTriangles: urbanFrameTriangleBudget - available,
+				frameTriangles: urbanFrameTriangleBudget - Math.min(available, structureAvailable),
 				triangles: [...details.values()].reduce((sum, { triangles }) => sum + triangles, 0),
 				claddingTriangles: detail.regular.reduce(
 					(sum, { id }) => sum + (details.get(id)?.triangles ?? 0),
@@ -273,7 +274,7 @@ export function createTownReview(seed?: number, citySize?: number) {
 			},
 			draw(focus: TownFocus): readonly Drawable[] {
 				const all: TownParts =
-					focus === 'structure' ? [...settled, ['structure', readStructureDrawables()]] : settled;
+					focus === 'structure' ? [...settled, ['structure', structure]] : settled;
 				return styleParts(all, focus);
 			}
 		};

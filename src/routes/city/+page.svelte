@@ -134,7 +134,7 @@
 	const sizeDraft = $derived(citySize.draft);
 	const heightDraft = $derived(height.draft);
 	const complexityDraft = $derived(complexity.draft);
-	let seed = $derived(readCitySeed(valueFromQuery('seed')));
+	let seed = $derived(readCitySeed(page.url.searchParams.get('seed')));
 	let taper = $derived(
 		resolveParams({ taper: taperParam }, { taper: valueFromQuery('taper') ?? taperParam.default })
 			.taper
@@ -199,7 +199,7 @@
 		])
 	);
 	const ground = $derived([...terrain.drawables, ...planLines, ...parcelDrawables]);
-	const stock = $derived(readCityStock(city, plan, holdings, columns, terrain));
+	const stock = $derived(readCityStock(city, plan, holdings, columns, terrain, ground));
 	type Stock = ReturnType<typeof readCityStock>;
 	let stockWork = $state.raw<{ stock: Stock; run: () => boolean }>();
 	let settledStock = $state.raw<{ stock: Stock; detail: CityStockDetail }>();
@@ -250,7 +250,7 @@
 		if (step !== '03' || shown !== drawables) return;
 		const requested = stock;
 		if (settledStock?.stock === requested || stockWork?.stock === requested) return;
-		const details = requested.readDetails(ground);
+		const details = requested.readDetails();
 		stockWork = {
 			stock: requested,
 			run() {

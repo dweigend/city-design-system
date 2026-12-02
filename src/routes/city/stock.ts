@@ -1,6 +1,6 @@
 import { readStoreyElevation } from '../../lib/domain/cell-space';
 import { columnRoof, type CityColumn } from '../../lib/domain/city-volume';
-import type { ParcelPlan } from '../../lib/domain/parcels';
+import type { ParcelBlock, ParcelPlan } from '../../lib/domain/parcels';
 import {
 	houseLevels,
 	projectConnectedHouse,
@@ -69,38 +69,93 @@ export function readCityStock(
 	layout: CityGrid,
 	holdings: ParcelPlan,
 	columns: readonly CityColumn[],
-	terrain: Terrain
+	terrain: Terrain,
+	ground: readonly Drawable[]
 ) {
 	const { levelHeightM } = site.recipe ?? riverCityRecipe;
 	const columnsById = new Map(columns.map((column) => [column.planCellId, column]));
 	const stock = createCityHouseStock(site, layout, holdings, columnsById);
-	const { blocks, coarse } = readCityStockWindow(layout, holdings, columns);
-	const coarseDrawing = coarse.flatMap((column): CityDrawable[] => {
-		const shape = {
-			kind: 'prism' as const,
-			polygon: column.corners.map(({ position: [x, y] }) => terrain.toLocal(x, y)),
-			base: Math.min(...column.corners.map(({ position }) => position[2])),
-			top: columnRoof(column, layout.datumZ, levelHeightM)
-		};
-		return (['body', 'block'] as const).map((role) => ({
-			...houseLevels.full.surfaces.mass,
-			id: JSON.stringify([column.planCellId, 'district-stock', role]),
-			kind: column.kind,
-			drawn: false,
-			levels: column.levels,
-			role,
-			shape
-		}));
-	});
-	const houses = blocks.flatMap((block) => {
+	const groundTriangles = readDrawableTriangleCount(ground);
+	const stockBudget = urbanFrameTriangleBudget - groundTriangles;
+	function readExactBlock(block: ParcelBlock) {
 		const member = columnsById.get(block.memberCellIds[0]);
-		if (!member) return [];
-		return stock.readBlock(block).placed.map((building) => ({
-			building,
-			kind: member.kind,
-			boxes: stockBoxes(building, member.kind, terrain, levelHeightM)
-		}));
+		return member
+			? stock.readBlock(block).placed.map((building) => ({
+					building,
+					kind: member.kind,
+					boxes: stockBoxes(building, member.kind, terrain, levelHeightM)
+				}))
+			: [];
+	}
+	type ExactBlock = ReturnType<typeof readExactBlock>;
+	const projected = new Map<string, { houses: ExactBlock; cost: number }>();
+	function projectBlock(block: ParcelBlock) {
+		const cached = projected.get(block.id);
+		if (cached) return cached;
+		const houses = readExactBlock(block);
+		const cost = houses.reduce(
+			(sum, { boxes }) =>
+				sum + readDrawableTriangleCount(boxes.filter(({ role }) => role === 'body')),
+			0
+		);
+		const drawing = { houses, cost };
+		projected.set(block.id, drawing);
+		return drawing;
+	}
+	let total = 0;
+	// Keep the full occupied view while it fits. Stop measuring as soon as the study is needed.
+	const fitsExact = holdings.blocks.every((block) => {
+		total += projectBlock(block).cost;
+		return total <= stockBudget;
 	});
+	const { blocks, coarse } = fitsExact
+		? { blocks: holdings.blocks, coarse: [] }
+		: readCityStockWindow(holdings, columns);
+	let available = stockBudget;
+	const coarseStock = new Map(
+		(fitsExact ? [] : columns).map((column) => {
+			const shape = {
+				kind: 'prism' as const,
+				polygon: column.corners.map(({ position: [x, y] }) => terrain.toLocal(x, y)),
+				base: Math.min(...column.corners.map(({ position }) => position[2])),
+				top: columnRoof(column, layout.datumZ, levelHeightM)
+			};
+			const boxes = (['body', 'block'] as const).map((role): CityDrawable => ({
+				...houseLevels.full.surfaces.mass,
+				id: JSON.stringify([column.planCellId, 'district-stock', role]),
+				kind: column.kind,
+				drawn: false,
+				levels: column.levels,
+				role,
+				shape
+			}));
+			const cost = readDrawableTriangleCount(boxes.slice(0, 1));
+			if (cost > available) {
+				return [
+					column.planCellId,
+					{ cost: 0, boxes: boxes.map((box) => ({ ...box, fillVisible: false })) }
+				];
+			}
+			available -= cost;
+			return [column.planCellId, { cost, boxes }];
+		})
+	);
+	const coarseIds = new Set(coarse.map(({ planCellId }) => planCellId));
+	const houses = blocks.flatMap((block) => {
+		const { houses, cost } = projectBlock(block);
+		if (fitsExact) return houses;
+		const coarseCost = block.memberCellIds.reduce(
+			(sum, id) => sum + (coarseStock.get(id)?.cost ?? 0),
+			0
+		);
+		if (cost - coarseCost > available) {
+			for (const id of block.memberCellIds) coarseIds.add(id);
+			return [];
+		}
+		available -= cost - coarseCost;
+		return houses;
+	});
+	const coarseDrawing = [...coarseIds].flatMap((id) => coarseStock.get(id)?.boxes ?? []);
 	const drawables = [...coarseDrawing, ...houses.flatMap(({ boxes }) => boxes)];
 	const peakHeightM = drawables.reduce(
 		(height, part) => Math.max(height, part.levels * levelHeightM),
@@ -112,7 +167,7 @@ export function readCityStock(
 	const readSnapshot = () =>
 		(snapshot ??= readVerticalCity(site, layout, columns, stock.readBuildings()));
 
-	function* readDetails(ground: readonly Drawable[]): Generator<void, CityStockDetail> {
+	function* readDetails(): Generator<void, CityStockDetail> {
 		if (detail) return detail;
 		const selected = readVisibleVerticalLinks(readSnapshot(), visible, urbanDetailedHouseCap);
 		yield;
@@ -148,7 +203,6 @@ export function readCityStock(
 				dressed.get(building.space.id) ?? boxes.filter(({ role }) => role === 'body')
 		);
 		const links = projectBuildingLinks(selected.spans, terrain);
-		const groundTriangles = readDrawableTriangleCount(ground);
 		const baseline =
 			groundTriangles + readDrawableTriangleCount(drawables.filter(({ role }) => role === 'body'));
 		const connected =

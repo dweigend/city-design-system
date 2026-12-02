@@ -85,9 +85,12 @@ export const citySiteParams = defineParams({
 /** Equivalent square side of a typical coarse plan cell, in meters. */
 export const coarseCellSize = citySiteConfig.coarseCellSizeM;
 
-/** Resolves the shared terrain, plan, district and house seed for an urban review. */
-export function readCitySeed(seed?: number): number {
-	return resolveParams(citySiteParams, { seed: seed ?? citySiteParams.seed.default }).seed;
+/** Resolves the shared urban seed, using the default for missing or invalid query text. */
+export function readCitySeed(seed?: number | string | null): number {
+	const fromQuery = typeof seed === 'string' && seed.trim() !== '' ? Number(seed) : undefined;
+	const value =
+		typeof seed === 'number' ? seed : Number.isFinite(fromQuery) ? fromQuery : undefined;
+	return resolveParams(citySiteParams, { seed: value ?? citySiteParams.seed.default }).seed;
 }
 
 function siteParams(citySize?: number, seed?: number) {
