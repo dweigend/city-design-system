@@ -44,3 +44,8 @@ admission, and all its parcels count toward the budget. The chapter uses
 `cityscapeRecipe` and `readCityscapeDistricts` for one-storey bays and a 1–120-storey peak.
 Members of a merged holding share their nominal storey count. The river-city settlement
 recipe continues to supply the area-based heights for saved worlds.
+
+`readDimensionedCityPlan` qualifies a `city-plan/3` shadow plan for a growth prefix. It
+derives its tier from the planned common vertical stack on the full carrier. The result
+contains the complete qualified selection or the failed blocks and their diagnostics.
+The live holdings still come from `readCityParcels` while the new generator is evaluated.

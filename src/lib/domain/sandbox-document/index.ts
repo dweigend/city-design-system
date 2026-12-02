@@ -369,19 +369,8 @@ function createDocument(
 	});
 }
 
-/** Restores a versioned document by replaying every stroke, then moving to the saved position.
- * Rejects malformed data, invalid strokes, a different world or an incompatible registry.
- * The caller may list compatible registry revisions and one earlier ID for the same plan.
- * When that earlier ID matches the save, replay uses the current world ID for its addresses.
- * An unavailable host becomes an orphan that stays in history and is omitted from projection. */
-export function restoreSandboxDocument(
-	json: string,
-	expectedWorld?: WorldIdentity,
-	resolveParams?: ResolveParams,
-	compatibleRegistryRevisions: readonly string[] = [],
-	validate?: ValidatePlacement,
-	compatibleWorldId?: string
-) {
+/** Decodes the bounded save envelope before a caller selects its world generator. */
+export function readSandboxSave(json: string) {
 	if (
 		json.length > defaults.maxRestoreBytes ||
 		new TextEncoder().encode(json).length > defaults.maxRestoreBytes
@@ -420,7 +409,23 @@ export function restoreSandboxDocument(
 	}
 	if (editCount > defaults.maxRestoreEdits)
 		throw new SandboxDataError('Sandbox save exceeds the restore edit limit');
-	const saved = worldIdentity(world);
+	return Object.freeze({ version, world: worldIdentity(world), strokes, position, stock });
+}
+
+/** Restores a versioned document by replaying every stroke, then moving to the saved position.
+ * Rejects malformed data, invalid strokes, a different world or an incompatible registry.
+ * The caller may list compatible registry revisions and one earlier ID for the same plan.
+ * When that earlier ID matches the save, replay uses the current world ID for its addresses.
+ * An unavailable host becomes an orphan that stays in history and is omitted from projection. */
+export function restoreSandboxDocument(
+	json: string,
+	expectedWorld?: WorldIdentity,
+	resolveParams?: ResolveParams,
+	compatibleRegistryRevisions: readonly string[] = [],
+	validate?: ValidatePlacement,
+	compatibleWorldId?: string
+) {
+	const { version, world: saved, strokes, position, stock } = readSandboxSave(json);
 	const identity = expectedWorld ? worldIdentity(expectedWorld) : saved;
 	if (
 		(saved.id !== identity.id && saved.id !== compatibleWorldId) ||

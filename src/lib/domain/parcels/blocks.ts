@@ -1,11 +1,13 @@
 import { encodeKey } from '../../core/ref';
-import { isSimpleRing, measurePolygon, type Vec2 } from '../../core/geometry';
+import { distance, isSimpleRing, measurePolygon, type Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { readFaceUnionBoundary } from '../../core/topology';
 import { planEdgeId } from '../terrain-grid';
 import { realizeHoldings } from './holdings';
 import { frontageContacts, frontageFrame, reserveLanes } from './reserve';
 import type { LaneInput, ParcelPlanInput } from './types';
+import { frameFor } from './subdivision-frame';
+import type { BoundaryInterval, SubdivisionPolicy } from './subdivision-types';
 
 export function prepareBlocks(input: ParcelPlanInput, lanes: ReadonlyMap<string, LaneInput>) {
 	const vertices = new Map(
@@ -96,5 +98,69 @@ export function prepareBlocks(input: ParcelPlanInput, lanes: ReadonlyMap<string,
 		return value;
 	}
 
-	return { byCell, mergedUnits, point, realize };
+	function readSubdivisionBlocks(
+		ids: readonly string[],
+		{ laneToleranceM, quantumM, maxBlockExtentM }: SubdivisionPolicy
+	) {
+		const selected = new Set(ids);
+		const blocks = new Map(
+			ids.map((id) => {
+				const block = required(byCell.get(id), 'selected block member');
+				return [block.id, block] as const;
+			})
+		);
+		return [...blocks.keys()].sort().map((id) => {
+			const block = required(blocks.get(id), 'selected block');
+			if (!block.memberCellIds.every((member) => selected.has(member)))
+				throw new RangeError('A merged holding must be selected whole');
+			const frame = frameFor(block.outline, quantumM, maxBlockExtentM);
+			const { netGround, laneGround, grossAreaM2, laneAreaM2 } = reserveLanes(
+				block.outline,
+				block.frontage,
+				laneToleranceM,
+				{ frame, quantumM }
+			);
+			return {
+				id,
+				memberCellIds: block.memberCellIds,
+				plannedKind: block.plannedKind,
+				gross: block.outline,
+				laneGround,
+				grossAreaM2,
+				laneAreaM2,
+				components: netGround.map((boundary) => {
+					const [outer] = boundary;
+					const intervals = frontageContacts(outer, block.frontage, laneToleranceM).flatMap(
+						({ laneId, edgeIndex, lengthM }): BoundaryInterval[] => {
+							const from = outer[edgeIndex];
+							const to = outer[(edgeIndex + 1) % outer.length];
+							if (distance(from, to) - lengthM > laneToleranceM) return [];
+							const side = required(
+								block.frontage.find((row) => row.laneId === laneId),
+								'lane front'
+							);
+							const [a] = side.frame.read(from);
+							const [b] = side.frame.read(to);
+							if (a >= b) return [];
+							return [
+								{
+									id: JSON.stringify([laneId, block.id, edgeIndex]),
+									kind: 'lane',
+									from,
+									to,
+									logicalLaneId: laneId,
+									side: JSON.stringify([block.id, side.sideIndex]),
+									chainageM: [a, b],
+									centerline: [side.frame.pointAt(a, 0), side.frame.pointAt(b, 0)]
+								}
+							];
+						}
+					);
+					return { boundary, intervals };
+				})
+			};
+		});
+	}
+
+	return { byCell, mergedUnits, point, realize, readSubdivisionBlocks };
 }

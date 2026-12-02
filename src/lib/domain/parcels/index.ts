@@ -100,7 +100,7 @@ export function createParcelPlan(input: ParcelPlanInput) {
 			snapshotHoldingRule(kind, rule)
 		])
 	);
-	const { byCell, mergedUnits, point, realize } = prepareBlocks(
+	const { byCell, mergedUnits, point, realize, readSubdivisionBlocks } = prepareBlocks(
 		{ ...input, tolerance, holdingRules },
 		specs
 	);
@@ -139,6 +139,8 @@ export function createParcelPlan(input: ParcelPlanInput) {
 
 	return Object.freeze({
 		mergedUnits: pairs,
+		/** Reads net ground and its addressed lane contacts for revision qualification. */
+		readSubdivisionBlocks,
 		/** Reads a detached growth selection in canonical address order. Throws for a partial pair or unknown cell. */
 		read(cellIds: readonly string[] = [...byCell.keys()]) {
 			const active = new Set(cellIds);
@@ -177,3 +179,19 @@ export type ParcelPlan = ReturnType<ReturnType<typeof createParcelPlan>['read']>
  * area (m²), frontage or cut depth (m). Supply the parcel plan's linear tolerance in meters.
  * Throws RangeError when a dimension or tolerance is nonpositive or nonfinite. */
 export { subdivideParcelFrontage } from './frontage';
+
+export { subdivideBlock } from './subdivision';
+export type {
+	/** Input provenance on a directed boundary interval. */
+	BoundaryInterval,
+	/** Scaled frontage, depth, area and fit requirements for one program. */
+	ParcelDimensions,
+	/** One parcel in an accepted dimensioned partition. */
+	PlannedLot,
+	/** A complete accepted partition or a diagnostic rejection. */
+	SubdivisionResult,
+	/** Numeric bounds and deterministic operation limits for the subdivision. */
+	SubdivisionPolicy,
+	/** Labelled net block and tier, or a standalone landlocked field. */
+	SubdivisionInput
+} from './subdivision-types';

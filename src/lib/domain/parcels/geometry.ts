@@ -8,6 +8,9 @@ import {
 } from 'clipper2-ts';
 import { distance, measurePolygon, type Vec2 } from '../../core/geometry';
 import type { PlanPolygon } from './types';
+import type { frameFor } from './subdivision-frame';
+
+export type BlockClipFrame = Readonly<{ frame: ReturnType<typeof frameFor>; quantumM: number }>;
 
 function comparePoint([ax, ay]: Vec2, [bx, by]: Vec2) {
 	return ax - bx || ay - by;
@@ -44,30 +47,47 @@ function clip(
 	type: ClipType,
 	subject: PlanPolygon,
 	clips: readonly PlanPolygon[],
-	toleranceM: number
+	toleranceM: number,
+	block?: BlockClipFrame
 ) {
-	const origin = subject[0][0];
+	const origin = block?.frame.origin ?? subject[0][0];
 	// Each axis rounds to the nearest lattice point. Keep the quantum smaller than the
 	// contact tolerance to leave room for rounding on both intersecting coordinates.
-	const quantumM = toleranceM / (2 * 2);
+	const quantumM = block?.quantumM ?? toleranceM / (2 * 2);
 	const encode = (polygon: PlanPolygon): Path64[] =>
 		polygon.map((ring) =>
-			ring.map(([x, y]) => ({
-				x: Math.round((x - origin[0]) / quantumM),
-				y: Math.round((y - origin[1]) / quantumM)
-			}))
+			ring.map(([x, y]) => {
+				if (block) {
+					const [u, v] = block.frame.snap([x, y]);
+					return { x: Number(u), y: Number(v) };
+				}
+				return {
+					x: Math.round((x - origin[0]) / quantumM),
+					y: Math.round((y - origin[1]) / quantumM)
+				};
+			})
 		);
 	const result = new PolyTree64();
 	booleanOpWithPolyTree(type, encode(subject), clips.flatMap(encode), result, FillRule.NonZero);
 	return readPolygons(result, origin, quantumM);
 }
 
-export function subtract(subject: PlanPolygon, clips: readonly PlanPolygon[], toleranceM: number) {
-	return clips.length ? clip(ClipType.Difference, subject, clips, toleranceM) : [subject];
+export function subtract(
+	subject: PlanPolygon,
+	clips: readonly PlanPolygon[],
+	toleranceM: number,
+	block?: BlockClipFrame
+) {
+	return clips.length ? clip(ClipType.Difference, subject, clips, toleranceM, block) : [subject];
 }
 
-export function intersect(a: PlanPolygon, b: PlanPolygon, toleranceM: number) {
-	return clip(ClipType.Intersection, a, [b], toleranceM);
+export function intersect(
+	a: PlanPolygon,
+	b: PlanPolygon,
+	toleranceM: number,
+	block?: BlockClipFrame
+) {
+	return clip(ClipType.Intersection, a, [b], toleranceM, block);
 }
 
 export function polygonArea(polygon: PlanPolygon) {
