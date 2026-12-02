@@ -5,7 +5,11 @@ import type { Vec2 } from '../../core/geometry';
 import { laneSettings } from '../../../config/lanes';
 import { defineParams, resolveParams } from '../../core/params';
 import { Random, uint32Limit } from '../../core/random';
-import { createCityDistricts, type DistrictGrowth } from '../../domain/city-volume';
+import {
+	createCityDistricts,
+	readCityColumns,
+	type DistrictGrowth
+} from '../../domain/city-volume';
 import { TerrainGrid, type TerrainGrid as Grid } from '../../domain/terrain-grid';
 import { Valley, type ValleySettings } from '../../domain/valley';
 import type { CityPlanVariant } from './presets';
@@ -14,6 +18,9 @@ import { growthPrefix, prepareCarrier } from './carrier';
 import { citySiteConfig, citySiteDimensions as dimensions } from '../../../config/city-site';
 import type { CityTerrainSampler } from './sampling';
 import type { CityCrossing } from './crossings';
+import { qualifyDimensionedPlan } from './dimensioned-plan';
+
+export { readCityParcelTier } from './dimensioned-plan';
 import {
 	resolveCityRecipe,
 	riverCityRecipe,
@@ -414,6 +421,35 @@ export function readCityParcels(
 	const snapshot = Object.freeze({ ...parcels.read(rankedCellIds), mainLanes });
 	if (parcelSelections.has(rankedCellIds)) parcelSelections.set(rankedCellIds, snapshot);
 	return snapshot;
+}
+
+/** Qualifies a dimensioned plan for the requested prefix using the ultimate carrier profile.
+ * The live plan and its history keep their existing generator until qualification is complete. */
+export function readDimensionedCityPlan(
+	city: CitySite,
+	layout: CityGrid,
+	parameters?: Parameters<typeof createCityDistricts>[3]
+) {
+	const { candidates, order, parcels, plan } = carrier(city, layout.variant, layout.seed);
+	if (layout.growth.planScope !== plan.identity.scope)
+		throw new RangeError('City growth belongs to a different plan');
+	const rankedCellIds = order.map(({ id }) => id);
+	const grid = TerrainGrid.select(candidates, rankedCellIds);
+	const growth = { planScope: grid.identity.scope, rankedCellIds, futureFringe: [] };
+	const columns = readCityColumns(
+		grid,
+		readCityDistricts(city, { grid, growth }, layout.seed, parameters)
+	);
+	return qualifyDimensionedPlan(
+		plan.identity.scope,
+		layout.seed,
+		layout.growth.rankedCellIds,
+		parcels,
+		columns,
+		layout.datumZ,
+		city.recipe ?? riverCityRecipe,
+		parameters && Object.entries(parameters).sort(([a], [b]) => (a < b ? -1 : Number(a > b)))
+	);
 }
 
 /** Derives districts from the same fixed accessibility order as the footprint. */

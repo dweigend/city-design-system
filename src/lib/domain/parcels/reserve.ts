@@ -1,5 +1,12 @@
 import { distance, type Vec2 } from '../../core/geometry';
-import { edgeFrame, intersect, polygonArea, rectangle, subtract } from './geometry';
+import {
+	edgeFrame,
+	intersect,
+	polygonArea,
+	rectangle,
+	subtract,
+	type BlockClipFrame
+} from './geometry';
 import type { LaneInput, PlanPolygon } from './types';
 
 export type Frontage = Readonly<{
@@ -30,7 +37,12 @@ export function frontageFrame(lane: LaneInput, a: Vec2, b: Vec2, sideIndex: numb
 // Exact arithmetic: The supporting lane edge is the origin of its local frame.
 const edgeLineM = /* Exact arithmetic: local edge origin. */ 0;
 
-function laneBuffers(gross: PlanPolygon, sides: readonly Frontage[], toleranceM: number) {
+function laneBuffers(
+	gross: PlanPolygon,
+	sides: readonly Frontage[],
+	toleranceM: number,
+	block?: BlockClipFrame
+) {
 	const [outline] = gross;
 	const turns = outline.map((point, index) => {
 		const previous = outline[(index + outline.length - 1) % outline.length];
@@ -42,7 +54,7 @@ function laneBuffers(gross: PlanPolygon, sides: readonly Frontage[], toleranceM:
 	if (!turns.some(Boolean)) return sides.map(strip);
 
 	const buffers = sides.flatMap((side) =>
-		intersect(gross, strip(side), toleranceM).filter(
+		intersect(gross, strip(side), toleranceM, block).filter(
 			([outer]) => frontageContacts(outer, [{ ...side, depthM: edgeLineM }], toleranceM).length > 0
 		)
 	);
@@ -60,7 +72,7 @@ function laneBuffers(gross: PlanPolygon, sides: readonly Frontage[], toleranceM:
 				previous.frame.pointAt(previous.frame.lengthM, previous.depthM)
 			]
 		];
-		for (const piece of intersect(gross, bevel, toleranceM)) {
+		for (const piece of intersect(gross, bevel, toleranceM, block)) {
 			if (piece[0].some((vertex) => distance(vertex, point) <= toleranceM)) buffers.push(piece);
 		}
 	}
@@ -70,12 +82,13 @@ function laneBuffers(gross: PlanPolygon, sides: readonly Frontage[], toleranceM:
 export function reserveLanes(
 	outline: readonly Vec2[],
 	sides: readonly Frontage[],
-	toleranceM: number
+	toleranceM: number,
+	block?: BlockClipFrame
 ) {
 	const gross: PlanPolygon = Object.freeze([outline]);
-	const buffers = laneBuffers(gross, sides, toleranceM);
-	const netGround = subtract(gross, buffers, toleranceM);
-	const laneGround = netGround.length ? subtract(gross, netGround, toleranceM) : [gross];
+	const buffers = laneBuffers(gross, sides, toleranceM, block);
+	const netGround = subtract(gross, buffers, toleranceM, block);
+	const laneGround = netGround.length ? subtract(gross, netGround, toleranceM, block) : [gross];
 	return {
 		grossAreaM2: polygonArea(gross),
 		laneAreaM2: laneGround.reduce((sum, polygon) => sum + polygonArea(polygon), 0),

@@ -45,12 +45,15 @@ import {
 	type ParcelHouseRecipe
 } from '../house-site';
 import { readSandboxIdentity } from './identity';
+import { readSandboxPlanSave } from './dispatch';
 import {
 	connectionAsset,
 	connectionHost,
 	createHouseConnections,
 	readConnectionParcel
 } from './connections';
+
+export { readSandboxPlanSave, readDispatchedSandbox, type CityPlanRevision } from './dispatch';
 
 /** Maintains active objects by placement ID. */
 export { createPlacementCache } from './cache';
@@ -462,6 +465,7 @@ export function createSandboxWorld(
 		},
 		/** Restores a same-world document against this snapshot, retaining unavailable hosts as orphans. */
 		restore(json: string) {
+			readSandboxPlanSave(json);
 			return restoreSandboxDocument(
 				json,
 				identity,

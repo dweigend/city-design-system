@@ -24,10 +24,21 @@ import {
 	createTownHouseStudy,
 	readParcelHouseWalls
 } from '../house-site';
-import { readCityDistricts, readCityGrid, type CityGrid, type CitySite } from '../city-site';
+import {
+	createCitySite,
+	readCityDistricts,
+	readCityGrid,
+	type CityGrid,
+	type CitySite
+} from '../city-site';
 import { readAsset } from '../asset-registry';
 import { resolveParams } from '../../core/params';
-import { createPlacementCache, createSandboxWorld, UnavailableHostError } from './index';
+import {
+	createPlacementCache,
+	createSandboxWorld,
+	readDispatchedSandbox,
+	UnavailableHostError
+} from './index';
 import { example } from './example';
 
 function columnMap(site: CitySite, layout: CityGrid) {
@@ -754,7 +765,10 @@ const preSculptureSave = String.raw`{
 
 test('restores the pre-sculpture sandbox/3 log with identical placement geometry and history', () => {
 	const { world } = example();
-	const document = world.restore(preSculptureSave);
+	const { document } = readDispatchedSandbox(preSculptureSave, ({ revision }) => {
+		expect(revision).toBe('city-plan/1');
+		return world;
+	});
 	const saved = JSON.parse(preSculptureSave);
 	expect(document.world.registryRevision).toBe('city-assets/4');
 	expect(document.readOrphans()).toEqual([]);
@@ -836,3 +850,43 @@ test('keeps the parcel brush list unchanged when the sculpture family is install
 		'park/grove'
 	]);
 });
+
+test('dispatches historical Voronoi before construction and restores the redo-only ground edge', () => {
+	const site = createCitySite();
+	const layout = readCityGrid(site, 600, 'voronoi');
+	const columns = columnMap(site, layout);
+	const historical = createSandboxWorld(site, layout, columns);
+	const document = historical.createDocument();
+	const edge = historical.movement.network.edges.find(({ kind }) => kind === 'lane');
+	if (!edge) throw Error('Expected a historical ground lane');
+	document.apply([historical.place('access/walkway', { kind: 'graph-edge', id: edge.id })]);
+	document.undo();
+	const saved = document.serialize();
+	const reopened = readDispatchedSandbox(saved, ({ revision, variant, seed }) => {
+		expect(revision).toBe('city-plan/2');
+		expect([variant, seed]).toEqual(['voronoi', layout.seed]);
+		return createSandboxWorld(site, layout, columns);
+	});
+	expect(reopened.document.serialize()).toBe(saved);
+	reopened.document.redo();
+	document.redo();
+	expect(reopened.document.readPlacements().map(historical.build)).toEqual(
+		document.readPlacements().map(historical.build)
+	);
+
+	let builds = 0;
+	const construct = () => {
+		builds++;
+		return historical;
+	};
+	expect(() =>
+		readDispatchedSandbox(saved.replace('city-plan/2', 'city-plan/99'), construct)
+	).toThrow('Unsupported city plan revision');
+	expect(builds).toBe(0);
+	const wrongScope = JSON.parse(saved);
+	wrongScope.world.planScope = 'different';
+	expect(() => readDispatchedSandbox(JSON.stringify(wrongScope), construct)).toThrow(
+		'different world snapshot'
+	);
+	expect(document.readPlacements()).toHaveLength(1);
+}, 15_000);

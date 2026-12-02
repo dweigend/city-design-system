@@ -127,3 +127,11 @@ toward positive infinity. A bare ID only has meaning within its owning topology.
 | Asset         | Registry-defined slash-separated lowercase kebab-case segments                                                                                                                                                                    |
 | Host          | Host kind and its local key, with `JSON(x index, y index, z index)` for ground                                                                                                                                                    |
 | Placement     | `JSON(world, host kind, host key)` for the document's one slot per host                                                                                                                                                           |
+
+`readSandboxPlanSave` reads the save envelope and selects the generator revision from the
+leading world ID tuple. Historical non-Voronoi worlds use `city-plan/1` and historical
+Voronoi worlds use `city-plan/2`. `readDispatchedSandbox` checks the constructed identity
+and scope before replay and returns the prospective snapshot and document together. The
+known pre-sculpture `sandbox/3` fingerprint is compatible with the preserved Town topology
+fixture. The live Sandbox continues to use the historical generator during qualification
+of `city-plan/3`.

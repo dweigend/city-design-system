@@ -5,7 +5,9 @@ import {
 	createCitySite,
 	readCityDistricts,
 	readCityGrid,
-	readCityParcels
+	readCityParcelTier,
+	readCityParcels,
+	readDimensionedCityPlan
 } from './index';
 
 function expectMainLaneAtCrossings(
@@ -100,3 +102,28 @@ test('publishes whole holdings through both density thresholds on all seven plan
 		}
 	}
 }, 120_000);
+
+test('scales planned frontage and depth linearly and area quadratically across height tiers', () => {
+	const nominal = readCityParcelTier(4);
+	const tall = readCityParcelTier(8);
+	expect(nominal).toMatchObject({ widthM: [8, 14], depthM: [14, 22], areaM2: [120, 280] });
+	expect(tall).toMatchObject({ widthM: [16, 28], depthM: [28, 44], areaM2: [480, 1120] });
+	expect(readCityParcelTier(16, true)).toEqual(readCityParcelTier(2, true));
+	expect(() => readCityParcelTier(-1)).toThrow(RangeError);
+});
+
+test('qualifies the same plan scope across growth and isolates failed profile requests from live holdings', () => {
+	const site = createCitySite(undefined, { seed: 1 });
+	const small = readCityGrid(site, 600, 'square', 1);
+	const town = readCityGrid(site, 1800, 'square', 1);
+	const historical = readCityParcels(site, town);
+	const first = readDimensionedCityPlan(site, small);
+	const expanded = readDimensionedCityPlan(site, town);
+	const taller = readDimensionedCityPlan(site, town, { height: 85 });
+	expect(first.scope).toBe(expanded.scope);
+	expect(taller.scope).not.toBe(expanded.scope);
+	expect(expanded.revision).toBe('city-plan/3');
+	expect(expanded.coverage.qualified.count).toBeGreaterThan(0);
+	expect(expanded.status).toBe('rejected');
+	expect(readCityParcels(site, town)).toBe(historical);
+}, 30_000);

@@ -15,6 +15,7 @@ type DemoRoute =
 	| '/architecture/structure'
 	| '/city'
 	| '/interface'
+	| '/landscape'
 	| '/paths'
 	| '/sandbox'
 	| '/surfaces';
