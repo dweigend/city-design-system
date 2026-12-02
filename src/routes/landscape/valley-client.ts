@@ -17,8 +17,10 @@ export function openValleyWorker(
 	}
 
 	function fail(message: string) {
+		const next = pending;
 		close();
-		onError(message);
+		if (next) request(next);
+		else onError(message);
 	}
 
 	function start() {
@@ -28,9 +30,9 @@ export function openValleyWorker(
 			busy = false;
 			const next = pending;
 			pending = undefined;
-			if (data.kind === 'error') onError(data.message);
 			if (next) request(next);
-			else if (data.kind === 'ready') onFrame(unpackFrame(data.frame));
+			else if (data.kind === 'error') onError(data.message);
+			else onFrame(unpackFrame(data.frame));
 		};
 		active.onerror = (event) => {
 			event.preventDefault();

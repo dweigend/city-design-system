@@ -1,8 +1,3 @@
-<script module lang="ts">
-	export const lead =
-		'The game and the bible share one typeface, flat blocks and fine lines, with one action per view.';
-</script>
-
 <script lang="ts">
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import { chapterAt } from '../chapters';
@@ -16,7 +11,7 @@
 	<title>{chapter.title} · City Design System</title>
 </svelte:head>
 
-<ChapterHeader number={chapter.number} title={chapter.title} {lead} />
+<ChapterHeader number={chapter.number} title={chapter.title} lead={chapter.lead} />
 
 <section class="stack">
 	<h2 id="typography">Typography</h2>

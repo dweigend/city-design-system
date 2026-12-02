@@ -1,8 +1,3 @@
-<script module lang="ts">
-	export const lead =
-		'The book begins in an invented valley, where a river shapes the ground for everything that follows and one typeface labels it.';
-</script>
-
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -118,7 +113,6 @@
 			label:
 				'Relief map of the river valley with its floodplain, terraces, slopes and any mountains or lake',
 			landscape: true,
-			interactive: true,
 			fit
 		}}
 	>
@@ -154,7 +148,7 @@
 
 <div class="grid grid-aside chapter-notes">
 	<div class="stack">
-		<p class="lead">{lead}</p>
+		<p class="lead">{chapter.lead}</p>
 		<p>
 			The river cuts its course through the valley, leaving a floodplain below and terraces along
 			the slopes.

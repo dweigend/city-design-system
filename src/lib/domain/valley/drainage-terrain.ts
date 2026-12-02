@@ -7,6 +7,7 @@ import { position } from './catchment-grid';
 import { checkCarvedSills, checkDrainage } from './drainage-check';
 import { lakeGeometry } from './lake-geometry';
 import { extractReaches, importedCatchmentArea } from './reaches';
+import { prepareSpillBarriers } from './spill-barriers';
 import type { ValleyAxis } from './valley-axis';
 
 const { tributaryAreaThresholdM2, lowReliefTributaryAreaIncreaseM2, tributaryAreaReliefExponent } =
@@ -50,6 +51,7 @@ export function prepareDrainageTerrain(
 		field,
 		spine,
 		lakes,
+		spillBarriers: lakes.length ? prepareSpillBarriers(flow) : undefined,
 		threshold:
 			tributaryAreaThresholdM2 +
 			(1 - relief) ** tributaryAreaReliefExponent * lowReliefTributaryAreaIncreaseM2,

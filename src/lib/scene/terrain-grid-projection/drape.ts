@@ -20,7 +20,7 @@ function* buckets(points: readonly Vec2[] | readonly Vec3[], bucketSize: number)
 		top = Math.max(top, y);
 	}
 	for (let x = left; x <= right; x++) {
-		for (let y = bottom; y <= top; y++) yield `${x},${y}`;
+		for (let y = bottom; y <= top; y++) yield [x, y] as const;
 	}
 }
 
@@ -61,9 +61,13 @@ export function createTerrainDrape(
 ) {
 	if (!(Number.isFinite(bucketSize) && bucketSize > 0))
 		throw new RangeError('Expected a positive triangle bucket size');
-	const triangles = new Map<string, Triangle[]>();
+	const triangles = new Map<number, Map<number, Triangle[]>>();
 	for (const segment of coverage ?? []) {
-		for (const key of buckets(segment, bucketSize)) triangles.set(key, []);
+		for (const [x, y] of buckets(segment, bucketSize)) {
+			let column = triangles.get(x);
+			if (!column) triangles.set(x, (column = new Map<number, Triangle[]>()));
+			if (!column.has(y)) column.set(y, []);
+		}
 	}
 	const stride = /* Exact arithmetic: three coordinates per point. */ 3;
 	const readPoint = (i: number): Vec3 => [positions[i], positions[i + 1], positions[i + 2]];
@@ -84,20 +88,26 @@ export function createTerrainDrape(
 		const top = Math.floor(Math.max(ay, by, cy) / bucketSize);
 		let facet: Triangle | undefined;
 		for (let x = left; x <= right; x++) {
+			let column = triangles.get(x);
+			if (!column) {
+				if (coverage) continue;
+				triangles.set(x, (column = new Map<number, Triangle[]>()));
+			}
 			for (let y = bottom; y <= top; y++) {
-				const key = `${x},${y}`;
-				const bin = triangles.get(key);
+				const bin = column.get(y);
 				if (!bin && coverage) continue;
 				facet ??= [readPoint(a), readPoint(b), readPoint(c)];
 				if (bin) bin.push(facet);
-				else triangles.set(key, [facet]);
+				else column.set(y, [facet]);
 			}
 		}
 	}
 	function facets(outline: readonly Vec2[]): ReadonlySet<Triangle> {
 		const candidates = new Set<Triangle>();
-		for (const key of buckets(outline, bucketSize))
-			for (const triangle of triangles.get(key) ?? []) candidates.add(triangle);
+		for (const [x, y] of buckets(outline, bucketSize)) {
+			const bin = triangles.get(x)?.get(y);
+			if (bin) for (const triangle of bin) candidates.add(triangle);
+		}
 		return candidates;
 	}
 	function segment(a: Vec2, b: Vec2): Vec3[] {

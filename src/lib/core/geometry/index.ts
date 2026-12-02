@@ -138,13 +138,15 @@ export function size({ min, max }: Bounds3): Vec3 {
 export function measurePolygon(points: readonly (Vec2 | Vec3)[]) {
 	if (!points.length)
 		return { area: /* Exact arithmetic: an empty ring has zero area. */ 0, centroid: undefined };
-	const [ox, oy] = points[0];
+	const origin = points[0];
+	const ox = origin[0];
+	const oy = origin[1];
 	let twiceArea = 0;
 	let xMoment = 0;
 	let yMoment = 0;
 	for (let i = 0; i < points.length; i++) {
 		const point = points[i];
-		const next = points[(i + 1) % points.length];
+		const next = points[i + 1 === points.length ? 0 : i + 1];
 		const ax = point[0] - ox;
 		const ay = point[1] - oy;
 		const bx = next[0] - ox;

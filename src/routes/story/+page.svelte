@@ -1,7 +1,3 @@
-<script module lang="ts">
-	export const lead = 'Follow one river valley from its first buildings to the 2030 handover.';
-</script>
-
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
 	import type { ViewFit } from '../../lib/scene/stage';
@@ -235,7 +231,7 @@
 	<title>{chapter.title} · City Design System</title>
 </svelte:head>
 
-<ChapterHeader number={chapter.number} title={chapter.title} {lead} />
+<ChapterHeader number={chapter.number} title={chapter.title} lead={chapter.lead} />
 
 <div class="stack">
 	<section class="story-hero" aria-label="Valley through time">

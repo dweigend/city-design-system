@@ -10,7 +10,7 @@ export type RasterSamples = {
 	heights: Float64Array;
 	banks: Float32Array;
 	influenced: Uint8Array;
-	hasRunoffInfluence: Valley['hasRunoffInfluence'];
+	hasRunoffInfluence: NonNullable<Valley['hasRunoffInfluence']>;
 };
 
 /** Samples elevations and distance to the bank independently of the visible triangle grid.
@@ -26,25 +26,26 @@ export function terrainField(
 	const dx = frame.length / (columns - 1);
 	const dy = width / (rows - 1);
 	const samples = new Float32Array(columns * rows * channels);
-	const previous = cache?.samples;
-	const heights = cache && new Float64Array(columns * rows);
-	const banks = cache && new Float32Array(columns * rows);
-	const influenced = cache && new Uint8Array(columns * rows);
+	const influence = cache && valley.hasRunoffInfluence;
+	const previous = influence && cache?.samples;
+	const heights = influence && new Float64Array(columns * rows);
+	const banks = influence && new Float32Array(columns * rows);
+	const influenced = influence && new Uint8Array(columns * rows);
 	// Cache the previous influence mask so dry nodes do not query two channel indices.
-	const sameRunoff = previous?.hasRunoffInfluence === valley.hasRunoffInfluence;
+	const sameRunoff = previous !== undefined && previous.hasRunoffInfluence === influence;
 	let low = Infinity;
 	let high = -Infinity;
 	for (let row = 0; row < rows; row++) {
 		const y = row * dy - width / 2;
 		for (let column = 0; column < columns; column++) {
-			const [worldX, worldY] = frame.toWorld(column * dx - frame.length / 2, y);
 			const node = row * columns + column;
+			const [worldX, worldY] = frame.toWorld(column * dx - frame.length / 2, y);
 			let height: number;
 			let bank: number;
 			const hasInfluence = sameRunoff
-				? previous?.influenced[node]
-				: Number(cache !== undefined && valley.hasRunoffInfluence(worldX, worldY));
-			if (influenced) influenced[node] = hasInfluence ?? 0;
+				? (previous?.influenced[node] ?? 0)
+				: Number(influence !== undefined && influence.call(valley, worldX, worldY));
+			if (influenced) influenced[node] = hasInfluence;
 			if (previous && (sameRunoff || (!hasInfluence && !previous.influenced[node]))) {
 				height = previous.heights[node];
 				bank = previous.banks[node];
@@ -67,8 +68,11 @@ export function terrainField(
 			high = Math.max(high, height);
 		}
 	}
-	if (cache && heights && banks && influenced)
-		cache.samples = { heights, banks, influenced, hasRunoffInfluence: valley.hasRunoffInfluence };
+	if (cache)
+		cache.samples =
+			influence && heights && banks && influenced
+				? { heights, banks, influenced, hasRunoffInfluence: influence }
+				: undefined;
 	const stride = channels * columns;
 	// Average the cross-axis derivative over an 80 m band so that shadow does not
 	// pick out individual solve-grid diagonals. Contours still read the true 20 m heights.

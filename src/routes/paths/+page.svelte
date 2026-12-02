@@ -1,8 +1,3 @@
-<script module lang="ts">
-	export const lead =
-		'Dots mark junctions, and the heavier line follows the shortest route. At ground level the path goes around the walled yard. Elevated walkways cut across it, saving distance at the cost of a climb.';
-</script>
-
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { View } from '../../lib/scene/stage';
@@ -130,7 +125,7 @@
 </section>
 
 <div class="chapter-notes stack">
-	<p class="lead">{lead}</p>
+	<p class="lead">{chapter.lead}</p>
 	<p>
 		<a href={resolve('/paths/valley')}>City and valley demo</a> shows how stations connect to the same
 		walking network.

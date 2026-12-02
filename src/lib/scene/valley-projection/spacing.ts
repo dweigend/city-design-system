@@ -1,10 +1,9 @@
 import { defaults } from '../../../config/valley-projection';
 import type { TerrainField } from '../surface';
 
-function slopeAt(field: TerrainField, x: number, y: number) {
+function slopeAlongSection(field: TerrainField, x: number) {
 	const { columns, rows, width, depth, samples } = field;
 	const u = (x / width + 0.5) * (columns - 1);
-	const v = (y / depth + 0.5) * (rows - 1);
 	const col = Math.max(
 		0,
 		Math.min(
@@ -12,24 +11,44 @@ function slopeAt(field: TerrainField, x: number, y: number) {
 			Math.floor(u)
 		)
 	);
-	const row = Math.max(
-		0,
-		Math.min(rows - /* Exact arithmetic: interpolation cell needs a second row. */ 2, Math.floor(v))
-	);
+	const along = u - col;
 	const channels = /* Exact arithmetic: RGBA channels per texel. */ 4;
-	const a = (row * columns + col) * channels;
-	const b = a + columns * channels;
-	const gradient = (channel: number) => {
-		const low =
-			samples[a + channel] + (samples[a + channel + channels] - samples[a + channel]) * (u - col);
-		const high =
-			samples[b + channel] + (samples[b + channel + channels] - samples[b + channel]) * (u - col);
-		return low + (high - low) * (v - row);
+	return (y: number) => {
+		const v = (y / depth + 0.5) * (rows - 1);
+		const row = Math.max(
+			0,
+			Math.min(
+				rows - /* Exact arithmetic: interpolation cell needs a second row. */ 2,
+				Math.floor(v)
+			)
+		);
+		const a = (row * columns + col) * channels;
+		const b = a + columns * channels;
+		return Math.hypot(
+			gradient(samples, a + 1, b + 1, channels, along, v - row),
+			gradient(
+				samples,
+				a + /* Exact arithmetic: Y gradient channel. */ 2,
+				b + /* Exact arithmetic: Y gradient channel. */ 2,
+				channels,
+				along,
+				v - row
+			)
+		);
 	};
-	return Math.hypot(
-		gradient(/* Exact arithmetic: X gradient channel. */ 1),
-		gradient(/* Exact arithmetic: Y gradient channel. */ 2)
-	);
+}
+
+function gradient(
+	samples: TerrainField['samples'],
+	a: number,
+	b: number,
+	channels: number,
+	along: number,
+	across: number
+) {
+	const low = samples[a] + (samples[a + channels] - samples[a]) * along;
+	const high = samples[b] + (samples[b + channels] - samples[b]) * along;
+	return low + (high - low) * across;
 }
 
 /** Redistributes a fixed number of cross-section vertices towards the terrace risers. */
@@ -42,9 +61,10 @@ export function slopeSpacing(
 ) {
 	const steps = Math.max(1, Math.ceil((to - from) / defaults.valleySlopeSampleStepM));
 	const width = (to - from) / steps;
+	const slopeAt = slopeAlongSection(field, x);
 	const mass = /* Exact arithmetic: the cumulative integral begins at zero. */ [0];
 	for (let i = 0; i < steps; i++) {
-		const slope = slopeAt(field, x, from + (i + 0.5) * width);
+		const slope = slopeAt(from + (i + 0.5) * width);
 		const density =
 			1 +
 			defaults.valleySlopeDensityGain *

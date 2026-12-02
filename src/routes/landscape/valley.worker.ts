@@ -5,16 +5,17 @@ import type { ValleyReply } from './valley-wire';
 const build = createValleyJob();
 
 function packFrame(frame: ValleyFrame) {
-	const transfer: ArrayBuffer[] = [];
+	const transfer = new Set<ArrayBuffer>();
 	const drawables = frame.drawables.map(({ shape, ...style }) => {
 		if (shape.kind !== 'mesh') throw new Error('Expected valley geometry to be a mesh');
 		const { positions, indices } = readMeshBuffers(shape);
-		transfer.push(positions.buffer, indices.buffer);
+		transfer.add(positions.buffer);
+		transfer.add(indices.buffer);
 		const field = style.terrainField?.samples.buffer;
-		if (field instanceof ArrayBuffer) transfer.push(field);
+		if (field instanceof ArrayBuffer) transfer.add(field);
 		return { ...style, shape: { kind: 'mesh' as const, positions, indices } };
 	});
-	return { frame: { ...frame, drawables }, transfer };
+	return { frame: { ...frame, drawables }, transfer: [...transfer] };
 }
 
 self.onmessage = ({ data }: MessageEvent<ValleyRequest>) => {

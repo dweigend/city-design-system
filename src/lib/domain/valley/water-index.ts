@@ -137,7 +137,18 @@ export function waterIndex(reaches: readonly Reach[], lakes: readonly DrainageLa
 	}
 	return {
 		hasChannelCandidates(x: number, y: number) {
-			return channels.at(x, y) !== undefined;
+			const candidates = channels.at(x, y);
+			if (!candidates) return false;
+			for (const candidate of candidates) {
+				// The channel search starts with bankLimit and can only tighten this bound.
+				const limit = candidate.maximumRadius + bankLimit;
+				if (
+					Math.abs(x - candidate.midX) - candidate.halfX <= limit &&
+					Math.abs(y - candidate.midY) - candidate.halfY <= limit
+				)
+					return true;
+			}
+			return false;
 		},
 		channel(x: number, y: number) {
 			let closest: Channel | undefined;

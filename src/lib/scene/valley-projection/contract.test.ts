@@ -299,3 +299,23 @@ test('reuses raster samples across runoff with detached output and exact replay'
 		expect(project(catchment.create())).toEqual(projectValley(catchment.create()));
 	}
 });
+
+test('samples the full raster when either valley lacks runoff influence metadata', () => {
+	const catchment = Valley.createCatchment({ seed: 1201 });
+	const initial = catchment.create();
+	const base = { ...catchment.create(1.5) };
+	delete base.hasRunoffInfluence;
+	const legacy: Valley = {
+		...base,
+		sampleTerrain(x, y) {
+			const sample = base.sampleTerrain(x, y);
+			// A dry node can change when a caller supplies its own terrain sampler.
+			return { ...sample, height: sample.height + 1 };
+		}
+	};
+	const project = createValleyProjector();
+	project(initial);
+	expect(project(legacy)).toEqual(projectValley(legacy));
+	expect(project(legacy)).toEqual(projectValley(legacy));
+	expect(project(initial)).toEqual(projectValley(initial));
+});

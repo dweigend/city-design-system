@@ -943,18 +943,11 @@ journeys('switches landscape camera without rebuilding drawables', async ({ page
 		await expect(canvas).toHaveAttribute('data-stage-view', value);
 		await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
 	}
-	const width = await canvas.getAttribute('data-stage-width');
-	await canvas.press('+');
-	await expect(canvas).not.toHaveAttribute('data-stage-width', width ?? '');
 	const frames = Number(await canvas.getAttribute('data-stage-frames'));
-	await canvas.press('ArrowLeft');
-	await expect
-		.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
-		.toBeGreaterThan(frames);
 	await page.setViewportSize({ width: 1200, height: 800 });
 	await expect
 		.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
-		.toBeGreaterThan(frames + 1);
+		.toBeGreaterThan(frames);
 	await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
 });
 
@@ -968,6 +961,7 @@ for (const viewport of [
 			await page.setViewportSize(viewport);
 			await openLandscape(page);
 			const canvas = (await readyStages(page, 1)).first();
+			await expect(canvas).toHaveCSS('touch-action', 'auto');
 			const heroElements = [
 				page.getByRole('heading', { name: 'Landscape and typography', level: 1 }),
 				canvas,

@@ -1,5 +1,5 @@
 import { defaults } from '../../../config/valley-projection';
-import { measurePolygon, sum, scaled, type Vec3 } from '../../core/geometry';
+import { measurePolygon, type Vec3 } from '../../core/geometry';
 import { channelPolygons, type Valley } from '../../domain/valley';
 import type { ReachFrame } from './frame';
 import { waterUnion, type WaterFace } from './water-union';
@@ -31,14 +31,20 @@ function clip(polygon: Polygon, axis: 0 | 1, bound: number, side: number): Polyg
 }
 
 function clipWindow(polygon: Polygon, x: number, y: number): Polygon {
-	let inside = true;
-	for (const p of polygon) {
-		if (p[0] < -x || p[0] > x || p[1] < -y || p[1] > y) {
-			inside = false;
-			break;
-		}
+	// Each bit denotes one outside half-plane. A common bit rejects the entire polygon.
+	let allOutside = /* Exact arithmetic: four half-plane bits set. */ 0b1111;
+	let anyOutside = 0;
+	for (const point of polygon) {
+		const outside =
+			Number(point[0] < -x) |
+			(Number(point[0] > x) << 1) |
+			(Number(point[1] < -y) << /* Exact arithmetic: below-window outcode bit. */ 2) |
+			(Number(point[1] > y) << /* Exact arithmetic: above-window outcode bit. */ 3);
+		allOutside &= outside;
+		anyOutside |= outside;
 	}
-	if (inside) return polygon;
+	if (!anyOutside) return polygon;
+	if (allOutside) return [];
 	const along = /* Exact arithmetic: X coordinate index. */ 0;
 	const across = /* Exact arithmetic: Y coordinate index. */ 1;
 	const low = /* Exact arithmetic: outward sign at the low bound. */ -1;
@@ -56,12 +62,14 @@ const weldHashFactors =
 		73856093, 19349663, 83492791
 	] as const;
 
-function weld(surface: Mesh) {
-	const byPosition = new Map<number, number>();
-	const rounded: number[] = [];
-	const next: number[] = [];
-	return ([x, y, z]: Vec3) => {
+type Weld = { byPosition: Map<number, number>; rounded: number[]; next: number[] };
+
+function weld(surface: Mesh, { byPosition, rounded, next }: Weld) {
+	return (point: Vec3) => {
 		const unit = defaults.valleyWaterWeldPerM;
+		const x = point[0];
+		const y = point[1];
+		const z = point[2];
 		const qx = Math.round(x * unit);
 		const qy = Math.round(y * unit);
 		const qz = Math.round(z * unit);
@@ -85,26 +93,45 @@ function weld(surface: Mesh) {
 	};
 }
 
-export function waterSurface(valley: Valley, frame: ReachFrame, width: number, scale: number) {
-	const surface = mesh();
-	const point = weld(surface);
-	const polygons: Polygon[] = [];
-	const union = waterUnion();
-	let area = 0;
+type WaterState = {
+	surface: Mesh;
+	weld: Weld;
+	polygons: Polygon[];
+	union: ReturnType<typeof waterUnion>;
+	area: number;
+};
+
+function waterBuilder(frame: ReachFrame, width: number, scale: number, lakes?: WaterState) {
+	const state: WaterState = {
+		surface: lakes
+			? {
+					kind: 'mesh',
+					positions: lakes.surface.positions.slice(),
+					indices: lakes.surface.indices.slice()
+				}
+			: mesh(),
+		weld: {
+			byPosition: new Map(lakes?.weld.byPosition),
+			rounded: lakes?.weld.rounded.slice() ?? [],
+			next: lakes?.weld.next.slice() ?? []
+		},
+		polygons: lakes?.polygons.slice() ?? [],
+		union: lakes?.union.fork() ?? waterUnion(),
+		area: lakes?.area ?? 0
+	};
+	const { surface, polygons, union } = state;
+	const point = weld(surface, state.weld);
 	const append = ({ polygon, split }: WaterFace) => {
-		const indices = polygon.map(point);
+		const indices: number[] = [];
+		for (const vertex of polygon) indices.push(point(vertex));
 		// A fan from a boundary vertex can skip collinear seam edges. Use an interior fan
 		// for pieces with split edges so every inserted vertex reaches the mesh.
-		const a = split
-			? polygon.reduce<Vec3>(
-					(total, p) => sum(total, scaled(p, 1 / polygon.length)),
-					/* Exact arithmetic: the sum begins at the origin. */ [0, 0, 0]
-				)
-			: polygon[0];
+		const a = split ? fanCenter(polygon) : polygon[0];
 		const first = split ? point(a) : indices[0];
 		for (let i = split ? 0 : 1; i < (split ? polygon.length : polygon.length - 1); i++) {
-			const next = (i + 1) % polygon.length;
-			const [b, c] = [polygon[i], polygon[next]];
+			const next = i + 1 === polygon.length ? 0 : i + 1;
+			const b = polygon[i];
+			const c = polygon[next];
 			if (first === indices[i] || indices[i] === indices[next] || first === indices[next]) continue;
 			const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
 			if (Math.abs(area) < defaults.valleyWaterTriangleArea2ToleranceM2) continue;
@@ -112,23 +139,90 @@ export function waterSurface(valley: Valley, frame: ReachFrame, width: number, s
 			else surface.indices.push(first, indices[next], indices[i]);
 		}
 		polygons.push(polygon);
-		area += measurePolygon(polygon).area;
+		state.area += measurePolygon(polygon).area;
 	};
 	const add = (world: Polygon) => {
-		const local = world.map(([x, y, z]): Vec3 => [...frame.toLocal(x, y), z * scale]);
+		const local: Vec3[] = [];
+		for (const vertex of world) {
+			const point = frame.toLocal(vertex[0], vertex[1]);
+			local.push([point[0], point[1], vertex[2] * scale]);
+		}
 		for (const part of union(clipWindow(local, frame.length / 2, width / 2))) append(part);
 	};
-	for (const { vertices, indices, level } of valley.lakes) {
+	return { state, add };
+}
+
+function fanCenter(polygon: Polygon): Vec3 {
+	const center: [number, number, number] = /* Exact arithmetic: fan sum starts at the origin. */ [
+		0, 0, 0
+	];
+	const weight = 1 / polygon.length;
+	for (const point of polygon) {
+		center[0] += point[0] * weight;
+		center[1] += point[1] * weight;
+		center[2] += point[2] * weight;
+	}
+	return center;
+}
+
+function addLakes(lakes: Valley['lakes'], { add }: ReturnType<typeof waterBuilder>) {
+	for (const { vertices, indices, level } of lakes) {
+		const vertex = (i: number): Vec3 => {
+			const point = vertices[indices[i]];
+			return [point[0], point[1], level];
+		};
 		for (let i = 0; i < indices.length; i += 3) {
-			add([indices[i], indices[i + 1], indices[i + 2]].map((index) => [...vertices[index], level]));
+			add([
+				vertex(i),
+				vertex(i + 1),
+				vertex(i + /* Exact arithmetic: the third vertex of the triangle. */ 2)
+			]);
 		}
 	}
-	const lakeArea = area;
+}
+
+function addChannels(valley: Valley, { state, add }: ReturnType<typeof waterBuilder>) {
+	const lakeArea = state.area;
 	const trunk = valley.reaches.filter(({ trunk }) => trunk);
 	const tributaries = valley.reaches.filter(({ trunk }) => !trunk);
 	for (const polygon of channelPolygons(trunk)) add(polygon);
 	for (const polygon of channelPolygons(tributaries)) add(polygon);
-	return { surface, polygons, area, lakeArea };
+	return { surface: state.surface, polygons: state.polygons, area: state.area, lakeArea };
+}
+
+export function waterSurface(valley: Valley, frame: ReachFrame, width: number, scale: number) {
+	const builder = waterBuilder(frame, width, scale);
+	addLakes(valley.lakes, builder);
+	return addChannels(valley, builder);
+}
+
+/** Reuses the lake prefix of the priority union for a fixed frame and height scale. */
+export function createWaterProjector(): typeof waterSurface {
+	let prepared:
+		| {
+				lakes: Valley['lakes'];
+				toLocal: ReachFrame['toLocal'];
+				width: number;
+				scale: number;
+				state: WaterState;
+		  }
+		| undefined;
+	return (valley, frame, width, scale) => {
+		const { lakes } = valley;
+		if (!lakes.length) return waterSurface(valley, frame, width, scale);
+		const { toLocal } = frame;
+		if (
+			prepared?.lakes !== lakes ||
+			prepared.toLocal !== toLocal ||
+			prepared.width !== width ||
+			prepared.scale !== scale
+		) {
+			const builder = waterBuilder(frame, width, scale);
+			addLakes(lakes, builder);
+			prepared = { lakes, toLocal, width, scale, state: builder.state };
+		}
+		return addChannels(valley, waterBuilder(frame, width, scale, prepared.state));
+	};
 }
 
 export type SectionPoint = { x: number; y: number; z: number; water: number; bankSide: -1 | 0 | 1 };

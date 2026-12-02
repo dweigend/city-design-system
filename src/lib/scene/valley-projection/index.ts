@@ -15,7 +15,7 @@ import {
 } from './frame';
 import { terrainField, type RasterSamples } from './raster';
 import { terrainMeshes } from './meshes';
-import { waterSurface } from './water';
+import { createWaterProjector, waterSurface } from './water';
 import { tributaryStrokes } from './tributaries';
 import { time, type RecordTiming } from './timing';
 
@@ -63,30 +63,33 @@ export function projectValley(valley: Valley, heightScale?: number, onTiming?: R
 }
 
 /** Creates a regional projector for repeated runoff updates from one prepared catchment.
- * Keeps only the latest private raster snapshot. Returned fields and meshes are detached. */
+ * Keeps the latest private raster and lake snapshots. Returned fields and meshes are detached. */
 export function createValleyProjector() {
 	let prepared:
 		| {
 				centerline: Valley['course']['xy'];
 				transform: ReturnType<typeof reachTransform>;
 				raster: { samples?: RasterSamples };
+				projectWater: typeof waterSurface;
 		  }
 		| undefined;
 	return (valley: Valley, heightScale?: number, onTiming?: RecordTiming) => {
-		const { frame, raster } = time(onTiming, 'reachFrame', () => {
+		const { frame, raster, projectWater } = time(onTiming, 'reachFrame', () => {
 			if (prepared?.centerline !== valley.course.xy) {
 				prepared = {
 					centerline: valley.course.xy,
 					transform: reachTransform(valley.course.xy, stripWidth),
-					raster: {}
+					raster: {},
+					projectWater: createWaterProjector()
 				};
 			}
-			return { frame: bindValley(valley, prepared.transform), raster: prepared.raster };
+			return { ...prepared, frame: bindValley(valley, prepared.transform) };
 		});
 		return project(valley, frame, stripWidth, heightScale, {
 			drawTributaries: true,
 			onTiming,
-			raster
+			raster,
+			projectWater
 		});
 	};
 }
@@ -164,11 +167,13 @@ function project(
 	{
 		drawTributaries = false,
 		onTiming,
-		raster
+		raster,
+		projectWater = waterSurface
 	}: {
 		drawTributaries?: boolean;
 		onTiming?: RecordTiming;
 		raster?: { samples?: RasterSamples };
+		projectWater?: typeof waterSurface;
 	} = {}
 ) {
 	const { field, lowestM, highestM } = time(onTiming, 'terrainField', () =>
@@ -186,7 +191,7 @@ function project(
 		i += /* Exact arithmetic: four channels per terrain texel. */ 4
 	)
 		field.samples[i] /= contourStep;
-	const water = time(onTiming, 'waterUnion', () => waterSurface(valley, frame, width, heightScale));
+	const water = time(onTiming, 'waterUnion', () => projectWater(valley, frame, width, heightScale));
 	const parts = terrainMeshes(frame, heightScale, field, water, valleyTriangleBudget, onTiming);
 	const traces = drawTributaries
 		? time(onTiming, 'tributaryStrokes', () =>

@@ -129,7 +129,7 @@ export type Valley = Readonly<{
 	sampleTerrain: SampleTerrain;
 	/** Conservative test for channel or spill corrections at valid solve coordinates.
 	 * A sample is reusable between valleys from one prepared catchment when both return false. */
-	hasRunoffInfluence(x: number, y: number): boolean;
+	hasRunoffInfluence?(x: number, y: number): boolean;
 	grid: HeightGrid;
 	bands: typeof valleyBands;
 	/** Returns a frozen frame at the lower terrace center, at a signed downstream station

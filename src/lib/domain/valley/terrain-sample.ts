@@ -4,7 +4,6 @@ import { interpolate, radius, triangle } from './catchment-grid';
 import type { drainageTerrain } from './drainage-terrain';
 import { millimetersPerMeter, toMillimeters } from './millimeters';
 import { smoothstep } from './regional-profile';
-import { spillBarriers } from './spill-barriers';
 import { bankLimit, waterIndex } from './water-index';
 
 const { analyticBenchFadeReliefRatio, trunkBankBlendRunM, secondaryBankBlendRunM } = defaults;
@@ -14,11 +13,11 @@ export type WaterKind = 'river' | 'tributary' | 'lake' | null;
 const millimeters = (value: number) => toMillimeters(value) / millimetersPerMeter;
 
 export function terrainSampler(terrain: ReturnType<typeof drainageTerrain>, relief: number) {
-	const { reaches, lakes, flow, field } = terrain;
+	const { reaches, lakes, flow, field, spillBarriers } = terrain;
 	const index = waterIndex(reaches, lakes);
 	const blendBenches = 1 - smoothstep(relief / analyticBenchFadeReliefRatio);
 	const { datum, terraces } = field;
-	type Correction = ReturnType<typeof spillBarriers>;
+	type Correction = ReturnType<NonNullable<typeof spillBarriers>>;
 	function sample(x: number, y: number, correct?: Correction) {
 		if (!Number.isFinite(x) || !Number.isFinite(y)) throw new RangeError('invalid-ground-position');
 		if (Math.abs(x) > radius || Math.abs(y) > radius)
@@ -85,7 +84,7 @@ export function terrainSampler(terrain: ReturnType<typeof drainageTerrain>, reli
 			lakeId: null
 		};
 	}
-	const correct = lakes.length ? spillBarriers(flow, (x, y) => sample(x, y).height) : undefined;
+	const correct = spillBarriers?.((x, y) => sample(x, y).height);
 	return {
 		sampleTerrain: (x: number, y: number) => sample(x, y, correct),
 		// In the absence of both channel candidates and an edited sill facet, the

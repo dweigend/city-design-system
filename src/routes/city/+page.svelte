@@ -1,8 +1,3 @@
-<script module lang="ts">
-	export const lead =
-		'Valley topography carries the plan grid. The size of the settlement decides its districts and its skyline, and a coarse lattice follows the plan up to that height profile.';
-</script>
-
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolveParams } from '../../lib/core/params';
@@ -421,7 +416,7 @@
 				<Button label="New city" onclick={drawSeed} />
 			</div>
 			<div class="stack">
-				<p class="lead">{lead}</p>
+				<p class="lead">{chapter.lead}</p>
 				{#if active === '01'}
 					<p>
 						The 60 m grid continues across water. Edges in the water hue mark water cells, and pink

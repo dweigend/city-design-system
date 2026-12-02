@@ -23,13 +23,15 @@ export function sectionCutsByStation(
 	stations: readonly number[]
 ) {
 	const spans = stations.map((): Span[] => []);
-	const crossings = stations.map((): Crossing[] => []);
+	const crossings = new Array<[Crossing, Crossing] | undefined>(stations.length);
 	const tolerance = defaults.valleySectionEdgeToleranceM;
 	for (const polygon of polygons) {
 		const touched: number[] = [];
 		for (let i = 0; i < polygon.length; i++) {
-			const [ax, ay, az] = polygon[i];
-			const [bx, by, bz] = polygon[(i + 1) % polygon.length];
+			const a = polygon[i];
+			const b = polygon[i + 1 === polygon.length ? 0 : i + 1];
+			const ax = a[0];
+			const bx = b[0];
 			const high = Math.max(ax, bx) + tolerance;
 			for (
 				let row = firstStation(stations, Math.min(ax, bx) - tolerance);
@@ -37,19 +39,24 @@ export function sectionCutsByStation(
 				row++
 			) {
 				const t = ax === bx ? 0 : (stations[row] - ax) / (bx - ax);
-				const point = { across: ay + t * (by - ay), water: az + t * (bz - az) };
+				const point = { across: a[1] + t * (b[1] - a[1]), water: a[2] + t * (b[2] - a[2]) };
 				const edges = crossings[row];
-				if (!edges.length) touched.push(row);
-				edges.push(point);
+				if (edges) {
+					// Match a stable sort's first minimum and last maximum on a tie.
+					if (point.across < edges[0].across) edges[0] = point;
+					if (point.across >= edges[1].across) edges[1] = point;
+				} else {
+					touched.push(row);
+					crossings[row] = [point, point];
+				}
 			}
 		}
 		for (const row of touched) {
 			const edges = crossings[row];
-			edges.sort((a, b) => a.across - b.across);
-			const a = edges[0];
-			const b = edges[edges.length - 1];
+			if (!edges) continue;
+			const [a, b] = edges;
 			if (b.across - a.across > defaults.valleySectionSpanToleranceM) spans[row].push([a, b]);
-			edges.length = /* Exact arithmetic: clear the station for the next polygon. */ 0;
+			crossings[row] = undefined;
 		}
 	}
 	return spans.map(sampleSpans);
