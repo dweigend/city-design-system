@@ -153,7 +153,11 @@ export function townStage(
 	};
 }
 
-function styleOf(setup: HouseSetup, styles: TownStyles, index: number): HouseStyleName {
+export function readTownHouseStyle(
+	setup: HouseSetup,
+	styles: TownStyles,
+	index: number
+): HouseStyleName {
 	if (styles === 'one') return setup.style;
 	const names = Object.keys(houseStyles) as HouseStyleName[];
 	return names[(names.indexOf(setup.style) + index + names.length) % names.length] ?? setup.style;
@@ -165,16 +169,18 @@ export function prepareTownSheet(
 	town: ReturnType<typeof townStage>,
 	scope: TownScope,
 	setup: HouseSetup,
-	styles: TownStyles
+	styles: TownStyles,
+	visibleBlocks?: ReadonlySet<string>
 ) {
 	const { groundAt, placement, toLocal } = town;
 	const { chosen, drawables } = town.context(scope);
 	const detail = readHouseDetail(setup.level);
 	const results = chosen.map((block, index) => {
-		const style = styleOf(setup, styles, index);
+		const style = readTownHouseStyle(setup, styles, index);
 		return { block, style, ...placeTownBlockHouses(town, block, setup, houseStyles[style]) };
 	});
 	const placed = results.flatMap(({ placed }) => placed);
+	const visible = results.filter(({ block }) => !visibleBlocks || visibleBlocks.has(block.id));
 
 	function project(
 		house: PlacedParcelHouse,
@@ -205,27 +211,32 @@ export function prepareTownSheet(
 		);
 	}
 
-	const houses = results.flatMap(({ style, placed }) =>
+	const houses = visible.flatMap(({ style, placed }) =>
 		placed.map((house) => ({
 			id: house.space.id,
 			build: () => project(house, style, 'block', 'plain', [], [], 0)
 		}))
 	);
 
-	function readDetails(cap?: number) {
+	function readDetails(cap?: number, presentedShells?: ReadonlyMap<string, unknown>) {
 		const levels = readHouseSalience(
-			results.flatMap(({ block, placed }) =>
-				placed.map(({ space, house }) => ({
-					id: space.id,
-					block: block.id,
-					features: readHouseFeatures(space, house)
-				}))
+			visible.flatMap(({ block, placed }) =>
+				placed
+					.filter(({ space }) => !presentedShells?.has(space.id))
+					.map(({ space, house }) => ({
+						id: space.id,
+						block: block.id,
+						features: readHouseFeatures(space, house)
+					}))
 			),
 			setup.seed,
 			cap
 		);
-		return results.flatMap(({ style, placed }) => {
-			const salient = placed.filter(({ space }) => levels.get(space.id) !== 'plain');
+		return visible.flatMap(({ style, placed }) => {
+			const salient = placed.filter(({ space }) => {
+				const level = levels.get(space.id);
+				return level !== undefined && level !== 'plain';
+			});
 			function readFaces() {
 				const walls = detail === 'block' ? [] : placed.map(readParcelHouseWalls);
 				return salient.map((house) => {
@@ -256,13 +267,14 @@ export function prepareTownSheet(
 		});
 	}
 
-	const ground = chosen.flatMap((block) => block.outline.map(groundAt));
-	const low = Math.min(...ground, ...placed.map(({ groundZ }) => groundZ));
+	const ground = visible.flatMap(({ block }) => block.outline.map(groundAt));
+	const framedHouses = visible.flatMap(({ placed }) => placed);
+	const low = Math.min(...ground, ...framedHouses.map(({ groundZ }) => groundZ));
 	const top = Math.max(
 		...ground,
-		...placed.map(({ space, house }) => readStoreyElevation(space, house.storeys))
+		...framedHouses.map(({ space, house }) => readStoreyElevation(space, house.storeys))
 	);
-	const points = chosen.flatMap((block) =>
+	const points = visible.flatMap(({ block }) =>
 		block.outline.flatMap(([x, y]) => [toLocal([x, y, low]), toLocal([x, y, top])])
 	);
 	return {
@@ -271,7 +283,7 @@ export function prepareTownSheet(
 		houses,
 		points,
 		readDetails,
-		unbuildable: results.flatMap(({ unbuildable }) => unbuildable)
+		unbuildable: visible.flatMap(({ unbuildable }) => unbuildable)
 	};
 }
 

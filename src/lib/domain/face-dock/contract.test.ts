@@ -1,3 +1,22 @@
+import { createObjectPort, moveObjectPort, objectPortVersion } from '../../core/object';
+import { hasDockContact } from './index';
+
+function housePort() {
+	return createObjectPort({
+		version: objectPortVersion,
+		role: 'dock',
+		owner: 'host',
+		socket: 'face',
+		frame: { origin: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0], normal: [0, 0, 1] },
+		aperture: [
+			[-1, -1],
+			[1, -1],
+			[1, 1],
+			[-1, 1]
+		]
+	});
+}
+
 import { expect, test } from 'bun:test';
 import { crossProduct, displacement, dotProduct, length, type Vec3 } from '../../core/geometry';
 import type { PlaceableObject, Shape } from '../../core/object';
@@ -290,4 +309,22 @@ test('distinguishes mount/socket rejections, transforms off-center anchors, and 
 			solids: [{ id: 'bad', bay: 'carrier', faces: [['missing-a', 'missing-b', 'missing-c']] }]
 		})
 	).toThrow(RangeError);
+});
+
+test('versioned ports dock only across coincident opposing faces with clear owner solids', () => {
+	const host = housePort();
+	const guest = moveObjectPort(
+		{ ...host, owner: 'guest' },
+		{
+			origin: [0, 0, 2],
+			u: [1, 0, 0],
+			v: [0, -1, 0],
+			normal: [0, 0, -1]
+		}
+	);
+	const below = { min: [-1, -1, 0], max: [1, 1, 1] } as const;
+	const above = { min: [-1, -1, 1], max: [1, 1, 2] } as const;
+	expect(hasDockContact(host, guest, [below], [above])).toBe(true);
+	expect(hasDockContact(host, guest, [below], [below])).toBe(false);
+	expect(hasDockContact(host, { ...guest, frame: host.frame }, [below], [above])).toBe(false);
 });

@@ -29,6 +29,7 @@ const configOwners = {
 	'lib/world/asset-registry': 'grove|sculpture',
 	'lib/domain/transit-line': 'transit-line',
 	'lib/world/city-movement': 'city-movement',
+	'lib/world/vertical-city': 'vertical-city',
 	'lib/world/city-structure': 'city-structure',
 	'lib/scene/paths-projection': 'paths-projection',
 	'lib/scene/structure-projection': 'structure-projection',

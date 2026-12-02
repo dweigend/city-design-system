@@ -1,6 +1,12 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
+	railWidthM: {
+		value: 5.2,
+		unit: 'm',
+		meaning: 'Width of the rail guideway',
+		rationale: 'Two narrow tracks on a shared deck'
+	},
 	registeredPierRadiusMinM: {
 		value: 0.4,
 		unit: 'm',

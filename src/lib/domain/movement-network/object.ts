@@ -27,6 +27,9 @@ function widthSchema(value: number) {
 	});
 }
 
+/** Thickness of the surveyed path slab and tread geometry in meters. */
+export const accessDeckThicknessM = defaults.deckThicknessM;
+
 /** Schemas for editable single-edge clear widths in meters. */
 export const accessObjectParams = Object.freeze({
 	walkway: widthSchema(accessWidths.walkway),

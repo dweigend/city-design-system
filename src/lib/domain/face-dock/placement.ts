@@ -1,13 +1,15 @@
 import { defaults } from '../../../config/face-dock';
 import {
 	isFiniteVector,
+	displacement,
+	dotProduct,
 	scaled,
 	sum,
 	type Bounds3,
 	type Vec2,
 	type Vec3
 } from '../../core/geometry';
-import { bounds, PlaceableObject } from '../../core/object';
+import { bounds, PlaceableObject, type ObjectPort } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import { extrudeRing, localMesh, meshPoints } from './mesh';
 import {
@@ -17,7 +19,7 @@ import {
 	orientedBoxesOverlap,
 	type OrientedBox
 } from './overlap';
-import { socketRing, type FaceSocket } from './socket';
+import { createFaceSocketFromPort, socketRing, type FaceSocket } from './socket';
 
 const collarSlot = 'dock-collar';
 const { dockContactToleranceM: contactToleranceM } = defaults;
@@ -233,5 +235,39 @@ export function createDockedModule(
 			]
 		},
 		occupiedBounds
+	);
+}
+
+/** Reads whether two distinct owners dock on opposing coincident faces. The second aperture
+ * must fit inside the first, and the supplied conservative solid bounds may touch but not overlap. */
+export function hasDockContact(
+	host: ObjectPort<unknown>,
+	guest: ObjectPort<unknown>,
+	hostSolids: readonly Bounds3[],
+	guestSolids: readonly Bounds3[]
+): boolean {
+	if (host.owner === guest.owner) return false;
+	const a = createFaceSocketFromPort(host);
+	const b = createFaceSocketFromPort(guest);
+	if (Math.hypot(...sum(a.normal, b.normal)) > contactToleranceM) return false;
+	const aperture = socketRing(a);
+	if (
+		!b.polygon.every((point) => {
+			const delta = displacement(a.center, point);
+			const depth = dotProduct(delta, a.normal);
+			return (
+				Math.abs(depth) <= contactToleranceM &&
+				containsPoint(aperture, [
+					dotProduct(delta, a.tangent),
+					dotProduct(delta, a.bitangent),
+					depth
+				])
+			);
+		})
+	)
+		return false;
+	for (const box of [...hostSolids, ...guestSolids]) validateBounds(box);
+	return !hostSolids.some((a) =>
+		guestSolids.some((b) => collides(a, occupiedShapes.get(a) ?? [aabbToOrientedBox(a)], b))
 	);
 }

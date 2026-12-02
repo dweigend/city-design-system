@@ -1,3 +1,5 @@
+import { createObjectPort, moveObjectPort, readPortPoint } from './index';
+import { portExample } from './example';
 import { expect, test } from 'bun:test';
 import { dotProduct, length, type Vec3 } from '../geometry';
 import { bounds, move, PlaceableObject, readMeshBuffers, type Part, type Shape } from './index';
@@ -264,4 +266,29 @@ test('moves, detaches and deep-freezes the complete anchor frame', () => {
 	expect(length(transverse)).toBeCloseTo(1, 12);
 	expect(dotProduct(normal, transverse)).toBeCloseTo(0, 12);
 	expectFrozen(moved);
+});
+
+test('versioned ports preserve a detached aperture and address under rigid placement', () => {
+	const port = portExample();
+	const placed = moveObjectPort(port, {
+		origin: [2, 3, 4],
+		u: [0, 1, 0],
+		v: [-1, 0, 0],
+		normal: [0, 0, 1]
+	});
+	expect(placed).toMatchObject({
+		version: 'object-port/1',
+		owner: 'specimen',
+		socket: 'top',
+		role: 'attachment'
+	});
+	expect(readPortPoint(placed.frame, [-1, 1])).toEqual([1, 2, 5]);
+	expect(port.frame.origin).toEqual([0, 0, 1]);
+	expect(Object.isFrozen(placed.aperture[0])).toBe(true);
+	expect(() => createObjectPort({ ...port, frame: { ...port.frame, v: [1, 0, 0] } })).toThrow(
+		RangeError
+	);
+	expect(() => createObjectPort({ ...port, aperture: port.aperture.toReversed() })).toThrow(
+		RangeError
+	);
 });

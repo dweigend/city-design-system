@@ -1,6 +1,12 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
+	bridgeWidthM: {
+		value: 5,
+		unit: 'm',
+		meaning: 'Width of the crossing near grade',
+		principle: 'CITY-5'
+	},
 	groundTraceStepM: {
 		value: 8,
 		unit: 'm',

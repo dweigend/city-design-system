@@ -1,25 +1,22 @@
 import { defaults } from '../../config/town-review';
+import { move, PlaceableObject } from '../../lib/core/object';
 import type { Vec2, Vec3 } from '../../lib/core/geometry';
 import { required } from '../../lib/core/invariant';
 import { columnRoof, createCityLattice } from '../../lib/domain/city-volume';
 import type { ParcelBlock } from '../../lib/domain/parcels';
 import { createFocusResolver, type DisplayLevel } from '../../lib/scene/focus';
-import { houseLevels, paintHouseUse } from '../../lib/scene/house-projection';
+import { houseLevels, paintHouseUse, projectHouse } from '../../lib/scene/house-projection';
 import {
 	projectMovement,
+	projectBuildingLinks,
 	projectTransitLine,
 	type MovementDrawing
 } from '../../lib/scene/paths-projection';
 import { createBuildQueue, type BuildJob } from '../../lib/scene/sandbox-interaction';
 import { projectStructure } from '../../lib/scene/structure-projection';
 import type { Drawable } from '../../lib/scene/surface';
-import {
-	createCityRailSurvey,
-	readCityCrossingHeads,
-	readCityMovement,
-	readCityRail,
-	type CityMovementKind
-} from '../../lib/world/city-movement';
+import type { CityMovementKind } from '../../lib/world/city-movement';
+import { readConnectedBuildings, readVerticalCity } from '../../lib/world/vertical-city';
 import { riverCityRecipe } from '../../lib/world/city-site';
 import { createCityStructure } from '../../lib/world/city-structure';
 import { createTownStock, townHouseSetup } from './stock';
@@ -73,11 +70,13 @@ export type TownFrame = (typeof townFrames)[number];
 
 type Subsystem = keyof typeof policy;
 
-const movementDrawing: Record<CityMovementKind, MovementDrawing> = {
+const movementDrawing: Record<CityMovementKind | 'interior' | 'skywalk', MovementDrawing> = {
 	lane: 'ground',
 	bridge: 'bridge',
 	stair: 'stairs',
-	'station-dock': 'deck'
+	'station-dock': 'deck',
+	interior: 'interior',
+	skywalk: 'ground'
 };
 
 type TownParts = readonly (readonly [Subsystem, readonly Drawable[]])[];
@@ -100,14 +99,44 @@ export function createTownReview(seed = townHouseSetup.seed, citySize?: number) 
 	const { town, parkPlan, sheet, frames } = createTownStock(citySize, seed, true);
 	const reserved = parkPlan.reservedPlantings.map(parkPlan.draw);
 	const gardens = parkPlan.readGardens(sheet.unbuildable);
-	const blocks = sheet.houses.map(({ id, build }) => ({ id, drawing: build() }));
 	const columns = [...town.columns.values()];
 	const { site, layout, terrain } = town;
 	const recipe = site.recipe ?? riverCityRecipe;
-	const heads = readCityCrossingHeads(layout);
-	const rail = readCityRail(site, layout, columns, createCityRailSurvey(site, layout, heads));
-	const movement = readCityMovement(site, layout, columns, rail);
-	const paths = projectMovement(movement.network, movementDrawing, terrain).drawables;
+	const snapshot = readVerticalCity(site, layout, columns, sheet.placed);
+	const { rail } = snapshot;
+	const shells = readConnectedBuildings(snapshot.stock, snapshot.spans, snapshot.openings);
+	const blocks = sheet.houses.map(({ id, build }) => {
+		const parts = shells.get(id);
+		if (!parts) return { id, drawing: build() };
+		const { translation, radians } = town.placement;
+		const object = move(
+			PlaceableObject.create({
+				id,
+				slots: ['mass'],
+				parts,
+				anchors: [],
+				footprint: { width: 0, depth: 0 }
+			}),
+			translation,
+			radians
+		);
+		return { id, drawing: { drawables: projectHouse(object, 'full'), triangles: 0 } };
+	});
+	const visibleBuildings = new Set(sheet.houses.map(({ id }) => id));
+	const visibleOwners = new Set(
+		snapshot.stock
+			.filter(({ building }) => visibleBuildings.has(building.space.id))
+			.map(({ owner }) => owner)
+	);
+	const paths = [
+		...projectMovement(snapshot.movement, movementDrawing, terrain).drawables,
+		...projectBuildingLinks(
+			snapshot.spans.filter(({ ports }) =>
+				ports.every(({ object }) => visibleOwners.has(object.owner))
+			),
+			terrain
+		)
+	];
 	const transit = projectTransitLine(rail, terrain).drawables;
 	const heights = sheet.points.map(([, , z]) => z);
 	const wholeLow = Math.min(...heights);
@@ -224,7 +253,7 @@ export function createTownReview(seed = townHouseSetup.seed, citySize?: number) 
 				advance() {
 					if (!rendered || !open) return;
 					detailJobs ??= sheet
-						.readDetails(defaults.detailedHouseCap)
+						.readDetails(defaults.detailedHouseCap, shells)
 						.map(({ id, build }) => ({ id, run: build }));
 					if (!jobs) {
 						jobs = [...detailJobs, ...gardenJobs];

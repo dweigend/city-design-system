@@ -62,18 +62,7 @@ export const settings = defineSettings({
 		principle: 'FORM-5',
 		bounds: { exclusiveMin: 0, exclusiveMax: 1 }
 	},
-	bridgeWidthM: {
-		value: 5,
-		unit: 'm',
-		meaning: 'Width of the crossing near grade',
-		principle: 'CITY-5'
-	},
-	railWidthM: {
-		value: 5.2,
-		unit: 'm',
-		meaning: 'Width of the rail guideway',
-		rationale: 'Two narrow tracks on a shared deck'
-	},
+
 	trackSpacingM: {
 		value: 2.6,
 		unit: 'm',

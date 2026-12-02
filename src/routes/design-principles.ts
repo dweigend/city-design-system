@@ -187,6 +187,16 @@ const city: DesignPrinciple[] = [
 			'A square, park, hall or larger court block can break the rhythm of small holdings. The underlying coarse cell and bay addresses survive.',
 		decided: '2026-11-23',
 		demo: { route: '/city', label: 'Find a merged holding in Parcels' }
+	},
+	{
+		id: 'CITY-17',
+		page: 'city',
+		title: 'Elevated spans land on occupied buildings',
+		rule: 'A building span joins two clear openings on occupied faces. People enter through reachable stairs and landings. Water and energy use directed terminals and risers.',
+		reason:
+			'Both owners must support the span. Commit the openings together after checking the swept section. Surveyed rail and ground crossings use their own bearings and approaches.',
+		decided: '2026-12-02',
+		demo: { route: '/city', label: 'Review occupied building connections' }
 	}
 ];
 

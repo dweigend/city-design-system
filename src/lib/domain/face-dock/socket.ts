@@ -15,6 +15,7 @@ import {
 	type Vec2,
 	type Vec3
 } from '../../core/geometry';
+import { readPortPoint, type ObjectPort } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import { latticeVolumes, type CityLattice } from '../city-volume';
 
@@ -150,4 +151,12 @@ export function readLatticeFaceSockets(lattice: CityLattice): readonly FaceSocke
 			sockets.push(socket);
 	}
 	return Object.freeze(sockets);
+}
+
+/** Adapts the aperture of a rigid port to the convex face used for solid docking. */
+export function createFaceSocketFromPort(port: ObjectPort<unknown>): FaceSocket {
+	return createFaceSocket({
+		id: encodeKey([port.owner, port.socket]),
+		polygon: port.aperture.map((uv) => readPortPoint(port.frame, uv))
+	});
 }

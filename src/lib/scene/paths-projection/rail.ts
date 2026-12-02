@@ -4,6 +4,7 @@ import {
 	createRailPierObject,
 	createStationPlatformObject,
 	railDeckThicknessM,
+	railGuidewayWidthM,
 	type TransitLine
 } from '../../domain/transit-line';
 import { defaults } from '../../../config/paths-projection';
@@ -55,7 +56,7 @@ function clippedRuns(spans: readonly RailSpan[], footprint: PathsFrame['footprin
 
 // Exact arithmetic: the ribbon vertex order starts with the two top corners of each four-corner rim.
 function traceTracks(stroke: number[], { positions }: MeshShape) {
-	const offsetRatio = defaults.trackSpacingM / defaults.railWidthM;
+	const offsetRatio = defaults.trackSpacingM / railGuidewayWidthM;
 	const rimStride = /* Exact arithmetic: four XYZ vertices per ribbon rim. */ 4 * 3;
 	for (const side of /* Exact arithmetic: paired tracks straddle the centerline. */ [-1, 1]) {
 		const points: Vec3[] = [];
@@ -76,7 +77,7 @@ function drawRun(
 	trackStroke: number[]
 ) {
 	const deck = mesh();
-	deck.ribbon(points, defaults.railWidthM, railDeckThicknessM);
+	deck.ribbon(points, railGuidewayWidthM, railDeckThicknessM);
 	const shape = deck.shape();
 	if (!shape) return;
 	rail.body.append(shape);

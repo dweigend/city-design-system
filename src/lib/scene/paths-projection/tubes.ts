@@ -24,7 +24,7 @@ export type ServicePipeFlow = 'water' | 'energy' | 'material';
 /** Frozen slot geometry and a fresh list of scene surfaces in part order. */
 export type TubeProjection = Readonly<{ object: PlaceableObject; drawables: Drawable[] }>;
 
-const serviceColors = {
+export const serviceColors = {
 	water: '--cat-health',
 	energy: '--cat-mobility',
 	material: '--cat-living'

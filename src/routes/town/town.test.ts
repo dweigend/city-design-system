@@ -19,6 +19,11 @@ test('only a confirmed silhouette can start a capped and cancellable detail pass
 	try {
 		const town = createTownReview();
 		const first = town.draw('houses');
+		const links = town.draw('paths').filter(({ visible }) => visible);
+		expect(links.some(({ id }) => id.includes('/glazing/'))).toBe(true);
+		for (const role of ['water', 'energy']) {
+			expect(links.some(({ id }) => id.startsWith(JSON.stringify([role]).slice(0, -1)))).toBe(true);
+		}
 		expect(town.figures.triangles).toBe(0);
 		expect(first.some(({ id }) => id.includes('/clad/') || id.includes('/opening'))).toBe(false);
 		expect(first.filter(({ id }) => id.startsWith('["grove",'))).not.toHaveLength(0);

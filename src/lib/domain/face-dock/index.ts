@@ -2,6 +2,7 @@
 export {
 	/** Builds a socket on a convex planar polygon wound toward the free side. */
 	createFaceSocket,
+	createFaceSocketFromPort,
 	/** Reads planar supporting sockets from the singly incident faces of a city lattice. */
 	readLatticeFaceSockets,
 	/** A keyed convex planar polygon in world meters, wound toward the free side. */
@@ -15,6 +16,7 @@ export {
 	createDockedModule,
 	/** Seats a local placeable object on a socket and checks the occupied bounds. */
 	fitDockedModule,
+	hasDockContact,
 	/** The placed object and collision bounds, or the reason the candidate was rejected. */
 	type DockFit,
 	/** Dimensions in socket-local meters for a rectangular module. */

@@ -7,17 +7,25 @@ export function columnClearance(
 	datumZ: number,
 	levelHeightM: number
 ) {
+	return occupiedClearance(() =>
+		columns.map((column) => ({
+			outline: column.corners.map(({ position: [wx, wy] }): Vec2 => [wx, wy]),
+			topM: columnRoof(column, datumZ, levelHeightM)
+		}))
+	);
+}
+
+export function occupiedClearance(
+	read: () => readonly { outline: readonly Vec2[]; topM: number }[]
+) {
 	function index() {
 		return createPolygonIndex(
-			columns.map((column, i) => {
-				const outline = column.corners.map(({ position: [x, y] }): Vec2 => [x, y]);
-				return {
-					id: String(i),
-					outline,
-					roofM: columnRoof(column, datumZ, levelHeightM),
-					hull: convexHull(outline)
-				};
-			})
+			read().map(({ outline, topM }, i) => ({
+				id: String(i),
+				outline,
+				roofM: topM,
+				hull: convexHull(outline)
+			}))
 		);
 	}
 	let solids: ReturnType<typeof index> | undefined;

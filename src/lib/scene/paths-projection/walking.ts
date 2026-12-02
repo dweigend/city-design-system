@@ -1,3 +1,4 @@
+import { bridgeDeckWidthM } from '../../world/city-movement';
 import {
 	createStairObject,
 	createWalkwayObject,
@@ -30,13 +31,14 @@ export function paths<K extends string>(
 		const points = edge.points.map((point) => local(frame, point));
 		const role = kinds[edge.kind];
 		switch (role) {
+			case 'interior':
 			case 'ground':
 				break;
 			case 'trace':
 				trace(lane.stroke, points, defaults.groundOverlayLiftM);
 				break;
 			case 'bridge':
-				appendParts(createWalkwayObject({ id: edge.id, points }, defaults.bridgeWidthM), {
+				appendParts(createWalkwayObject({ id: edge.id, points }, bridgeDeckWidthM), {
 					deck: bridge.body
 				});
 				trace(bridge.stroke, points, defaults.lineLiftM);
@@ -87,6 +89,7 @@ export function highlight<K extends string>(
 	const layer = drawing.layer('path-route', pathSurfaces.route);
 	for (const edge of route?.edges ?? []) {
 		const role = kinds[edge.kind];
+		if (role === 'interior') continue;
 		const lift =
 			role === 'trace' || role === 'ground' ? defaults.groundOverlayLiftM : defaults.lineLiftM;
 		trace(

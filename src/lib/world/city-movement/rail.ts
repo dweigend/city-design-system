@@ -4,13 +4,14 @@ import {
 	createStraightLevelTransitLine,
 	type RailAnchor,
 	type RailCorridor,
+	type RailObstacle,
 	type StraightLevelRailSurvey
 } from '../../domain/transit-line';
 import type { CityGrid, CitySite } from '../city-site';
 import { defaults } from '../../../config/city-movement';
-import { columnClearance } from './clearance';
+import { columnClearance, occupiedClearance } from './clearance';
 import { stairSurvey } from './stairs';
-import { raised } from './links';
+import { raised, stationDockClear } from './links';
 import type { groundSurvey } from './ground';
 
 /** Caller-selected rail survey origin, station catchment centres and terrain upper bounds. */
@@ -46,7 +47,8 @@ export function cityRail(
 	ground: ReturnType<typeof groundSurvey>,
 	columns: readonly CityColumn[],
 	options: CityRailOptions,
-	levelHeightM: number
+	levelHeightM: number,
+	buildingSolids?: readonly RailObstacle[]
 ) {
 	const { bearing } = site.frame;
 	const u = Math.cos(bearing);
@@ -93,37 +95,50 @@ export function cityRail(
 			)
 		};
 	});
-	const obstacles = columns.map((column) => ({
-		outline: column.corners.map(({ position: [wx, wy] }): Vec2 => [wx, wy]),
-		topM: columnRoof(column, layout.datumZ, levelHeightM)
-	}));
+	const obstacles =
+		buildingSolids ??
+		columns.map((column) => ({
+			outline: column.corners.map(({ position: [wx, wy] }): Vec2 => [wx, wy]),
+			topM: columnRoof(column, layout.datumZ, levelHeightM)
+		}));
 	const anchorNodes = new Map(
 		[...layout.plan.vertices, ...layout.grid.vertices].map((node) => [node.id, node])
 	);
-	const occupiedAlong = obstacles.flatMap(({ outline }) => outline.map(getAlong));
-	const occupiedAcross = obstacles.flatMap(({ outline }) => outline.map(getAcross));
-	const alongMin = Math.min(...occupiedAlong);
-	const alongMax = Math.max(...occupiedAlong);
-	const acrossMin = Math.min(...occupiedAcross);
-	const acrossMax = Math.max(...occupiedAcross);
-	const stair = stairSurvey(
-		site,
-		ground.clear,
-		columnClearance(columns, layout.datumZ, levelHeightM)
-	);
+	let alongMin = Infinity;
+	let alongMax = -Infinity;
+	let acrossMin = Infinity;
+	let acrossMax = -Infinity;
+	for (const { outline } of obstacles)
+		for (const point of outline) {
+			const along = getAlong(point);
+			const across = getAcross(point);
+			alongMin = Math.min(alongMin, along);
+			alongMax = Math.max(alongMax, along);
+			acrossMin = Math.min(acrossMin, across);
+			acrossMax = Math.max(acrossMax, across);
+		}
+	const clear = buildingSolids
+		? occupiedClearance(() => buildingSolids)
+		: columnClearance(columns, layout.datumZ, levelHeightM);
+	const stair = stairSurvey(site, ground.clear, clear);
 	const nodes = new Map([...ground.nodes.values()].map((node) => [node.id, node]));
 	const access = new Map<string, boolean>();
 	return createStraightLevelTransitLine({
 		readSpanUpperM: options.readSpanUpperM,
 		acceptsApproach({ id }, platform) {
 			const z = platform[2];
-			const key = id + '/' + z;
+			const key = buildingSolids ? JSON.stringify([id, ...platform]) : id + '/' + z;
 			const cached = access.get(key);
 			if (cached !== undefined) return cached;
 			const node = nodes.get(id);
 			if (!node) return false;
 			const level = Math.round((z - layout.datumZ) / levelHeightM);
-			const usable = Boolean(stair(id, node, raised(node, level, z)));
+			const top = raised(node, level, z);
+			const destination = { ...top, id: 'rail-platform', position: platform };
+			const usable =
+				Boolean(stair(id, node, top)) &&
+				(buildingSolids === undefined ||
+					stationDockClear(top, destination, site, options.readSpanUpperM, clear));
 			access.set(key, usable);
 			return usable;
 		},

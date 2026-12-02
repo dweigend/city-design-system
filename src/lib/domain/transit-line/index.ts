@@ -128,3 +128,6 @@ export {
 	/** Schemas for editable pier radius and platform width in meters. */
 	transitObjectParams
 } from './objects';
+
+/** Outside width of the physical rail guideway in meters. */
+export const railGuidewayWidthM = defaults.railWidthM;

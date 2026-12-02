@@ -47,3 +47,5 @@ export {
 	/** Frozen slot geometry alongside the projected drawables. */
 	type TubeProjection
 } from './tubes';
+
+export { projectBuildingLinks } from './building-links';

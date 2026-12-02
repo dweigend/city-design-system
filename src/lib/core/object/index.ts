@@ -24,3 +24,12 @@ export type {
 export { example as houseExample } from './house-example';
 /** Resolves the planar ring and heights used to extrude a box or prism. */
 export { resolveExtrusionProfile } from './extrusion';
+
+export {
+	createObjectPort,
+	objectPortVersion,
+	moveObjectPort,
+	readPortPoint,
+	type ObjectPort,
+	type PortFrame
+} from './port';

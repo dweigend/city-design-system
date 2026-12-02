@@ -139,6 +139,8 @@ export function createMovementNetwork<K extends string>(
 export {
 	/** Schemas for editable single-edge clear widths in meters. */
 	accessObjectParams,
+	/** Thickness of the surveyed path slab and tread geometry in meters. */
+	accessDeckThicknessM,
 	/** Builds one supported stair with metric treads. */
 	createStairObject,
 	/** Rejects malformed XYZ points and bearings, and edges without an inclined run of positive horizontal length. */

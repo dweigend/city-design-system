@@ -1,0 +1,93 @@
+import { defaults } from '../../../config/vertical-city';
+import { distance, interpolation, readVertexMean, type Vec2, type Vec3 } from '../../core/geometry';
+import type { PortFrame } from '../../core/object';
+import { cityRailTerrainSlopeBound } from '../city-movement';
+import type { CitySite } from '../city-site';
+import type { EntranceApproach } from './occupancy';
+import type { VerticalSolid } from './types';
+
+export function terrainUpper(site: CitySite, footprint: readonly Vec2[]) {
+	const center = readVertexMean(footprint);
+	const radii = footprint.map((point) => distance(center, point));
+	const sample = site.sampleGround(...center);
+	return (
+		Math.max(sample.height, sample.waterHeight ?? -Infinity) +
+		Math.max(...radii) * cityRailTerrainSlopeBound
+	);
+}
+
+function dryPath(site: CitySite, a: Vec3, b: Vec3, mode: 'surface' | 'above' = 'surface') {
+	const horizontal = Math.hypot(a[0] - b[0], a[1] - b[1]);
+	const count = Math.max(1, Math.ceil(horizontal / defaults.terrainProbeM));
+	for (let i = 0; i <= count; i++) {
+		const [x, y, z] = interpolation(a, b, i / count);
+		const sample = site.sampleGround(x, y);
+		const below = z - sample.height;
+		if (
+			sample.waterKind !== null ||
+			below < -defaults.approachLiftM ||
+			(mode === 'surface' && below > defaults.approachLiftM)
+		)
+			return false;
+	}
+	return true;
+}
+
+export function approach(
+	site: CitySite,
+	portal: Vec3,
+	{ origin, normal }: PortFrame
+): EntranceApproach | undefined {
+	const [x, y, z] = origin;
+	const rise = z - site.sampleGround(x, y).height;
+	if (rise < -defaults.approachLiftM) return;
+	const depth = Math.max(0, rise) * defaults.coreStairRunRatio + defaults.landingDepthM;
+	const a = x + normal[0] * depth;
+	const b = y + normal[1] * depth;
+	const foot: Vec3 = [a, b, site.sampleGround(a, b).height];
+	const actualRise = z - foot[2];
+	if (actualRise < -defaults.approachLiftM || actualRise * defaults.coreStairRunRatio > depth)
+		return;
+	const px = portal[0] + normal[0] * defaults.landingDepthM;
+	const py = portal[1] + normal[1] * defaults.landingDepthM;
+	const approach: Vec3 = [px, py, site.sampleGround(px, py).height];
+	if (
+		!dryPath(site, portal, approach) ||
+		!dryPath(site, approach, foot) ||
+		!dryPath(site, foot, origin, 'above')
+	)
+		return;
+	return {
+		via: [approach, foot],
+		...(actualRise > defaults.approachLiftM && { stair: [foot, origin] })
+	};
+}
+
+export function approachVolume(from: Vec3, to: Vec3): VerticalSolid | undefined {
+	const [x, y, z] = from;
+	const [a, b, c] = to;
+	const lengthM = Math.hypot(a - x, b - y);
+	if (lengthM <= defaults.toleranceM) return;
+	const radius = defaults.coreStairWidthM / 2;
+	const dx = (-(b - y) / lengthM) * radius;
+	const dy = ((a - x) / lengthM) * radius;
+	const top = defaults.headroomM + Math.max(z, c);
+	const rise = (c - z) / lengthM;
+	return {
+		id: 'entrance-approach',
+		outline: [
+			[x - dx, y - dy],
+			[a - dx, b - dy],
+			[a + dx, b + dy],
+			[x + dx, y + dy]
+		],
+		bottom: Math.min(z, c),
+		top,
+		slope: {
+			origin: [x, y],
+			gradient: [((a - x) / lengthM) * rise, ((b - y) / lengthM) * rise],
+			bottom: z,
+			top: z + defaults.headroomM
+		}
+	};
+}

@@ -1,12 +1,18 @@
 /** Module: Composes city lanes, crossings and transit access into a graph. */
 import { required } from '../../core/invariant';
+import type { RailObstacle } from '../../domain/transit-line';
 import type { CityColumn } from '../../domain/city-volume';
-import { createMovementNetwork, type MovementNode } from '../../domain/movement-network';
+import {
+	createMovementNetwork,
+	type MovementNode,
+	type MovementLink,
+	type MovementNetwork
+} from '../../domain/movement-network';
 import { riverCityRecipe, type CityGrid, type CitySite } from '../city-site';
 import { defaults } from '../../../config/city-movement';
-import { columnClearance } from './clearance';
+import { columnClearance, occupiedClearance } from './clearance';
 import { groundLanes, groundSurvey } from './ground';
-import { link, raised, support, type Link } from './links';
+import { link, raised, support, type Link, type CityMovementKind } from './links';
 import { cityRail, type CityRailOptions } from './rail';
 import { stairSurvey } from './stairs';
 
@@ -33,7 +39,8 @@ export function readCityRail(
 	site: CitySite,
 	layout: CityGrid,
 	columns: readonly CityColumn[],
-	options: CityRailOptions
+	options: CityRailOptions,
+	occupied?: readonly RailObstacle[]
 ) {
 	return cityRail(
 		site,
@@ -41,7 +48,8 @@ export function readCityRail(
 		groundSurvey(site, layout),
 		columns,
 		options,
-		(site.recipe ?? riverCityRecipe).levelHeightM
+		(site.recipe ?? riverCityRecipe).levelHeightM,
+		occupied
 	);
 }
 
@@ -51,11 +59,14 @@ export function readCityMovement(
 	site: CitySite,
 	layout: CityGrid,
 	columns: readonly CityColumn[],
-	rail?: ReturnType<typeof readCityRail>
+	rail?: ReturnType<typeof readCityRail>,
+	occupied?: readonly RailObstacle[]
 ) {
 	const { levelHeightM } = site.recipe ?? riverCityRecipe;
 	const ground = groundLanes(site, layout);
-	const clearColumns = columnClearance(columns, layout.datumZ, levelHeightM);
+	const clearColumns = occupied
+		? occupiedClearance(() => occupied)
+		: columnClearance(columns, layout.datumZ, levelHeightM);
 	const stair = stairSurvey(site, ground.clear, clearColumns);
 	const nodes = new Map(
 		[...ground.nodes.values(), ...ground.frontage.values()].map((node) => [node.id, node])
@@ -94,3 +105,19 @@ export function readCityMovement(
 		portalNodeIds: ground.portalNodeIds
 	};
 }
+
+/** Adds accepted indoor routes and building spans to the existing public network.
+ * Candidate selection and service direction stay with the caller. */
+export function createConnectedMovement(
+	ground: ReturnType<typeof readCityMovement>,
+	nodes: readonly MovementNode[],
+	edges: readonly MovementLink<'interior' | 'skywalk'>[]
+): MovementNetwork<CityMovementKind | 'interior' | 'skywalk'> {
+	return createMovementNetwork(
+		[...ground.network.nodes, ...nodes],
+		[...ground.network.edges, ...edges]
+	);
+}
+
+/** Physical width of a surveyed public bridge deck in meters. */
+export const bridgeDeckWidthM = defaults.bridgeWidthM;

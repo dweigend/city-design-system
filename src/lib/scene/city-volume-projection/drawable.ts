@@ -9,6 +9,8 @@ export type CityDrawable = Drawable &
 		kind: DistrictKind;
 		levels: number;
 		drawn: boolean;
+		/** A connected building has one shell with committed voids at every display level. */
+		connected?: true;
 		role:
 			| 'body'
 			| 'roof'

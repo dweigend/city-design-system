@@ -30,6 +30,7 @@ type Options = Readonly<{
 	terrain: readonly Drawable[];
 	envelope: readonly CityDrawable[];
 	members: readonly Drawable[];
+	connections?: readonly Drawable[];
 	focus:
 		FocusChoice | Readonly<{ analysis?: string; readLevel: (part: Subsystem) => DisplayLevel }>;
 	peak: number;
@@ -126,7 +127,7 @@ function styleBody(
 	// Stock out of focus is drawn as plain boxes, unless a visible lattice needs its envelope.
 	const boxes = !full && !open;
 	const block = part.role.startsWith('block');
-	if (block !== boxes) return { ...part, visible: false };
+	if (!part.connected && block !== boxes) return { ...part, visible: false };
 	const ramp = full && analysis === 'height';
 	const veiled = full && open;
 	const weight = roleStroke(look, part.role);
@@ -195,6 +196,7 @@ export function cityPresentation({
 	terrain,
 	envelope,
 	members,
+	connections = [],
 	focus,
 	peak,
 	relief,
@@ -237,7 +239,8 @@ export function cityPresentation({
 					return styleShade(part, drawing, open, frame);
 				return styleBody(part, drawing, open, analysis, frame);
 			}),
-			...members.map((part) => styleMember(part, latticeDrawing, frame))
+			...members.map((part) => styleMember(part, latticeDrawing, frame)),
+			...connections.map((part) => ({ ...part, vertical: frame.vertical }))
 		];
 		last = { width, metersPerPixel, drawables };
 		return drawables;

@@ -209,7 +209,8 @@
 			() => members.drawables
 		)
 	);
-	const drawables = $derived([...ground, ...tiles, ...wires]);
+	const connections = $derived(step === '03' && focusState.active !== 'parcels' ? stock.links : []);
+	const drawables = $derived([...ground, ...tiles, ...wires, ...connections]);
 	const heightFactor = $derived(
 		cityProfile(
 			viewport.width,
@@ -225,6 +226,7 @@
 			terrain: ground,
 			envelope: tiles,
 			members: wires,
+			connections,
 			focus: focusState.active,
 			peak: step === '01' ? 0 : peak,
 			relief,

@@ -51,7 +51,7 @@ export function createTownStock(citySize: number | undefined, seed: number, fram
 		},
 		context() {
 			return {
-				chosen,
+				chosen: holdings.blocks,
 				drawables: [
 					...terrain.drawables,
 					...terrain.projectParcels({
@@ -68,7 +68,8 @@ export function createTownStock(citySize: number | undefined, seed: number, fram
 		{ ...town, parcelsByBlock: parkPlan.parcelsByBlock },
 		'all',
 		{ ...townHouseSetup, seed },
-		'mixed'
+		'mixed',
+		chosenIds
 	);
 	const frames = peak
 		? {

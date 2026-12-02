@@ -8,4 +8,4 @@ export type PathsFrame = Readonly<{
 }>;
 
 /** How a movement kind should be drawn. */
-export type MovementDrawing = 'ground' | 'trace' | 'bridge' | 'deck' | 'stairs';
+export type MovementDrawing = 'ground' | 'trace' | 'bridge' | 'deck' | 'stairs' | 'interior';
