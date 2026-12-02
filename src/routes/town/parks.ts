@@ -31,7 +31,7 @@ export function createTownParks(town: Town) {
 			.sort((a, b) => a.rank - b.rank)
 			.map(({ item }) => item);
 
-	const mask = readCityParkMask(holdings, site, layout.seed);
+	const mask = readCityParkMask(holdings, site, layout.seed, study);
 	const { parkParcels, shoreParcels } = mask;
 
 	const open = holdings.blocks.flatMap(({ id: blockId, publicGround, plannedKind }) =>

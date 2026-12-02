@@ -74,7 +74,7 @@ export const architectureSchema = defineInput({
 				label: parcelShapes[value].label
 			}))
 		}),
-		description: 'Parcel ring and street-facing edges.'
+		description: 'Parcel ring and lane-facing edges.'
 	},
 	height: {
 		...blockInputs.height,

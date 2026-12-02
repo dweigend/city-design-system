@@ -1,6 +1,4 @@
-import type { Vec3 } from '$lib/core/geometry';
-import { projectFocus, type Display, type View, type ViewFit } from '$lib/scene/stage';
-import type { Frame } from '../_inspector/types';
+import type { Frame, StageMetadata } from '../_inspector/types';
 import type { ArchitectureInput } from './descriptor';
 import { dissectMassing, massingSheet, massingSpecimen, massingVariants } from './massing';
 import type { readQuery } from './query';
@@ -8,17 +6,7 @@ import { measureHouse, sheets, single } from './sheets';
 import { readStudy, type StudyPainter } from './studies';
 import { townSheet, townStage } from './town';
 
-type StageProps = {
-	display: Display;
-	fit: ViewFit;
-	points?: readonly Vec3[];
-	landscape?: boolean;
-	label: string;
-};
-
-type ArchitectureFrame = Frame & { stage: StageProps };
-
-const houseLabel =
+export const houseLabel =
 	'Court houses of one cell rule in neutral, Memphis, Archigram and organic styles';
 const houseReadings = (figures: ReturnType<typeof measureHouse>) => [
 	{
@@ -30,13 +18,6 @@ const houseReadings = (figures: ReturnType<typeof measureHouse>) => [
 	{ id: 'court', label: 'Court', value: figures.courtAreaM2, precision: 0, unit: 'm²' },
 	{ id: 'storeys', label: 'Storeys', value: figures.storeys }
 ];
-
-export function architectureStage(frame: Frame, view: View) {
-	const stage = 'stage' in frame ? (frame as ArchitectureFrame).stage : undefined;
-	if (!stage) return { display: 'normal', label: houseLabel, landscape: false } as const;
-	const { fit, points, ...props } = stage;
-	return { ...props, fit: points ? { ...fit, subject: projectFocus(view, fit, points) } : fit };
-}
 
 export function createArchitectureProducer(
 	initial: ReturnType<typeof readQuery>,
@@ -61,7 +42,7 @@ export function createArchitectureProducer(
 		  }
 		| undefined;
 
-	function showMassing(input: ArchitectureInput): ArchitectureFrame {
+	function showMassing(input: ArchitectureInput): Frame {
 		const { shape, style, seed, variant, dissection } = input;
 		const specimenKey = JSON.stringify([shape, style, seed]);
 		const choice = massingVariants.find(({ value }) => value === variant) ?? massingVariants[0];
@@ -98,7 +79,7 @@ export function createArchitectureProducer(
 		};
 	}
 
-	function showHouse(input: ArchitectureInput): ArchitectureFrame {
+	function showHouse(input: ArchitectureInput): Frame {
 		if (input.sheet === 'town') {
 			town ??= townStage(initial.relief);
 			const result = townSheet(town, input.block, input, input.styles, input.detail);
@@ -147,7 +128,7 @@ export function createArchitectureProducer(
 	function studyStage(
 		input: ArchitectureInput,
 		study: NonNullable<ReturnType<typeof readStudy>>
-	): StageProps {
+	): StageMetadata {
 		return {
 			label: study.label,
 			display: input.sheet === 'tubes' ? input.tubeFill : 'normal',
@@ -169,7 +150,7 @@ export function createArchitectureProducer(
 			studies.set(input.sheet, painter);
 		}
 		const stage = studyStage(input, study);
-		return painter.then((draw): ArchitectureFrame => {
+		return painter.then((draw): Frame => {
 			const result = draw(stage.display, input.sag);
 			return {
 				kind: 'frame',
@@ -181,7 +162,7 @@ export function createArchitectureProducer(
 		});
 	}
 
-	function initialFrame(input: ArchitectureInput): ArchitectureFrame {
+	function initialFrame(input: ArchitectureInput): Frame {
 		const study = readStudy(input.sheet);
 		if (study)
 			return { kind: 'frame', input, drawables: [], readings: [], stage: studyStage(input, study) };

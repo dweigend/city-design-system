@@ -10,7 +10,13 @@ import type { ParcelHouseRecipe } from '../house-site';
 // Bump when a generator can reuse a local key for a different feature.
 const planAddressRevision = 'city-plan/1';
 
-function houseSignature({ vertical, subgridId, subgridOptions, key }: ParcelHouseRecipe) {
+function houseSignature({
+	vertical,
+	subgridId,
+	subgridOptions,
+	key,
+	fillProfile
+}: ParcelHouseRecipe) {
 	const count = vertical?.storeysPerLevel ?? riverCityRecipe.storeysPerLevel;
 	const level = vertical?.levelHeightM ?? riverCityRecipe.levelHeightM;
 	const heights =
@@ -19,6 +25,7 @@ function houseSignature({ vertical, subgridId, subgridOptions, key }: ParcelHous
 	const rounds = subgridOptions?.refinementRounds ?? null;
 	if (
 		!key &&
+		fillProfile !== true &&
 		subgrid === 'frontage-strip' &&
 		rounds === null &&
 		level === riverCityRecipe.levelHeightM &&
@@ -26,7 +33,17 @@ function houseSignature({ vertical, subgridId, subgridOptions, key }: ParcelHous
 		heights.every((height) => height === riverCityRecipe.storeyHeightM)
 	)
 		return [];
-	return [fingerprint(['parcel-houses/1', level, heights, subgrid, rounds, key ?? null])];
+	return [
+		fingerprint([
+			'parcel-houses/1',
+			level,
+			heights,
+			subgrid,
+			rounds,
+			key ?? null,
+			...(fillProfile === true ? ['fill-profile'] : [])
+		])
+	];
 }
 
 // Exact arithmetic: FNV-1a over UTF-8, reduced to its unsigned 64-bit state at each step.

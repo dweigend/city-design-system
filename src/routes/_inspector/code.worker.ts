@@ -1,10 +1,15 @@
-import type { InputSchema } from '$lib/core/params';
+import { defineInput, type InputSchema } from '$lib/core/params';
 import { codeModules } from './code-modules';
 import { createMeshRegistry, encodeOutput } from './codec';
 import { CodeError, compileModule } from './transpile';
 import type { Input } from './types';
 
-export type Evaluation = Readonly<{ source: string; input: Input; schema: InputSchema }>;
+export type Evaluation = Readonly<{
+	source: string;
+	input: Input;
+	schema: InputSchema;
+	includeSchema?: boolean;
+}>;
 
 globalThis.addEventListener(
 	'message',
@@ -15,10 +20,11 @@ globalThis.addEventListener(
 		const meshes = createMeshRegistry();
 		try {
 			const run = compileModule(data.source, codeModules(meshes));
+			const schema = data.includeSchema ? defineInput(data.schema) : undefined;
 			void evaluate();
 			async function evaluate() {
 				try {
-					const result = await run(Object.freeze(data.input));
+					const result = await run(Object.freeze(data.input), schema);
 					const { output, transfer } = encodeOutput(result, data.schema, meshes);
 					send({ kind: 'result', output }, transfer);
 				} catch (error) {

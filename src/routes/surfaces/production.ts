@@ -1,7 +1,7 @@
 import { type CladObject, type Family, type SurfaceLevel, familyNames } from '$lib/domain/material';
 import { existing, paintClad } from '$lib/scene/surface';
 import { specimenSettings } from '../../config/surface-specimens';
-import type { Frame } from '../_inspector/types';
+import type { Frame, StageMetadata } from '../_inspector/types';
 import { createSampleBoard } from './board';
 import { createSampleBody } from './body';
 import { familyLabels, levelLabels } from './controls';
@@ -26,15 +26,20 @@ function plateLabel({ family, level }: Specimen) {
 	return level ? `${familyLabels[family]} (${levelLabels[level]})` : familyLabels[family];
 }
 
-export function surfaceStage(input: SurfaceInput, query: ReturnType<typeof readSurfaceQuery>) {
-	const isBody = input.specimen === 'body';
-	return {
-		fit: isBody ? query.bodyFit : query.boardFit,
-		display: input.transparency ? 'transparency' : 'normal',
-		label: isBody
-			? `${familyLabels[input.body]} library model with a cantilevered reading room and flat roofs`
-			: `Sample plates: ${entries(input, query.show, query.levels).map(plateLabel).join(', ')}`
-	} as const;
+export function readSurfaceStage(
+	input: SurfaceInput,
+	query: ReturnType<typeof readSurfaceQuery>,
+	plateNames?: string
+): StageMetadata {
+	const display = input.transparency ? 'transparency' : 'normal';
+	if (input.specimen === 'body')
+		return {
+			display,
+			fit: query.bodyFit,
+			label: `${familyLabels[input.body]} library model with a cantilevered reading room and flat roofs`
+		};
+	const names = plateNames ?? entries(input, query.show, query.levels).map(plateLabel).join(', ');
+	return { display, fit: query.boardFit, label: `Sample plates: ${names}` };
 }
 
 export function createSurfaceProducer(query: ReturnType<typeof readSurfaceQuery>) {
@@ -44,6 +49,8 @@ export function createSurfaceProducer(query: ReturnType<typeof readSurfaceQuery>
 		const { specimen, body, seed, moduleScale, level } = input;
 		const isBody = specimen === 'body';
 		const plates = isBody ? [] : entries(input, query.show, query.levels);
+		const plateNames = plates.map(plateLabel).join(', ');
+		const stage = readSurfaceStage(input, query, plateNames);
 		const options = { seed, moduleScale, level };
 		const key = JSON.stringify([specimen, isBody ? body : plates, options]);
 		if (cached?.key !== key) {
@@ -57,11 +64,7 @@ export function createSurfaceProducer(query: ReturnType<typeof readSurfaceQuery>
 		return {
 			kind: 'frame',
 			input,
-			drawables: paintClad(
-				clad,
-				surfaceStage(input, query).display,
-				isBody ? undefined : { stand: existing.roof }
-			),
+			drawables: paintClad(clad, stage.display, isBody ? undefined : { stand: existing.roof }),
 			readings: [
 				{
 					id: 'triangles',
@@ -76,7 +79,7 @@ export function createSurfaceProducer(query: ReturnType<typeof readSurfaceQuery>
 								value: Math.max(...clad.surfaces.map(({ triangles }) => triangles)),
 								unit: 'triangles'
 							},
-							{ id: 'plates', label: 'Plates', value: plates.map(plateLabel).join(', ') }
+							{ id: 'plates', label: 'Plates', value: plateNames }
 						]
 					: []),
 				{
@@ -85,7 +88,8 @@ export function createSurfaceProducer(query: ReturnType<typeof readSurfaceQuery>
 					value: budget,
 					unit: 'triangles'
 				}
-			]
+			],
+			stage
 		};
 	};
 }

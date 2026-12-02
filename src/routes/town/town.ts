@@ -159,7 +159,6 @@ export function createTownReview(seed = townHouseSetup.seed, citySize?: number) 
 	const figures = {
 		houses: sheet.houses.length,
 		unbuildable: sheet.unbuildable.length,
-		walkwaysKm: 0,
 		railKm: (rail?.lengthM ?? 0) / 1000,
 		stations: rail?.stations.length ?? 0
 	};

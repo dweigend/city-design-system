@@ -30,11 +30,12 @@ export function createArchitectureDemo(query: Pick<URLSearchParams, 'get' | 'has
 	const { produce, initialFrame } = createArchitectureProducer(initial, query);
 	const session = createDemoSession({
 		schema: architectureSchema,
+		includeSchema: true,
 		presets: Object.entries(architecturePresets).map(([id, preset]) => ({
 			id,
 			label: preset.label,
 			source: sources[id as keyof typeof sources],
-			input: id === initialPreset ? input : preset.input
+			input: preset.input
 		})),
 		initialPreset,
 		initialView: initial.view,
@@ -43,13 +44,15 @@ export function createArchitectureDemo(query: Pick<URLSearchParams, 'get' | 'has
 			const resolved = resolveInput(architectureSchema, input);
 			if (job.kind !== 'preset') return produce(resolved);
 			const preset = architecturePresets[job.preset.id as keyof typeof architecturePresets];
-			return produce(resolveInput(architectureSchema, preset.run(resolved).input));
+			return produce(
+				resolveInput(architectureSchema, preset.run(resolved, architectureSchema).input)
+			);
 		}
 	});
 	return {
 		session,
 		start() {
-			if (readStudy(input.sheet)) session.selectPreset(initialPreset);
+			if (readStudy(input.sheet)) session.setInput(input);
 		}
 	};
 }

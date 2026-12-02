@@ -7,7 +7,12 @@ import type { CitySite } from '../city-site';
 export const { minimumPlantingAreaM2 } = defaults;
 
 /** Reserves existing private holdings for parks and shore greenery without editing the plan. */
-export function readCityParkMask(holdings: ParcelPlan, site: CitySite, seed: number) {
+export function readCityParkMask(
+	holdings: ParcelPlan,
+	site: CitySite,
+	seed: number,
+	excludedBlockIds?: ReadonlySet<string>
+) {
 	const { shoreReachM, shoreParkLimit, parksPerDistrict } = defaults;
 	const parcelsByBlock = Map.groupBy(holdings.parcels, ({ blockId }) => blockId);
 	const portals = new Map(holdings.portals.map((portal) => [portal.id, portal]));
@@ -41,7 +46,13 @@ export function readCityParkMask(holdings: ParcelPlan, site: CitySite, seed: num
 	const shorelineBlocks = new Set(frontages.map(({ blockId }) => blockId));
 
 	const candidates = holdings.blocks.filter(({ id, plannedKind }) => {
-		if (shorelineBlocks.has(id) || plannedKind === 'hall' || plannedKind === 'square') return false;
+		if (
+			excludedBlockIds?.has(id) ||
+			shorelineBlocks.has(id) ||
+			plannedKind === 'hall' ||
+			plannedKind === 'square'
+		)
+			return false;
 		return parcelsByBlock
 			.get(id)
 			?.some(({ areaM2, publicUse }) => !publicUse && areaM2 >= minimumPlantingAreaM2);

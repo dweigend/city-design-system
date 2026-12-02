@@ -1,4 +1,3 @@
-import { districtLevels } from '../../domain/city-volume';
 import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import type { Random } from '../../core/random';
@@ -8,7 +7,7 @@ import { createWing, readBurgageGround } from './construction';
 import { createStock } from './history';
 import { developmentDefaults, readEra } from './recipe';
 import { selectStockChange } from './stock';
-import { readAllowedStoreys, readStoreyCaps } from './skyline';
+import { readInitialStoreyWindow } from './skyline';
 import { createPublicWorks } from './public-works';
 import { readPendingAccess, type LaneAccess } from './lanes';
 import type {
@@ -80,6 +79,17 @@ function createFrontier(carrier: GrowthCarrier) {
 	};
 }
 
+function createSettlementState(carrier: GrowthCarrier, events: readonly CityGrowthEvent[]) {
+	const frontier = createFrontier(carrier);
+	const stock = createStock();
+	function add(event: CityGrowthEvent) {
+		frontier.add(event);
+		stock.add(event);
+	}
+	for (const event of events) add(event);
+	return { frontier, stock, add };
+}
+
 function createEvent(
 	carrier: GrowthCarrier,
 	recipe: CityGrowthRecipe,
@@ -139,21 +149,17 @@ export function createSettlement(
 	random: Random,
 	events: CityGrowthEvent[]
 ) {
-	const frontier = createFrontier(carrier);
-	const stock = createStock();
-	for (const event of events) {
-		frontier.add(event);
-		stock.add(event);
-	}
+	const state = createSettlementState(carrier, events);
+	const { frontier, stock } = state;
 	const works =
 		recipe.development && createPublicWorks(carrier, recipe, frontier, random, events, commit);
 	function commit(event: CityGrowthEvent) {
 		events.push(event);
-		frontier.add(event);
-		stock.add(event);
+		state.add(event);
 		works?.add(event);
 	}
 	function build(
+		stock: ReturnType<typeof createStock>,
 		site: NonNullable<ReturnType<typeof readBest>>,
 		year: number,
 		sequence: number,
@@ -165,22 +171,19 @@ export function createSettlement(
 		const groundZ = burgage ? readBurgageGround(burgage) : ground.highest;
 		let window: { first: number; end: number };
 		if (recipe.development) {
-			const detached = readAllowedStoreys(
+			window = readInitialStoreyWindow(
 				carrier,
+				stock,
 				site.candidate,
 				groundZ,
-				() => districtLevels.detached
+				recipe.initialStoreys
 			);
-			window =
-				detached.end - detached.first >= recipe.initialStoreys
-					? detached
-					: readStoreyCaps(carrier, stock, site.candidate)(site.candidate, groundZ);
 		} else {
 			const first = carrier.planes.indexAtOrAbove(groundZ);
 			window = { first: Math.max(first, burgage?.placed.space.datumIndex ?? first), end: Infinity };
 		}
 		const storeys = Math.min(recipe.initialStoreys, window.end - window.first);
-		if (storeys <= 0) return false;
+		if (storeys <= 0) return;
 		const programs = new Set<CityGrowthBuilding['use']>();
 		if (centerId) {
 			for (const [id, { use }] of stock.buildings)
@@ -190,23 +193,22 @@ export function createSettlement(
 		if (!programs.has('workshop')) use = 'workshop';
 		else if (!programs.has('public')) use = 'public';
 		const center = centerId ? { id: centerId, use } : undefined;
-		commit(
-			createEvent(
-				carrier,
-				recipe,
-				site,
-				year,
-				sequence,
-				reason,
-				random,
-				window.first,
-				storeys,
-				center
-			)
+		return createEvent(
+			carrier,
+			recipe,
+			site,
+			year,
+			sequence,
+			reason,
+			random,
+			window.first,
+			storeys,
+			center
 		);
-		return true;
 	}
 	function settle(
+		{ frontier, stock }: ReturnType<typeof createSettlementState>,
+		rejected: Set<string>,
 		year: number,
 		sequence: number,
 		reason: HoldingSettled['reason'],
@@ -214,24 +216,45 @@ export function createSettlement(
 		catchment?: ReadonlySet<string>,
 		centerId?: string
 	) {
-		const rejected = new Set<string>();
+		const randomHolding = random.derive(JSON.stringify([reason, year, ordinal]));
+		const access = Array.from(frontier.access.values(), (access) =>
+			readPendingAccess(access, frontier.lanes)
+		);
 		for (;;) {
 			const site = readBest(
-				Array.from(frontier.access.values(), (access) => readPendingAccess(access, frontier.lanes)),
+				access,
 				carrier,
 				recipe,
-				random.derive(JSON.stringify([reason, year, ordinal])),
+				randomHolding,
 				({ lengthM }) => recipe.laneAccessWeight / (1 + lengthM / recipe.accessDistanceScaleM),
 				(id) =>
 					!rejected.has(id) && !frontier.settledIds.has(id) && (!catchment || catchment.has(id))
 			);
-			if (!site) return false;
+			if (!site) return;
 			const center =
 				centerId ??
 				[...(works?.centers ?? [])].find(([, ids]) => ids.has(site.candidate.parcel.id))?.[0];
-			if (build(site, year, sequence, reason, center)) return true;
+			const event = build(stock, site, year, sequence, reason, center);
+			if (event) return event;
 			rejected.add(site.candidate.parcel.id);
 		}
+	}
+	function foundCluster(founder: NonNullable<ReturnType<typeof readBest>>) {
+		const year = recipe.startYear;
+		const first = /* Exact arithmetic: sequence starts at zero each year. */ 0;
+		const firstEvent = build(stock, founder, year, first, 'founding');
+		if (!firstEvent) return;
+		const draft = createSettlementState(carrier, events);
+		const cluster = [firstEvent];
+		draft.add(firstEvent);
+		const rejected = new Set<string>();
+		for (let sequence = 1; sequence < recipe.minimumFoundingHoldings; sequence++) {
+			const event = settle(draft, rejected, year, sequence, 'founding');
+			if (!event) return;
+			draft.add(event);
+			cluster.push(event);
+		}
+		return cluster;
 	}
 	function openPublicWorks(year: number) {
 		const schedule = recipe.development;
@@ -253,26 +276,31 @@ export function createSettlement(
 				const lane = required(carrier.lanesById.get(laneId), 'founding lane');
 				return [{ laneId, path: [lane], lengthM: lane.lengthM }];
 			});
-			const founder = readBest(
-				possible,
-				carrier,
-				recipe,
-				random.derive('founder'),
-				({ laneId }) => {
-					const count = (carrier.accessByLane.get(laneId) ?? []).reduce(
-						(sum, { laneId: nearby }) => sum + (carrier.holdingsByLane.get(nearby)?.length ?? 0),
-						0
-					);
-					return (recipe.neighborWeight * count) / (count + recipe.minimumFoundingHoldings);
-				},
-				(id) => !frontier.settledIds.has(id)
-			);
-			if (!founder) return;
-			const firstSequence = /* Exact arithmetic: sequence starts at zero each year. */ 0;
-			if (!build(founder, recipe.startYear, firstSequence, 'founding')) return;
-			for (let sequence = 1; sequence < recipe.minimumFoundingHoldings; sequence++) {
-				if (!settle(recipe.startYear, sequence, 'founding'))
-					throw Error('Missing reachable founding holding');
+			const rejected = new Set<string>();
+			const randomFounder = random.derive('founder');
+			const scoreLane = ({ laneId }: LaneAccess) => {
+				const count = (carrier.accessByLane.get(laneId) ?? []).reduce(
+					(sum, { laneId: nearby }) => sum + (carrier.holdingsByLane.get(nearby)?.length ?? 0),
+					0
+				);
+				return (recipe.neighborWeight * count) / (count + recipe.minimumFoundingHoldings);
+			};
+			for (;;) {
+				const founder = readBest(
+					possible,
+					carrier,
+					recipe,
+					randomFounder,
+					scoreLane,
+					(id) => !rejected.has(id) && !frontier.settledIds.has(id)
+				);
+				if (!founder) return;
+				const cluster = foundCluster(founder);
+				if (cluster) {
+					for (const event of cluster) commit(event);
+					return;
+				}
+				rejected.add(founder.candidate.parcel.id);
 			}
 		},
 		expand(year: number) {
@@ -283,18 +311,30 @@ export function createSettlement(
 				recipe.maximumActiveHoldings - stock.holdings.size
 			);
 			const limit = sequence + capacity;
-			const newBank = works?.readNewBank(year);
-			if (
-				sequence < limit &&
-				newBank &&
-				settle(year, sequence, 'expansion', sequence - first, newBank)
-			)
+			const rejected = new Set<string>();
+			function fill(catchment?: ReadonlySet<string>, centerId?: string) {
+				const event = settle(
+					state,
+					rejected,
+					year,
+					sequence,
+					'expansion',
+					sequence - first,
+					catchment,
+					centerId
+				);
+				if (!event) return false;
+				commit(event);
 				sequence++;
+				return true;
+			}
+			const newBank = works?.readNewBank(year);
+			if (sequence < limit && newBank) fill(newBank);
 			for (const [id, catchment] of works?.centers ?? []) {
 				if (sequence === limit) break;
-				if (settle(year, sequence, 'expansion', sequence - first, catchment, id)) sequence++;
+				fill(catchment, id);
 			}
-			while (sequence < limit && settle(year, sequence, 'expansion', sequence - first)) sequence++;
+			while (sequence < limit) if (!fill()) break;
 			return sequence;
 		},
 		change(change: CityStockChange, sequence: number, changeIndex: number) {

@@ -18,18 +18,59 @@ export function readBuildingRoof(building: CityGrowthBuilding) {
 	);
 }
 
-export function readStoreyCaps(carrier: GrowthCarrier, stock: Stock, pending?: DistrictHolding) {
-	const { storeysPerLevel } = carrier.vertical;
-	const neighborStepStoreys = maximumLevelStep * storeysPerLevel;
-	const ranked = new Set<string>();
-	const roofByCell = new Map<string, number>();
+function readNeighborCells(carrier: GrowthCarrier, { memberCellIds }: DistrictHolding) {
+	const members = new Set(memberCellIds);
+	const neighbors = new Set<string>();
+	for (const cell of members) {
+		for (const neighbor of carrier.neighborsByCell.get(cell) ?? [])
+			if (neighbor !== null && !members.has(neighbor)) neighbors.add(neighbor);
+	}
+	return neighbors;
+}
+
+function readRoofsByCell(stock: Stock, cells?: ReadonlySet<string>) {
+	const roofs = new Map<string, number>();
 	for (const [id, building] of stock.buildings) {
-		const roof = readBuildingRoof(building);
+		let roof: number | undefined;
 		for (const cell of stock.holdings.get(id)?.memberCellIds ?? []) {
-			ranked.add(cell);
-			roofByCell.set(cell, Math.max(roof, roofByCell.get(cell) ?? -Infinity));
+			if (cells && !cells.has(cell)) continue;
+			roof ??= readBuildingRoof(building);
+			roofs.set(cell, Math.max(roofs.get(cell) ?? -Infinity, roof));
 		}
 	}
+	return roofs;
+}
+
+function readRoofCap(
+	carrier: GrowthCarrier,
+	cells: ReadonlySet<string>,
+	roofs: ReadonlyMap<string, number>
+) {
+	let roof = Infinity;
+	for (const cell of cells) roof = Math.min(roof, roofs.get(cell) ?? Infinity);
+	return roof + maximumLevelStep * carrier.vertical.storeysPerLevel;
+}
+
+export function readInitialStoreyWindow(
+	carrier: GrowthCarrier,
+	stock: Stock,
+	holding: DistrictHolding,
+	groundZ: number,
+	initialStoreys: number
+) {
+	const detached = readAllowedStoreys(carrier, holding, groundZ, () => districtLevels.detached);
+	if (detached.end - detached.first < initialStoreys)
+		return readStoreyCaps(carrier, stock, holding)(holding, groundZ);
+	const neighbors = readNeighborCells(carrier, holding);
+	return {
+		first: detached.first,
+		end: Math.min(detached.end, readRoofCap(carrier, neighbors, readRoofsByCell(stock, neighbors)))
+	};
+}
+
+export function readStoreyCaps(carrier: GrowthCarrier, stock: Stock, pending?: DistrictHolding) {
+	const roofs = readRoofsByCell(stock);
+	const ranked = new Set(roofs.keys());
 	for (const cell of pending?.memberCellIds ?? []) ranked.add(cell);
 	const rankedCellIds = [...ranked];
 	const futureFringe = rankedCellIds.filter((id) =>
@@ -55,15 +96,10 @@ export function readStoreyCaps(carrier: GrowthCarrier, stock: Stock, pending?: D
 				? (districts.cell(id)?.levels ?? districtLevels.detached)
 				: districtLevels.detached
 		);
-		let end = window.end;
-		for (const cell of holding.memberCellIds) {
-			for (const neighbor of carrier.neighborsByCell.get(cell) ?? []) {
-				if (neighbor === null || holding.memberCellIds.includes(neighbor)) continue;
-				const roof = roofByCell.get(neighbor);
-				if (roof !== undefined) end = Math.min(end, roof + neighborStepStoreys);
-			}
-		}
-		return { first: window.first, end };
+		return {
+			first: window.first,
+			end: Math.min(window.end, readRoofCap(carrier, readNeighborCells(carrier, holding), roofs))
+		};
 	};
 }
 

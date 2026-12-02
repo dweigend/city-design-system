@@ -6,12 +6,13 @@
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
+	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
 	import { houseUses } from '../house-uses';
 	import { viewItems } from '../view-icons';
 	import { createSupplyDemo } from './demo';
 	import { parameters, supplyGroups, supplySchema } from './descriptor';
-	import { supplyStage } from './production';
+	import { readSupplyStage } from './production';
 
 	const chapter = chapterAt('/supply');
 	const uses = houseUses.filter(({ use }) => use !== 'public' && use !== 'office');
@@ -19,7 +20,12 @@
 	const groups = $derived(supplyGroups(session));
 	const frame = $derived(session.snapshot.frame);
 	const input = $derived(resolveInput(supplySchema, frame.input));
-	const stageProps = $derived(supplyStage(input, frame));
+	const heroLabel = $derived(
+		input.picture === 'reuse' ? 'Component reuse chain' : 'Sponge city comparison'
+	);
+	const stageProps = $derived(
+		readStage(frame, session.snapshot.view, () => readSupplyStage(input))
+	);
 
 	$effect(() => {
 		const current = session;
@@ -34,11 +40,7 @@
 <ChapterHeader number={chapter.number} title={chapter.title} />
 
 <div class="supply-demo">
-	<DemoShell
-		{session}
-		{groups}
-		heroLabel={input.picture === 'reuse' ? 'Component reuse chain' : 'Sponge city comparison'}
-	>
+	<DemoShell {session} {groups} {heroLabel}>
 		{#snippet hud()}
 			<ToggleGroup
 				label="View"

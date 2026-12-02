@@ -9,11 +9,12 @@
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
+	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
 	import { viewItems } from '../view-icons';
 	import { createArchitectureDemo } from './demo';
 	import { architectureGroups, parameters } from './descriptor';
-	import { architectureStage } from './production';
+	import { houseLabel } from './production';
 	import { readStudy } from './studies';
 
 	const chapter = chapterAt('/architecture');
@@ -23,7 +24,9 @@
 	const snapshot = $derived(session.snapshot);
 	const frame = $derived(snapshot.frame);
 	const view = $derived(snapshot.view);
-	const stageProps = $derived(architectureStage(frame, view));
+	const stageProps = $derived(
+		readStage(frame, view, () => ({ label: houseLabel, display: 'normal' }))
+	);
 	const sheet = $derived(String(frame.input.sheet));
 	const heroLabel = $derived(
 		sheet === 'massing'

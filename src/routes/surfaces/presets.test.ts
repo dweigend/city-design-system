@@ -24,12 +24,12 @@ test('the library body projects without a stand assignment', async () => {
 
 test('capture URLs keep plate order and display changes reuse cladding geometry', async () => {
 	const { readSurfaceQuery } = await import('./descriptor');
-	const { createSurfaceProducer, surfaceStage } = await import('./production');
+	const { createSurfaceProducer } = await import('./production');
 	const query = readSurfaceQuery(new URLSearchParams('show=stripe&levels=near,pencil&seed=42'));
 	const produce = createSurfaceProducer(query);
 	const solid = produce(query.input);
 	const transparent = produce({ ...query.input, transparency: true });
-	expect(surfaceStage(query.input, query).label).toBe(
+	expect(solid.stage?.label).toBe(
 		'Sample plates: Stripe laminate (Near), Stripe laminate (Pencil)'
 	);
 	expect(transparent.readings).toEqual(solid.readings);

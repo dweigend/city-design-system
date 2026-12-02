@@ -9,18 +9,22 @@
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
+	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
 	import { viewItems } from '../view-icons';
 	import { createSurfaceDemo } from './demo';
 	import { parameters, surfaceGroups, surfaceSchema } from './descriptor';
-	import { surfaceStage } from './production';
+	import { readSurfaceStage } from './production';
 
 	const chapter = chapterAt('/surfaces');
 	const demo = $derived(createSurfaceDemo(page.url.searchParams));
 	const session = $derived(demo.session);
 	const groups = $derived(surfaceGroups(session, setSpecimen));
+	const { frame, view } = $derived(session.snapshot);
 	const stageProps = $derived(
-		surfaceStage(resolveInput(surfaceSchema, session.snapshot.frame.input), demo.query)
+		readStage(frame, view, () =>
+			readSurfaceStage(resolveInput(surfaceSchema, frame.input), demo.query)
+		)
 	);
 
 	$effect(() => {

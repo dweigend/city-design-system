@@ -3,6 +3,7 @@ import { parse, type ExportDefaultDeclaration, type ImportDeclaration, type Node
 import { transform } from 'sucrase';
 import { defaults } from '../../config/inspector';
 import type { Diagnostic } from '$lib/ui/code-editor';
+import type { InputSchema } from '$lib/core/params';
 import type { Input } from './types';
 
 type Modules = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -185,8 +186,10 @@ export function compileModule(source: string, modules: Modules) {
 		`"use strict";let ${output};\n${imports.join('\n')}\n${body}\nreturn ${output};`
 	) as (imports: Modules) => Promise<unknown>;
 
-	return async (input: Input): Promise<unknown> => {
+	return async (input: Input, schema?: InputSchema): Promise<unknown> => {
 		const value = await load(modules);
-		return typeof value === 'function' ? (value as (input: Input) => unknown)(input) : value;
+		if (typeof value !== 'function') return value;
+		const run = value as (input: Input, schema?: InputSchema) => unknown;
+		return schema === undefined ? run(input) : run(input, schema);
 	};
 }

@@ -68,7 +68,7 @@ export function createTownStock(citySize: number | undefined, seed: number, fram
 		{ ...town, parcelsByBlock: parkPlan.parcelsByBlock },
 		'all',
 		{ ...townHouseSetup, seed },
-		'one'
+		'mixed'
 	);
 	const frames = peak
 		? {

@@ -15,6 +15,7 @@ export function createSupplyDemo(query: Pick<URLSearchParams, 'get' | 'has'>) {
 	const produce = createSupplyProducer();
 	return createDemoSession({
 		schema: supplySchema,
+		includeSchema: true,
 		presets: Object.entries(supplyPresets).map(([id, preset]) => ({
 			id,
 			label: preset.label,
@@ -28,7 +29,7 @@ export function createSupplyDemo(query: Pick<URLSearchParams, 'get' | 'has'>) {
 			const resolved = resolveInput(supplySchema, input);
 			if (job.kind !== 'preset') return produce(resolved);
 			const preset = supplyPresets[job.preset.id as keyof typeof supplyPresets];
-			return produce(resolveInput(supplySchema, preset.run(resolved).input));
+			return produce(resolveInput(supplySchema, preset.run(resolved, supplySchema).input));
 		}
 	});
 }

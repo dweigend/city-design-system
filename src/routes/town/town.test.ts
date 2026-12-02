@@ -5,6 +5,9 @@ import { createTownReview } from './town';
 import { createTownStock, townHouseSetup } from './stock';
 import { readStoreyElevation } from '../../lib/domain/cell-space';
 import { houseUseColors } from '../../lib/scene/house-projection';
+import { readCityParkMask } from '../../lib/world/house-site';
+import { townStage } from '../architecture/town';
+import { createTownParks } from './parks';
 
 type DetailPass = ReturnType<ReturnType<typeof createTownReview>['createDetailPass']>;
 
@@ -78,7 +81,6 @@ function expectSettlement(town: NonNullable<ReturnType<DetailPass['advance']>>) 
 		normal.some(({ color, finish }) => color === '--model-acrylic' && finish === 'glass')
 	).toBe(true);
 	expect(draw.some(({ id, visible }) => visible && id.includes('/addition-frame/'))).toBe(true);
-	expect(town.figures.walkwaysKm).toBe(0);
 	expect(focus).toHaveLength(normal.length);
 	for (const [index, body] of normal.entries()) {
 		expect(focus[index].shape).toBe(body.shape);
@@ -96,8 +98,22 @@ function expectSettlement(town: NonNullable<ReturnType<DetailPass['advance']>>) 
 	).toBe(true);
 }
 
+test('whole-block parks leave the named town study blocks available', () => {
+	const town = townStage();
+	const seed = 7; // This park rank selects a study block when the exclusion is absent.
+	const studyIds = new Set(Object.values(town.blocks).map(({ id }) => id));
+	const unrestricted = readCityParkMask(town.holdings, town.site, seed);
+	expect(unrestricted.parkParcels.some(({ blockId }) => studyIds.has(blockId))).toBe(true);
+
+	const parkPlan = createTownParks({ ...town, layout: { ...town.layout, seed } });
+	const parkParcels = parkPlan.reservedPlantings.filter(({ kind }) => kind === 'parks');
+	expect(parkParcels.length).toBeGreaterThan(0);
+	expect(parkParcels.some(({ garden }) => studyIds.has(garden.blockId))).toBe(false);
+});
+
 test('the grown city occupies tall profile bands while low zones stay low', () => {
 	const { town, sheet } = createTownStock(defaults.grownCitySizeM, townHouseSetup.seed);
+	expect(new Set(sheet.placed.map(({ style }) => style.id)).size).toBeGreaterThan(1);
 	const blocks = new Map(town.holdings.blocks.map((block) => [block.id, block]));
 	const heights = sheet.placed.map(({ parcel, house, space }) => {
 		const members =

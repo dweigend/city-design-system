@@ -453,6 +453,27 @@ test('rejects transient invalid placements and replacements in the redo tail', (
 	expect(() => world.restore(log.serialize())).toThrow('Unknown parameter');
 });
 
+test('only an active fill profile changes the sandbox world ID', () => {
+	const {
+		world,
+		town: { site, layout, columns }
+	} = example();
+	const omitted = world.world;
+	const disabled = createSandboxWorld(site, layout, columns, undefined, undefined, {
+		fillProfile: false
+	}).world;
+	const enabled = createSandboxWorld(site, layout, columns, undefined, undefined, {
+		fillProfile: true
+	}).world;
+	expect(omitted.id).toBe(
+		'["city-plan/1",1201,"organic",60,[0,0],-1.5707963267948966,["valley",1201]]'
+	);
+	expect(omitted.topologyRevision).toBe('d3105d77feae7d2f');
+	expect(disabled).toEqual(omitted);
+	expect(enabled.id).not.toBe(omitted.id);
+	expect(enabled.topologyRevision).toBe(omitted.topologyRevision);
+}, 20_000);
+
 test('stores registry parameters in placed, replaced and imported records', () => {
 	const { world, parcels } = example();
 	const assetId = 'house/court-neutral';

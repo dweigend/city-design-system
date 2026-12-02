@@ -16,6 +16,7 @@ export type SessionOptions = Readonly<{
 	initialFrame: Frame;
 	initialPreset?: string;
 	initialView: View;
+	includeSchema?: boolean;
 	produce: (input: Input, signal: AbortSignal, job: Production) => Frame | Promise<Frame>;
 	evaluate?: Evaluate;
 }>;
@@ -159,7 +160,9 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			const result = options.evaluate
 				? await options.evaluate(source, input, signal)
 				: await import('./code-client').then(({ runCode }) =>
-						current(job) ? runCode({ source, input, schema }, signal) : undefined
+						current(job)
+							? runCode({ source, input, schema, includeSchema: options.includeSchema }, signal)
+							: undefined
 					);
 			if (!result) return;
 			if (!current(job)) return;

@@ -1700,7 +1700,12 @@ for (const [route, preset, filename, edit, reading, value] of [
 			'utf8'
 		);
 		await editor.fill(
-			original.replace("kind: 'request', input", `kind: 'request', input: { ...input, ${edit} }`)
+			route === 'surfaces'
+				? original.replace(
+						"kind: 'request', input",
+						`kind: 'request', input: { ...input, ${edit} }`
+					)
+				: original.replace(`{ ...input, ${edit.split(':')[0]} }`, `{ ...input, ${edit} }`)
 		);
 		await expect(readingValue).not.toHaveText(before ?? '');
 		await expect(readingValue).toHaveText(value);
@@ -1712,6 +1717,17 @@ for (const [route, preset, filename, edit, reading, value] of [
 		await expect(shell.locator('canvas')).toHaveCount(1);
 	});
 }
+
+journeys('keeps the Court house preset when opening /architecture?sheet=town', async ({ page }) => {
+	await open(page, '/architecture?sheet=town');
+	await readyStages(page, 1);
+	const shell = page.locator('.demo-shell');
+	await expect(metric(shell, 'Houses')).toBeVisible();
+	await shell.getByRole('button', { name: 'Reset to preset' }).click();
+	await expect(metric(shell, 'Houses')).toHaveCount(0);
+	await expect(metric(shell, 'Floor area')).toBeVisible();
+	await expect(shell.getByRole('combobox', { name: 'Show' })).toContainText('One house');
+});
 
 // Filtering must show the selected specimen kind and reset must restore the complete list.
 // This catches stale results that the asset registry's tests cannot detect. No hooks are added.

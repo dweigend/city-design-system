@@ -29,7 +29,7 @@ import { defaults } from '../../config/inspector';
 import type { Frame, PresetOutput } from './types';
 
 type WireDrawable = Omit<Drawable, 'shape'> & { shape: WireShape };
-type WireFrame = Omit<Frame, 'drawables'> & { drawables: readonly WireDrawable[] };
+type WireFrame = Omit<Frame, 'drawables' | 'stage'> & { drawables: readonly WireDrawable[] };
 export { createMeshRegistry } from './geometry-codec';
 export type WireOutput = Exclude<PresetOutput, Frame> | WireFrame;
 

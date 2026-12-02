@@ -94,7 +94,6 @@
 					...(settled
 						? [{ label: 'Cladding', value: format.format(figures.triangles), unit: 'triangles' }]
 						: []),
-					{ label: 'Walkways', value: format.format(figures.walkwaysKm), unit: 'km' },
 					{ label: 'Rail', value: format.format(figures.railKm), unit: 'km' },
 					{ label: 'Stations', value: String(figures.stations), unit: '' }
 				]
