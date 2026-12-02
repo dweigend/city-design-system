@@ -4,6 +4,7 @@
 	import StageViewer from '../../StageViewer.svelte';
 	import type { InspectorGroup } from '$lib/ui/inspector';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import ChapterHeader from '../../ChapterHeader.svelte';
 	import { toStage } from '../../_inspector/session';
 	import { createDemoSession } from '../../_inspector/session.svelte';
 	import type { Frame, Input, Preset } from '../../_inspector/types';
@@ -74,11 +75,10 @@ export default { kind: 'request', input: { height } };
 	<title>Live preset · City Design System</title>
 </svelte:head>
 
-<section class="stack">
-	<h1>Live preset</h1>
-	<DemoShell {session} {groups}>
-		{#snippet stage()}
-			<StageViewer {...toStage(session.snapshot)} display="normal" label="Preset block" />
-		{/snippet}
-	</DemoShell>
-</section>
+<ChapterHeader title="Live preset" />
+
+<DemoShell {session} {groups} heroLabel="Preset block">
+	{#snippet stage()}
+		<StageViewer {...toStage(session.snapshot)} display="normal" label="Preset block" />
+	{/snippet}
+</DemoShell>

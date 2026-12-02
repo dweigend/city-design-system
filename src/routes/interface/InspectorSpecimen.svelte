@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { defineChoice, defineInput, resolveInput, type InputValues } from '$lib/core/params';
 	import { InspectorControls, ParameterTable, type InspectorGroup } from '$lib/ui/inspector';
-	import { IconButton } from '$lib/ui/icon-button';
 	import { Sidebar, SidebarSection } from '$lib/ui/sidebar';
-	import { Select } from '$lib/ui/select';
+	import PresetSection from '../_inspector/PresetSection.svelte';
 
 	const schema = defineInput({
 		width: { label: 'Block width', unit: 'm', default: 12, min: 6, max: 24, step: 1 },
@@ -44,7 +43,6 @@
 	let presetId = $state('court');
 	let values = $state<Values>(resolveInput(schema));
 	let drawing = $state(1);
-	let presetTrigger = $state<HTMLButtonElement | null>(null);
 	const presetValues = $derived(
 		resolveInput(schema, presets.find((item) => item.value === presetId)?.overrides)
 	);
@@ -107,30 +105,7 @@
 	<h2 id="inspector-specimen">Inspector</h2>
 	<div class="inspector-specimen">
 		<Sidebar label="Drawing controls" open={['preset', 'footprint']}>
-			<SidebarSection value="preset" label="Preset">
-				<div class="sidebar-preset">
-					<Select
-						label="Preset"
-						items={presets}
-						bind:ref={presetTrigger}
-						bind:value={() => presetId, selectPreset}
-					/>
-					{#if modified}
-						<div class="sidebar-status">
-							<span class="small" role="status">Modified by inspector</span>
-							<IconButton
-								label="Reset to preset"
-								icon="reset"
-								size="s"
-								onclick={() => {
-									presetTrigger?.focus();
-									reset();
-								}}
-							/>
-						</div>
-					{/if}
-				</div>
-			</SidebarSection>
+			<PresetSection items={presets} value={presetId} select={selectPreset} {modified} {reset} />
 			{#each groups as group (group.id)}
 				<SidebarSection value={group.id} label={group.label}>
 					<InspectorControls {group} />

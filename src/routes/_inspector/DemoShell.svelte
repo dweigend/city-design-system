@@ -4,34 +4,36 @@
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { View } from '$lib/scene/stage';
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
-	import { Select } from '$lib/ui/select';
 	import { Sidebar, SidebarSection } from '$lib/ui/sidebar';
 	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import { viewItems } from '../view-icons';
 	import { provideCameraReset } from './camera-reset.svelte';
+	import PresetSection from './PresetSection.svelte';
 	import type { DemoSession } from './session.svelte';
 
-	let {
-		session,
-		groups = [],
-		view = $bindable<View>('iso'),
-		stage,
-		sections,
-		openSections = [],
-		heroLabel,
-		telemetry
-	}: {
-		session?: DemoSession;
-		groups?: readonly InspectorGroup[];
+	type Props = {
 		view?: View;
 		stage: Snippet;
 		/** Chapter sections, such as a seed, placed after View in the same sidebar. */
 		sections?: Snippet<[portalTo: HTMLElement | undefined]>;
 		/** Chapter section IDs that start open beside View, Preset and the first group. */
 		openSections?: readonly string[];
-		heroLabel?: string;
+		heroLabel: string;
 		telemetry?: { generationMs?: number; projectionMs?: number; triangles?: number };
-	} = $props();
+	} & (
+		| { session: DemoSession; groups: readonly InspectorGroup[] }
+		| { session?: never; groups?: never }
+	);
+
+	let {
+		view = $bindable<View>('iso'),
+		stage,
+		sections,
+		openSections = [],
+		heroLabel,
+		telemetry,
+		...inspector
+	}: Props = $props();
 
 	const CODE = 'code';
 	let root = $state<HTMLElement>();
@@ -39,24 +41,21 @@
 	let supported = $state(false);
 	let hidden = $state(false);
 	let fullscreenButton = $state<HTMLElement | null>(null);
-	let presetTrigger = $state<HTMLButtonElement | null>(null);
 	let fullscreenFailed = $state(false);
 	// Open sections apart from Code, whose state belongs to the session. Until the reader picks,
 	// View, Preset and the current first group are open.
 	let chosen = $state<string[]>();
-	const open = $derived(
-		chosen ?? [
-			'view',
-			...openSections,
-			...(session ? ['preset'] : []),
-			...groups.slice(0, 1).map(({ id }) => id)
-		]
+	const inspectorSections = $derived(
+		inspector.groups ? ['preset', ...inspector.groups.slice(0, 1).map(({ id }) => id)] : []
 	);
+	const open = $derived(chosen ?? ['view', ...openSections, ...inspectorSections]);
 	const camera = provideCameraReset();
-	const snapshot = $derived(session?.snapshot);
-	const presets = $derived(session?.presets.map(({ id, label }) => ({ value: id, label })) ?? []);
+	const snapshot = $derived(inspector.session?.snapshot);
+	const presets = $derived(
+		inspector.session?.presets.map(({ id, label }) => ({ value: id, label })) ?? []
+	);
 	const portalTo = $derived(fullscreen ? root : undefined);
-	const label = $derived(`${heroLabel ?? 'Demo'} controls`);
+	const label = $derived(`${heroLabel} controls`);
 
 	onMount(() => {
 		supported = document.fullscreenEnabled && typeof root?.requestFullscreen === 'function';
@@ -65,7 +64,7 @@
 	function setOpen(next: string[]) {
 		chosen = next.filter((id) => id !== CODE);
 		const code = next.includes(CODE);
-		if (session && code !== snapshot?.codeOpen) session.setCodeOpen(code);
+		if (code !== snapshot?.codeOpen) inspector.session?.setCodeOpen(code);
 	}
 
 	function syncFullscreen() {
@@ -91,19 +90,13 @@
 			void toggleFullscreen();
 		}
 	}
-
-	function resetPreset() {
-		presetTrigger?.focus();
-		session?.reset();
-	}
 </script>
 
 <svelte:document onfullscreenchange={syncFullscreen} onkeydown={exitOnEscape} />
 
 <section
-	class="demo-shell"
-	class:chapter-hero={heroLabel !== undefined}
-	aria-label={heroLabel ?? 'Demo'}
+	class="demo-shell chapter-hero"
+	aria-label={heroLabel}
 	data-code-open={snapshot?.codeOpen}
 	data-generation-ms={telemetry?.generationMs?.toFixed(2)}
 	data-projection-ms={telemetry?.projectionMs?.toFixed(2)}
@@ -117,7 +110,7 @@
 		bind:open={() => (snapshot?.codeOpen ? [...open, CODE] : open), setOpen}
 	>
 		{#snippet actions()}
-			<span class="sidebar-title label">{heroLabel ?? 'Demo'}</span>
+			<span class="sidebar-title label">{heroLabel}</span>
 			{#if fullscreen}
 				<IconButton
 					icon={hidden ? 'panel-open' : 'panel-close'}
@@ -143,7 +136,7 @@
 						() => snapshot?.view ?? view,
 						(value) => {
 							const next = value === 'plan' ? 'plan' : 'iso';
-							if (session) session.setView(next);
+							if (inspector.session) inspector.session.setView(next);
 							else view = next;
 						}
 					}
@@ -157,28 +150,18 @@
 			</div>
 		</SidebarSection>
 		{@render sections?.(portalTo)}
-		{#if session && snapshot}
-			<SidebarSection value="preset" label="Preset">
-				<div class="sidebar-preset">
-					<Select
-						label="Preset"
-						bind:ref={presetTrigger}
-						items={presets}
-						{portalTo}
-						bind:value={() => snapshot.preset.id, (id: string) => session?.selectPreset(id)}
-					/>
-					{#if snapshot.modified || snapshot.canReset}
-						<div class="sidebar-status">
-							<span class="small" role="status">
-								{snapshot.modified ? 'Modified by inspector' : ''}
-							</span>
-							{#if snapshot.canReset}
-								<IconButton label="Reset to preset" icon="reset" size="s" onclick={resetPreset} />
-							{/if}
-						</div>
-					{/if}
-				</div>
-			</SidebarSection>
+		{#if inspector.session}
+			{@const { session, groups } = inspector}
+			{@const current = session.snapshot}
+			<PresetSection
+				items={presets}
+				value={current.preset.id}
+				select={(id: string) => session.selectPreset(id)}
+				reset={() => session.reset()}
+				modified={current.modified}
+				canReset={current.canReset}
+				{portalTo}
+			/>
 			{#each groups as group (group.id)}
 				<SidebarSection value={group.id} label={group.label}>
 					<InspectorControls {group} {portalTo} />
@@ -186,11 +169,11 @@
 			{/each}
 			<SidebarSection value={CODE} label="Code">
 				<!-- The editor loads only once the reader opens Code. -->
-				{#if snapshot?.codeOpen}
+				{#if current.codeOpen}
 					<CodeEditor
-						source={snapshot.source}
-						diagnostics={snapshot.diagnostics}
-						onChange={(source: string) => session?.editSource(source)}
+						source={current.source}
+						diagnostics={current.diagnostics}
+						onChange={(source: string) => session.editSource(source)}
 					/>
 				{/if}
 			</SidebarSection>

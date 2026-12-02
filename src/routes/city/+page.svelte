@@ -34,7 +34,6 @@
 	import { ScaleLegend } from '../../lib/ui/scale-legend';
 	import { Select } from '../../lib/ui/select';
 	import { Slider } from '../../lib/ui/slider';
-	import { Tabs } from '../../lib/ui/tabs';
 	import { ToggleGroup } from '../../lib/ui/toggle-group';
 	import {
 		cityLatticesByPlan,
@@ -88,11 +87,6 @@
 		{ value: '04', label: 'Lattice' }
 	];
 	const { citySize: sizeParam } = citySiteParams;
-	const settlementLabels: Record<SettlementKind, string> = {
-		village: 'Village',
-		town: 'Town',
-		city: 'City'
-	};
 	const { height: heightParam, complexity: complexityParam, taper: taperParam } = cityVolumeParams;
 
 	function valueFromQuery(key: string) {
@@ -208,16 +202,6 @@
 	);
 	const connections = $derived(stockDetail?.links ?? []);
 	const drawables = $derived([...ground, ...tiles, ...wires, ...connections]);
-	const heightFactor = $derived(
-		cityProfile(
-			viewport.width,
-			viewport.metersPerPixel,
-			peak,
-			cityElevation(relief, viewport.width),
-			profile === 'true',
-			maxProfileScale
-		).factor
-	);
 	const presentation = $derived(
 		cityPresentation({
 			terrain: ground,
@@ -234,9 +218,6 @@
 		})
 	);
 
-	function setViewport(value: Viewport) {
-		viewport = value;
-	}
 	function confirmStock(shown: readonly Drawable[]) {
 		if (step !== '03' || shown !== drawables) return;
 		const requested = stock;
@@ -274,8 +255,7 @@
 		get presentation() {
 			return presentation;
 		},
-		onViewport: setViewport,
-		onRender: confirmStock,
+			onRender: confirmStock,
 		get frameWork() {
 			return step === '03' && stockWork?.stock === stock ? stockWork : undefined;
 		},
@@ -294,130 +274,122 @@
 	<title>{chapter.title} · City Design System</title>
 </svelte:head>
 
-<Tabs label="City steps" items={steps} bind:value={step}>
-	{#snippet layout(tabList, panels)}
-		<ChapterHeader title={chapter.title} />
-		<DemoShell
-			heroLabel="City plan, districts and lattice"
-			bind:view
-			openSections={['city-steps', 'city-layout', 'city-size']}
-		>
-			{#snippet stage()}
-				<StageViewer {...stageProps} />
-			{/snippet}
-			{#snippet sections(portalTo)}
-				<SidebarSection value="city-steps" label="City steps">
-					{@render tabList()}
-				</SidebarSection>
-				<SidebarSection value="city-layout" label="Plan and focus">
-					<Select
-						label="Plan grid"
-						items={grids}
-						{portalTo}
-						bind:value={
-							() => gridVariant,
-							(value) =>
-								(gridVariant =
-									cityPlanVariants.find((variant) => variant === value) ?? cityPlanVariants[0])
-						}
-					/>
-					{#if step === '04'}
-						<Select
-							label="Lattice"
-							items={frames}
-							{portalTo}
-							bind:value={
-								() => latticeVariant,
-								(value) =>
-									(selectedLattice =
-										compatible.find((variant) => variant === value) ?? compatible[0])
-							}
-						/>
-					{/if}
-					<Select
-						label="Focus"
-						items={focusState.items}
-						{portalTo}
-						bind:value={
-							() => focusState.active,
-							(value) => (focus = focusChoices.find((choice) => choice === value))
-						}
-					/>
-				</SidebarSection>
-				<SidebarSection value="city-size" label="Settlement">
-					<Slider
-						label={sizeParam.label}
-						min={sizeParam.min}
-						max={sizeParam.max}
-						step={sizeParam.step}
-						bind:value={$sizeDraft}
-						onCommit={citySize.commit}
-					/>
-					{#if step !== '01'}
-						<Slider
-							label={heightParam.label}
-							min={heightParam.min}
-							max={heightParam.max}
-							step={heightParam.step}
-							bind:value={$heightDraft}
-							onCommit={height.commit}
-						/>
-						<Slider
-							label={complexityParam.label}
-							min={complexityParam.min}
-							max={complexityParam.max}
-							step={complexityParam.step}
-							bind:value={$complexityDraft}
-							onCommit={complexity.commit}
-						/>
-						{#if step !== '03'}
-							<Slider
-								label={taperParam.label}
-								min={taperParam.min}
-								max={taperParam.max}
-								step={taperParam.step}
-								bind:value={taper}
-							/>
-						{/if}
-					{/if}
-					<Button label="New city" onclick={drawSeed} />
-				</SidebarSection>
-				<SidebarSection value="city-terrain" label="Terrain and profile">
-					<TerrainControls schema={valleyParams} bind:values={terrainSettings} />
-					{#if step !== '01'}
-						<ToggleGroup label="Profile" showLabel items={profiles} bind:value={profile} />
-					{/if}
-				</SidebarSection>
-			{/snippet}
-		</DemoShell>
-		<div class="chapter-notes">
-			{@render panels()}
-		</div>
+<ChapterHeader title={chapter.title} />
+<DemoShell
+	heroLabel="City plan, districts and lattice"
+	bind:view
+	openSections={['city-steps', 'city-layout', 'city-size']}
+>
+	{#snippet stage()}
+		<StageViewer {...stageProps} />
 	{/snippet}
-
-	{#snippet panel(active)}
-		<div class="stack">
-			<p class="lead">{chapter.lead}</p>
-			{#if active === '01'}
-				<p>
-					The 60 m grid continues across water. Edges in the water hue mark water cells, and pink
-					lines show the selected bridges along grid edges or straight between bank nodes.
-				</p>
-			{:else if active === '02'}
-				<p>
-					A village keeps two storeys. A town adds six-storey blocks. Only a city of several square
-					kilometres grows a center, falling in steps from its peak to the block eaves.
-				</p>
-			{:else if active === '04'}
-				<p>The coarse lattice rises on shared 7 m levels. Plots and finer grids follow.</p>
-			{/if}
-			{#if active !== '01' && focusState.analysis === 'height'}
-				<ScaleLegend
-					label="Column height in meters"
-					values={['0', String(cityHeightScaleM / 2), String(cityHeightScaleM)]}
-					unit="m"
+	{#snippet sections(portalTo)}
+		<SidebarSection value="city-steps" label="City steps">
+			<div class="city-steps">
+				<ToggleGroup label="City steps" items={steps} bind:value={step} />
+			</div>
+		</SidebarSection>
+		<SidebarSection value="city-layout" label="Plan and focus">
+			<Select
+				label="Plan grid"
+				items={grids}
+				{portalTo}
+				bind:value={
+					() => gridVariant,
+					(value) =>
+						(gridVariant =
+							cityPlanVariants.find((variant) => variant === value) ?? cityPlanVariants[0])
+				}
+			/>
+			{#if step === '04'}
+				<Select
+					label="Lattice"
+					items={frames}
+					{portalTo}
+					bind:value={
+						() => latticeVariant,
+						(value) =>
+							(selectedLattice = compatible.find((variant) => variant === value) ?? compatible[0])
+					}
 				/>
 			{/if}
-		</div>
+			<Select
+				label="Focus"
+				items={focusState.items}
+				{portalTo}
+				bind:value={
+					() => focusState.active,
+					(value) => (focus = focusChoices.find((choice) => choice === value))
+				}
+			/>
+		</SidebarSection>
+		<SidebarSection value="city-size" label="Settlement">
+			<Slider
+				label={sizeParam.label}
+				min={sizeParam.min}
+				max={sizeParam.max}
+				step={sizeParam.step}
+				bind:value={$sizeDraft}
+				onCommit={citySize.commit}
+			/>
+			{#if step !== '01'}
+				<Slider
+					label={heightParam.label}
+					min={heightParam.min}
+					max={heightParam.max}
+					step={heightParam.step}
+					bind:value={$heightDraft}
+					onCommit={height.commit}
+				/>
+				<Slider
+					label={complexityParam.label}
+					min={complexityParam.min}
+					max={complexityParam.max}
+					step={complexityParam.step}
+					bind:value={$complexityDraft}
+					onCommit={complexity.commit}
+				/>
+				{#if step !== '03'}
+					<Slider
+						label={taperParam.label}
+						min={taperParam.min}
+						max={taperParam.max}
+						step={taperParam.step}
+						bind:value={taper}
+					/>
+				{/if}
+			{/if}
+			<Button label="New city" onclick={drawSeed} />
+		</SidebarSection>
+		<SidebarSection value="city-terrain" label="Terrain and profile">
+			<TerrainControls schema={valleyParams} bind:values={terrainSettings} />
+			{#if step !== '01'}
+				<ToggleGroup label="Profile" showLabel items={profiles} bind:value={profile} />
+			{/if}
+		</SidebarSection>
 	{/snippet}
-</Tabs>
+</DemoShell>
+
+<div class="chapter-notes stack">
+	<p class="lead">{chapter.lead}</p>
+	{#if step === '01'}
+		<p>
+			The 60 m grid continues across water. Edges in the water hue mark water cells, and pink lines
+			show the selected bridges along grid edges or straight between bank nodes.
+		</p>
+	{:else if step === '02'}
+		<p>
+			A village keeps two storeys. A town adds six-storey blocks. Only a city of several square
+			kilometres grows a center, falling in steps from its peak to the block eaves.
+		</p>
+	{:else if step === '04'}
+		<p>The coarse lattice rises on shared 7 m levels. Plots and finer grids follow.</p>
+	{/if}
+	{#if step !== '01' && focusState.analysis === 'height'}
+		<ScaleLegend
+			label="Column height in meters"
+			values={['0', String(cityHeightScaleM / 2), String(cityHeightScaleM)]}
+			unit="m"
+		/>
+	{/if}
+</div>

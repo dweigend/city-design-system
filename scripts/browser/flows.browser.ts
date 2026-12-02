@@ -21,6 +21,7 @@ const routes = [
 	['/architecture/dock-study', 1],
 	['/surfaces', 1],
 	['/interface', 0],
+	['/interface/live', 1],
 	['/blocks', 1],
 	['/content', 0],
 	['/story', 1],
@@ -43,9 +44,7 @@ for (const [route, count] of routes) {
 						!!document.querySelector('[role="status"]')
 					);
 					canvas.dataset.townFirstFrameDrawables = canvas.dataset.stageDrawables ?? '0';
-					canvas.dataset.townFirstFrameHasCladding = String(
-						(document.querySelector('.city-measurements')?.textContent ?? '').includes('Cladding')
-					);
+
 					firstTownFrame.disconnect();
 				});
 				firstTownFrame.observe(document, {
@@ -59,10 +58,17 @@ for (const [route, count] of routes) {
 		if (route === '/landscape') await expectLandscapeFrame(page);
 		if (!count) return;
 		const stages = await readyStages(page, count);
+		const main = page.getByRole('main');
+		await expect(main.locator(':scope > .chapter-hero')).toHaveCount(1);
+		const hero = main.locator(':scope > .chapter-header + .chapter-hero');
+		await expect(hero).toHaveCount(1);
+		await expect(hero.getByRole('complementary')).toHaveCount(1);
+		await expect(hero.getByRole('button', { name: 'Reset view' })).toBeEnabled();
+		await expectNoMeasurements(hero);
+
 		if (route === '/town') {
 			const townCanvas = stages.first();
 			await expect(townCanvas).toHaveAttribute('data-town-first-frame-pending', 'true');
-			await expect(townCanvas).toHaveAttribute('data-town-first-frame-has-cladding', 'false');
 			const firstDrawables = Number(
 				await townCanvas.getAttribute('data-town-first-frame-drawables')
 			);
@@ -73,7 +79,6 @@ for (const [route, count] of routes) {
 			expect(Number(await townCanvas.getAttribute('data-stage-drawables'))).toBeGreaterThan(
 				firstDrawables
 			);
-			await expect(page.locator('.city-measurements')).toContainText('Cladding');
 		}
 		for (const canvas of await stages.all()) {
 			expect(
@@ -88,6 +93,8 @@ for (const [route, count] of routes) {
 		}
 		if (route === '/town')
 			await expect(page.getByRole('status')).toHaveCount(0, { timeout: 60_000 });
+		if (route === '/architecture/structure')
+			await hero.screenshot({ path: journeys.info().outputPath('structure-sidebar.png') });
 		if (route === '/story') await expect(page.getByText(/^Sandbox handover/)).toBeVisible();
 	});
 }
@@ -491,9 +498,11 @@ for (const [width, colorScheme] of [
 }
 
 async function expectNoMeasurements(hero: Locator) {
-	await expect(
-		hero.locator('.inspector-kpis, .city-measurements, .paths-metrics, data[data-reading]')
-	).toHaveCount(0);
+	const visible = hero
+		.getByRole('term')
+		.or(hero.getByRole('definition'))
+		.or(hero.locator('dl, data').filter({ visible: true }));
+	await expect(visible).toHaveCount(0);
 }
 
 async function choose(page: Page, control: string, option: string) {
@@ -870,6 +879,16 @@ async function cameraState(canvas: Locator) {
 			width: Number(stageWidth)
 		};
 	});
+}
+
+async function expectCameraReset(hero: Locator, canvas: Locator) {
+	const reset = hero.getByRole('button', { name: 'Reset view' });
+	await expect(reset).toBeEnabled();
+	const initial = await cameraState(canvas);
+	await canvas.press('Equal');
+	await expect.poll(async () => (await cameraState(canvas)).width).toBeLessThan(initial.width);
+	await reset.click();
+	await expect.poll(() => cameraState(canvas)).toEqual(initial);
 }
 
 async function canvasCenter(canvas: Locator) {
@@ -1354,9 +1373,11 @@ journeys('switches city steps and focuses on parcels', async ({ page }) => {
 		['Buildings', 'Occupied buildings on the city height profile'],
 		['Lattice', 'Continuous carrier lattice under the stepped district envelope']
 	] as const) {
-		const tab = page.getByRole('tab', { name: step, exact: true });
-		await renderedChange(canvas, () => tab.click());
-		await expect(tab).toHaveAttribute('aria-selected', 'true');
+		const option = page
+			.getByRole('radiogroup', { name: 'City steps' })
+			.getByRole('radio', { name: step, exact: true });
+		await renderedChange(canvas, () => option.click());
+		await expect(option).toBeChecked();
 		await expect(canvas).toHaveAccessibleName(label);
 	}
 	await renderedChange(canvas, () => choose(page, 'Focus', 'Parcels'));
@@ -1377,9 +1398,9 @@ for (const viewport of [
 			await open(page, '/city?seed=42&step=01');
 			const canvas = (await readyStages(page, 1)).first();
 			const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
-			const tabs = hero.getByRole('tablist', { name: 'City steps' });
-			const plan = tabs.getByRole('tab', { name: 'Plan', exact: true });
-			const lattice = tabs.getByRole('tab', { name: 'Lattice', exact: true });
+			const steps = hero.getByRole('radiogroup', { name: 'City steps' });
+			const plan = steps.getByRole('radio', { name: 'Plan', exact: true });
+			const lattice = steps.getByRole('radio', { name: 'Lattice', exact: true });
 			const enter = hero.getByRole('button', { name: 'Enter fullscreen' });
 			const exit = hero.getByRole('button', { name: 'Exit fullscreen' });
 			const focus = hero.getByRole('combobox', { name: 'Focus', exact: true });
@@ -1393,19 +1414,19 @@ for (const viewport of [
 
 			const sidebar = hero.getByRole('complementary');
 			await expect(sidebar).toHaveCount(1);
-			for (const control of [tabs, focus, view, enter]) await expect(control).toBeVisible();
+			for (const control of [steps, focus, view, enter]) await expect(control).toBeVisible();
 			await expect(canvas).toBeInViewport({ ratio: 1 });
 			await expect(enter).toBeInViewport({ ratio: 1 });
 			await expect(hero.locator('.stage-view button')).toHaveCount(0);
 			await expectNoMeasurements(hero);
 			expect(await overflow()).toBe(viewport.width);
 			await hero.screenshot({ path: journeys.info().outputPath(`city-${viewport.width}.png`) });
-			await expect(plan).toHaveAttribute('aria-selected', 'true');
+			await expect(plan).toBeChecked();
 			for (const slider of terrainSliders) await expect(slider).toBeHidden();
 			await disclosure.click();
 			for (const slider of terrainSliders) await expect(slider).toBeVisible();
 			await expect(profile).toHaveCount(0);
-			await tabs.getByRole('tab', { name: 'Districts' }).click();
+			await steps.getByRole('radio', { name: 'Districts' }).click();
 			await expect(profile.getByRole('radio', { name: 'Auto' })).toBeChecked();
 			await profile.getByRole('radio', { name: 'True scale' }).click();
 			await expect(profile.getByRole('radio', { name: 'True scale' })).toBeChecked();
@@ -1552,7 +1573,11 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 	await expect.poll(() => stageCount('drawable-builds')).toBeGreaterThan(builds);
 
 	const citySummary = async () => {
-		const scene = await canvas.screenshot();
+		const scene = {
+			subject: await canvas.getAttribute('aria-label'),
+			view: await canvas.getAttribute('data-stage-view'),
+			drawables: await canvas.getAttribute('data-stage-drawables')
+		};
 		const focus = page.getByRole('combobox', { name: 'Focus', exact: true });
 		await focus.click();
 		await expect(page.getByRole('option', { name: 'Parcels', exact: true })).toBeVisible();
@@ -1827,7 +1852,9 @@ journeys(
 		expect(await cameraState(canvas)).toEqual(panned);
 		await page.getByRole('button', { name: 'Reset view' }).click();
 		await expect.poll(() => cameraState(canvas)).toEqual(initial);
-		await stage.screenshot({ path: journeys.info().outputPath('sandbox-desktop.png') });
+		await page
+			.getByRole('region', { name: 'Editable town' })
+			.screenshot({ path: journeys.info().outputPath('sandbox-desktop.png') });
 	}
 );
 
@@ -2034,9 +2061,10 @@ journeys('preserves town review focus, frame and view across reloads', async ({ 
 		journeys.setTimeout(120_000);
 		page.setDefaultTimeout(townSwiftShaderTimeoutMs);
 	}
-	await open(page, '/town');
-	await expect(page.getByRole('status')).toHaveCount(0, { timeout: 60_000 });
+	await open(page, '/town?focus=plan');
 	const canvas = (await readyStages(page, 1)).first();
+	await expect(page.getByRole('status')).toHaveCount(0, { timeout: 60_000 });
+
 	const builds = await canvas.getAttribute('data-stage-drawable-builds');
 	expect(Number(builds)).toBeGreaterThan(0);
 
@@ -2085,6 +2113,18 @@ journeys('preserves town review focus, frame and view across reloads', async ({ 
 			.getByRole('radiogroup', { name: 'Frame' })
 			.getByRole('radio', { name: 'Quarter', exact: true })
 	).toBeChecked();
+
+	// The paths focus keeps navigation checks within SwiftShader's frame budget.
+	const hero = page.getByRole('region', { name: 'Whole-town review' });
+	await expectCameraReset(hero, reloaded);
+	await hero.screenshot({ path: journeys.info().outputPath('town-sidebar.png') });
+	const frames = Number(await reloaded.getAttribute('data-stage-frames'));
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect
+		.poll(async () => Number(await reloaded.getAttribute('data-stage-frames')))
+		.toBeGreaterThan(frames);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+	await hero.screenshot({ path: journeys.info().outputPath('town-sidebar-390.png') });
 });
 
 journeys(
@@ -2099,14 +2139,20 @@ journeys(
 		});
 		const town = (await readyStages(page, 1)).first();
 		await expect.poll(() => distinctPixels(town), { timeout: townSwiftShaderTimeoutMs }).toBe(true);
-		await town.screenshot({ path: info.outputPath('grown-town.png') });
+		await page
+			.getByRole('region', { name: 'Whole-town review' })
+			.screenshot({ path: info.outputPath('grown-town.png') });
 		await open(page, '/paths/valley?route=on&frame=route');
 		const valley = (await readyStages(page, 1)).first();
 		await expect(page.getByRole('combobox', { name: 'Walkway level' })).toHaveCount(0);
-		await expect(page.locator('.city-measurements')).toContainText('Station docks');
-		await expect(page.locator('.city-measurements')).toContainText('Route');
+		const valleyHero = page.getByRole('region', { name: 'Walking network and elevated rail' });
+		await expect(valley).toHaveAccessibleName(
+			'Highlighted walking route from a parcel portal to a station'
+		);
+		await expectNoMeasurements(valleyHero);
+		await expectCameraReset(valleyHero, valley);
 		await expect.poll(() => distinctPixels(valley)).toBe(true);
-		await valley.screenshot({ path: info.outputPath('valley-station-route.png') });
+		await valleyHero.screenshot({ path: info.outputPath('valley-station-route.png') });
 
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.emulateMedia({ colorScheme: 'dark' });
@@ -2116,7 +2162,29 @@ journeys(
 			.click();
 		await expect(valley).toHaveAttribute('data-stage-view', 'plan');
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-		await valley.screenshot({ path: info.outputPath('valley-mobile.png') });
+		await valleyHero.screenshot({ path: info.outputPath('valley-mobile.png') });
+	}
+);
+
+journeys(
+	'keeps structural controls and camera reset in the mobile fullscreen sidebar',
+	async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await open(page, '/architecture/structure?scene=portal');
+		const canvas = (await readyStages(page, 1)).first();
+		const hero = page.getByRole('region', { name: 'Structural member study' });
+		await expectNoMeasurements(hero);
+		await expectCameraReset(hero, canvas);
+		const enter = hero.getByRole('button', { name: 'Enter fullscreen' });
+		await enter.click();
+		await expect(page.locator('.chapter-hero:fullscreen')).toHaveCount(1);
+		await choose(page, 'Frame', 'Tied truss');
+		await expect(canvas).toHaveAccessibleName(/^Tied truss/);
+		await hero.screenshot({ path: journeys.info().outputPath('structure-fullscreen-390.png') });
+		await hero.getByRole('button', { name: 'Exit fullscreen' }).click();
+		await expect(enter).toBeFocused();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 	}
 );
 
@@ -2271,9 +2339,12 @@ journeys('applies /paths/valley acceptance query views after hydration', async (
 			.getByRole('radiogroup', { name: 'Portal to station route' })
 			.getByRole('radio', { name: 'Show' })
 	).toBeChecked();
-	const routeStats = await page.locator('.city-measurements').innerText();
-	expect(routeStats).toContain('Route');
-	expect(routeStats).toContain('Climb');
+	await expect(routeStage).toHaveAccessibleName(
+		'Highlighted walking route from a parcel portal to a station'
+	);
+	await expectNoMeasurements(
+		page.getByRole('region', { name: 'Walking network and elevated rail' })
+	);
 	const routeWidth = Number(await routeStage.getAttribute('data-stage-width'));
 
 	await open(page, '/paths/valley?frame=dock');

@@ -7,6 +7,7 @@
 	import type { LatticeVariant } from '../../../lib/domain/city-volume';
 	import { Select } from '../../../lib/ui/select';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import ChapterHeader from '../../ChapterHeader.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import { buildStudy, fit, section } from './study';
@@ -54,10 +55,7 @@
 	<title>Face docking · City Design System</title>
 </svelte:head>
 
-<header class="stack">
-	<a class="small" href={resolve('/architecture')}>Architecture</a>
-	<h1>Face docking</h1>
-</header>
+<ChapterHeader title="Face docking" />
 
 <DemoShell heroLabel="Face docking study" bind:view openSections={['docking']}>
 	{#snippet stage()}
@@ -86,3 +84,7 @@
 		</SidebarSection>
 	{/snippet}
 </DemoShell>
+
+<div class="chapter-notes">
+	<a class="small" href={resolve('/architecture')}>Architecture</a>
+</div>

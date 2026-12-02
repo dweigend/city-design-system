@@ -20,6 +20,7 @@
 
 <ValleyDemo />
 
-<div class="chapter-notes">
+<div class="chapter-notes stack">
+	<p>Pink lanes show the ground reserved for walking. Stairs connect them to station docks.</p>
 	<a href={resolve('/paths/entrances')}>Trace a route between house entrances</a>
 </div>

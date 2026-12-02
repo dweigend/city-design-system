@@ -792,13 +792,17 @@
 
 <ChapterHeader title="Sandbox" />
 {#if town}
-	<div data-sandbox-waiting={waiting} data-sandbox-placements={history.placements}>
-		<DemoShell
-			heroLabel="Editable town"
-			bind:view={() => view, setView}
-			openSections={['tools', 'brush', 'display', 'document']}
-		>
-			{#snippet stage()}
+	<DemoShell
+		heroLabel="Editable town"
+		bind:view={() => view, setView}
+		openSections={['tools', 'brush', 'display', 'document']}
+	>
+		{#snippet stage()}
+			<div
+				class="sandbox-stage"
+				data-sandbox-waiting={waiting}
+				data-sandbox-placements={history.placements}
+			>
 				<StageViewer
 					{drawables}
 					{view}
@@ -816,130 +820,128 @@
 					onUnavailable={scheduleSpecimens}
 					{frameWork}
 				/>
-			{/snippet}
-			{#snippet sections(portalTo)}
-				<SidebarSection value="tools" label="Tools">
-					<ToolBar
-						orientation="horizontal"
-						label="Sandbox tools"
-						{tools}
-						bind:value={() => tool, setTool}
-						actions={[
-							{
-								value: 'undo',
-								label: 'Undo',
-								icon: 'undo',
-								shortcut: 'Ctrl+Z',
-								disabled: loading || !history.position,
-								onclick: () => moveHistory('undo')
-							},
-							{
-								value: 'redo',
-								label: 'Redo',
-								icon: 'redo',
-								shortcut: 'Ctrl+Shift+Z',
-								disabled: loading || history.position === history.strokes,
-								onclick: () => moveHistory('redo')
-							}
-						]}
+			</div>
+		{/snippet}
+		{#snippet sections(portalTo)}
+			<SidebarSection value="tools" label="Tools">
+				<ToolBar
+					orientation="horizontal"
+					label="Sandbox tools"
+					{tools}
+					bind:value={() => tool, setTool}
+					actions={[
+						{
+							value: 'undo',
+							label: 'Undo',
+							icon: 'undo',
+							shortcut: 'Ctrl+Z',
+							disabled: loading || !history.position,
+							onclick: () => moveHistory('undo')
+						},
+						{
+							value: 'redo',
+							label: 'Redo',
+							icon: 'redo',
+							shortcut: 'Ctrl+Shift+Z',
+							disabled: loading || history.position === history.strokes,
+							onclick: () => moveHistory('redo')
+						}
+					]}
+				/>
+				<p class="sandbox-status small" role="status">
+					<span
+						>{status ||
+							`${plural(history.placements, 'placement')} on ${history.strokes ? plural(history.position, 'stroke') : 'an empty town'}.`}</span
+					>
+					{#if waiting}<span class="data">Building {waiting}…</span>{/if}
+					<span class="sandbox-hint"
+						>{hint} · Space-drag or two fingers to move · Scroll to zoom</span
+					>
+				</p>
+			</SidebarSection>
+			<SidebarSection value="display" label="Display">
+				<Switch label="House functions" bind:checked={functionsVisible} />
+				<Switch label="Transparency" bind:checked={transparent} />
+				{#if verticalPreview?.kind === 'plan'}
+					<Select
+						label="Storey"
+						{portalTo}
+						items={verticalPreview.target.storeys.map(({ storey }) => ({
+							value: String(storey),
+							label: numberFormat.format(storey + 1)
+						}))}
+						bind:value={planStorey}
 					/>
-					<p class="sandbox-status small" role="status">
-						<span
-							>{status ||
-								`${plural(history.placements, 'placement')} on ${history.strokes ? plural(history.position, 'stroke') : 'an empty town'}.`}</span
-						>
-						{#if waiting}<span class="data">Building {waiting}…</span>{/if}
-						<span class="sandbox-hint"
-							>{hint} · Space-drag or two fingers to move · Scroll to zoom</span
-						>
-					</p>
-				</SidebarSection>
-				<SidebarSection value="display" label="Display">
-					<Switch label="House functions" bind:checked={functionsVisible} />
-					<Switch label="Transparency" bind:checked={transparent} />
-					{#if verticalPreview?.kind === 'plan'}
-						<Select
-							label="Storey"
-							{portalTo}
-							items={verticalPreview.target.storeys.map(({ storey }) => ({
-								value: String(storey),
-								label: numberFormat.format(storey + 1)
-							}))}
-							bind:value={planStorey}
-						/>
+				{/if}
+			</SidebarSection>
+			{#if tool === 'paint' || (tool === 'select' && selected)}
+				<SidebarSection value="brush" label={tool === 'select' ? 'Selection' : 'Brush'}>
+					{#if tool === 'select' && selected && asset}
+						{#if selectedProgram?.length}
+							<ul class="house-uses small" role="list" aria-label="Storey phases and uses">
+								{#each selectedProgram as { storey, phase, use } (`${storey}/${phase}/${use}`)}
+									<li>
+										<span data-tone={houseUseTone(use)} aria-hidden="true"></span>
+										Storey {numberFormat.format(storey + 1)} · {housePhaseLabels[phase]} · {houseUseLabels[
+											use
+										]}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						<p class="label">{styleNames[selected.assetId]}</p>
+						{#if town?.isHouse(selected.assetId)}
+							<Button
+								label={selectedConnected ? 'Connected to path' : 'Connect to path'}
+								size="s"
+								disabled={loading || selectedConnected}
+								onclick={connectSelected}
+							/>
+						{/if}
+					{/if}
+					<SpecimenPicker
+						label="Parcel brush"
+						items={specimens}
+						bind:value={() => (tool === 'select' && selected ? selected.assetId : style), setStyle}
+					/>
+					{#if tool === 'select' && selected && asset}
+						{#each Object.entries(asset.params) as [key, param] (key)}
+							<Slider
+								label={`${param.label} · ${selected.params[key]} ${param.unit}`}
+								min={param.min}
+								max={param.max}
+								step={param.step}
+								value={selected.params[key] ?? param.default}
+								onCommit={(value: number) => setParam(key, value)}
+							/>
+						{/each}
+						<div class="cluster">
+							<IconButton label="Reseed (R)" icon="dices" onclick={reseedSelected} />
+							<IconButton label="Remove (Delete)" icon="trash" onclick={removeSelected} />
+						</div>
 					{/if}
 				</SidebarSection>
-				{#if tool === 'paint' || (tool === 'select' && selected)}
-					<SidebarSection value="brush" label={tool === 'select' ? 'Selection' : 'Brush'}>
-						{#if tool === 'select' && selected && asset}
-							{#if selectedProgram?.length}
-								<ul class="house-uses small" role="list" aria-label="Storey phases and uses">
-									{#each selectedProgram as { storey, phase, use } (`${storey}/${phase}/${use}`)}
-										<li>
-											<span data-tone={houseUseTone(use)} aria-hidden="true"></span>
-											Storey {numberFormat.format(storey + 1)} · {housePhaseLabels[phase]} · {houseUseLabels[
-												use
-											]}
-										</li>
-									{/each}
-								</ul>
-							{/if}
-							<p class="label">{styleNames[selected.assetId]}</p>
-							{#if town?.isHouse(selected.assetId)}
-								<Button
-									label={selectedConnected ? 'Connected to path' : 'Connect to path'}
-									size="s"
-									disabled={loading || selectedConnected}
-									onclick={connectSelected}
-								/>
-							{/if}
-						{/if}
-						<SpecimenPicker
-							label="Parcel brush"
-							items={specimens}
-							bind:value={
-								() => (tool === 'select' && selected ? selected.assetId : style), setStyle
-							}
-						/>
-						{#if tool === 'select' && selected && asset}
-							{#each Object.entries(asset.params) as [key, param] (key)}
-								<Slider
-									label={`${param.label} · ${selected.params[key]} ${param.unit}`}
-									min={param.min}
-									max={param.max}
-									step={param.step}
-									value={selected.params[key] ?? param.default}
-									onCommit={(value: number) => setParam(key, value)}
-								/>
-							{/each}
-							<div class="cluster">
-								<IconButton label="Reseed (R)" icon="dices" onclick={reseedSelected} />
-								<IconButton label="Remove (Delete)" icon="trash" onclick={removeSelected} />
-							</div>
-						{/if}
-					</SidebarSection>
-				{/if}
-				<SidebarSection value="document" label="Document">
-					<div class="cluster sidebar-row">
-						<IconButton label="Save" icon="download" disabled={loading} onclick={save} />
-						<FilePicker
-							label="Load"
-							icon="upload"
-							accept=".json,application/json"
-							disabled={loading}
-							onfile={(file: File) => void load(file)}
-						/>
-						<IconButton
-							label="Clear"
-							icon="trash"
-							disabled={loading || !history.placements}
-							onclick={clear}
-						/>
-					</div>
-				</SidebarSection>
-			{/snippet}
-		</DemoShell>
-	</div>
+			{/if}
+			<SidebarSection value="document" label="Document">
+				<div class="cluster sidebar-row">
+					<IconButton label="Save" icon="download" disabled={loading} onclick={save} />
+					<FilePicker
+						label="Load"
+						icon="upload"
+						accept=".json,application/json"
+						disabled={loading}
+						onfile={(file: File) => void load(file)}
+					/>
+					<IconButton
+						label="Clear"
+						icon="trash"
+						disabled={loading || !history.placements}
+						onclick={clear}
+					/>
+				</div>
+			</SidebarSection>
+		{/snippet}
+	</DemoShell>
 {:else}
 	<p class="small" role="status">{status || 'Opening town…'}</p>
 {/if}
