@@ -20,10 +20,64 @@ test('frames the regional reach as a cut block within the triangle budget', () =
 	expect(object.footprint.width).toBeLessThan(8200);
 	expect(object.footprint.depth).toBe(4000);
 	expect(heightScale).toBe(14);
-	expect(object.slots).toEqual(['ground', 'earth', 'water', 'water-section']);
-	expect(drawables.map(({ finish }) => finish)).toEqual(['terrain', 'matte', 'matte', 'matte']);
+	expect(object.slots).toEqual([
+		'ground',
+		'earth',
+		'limestone',
+		'sandstone',
+		'humus',
+		'water',
+		'water-section'
+	]);
+	expect(drawables[0].finish).toBe('terrain');
+	expect(drawables.slice(1).every(({ finish }) => finish === 'matte')).toBe(true);
 	expect(triangleCount).toBeLessThanOrEqual(valleyTriangleBudget);
 	expect(drawables[0].shape).toBe(object.parts[0].shape);
+});
+
+test('joins four sediment bands to the ground and base around all four cut faces', () => {
+	const { object, drawables } = projectValley(
+		Valley.create({ seed: 42, parameters: { relief: 1 } })
+	);
+	const [ground, earth, limestone, sandstone, humus] = object.parts.map(({ shape }) => {
+		if (shape.kind !== 'mesh') throw new Error('Expected mesh');
+		return shape.positions;
+	});
+	const groundPoints = new Set<string>();
+	for (let i = 0; i < ground.length; i += 3) groundPoints.add(ground.slice(i, i + 3).join());
+	const { width, depth } = object.footprint;
+	const faces = new Set<string>();
+	for (let i = 0; i < humus.length; i += 6) {
+		const top = humus.slice(i, i + 3);
+		const [x, y] = top;
+		if (x === -width / 2 && Math.abs(y) < depth / 2) faces.add('west');
+		if (x === width / 2 && Math.abs(y) < depth / 2) faces.add('east');
+		if (y === -depth / 2 && Math.abs(x) < width / 2) faces.add('south');
+		if (y === depth / 2 && Math.abs(x) < width / 2) faces.add('north');
+		expect(groundPoints.has(top.join())).toBe(true);
+		expect(humus.slice(i + 3, i + 6)).toEqual(sandstone.slice(i, i + 3));
+		expect(sandstone.slice(i + 3, i + 6)).toEqual(limestone.slice(i, i + 3));
+		expect(limestone.slice(i + 3, i + 6)).toEqual(earth.slice(i + 3, i + 6));
+		expect(earth[i + 8]).toBe(earth[2]);
+		expect(earth[i + 5]).toBeLessThan(limestone[i + 2]);
+		expect(limestone[i + 2]).toBeLessThan(sandstone[i + 2]);
+		expect(sandstone[i + 2]).toBeLessThan(top[2]);
+	}
+	expect(faces.size).toBe(4);
+	expect(drawables.slice(1, 5).map(({ color }) => color)).toEqual([
+		'--sediment-bedrock',
+		'--sediment-limestone',
+		'--sediment-sandstone',
+		'--sediment-humus'
+	]);
+});
+
+test('reserves triangles for cut layers when runoff inserts extra terrain sections', () => {
+	const valley = Valley.create({
+		seed: 2 ** 32 - 1,
+		parameters: { relief: 0, runoff: 1.5, sinuosity: 1.28 }
+	});
+	expect(projectValley(valley).triangleCount).toBeLessThanOrEqual(valleyTriangleBudget);
 });
 
 test('applies one scale to bed, water and cut sides, keeping XY fixed', () => {

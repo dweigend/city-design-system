@@ -19,6 +19,16 @@ import { createWaterProjector, waterSurface } from './water';
 import { tributaryStrokes } from './tributaries';
 import { time, type RecordTiming } from './timing';
 
+const stratifiedLandscape = {
+	ground: landscape.ground,
+	earth: { color: '--sediment-bedrock', finish: 'matte' },
+	limestone: { color: '--sediment-limestone', finish: 'matte' },
+	sandstone: { color: '--sediment-sandstone', finish: 'matte' },
+	humus: { color: '--sediment-humus', finish: 'matte' },
+	water: landscape.water,
+	'water-section': landscape['water-section']
+} as const;
+
 /** Stages reported by the optional regional projection timer. */
 export type { ValleyProjectionStage } from './timing';
 
@@ -59,7 +69,7 @@ function contourScale(relief: number) {
  */
 export function projectValley(valley: Valley, heightScale?: number, onTiming?: RecordTiming) {
 	const frame = time(onTiming, 'reachFrame', () => reachFrame(valley, stripWidth));
-	return project(valley, frame, stripWidth, heightScale, { drawTributaries: true, onTiming });
+	return project(valley, frame, stripWidth, heightScale, { regional: true, onTiming });
 }
 
 /** Creates a regional projector for repeated runoff updates from one prepared catchment.
@@ -86,7 +96,7 @@ export function createValleyProjector() {
 			return { ...prepared, frame: bindValley(valley, prepared.transform) };
 		});
 		return project(valley, frame, stripWidth, heightScale, {
-			drawTributaries: true,
+			regional: true,
 			onTiming,
 			raster,
 			projectWater
@@ -165,12 +175,12 @@ function project(
 	width: number,
 	scale?: number,
 	{
-		drawTributaries = false,
+		regional = false,
 		onTiming,
 		raster,
 		projectWater = waterSurface
 	}: {
-		drawTributaries?: boolean;
+		regional?: boolean;
 		onTiming?: RecordTiming;
 		raster?: { samples?: RasterSamples };
 		projectWater?: typeof waterSurface;
@@ -192,8 +202,17 @@ function project(
 	)
 		field.samples[i] /= contourStep;
 	const water = time(onTiming, 'waterUnion', () => projectWater(valley, frame, width, heightScale));
-	const parts = terrainMeshes(frame, heightScale, field, water, valleyTriangleBudget, onTiming);
-	const traces = drawTributaries
+	const parts = terrainMeshes(
+		frame,
+		heightScale,
+		field,
+		water,
+		valleyTriangleBudget,
+		onTiming,
+		regional ? valley.seed : undefined
+	);
+	const surfaces = regional ? stratifiedLandscape : landscape;
+	const traces = regional
 		? time(onTiming, 'tributaryStrokes', () =>
 				traceTributaries(valley, frame, width, heightScale, parts[0].shape)
 			)
@@ -204,7 +223,7 @@ function project(
 	const object = time(onTiming, 'PlaceableObject.create', () =>
 		PlaceableObject.create({
 			id: `valley-${valley.seed}`,
-			slots: Object.keys(landscape),
+			slots: Object.keys(surfaces),
 			parts,
 			footprint: { width: frame.length, depth: width },
 			anchors: []
@@ -220,7 +239,7 @@ function project(
 		reliefRange: Object.freeze({ lowestM, highestM }),
 		waterArea: Object.freeze({ totalM2: water.area, lakeM2: water.lakeArea }),
 		drawables: Object.freeze(
-			resolveSurfaces(object, landscape).map((part) =>
+			resolveSurfaces(object, surfaces).map((part) =>
 				Object.freeze({
 					...part,
 					heightScale,

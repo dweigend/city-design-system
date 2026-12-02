@@ -1,4 +1,5 @@
 import { defaults } from '../../../config/valley-projection';
+import { sedimentSlots } from '../../domain/valley';
 import type { TerrainField } from '../surface';
 import type { ReachFrame } from './frame';
 import { sectionCutsByStation } from './sections';
@@ -158,13 +159,33 @@ function stations(
 		);
 }
 
+function layeredLateralLimit(
+	rowSpans: number,
+	cuts: ReturnType<typeof sectionCutsByStation>,
+	budget: number
+) {
+	const endCuts = cuts[0].length + cuts[cuts.length - 1].length;
+	const cutCount = cuts.reduce((total, row) => total + row.length, 0);
+	// Each interior cut can add one triangle on either side of its row.
+	const cutTriangles = cutCount * 2 - endCuts;
+	const trianglesPerEdge =
+		/* Exact arithmetic: a base triangle and two water triangles also fit each edge. */ 3 +
+		sedimentSlots.length * 2;
+	const fixedSideTriangles = (rowSpans * 2 + endCuts) * trianglesPerEdge;
+	// Each additional division adds two triangles per ground span and one edge at each end.
+	return Math.floor(
+		(budget - cutTriangles - fixedSideTriangles) / (2 * (rowSpans + trianglesPerEdge))
+	);
+}
+
 export function terrainMeshes(
 	frame: ReachFrame,
 	scale: number,
 	field: TerrainField,
 	water: Water,
 	budget: number,
-	onTiming?: RecordTiming
+	onTiming?: RecordTiming,
+	sedimentSeed?: number
 ) {
 	const count = Math.max(
 		defaults.valleyAcrossMinSegments,
@@ -173,28 +194,48 @@ export function terrainMeshes(
 			Math.ceil(field.width / defaults.valleyAcrossTargetStepM)
 		)
 	);
-	const lateral = Math.min(
-		defaults.valleyAlongMaxSegments,
-		Math.max(
-			defaults.valleyAlongMinSegments,
-			Math.floor(
-				(budget - water.surface.indices.length / 3 - defaults.valleyMeshReserveTriangles) /
-					(count * 2)
-			) - defaults.valleyAlongReserveRows
-		)
-	);
 	const { xs, cuts } = time(onTiming, 'sectionCuts', () => {
 		const xs = stations(frame, field, count, water.polygons);
 		return { xs, cuts: sectionCutsByStation(water.polygons, xs) };
 	});
+	const dryBudget = budget - water.surface.indices.length / 3;
+	const addedSideTrianglesPerDivision =
+		sedimentSeed === undefined
+			? 0
+			: /* Exact arithmetic: two triangles per strip on each of two opposite sides. */ 4 *
+				(sedimentSlots.length - 1);
+	const regularLateral = Math.max(
+		defaults.valleyAlongMinSegments,
+		Math.min(
+			defaults.valleyAlongMaxSegments,
+			Math.floor(
+				(dryBudget - defaults.valleyMeshReserveTriangles - addedSideTrianglesPerDivision * count) /
+					(count * 2 + addedSideTrianglesPerDivision)
+			) - defaults.valleyAlongReserveRows
+		)
+	);
+	// A water-heavy window can spend part of the regular grid's minimum on shoreline samples.
+	const lateral =
+		sedimentSeed === undefined
+			? regularLateral
+			: Math.max(1, Math.min(regularLateral, layeredLateralLimit(xs.length - 1, cuts, dryBudget)));
 	const { ground, rows } = time(onTiming, 'groundMesh', () => {
 		const rows = xs.map((x, i) => section(frame, x, scale, field, lateral, cuts[i]));
 		return { rows, ground: groundMesh(rows) };
 	});
-	return time(onTiming, 'earthSides', () => earthSides(rows, ground, water, scale));
+	return time(onTiming, 'earthSides', () =>
+		earthSides(rows, ground, water, frame, scale, sedimentSeed)
+	);
 }
 
-function earthSides(rows: readonly Row[], ground: Mesh, water: Water, scale: number) {
+function earthSides(
+	rows: readonly Row[],
+	ground: Mesh,
+	water: Water,
+	frame: ReachFrame,
+	scale: number,
+	sedimentSeed?: number
+) {
 	const sides = [
 		rows.map((row) => row[0]),
 		rows[rows.length - 1],
@@ -203,9 +244,10 @@ function earthSides(rows: readonly Row[], ground: Mesh, water: Water, scale: num
 	];
 	let lowest = Infinity;
 	for (const row of rows) for (const { z } of row) lowest = Math.min(lowest, z);
-	const parts = [
+	const depthM = defaults.valleySkirtDepthM;
+	const parts: { id: string; slot: string; shape: Mesh }[] = [
 		{ id: 'ground', slot: 'ground', shape: ground },
-		{ id: 'earth', slot: 'earth', shape: skirt(sides, lowest - defaults.valleySkirtDepthM * scale) }
+		...skirt(sides, lowest - depthM * scale, frame, scale, depthM, sedimentSeed)
 	];
 	if (water.surface.indices.length)
 		parts.push({ id: 'river', slot: 'water', shape: water.surface });

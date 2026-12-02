@@ -7,6 +7,7 @@ import { surface } from './surface';
 import { drainage } from './drainage';
 import { uplift } from './uplift';
 import { survey } from './survey';
+import { sediments } from './sediments';
 
 /** Hydrology settings and their provenance. */
 export const settings = joinSettings(
@@ -17,7 +18,8 @@ export const settings = joinSettings(
 	surface,
 	drainage,
 	uplift,
-	survey
+	survey,
+	sediments
 );
 
 /** Frozen defaults consumed by the valley module. */

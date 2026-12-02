@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { required } from '../../core/invariant';
 import { drainageExample, regionalDrainageExample } from './drainage-example';
-import { surveyValley, Valley } from './index';
+import { createSedimentProfile, surveyValley, Valley } from './index';
 import { valleyExample } from './example';
 
 test('replays a detached, immutable valley for the same seed and settings', () => {
@@ -247,4 +247,21 @@ test('reads the wet inlet on the closed solve boundary and rejects the exterior'
 	expect(inlet.bank).toBeLessThan(0);
 	expect(Number.isFinite(inlet.slope)).toBe(true);
 	expect(() => valley.readGround(2188.315173, 6000.001)).toThrow('outside-drainage-solve');
+});
+test('samples ordered, seed-dependent contacts without consuming a draw per sample', () => {
+	const read = createSedimentProfile(1201);
+	const different = createSedimentProfile(42);
+	const contact = read(150, -300, 7, 7);
+	expect(different(150, -300, 7, 7)).not.toEqual(contact);
+	expect(read(1150, -300, 7, 7)).not.toEqual(contact);
+	expect(read(150, -300, 7, 7)).toEqual(contact);
+	for (const depth of [7, 42, 600]) {
+		for (const x of [-4000, 0, 4000]) {
+			const [bedrock, limestone, sandstone] = read(x, 1000, depth, 7);
+			expect(bedrock).toBeGreaterThan(0);
+			expect(limestone).toBeGreaterThan(bedrock);
+			expect(sandstone).toBeGreaterThan(limestone);
+			expect(sandstone).toBeLessThan(depth);
+		}
+	}
 });

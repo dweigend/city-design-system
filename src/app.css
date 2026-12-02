@@ -31,6 +31,10 @@
 	--river-water: color-mix(in oklab, var(--cat-health-2) 77%, var(--paper-3));
 	--river-section: color-mix(in oklab, var(--river-water) 77%, var(--ink-2));
 	--terrain-soil: oklch(0.806 0.058 79);
+	--sediment-bedrock: color-mix(in oklab, var(--river-earth) 82%, var(--cat-bark));
+	--sediment-limestone: color-mix(in oklab, var(--river-earth) 34%, var(--ground-sand));
+	--sediment-sandstone: color-mix(in oklab, var(--river-earth) 55%, var(--ground-clay));
+	--sediment-humus: color-mix(in oklab, var(--river-earth) 36%, var(--cat-bark));
 	--blueprint: oklch(0.46 0.16 268);
 	--height-low: #f6dfb4;
 	--height-mid: #d59049;

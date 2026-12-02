@@ -35,6 +35,8 @@ const {
 	terraceFrameDrySearchLimitM
 } = defaults;
 
+/** Seeded cross-section contacts in true meters and their ordered material slots. */
+export { createSedimentProfile, sedimentSlots } from './sediments';
 /** World-space polygons of the solved channel outline. */
 export { channelPolygons } from './channel-outline';
 /** Channel width in meters for discharge in cubic meters per second. */

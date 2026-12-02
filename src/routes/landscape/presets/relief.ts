@@ -15,7 +15,7 @@ export default function relief(
 	return {
 		kind: 'frame',
 		input,
-		drawables: projection.drawables.filter(({ id }) => id === 'ground' || id === 'earth'),
+		drawables: projection.drawables.filter(({ id }) => id !== 'river' && id !== 'river-cut'),
 		readings: [
 			{ id: 'relief', label: 'Relief', value: reliefM, unit: 'm', precision: 0 },
 			{

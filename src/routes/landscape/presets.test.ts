@@ -29,7 +29,13 @@ test('relief preserves contour bands and omits the water mesh', () => {
 	const { input } = presetDefaults.relief;
 	const low = shippedPresets.relief({ ...input, relief: 0 });
 	const high = shippedPresets.relief(input);
-	expect(high.drawables.map(({ id }) => id)).toEqual(['ground', 'earth']);
+	expect(high.drawables.map(({ id }) => id)).toEqual([
+		'ground',
+		'earth',
+		'limestone',
+		'sandstone',
+		'humus'
+	]);
 	expect(high.drawables[0].terrainField?.samples.length).toBeGreaterThan(0);
 	expect(high.readings[0].value).toBeGreaterThan(low.readings[0].value);
 	expect(low.readings[1]).toMatchObject({ value: 1, unit: 'm' });
