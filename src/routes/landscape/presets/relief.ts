@@ -15,7 +15,10 @@ export default function relief(
 	return {
 		kind: 'frame',
 		input,
-		drawables: projection.drawables.filter(({ id }) => id !== 'river' && id !== 'river-cut'),
+		drawables: projection.drawables.filter((_, i) => {
+			const { slot } = projection.object.parts[i];
+			return slot !== 'water' && slot !== 'water-section';
+		}),
 		readings: [
 			{ id: 'relief', label: 'Relief', value: reliefM, unit: 'm', precision: 0 },
 			{

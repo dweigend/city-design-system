@@ -27,7 +27,9 @@ export {
 	/** Fine pencil lines and small joints for the coarse carrier. */
 	planningStudy,
 	/** Pale veil and pencil paper treatments for stock outside focus. */
-	stockSurfaces
+	stockSurfaces,
+	/** Regional landscape with material bands on the cut faces. */
+	stratifiedLandscape
 } from './surfaces';
 /** The default city height scale in meters and a ramp with a caller-selectable upper elevation. */
 export {

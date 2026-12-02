@@ -103,6 +103,17 @@ export const landscape = Object.freeze({
 	'water-section': Object.freeze({ color: '--river-section', finish: 'matte', flat: true })
 } satisfies SurfaceAssignment);
 
+/** Regional landscape with material bands on the cut faces. */
+export const stratifiedLandscape = Object.freeze({
+	ground: landscape.ground,
+	earth: Object.freeze({ color: '--sediment-bedrock', finish: 'matte' }),
+	limestone: Object.freeze({ color: '--sediment-limestone', finish: 'matte' }),
+	sandstone: Object.freeze({ color: '--sediment-sandstone', finish: 'matte' }),
+	humus: Object.freeze({ color: '--sediment-humus', finish: 'matte' }),
+	water: landscape.water,
+	'water-section': landscape['water-section']
+} satisfies SurfaceAssignment);
+
 const districtEnvelope = {
 	finish: 'matte',
 	stroke: {

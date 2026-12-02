@@ -2,9 +2,9 @@
 import { defaults } from '../../../config/valley-projection';
 import { required } from '../../core/invariant';
 import { PlaceableObject, type Shape } from '../../core/object';
-import type { Valley } from '../../domain/valley';
+import { createSedimentProfile, type Valley } from '../../domain/valley';
 import { terrainGridProjection } from '../terrain-grid-projection';
-import { landscape, resolveSurfaces } from '../surface';
+import { landscape, resolveSurfaces, stratifiedLandscape, type TerrainField } from '../surface';
 import {
 	bindValley,
 	reachFrame,
@@ -18,16 +18,6 @@ import { terrainMeshes } from './meshes';
 import { createWaterProjector, waterSurface } from './water';
 import { tributaryStrokes } from './tributaries';
 import { time, type RecordTiming } from './timing';
-
-const stratifiedLandscape = {
-	ground: landscape.ground,
-	earth: { color: '--sediment-bedrock', finish: 'matte' },
-	limestone: { color: '--sediment-limestone', finish: 'matte' },
-	sandstone: { color: '--sediment-sandstone', finish: 'matte' },
-	humus: { color: '--sediment-humus', finish: 'matte' },
-	water: landscape.water,
-	'water-section': landscape['water-section']
-} as const;
 
 /** Stages reported by the optional regional projection timer. */
 export type { ValleyProjectionStage } from './timing';
@@ -169,6 +159,21 @@ function traceTributaries(
 		: undefined;
 }
 
+function prepareElevations(field: TerrainField, relief: number, scale?: number) {
+	const autoHeightScale = visualScale(relief);
+	const heightScale = scale ?? autoHeightScale;
+	if (!Number.isFinite(heightScale) || heightScale <= 0)
+		throw new RangeError('Height scale must be finite and positive');
+	const contourStep = contourScale(relief);
+	for (
+		let i = 0;
+		i < field.samples.length;
+		i += /* Exact arithmetic: four channels per terrain texel. */ 4
+	)
+		field.samples[i] /= contourStep;
+	return { autoHeightScale, heightScale, contourStep };
+}
+
 function project(
 	valley: Valley,
 	frame: ReachFrame,
@@ -189,19 +194,13 @@ function project(
 	const { field, lowestM, highestM } = time(onTiming, 'terrainField', () =>
 		terrainField(valley, frame, width, raster)
 	);
-	const relief = highestM - lowestM;
-	const autoHeightScale = visualScale(relief);
-	const heightScale = scale ?? autoHeightScale;
-	if (!Number.isFinite(heightScale) || heightScale <= 0)
-		throw new RangeError('Height scale must be finite and positive');
-	const contourStep = contourScale(relief);
-	for (
-		let i = 0;
-		i < field.samples.length;
-		i += /* Exact arithmetic: four channels per terrain texel. */ 4
-	)
-		field.samples[i] /= contourStep;
+	const { autoHeightScale, heightScale, contourStep } = prepareElevations(
+		field,
+		highestM - lowestM,
+		scale
+	);
 	const water = time(onTiming, 'waterUnion', () => projectWater(valley, frame, width, heightScale));
+	const sediments = regional ? createSedimentProfile(valley.seed) : undefined;
 	const parts = terrainMeshes(
 		frame,
 		heightScale,
@@ -209,7 +208,7 @@ function project(
 		water,
 		valleyTriangleBudget,
 		onTiming,
-		regional ? valley.seed : undefined
+		sediments
 	);
 	const surfaces = regional ? stratifiedLandscape : landscape;
 	const traces = regional

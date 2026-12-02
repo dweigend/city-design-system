@@ -160,6 +160,8 @@
 
 [data-theme='dark'] {
 	--river-earth: oklch(0.39 0 0);
+	--sediment-bedrock: color-mix(in oklab, var(--river-earth) 74%, var(--paper-2));
+	--sediment-humus: color-mix(in oklab, var(--cat-bark) 79%, var(--ground-clay));
 	--ana-zug: oklch(0.72 0.095 195);
 	--ana-druck: oklch(0.72 0.16 305);
 	--paper: oklch(0.18 0.008 265);

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { required } from '../../core/invariant';
 import { drainageExample, regionalDrainageExample } from './drainage-example';
 import { createSedimentProfile, surveyValley, Valley } from './index';
-import { valleyExample } from './example';
+import { sedimentProfileExample, valleyExample } from './example';
 
 test('replays a detached, immutable valley for the same seed and settings', () => {
 	const first = valleyExample();
@@ -250,6 +250,7 @@ test('reads the wet inlet on the closed solve boundary and rejects the exterior'
 });
 test('samples ordered, seed-dependent contacts without consuming a draw per sample', () => {
 	const read = createSedimentProfile(1201);
+	expect(sedimentProfileExample()).toEqual(read(150, -300, 12, 7));
 	const different = createSedimentProfile(42);
 	const contact = read(150, -300, 7, 7);
 	expect(different(150, -300, 7, 7)).not.toEqual(contact);
@@ -264,4 +265,14 @@ test('samples ordered, seed-dependent contacts without consuming a draw per samp
 			expect(sandstone).toBeLessThan(depth);
 		}
 	}
+});
+
+test('rejects non-finite sediment coordinates and invalid cut depths', () => {
+	const read = createSedimentProfile(1201);
+	expect(() => read(Infinity, 0, 7, 7)).toThrow(RangeError);
+	expect(() => read(0, NaN, 7, 7)).toThrow(RangeError);
+	expect(() => read(0, 0, Infinity, 7)).toThrow(RangeError);
+	expect(() => read(0, 0, 7, NaN)).toThrow(RangeError);
+	expect(() => read(0, 0, 0, 0)).toThrow(RangeError);
+	expect(() => read(0, 0, 5, 7)).toThrow(RangeError);
 });

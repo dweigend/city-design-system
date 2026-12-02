@@ -1,5 +1,5 @@
 import { defaults } from '../../../config/valley-projection';
-import { sedimentSlots } from '../../domain/valley';
+import { sedimentSlots, type createSedimentProfile } from '../../domain/valley';
 import type { TerrainField } from '../surface';
 import type { ReachFrame } from './frame';
 import { sectionCutsByStation } from './sections';
@@ -9,6 +9,7 @@ import { slopeSpacing } from './spacing';
 import { mesh, waterSections, waterSurface, type Mesh, type SectionPoint } from './water';
 
 type Water = ReturnType<typeof waterSurface>;
+type SedimentProfile = ReturnType<typeof createSedimentProfile>;
 
 function section(
 	frame: ReachFrame,
@@ -159,6 +160,19 @@ function stations(
 		);
 }
 
+function divisionLimit(
+	budget: number,
+	rowSpans: number,
+	sideTrianglesPerEdge: number,
+	extraTriangles: number
+) {
+	// Each additional division adds two triangles per ground span and one edge at each end.
+	return Math.floor(
+		(budget - rowSpans * 2 * sideTrianglesPerEdge - extraTriangles) /
+			(2 * (rowSpans + sideTrianglesPerEdge))
+	);
+}
+
 function layeredLateralLimit(
 	rowSpans: number,
 	cuts: ReturnType<typeof sectionCutsByStation>,
@@ -171,10 +185,11 @@ function layeredLateralLimit(
 	const trianglesPerEdge =
 		/* Exact arithmetic: a base triangle and two water triangles also fit each edge. */ 3 +
 		sedimentSlots.length * 2;
-	const fixedSideTriangles = (rowSpans * 2 + endCuts) * trianglesPerEdge;
-	// Each additional division adds two triangles per ground span and one edge at each end.
-	return Math.floor(
-		(budget - cutTriangles - fixedSideTriangles) / (2 * (rowSpans + trianglesPerEdge))
+	return divisionLimit(
+		budget,
+		rowSpans,
+		trianglesPerEdge,
+		cutTriangles + endCuts * trianglesPerEdge
 	);
 }
 
@@ -185,7 +200,7 @@ export function terrainMeshes(
 	water: Water,
 	budget: number,
 	onTiming?: RecordTiming,
-	sedimentSeed?: number
+	sediments?: SedimentProfile
 ) {
 	const count = Math.max(
 		defaults.valleyAcrossMinSegments,
@@ -199,32 +214,30 @@ export function terrainMeshes(
 		return { xs, cuts: sectionCutsByStation(water.polygons, xs) };
 	});
 	const dryBudget = budget - water.surface.indices.length / 3;
-	const addedSideTrianglesPerDivision =
-		sedimentSeed === undefined
-			? 0
-			: /* Exact arithmetic: two triangles per strip on each of two opposite sides. */ 4 *
-				(sedimentSlots.length - 1);
+	// Two triangles for each added strip along a side edge.
+	const addedSideTrianglesPerEdge = sediments ? 2 * (sedimentSlots.length - 1) : 0;
 	const regularLateral = Math.max(
 		defaults.valleyAlongMinSegments,
 		Math.min(
 			defaults.valleyAlongMaxSegments,
-			Math.floor(
-				(dryBudget - defaults.valleyMeshReserveTriangles - addedSideTrianglesPerDivision * count) /
-					(count * 2 + addedSideTrianglesPerDivision)
+			divisionLimit(
+				dryBudget,
+				count,
+				addedSideTrianglesPerEdge,
+				defaults.valleyMeshReserveTriangles
 			) - defaults.valleyAlongReserveRows
 		)
 	);
 	// A water-heavy window can spend part of the regular grid's minimum on shoreline samples.
-	const lateral =
-		sedimentSeed === undefined
-			? regularLateral
-			: Math.max(1, Math.min(regularLateral, layeredLateralLimit(xs.length - 1, cuts, dryBudget)));
+	const lateral = sediments
+		? Math.max(1, Math.min(regularLateral, layeredLateralLimit(xs.length - 1, cuts, dryBudget)))
+		: regularLateral;
 	const { ground, rows } = time(onTiming, 'groundMesh', () => {
 		const rows = xs.map((x, i) => section(frame, x, scale, field, lateral, cuts[i]));
 		return { rows, ground: groundMesh(rows) };
 	});
 	return time(onTiming, 'earthSides', () =>
-		earthSides(rows, ground, water, frame, scale, sedimentSeed)
+		earthSides(rows, ground, water, frame, scale, sediments)
 	);
 }
 
@@ -234,7 +247,7 @@ function earthSides(
 	water: Water,
 	frame: ReachFrame,
 	scale: number,
-	sedimentSeed?: number
+	sediments?: SedimentProfile
 ) {
 	const sides = [
 		rows.map((row) => row[0]),
@@ -245,9 +258,17 @@ function earthSides(
 	let lowest = Infinity;
 	for (const row of rows) for (const { z } of row) lowest = Math.min(lowest, z);
 	const depthM = defaults.valleySkirtDepthM;
+	const bottom = lowest - depthM * scale;
+	const readContacts = sediments
+		? ({ x, y, z }: Pick<SectionPoint, 'x' | 'y' | 'z'>) =>
+				sediments(...frame.toWorld(x, y), depthM + (z - lowest) / scale, depthM).map(
+					(heightM) => bottom + heightM * scale
+				)
+		: undefined;
+	const slots = sediments ? sedimentSlots : sedimentSlots.slice(0, 1);
 	const parts: { id: string; slot: string; shape: Mesh }[] = [
 		{ id: 'ground', slot: 'ground', shape: ground },
-		...skirt(sides, lowest - depthM * scale, frame, scale, depthM, sedimentSeed)
+		...skirt(sides, bottom, slots, readContacts)
 	];
 	if (water.surface.indices.length)
 		parts.push({ id: 'river', slot: 'water', shape: water.surface });
