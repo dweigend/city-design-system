@@ -1,5 +1,5 @@
-import type { Vec3 } from '../../lib/core/geometry';
-import type { Drawable } from '../../lib/scene/surface';
+import type { Vec3 } from '../../../lib/core/geometry';
+import type { Drawable } from '../../../lib/scene/surface';
 import { box, facadeBay, fracturedBay } from './reuse-bay';
 import {
 	building,

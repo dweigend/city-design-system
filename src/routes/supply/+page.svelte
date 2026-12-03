@@ -1,78 +1,220 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { resolveInput } from '$lib/core/params';
-	import { ParameterTable } from '$lib/ui/inspector';
+	import { defaults } from '../../config/supply-loop';
+	import { Random } from '../../lib/core/random';
+	import { readScore, readScoreLane, type ScoreObservation } from '../../lib/domain/motion-score';
+	import { cityFocusPreset } from '../../lib/scene/city-volume-projection';
+	import {
+		createMotionPlayer,
+		planMotion,
+		type MotionPlayer,
+		type MotionPlayerState
+	} from '../../lib/scene/motion-projection';
+	import type { View } from '../../lib/scene/stage';
+	import { Button } from '../../lib/ui/button';
+	import { ToggleGroup } from '../../lib/ui/toggle-group';
+	import { Transport } from '../../lib/ui/transport';
 	import ChapterHeader from '../ChapterHeader.svelte';
-	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
-	import { toStage } from '../_inspector/session';
-	import { readStage } from '../_inspector/stage';
+	import StageViewer from '../StageViewer.svelte';
+	import { readBaseCity } from '../_base-city/base-city';
 	import { chapterAt } from '../chapters';
-	import { houseUses } from '../house-uses';
-	import { createSupplyDemo } from './demo';
-	import { parameters, supplyGroups, supplySchema } from './descriptor';
-	import { readSupplyStage } from './production';
+	import { buildSupplyLoop, type SupplyLayer } from './day-loop';
+	import { layerPresentation } from './layered';
 
 	const chapter = chapterAt('/supply');
-	const uses = houseUses.filter(({ use }) => use !== 'public' && use !== 'office');
-	const session = $derived(createSupplyDemo(page.url.searchParams));
-	const groups = $derived(supplyGroups(session));
-	const frame = $derived(session.snapshot.frame);
-	const input = $derived(resolveInput(supplySchema, frame.input));
-	const heroLabel = $derived(
-		input.picture === 'reuse' ? 'Component reuse chain' : 'Sponge city comparison'
+	const layers = [
+		{ value: 'all', label: 'Both' },
+		{ value: 'water', label: 'Water' },
+		{ value: 'power', label: 'Power' }
+	] as const;
+	const houseLooks = [
+		{ value: 'glass', label: 'Glass' },
+		{ value: 'solid', label: 'Solid' }
+	];
+	const houseKinds = new Set(['detached', 'block', 'center']);
+	const query = $derived(page.url.searchParams);
+
+	let seedText = $derived<number | string | null>(query.get('seed'));
+	let view = $derived<View>(query.get('view') === 'plan' ? 'plan' : 'iso');
+	let layer = $derived<SupplyLayer>(
+		layers.find(({ value }) => value === query.get('layer'))?.value ?? 'all'
 	);
-	const stageProps = $derived(
-		readStage(frame, session.snapshot.view, () => readSupplyStage(input))
+	let houseLook = $derived(query.get('houses') === 'solid' ? 'solid' : 'glass');
+
+	const base = $derived(readBaseCity(seedText));
+	const loop = $derived(buildSupplyLoop(base, layer));
+	const plan = $derived(planMotion(loop.score, loop.drawables, loop.bindings));
+	const timeline = $derived(
+		loop.lanes.map(({ id, tone }) => ({
+			id,
+			tone,
+			label: loop.score.tracks.find((track) => track.id === id)?.label ?? id,
+			values: readScoreLane(loop.score, id, defaults.supplyLaneSamples)
+		}))
 	);
 
-	$effect(() => {
-		const current = session;
-		return () => current.close();
+	// The player reports readings of the loop it was made for. Until it does, and on the server,
+	// the picture rests on the loop's still.
+	let reading = $state.raw<{ loop: typeof loop; observation: ScoreObservation }>();
+	let transport = $state.raw<{ loop: typeof loop; state: MotionPlayerState }>();
+	let player: MotionPlayer | undefined;
+	let frame = $state<HTMLElement>();
+	let resume: { timeS: number; playing: boolean } | undefined;
+
+	const observation = $derived(
+		reading?.loop === loop
+			? reading.observation
+			: readScore(loop.score, loop.score.stillShare * loop.score.durationS)
+	);
+	const status = $derived(transport?.loop === loop ? transport.state : undefined);
+	const moving = $derived(plan.project(observation));
+	const drawables = $derived([...base.drawables, ...loop.drawables]);
+	// Solid houses are the City chapter's own picture; glass shows the conduits behind them.
+	const city = $derived(
+		base.present((part) =>
+			houseLook === 'glass' && houseKinds.has(part)
+				? 'transparent'
+				: cityFocusPreset.readFocusLevel('all', part)
+		)
+	);
+	const presentation = $derived(layerPresentation(city, moving));
+	// The frame belongs to the city: a layer builds a new loop but must not reset the camera.
+	const fit = $derived.by(() => {
+		const current = base;
+		return current.readFit(
+			view,
+			untrack(() => loop.landmarks)
+		);
 	});
+
+	$effect(() => {
+		const current = loop;
+		const created = createMotionPlayer({
+			score: current.score,
+			onObservation: (next) => (reading = { loop: current, observation: next }),
+			onState: (next) => (transport = { loop: current, state: next })
+		});
+		// A new layer or city keeps the moment and the play state of the one it replaces.
+		if (resume) {
+			created.setTime(resume.timeS);
+			if (!resume.playing) created.pause();
+		}
+		player = created;
+		transport = { loop: current, state: created.read() };
+		reading = { loop: current, observation: created.readObservation() };
+		return () => {
+			const { timeS, playing } = created.read();
+			resume = { timeS, playing };
+			if (player === created) player = undefined;
+			created.delete();
+		};
+	});
+
+	$effect(() => {
+		if (!frame) return;
+		// A stage scrolled out of view requests no frames.
+		const watch = new IntersectionObserver(([entry]) => player?.setVisible(entry.isIntersecting));
+		// The wrapper has no box of its own, so the stage frame inside it is observed.
+		watch.observe(frame.firstElementChild ?? frame);
+		return () => watch.disconnect();
+	});
+
+	const note = $derived(
+		status?.reducedMotion && !status.playing
+			? 'Motion is reduced on this device. The city rests on one moment; press play to run the day.'
+			: undefined
+	);
+
+	function drawSeed() {
+		seedText = Math.floor(Random.create({ seed: base.seed }).derive('new-city').number() * 2 ** 32);
+	}
 </script>
 
 <svelte:head>
 	<title>{chapter.title} · City Design System</title>
 </svelte:head>
 
-<ChapterHeader number={chapter.number} title={chapter.title} />
+<ChapterHeader
+	number={chapter.number}
+	title={chapter.title}
+	lead="The same houses and the same lanes, now with what runs through them. One day passes in {defaults.supplyDayS} seconds: rain is held and stored, sunlight is collected, and both come back to every door."
+/>
 
-<DemoShell {session} {groups} {heroLabel}>
+<DemoShell heroLabel="A day of water and power" bind:view>
+	{#snippet primary()}
+		<Transport
+			label="Day of supply"
+			playing={status?.playing ?? false}
+			timeS={observation.timeS}
+			durationS={loop.score.durationS}
+			lanes={timeline}
+			{note}
+			onPlay={() => player?.play()}
+			onPause={() => player?.pause()}
+			onSeek={(timeS: number) => player?.setTime(timeS)}
+		/>
+		<ToggleGroup label="Systems" items={layers} bind:value={layer} />
+		<ToggleGroup label="Houses" items={houseLooks} bind:value={houseLook} />
+		<Button label="New city" onclick={drawSeed} />
+	{/snippet}
 	{#snippet stage()}
-		<div class="supply-stage"><StageViewer {...toStage(session.snapshot)} {...stageProps} /></div>
+		<div class="supply-stage" bind:this={frame}>
+			<StageViewer
+				{drawables}
+				{view}
+				display="normal"
+				label={`A city of ${base.houses.length} houses over one day: rain soaks planted roofs and runs along the lanes into a basin and a cistern, and solar roofs charge a battery that feeds the houses at night`}
+				landscape
+				interactive
+				{presentation}
+				{fit}
+				frameWork={status?.work}
+			/>
+		</div>
 	{/snippet}
 </DemoShell>
 
 <div class="chapter-notes stack">
-	{#if input.picture === 'sponge'}
-		<details class="supply-legend">
-			<summary class="label">Legend</summary>
-			<ul class="cluster house-uses small" role="list" aria-label="Utility and building colors">
-				<li><span data-tone="water"></span> Water</li>
-				<li><span data-tone="energy"></span> Power</li>
-				{#if !input.transparency}
-					{#each uses as { use, label, tone } (use)}
-						<li><span data-tone={tone}></span> {label}</li>
-					{/each}
-				{/if}
-			</ul>
-		</details>
-	{/if}
 	<p class="lead">
-		<code translate="no">domain/house-court</code> builds the two mixed-use houses.
-		<code translate="no">scene/house-projection</code> assigns each storey its use colour. The district
-		connects both houses to a cistern and a power cabinet.
+		These are the {base.houses.length} houses of <a href={resolve('/city')}>City</a> and the lanes
+		of
+		<a href={resolve('/paths')}>Paths</a>. Supply adds no new ground. It follows the lanes, climbs
+		the houses and ends in three stores at the edge of town.
+	</p>
+	<h2>Water is held before it is used</h2>
+	<p>
+		Every other house carries a planted roof. When the rain starts, the roofs turn from green to
+		blue: they soak first and release slowly, so runoff reaches the lanes late and lasts long after
+		the rain has stopped. It runs down a riser on each house and along the lanes to the lowest
+		ground, where a basin fills. A valve then drains the basin into the cistern, and in the evening
+		the same conduits carry water back to every door. The sponge city is these parts, not a number
+		(CITY-10).
+	</p>
+	<h2>Power follows the sun</h2>
+	<p>
+		The other houses carry solar roofs. Around midday they light up, pulses travel down to the lanes
+		and the battery fills. After sunset the direction turns: the battery empties into the houses
+		until morning. Its surface breathes a little faster than the day turns, so the store reads as
+		working even when nothing flows (CITY-9).
+	</p>
+	<h2>One clock</h2>
+	<p>
+		Nothing here is simulated from frame to frame. Each level and each pulse is read from the time
+		on the scrubber, so pausing holds the city still and dragging back returns the same moment. The
+		strips under the scrubber are the day's score. The model is built once; a frame only changes how
+		its parts are shown. <a href={resolve('/interface/motion')}>Motion</a> explains the system on one
+		small district.
 	</p>
 	<p>
-		The dry and wet illustrations pair with either a concrete swale or a planted basin and green
-		roofs. Each combination selects a fixed cistern level and storage label.
+		Materials circulate as well:
+		<a href={resolve('/supply/reuse')}>one façade bay from deconstruction to reinstallation</a>.
 	</p>
-	<p>
-		The reuse yard shows the same precast bay through deconstruction, inspection, rail transport and
-		reinstallation. The rejected step shows a separate bay with a fractured joint. Each illustration
-		builds on first use and retains its fixed frames for subsequent visits.
+	<p class="small">
+		Library modules: <code translate="no">core/playhead</code>,
+		<code translate="no">domain/flow-run</code>, <code translate="no">domain/motion-score</code>,
+		<code translate="no">scene/motion-projection</code>, <code translate="no">ui/transport</code>.
 	</p>
-	<h2>API parameter reference</h2>
-	<ParameterTable label="Supply API parameters" {parameters} />
 </div>

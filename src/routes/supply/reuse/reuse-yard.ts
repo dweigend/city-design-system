@@ -1,7 +1,16 @@
-import type { Vec3 } from '../../lib/core/geometry';
-import { projectFocus, type ViewFit } from '../../lib/scene/stage';
-import { rectangle } from './district';
+import type { Vec2, Vec3 } from '../../../lib/core/geometry';
+import { projectFocus, type ViewFit } from '../../../lib/scene/stage';
 import { bayDepth, bayHalfSpan, bayJoints, box, member } from './reuse-bay';
+
+/** Counterclockwise rectangle in yard meters. */
+function rectangle(west: number, south: number, east: number, north: number): readonly Vec2[] {
+	return [
+		[west, south],
+		[east, south],
+		[east, north],
+		[west, north]
+	];
+}
 
 const yardHalfWidth = 10.5;
 const yardHalfDepth = 6.4;

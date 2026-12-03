@@ -13,8 +13,10 @@ const routes = [
 	['/landscape', 1],
 	['/city', 1],
 	['/paths', 1],
+	['/paths/schematic', 1],
 	['/paths/valley', 1],
 	['/supply', 1],
+	['/supply/reuse', 1],
 	['/architecture', 1],
 	['/architecture?sheet=town', 1],
 	['/architecture/structure', 1],
@@ -599,70 +601,115 @@ for (const viewport of [
 	}
 }
 
+// The Supply hero is the motion system's showcase on the base city (#181, #182). Only a browser
+// shows that the day plays on the stage's own frame loop, that pausing leaves no frame request
+// behind, that scrubbing redraws the paused city and that the layers restyle one canvas.
 for (const width of [1440, 390]) {
-	journeys(`compares supply states at ${width}px`, async ({ page }) => {
+	journeys(`plays, pauses and scrubs the /supply day at ${width}px`, async ({ page }) => {
+		journeys.setTimeout(150_000);
 		await page.setViewportSize({ width, height: 900 });
 		await open(page, '/supply');
-		const hero = page.getByRole('region', { name: 'Sponge city comparison' });
+		const hero = page.getByRole('region', { name: 'A day of water and power' });
 		const canvas = (await readyStages(page, 1)).first();
 		const original = await canvas.elementHandle();
+		await expect(canvas).toHaveAccessibleName(/^A city of (1\d|2\d|30) houses over one day/);
 		await expectNoMeasurements(hero);
-		const transparency = hero.getByRole('switch', { name: 'Transparency' });
+		const day = hero.getByRole('group', { name: 'Day of supply' });
+		const scrubber = day.getByRole('slider', { name: 'Seconds' });
 
+		// The day starts by itself and advances the frame count while it plays.
+		const pause = day.getByRole('button', { name: 'Pause' });
+		await expect(pause).toBeVisible();
+		const playing = Number(await canvas.getAttribute('data-stage-frames'));
+		await expect
+			.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
+			.toBeGreaterThan(playing);
+		await pause.click();
+		const play = day.getByRole('button', { name: 'Play' });
+		await expect(play).toBeVisible();
+		await expectStageRests(page, canvas);
+
+		// Paused, the scrubber alone moves the city: from the dry morning into the rain.
+		await scrubber.focus();
+		await page.keyboard.press('Home');
+		await expect(scrubber).toHaveAttribute('aria-valuetext', '0.00 s');
+		const track = day.locator('.control-slider');
+		const { width: trackWidth, height: trackHeight } = (await track.boundingBox()) ?? {
+			width: 0,
+			height: 0
+		};
+		await renderedChange(canvas, () =>
+			track.click({ position: { x: trackWidth * 0.25, y: trackHeight / 2 } })
+		);
+		await expect(scrubber).not.toHaveAttribute('aria-valuetext', '0.00 s');
+		await expectStageRests(page, canvas);
 		for (const theme of ['Light', 'Dark']) {
 			await page.getByRole('radio', { name: theme, exact: true }).click();
 			await expect(canvas).toHaveAttribute('data-stage-theme', theme.toLowerCase());
-			for (const [control, option] of [
-				['Condition', 'Wet'],
-				['Measures', 'With sponge city'],
-				['Condition', 'Dry'],
-				['Measures', 'Without sponge city']
-			]) {
-				await renderedChange(canvas, () => choose(page, control, option));
-			}
-
-			await choose(page, 'Condition', 'Wet');
-			await page.getByText('Legend', { exact: true }).click();
-			await expect(page.getByText('Housing', { exact: true })).toBeVisible();
-			await renderedChange(canvas, () => transparency.click());
-			await expect(transparency).toBeChecked();
-			await expect(page.getByText('Housing', { exact: true })).toHaveCount(0);
-			await expect(page.getByText('Water', { exact: true })).toBeVisible();
-			await expect(page.getByText('Power', { exact: true })).toBeVisible();
-			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-			await hero.screenshot({ path: journeys.info().outputPath(`${theme}-supply.png`) });
-			await renderedChange(canvas, () => transparency.click());
-			await choose(page, 'Condition', 'Dry');
-			await page.getByText('Legend', { exact: true }).click();
+			await hero.screenshot({
+				path: journeys.info().outputPath(`supply-${width}-${theme.toLowerCase()}.png`)
+			});
 		}
-		const accordion = hero.getByRole('button', { name: 'Illustration' });
-		const condition = hero.getByRole('combobox', { name: 'Condition' });
-		await accordion.press('Enter');
-		await expect(condition).toBeHidden();
-		await accordion.press('Enter');
-		await expect(condition).toBeVisible();
+		await page.getByRole('radio', { name: 'Light', exact: true }).click();
+
+		const systems = hero.getByRole('radiogroup', { name: 'Systems' });
+		await renderedChange(canvas, () => systems.getByRole('radio', { name: 'Water' }).click());
+		await expect(day.locator('.transport-lane')).toHaveCount(4);
+		await renderedChange(canvas, () => systems.getByRole('radio', { name: 'Power' }).click());
+		await expect(day.locator('.transport-lane')).toHaveCount(2);
+		// A new layer keeps the paused moment instead of starting the day again.
+		await expect(play).toBeVisible();
+		await renderedChange(canvas, () => systems.getByRole('radio', { name: 'Both' }).click());
+		const houses = hero.getByRole('radiogroup', { name: 'Houses' });
+		await renderedChange(canvas, () => houses.getByRole('radio', { name: 'Solid' }).click());
+		await hero.screenshot({ path: journeys.info().outputPath(`supply-${width}-solid.png`) });
+		await renderedChange(canvas, () => houses.getByRole('radio', { name: 'Glass' }).click());
+		await renderedChange(canvas, () =>
+			hero.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Plan' }).click()
+		);
+		await hero.screenshot({ path: journeys.info().outputPath(`supply-${width}-plan.png`) });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
 		if (width === 1440) {
 			const fullscreen = hero.getByRole('button', { name: 'Enter fullscreen' });
 			await fullscreen.click();
 			await expect(hero.getByRole('button', { name: 'Exit fullscreen' })).toBeVisible();
-			await expect(transparency).toBeVisible();
+			await expect(scrubber).toBeVisible();
 			await page.keyboard.press('Escape');
 			await expect(fullscreen).toBeFocused();
 		}
 
-		await expect(page.locator('canvas')).toHaveCount(1);
+		await play.click();
+		await expect(pause).toBeVisible();
+		const resumed = Number(await canvas.getAttribute('data-stage-frames'));
+		await expect
+			.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
+			.toBeGreaterThan(resumed);
+		await expect(page.locator('.chapter-hero canvas')).toHaveCount(1);
 		expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 	});
+}
 
+journeys('rests the /supply day on its still under reduced motion', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await open(page, '/supply');
+	const hero = page.getByRole('region', { name: 'A day of water and power' });
+	const canvas = (await readyStages(page, 1)).first();
+	const day = hero.getByRole('group', { name: 'Day of supply' });
+	await expect(day.getByRole('button', { name: 'Play' })).toBeVisible();
+	await expect(day.getByRole('status')).toContainText('Motion is reduced on this device');
+	await expect.poll(() => distinctPixels(canvas)).toBe(true);
+	await expectStageRests(page, canvas);
+});
+
+for (const width of [1440, 390]) {
 	journeys(`tracks supply component reuse at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
-		await open(page, '/supply');
+		await open(page, '/supply/reuse');
 		const canvas = (await readyStages(page, 1)).first();
 		const original = await canvas.elementHandle();
-		await renderedChange(canvas, () => choose(page, 'Picture', 'Component reuse'));
 		const hero = page.getByRole('region', { name: 'Component reuse chain' });
-		await expect(hero.getByRole('combobox', { name: 'Condition' })).toHaveCount(0);
+		await expect(hero.getByRole('combobox', { name: 'Reuse step' })).toHaveText('Deconstruction');
 		await expect(canvas).toHaveAccessibleName(/Deconstruction$/);
 		await expectNoMeasurements(hero);
 		for (const [step, condition] of [
@@ -681,18 +728,11 @@ for (const width of [1440, 390]) {
 		}
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 		await hero.screenshot({ path: journeys.info().outputPath('reuse.png') });
-		await renderedChange(canvas, () => choose(page, 'Picture', 'Sponge city'));
-		await expect(canvas).toHaveAccessibleName(/Two mixed-use houses with bare roofs/);
+		await expect(
+			page.getByRole('link', { name: 'Back to water and power in the city' })
+		).toHaveAttribute('href', '/supply');
 	});
 }
-
-journeys('opens the supply reuse picture directly', async ({ page }) => {
-	await open(page, '/supply?picture=reuse');
-	await readyStages(page, 1);
-	const hero = page.getByRole('region', { name: 'Component reuse chain' });
-	await expect(hero.getByRole('combobox', { name: 'Picture' })).toHaveText('Component reuse');
-	await expect(hero.getByRole('combobox', { name: 'Reuse step' })).toHaveText('Deconstruction');
-});
 
 /** The hero's stage. The explainers below it keep canvases of their own: three stills and,
  * while they are in reach, one shared stage. */
@@ -717,6 +757,12 @@ async function expectStageIdle(page: Page, canvas: Locator) {
 	);
 	expect(idleRafs).toBe(0);
 	expect(Number(await canvas.getAttribute('data-stage-frames'))).toBe(framesAtIdle);
+}
+
+/** A paused motion stage may still present frames it had already requested, slowly on a
+ * software renderer. It must then come to rest and schedule nothing more. */
+async function expectStageRests(page: Page, canvas: Locator) {
+	await expect(() => expectStageIdle(page, canvas)).toPass({ timeout: 15_000 });
 }
 
 async function expectLandscapeFrame(page: Page) {
@@ -1842,7 +1888,6 @@ for (const [width, colorScheme] of [
 
 for (const [route, preset, filename, edit] of [
 	['surfaces', 'Stripe laminate', '3-stripes', "default: 'cork'"],
-	['supply', 'Wet with retention', 'buffered', "measures: 'baseline'"],
 	['architecture', 'Setback', '2-setback', "default: 'baseline'"]
 ] as const) {
 	journeys(`edits the /${route} preset in the shared code panel`, async ({ page }) => {
@@ -2400,7 +2445,7 @@ for (const viewport of [
 			async ({ page }) => {
 				await page.setViewportSize(viewport);
 				await page.emulateMedia({ colorScheme });
-				await open(page, '/paths');
+				await open(page, '/paths/schematic');
 				await expect(page.locator('canvas[data-stage-ready="true"]')).toBeVisible({
 					timeout: 5_000
 				});
@@ -2458,15 +2503,66 @@ for (const viewport of [
 				await expect(enter).toBeFocused();
 
 				await hero.screenshot({
-					path: journeys.info().outputPath(`paths-${viewport.width}-${colorScheme}.png`)
+					path: journeys.info().outputPath(`schematic-${viewport.width}-${colorScheme}.png`)
 				});
-				await expect(page.getByRole('link', { name: 'City and valley demo' })).toHaveAttribute(
+				await expect(page.getByRole('link', { name: "The chapter's city" })).toHaveAttribute(
 					'href',
-					'/paths/valley'
+					'/paths'
 				);
 			}
 		);
 	}
+}
+
+// Paths lays its network on the houses of the City chapter (#181). Only a browser shows that the
+// layered picture draws in both themes and on a phone and that focus, walk and view restyle it.
+for (const viewport of [
+	{ width: 1440, height: 900 },
+	{ width: 390, height: 844 }
+]) {
+	journeys(`layers /paths on the base city at ${viewport.width}px`, async ({ page }) => {
+		journeys.setTimeout(150_000);
+		await page.setViewportSize(viewport);
+		await open(page, '/paths');
+		const canvas = (await readyStages(page, 1)).first();
+		const hero = page.getByRole('region', { name: 'Lanes, stairs and rail in the city' });
+		await expect(canvas).toHaveAccessibleName(
+			/^Lanes, station stairs and an elevated rail line in a city of (1\d|2\d|30) houses$/
+		);
+		await expect(hero.getByRole('complementary')).toHaveCount(1);
+		await expect(hero.locator('.stage-view button')).toHaveCount(0);
+		await expectNoMeasurements(hero);
+		await expect(hero.getByRole('combobox', { name: 'Focus' })).toHaveText('Paths and rail');
+		for (const theme of ['Light', 'Dark']) {
+			await page.getByRole('radio', { name: theme, exact: true }).click();
+			await expect(canvas).toHaveAttribute('data-stage-theme', theme.toLowerCase());
+			expect(await distinctPixels(canvas)).toBe(true);
+			await hero.screenshot({
+				path: journeys.info().outputPath(`paths-${viewport.width}-${theme.toLowerCase()}.png`)
+			});
+		}
+		await page.getByRole('radio', { name: 'Light', exact: true }).click();
+
+		const show = hero.getByRole('radiogroup', { name: 'Show' });
+		await renderedChange(canvas, () => show.getByRole('radio', { name: 'Station walk' }).click());
+		await expect(canvas).toHaveAccessibleName(/^Walk from a house door to the station/);
+		await hero.screenshot({
+			path: journeys.info().outputPath(`paths-${viewport.width}-walk.png`)
+		});
+		await renderedChange(canvas, () => choose(page, 'Focus', 'All'));
+		await renderedChange(canvas, () =>
+			hero.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Plan' }).click()
+		);
+		await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
+		await hero.screenshot({
+			path: journeys.info().outputPath(`paths-${viewport.width}-plan.png`)
+		});
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+		await expect(page.getByRole('link', { name: 'City and valley' })).toHaveAttribute(
+			'href',
+			'/paths/valley'
+		);
+	});
 }
 
 // Direct acceptance URLs on /paths/valley must activate after hydration instead of keeping the

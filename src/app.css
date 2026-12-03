@@ -510,15 +510,8 @@
 	.story-seed { color: var(--ink-2); }
 	.story-adoption { display: grid; gap: var(--space-2); }
 	.story-adoption dd { margin: 0; overflow-wrap: anywhere; }
+	/* The wrapper only marks the stage for the motion player; the frame keeps its own box. */
 	.supply-stage { display: contents; }
-	.supply-stage, .supply-legend {
-		--water: var(--cat-health);
-		--energy: var(--cat-mobility);
-	}
-	.supply-legend summary { cursor: pointer; }
-	.supply-legend ul { margin-block-start: var(--space-2); }
-	.supply-legend [data-tone='water'] { --tone: var(--water); }
-	.supply-legend [data-tone='energy'] { --tone: var(--energy); }
 
 
 	.city-steps .control-segments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }

@@ -64,6 +64,7 @@ const configOwners = {
 	'routes/_explainers': 'explainers',
 	'routes/blocks': 'blocks-board',
 	'routes/sandbox': 'sandbox-brush',
+	'routes/supply': 'supply-loop',
 	'routes/town': 'town-parks|town-review',
 	'lib/world/valley-protocol': 'valley-measurement'
 };

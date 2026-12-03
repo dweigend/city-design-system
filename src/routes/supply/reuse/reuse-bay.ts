@@ -1,7 +1,7 @@
-import type { Vec3 } from '../../lib/core/geometry';
-import { squareSegment } from '../../lib/core/mesh';
-import { Random } from '../../lib/core/random';
-import type { Drawable } from '../../lib/scene/surface';
+import type { Vec3 } from '../../../lib/core/geometry';
+import { squareSegment } from '../../../lib/core/mesh';
+import { Random } from '../../../lib/core/random';
+import type { Drawable } from '../../../lib/scene/surface';
 
 // The material flow uses the same token as the Interface palette.
 const colors = {
