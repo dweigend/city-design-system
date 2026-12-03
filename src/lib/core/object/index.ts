@@ -28,10 +28,16 @@ export { example as houseExample } from './house-example';
 export { resolveExtrusionProfile } from './extrusion';
 
 export {
+	/** Validates the address, frame and aperture and returns a detached, frozen port. */
 	createObjectPort,
+	/** Revision of the rigid object port and its aperture coordinates. */
 	objectPortVersion,
+	/** Places a local port in a second rigid frame, preserving its address and aperture. */
 	moveObjectPort,
+	/** Evaluates metric UV coordinates in the supplied frame. */
 	readPortPoint,
+	/** Owner-local socket name, caller-defined role and convex CCW aperture in frame meters. */
 	type ObjectPort,
+	/** Rigid metric frame. */
 	type PortFrame
 } from './port';

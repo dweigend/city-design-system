@@ -74,4 +74,5 @@ export { readParcelStoreyWindow } from './base';
 /** Minimum area of existing land that takes a planted grove, in square meters. */
 export { minimumPlantingAreaM2 } from './park-mask';
 
+/** Places urban stock from the layout seed and shared park mask, with blocks cached on demand. */
 export { createCityHouseStock } from './city-stock';

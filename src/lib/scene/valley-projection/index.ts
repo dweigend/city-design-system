@@ -232,7 +232,12 @@ function project(
 		)
 	});
 }
+/** Projects the trunk channel aligned to the horizontal axis of the valley plan. */
 export { projectMeander } from './meander';
 
-/** Reads true-height relief and planimetric water coverage from a projection. */
-export { readValleyKpis, readValleyReadings } from './readings';
+export {
+	/** Reads true-height relief and planimetric water coverage for the displayed window. */
+	readValleyKpis,
+	/** Reports true-meter and planimetric readings for the displayed river window. */
+	readValleyReadings
+} from './readings';

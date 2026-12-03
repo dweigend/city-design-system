@@ -16,19 +16,35 @@ import { readOccupiedBuilding, readTerminalStock, type EntranceApproach } from '
 import { readEntranceApproach, approachVolume, terrainUpper } from './approach';
 import { readInfrastructure } from './infrastructure';
 
-export { createVerticalMatches, type VerticalMatchInput } from './match';
+export {
+	/** Fully rematches the supplied active snapshot in role, distance and canonical pair order. */
+	createVerticalMatches,
+	/** The physical snapshot and terrain bounds callback supplied to a full rematch. */
+	type VerticalMatchInput
+} from './match';
 export type {
+	/** Authored terminal and committed circulation data on an occupied face. */
 	BuildingPort,
+	/** Roles of city ports. */
 	CityPortRole,
+	/** Face-local rectangular opening committed at one named socket. */
 	PortOpening,
+	/** The three roles with physical sections and route assembly. */
 	VerticalRole,
+	/** Physical section relative to an endpoint's deck plane or pipe axis. */
 	VerticalSection,
+	/** Spatial obstruction with a counterclockwise convex outline and vertical limits in meters. */
 	VerticalSolid,
+	/** A committed pair, measured centerline and the exact bounding section used for clearance. */
 	VerticalSpan
 } from './types';
+/** Validated route from a public portal to a building entrance, in world meters. */
 export type { EntranceApproach } from './occupancy';
+/** A one-way utility link; terminals are addressed separately from the pedestrian network. */
 export type { ServiceEdge } from './graph';
+/** Surveys each entrance segment across the usable stair width, including terrain and bank margins. */
 export { readEntranceApproach } from './approach';
+/** Reads world-space shell parts for buildings with committed openings. */
 export { readConnectedBuildings } from './shell';
 
 type Survey = Parameters<typeof readCityMovement>;
@@ -140,4 +156,5 @@ function composeVerticalCity(
 	};
 }
 
+/** Selects whole spans for the study window and detail limit, in canonical match order. */
 export { readVisibleVerticalLinks } from './display';

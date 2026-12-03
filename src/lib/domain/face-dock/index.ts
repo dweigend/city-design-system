@@ -2,6 +2,7 @@
 export {
 	/** Builds a socket on a convex planar polygon wound toward the free side. */
 	createFaceSocket,
+	/** Adapts the aperture of a rigid port to the convex face used for solid docking. */
 	createFaceSocketFromPort,
 	/** Reads planar supporting sockets from the singly incident faces of a city lattice. */
 	readLatticeFaceSockets,
@@ -16,6 +17,7 @@ export {
 	createDockedModule,
 	/** Seats a local placeable object on a socket and checks the occupied bounds. */
 	fitDockedModule,
+	/** Checks for opposing coincident faces with a fitting aperture and no solid overlap. */
 	hasDockContact,
 	/** The placed object and collision bounds, or the reason the candidate was rejected. */
 	type DockFit,

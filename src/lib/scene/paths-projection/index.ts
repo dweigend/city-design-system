@@ -48,4 +48,5 @@ export {
 	type TubeProjection
 } from './tubes';
 
+/** Projects committed skywalk sections and directed service conduits in the host metric frame. */
 export { projectBuildingLinks } from './building-links';
