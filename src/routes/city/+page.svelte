@@ -3,12 +3,12 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
-	import { resolveInput } from '$lib/core/params';
 	import { Random } from '$lib/core/random';
 	import {
 		cityFocusPreset,
 		cityHeightScaleStoreys,
 		cityPresentation,
+		readCityStudyLayers,
 		type FocusChoice
 	} from '$lib/scene/city-volume-projection';
 	import { Button } from '$lib/ui/button';
@@ -57,13 +57,8 @@
 		focusChoices.find((value) => value === query.get('focus'))
 	);
 	let stepControls = $state<HTMLDivElement>();
-	let taperEdit = $state.raw<{ session: typeof session; value: number }>();
-	const taperOverride = $derived.by(() => {
-		const field = snapshot.inputs.taper;
-		if (taperEdit?.session !== session || !field || (field.kind && field.kind !== 'number')) return;
-		return resolveInput({ taper: field }, { taper: taperEdit.value }).taper;
-	});
-	const taper = $derived(taperOverride ?? Number(frame.input.taper ?? 0));
+	const shipped = $derived(snapshot.source === snapshot.preset.source);
+	const taper = $derived(Number((shipped ? snapshot.input.taper : frame.input.taper) ?? 0));
 
 	$effect(() => {
 		const current = demo;
@@ -72,7 +67,8 @@
 	});
 
 	function setValue(key: string, value: Input[string]) {
-		if (key === 'taper' && typeof value === 'number') taperEdit = { session, value };
+		if (shipped && key === 'taper' && typeof value === 'number')
+			session.setPresentationInput(key, value);
 		else session.setInput({ ...snapshot.input, [key]: value });
 	}
 
@@ -88,17 +84,15 @@
 
 	function reset() {
 		stepControls?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
-		taperEdit = undefined;
 		demo.reset();
 	}
 
 	const groups = $derived(
-		readGroups(
-			snapshot.inputs,
-			{ ...snapshot.input, ...(taperOverride === undefined ? {} : { taper: taperOverride }) },
-			setValue,
-			['seed', 'city', ...(step === '01' ? ['storeys', 'complexity'] : [])]
-		).map((group) => ({
+		readGroups(snapshot.inputs, snapshot.input, setValue, [
+			'seed',
+			'city',
+			...(step === '01' ? ['storeys', 'complexity'] : [])
+		]).map((group) => ({
 			...group,
 			controls: group.controls.map((control) =>
 				control.kind === 'number' ? { ...control, unit: '' } : control
@@ -112,21 +106,7 @@
 		groups.filter(({ id }) => ![layout, settlement, terrain].includes(id))
 	);
 
-	const layers = $derived.by(() => {
-		if (!city) return;
-		const { groundCount, envelopeCount, memberCount } = city;
-		const { drawables } = frame;
-		const memberStart = groundCount + envelopeCount;
-		const connectionStart = memberStart + memberCount;
-		return {
-			terrain: drawables.slice(0, groundCount),
-			envelope: drawables
-				.slice(groundCount, memberStart)
-				.flatMap(({ cityBody, ...part }) => (cityBody ? [{ ...part, ...cityBody }] : [])),
-			members: drawables.slice(memberStart, connectionStart),
-			connections: drawables.slice(connectionStart)
-		};
-	});
+	const layers = $derived(city && readCityStudyLayers(city, frame.drawables));
 	const focusState = $derived(
 		readCityStepFocus(
 			step,
@@ -136,11 +116,9 @@
 		)
 	);
 	const presentation = $derived(
-		city &&
-			layers &&
+		layers &&
 			cityPresentation({
 				...layers,
-				...city,
 				focus: focusState.active,
 				trueScale: profile === 'true',
 				taper
@@ -181,7 +159,7 @@
 		<div class="city-steps" bind:this={stepControls}>
 			<ToggleGroup label="City steps" items={demo.steps} bind:value={() => step, demo.selectStep} />
 		</div>
-		{#if snapshot.codeOpen && (snapshot.canReset || taperOverride !== undefined)}
+		{#if snapshot.codeOpen && snapshot.canReset}
 			<IconButton label="Reset to preset" icon="reset" size="s" onclick={reset} />
 		{/if}
 	{/snippet}

@@ -24,18 +24,7 @@ const stage = {
 const prepare = createCityStudy();
 
 // 3 Inputs
-const fields = cityStudyInputs;
-export const inputs = defineInput({
-	grid: fields.grid,
-	parcels: fields.parcels,
-	storeys: fields.storeys,
-	complexity: fields.complexity,
-	seed: fields.seed,
-	city: fields.city,
-	sinuosity: fields.sinuosity,
-	relief: fields.relief,
-	runoff: fields.runoff
-});
+export const inputs = defineInput(cityStudyInputs);
 type Input = InputValues<typeof inputs>;
 
 // 4 Visualization
@@ -59,14 +48,12 @@ export default function* draw(input: Input) {
 		envelope: stock.drawables,
 		peak: stock.peakHeightM
 	});
-	const detail = stock.readDetails();
-	let result = detail.next();
-	while (!result.done) result = detail.next();
+	const detail = yield* stock.readDetails();
 
 	// Readings
 	return projectCityStudy(study, stage, {
-		envelope: result.value.drawables,
-		connections: result.value.links,
+		envelope: detail.drawables,
+		connections: detail.links,
 		peak: stock.peakHeightM
 	});
 }

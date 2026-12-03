@@ -95,6 +95,8 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		pending: false,
 		diagnostics: []
 	};
+	let acceptedFrame = snapshot.frame;
+	let presentationValues: Input = {};
 	let active: Job | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let viewRevision = 0;
@@ -141,6 +143,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	function accept(job: Job, frame: Frame) {
 		if (!current(job)) return;
 		const input = normalizeInput(schema, frame.input, true);
+		acceptedFrame = frame;
 		active = undefined;
 		update({
 			input,
@@ -153,7 +156,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	function fail(job: Job, diagnostic: Diagnostic) {
 		if (!current(job)) return;
 		active = undefined;
-		update({ pending: false, diagnostics: [diagnostic] });
+		update({ frame: acceptedFrame, pending: false, diagnostics: [diagnostic] });
 	}
 
 	function report(job: Job, error: unknown) {
@@ -241,12 +244,13 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 				)
 			);
 			sourceAccepted = source;
+			acceptedFrame = frame;
 			active = undefined;
 			const maySetView = presetViewRevision === viewRevision;
 			presetViewRevision = undefined;
 			update({
 				inputs: nextInputs,
-				input: frame.input,
+				input: { ...frame.input, ...presentationValues },
 				frame,
 				pending: false,
 				view: maySetView ? (frame.view ?? options.initialView) : snapshot.view
@@ -265,6 +269,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		);
 		const input = normalizeInput(inputs, { ...preset.input, ...values });
 		sourceAccepted = undefined;
+		presentationValues = {};
 		presetInput = normalizeInput(inputs, preset.input);
 		resumeSource = false;
 		edited = undefined;
@@ -336,6 +341,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			if (closed || !snapshot.codeOpen || source === snapshot.source) return;
 			resumeSource = false;
 			const { input } = snapshot;
+			presentationValues = {};
 			const job = begin('source', { source, modified: false });
 			timer = setTimeout(() => {
 				timer = undefined;
@@ -344,6 +350,21 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			}, defaults.codeDebounceMs);
 		},
 		setInput,
+		/** Updates a shipped presentation control without regenerating geometry. */
+		setPresentationInput(key: string, value: Input[string]) {
+			if (
+				!options.run ||
+				closed ||
+				snapshot.source !== snapshot.preset.source ||
+				!Object.hasOwn(snapshot.inputs, key)
+			)
+				return;
+			const input = normalizeInput(snapshot.inputs, { ...snapshot.input, [key]: value });
+			if (Object.is(input[key], snapshot.input[key])) return;
+			values = { ...values, [key]: input[key] };
+			presentationValues = { ...presentationValues, [key]: input[key] };
+			update({ input, modified: true });
+		},
 		commitInput() {
 			if (closed || active?.kind !== 'draft') return;
 			active.kind = 'model';

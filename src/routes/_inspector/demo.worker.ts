@@ -1,5 +1,5 @@
 import { createDemoRunner } from './demo-runner';
-import type { DemoRun } from './demo-wire';
+import type { DemoCommand } from './demo-wire';
 import { readPresetEntries } from './preset-path';
 
 const presets = new Map(
@@ -19,12 +19,25 @@ self.addEventListener(
 	({ ports: [port] }: MessageEvent) => {
 		if (!port) return;
 		const send = port.postMessage.bind(port);
-		port.onmessage = async ({ data }: MessageEvent<DemoRun>) => {
+		let active: { revision: number; controller: AbortController } | undefined;
+		port.onmessage = async ({ data }: MessageEvent<DemoCommand>) => {
+			if ('cancel' in data) {
+				if (active?.revision === data.cancel) active.controller.abort();
+				return;
+			}
+			const job = { revision: data.revision, controller: new AbortController() };
+			active = job;
 			const { reply, transfer } = await run(
 				data,
 				(revision) => send({ loaded: revision }),
-				(preview, transfer) => send({ preview }, transfer)
+				(preview, transfer) => send({ preview }, transfer),
+				async () => {
+					// Service queued port messages before resuming the detail generator.
+					await new Promise<void>((resolve) => setTimeout(resolve, 0));
+					job.controller.signal.throwIfAborted();
+				}
 			);
+			active = undefined;
 			send(reply, transfer ?? []);
 		};
 	},

@@ -1811,6 +1811,55 @@ for (const viewport of [
 	});
 }
 
+journeys('switches City to Plan during the Buildings detail pass', async ({ page }) => {
+	const workers: string[] = [];
+	page.on('worker', (worker) => workers.push(worker.url()));
+	await open(page, '/city?preset=buildings');
+	const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
+	const stage = hero.locator('.demo-stage');
+	const canvas = stage.locator('canvas');
+	await expect(canvas).toHaveAccessibleName('Occupied buildings on the city height profile');
+	await expect(stage).toHaveAttribute('aria-busy', 'true');
+	const mounted = await canvas.elementHandle();
+	await hero
+		.getByRole('radiogroup', { name: 'City steps' })
+		.getByRole('radio', { name: 'Plan', exact: true })
+		.click();
+	await expect(canvas).toHaveAccessibleName(
+		'City plan showing pedestrian lanes, bridges and holdings'
+	);
+	await expect(stage).toHaveAttribute('aria-busy', 'false');
+	await readyStages(page, 1);
+	expect(await mounted.evaluate((element) => element.isConnected)).toBe(true);
+	expect(workers.filter((url) => url.includes('demo.worker'))).toHaveLength(1);
+});
+
+journeys('sends City taper changes to an edited preset', async ({ page }) => {
+	await open(page, '/city?preset=districts');
+	const canvas = (await readyStages(page, 1)).first();
+	const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
+	const taper = hero.getByRole('slider', { name: 'Taper', exact: true });
+	await taper.press('Home');
+	await hero.getByRole('button', { name: 'Code', exact: true }).click();
+	const source = hero.getByRole('region', { name: 'Preset source' });
+	const shipped = await readFile(
+		new URL('../../src/routes/city/presets/2-districts.ts', import.meta.url),
+		'utf8'
+	);
+	await source
+		.locator('.cm-content')
+		.fill(
+			shipped.replace(
+				'projectCityStudy(study, stage, {',
+				'projectCityStudy(study, { ...stage, label: String(input.taper) }, {'
+			)
+		);
+	await expect(canvas).toHaveAccessibleName('-1');
+	await taper.press('End');
+	await expect(canvas).toHaveAccessibleName('1');
+	await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
+});
+
 journeys('commits city geometry sliders and previews taper live', async ({ page }) => {
 	await open(page, '/city?step=04&seed=42&parcels=12&storeys=21&complexity=0&taper=-1');
 	const canvas = (await readyStages(page, 1)).first();

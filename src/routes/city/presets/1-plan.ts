@@ -23,18 +23,7 @@ const stage = {
 const prepare = createCityStudy();
 
 // 3 Inputs
-const fields = cityStudyInputs;
-export const inputs = defineInput({
-	grid: fields.grid,
-	parcels: fields.parcels,
-	storeys: fields.storeys,
-	complexity: fields.complexity,
-	seed: fields.seed,
-	city: fields.city,
-	sinuosity: fields.sinuosity,
-	relief: fields.relief,
-	runoff: fields.runoff
-});
+export const inputs = defineInput(cityStudyInputs);
 type Input = InputValues<typeof inputs>;
 
 // 4 Visualization

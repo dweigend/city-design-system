@@ -1,6 +1,13 @@
 import { defaults } from '../../config/inspector';
 import { decodeOutput } from './codec';
-import type { DemoFrame, DemoFrameReply, DemoMessage, DemoResult, DemoRun } from './demo-wire';
+import type {
+	DemoCommand,
+	DemoFrame,
+	DemoFrameReply,
+	DemoMessage,
+	DemoResult,
+	DemoRun
+} from './demo-wire';
 
 type Request = {
 	job: DemoRun;
@@ -152,8 +159,13 @@ export function openDemoWorker() {
 				if (signal.aborted) reject(cancelled());
 				else if (!active) send(request);
 				else {
+					const supersedesActive = !pending;
 					pending?.reject(cancelled());
 					pending = request;
+					if (supersedesActive) {
+						const command: DemoCommand = { cancel: active.job.revision };
+						connection?.port.postMessage(command);
+					}
 				}
 			});
 		},

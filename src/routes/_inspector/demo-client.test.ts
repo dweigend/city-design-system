@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { defaults } from '../../config/inspector';
 import { openDemoWorker } from './demo-client';
-import type { DemoFrameReply, DemoRun } from './demo-wire';
+import type { DemoCommand, DemoFrameReply, DemoRun } from './demo-wire';
 
 class TestPort {
 	peer?: TestPort;
@@ -30,6 +30,7 @@ class TestWorker {
 	static instances: TestWorker[] = [];
 	onerror?: (event: Pick<ErrorEvent, 'message' | 'preventDefault'>) => void;
 	requests: DemoRun[] = [];
+	cancellations: number[] = [];
 	port?: TestPort;
 	terminated = false;
 
@@ -40,7 +41,11 @@ class TestWorker {
 	postMessage(data: null, [port]: [TestPort]) {
 		expect(data).toBeNull();
 		this.port = port;
-		port.onmessage = (event) => this.requests.push(event.data as DemoRun);
+		port.onmessage = (event) => {
+			const command = event.data as DemoCommand;
+			if ('cancel' in command) this.cancellations.push(command.cancel);
+			else this.requests.push(command);
+		};
 	}
 
 	terminate() {
@@ -202,7 +207,7 @@ test('starts the execution watchdog once after the current revision loads', asyn
 	}
 });
 
-test('a validated preview extends the watchdog and keeps the job active until its final frame', async () => {
+test('supersedes progressive detail through the private port and keeps the worker warm', async () => {
 	const timers = spyOn(globalThis, 'setTimeout');
 	const client = openDemoWorker();
 	const signal = new AbortController().signal;
@@ -229,9 +234,13 @@ test('a validated preview extends the watchdog and keeps the job active until it
 		expect(frames).toEqual(['Preview']);
 		expect(timers.mock.calls.at(-1)?.[1]).toBe(defaults.codeDetailTimeoutMs);
 
-		const newer = client.request({ ...latest, source: 'edited' }, signal);
+		const plan = { ...latest, preset: 'city/plan', source: 'edited' };
+		const newer = client.request(plan, signal);
 		expect(worker.requests).toHaveLength(1);
-		worker.port?.postMessage({ ...preview, stage: { ...preview.stage, label: 'Detailed' } });
+		expect(worker.cancellations).toEqual([initial.revision]);
+		worker.reply(initial.revision, 'Detail cancelled at a checkpoint');
+		expect(worker.requests).toEqual([{ ...initial, source: 'edited' }, plan]);
+		expect(worker.terminated).toBe(false);
 		expect(await running).toHaveProperty('name', 'AbortError');
 		worker.reply(latest.revision, 'latest');
 		expect(await newer).toMatchObject({ ok: false, diagnostic: { message: 'latest' } });

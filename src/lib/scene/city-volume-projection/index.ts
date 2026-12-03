@@ -327,6 +327,8 @@ export {
 	createCityStudy,
 	/** Collects city geometry, readings and framing data for a preset. */
 	projectCityStudy,
+	/** Validates the layer boundaries and restores city body metadata for presentation. */
+	readCityStudyLayers,
 	/** Projects plan and holding overlays without drawing merged interior edges. */
 	projectCityPlan,
 	/** Streams the vertices bounding the untapered city envelope. */

@@ -7,6 +7,7 @@ import {
 	cityElevation,
 	cityStudyInputs,
 	createCityStudy,
+	readCityStudyLayers,
 	readCityStock,
 	readCityStockWindow,
 	readCitySubjectPoints,
@@ -192,3 +193,29 @@ test.each([6800, citySiteParams.citySize.max])(
 	},
 	30_000
 );
+
+test('city presentation restores body metadata and rejects misplaced layers', () => {
+	const city = {
+		groundCount: 1,
+		envelopeCount: 1,
+		memberCount: 1,
+		shares: { detached: 0, block: 0, center: 1 },
+		relief: 0,
+		maxProfileScale: 1,
+		peak: 14,
+		levelHeightM: 3.5,
+		storeysPerLevel: 1
+	};
+	const ground = { id: 'ground' };
+	const cityBody = { kind: 'center', role: 'body', levels: 4, drawn: false } as const;
+	const body = { id: 'tower', cityBody };
+	const member = { id: 'lattice' };
+	const link = { id: 'bridge' };
+	const layers = readCityStudyLayers(city, [ground, body, member, link]);
+	expect(layers.terrain).toEqual([ground]);
+	expect(layers.envelope).toEqual([{ id: 'tower', ...cityBody }]);
+	expect(layers.members).toEqual([member]);
+	expect(layers.connections).toEqual([link]);
+	expect(() => readCityStudyLayers(city, [ground, member, body, link])).toThrow(RangeError);
+	expect(() => readCityStudyLayers(city, [ground, body])).toThrow(RangeError);
+});

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { defineInput } from '$lib/core/params';
+import type { DemoResult } from './demo-wire';
 import { createSession, toStage, type SessionOptions } from './session';
 import type { CodeResult, Frame, Input } from './types';
 
@@ -283,3 +284,45 @@ test('clears modified badge when slider returns to the preset value with unchang
 	expect(session.snapshot.canReset).toBe(false);
 	session.close();
 });
+
+for (const failure of ['detail failed', 'Preset detail timed out.']) {
+	test(`restores the last final frame when a preview ends with "${failure}"`, async () => {
+		const timing = { setupMs: 0, drawMs: 0, encodeMs: 0, triangles: 0 };
+		const accepted = { ...frame({ height: 3 }), timing };
+		const previewFrame = { ...frame({ height: 5 }), timing };
+		const detail = Promise.withResolvers<DemoResult>();
+		const released = Promise.withResolvers<void>();
+		const session = createSession(
+			{
+				schema,
+				presets: presets.map((preset) => ({ ...preset, inputs: schema })),
+				initialFrame: frame(presets[0].input),
+				initialView: 'iso',
+				async run(job, _signal, publishPreview) {
+					if (job.values.height === 3) return { ok: true, inputs: schema, frame: accepted };
+					publishPreview(previewFrame);
+					await detail.promise;
+					if (failure === 'Preset detail timed out.') throw new Error(failure);
+					return { ok: false, diagnostic: { message: failure } };
+				}
+			},
+			(snapshot) => {
+				if (!snapshot.pending && snapshot.diagnostics.length) released.resolve();
+			}
+		);
+		try {
+			session.setInput({ height: 3 });
+			await Promise.resolve();
+			expect(session.snapshot.frame).toBe(accepted);
+			session.setInput({ height: 5 });
+			expect(session.snapshot.frame).toBe(previewFrame);
+			expect(session.snapshot.pending).toBe(true);
+			detail.resolve({ ok: false, diagnostic: { message: failure } });
+			await released.promise;
+			expect(session.snapshot.frame).toBe(accepted);
+			expect(session.snapshot.diagnostics).toEqual([{ message: failure }]);
+		} finally {
+			session.close();
+		}
+	});
+}

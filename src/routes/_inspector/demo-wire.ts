@@ -24,6 +24,8 @@ export type DemoRun = {
 	inputKinds: Readonly<Record<string, string>>;
 };
 
+export type DemoCommand = DemoRun | { cancel: number };
+
 export type DemoTiming = { setupMs: number; drawMs: number; encodeMs: number; triangles: number };
 
 export type DemoFrame = Frame & { timing: DemoTiming };

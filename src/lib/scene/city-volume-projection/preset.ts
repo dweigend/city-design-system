@@ -222,3 +222,31 @@ export function projectCityStudy(
 		]
 	};
 }
+
+export function readCityStudyLayers<T extends object>(
+	city: CityStageData,
+	drawables: readonly (T & { readonly cityBody?: CityBodyData })[]
+) {
+	const { groundCount, envelopeCount, memberCount } = city;
+	const memberStart = groundCount + envelopeCount;
+	const connectionStart = memberStart + memberCount;
+	const invalidLayers =
+		'City layers must list ground, city bodies, members and connections in order';
+	if (
+		![groundCount, envelopeCount, memberCount].every(
+			(count) => Number.isSafeInteger(count) && count >= 0
+		) ||
+		connectionStart > drawables.length
+	)
+		throw new RangeError(invalidLayers);
+	const terrain = drawables.slice(0, groundCount);
+	const members = drawables.slice(memberStart, connectionStart);
+	const connections = drawables.slice(connectionStart);
+	const envelope = drawables.slice(groundCount, memberStart).map(({ cityBody, ...part }) => {
+		if (!cityBody) throw new RangeError(invalidLayers);
+		return { ...part, ...cityBody };
+	});
+	if ([terrain, members, connections].some((layer) => layer.some(({ cityBody }) => cityBody)))
+		throw new RangeError(invalidLayers);
+	return { ...city, terrain, envelope, members, connections };
+}

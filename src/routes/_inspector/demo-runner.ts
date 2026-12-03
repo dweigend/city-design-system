@@ -1,3 +1,4 @@
+import { readCityStudyLayers } from '$lib/scene/city-volume-projection';
 import { defineInput, resolveInput, type InputSchema } from '$lib/core/params';
 import { familyNames, surfaceLevels } from '$lib/domain/material';
 import { defaults } from '../../config/inspector';
@@ -239,15 +240,7 @@ function encodeVisualization(
 		inputs
 	);
 	if (frame.kind !== 'frame') throw new Error('Expected a visualization frame');
-	if (stage.city) {
-		const { groundCount, envelopeCount, memberCount } = stage.city;
-		const end = groundCount + envelopeCount;
-		if (
-			end + memberCount > frame.drawables.length ||
-			frame.drawables.slice(groundCount, end).some(({ cityBody }) => !cityBody)
-		)
-			invalid('Visualization.stage.city', 'expected ground, city bodies and members in order');
-	}
+	if (stage.city) readCityStudyLayers(stage.city, frame.drawables);
 	const timing = {
 		setupMs: prepared - start,
 		drawMs: drawn - prepared,
@@ -258,6 +251,28 @@ function encodeVisualization(
 		)
 	};
 	return { reply: { revision, ok: true, inputs, frame, stage, timing }, transfer };
+}
+
+/** Reads one preview, then cooperatively runs any detail steps that yield without a frame. */
+async function finishVisualization(
+	progress: Generator<unknown, unknown>,
+	publish: (value: unknown) => void,
+	checkpoint?: () => Promise<void>
+) {
+	try {
+		const preview = progress.next();
+		if (preview.done) return preview.value;
+		publish(preview.value);
+		while (true) {
+			await checkpoint?.();
+			const step = progress.next();
+			if (step.done) return step.value;
+			if (step.value !== undefined)
+				invalid('Visualization', 'expected detail steps or the final frame after the preview');
+		}
+	} finally {
+		progress.return(undefined);
+	}
 }
 
 export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset) {
@@ -279,7 +294,8 @@ export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset
 	return async (
 		run: DemoRun,
 		loaded?: (revision: number) => void,
-		publishPreview?: (preview: DemoFrameReply, transfer: ArrayBuffer[]) => void
+		publishPreview?: (preview: DemoFrameReply, transfer: ArrayBuffer[]) => void,
+		checkpoint?: () => Promise<void>
 	): Promise<{ reply: DemoReply; transfer?: ArrayBuffer[] }> => {
 		const { revision, source, preset } = run;
 		try {
@@ -298,22 +314,21 @@ export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset
 			const input = resolveInput(module.inputs, values);
 			let visualization = await module.default(input, capture);
 			if (isProgressive(visualization)) {
-				const preview = visualization.next();
-				if (preview.done) visualization = preview.value;
-				else {
-					const interim = encodeVisualization(
-						preview.value,
-						revision,
-						input,
-						module.inputs,
-						start,
-						prepared
-					);
-					publishPreview?.(interim.reply, interim.transfer);
-					const final = visualization.next();
-					if (!final.done) invalid('Visualization', 'expected one preview and one final frame');
-					visualization = final.value;
-				}
+				visualization = await finishVisualization(
+					visualization,
+					(preview) => {
+						const interim = encodeVisualization(
+							preview,
+							revision,
+							input,
+							module.inputs,
+							start,
+							prepared
+						);
+						publishPreview?.(interim.reply, interim.transfer);
+					},
+					checkpoint
+				);
 			}
 			const result = encodeVisualization(
 				visualization,
