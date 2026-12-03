@@ -1,6 +1,12 @@
 /** Module: Composes cycle and flow tracks into one score that is read at any time. */
 import { readCurve, readPhase, type Curve } from '../../core/time-curve';
-import { readFlow, type FlowObservation, type FlowRun, type PulseTrain } from '../flow-run';
+import {
+	readFlow,
+	readFlowAt,
+	type FlowObservation,
+	type FlowRun,
+	type PulseTrain
+} from '../flow-run';
 
 type TrackTiming = Readonly<{
 	/** Stable address of the track inside its score. */
@@ -106,12 +112,23 @@ function readShare(score: Score, timeS: number) {
 	return Math.min(1, Math.max(0, timeS / score.durationS));
 }
 
+/** The phase of a track inside its current repeat. Every repeat wraps into [0, 1), so an open
+ * curve starts again on each lap. Only a bounded score reaches share 1; it ends on the end of
+ * its last repeat instead of the start of a next one. */
+function readTrackPhase(track: Track, share: number) {
+	const turns = share * track.laps + track.offset;
+	const phase = turns - Math.floor(turns);
+	if (share === 1 && phase === 0) return 1;
+	// Rounding can lift a tiny negative turn to exactly one.
+	return phase < 1 ? phase : 0;
+}
+
 function readCycle(track: CycleTrack, share: number) {
-	return readCurve(track.curve, share * track.laps + track.offset);
+	return readCurve(track.curve, readTrackPhase(track, share));
 }
 
 function readGated(track: FlowTrack, share: number, gain: number): FlowObservation {
-	const flow = readFlow(track.run, track.train, share * track.laps + track.offset);
+	const flow = readFlow(track.run, track.train, readTrackPhase(track, share));
 	if (gain === 1) return flow;
 	return { intensities: flow.intensities.map((value) => value * gain), heads: flow.heads };
 }
@@ -124,12 +141,13 @@ function clampGain(value: number | undefined) {
  * Reads every track at a time in seconds. A looping score wraps the time into its duration; a
  * bounded score clamps it. Cycle tracks are read first, in authored order, then flow tracks, so
  * a gain may name a cycle declared anywhere. The result depends on the score and the time only.
- * Throws RangeError for a nonfinite time. Returns detached data.
+ * Throws RangeError for a nonfinite time. Returns detached data; `values` and `flows` have no
+ * prototype, so any track id is an own key.
  */
 export function readScore(score: Score, timeS: number): ScoreObservation {
 	const share = readShare(score, timeS);
-	const values: Record<string, number> = {};
-	const flows: Record<string, FlowObservation> = {};
+	const values = Object.create(null) as Record<string, number>;
+	const flows = Object.create(null) as Record<string, FlowObservation>;
 	for (const track of score.tracks)
 		if (track.kind === 'cycle') values[track.id] = readCycle(track, share);
 	for (const track of score.tracks)
@@ -142,27 +160,32 @@ export function readScore(score: Score, timeS: number): ScoreObservation {
 	return { timeS: share * score.durationS, share, values, flows };
 }
 
-function readLaneValue(score: Score, track: Track, share: number) {
-	if (track.kind === 'cycle') return readCycle(track, share);
-	const gain = score.tracks.find(({ id }) => id === track.gain);
-	const level = clampGain(gain?.kind === 'cycle' ? readCycle(gain, share) : undefined);
-	return readGated(track, share, level).intensities[0];
+/** Reads one track at a share of the score. A flow is read where its pulses leave the source:
+ * at the middle of the first segment, or of the last for a backward train. */
+function laneReader(score: Score, track: Track): (share: number) => number {
+	if (track.kind === 'cycle') return (share) => readCycle(track, share);
+	const { run, train } = track;
+	const gate = score.tracks.find(({ id }) => id === track.gain);
+	const source = run.segments[train.direction === 'forward' ? 0 : run.segments.length - 1];
+	return (share) =>
+		readFlowAt(run, train, readTrackPhase(track, share), source.distanceM) *
+		clampGain(gate?.kind === 'cycle' ? readCycle(gate, share) : undefined);
 }
 
 /**
  * Reads one track at `sampleCount + 1` evenly spaced shares from 0 to 1 inclusive, for drawing it
- * as a lane of the timeline. A cycle gives its value; a flow gives the intensity of its first
- * segment, which shows each pulse as it leaves the source. A looping lane ends on its first
- * value. Throws RangeError for an unknown track (`unknown-track`) or a sample count that is not a
- * positive integer (`invalid-sample-count`).
+ * as a lane of the timeline. A cycle gives its value; a flow gives the intensity of its
+ * source-side segment, which shows each pulse as it leaves the source. A looping lane ends on its
+ * first value. Throws RangeError for an unknown track (`unknown-track`) or a sample count that is
+ * not a positive integer (`invalid-sample-count`).
  */
 export function readScoreLane(score: Score, trackId: string, sampleCount: number): number[] {
 	const track = score.tracks.find(({ id }) => id === trackId);
 	if (!track) throw new RangeError('unknown-track');
 	if (!Number.isSafeInteger(sampleCount) || sampleCount < 1)
 		throw new RangeError('invalid-sample-count');
-	return Array.from({ length: sampleCount + 1 }, (_, sample) => {
-		const share = sample / sampleCount;
-		return readLaneValue(score, track, score.loop && sample === sampleCount ? 0 : share);
-	});
+	const read = laneReader(score, track);
+	return Array.from({ length: sampleCount + 1 }, (_, sample) =>
+		read(score.loop && sample === sampleCount ? 0 : sample / sampleCount)
+	);
 }

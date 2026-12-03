@@ -13,6 +13,8 @@
 		step: number;
 		/** Bind the current number, for example bind:value={height}. */
 		value: number;
+		/** Text shown and announced in place of the number, for example "1.03 s" for a position. */
+		valueText?: string;
 		/** Called when pointer or keyboard adjustment is committed. */
 		onCommit?: (value: number) => void;
 	}
@@ -22,13 +24,15 @@
 		maximumFractionDigits: defaults.sliderValueFractionDigits,
 		useGrouping: false
 	});
-	let { label, min, max, step, value = $bindable(), onCommit }: Props = $props();
+	let { label, min, max, step, value = $bindable(), valueText, onCommit }: Props = $props();
 </script>
 
 <div class="control-slider-field">
 	<div class="control-slider-head">
 		<span class="label" {id}>{label}</span>
-		<span class="data control-slider-value" aria-hidden="true">{readValue.format(value)}</span>
+		<span class="data control-slider-value" aria-hidden="true"
+			>{valueText ?? readValue.format(value)}</span
+		>
 	</div>
 	<Primitive.Root
 		class="control-slider"
@@ -45,6 +49,7 @@
 		<Primitive.Thumb
 			class="control-slider-thumb"
 			aria-labelledby={id}
+			aria-valuetext={valueText}
 			index={/* Exact arithmetic: the only slider thumb is first. */ 0}
 		/>
 	</Primitive.Root>

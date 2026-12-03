@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { createFlowRun, createPulseTrain, readFlow } from './index';
+import { defineCurve } from '../../core/time-curve';
+import { createFlowRun, createPulseTrain, readFlow, readFlowAt } from './index';
 import { example } from './example';
 
 test('cuts each edge into equal segments that meet exactly at vertices', () => {
@@ -48,6 +49,49 @@ test('the default profile rises from a dark head and fades to a dark tail', () =
 	// The segment nearest the head is still rising; the one at the tail has faded out.
 	expect(intensities[6]).toBeLessThan(intensities[5]);
 	expect(intensities[0]).toBeLessThan(intensities[1]);
+});
+
+test('reads one position like the segment whose middle lies there, in both directions', () => {
+	const { run, train } = example();
+	const back = createPulseTrain({ ...train, direction: 'backward' });
+	for (const each of [train, back]) {
+		const { intensities } = readFlow(run, each, 0.125);
+		expect(run.segments.map(({ distanceM }) => readFlowAt(run, each, 0.125, distanceM))).toEqual([
+			...intensities
+		]);
+	}
+	// Half a meter behind the head, an eighth of the 4 m fade has passed.
+	expect(readFlowAt(run, train, 0.125, 0.5)).toBe(0.875);
+	expect(() => readFlowAt(run, train, 0.125, NaN)).toThrow('non-finite-distance');
+});
+
+test('a profile is an open curve of intensities, checked when the train is created', () => {
+	const closed = defineCurve([
+		{ at: 0, value: 0 },
+		{ at: 0.5, value: 1 }
+	]);
+	expect(() => createPulseTrain({ spacingM: 4, lengthM: 2, profile: closed })).toThrow(
+		'closed-profile'
+	);
+	for (const value of [1.5, -0.25]) {
+		const outside = defineCurve(
+			[
+				{ at: 0, value },
+				{ at: 1, value: 0 }
+			],
+			{ closed: false }
+		);
+		expect(() => createPulseTrain({ spacingM: 4, lengthM: 2, profile: outside })).toThrow(
+			'profile-outside-unit-range'
+		);
+	}
+});
+
+test('points made while cutting an edge are frozen like its vertices', () => {
+	const { run } = example();
+	expect(run.segments.every(({ from, to }) => Object.isFrozen(from) && Object.isFrozen(to))).toBe(
+		true
+	);
 });
 
 test('rejects degenerate runs and pulses that overlap, and detaches from its input', () => {

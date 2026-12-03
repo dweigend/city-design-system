@@ -20,10 +20,11 @@ export const settings = defineSettings({
 	motionFrameSlackShare: {
 		value: 0.75,
 		unit: 'share of frame interval',
-		meaning: 'Share of the capped frame interval after which the next frame is due',
+		meaning:
+			'Share of the capped frame interval after which a display callback may take the frame due at its end',
 		bounds: { exclusiveMin: 0, max: 1 },
 		rationale:
-			'Display callbacks jitter by a millisecond or two; without slack a 60 Hz display would drop every other frame.'
+			'Display callbacks jitter by a millisecond or two; without slack a 60 Hz display would drop every other frame. Due times still advance by whole intervals, so the cap holds.'
 	},
 	flowSegmentWidthM: {
 		value: 0.6,

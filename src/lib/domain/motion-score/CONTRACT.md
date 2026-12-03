@@ -5,9 +5,11 @@ data. `readScore(score, timeS)` is a pure function: the same score and time give
 observation, in any order of calls, with nothing stored between readings. Playing, pausing and
 scrubbing are therefore the same operation as reading, at different times.
 
-A track repeats a whole number of laps per score loop and may shift by a share of its lap. Because
+A track repeats a whole number of laps per score loop and may shift by a share of its lap. Each
+repeat reads the track's curve from 0 again, so an open ramp with two laps rises twice. Because
 laps are whole, every track returns to its starting state when a looping score wraps, unless its
-author gave a curve different values at 0 and 1.
+author gave a curve different values at 0 and 1. A bounded score ends on the end of the last
+repeat: an open curve reaches its last key there instead of starting over.
 
 - A **cycle** track reads one number from a time curve: a fill, a charge, a rhythm.
 - A **flow** track moves a pulse train along a run. One head leaves the source per lap, so the
@@ -20,6 +22,10 @@ score. A looping score wraps time into `[0, durationS)`. A bounded score clamps 
 
 `stillShare` names the moment that stands for the score when it cannot move: under reduced motion
 and as a poster frame. A lane samples one track across the loop for the timeline; a flow lane
-shows its first segment, which lights as each head leaves the source.
+shows its source-side segment, the first or, for a backward train, the last, which lights as each
+head leaves the source.
+
+The `values` and `flows` of an observation are records without a prototype. Every track id is an
+own key, including names such as `__proto__` or `constructor`.
 
 The score assigns no color and no geometry. A scene binds track ids to drawables.

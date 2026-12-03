@@ -1,7 +1,7 @@
 /** Module: Divides a metric run into segments and moves pulse trains along it. */
 import { defaults } from '../../../config/flow-run';
 import { distance, isFiniteVector, type Vec3 } from '../../core/geometry';
-import { defineCurve, readCurve, type Curve } from '../../core/time-curve';
+import { defineCurve, measureCurve, readCurve, type Curve } from '../../core/time-curve';
 
 /** A caller-addressed centerline in meters with Z up, and the target length of its segments. */
 export type FlowRunSpec = Readonly<{
@@ -27,8 +27,8 @@ export type FlowRun = Readonly<{
 	segments: readonly FlowSegment[];
 }>;
 
-/** Pulses that follow each other at one spacing. `profile` is an open curve of intensity from
- * the head (0) to the tail (1); it defaults to a short rise and a long fade. */
+/** Pulses that follow each other at one spacing. `profile` is an open curve of intensity in
+ * [0, 1] from the head (0) to the tail (1); it defaults to a short rise and a long fade. */
 export type PulseTrainSpec = Readonly<{
 	spacingM: number;
 	lengthM: number;
@@ -84,8 +84,8 @@ function divideEdge(a: Vec3, b: Vec3, startM: number, target: number, into: Flow
 	const pieceM = lengthM / count;
 	let from = a;
 	for (let piece = 0; piece < count; piece++) {
-		// Neighbors share one endpoint value, and an edge ends exactly on its vertex.
-		const to = piece + 1 === count ? b : pointBetween(a, b, (piece + 1) / count);
+		// Neighbors share one frozen endpoint, and an edge ends exactly on its vertex.
+		const to = piece + 1 === count ? b : Object.freeze(pointBetween(a, b, (piece + 1) / count));
 		into.push(
 			Object.freeze({
 				index: into.length,
@@ -128,10 +128,19 @@ export function createFlowRun(spec: FlowRunSpec): FlowRun {
 	});
 }
 
+/** A profile runs once from head to tail and stays an intensity. */
+function readProfile(profile: Curve) {
+	if (profile.closed) throw new RangeError('closed-profile');
+	const { min, max } = measureCurve(profile);
+	if (min < dark || max > full) throw new RangeError('profile-outside-unit-range');
+	return profile;
+}
+
 /**
  * Validates a pulse train and resolves its defaults. Throws RangeError unless spacing and length
- * are positive and finite (`invalid-spacing`, `invalid-pulse-length`) and the pulse fits its
- * spacing (`pulse-longer-than-spacing`).
+ * are positive and finite (`invalid-spacing`, `invalid-pulse-length`), the pulse fits its spacing
+ * (`pulse-longer-than-spacing`) and the profile is an open curve (`closed-profile`) with values
+ * in [0, 1] (`profile-outside-unit-range`).
  */
 export function createPulseTrain(spec: PulseTrainSpec): PulseTrain {
 	const spacingM = readPositive(spec.spacingM, 'invalid-spacing');
@@ -140,7 +149,7 @@ export function createPulseTrain(spec: PulseTrainSpec): PulseTrain {
 	return Object.freeze({
 		spacingM,
 		lengthM,
-		profile: spec.profile ?? defaultProfile,
+		profile: readProfile(spec.profile ?? defaultProfile),
 		direction: spec.direction ?? 'forward'
 	});
 }
@@ -160,6 +169,38 @@ function wrapDistance(distanceM: number, spacingM: number) {
 	return rest >= 0 && rest < spacingM ? rest : 0;
 }
 
+/** How far the newest head has travelled from the source at a phase in spacings. */
+function readLead(train: PulseTrain, phase: number) {
+	if (!Number.isFinite(phase)) throw new RangeError('non-finite-phase');
+	return wrapDistance(phase * train.spacingM, train.spacingM);
+}
+
+/** Converts between arc length from the run's start and travel from the train's source. The
+ * conversion is its own inverse. */
+function travelAt(run: FlowRun, train: PulseTrain, lengthM: number) {
+	return train.direction === 'forward' ? lengthM : run.lengthM - lengthM;
+}
+
+function intensityAt(run: FlowRun, train: PulseTrain, leadM: number, distanceM: number) {
+	const behindM = wrapDistance(leadM - travelAt(run, train, distanceM), train.spacingM);
+	return behindM < train.lengthM ? readCurve(train.profile, behindM / train.lengthM) : dark;
+}
+
+/**
+ * Reads the intensity in [0, 1] of a pulse train at one arc length from the run's start, at a
+ * phase in spacings. It is the value `readFlow` gives a segment whose middle lies there. Throws
+ * RangeError for a nonfinite phase (`non-finite-phase`) or distance (`non-finite-distance`).
+ */
+export function readFlowAt(
+	run: FlowRun,
+	train: PulseTrain,
+	phase: number,
+	distanceM: number
+): number {
+	if (!Number.isFinite(distanceM)) throw new RangeError('non-finite-distance');
+	return intensityAt(run, train, readLead(train, phase), distanceM);
+}
+
 /**
  * Reads a pulse train on a run at a phase in spacings: at phase 0 a head leaves the source, and
  * one whole phase later the next head does. Heads continue beyond both ends, so pulses enter and
@@ -168,18 +209,13 @@ function wrapDistance(distanceM: number, spacingM: number) {
  * phase. Returns detached arrays.
  */
 export function readFlow(run: FlowRun, train: PulseTrain, phase: number): FlowObservation {
-	if (!Number.isFinite(phase)) throw new RangeError('non-finite-phase');
-	const { spacingM, lengthM, profile, direction } = train;
-	const leadM = wrapDistance(phase * spacingM, spacingM);
-	const travelled = (fromStartM: number) =>
-		direction === 'forward' ? fromStartM : run.lengthM - fromStartM;
-	const intensities = run.segments.map(({ distanceM }) => {
-		const behindM = wrapDistance(leadM - travelled(distanceM), spacingM);
-		return behindM < lengthM ? readCurve(profile, behindM / lengthM) : 0;
-	});
+	const leadM = readLead(train, phase);
+	const intensities = run.segments.map(({ distanceM }) =>
+		intensityAt(run, train, leadM, distanceM)
+	);
 	const heads: FlowHead[] = [];
-	for (let travelM = leadM; travelM < run.lengthM; travelM += spacingM) {
-		const distanceM = travelled(travelM);
+	for (let travelM = leadM; travelM < run.lengthM; travelM += train.spacingM) {
+		const distanceM = travelAt(run, train, travelM);
 		heads.push({ distanceM, point: pointAlong(run, distanceM) });
 	}
 	return { intensities, heads };

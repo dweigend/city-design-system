@@ -2,6 +2,7 @@
 	import { defaults } from '../../../config/transport';
 	import { IconButton } from '../icon-button';
 	import { Slider } from '../slider';
+	import { readLastPosition, readPosition, readPositionTime } from './positions';
 
 	/** One track drawn across the timeline: its values in order from the start of the loop to its
 	 * end, and the color token that fills it. */
@@ -41,15 +42,27 @@
 	}: Props = $props();
 
 	const start = /* Exact arithmetic: a timeline starts at zero. */ 0;
-	const { transportLaneWidth: width, transportLaneHeight: height } = defaults;
-	// The slider shows whole steps; the cursor follows the exact time.
-	const shownS = $derived(Math.round(timeS / defaults.transportStepS) * defaults.transportStepS);
+	const stride = /* Exact arithmetic: scrub positions are whole indices. */ 1;
+	const {
+		transportStepS: stepS,
+		transportLaneWidth: width,
+		transportLaneHeight: height
+	} = defaults;
+	const seconds = new Intl.NumberFormat('en', {
+		minimumFractionDigits: defaults.transportTimeFractionDigits,
+		maximumFractionDigits: defaults.transportTimeFractionDigits
+	});
+	// The slider moves over whole positions, the last of which is the duration itself; the cursor
+	// follows the exact time.
+	const last = $derived(readLastPosition(durationS, stepS));
+	const shown = $derived(readPosition(timeS, durationS, stepS));
+	const shownText = $derived(`${seconds.format(readPositionTime(shown, durationS, stepS))} s`);
 	const cursor = $derived((timeS / durationS) * width);
 
-	/** Forwards a scrub by the reader. A slider that only re-snaps the shown time stays silent,
-	 * so playback is never pulled back onto a step. */
+	/** Forwards a scrub by the reader. A slider that only re-reads the shown position stays
+	 * silent, so playback is never pulled back onto a step. */
 	function seek(next: number) {
-		if (Math.abs(next - shownS) >= defaults.transportStepS / 2) onSeek(next);
+		if (next !== shown) onSeek(readPositionTime(next, durationS, stepS));
 	}
 
 	/** The lane as a filled profile standing on the baseline, scaled to its own value range. */
@@ -77,9 +90,10 @@
 	<Slider
 		label="Seconds"
 		min={start}
-		max={durationS}
-		step={defaults.transportStepS}
-		bind:value={() => shownS, seek}
+		max={last}
+		step={stride}
+		valueText={shownText}
+		bind:value={() => shown, seek}
 	/>
 	{#each lanes as lane (lane.id)}
 		<span class="transport-lane-label label">{lane.label}</span>

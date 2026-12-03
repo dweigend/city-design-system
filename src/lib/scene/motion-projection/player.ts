@@ -70,18 +70,23 @@ function readPreference(onChange: (reduced: boolean) => void) {
  * moves only on request; otherwise it starts at 0 and plays unless `autoplay` is false. It owns
  * no frame loop: while running it offers `work` for the stage to run, and while paused, hidden
  * or ended it offers none, so an idle player costs no frames. Each run of the work advances the
- * playhead by the elapsed clock time, at most the configured interval, at most at the configured
- * rate. Callbacks run synchronously inside the call that caused them, never during creation.
+ * playhead by the elapsed clock time, at most the configured interval. Frames are due one whole
+ * capped interval apart, so a faster display skips callbacks and the configured rate holds over
+ * any run of frames. Callbacks run synchronously inside the call that caused them, never during
+ * creation.
  */
 export function createMotionPlayer(options: MotionPlayerOptions): MotionPlayer {
 	const { score, onObservation, onState } = options;
 	const now = options.now ?? (() => performance.now());
-	const dueMs = (defaults.motionFrameSlackShare * msPerS) / defaults.motionMaxFrameRateHz;
+	const intervalMs = msPerS / defaults.motionMaxFrameRateHz;
+	// A callback may take a frame this much before it is due, which absorbs display jitter.
+	const earlyMs = (1 - defaults.motionFrameSlackShare) * intervalMs;
 	const playhead = Playhead.create({ durationS: score.durationS, loop: score.loop });
 	let visible = true;
 	let requested = false;
 	let work: MotionWork | undefined;
 	let lastMs = now();
+	let dueMs = lastMs + intervalMs;
 
 	const preference =
 		options.reducedMotion === undefined
@@ -113,8 +118,11 @@ export function createMotionPlayer(options: MotionPlayerOptions): MotionPlayer {
 
 	function step() {
 		const nowMs = now();
+		if (nowMs < dueMs - earlyMs) return true;
+		// Due times advance by whole intervals, so a frame taken early never raises the rate.
+		// A late frame restarts the schedule instead of being caught up.
+		dueMs = Math.max(dueMs + intervalMs, nowMs);
 		const elapsedMs = Math.max(0, nowMs - lastMs);
-		if (elapsedMs < dueMs) return true;
 		lastMs = nowMs;
 		const playing = playhead.advance(Math.min(elapsedMs, defaults.motionMaxFrameDeltaMs) / msPerS);
 		if (!playing) settle();
@@ -131,6 +139,7 @@ export function createMotionPlayer(options: MotionPlayerOptions): MotionPlayer {
 			return;
 		}
 		lastMs = now();
+		dueMs = lastMs + intervalMs;
 		const self: MotionWork = Object.freeze({ run: () => work === self && step() });
 		work = self;
 	}

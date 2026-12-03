@@ -37,8 +37,11 @@ hidden or ended it offers none. A new `work` object marks each start, and a supe
 returns false.
 
 Each run of the work advances the playhead by the elapsed clock time, limited to
-`motionMaxFrameDeltaMs`, and at most `motionMaxFrameRateHz` times per second. A callback that
-arrives early keeps the loop alive without a reading, so the stage draws nothing for it.
+`motionMaxFrameDeltaMs`. Frames are due one whole interval of `motionMaxFrameRateHz` apart. A
+callback may take a frame up to the slack before it is due, which absorbs display jitter, but the
+next due time still advances by the whole interval, so a 75 Hz or 120 Hz display plays at the
+capped rate. A late frame restarts the schedule and is not caught up. A callback that arrives
+early keeps the loop alive without a reading, so the stage draws nothing for it.
 
 Under `prefers-reduced-motion` the player rests on the score's `stillShare` and does not start by
 itself. Scrubbing and an explicit play request still work. If the preference turns on during

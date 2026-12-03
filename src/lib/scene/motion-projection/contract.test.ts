@@ -191,6 +191,21 @@ test('plays on the stage loop, caps the frame rate and never skips ahead', () =>
 	expect(observations[1]).toEqual(player.readObservation());
 });
 
+test('holds the 60 Hz cap over three seconds on 60, 75 and 120 Hz displays', () => {
+	for (const displayHz of [60, 75, 120]) {
+		const { player, clock, observations } = createFixture({ reducedMotion: false });
+		const { work } = player.read();
+		const startMs = clock.ms;
+		for (let frame = 1; frame <= displayHz * 3; frame++) {
+			clock.ms = startMs + (frame * 1000) / displayHz;
+			expect(work?.run()).toBe(true);
+		}
+		// A faster display skips callbacks instead of playing faster; a 60 Hz display skips none.
+		expect(observations).toHaveLength(180);
+		expect(player.read().timeS).toBeCloseTo(3, 9);
+	}
+});
+
 test('pausing and hiding stop the frame work; resuming hands out a new one without a jump', () => {
 	const { player, clock, observations } = createFixture({ reducedMotion: false });
 	const first = player.read().work;

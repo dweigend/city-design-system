@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { defineCurve } from '../../core/time-curve';
+import { createFlowRun, createPulseTrain } from '../flow-run';
 import { createScore, readScore, readScoreLane } from './index';
 import { example } from './example';
 
@@ -65,6 +66,75 @@ test('a bounded score clamps time and ends on the last value of an open curve', 
 	]);
 	expect(readScore(reveal, 20).timeS).toBe(8);
 	expect(readScoreLane(reveal, 'storeys', 2)).toEqual([0, 2, 4]);
+});
+
+const ramp = defineCurve(
+	[
+		{ at: 0, value: 0 },
+		{ at: 1, value: 1, ease: 'linear' }
+	],
+	{ closed: false }
+);
+
+test('an open curve starts again on every lap, and a bounded score ends on its last key', () => {
+	const tracks = [{ id: 'saw', kind: 'cycle', curve: ramp, laps: 2 }] as const;
+	const loop = createScore({ durationS: 1, tracks });
+	// Three quarters through the loop the ramp is halfway up its second lap.
+	expect([0, 0.25, 0.5, 0.75].map((timeS) => readScore(loop, timeS).values.saw)).toEqual([
+		0, 0.5, 0, 0.5
+	]);
+	const once = createScore({ durationS: 1, loop: false, tracks });
+	expect([0.25, 0.5, 0.75, 1, 3].map((timeS) => readScore(once, timeS).values.saw)).toEqual([
+		0.5, 0, 0.5, 1, 1
+	]);
+	expect(readScoreLane(once, 'saw', 4)).toEqual([0, 0.5, 0, 0.5, 1]);
+	expect(readScoreLane(loop, 'saw', 4)).toEqual([0, 0.5, 0, 0.5, 0]);
+});
+
+test('any track id is an own key of a reading, even a name the object prototype owns', () => {
+	const score = createScore({
+		durationS: 4,
+		tracks: [
+			{ id: '__proto__', kind: 'cycle', curve: ramp },
+			{ id: 'constructor', kind: 'cycle', curve: ramp }
+		]
+	});
+	const { values, flows } = readScore(score, 1);
+	expect(Object.entries(values)).toEqual([
+		['__proto__', 0.25],
+		['constructor', 0.25]
+	]);
+	expect(Object.getPrototypeOf(values)).toBeNull();
+	expect(Object.getPrototypeOf(flows)).toBeNull();
+	expect(readScoreLane(score, '__proto__', 2)).toEqual([0, 0.5, 0]);
+});
+
+test('a flow lane reads the source-side segment, also for a backward train', () => {
+	const run = createFlowRun({
+		id: 'return',
+		points: [
+			[0, 0, 0],
+			[6, 0, 0]
+		],
+		segmentLengthM: 2
+	});
+	const back = createPulseTrain({ spacingM: 8, lengthM: 4, direction: 'backward' });
+	const score = createScore({
+		durationS: 8,
+		tracks: [
+			{ id: 'pump', kind: 'cycle', curve: ramp },
+			{ id: 'return', kind: 'flow', run, train: back, gain: 'pump' }
+		]
+	});
+	const lane = readScoreLane(score, 'return', 8);
+	// A backward train leaves from the last point, so the lane follows the last segment.
+	const source = run.segments.length - 1;
+	const read = (timeS: number) => readScore(score, timeS).flows.return.intensities[source];
+	expect(lane).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0].map(read));
+	expect(Math.max(...lane)).toBeGreaterThan(0);
+	expect(lane).not.toEqual(
+		[0, 1, 2, 3, 4, 5, 6, 7, 0].map((timeS) => readScore(score, timeS).flows.return.intensities[0])
+	);
 });
 
 test('rejects scores whose tracks cannot be addressed or closed', () => {

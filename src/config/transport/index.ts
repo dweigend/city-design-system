@@ -8,6 +8,13 @@ export const settings = defineSettings({
 		bounds: { exclusiveMin: 0 },
 		rationale: 'Three frames at 60 Hz: fine enough to stop on a pulse, coarse enough to read.'
 	},
+	transportTimeFractionDigits: {
+		value: 2,
+		unit: 'decimal digits',
+		meaning: 'Decimal places of the time shown and announced by the scrubber',
+		bounds: { min: 0 },
+		rationale: 'Two places show every scrub step and an end that falls between steps.'
+	},
 	transportLaneWidth: {
 		value: 240,
 		unit: 'SVG units',
