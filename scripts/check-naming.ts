@@ -110,6 +110,15 @@ const resultNames: Record<Layer, readonly string[]> = {
 
 type Layer = keyof typeof verbs;
 
+/** Svelte components keep the PascalCase name of their file (NC-11, NC-12). */
+function isComponentExport(symbol: ts.Symbol) {
+	return symbol.declarations?.some((declaration) => {
+		if (!ts.isExportSpecifier(declaration)) return false;
+		const source = declaration.parent.parent.moduleSpecifier;
+		return !!source && ts.isStringLiteral(source) && source.text.endsWith('.svelte');
+	});
+}
+
 function isTypeExport(symbol: ts.Symbol) {
 	return symbol.declarations?.some(
 		(declaration) =>
@@ -142,7 +151,7 @@ export function checkNaming(root: string) {
 		const layer = file.split('/')[2] as Layer;
 		const allowed: readonly string[] = verbs[layer];
 		for (const symbol of checker.getExportsOfModule(module)) {
-			if (isTypeExport(symbol)) continue;
+			if (isTypeExport(symbol) || isComponentExport(symbol)) continue;
 			const target =
 				symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 			if (!(target.flags & ts.SymbolFlags.Value)) continue;

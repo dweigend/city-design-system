@@ -48,11 +48,13 @@
 		readCitySeed
 	} from '../../lib/world/city-site';
 	import TerrainControls from '../TerrainControls.svelte';
+	import ChapterExplainers from '../_explainers/ChapterExplainers.svelte';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import { chapterAt } from '../chapters';
+	import { explainers } from './explainers';
 	import { readCityStock, type CityStockDetail } from './stock';
 
 	const chapter = chapterAt('/city');
@@ -255,7 +257,7 @@
 		get presentation() {
 			return presentation;
 		},
-			onRender: confirmStock,
+		onRender: confirmStock,
 		get frameWork() {
 			return step === '03' && stockWork?.stock === stock ? stockWork : undefined;
 		},
@@ -370,26 +372,14 @@
 	{/snippet}
 </DemoShell>
 
-<div class="chapter-notes stack">
-	<p class="lead">{chapter.lead}</p>
-	{#if step === '01'}
-		<p>
-			The 60 m grid continues across water. Edges in the water hue mark water cells, and pink lines
-			show the selected bridges along grid edges or straight between bank nodes.
-		</p>
-	{:else if step === '02'}
-		<p>
-			A village keeps two storeys. A town adds six-storey blocks. Only a city of several square
-			kilometres grows a center, falling in steps from its peak to the block eaves.
-		</p>
-	{:else if step === '04'}
-		<p>The coarse lattice rises on shared 7 m levels. Plots and finer grids follow.</p>
-	{/if}
-	{#if step !== '01' && focusState.analysis === 'height'}
+{#if step !== '01' && focusState.analysis === 'height'}
+	<div class="chapter-notes">
 		<ScaleLegend
 			label="Column height in meters"
 			values={['0', String(cityHeightScaleM / 2), String(cityHeightScaleM)]}
 			unit="m"
 		/>
-	{/if}
-</div>
+	</div>
+{/if}
+
+<ChapterExplainers {...explainers} />

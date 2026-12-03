@@ -348,6 +348,59 @@
 		border: 0;
 	}
 	.chapter-notes { margin-block-start: var(--space-6); }
+	/* Three explainers under a chapter hero (UI-3): the picture left, text and modules right. */
+	.page > .chapter-explainers { margin-block-start: var(--space-12); }
+	.explainer-list { display: grid; margin: 0; padding: 0; list-style: none; }
+	.explainer {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+		align-items: start;
+		gap: var(--space-6);
+		padding-block: var(--space-6);
+		border-block-start: var(--hair) solid var(--line);
+	}
+	.explainer:first-child { padding-block-start: 0; border-block-start: 0; }
+	.explainer:last-child { padding-block-end: 0; }
+	.explainer-visual { min-inline-size: 0; }
+	.explainer-visual > .frame { aspect-ratio: 4 / 3; }
+	.explainer-text { display: grid; align-content: start; gap: var(--space-3); min-inline-size: 0; }
+	.explainer-number { color: var(--ink-2); }
+	.explainer-text > h3 { margin: 0; font-size: var(--text-l); font-weight: 500; line-height: 1.15; }
+	.explainer-modules {
+		display: grid;
+		gap: var(--space-2);
+		margin: var(--space-2) 0 0;
+		padding-block-start: var(--space-3);
+		border-block-start: var(--hair) solid var(--line);
+	}
+	.explainer-modules > div {
+		display: grid;
+		grid-template-columns: minmax(0, 15.5rem) minmax(0, 1fr);
+		align-items: baseline;
+		gap: 0 var(--space-4);
+	}
+	.explainer-modules dt { color: var(--ink-2); overflow-wrap: anywhere; }
+	.explainer-modules dd { margin: 0; overflow-wrap: anywhere; }
+	.explainer-modules dd > .small { margin-inline-start: var(--space-2); }
+	/* A still keeps the picture of a stage scene; the one live stage lies over it while in use. */
+	.stage-still { position: relative; background: var(--paper); }
+	.stage-still > canvas { visibility: hidden; }
+	.stage-still:is([data-state='still'], [data-state='live']) > canvas { visibility: visible; }
+	.stage-still-live { position: absolute; inset: 0; }
+	.stage-still-live > .frame { inline-size: 100%; block-size: 100%; aspect-ratio: auto; border: 0; }
+	.stage-still-controls {
+		position: absolute;
+		inset-block-end: var(--space-2);
+		inset-inline-end: var(--space-2);
+		z-index: 1;
+		background: var(--paper);
+	}
+	[data-stills='unavailable'] .explainer { grid-template-columns: minmax(0, 1fr); }
+	[data-stills='unavailable'] .explainer-visual { display: none; }
+	@media (max-width: 720px) {
+		.explainer { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+		.explainer-modules > div { grid-template-columns: minmax(0, 1fr); }
+	}
 	.story-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
 	.story-seed { color: var(--ink-2); }
 	.story-adoption { display: grid; gap: var(--space-2); }

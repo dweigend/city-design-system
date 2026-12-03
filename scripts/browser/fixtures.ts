@@ -36,8 +36,10 @@ export async function open(page: Page, route: string) {
 	await expect(theme.getByRole('radio', { checked: true })).toBeVisible();
 }
 
+/** Waits for the stages of a page. The one stage that serves a chapter's explainers opens only
+ * once they are within reach and closes again, so its own journey counts it. */
 export async function readyStages(page: Page, count: number) {
-	const stages = page.locator('canvas[data-stage-ready="true"]');
+	const stages = page.locator('canvas[data-stage-ready="true"]:not(.chapter-explainers canvas)');
 	const fallback = page.getByText(stageUnavailable, { exact: true });
 	await expect(stages.first().or(fallback.first())).toBeVisible();
 	await expect(fallback, 'This journey requires WebGPU rendering').toHaveCount(0, {

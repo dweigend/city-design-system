@@ -23,8 +23,9 @@
 		interactive?: boolean;
 		presentation?: Presentation;
 		onViewport?: (viewport: Viewport) => void;
-		/** Observes the drawable list after the stage successfully renders it. */
-		onRender?: (drawables: readonly Drawable[]) => void;
+		/** Observes the drawable list after the stage successfully renders it. The second argument is
+		 * the canvas holding the image just rendered; it is valid to copy during this call only. */
+		onRender?: (drawables: readonly Drawable[], frame: HTMLCanvasElement) => void;
 		onUnavailable?: () => void;
 		onGroundPointer?: (pointer: GroundPointer) => void;
 		/** Set true for primary-drag pan, or false to reserve primary drag for a tool. */
@@ -116,7 +117,7 @@
 			landscape,
 			fit,
 			onViewport: (value) => onViewport?.(value),
-			onRender: (shown) => onRender?.(shown)
+			onRender: (shown) => onRender?.(shown, target)
 		}).then(
 			(opened) => {
 				if (!mounted) return opened.delete();

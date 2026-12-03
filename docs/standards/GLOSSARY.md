@@ -13,6 +13,8 @@ Use US English for repository text and names, including `center` and `color`. Th
 | reading path         | Leseweg             | Recommended sequence through the chapters.                        |
 | deep dive            | Vertiefung          | Collapsible detail or derivation block.                           |
 | workbench            | Werkbank            | Interactive 3D inspection view for buildings and layers.          |
+| explainer            | Erklärzeile         | One of the three rows under a chapter hero: mini view and text.   |
+| still                | Standbild           | Captured image of a stage scene, shown until its view goes live.  |
 
 ---
 

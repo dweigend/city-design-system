@@ -694,6 +694,10 @@ journeys('opens the supply reuse picture directly', async ({ page }) => {
 	await expect(hero.getByRole('combobox', { name: 'Reuse step' })).toHaveText('Deconstruction');
 });
 
+/** The hero's stage. The explainers below it keep canvases of their own: three stills and,
+ * while they are in reach, one shared stage. */
+const heroCanvas = '.chapter-hero canvas';
+
 async function expectStageIdle(page: Page, canvas: Locator) {
 	const framesAtIdle = Number(await canvas.getAttribute('data-stage-frames'));
 	const idleRafs = await page.evaluate(
@@ -1151,10 +1155,12 @@ journeys('keeps the landscape stage and controls through fullscreen and exit', a
 		await expect
 			.poll(async () => Number(await canvas.getAttribute('data-stage-frames')))
 			.toBeGreaterThan(previousFrame);
-		await expect(page.locator('canvas')).toHaveCount(1);
-		expect(await original.evaluate((element) => element === document.querySelector('canvas'))).toBe(
-			true
-		);
+		await expect(page.locator(heroCanvas)).toHaveCount(1);
+		expect(
+			await original.evaluate(
+				(element) => element === document.querySelector('.chapter-hero canvas')
+			)
+		).toBe(true);
 		await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
 		expect(
 			await canvas.evaluate((element) => document.fullscreenElement?.contains(element) ?? false)
@@ -1468,9 +1474,11 @@ for (const viewport of [
 			const frames = async () => Number(await canvas.getAttribute('data-stage-frames'));
 			async function expectSameStage(previousFrame: number) {
 				await expect.poll(frames).toBeGreaterThan(previousFrame);
-				await expect(page.locator('canvas')).toHaveCount(1);
+				await expect(page.locator(heroCanvas)).toHaveCount(1);
 				expect(
-					await original.evaluate((element) => element === document.querySelector('canvas'))
+					await original.evaluate(
+						(element) => element === document.querySelector('.chapter-hero canvas')
+					)
 				).toBe(true);
 				await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
 				await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
@@ -2385,3 +2393,184 @@ async function saveSandbox(page: Page, filename: string) {
 	await (await downloadEvent).saveAs(path);
 	return path;
 }
+
+// A chapter explains itself in three rows under its hero (UI-3, #177). Each mini view is a still,
+// and one stage beside the hero's serves all of them. Only a browser can show that the stills
+// hold a picture, that the page never opens a third stage and that the live stage moves between
+// rows, returns to the still and leaves the hero alone.
+const explainerChapters = [
+	{
+		route: '/landscape',
+		titles: ['Ground from drainage', 'Water from runoff', 'A strip for the stage']
+	},
+	{
+		route: '/city',
+		titles: ['A grid across the water', 'Size sets the skyline', 'A lattice carries the profile']
+	}
+] as const;
+const everyStage = 'canvas[data-stage-ready="true"]';
+
+async function trackWorkers(page: Page) {
+	await page.addInitScript(() => {
+		const OriginalWorker = window.Worker;
+		const opened: string[] = [];
+		window.Worker = class extends OriginalWorker {
+			constructor(url: string | URL, options?: WorkerOptions) {
+				super(url, options);
+				opened.push(String(url));
+			}
+		};
+		Object.assign(window, { openedWorkers: opened });
+	});
+	return () =>
+		page.evaluate(() =>
+			(Reflect.get(window, 'openedWorkers') as string[]).filter((url) => /explainers/.test(url))
+		);
+}
+
+/** Every still shows its picture, the live stage or nothing yet, in row order. */
+async function expectStills(frames: Locator, states: readonly string[]) {
+	await expect
+		.poll(() => frames.evaluateAll((all) => all.map((frame) => frame.getAttribute('data-state'))))
+		.toEqual(states);
+}
+
+/** Reads a still's own pixels: its 2D canvas keeps the copy of the rendered frame. */
+function stillColors(still: Locator) {
+	return still.evaluate((canvas: HTMLCanvasElement) => {
+		const context = canvas.getContext('2d');
+		if (!context || canvas.width < 2) return 0;
+		const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+		const colors = new Set<number>();
+		for (let i = 0; i < data.length && colors.size < 8; i += 4 * 97)
+			colors.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+		return colors.size;
+	});
+}
+
+for (const { route, titles } of explainerChapters) {
+	for (const viewport of [
+		{ width: 1440, height: 900 },
+		{ width: 390, height: 844 }
+	]) {
+		journeys(
+			`explains ${route} in three stills with one live stage at ${viewport.width}px`,
+			async ({ page }) => {
+				await page.setViewportSize(viewport);
+				const readWorkers = await trackWorkers(page);
+				await open(page, route);
+				const hero = (await readyStages(page, 1)).first();
+				const section = page.getByRole('region', { name: 'How it works' });
+				const rows = section.getByRole('listitem');
+				await expect(rows).toHaveCount(3);
+				await expect(section.getByRole('heading', { level: 3 })).toHaveText([...titles]);
+
+				// Out of reach the section is text only: no worker, no second stage.
+				const top = await section.evaluate((element) => element.getBoundingClientRect().top);
+				if (top > 2 * viewport.height) {
+					await expect(section).toHaveAttribute('data-stills', 'idle');
+					expect(await readWorkers()).toEqual([]);
+					await expect(page.locator(everyStage)).toHaveCount(1);
+				}
+
+				await section.scrollIntoViewIfNeeded();
+				await expect(section).toHaveAttribute('data-stills', 'ready', { timeout: 60_000 });
+				expect(await readWorkers()).toHaveLength(1);
+				const stills = section.getByRole('img');
+				await expect(stills).toHaveCount(3);
+				for (const still of await stills.all()) {
+					await expect(still).toHaveAttribute('data-captures', '1');
+					expect(await stillColors(still)).toBeGreaterThan(1);
+				}
+				const frames = section.locator('.stage-still');
+				await expectStills(frames, ['still', 'still', 'still']);
+				await expect(page.locator(everyStage)).toHaveCount(2);
+				const stage = section.locator(everyStage);
+				await expect(stage).toBeHidden();
+				await section.screenshot({
+					path: journeys
+						.info()
+						.outputPath(`explainers${route.replace('/', '-')}-${viewport.width}.png`)
+				});
+
+				// Parked, the stage renders nothing.
+				const parked = Number(await stage.getAttribute('data-stage-frames'));
+				await page.waitForTimeout(300);
+				expect(Number(await stage.getAttribute('data-stage-frames'))).toBe(parked);
+				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+					viewport.width
+				);
+
+				// The one stage moves into the row in use and on to the next.
+				const element = await stage.elementHandle();
+				const second = rows.nth(1);
+				await second.getByRole('button', { name: 'Explore in 3D' }).click();
+				await expectStills(frames, ['still', 'live', 'still']);
+				await expect(section).toHaveAttribute('data-stills', 'live');
+				await expect(second.locator(everyStage)).toBeVisible();
+				await expect
+					.poll(async () => Number(await stage.getAttribute('data-stage-frames')))
+					.toBeGreaterThan(parked);
+				const moved = Number(await stage.getAttribute('data-stage-frames'));
+
+				const third = rows.nth(2);
+				await third.getByRole('button', { name: 'Explore in 3D' }).click();
+				await expectStills(frames, ['still', 'still', 'live']);
+				await expect(third.locator(everyStage)).toBeVisible();
+				await expect
+					.poll(async () => Number(await stage.getAttribute('data-stage-frames')))
+					.toBeGreaterThan(moved);
+				expect(await stage.evaluate((canvas, first) => canvas === first, element)).toBe(true);
+				await expect(page.locator(everyStage)).toHaveCount(2);
+
+				// Keyboard: the button leads to the live view, and Escape returns to the still.
+				const back = third.getByRole('button', { name: 'Back to still' });
+				await expect(back).toBeFocused();
+				await page.keyboard.press('Tab');
+				await expect(third.locator(everyStage)).toBeFocused();
+				await page.keyboard.press('Escape');
+				await expectStills(frames, ['still', 'still', 'still']);
+				await expect(third.getByRole('button', { name: 'Explore in 3D' })).toBeFocused();
+				await expect(section).toHaveAttribute('data-stills', 'ready');
+
+				// A new theme makes every still outdated; they are taken again from the kept scenes.
+				await page
+					.getByRole('radiogroup', { name: 'Theme' })
+					.getByRole('radio', { checked: false })
+					.click();
+				for (const still of await stills.all())
+					await expect(still).toHaveAttribute('data-captures', '2');
+				await expect(section).toHaveAttribute('data-stills', 'ready');
+				expect(await readWorkers()).toHaveLength(1);
+				await section.screenshot({
+					path: journeys
+						.info()
+						.outputPath(`explainers${route.replace('/', '-')}-${viewport.width}-dark.png`)
+				});
+
+				// The hero kept its own stage, and leaving the page with a parked stage is clean.
+				await expect(hero).toHaveAttribute('data-stage-ready', 'true');
+				await open(page, '/interface');
+			}
+		);
+	}
+}
+
+// A mouse that rests on a still explores it and one that only passes starts nothing.
+journeys('moves the live stage with the mouse and returns to the still', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/landscape');
+	const section = page.getByRole('region', { name: 'How it works' });
+	await section.scrollIntoViewIfNeeded();
+	await expect(section).toHaveAttribute('data-stills', 'ready', { timeout: 60_000 });
+	const frames = section.locator('.stage-still');
+	await frames.first().hover();
+	await expectStills(frames, ['live', 'still', 'still']);
+	const stage = section.locator(everyStage);
+	const initial = await cameraState(stage);
+	await mouseDrag(page, stage);
+	await expect.poll(async () => (await cameraState(stage)).direction).not.toBe(initial.direction);
+	await section.getByRole('heading', { level: 2 }).hover();
+	await expectStills(frames, ['still', 'still', 'still']);
+	await expect(page.locator(everyStage)).toHaveCount(2);
+});

@@ -671,11 +671,12 @@ const ui: DesignPrinciple[] = [
 	{
 		id: 'UI-3',
 		page: 'interface',
-		title: 'Lead demo, then single demos',
-		rule: 'Each chapter opens with a combined lead demo on one persistent StageView beside one accordion sidebar (UI-6), followed by two to five lazy-loaded single-aspect demos with only Play and Stop and at most one running at a time.',
+		title: 'Hero demo, then three explainers',
+		rule: 'Each chapter opens with a hero demo beside one accordion sidebar (UI-6) and follows it with exactly three explainers, each a mini view on the left with its text and library modules on the right, where every mini view starts as a still, at most one is live at a time and it returns to its still when left.',
 		reason:
-			'Readers can explore the chapter as a whole before isolating one aspect. Each single-aspect demo starts still and returns to that state when stopped.',
-		decided: '2026-12-02'
+			'Readers explore the chapter as a whole in the hero, and three pictures then explain it at a glance. One shared live stage keeps load time and GPU memory constant however many explainers a page shows.',
+		decided: '2026-12-03',
+		demo: { route: '/landscape', label: 'Explore one of the three explainers' }
 	},
 	{
 		id: 'UI-4',

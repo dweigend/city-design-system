@@ -23,4 +23,6 @@ export type IconName =
 	| 'box'
 	| 'square'
 	| 'panel-close'
-	| 'panel-open';
+	| 'panel-open'
+	| 'rotate-3d'
+	| 'image';
