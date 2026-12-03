@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { required } from '../../core/invariant';
+import { resolveParams } from '../../core/params';
 import { measurePolygon } from '../../core/geometry';
 import {
 	createCityLattice,
@@ -13,6 +14,8 @@ import {
 import { planEdgeGraph, TerrainGrid } from '../../domain/terrain-grid';
 import {
 	cityLatticesByPlan,
+	cityParcelBudget,
+	cityscapeRecipe,
 	cityPlanVariants,
 	citySiteParams,
 	citySiteConfig,
@@ -21,10 +24,89 @@ import {
 	createCityVerticalRecipe,
 	readCitySide,
 	readCityDistricts,
+	readCityscapeDistricts,
 	readCityGrid,
 	readCityParcels,
 	riverCityRecipe
 } from './index';
+
+const study = createCitySite(undefined, { recipe: cityscapeRecipe });
+const readStudy = (limit: number) =>
+	readCityGrid(study, citySiteParams.citySize.default, 'organic', undefined, limit);
+
+test('resolves the study parcel budget in whole parcels', () => {
+	const schema = { maximumParcels: cityParcelBudget };
+	expect(resolveParams(schema).maximumParcels).toBe(24);
+	expect(resolveParams(schema, { maximumParcels: 0 }).maximumParcels).toBe(10);
+	expect(resolveParams(schema, { maximumParcels: 18.6 }).maximumParcels).toBe(19);
+	expect(resolveParams(schema, { maximumParcels: 40 }).maximumParcels).toBe(30);
+});
+
+test('admits complete holdings within every selectable parcel budget', () => {
+	const layout = readCityGrid(study, citySiteParams.citySize.default);
+	const full = readCityParcels(study, layout);
+	const candidateGroups = full.mergedUnits.map(({ memberCellIds }) => memberCellIds);
+	const ranks = new Map(layout.growth.rankedCellIds.map((id, rank) => [id, rank]));
+	for (let limit = cityParcelBudget.min; limit <= cityParcelBudget.max; limit++) {
+		const active = readStudy(limit);
+		const ids = active.growth.rankedCellIds;
+		const selected = new Set(ids);
+		const holdings = readCityParcels(study, active);
+		expect(holdings.parcels.length).toBeLessThanOrEqual(limit);
+		expect(ids).toEqual(layout.growth.rankedCellIds.slice(0, ids.length));
+		for (const group of candidateGroups)
+			expect(group.every((id) => selected.has(id)) || group.every((id) => !selected.has(id))).toBe(
+				true
+			);
+		const nextId = required(layout.growth.rankedCellIds[ids.length], 'next growth step');
+		const nextGroup = candidateGroups.find((group) => group.includes(nextId)) ?? [nextId];
+		const end = Math.max(...nextGroup.map((id) => required(ranks.get(id), 'next rank'))) + 1;
+		const next = readCityParcels(study, {
+			...layout,
+			growth: { ...layout.growth, rankedCellIds: layout.growth.rankedCellIds.slice(0, end) }
+		});
+		expect(next.parcels.length).toBeGreaterThan(limit);
+	}
+	expect(() => readStudy(0)).toThrow('positive whole parcel limit');
+}, 20_000);
+
+test('builds the selected skyline and keeps the members of each merged holding level', () => {
+	const layout = readStudy(cityParcelBudget.default);
+	const skyline = readCityscapeDistricts(study, layout, { storeys: 113 });
+	const merged = readCityParcels(study, layout).mergedUnits;
+	expect(merged.length).toBeGreaterThan(0);
+	expect(skyline.peakStoreys).toBe(113);
+	for (const { memberCellIds } of merged) {
+		expect(new Set(memberCellIds.map((id) => skyline.cell(id).levels)).size).toBe(1);
+	}
+});
+
+test('keeps every study column at one storey when the peak is one', () => {
+	const layout = readStudy(cityParcelBudget.default);
+	const skyline = readCityscapeDistricts(study, layout, { storeys: 1 });
+	expect(new Set(layout.grid.cells.map(({ id }) => skyline.cell(id).levels))).toEqual(new Set([1]));
+});
+
+test('raises flanks as the parcel budget grows and holds all shared edge steps within the limit', () => {
+	let layout = readStudy(cityParcelBudget.min);
+	let skyline = readCityscapeDistricts(study, layout);
+	for (let limit = cityParcelBudget.min + 1; limit <= cityParcelBudget.max; limit++) {
+		const next = readStudy(limit);
+		const profile = readCityscapeDistricts(study, next);
+		for (const { id } of layout.grid.cells)
+			expect(profile.cell(id).levels).toBeGreaterThanOrEqual(skyline.cell(id).levels);
+		for (const { id, neighbors } of next.grid.cells) {
+			for (const neighbor of neighbors) {
+				if (neighbor === null) continue;
+				expect(
+					Math.abs(profile.cell(id).levels - profile.cell(neighbor).levels)
+				).toBeLessThanOrEqual(profile.maximumNeighborStepStoreys);
+			}
+		}
+		layout = next;
+		skyline = profile;
+	}
+});
 
 test('rejects foreign growth when the optional plan and buildable grid are absent', () => {
 	const city = createCitySite();

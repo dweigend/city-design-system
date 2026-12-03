@@ -306,7 +306,7 @@ const taper = defineSettings({
 	taperStepM: setting(
 		5,
 		'm',
-		'Horizontal corner displacement per level above the lowest surrounding column'
+		'Horizontal corner displacement per 7 m of rise above the lowest surrounding column'
 	),
 	taperReachShare: setting(
 		0.4,
@@ -336,6 +336,13 @@ const cityscape = defineSettings({
 		value: 120,
 		unit: 'storeys',
 		meaning: 'Highest selectable cityscape tower',
+		principle: 'CITY-12'
+	},
+	maximumNeighborStepShare: {
+		value: 0.35,
+		unit: 'ratio',
+		meaning: 'Largest step across a shared edge as a fraction of the selected peak',
+		bounds: { exclusiveMin: 0, max: 1 },
 		principle: 'CITY-12'
 	},
 	lowRiseStoreys: {

@@ -7,6 +7,7 @@ import {
 	latticeVariants,
 	columnRoof,
 	createCityDistricts,
+	createCityscapeDistricts,
 	createCityLattice,
 	createStructuralColumns,
 	districtLevels,
@@ -53,6 +54,81 @@ test('derives district kinds and the peak from the built-up area of the plan', (
 	const capped = createCityDistricts(city, core, 1201, { height: 49 });
 	expect(capped.peakHeight).toBe(49);
 	expect(example().lattice.cells.length).toBeGreaterThan(0);
+});
+
+const cityscapePlan = flatPlan(480);
+const skylineOrder = cityscapePlan.cells.map(({ id }) => id);
+
+function skyline(storeys: number, ids = skylineOrder, groups: readonly (readonly string[])[] = []) {
+	const plan = TerrainGrid.select(cityscapePlan, ids);
+	return createCityscapeDistricts(
+		plan,
+		{ planScope: plan.identity.scope, rankedCellIds: ids, futureFringe: [] },
+		1201,
+		3.5,
+		{ storeys },
+		groups
+	);
+}
+
+test('reaches the requested whole-storey summit on a compact plan', () => {
+	const profile = skyline(117);
+	expect(profile.peakStoreys).toBe(117);
+	expect(profile.peakHeight).toBe(409.5);
+	expect(profile.cell(skylineOrder[0]).levels).toBe(117);
+});
+
+test('applies the one-storey cap to every column', () => {
+	const profile = skyline(1);
+	expect(new Set(skylineOrder.map((id) => profile.cell(id).levels))).toEqual(new Set([1]));
+});
+
+test('gives both members of a connected holding the same height', () => {
+	const first = cityscapePlan.cells[0];
+	const neighbor = required(
+		first.neighbors.find((id) => id !== null),
+		'holding neighbor'
+	);
+	const profile = skyline(120, skylineOrder, [[first.id, neighbor]]);
+	expect(profile.cell(first.id).levels).toBe(120);
+	expect(profile.cell(neighbor).levels).toBe(120);
+});
+
+test('raises the low side of a steep shared edge to the scaled storey limit', () => {
+	const first = cityscapePlan.cells[0];
+	const neighbor = required(
+		first.neighbors.find((id) => id !== null),
+		'flank neighbor'
+	);
+	// Move the adjoining cell to the low-rise end of the access order.
+	const order = [...skylineOrder.filter((id) => id !== neighbor), neighbor];
+	for (const [peak, step] of [
+		[120, 42],
+		[60, 21]
+	]) {
+		const profile = skyline(peak, order);
+		expect(profile.maximumNeighborStepStoreys).toBe(step);
+		expect(profile.cell(neighbor).levels).toBe(peak - step);
+		for (const { id, neighbors } of cityscapePlan.cells) {
+			for (const adjacent of neighbors) {
+				if (adjacent === null) continue;
+				expect(
+					Math.abs(profile.cell(id).levels - profile.cell(adjacent).levels)
+				).toBeLessThanOrEqual(step);
+			}
+		}
+	}
+});
+
+test('retains the summit and never lowers a column as its growth prefix expands', () => {
+	let earlier = skyline(120, skylineOrder.slice(0, 1));
+	for (let length = 2; length <= skylineOrder.length; length++) {
+		const current = skyline(120, skylineOrder.slice(0, length));
+		for (const id of skylineOrder.slice(0, length - 1))
+			expect(current.cell(id).levels).toBeGreaterThanOrEqual(earlier.cell(id).levels);
+		expect(current.peakStoreys).toBe(120);
+		earlier = current;
+	}
 });
 
 test('classifies 250 cells at the town threshold in rank order', () => {

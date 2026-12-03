@@ -202,7 +202,7 @@ test('city slider drafts generate once on commit and match direct query inputs',
 	expect(committed.holdings.parcels.length).toBeGreaterThanOrEqual(10);
 	expect(committed.holdings.parcels.length).toBeLessThanOrEqual(24);
 	expect(committed.districts.peakStoreys).toBe(120);
-	expect(Math.min(...committed.columns.map(({ levels }) => levels))).toBe(1);
+	expect(Math.min(...committed.columns.map(({ levels }) => levels))).toBeLessThanOrEqual(2);
 	const oneStorey = readCityscapeDistricts(city, committed.plan, { storeys: 1 });
 	for (const { id } of committed.plan.grid.cells) expect(oneStorey.cell(id).levels).toBe(1);
 	const occupiedStoreys = (columns: typeof committed.columns) =>

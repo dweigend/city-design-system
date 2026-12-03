@@ -278,7 +278,11 @@ test('ten-storey lattice guides stay legible when individual floors fade', () =>
 		present({ width: 600, metersPerPixel, center: [0, 0, 0] });
 	const opacity = (list: readonly Drawable[], id: string) =>
 		required(list.find((part) => part.id === id)?.stroke?.opacity, id);
-	expect(opacity(frameAt(0.25), 'storeys')).toBeGreaterThan(0);
+	const close = frameAt(0.25);
+	expect(opacity(close, 'storeys')).toBeGreaterThan(0);
+	expect(close.find(({ id }) => id === 'storeys')?.stroke).toEqual(
+		close.find(({ id }) => id === 'lattice')?.stroke
+	);
 	expect(opacity(frameAt(2), 'storeys')).toBe(0);
 	expect(opacity(frameAt(2), 'lattice')).toBeGreaterThan(0);
 });

@@ -30,4 +30,15 @@ Assigns district identity, density and levels to an immutable plan, then builds 
   Logical points have no interpolated positions.
 - Coordinates are in world meters, with Z up. Keyed draws replay for a fixed seed.
 
+`createCityscapeDistricts` takes a buildable plan, its growth order, a seed and the height of one
+storey in meters. Each structural level is one storey. The first holding reaches the selected
+peak on a nonempty plan. A peak of one gives every column one storey. Supply complete merged
+holdings as height groups to give their members the same storey count.
+
+The profile reports `maximumNeighborStepStoreys`. It is 35% of the selected peak rounded down
+with a minimum of one storey. The skyline raises the lower sides of steep shared edges until
+the limit holds. Extending the same growth prefix at a fixed peak, seed and complexity never
+lowers an existing column. The area-based settlement used for saved worlds uses
+`createCityDistricts`.
+
 The example builds a braced hex lattice and resolves the floor and child addresses of its first bay.

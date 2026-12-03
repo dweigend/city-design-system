@@ -89,14 +89,16 @@ export const citySiteParams = defineParams({
 });
 
 /** Parcel budget for a chapter study. Whole merged holdings enter or stay out together. */
-export const cityParcelBudget = Object.freeze({
-	label: 'Parcel limit',
-	unit: 'parcels',
-	min: dimensions.chapterMinimumParcels,
-	max: dimensions.chapterMaximumParcels,
-	default: dimensions.chapterDefaultParcels,
-	step: /* Exact arithmetic: parcels are counted whole. */ 1
-});
+export const cityParcelBudget = defineParams({
+	maximumParcels: {
+		label: 'Parcel limit',
+		unit: 'parcels',
+		min: dimensions.studyParcelsMinimum,
+		max: dimensions.studyParcelsMaximum,
+		default: dimensions.studyParcelsDefault,
+		step: /* Exact arithmetic: parcels are counted whole. */ 1
+	}
+}).maximumParcels;
 
 /** Equivalent square side of a typical coarse plan cell, in meters. */
 export const coarseCellSize = citySiteConfig.coarseCellSizeM;

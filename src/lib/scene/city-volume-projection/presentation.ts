@@ -187,8 +187,10 @@ function styleMember(
 	{ detail, vertical, amount, storeyDetail }: Frame
 ) {
 	if (!drawing.visible) return { ...part, visible: false };
-	const rank = part.id === 'lattice' ? 'lattice' : part.id === 'uprights' ? 'uprights' : 'detail';
-	const fade = rank === 'lattice' ? detail.rims : detail[rank];
+	const floorLine = part.id === 'storeys';
+	const rank =
+		part.id === 'lattice' || floorLine ? 'lattice' : part.id === 'uprights' ? 'uprights' : 'detail';
+	const fade = floorLine ? storeyDetail : rank === 'lattice' ? detail.rims : detail[rank];
 	const fine = rank === 'detail' ? storeyDetail : 1;
 	const look = memberLooks[rank];
 	const quiet = drawing.detail === 'full' ? 1 : quietMembers;

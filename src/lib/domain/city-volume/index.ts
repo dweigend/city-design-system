@@ -220,7 +220,8 @@ export function createCityDistricts(
 }
 
 /** Builds a compact skyline whose structural planes each represent one storey.
- * Growth rank orders the ridge and the storey cap applies even to the lowest buildings. */
+ * Growth rank orders the ridge. Flanks rise to honor a whole-storey edge limit without lowering
+ * existing columns as the same growth prefix expands. */
 export function createCityscapeDistricts(
 	plan: TerrainGrid,
 	growth: DistrictGrowth,
@@ -244,7 +245,8 @@ export function createCityscapeDistricts(
 	);
 	return Object.freeze({
 		...readDistrictProfile(profile, storeyHeightM),
-		peakStoreys: profile.peakLevels
+		peakStoreys: profile.peakLevels,
+		maximumNeighborStepStoreys: profile.maximumNeighborStepStoreys
 	});
 }
 
