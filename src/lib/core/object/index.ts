@@ -4,6 +4,7 @@ export {
 	PlaceableObject,
 	/** Returns detached world bounds of the parts in meters. */
 	bounds,
+	hasMeshBuffers,
 	/** Rotates about the world Z axis in radians, then translates in meters. */
 	move,
 	/** Copies metric mesh coordinates and triangle indices into detached transfer buffers. */

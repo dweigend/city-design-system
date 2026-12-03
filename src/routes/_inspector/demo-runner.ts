@@ -1,0 +1,197 @@
+import { defineInput, resolveInput, type InputSchema } from '$lib/core/params';
+import { defaults } from '../../config/inspector';
+import { encodeOutput } from './codec';
+import type { DemoReply, DemoRun } from './demo-wire';
+import { descriptors, invalid, property } from './input';
+import {
+	bool,
+	coordinate,
+	object,
+	oneOf,
+	optional,
+	point3,
+	readArray,
+	readTag,
+	text
+} from './readers';
+import type { Frame, StageMetadata } from './types';
+
+type PresetModule = {
+	label: string;
+	inputs: InputSchema;
+	default: (values: Frame['input']) => unknown;
+};
+type LoadPreset = (name: string) => Promise<unknown>;
+
+const readStage = object(
+	{
+		label: text,
+		view: optional(oneOf({ iso: true, plan: true })),
+		display: optional(oneOf({ normal: true, transparency: true })),
+		landscape: optional(bool),
+		fit: optional(
+			object(
+				{
+					bearing: optional(coordinate),
+					elevation: optional(coordinate),
+					fill: optional(coordinate),
+					width: optional(coordinate),
+					zoom: optional(coordinate)
+				},
+				[]
+			)
+		),
+		points: optional((value, path) => readArray(value, path, 100, point3))
+	},
+	['label']
+);
+
+const inputMetadata = {
+	label: text,
+	group: optional(text),
+	description: optional(text),
+	commit: optional(oneOf({ live: true, release: true }))
+};
+const readNumber = object(
+	{
+		...inputMetadata,
+		kind: optional(oneOf({ number: true })),
+		min: coordinate,
+		max: coordinate,
+		step: coordinate,
+		unit: text,
+		default: coordinate
+	},
+	['label', 'min', 'max', 'step', 'unit', 'default']
+);
+const readBoolean = object(
+	{
+		...inputMetadata,
+		kind: oneOf({ boolean: true }),
+		default: bool
+	},
+	['label', 'kind', 'default']
+);
+const choiceValue = (value: unknown, path: string) =>
+	typeof value === 'string' ? value : coordinate(value, path);
+const readChoiceOption = object({ value: choiceValue, label: text }, ['value', 'label']);
+const readChoice = object(
+	{
+		...inputMetadata,
+		kind: oneOf({ choice: true }),
+		default: choiceValue,
+		options: (value, path) => readArray(value, path, defaults.codeMaxReadings, readChoiceOption)
+	},
+	['label', 'kind', 'default', 'options']
+);
+
+function readPreset(value: unknown): PresetModule {
+	if (!value || typeof value !== 'object') invalid('Preset', 'expected a module');
+	const fields = Object.getOwnPropertyDescriptors(value);
+	const label = text(property(fields.label, 'label'), 'label');
+	const inputs = descriptors(property(fields.inputs, 'inputs'), 'inputs');
+	const draw = property(fields.default, 'default');
+	if (typeof draw !== 'function') invalid('default', 'expected a draw function');
+	const keys = Reflect.ownKeys(inputs);
+	if (keys.length > defaults.codeMaxReadings) invalid('inputs', 'too many input fields');
+	const entries = keys.map((key) => {
+		if (typeof key !== 'string' || !/^[a-zA-Z_$][0-9a-zA-Z_$]*$/.test(key))
+			invalid('inputs', 'expected a parameter name');
+		const path = `inputs.${key}`;
+		const value = property(inputs[key], path);
+		const kind = descriptors(value, path).kind;
+		const reader = !kind
+			? readNumber
+			: {
+					number: readNumber,
+					choice: readChoice,
+					boolean: readBoolean
+				}[oneOf({ number: true, choice: true, boolean: true })(readTag(value, path), path)];
+		return [key, reader(value, path)] as const;
+	});
+	return {
+		label,
+		inputs: defineInput(Object.fromEntries(entries)),
+		default: draw as PresetModule['default']
+	};
+}
+
+function diagnostic(error: unknown) {
+	if (error instanceof Error && 'diagnostic' in error) {
+		// CodeError is defined in the lazy compiler chunk.
+		return error.diagnostic as { message: string; from?: number; to?: number };
+	}
+	return { message: error instanceof Error ? error.message : String(error) };
+}
+
+export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset) {
+	const shipped = new Map<string, PresetModule>();
+	let edited: { source: string; preset: string; module: PresetModule } | undefined;
+
+	async function select({ preset, source }: DemoRun) {
+		if (source !== undefined) {
+			if (edited?.source === source && edited.preset === preset) return edited.module;
+			return readPreset(await loadEdited(source));
+		}
+		const loaded = shipped.get(preset);
+		if (loaded) return loaded;
+		const module = readPreset(await loadShipped(preset));
+		shipped.set(preset, module);
+		return module;
+	}
+
+	return async (run: DemoRun): Promise<{ reply: DemoReply; transfer?: ArrayBuffer[] }> => {
+		const { revision, source, preset } = run;
+		try {
+			const start = performance.now();
+			const module = await select(run);
+			const prepared = performance.now();
+			const values = Object.fromEntries(
+				Object.entries(run.values).filter(
+					([key]) =>
+						Object.hasOwn(module.inputs, key) &&
+						(module.inputs[key].kind ?? 'number') === run.inputKinds[key]
+				)
+			);
+			const input = resolveInput(module.inputs, values);
+			const result = object(
+				{
+					stage: readStage,
+					drawables: (value) => value,
+					readings: optional((value) => value)
+				},
+				['stage', 'drawables']
+			)(await module.default(input), 'Visualization');
+			const drawn = performance.now();
+			const { view, ...metadata } = result.stage;
+			const stage: StageMetadata = { ...metadata, display: metadata.display ?? 'normal' };
+			const { output: frame, transfer } = encodeOutput(
+				{
+					kind: 'frame',
+					input,
+					view,
+					drawables: result.drawables,
+					readings: result.readings ?? []
+				},
+				module.inputs
+			);
+			if (frame.kind !== 'frame') throw new Error('Expected a visualization frame');
+			const timing = {
+				setupMs: prepared - start,
+				drawMs: drawn - prepared,
+				encodeMs: performance.now() - drawn,
+				triangles: frame.drawables.reduce(
+					(count, { shape }) => count + (shape.kind === 'mesh' ? shape.indices.length / 3 : 0),
+					0
+				)
+			};
+			if (source !== undefined) edited = { source, preset, module };
+			return {
+				reply: { revision, ok: true, inputs: module.inputs, frame, stage, timing },
+				transfer
+			};
+		} catch (error) {
+			return { reply: { revision, ok: false, diagnostic: diagnostic(error) } };
+		}
+	};
+}

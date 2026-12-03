@@ -1,26 +1,35 @@
 /** Module: Defines parameter schemas and resolves player overrides. */
 import { defaults } from '../../../config/inputs';
+import { uint32Limit } from '../random';
 
-type NumberParam = Readonly<{
-	label: string;
-	unit: string;
-	default: number;
-	min: number;
-	max: number;
-	step: number;
+type InputMetadata = Readonly<{
+	group?: string;
+	description?: string;
+	commit?: 'live' | 'release';
 }>;
+
+type NumberParam = InputMetadata &
+	Readonly<{
+		label: string;
+		unit: string;
+		default: number;
+		min: number;
+		max: number;
+		step: number;
+	}>;
 /** A named table of numeric parameter metadata. */
 export type ParameterSchema = Readonly<Record<string, NumberParam>>;
 
-type BooleanParam = Readonly<{ kind: 'boolean'; label: string; default: boolean }>;
+type BooleanParam = InputMetadata & Readonly<{ kind: 'boolean'; label: string; default: boolean }>;
 type ChoiceValue = string | number;
 type ChoiceOption<V extends ChoiceValue> = Readonly<{ value: V; label: string }>;
-type ChoiceParam<V extends ChoiceValue> = Readonly<{
-	kind: 'choice';
-	label: string;
-	default: V;
-	options: readonly ChoiceOption<V>[];
-}>;
+type ChoiceParam<V extends ChoiceValue> = InputMetadata &
+	Readonly<{
+		kind: 'choice';
+		label: string;
+		default: V;
+		options: readonly ChoiceOption<V>[];
+	}>;
 type InputParam =
 	(NumberParam & { readonly kind?: 'number' }) | BooleanParam | ChoiceParam<ChoiceValue>;
 
@@ -38,11 +47,13 @@ type DefinedSchema<S> = { readonly [K in keyof S]: Readonly<S[K]> };
 type Values<S extends ParameterSchema> = { readonly [K in keyof S]: number };
 
 /** Defines a detached choice field. The options determine the allowed default and value type. */
-export function defineChoice<const Options extends readonly ChoiceOption<ChoiceValue>[]>(field: {
-	readonly label: string;
-	readonly default: NoInfer<Options[number]['value']>;
-	readonly options: Options;
-}): ChoiceParam<Options[number]['value']> {
+export function defineChoice<const Options extends readonly ChoiceOption<ChoiceValue>[]>(
+	field: {
+		readonly label: string;
+		readonly default: NoInfer<Options[number]['value']>;
+		readonly options: Options;
+	} & InputMetadata
+): ChoiceParam<Options[number]['value']> {
 	return freezeChoice({ ...field, kind: 'choice' }, field.label);
 }
 
@@ -227,4 +238,17 @@ export function createBlockInputs() {
 			step: defaults.blockComplexityStepRatio
 		}
 	});
+}
+
+/** Creates an unsigned 32-bit seed input for deterministic demos. */
+export function createSeedInput(value: number) {
+	return {
+		label: 'Seed',
+		unit: '',
+		default: value,
+		min: /* Exact arithmetic: the smallest unsigned integer is zero. */ 0,
+		max: uint32Limit - 1,
+		step: /* Exact arithmetic: seeds are consecutive integers. */ 1,
+		description: 'Seed for the deterministic generator.'
+	} satisfies NumberParam;
 }

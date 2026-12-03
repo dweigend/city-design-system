@@ -733,13 +733,13 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 	expect(response.status()).toBe(200);
 	const html = await response.text();
 	expect(html).toContain('New terrain');
-	expect(html).not.toContain('data-generation-ms');
+	expect(html).not.toContain('data-draw-ms');
 	expect(html).not.toContain('Water share');
 	expect(html).toContain('Landscape API parameters');
 
 	await page.addInitScript(() => {
 		const OriginalWorker = window.Worker;
-		const sent: { revision: number; job: string; input: { runoff: number } }[] = [];
+		const sent: { revision: number; preset: string; values: { runoff: number } }[] = [];
 		const replies = new Map<number, () => void>();
 		class HeldWorker extends OriginalWorker {
 			constructor(url: string | URL, options?: WorkerOptions) {
@@ -784,19 +784,19 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 		page.evaluate(() => {
 			const sent = Reflect.get(window, 'landscapeRequests') as {
 				revision: number;
-				job: string;
-				input: { runoff: number };
+				preset: string;
+				values: { runoff: number };
 			}[];
-			return sent.map(({ revision, job, input }) => ({
+			return sent.map(({ revision, preset, values }) => ({
 				revision,
-				job,
-				runoff: Number(input.runoff.toFixed(2))
+				preset,
+				runoff: Number((values.runoff ?? 1).toFixed(2))
 			}));
 		});
 	await expect.poll(requests).toHaveLength(2);
 	const [first, second] = await requests();
-	expect(first).toEqual({ revision: 1, job: 'preset', runoff: initial });
-	expect(second.job).toBe('standard');
+	expect(first).toEqual({ revision: 1, preset: 'landscape/overview', runoff: initial });
+	expect(second.preset).toBe('landscape/overview');
 	expect(second.runoff).toBeLessThan(last);
 	const release = (number: number) =>
 		page.evaluate(
@@ -809,7 +809,7 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 	await expect.poll(() => release(2)).toBe(true);
 	await expect
 		.poll(requests)
-		.toEqual([first, second, { revision: 5, job: 'standard', runoff: last }]);
+		.toEqual([first, second, { revision: 5, preset: 'landscape/overview', runoff: last }]);
 	await expect(canvas).toHaveAttribute('data-stage-drawable-builds', String(builds));
 	await expect.poll(() => release(3)).toBe(true);
 	await expect
@@ -1059,6 +1059,7 @@ for (const viewport of [
 		await hero.getByRole('button', { name: 'Code', exact: true }).click();
 		const source = hero.getByRole('region', { name: 'Preset source' });
 		await expect(source.locator('.cm-content')).toBeAttached();
+		await expect(source.getByRole('navigation', { name: 'Code sections' })).toBeInViewport();
 		if (viewport.width > 720) await expect(canvas).toBeInViewport({ ratio: 1 });
 		const stageBox = await canvas.boundingBox();
 		const sourceBox = await source.boundingBox();
@@ -1220,11 +1221,11 @@ journeys(
 		const clientAsset = manifest['src/routes/_inspector/code-client.ts'].file;
 		const fetched = (asset: string) =>
 			requested.some((url) => new URL(url).pathname.endsWith('/' + asset));
-		const codeWorkers = () => workers.filter((url) => /\/code\.worker[.-]/.test(url));
+		const demoWorkers = () => workers.filter((url) => /\/demo\.worker[.-]/.test(url));
 
 		await expect(preset).toHaveText('Valley overview');
 		await expectNoMeasurements(hero);
-		for (const attribute of ['data-generation-ms', 'data-projection-ms', 'data-triangles']) {
+		for (const attribute of ['data-draw-ms', 'data-encode-ms', 'data-triangles']) {
 			await expect(hero).toHaveAttribute(attribute, /^\d/);
 		}
 		const reference = page.getByRole('table', { name: 'Landscape API parameters' });
@@ -1238,7 +1239,7 @@ journeys(
 		expect(await distinctPixels(canvas)).toBe(true);
 		await choose(page, 'Preset', 'Relief and contours');
 		await expect(canvas).toHaveAttribute('data-stage-view', 'iso');
-		await expect(canvas).toHaveAttribute('data-stage-drawables', '2');
+		await expect(canvas).toHaveAttribute('data-stage-drawables', '5');
 		await renderedChange(canvas, () => choose(page, 'Preset', 'Tributary and side-lake'));
 		await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
 		await expect(hero.getByText('Seed 42', { exact: true })).toBeVisible();
@@ -1249,7 +1250,7 @@ journeys(
 		expect(fetched(editorAsset)).toBe(false);
 		expect(fetched(clientAsset)).toBe(false);
 		expect(requested.some((url) => /\/code\.worker[.-]/.test(url))).toBe(false);
-		expect(codeWorkers()).toEqual([]);
+		expect(demoWorkers()).toHaveLength(1);
 		await expect(hero.locator('.cm-editor')).toHaveCount(0);
 
 		const builds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
@@ -1261,25 +1262,25 @@ journeys(
 		const source = hero.getByRole('region', { name: 'Preset source' });
 		const content = source.locator('.cm-content');
 		await expect(content).toBeVisible();
-		await expect(content).toContainText('sideLake');
+		await expect(content).toContainText('Tributary and side-lake');
 		expect(fetched(editorAsset)).toBe(true);
 		expect(fetched(clientAsset)).toBe(false);
-		expect(codeWorkers()).toEqual([]);
+		expect(demoWorkers()).toHaveLength(1);
 		const original = await readFile(
-			new URL('../../src/routes/landscape/presets/side-lake.ts', import.meta.url),
+			new URL('../../src/routes/landscape/presets/4-side-lake.ts', import.meta.url),
 			'utf8'
 		);
 		await content.fill(
 			original.replace(
-				"return { kind: 'request', input }",
-				"return { kind: 'request', input: { ...input, runoff: 1.5 } }"
+				'...valleyParams,',
+				'...valleyParams,\n\trunoff: { ...valleyParams.runoff, default: 1.5 },'
 			)
 		);
 		await expect
 			.poll(async () => Number(await canvas.getAttribute('data-stage-drawable-builds')))
 			.toBeGreaterThan(builds);
-		await expect.poll(() => codeWorkers()).toHaveLength(1);
-		expect(fetched(clientAsset)).toBe(true);
+		expect(demoWorkers()).toHaveLength(1);
+		expect(fetched(clientAsset)).toBe(false);
 		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
 		await expect(hero.locator('canvas')).toHaveCount(1);
 		// The stage keeps its place and the sidebar holds the editor beside it.
@@ -1299,12 +1300,13 @@ journeys(
 		await expect(reset).toBeVisible();
 		await expect(hero.getByText('Modified by inspector')).toHaveCount(0);
 		await codeTab.click();
-		await expect(content).toContainText('runoff: 1.5');
+		await source.getByRole('button', { name: 'Inputs', exact: true }).click();
+		await expect(content).toContainText('default: 1.5');
 		const editedBuilds = Number(await canvas.getAttribute('data-stage-drawable-builds'));
 		await content.fill(
 			original.replace(
-				"return { kind: 'request', input }",
-				"return { kind: 'request', input: { ...input, runoff: 1.3 } }"
+				'...valleyParams,',
+				'...valleyParams,\n\trunoff: { ...valleyParams.runoff, default: 1.3 },'
 			)
 		);
 		await inspectorTab.click();
@@ -1317,9 +1319,13 @@ journeys(
 			.poll(async () => Number(await canvas.getAttribute('data-stage-drawable-builds')))
 			.toBeGreaterThan(editedBuilds);
 		await codeTab.click();
-		await expect(content).toContainText('runoff: 1.3');
+		await source.getByRole('button', { name: 'Inputs', exact: true }).click();
+		await expect(content).toContainText('default: 1.3');
 		await content.fill('export default (');
 		await expect(source.getByLabel('Code diagnostics')).toBeVisible();
+		await content.fill(original.replace('const { seed', 'while (true) {}\n\tconst { seed'));
+		await expect(source.getByLabel('Code diagnostics')).toHaveText('Preset execution timed out.');
+		await expect.poll(demoWorkers).toHaveLength(2);
 		await inspectorTab.click();
 		await expect(reset).toBeVisible();
 		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
@@ -1334,12 +1340,14 @@ journeys(
 		await expect(preset).toBeInViewport({ ratio: 1 });
 		expect(await preset.evaluate((trigger) => trigger.matches(':focus-visible'))).toBe(true);
 		await expect(reset).toHaveCount(0);
+		await expect.poll(demoWorkers).toHaveLength(3);
 		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
 			'aria-valuenow',
 			'1'
 		);
 		await codeTab.click();
-		await expect(content).toContainText("return { kind: 'request', input }");
+		await source.getByRole('button', { name: 'Visualization', exact: true }).click();
+		await expect(content).toContainText('const valley = catchment.create(runoff);');
 		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
 		await inspectorTab.click();
 		await expect(source).toHaveCount(0);

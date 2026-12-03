@@ -1,6 +1,30 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
+	valleyMeterReadingDigits: {
+		value: 0,
+		unit: 'decimal places',
+		meaning: 'Precision of length readings displayed in meters',
+		rationale: 'The regional view reports whole meters.'
+	},
+	valleyWaterShareReadingDigits: {
+		value: 1,
+		unit: 'decimal places',
+		meaning: 'Precision of the percentage of the strip covered by water',
+		rationale: 'Runoff changes are visible at tenths of a percentage point.'
+	},
+	valleyLakeAreaReadingDigits: {
+		value: 2,
+		unit: 'decimal places',
+		meaning: 'Precision of lake area displayed in square kilometers',
+		rationale: 'Side-lakes occupy fractions of a square kilometer.'
+	},
+	valleyRiverReadingDigits: {
+		value: 3,
+		unit: 'decimal places',
+		meaning: 'Precision of river and valley lengths in kilometers and sinuosity',
+		rationale: 'Retains meter precision for lengths and shows small changes in the channel ratio.'
+	},
 	valleyTriangleBudget: {
 		value: 36_000,
 		unit: 'triangles',

@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { openValleyWorker } from './valley-client';
-import type { ValleyJob, ValleyReply } from './valley-wire';
+import { openDemoWorker } from './demo-client';
+import type { DemoRun, DemoReply } from './demo-wire';
 
 class TestWorker {
 	static instances: TestWorker[] = [];
-	onmessage?: (event: MessageEvent<ValleyReply>) => void;
+	onmessage?: (event: MessageEvent<DemoReply>) => void;
 	onerror?: (event: Pick<ErrorEvent, 'message' | 'preventDefault'>) => void;
-	requests: ValleyJob[] = [];
+	requests: DemoRun[] = [];
 	terminated = false;
 
 	constructor() {
 		TestWorker.instances.push(this);
 	}
 
-	postMessage(request: ValleyJob) {
+	postMessage(request: DemoRun) {
 		this.requests.push(request);
 	}
 
@@ -22,7 +22,9 @@ class TestWorker {
 	}
 
 	reply(revision: number, message: string) {
-		this.onmessage?.(new MessageEvent('message', { data: { kind: 'error', revision, message } }));
+		this.onmessage?.(
+			new MessageEvent('message', { data: { ok: false, revision, diagnostic: { message } } })
+		);
 	}
 
 	crash(message: string) {
@@ -42,15 +44,21 @@ afterEach(() => {
 });
 
 const input = { seed: 1201, sinuosity: 1.15, relief: 0, runoff: 1 };
-const initial = { job: 'preset', preset: 'overview', input, revision: 1 } satisfies ValleyJob;
+const inputKinds = { seed: 'number', sinuosity: 'number', relief: 'number', runoff: 'number' };
+const initial = {
+	preset: 'landscape/overview',
+	values: input,
+	inputKinds,
+	revision: 1
+} satisfies DemoRun;
 const latest = {
-	job: 'standard',
-	input: { ...input, runoff: 1.5 },
+	...initial,
+	values: { ...input, runoff: 1.5 },
 	revision: 3
-} satisfies ValleyJob;
+} satisfies DemoRun;
 
 test('coalesces jobs and ignores a reply with the wrong revision', async () => {
-	const worker = openValleyWorker();
+	const worker = openDemoWorker();
 	const signal = new AbortController().signal;
 	const first = worker.request(initial, signal).catch((error: unknown) => error);
 	const last = worker.request(latest, signal).catch((error: unknown) => error);
@@ -61,12 +69,12 @@ test('coalesces jobs and ignores a reply with the wrong revision', async () => {
 	expect(await first).toHaveProperty('name', 'AbortError');
 	expect(active.requests).toEqual([initial, latest]);
 	active.reply(latest.revision, 'latest');
-	expect(await last).toEqual(new Error('latest'));
+	expect(await last).toMatchObject({ ok: false, diagnostic: { message: 'latest' } });
 	worker.close();
 });
 
 test('restarts a failed worker for the latest pending job', async () => {
-	const worker = openValleyWorker();
+	const worker = openDemoWorker();
 	const signal = new AbortController().signal;
 	const first = worker.request(initial, signal).catch((error: unknown) => error);
 	const middle = worker
@@ -89,7 +97,7 @@ test('restarts a failed worker for the latest pending job', async () => {
 });
 
 test('skips an aborted queued job and keeps the warm worker', async () => {
-	const worker = openValleyWorker();
+	const worker = openDemoWorker();
 	const controller = new AbortController();
 	const first = worker
 		.request(initial, new AbortController().signal)
@@ -103,4 +111,23 @@ test('skips an aborted queued job and keeps the warm worker', async () => {
 	expect(active.requests).toEqual([initial]);
 	expect(active.terminated).toBe(false);
 	worker.close();
+});
+
+test('uses the same warm worker for edits and replaces it on reset', async () => {
+	const client = openDemoWorker();
+	const signal = new AbortController().signal;
+	const first = client.request(initial, signal);
+	const [worker] = TestWorker.instances;
+	worker.reply(1, 'initial');
+	await first;
+	const edit = client.request({ ...initial, revision: 2, source: 'edited' }, signal);
+	expect(TestWorker.instances).toHaveLength(1);
+	worker.reply(2, 'edit');
+	await edit;
+	const reset = client.request({ ...initial, revision: 3 }, signal);
+	expect(worker.terminated).toBe(true);
+	const replacement = TestWorker.instances[1];
+	replacement.reply(3, 'reset');
+	await reset;
+	client.close();
 });

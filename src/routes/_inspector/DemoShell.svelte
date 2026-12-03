@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
-	import { CodeEditor } from '$lib/ui/code-editor';
+	import type { DemoTiming } from './demo-wire';
+	import { onMount, tick, type Snippet } from 'svelte';
+	import { CodeEditor, codeColumns } from '$lib/ui/code-editor';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { View } from '$lib/scene/stage';
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
@@ -19,6 +20,8 @@
 		/** Chapter section IDs that start open beside View, Preset and the first group. */
 		openSections?: readonly string[];
 		heroLabel: string;
+		modulePreset?: boolean;
+		timing?: DemoTiming;
 		telemetry?: { generationMs?: number; projectionMs?: number; triangles?: number };
 	} & (
 		| { session: DemoSession; groups: readonly InspectorGroup[] }
@@ -31,6 +34,8 @@
 		sections,
 		openSections = [],
 		heroLabel,
+		modulePreset = false,
+		timing,
 		telemetry,
 		...inspector
 	}: Props = $props();
@@ -67,6 +72,15 @@
 		if (code !== snapshot?.codeOpen) inspector.session?.setCodeOpen(code);
 	}
 
+	async function revealCode() {
+		await tick();
+		const editor = root?.querySelector('.code-editor');
+		const sidebar = editor?.closest('.sidebar-body');
+		const header = editor?.closest('.control-accordion-panel')?.previousElementSibling;
+		if (!sidebar || !header || sidebar.scrollHeight <= sidebar.clientHeight) return;
+		sidebar.scrollTop += header.getBoundingClientRect().top - sidebar.getBoundingClientRect().top;
+	}
+
 	function syncFullscreen() {
 		const next = !!root && document.fullscreenElement === root;
 		if (fullscreen && !next) fullscreenButton?.focus({ preventScroll: true });
@@ -98,9 +112,14 @@
 	class="demo-shell chapter-hero"
 	aria-label={heroLabel}
 	data-code-open={snapshot?.codeOpen}
+	data-module-preset={modulePreset || undefined}
+	data-code-columns={modulePreset ? codeColumns : undefined}
+	data-setup-ms={timing?.setupMs.toFixed(2)}
+	data-draw-ms={timing?.drawMs.toFixed(2)}
+	data-encode-ms={timing?.encodeMs.toFixed(2)}
 	data-generation-ms={telemetry?.generationMs?.toFixed(2)}
 	data-projection-ms={telemetry?.projectionMs?.toFixed(2)}
-	data-triangles={telemetry?.triangles}
+	data-triangles={timing?.triangles ?? telemetry?.triangles}
 	bind:this={root}
 >
 	<div class="demo-stage" aria-busy={snapshot?.pending}>{@render stage()}</div>
@@ -171,6 +190,8 @@
 				<!-- The editor loads only once the reader opens Code. -->
 				{#if current.codeOpen}
 					<CodeEditor
+						{modulePreset}
+						onReady={modulePreset ? revealCode : undefined}
 						source={current.source}
 						diagnostics={current.diagnostics}
 						onChange={(source: string) => session.editSource(source)}

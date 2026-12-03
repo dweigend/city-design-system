@@ -94,24 +94,6 @@ export function createValleyProjector() {
 	};
 }
 
-/** Reads true-height relief and planimetric water coverage for the displayed window.
- * Lake area is in square meters. This uses the existing raster extrema and clipped water faces. */
-export function readValleyKpis(
-	projection: Pick<ReturnType<typeof projectValley>, 'reliefRange' | 'waterArea' | 'object'>
-) {
-	const {
-		reliefRange,
-		waterArea,
-		object: { footprint }
-	} = projection;
-	return {
-		...reliefRange,
-		reliefM: reliefRange.highestM - reliefRange.lowestM,
-		waterShare: waterArea.totalM2 / (footprint.width * footprint.depth),
-		lakeArea: waterArea.lakeM2
-	};
-}
-
 /** Projects a metric window of the same valley, with local X along its bearing and Z
  * exaggerated by the supplied positive height scale. Returns world XY to local XY
  * conversion for overlays, plan and tributary draping adapters, drawables, and a triangle count. */
@@ -250,3 +232,7 @@ function project(
 		)
 	});
 }
+export { projectMeander } from './meander';
+
+/** Reads true-height relief and planimetric water coverage from a projection. */
+export { readValleyKpis, readValleyReadings } from './readings';

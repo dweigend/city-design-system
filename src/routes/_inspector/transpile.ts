@@ -140,8 +140,7 @@ function defaultExportEdits(node: ExportDefaultDeclaration, output: string): Edi
 	];
 }
 
-/** Compiles one strict module with named library imports and a single default output. */
-export function compileModule(source: string, modules: Modules) {
+function prepareSource(source: string) {
 	if (
 		source.length > defaults.codeSourceBytes ||
 		new TextEncoder().encode(source).length > defaults.codeSourceBytes
@@ -155,24 +154,44 @@ export function compileModule(source: string, modules: Modules) {
 		throw new CodeError({ message, ...locate(node.start, node.end) });
 	};
 	rejectDynamicImport(program, fail);
+	return { code, program, fail };
+}
 
+function link(
+	{ code, program, fail }: ReturnType<typeof prepareSource>,
+	modules: Modules,
+	named: readonly string[]
+) {
 	const library = unusedName(code, '__presetModules');
 	const output = unusedName(code, '__presetOutput');
 	const edits: Edit[] = [];
 	const imports: string[] = [];
-	let exported = false;
+	const exports = new Set<string>();
 	for (const node of program.body) {
 		if (node.type === 'ImportDeclaration') {
 			imports.push(...importBindings(node, modules, library, fail));
 			edits.push({ start: node.start, end: node.end, text: ';' });
 		} else if (node.type === 'ExportDefaultDeclaration') {
-			exported = true;
+			exports.add('default');
 			edits.push(...defaultExportEdits(node, output));
+		} else if (node.type === 'ExportNamedDeclaration' && named.length) {
+			const declaration = node.declaration;
+			if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const')
+				return fail('Export label and inputs as constants', node);
+			for (const { id } of declaration.declarations) {
+				if (id.type !== 'Identifier' || !named.includes(id.name))
+					return fail('Export only label, inputs and the default draw function', id);
+				exports.add(id.name);
+			}
+			edits.push({ start: node.start, end: declaration.start, text: '' });
 		} else if (node.type.startsWith('Export')) {
 			fail('Export only the default preset output', node);
 		}
 	}
-	if (!exported) throw new CodeError({ message: 'Export a default preset output' });
+	if (!exports.has('default')) throw new CodeError({ message: 'Export a default preset output' });
+	for (const name of named) {
+		if (!exports.has(name)) throw new CodeError({ message: `Export ${name}` });
+	}
 
 	let body = code;
 	for (const { start, end, text } of edits.reverse())
@@ -180,14 +199,42 @@ export function compileModule(source: string, modules: Modules) {
 
 	const prototype = Object.getPrototypeOf(async () => {}) as { constructor: FunctionConstructor };
 	const AsyncFunction = prototype.constructor;
+	const result = named.length ? `{ ${named.join(', ')}, default: ${output} }` : output;
 	// An async function preserves strict module top-level await in the authoring worker.
 	const load = new AsyncFunction(
 		library,
-		`"use strict";let ${output};\n${imports.join('\n')}\n${body}\nreturn ${output};`
+		`"use strict";let ${output};\n${imports.join('\n')}\n${body}\nreturn ${result};`
 	) as (imports: Modules) => Promise<unknown>;
+	return () => load(modules);
+}
 
+export async function loadEditedModule(
+	source: string,
+	loadModule: (key: string) => Promise<Modules[string] | undefined>
+) {
+	const prepared = prepareSource(source);
+	const keys = new Set(
+		prepared.program.body.flatMap((node) =>
+			node.type === 'ImportDeclaration' && typeof node.source.value === 'string'
+				? [node.source.value]
+				: []
+		)
+	);
+	const modules = Object.create(null) as Record<string, Modules[string]>;
+	await Promise.all(
+		[...keys].map(async (key) => {
+			const module = await loadModule(key);
+			if (module) modules[key] = module;
+		})
+	);
+	return link(prepared, modules, ['label', 'inputs'])();
+}
+
+/** Compiles one strict module with named library imports and a single default output. */
+export function compileModule(source: string, modules: Modules) {
+	const load = link(prepareSource(source), modules, []);
 	return async (input: Input, schema?: InputSchema): Promise<unknown> => {
-		const value = await load(modules);
+		const value = await load();
 		if (typeof value !== 'function') return value;
 		const run = value as (input: Input, schema?: InputSchema) => unknown;
 		return schema === undefined ? run(input) : run(input, schema);

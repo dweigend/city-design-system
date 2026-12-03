@@ -29,3 +29,5 @@ export function createDeriveCache<Scope extends object, Value>(maxKeysPerScope =
 		return value;
 	};
 }
+
+export { keepLatest } from './latest';

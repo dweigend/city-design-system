@@ -33,6 +33,8 @@ const {
 export const valleyParams = defineParams({
 	sinuosity: {
 		label: 'Meander',
+		group: 'Terrain',
+		description: 'Nominal channel length divided by the end-to-end distance of one meander.',
 		unit: 'ratio',
 		default: sinuosityDefaultRatio,
 		min: sinuosityMinRatio,
@@ -41,6 +43,8 @@ export const valleyParams = defineParams({
 	},
 	relief: {
 		label: 'Relief',
+		group: 'Terrain',
+		description: 'Uplift ratio for the valley slopes.',
 		unit: 'ratio',
 		default: reliefDefaultRatio,
 		min: reliefMinRatio,
@@ -49,6 +53,8 @@ export const valleyParams = defineParams({
 	},
 	runoff: {
 		label: 'Runoff',
+		group: 'Terrain',
+		description: 'Flow multiplier used to size and carve the channels.',
 		unit: 'ratio',
 		default: runoffDefaultRatio,
 		min: runoffMinRatio,

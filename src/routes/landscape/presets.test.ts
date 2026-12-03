@@ -1,34 +1,72 @@
 import { expect, test } from 'bun:test';
-import { runCode } from '../_inspector/code-client';
-import { presetDefaults, terrainSchema, type PresetId } from './descriptor';
-import { shippedPresets } from './shipped-presets';
+import { resolveInput } from '$lib/core/params';
+import { createDemoRunner } from '../_inspector/demo-runner';
+import { loadEditedModule } from '../_inspector/transpile';
+import * as overview from './presets/1-overview';
+import * as meander from './presets/2-meander';
+import * as relief from './presets/3-relief';
+import * as sideLake from './presets/4-side-lake';
 
-for (const id of Object.keys(shippedPresets) as PresetId[]) {
-	test(`${id} raw source matches the shipped preset through the disposable runner`, async () => {
+const codeFormat = (await Bun.file(
+	new URL('../../config/code-editor/format.json', import.meta.url)
+).json()) as { codeTabSize: number; codeColumns: number };
+
+const modules = {
+	'1-overview': overview,
+	'2-meander': meander,
+	'3-relief': relief,
+	'4-side-lake': sideLake
+};
+
+const importLibrary = async (path: string) => {
+	if (!/^\$lib\/(core|domain|world|scene)\/[a-z][a-z0-9-]+$/.test(path)) return;
+	return import(path) as Promise<Record<string, unknown>>;
+};
+
+for (const [id, module] of Object.entries(modules)) {
+	test(`${id} source fits the editor and produces the same validated frame when linked`, async () => {
 		const source = await Bun.file(new URL(`./presets/${id}.ts`, import.meta.url)).text();
-		const { input } = presetDefaults[id];
-		const shipped = shippedPresets[id](input);
-		const result = await runCode(
-			{ source, input, schema: terrainSchema },
-			new AbortController().signal
+		expect(Object.keys(module).sort()).toEqual(['default', 'inputs', 'label']);
+		expect(source.split('\n')[1]).toStartWith('// Try: ');
+		expect(source.match(/^\/\/ [1-4] \w+$/gm)).toEqual([
+			'// 1 Imports',
+			'// 2 Variables',
+			'// 3 Inputs',
+			'// 4 Visualization'
+		]);
+		for (const line of source.split('\n')) {
+			expect(line.replaceAll('\t', ' '.repeat(codeFormat.codeTabSize)).length).toBeLessThanOrEqual(
+				codeFormat.codeColumns
+			);
+		}
+		const run = createDemoRunner(
+			async () => module,
+			(source) => loadEditedModule(source, importLibrary)
 		);
-		expect(result).toEqual({ ok: true, output: shipped });
+		const request = { preset: id, revision: 1, values: {}, inputKinds: {} };
+		const { reply: shipped } = await run(request);
+		const { reply: linked } = await run({ ...request, source });
+		expect(shipped.ok && linked.ok).toBe(true);
+		if (!shipped.ok || !linked.ok) return;
+		expect(linked.inputs).toEqual(shipped.inputs);
+		expect(linked.stage).toEqual(shipped.stage);
+		expect(linked.frame).toEqual(shipped.frame);
 	});
 }
 
 test('meander isolates the trunk and measures the longer bend', () => {
-	const { input } = presetDefaults.meander;
-	const first = shippedPresets.meander(input);
-	const last = shippedPresets.meander({ ...input, sinuosity: 1.28 });
+	const input = resolveInput(meander.inputs);
+	const first = meander.default(input);
+	const last = meander.default({ ...input, sinuosity: 1.28 });
 	expect(first.drawables.map(({ id }) => id)).toEqual(['meander']);
 	expect(last.readings[0].value).toBeCloseTo(1.255, 3);
 	expect(last.readings[1].value).toBeGreaterThan(first.readings[1].value);
 });
 
 test('relief preserves contour bands and omits the water mesh', () => {
-	const { input } = presetDefaults.relief;
-	const low = shippedPresets.relief({ ...input, relief: 0 });
-	const high = shippedPresets.relief(input);
+	const input = resolveInput(relief.inputs);
+	const low = relief.default({ ...input, relief: 0 });
+	const high = relief.default(input);
 	expect(high.drawables.map(({ id }) => id)).toEqual([
 		'ground',
 		'earth',
@@ -42,24 +80,22 @@ test('relief preserves contour bands and omits the water mesh', () => {
 	expect(high.readings[1]).toMatchObject({ value: 5, unit: 'm' });
 });
 
-test('the overview and side-lake requests retain their metric readings', async () => {
-	const { createValleyJob } = await import('./valley-job');
-	const build = createValleyJob();
-	const overview = build(presetDefaults.overview.input);
+test('the overview and side-lake retain their metric readings', () => {
+	const frame = overview.default(resolveInput(overview.inputs));
 	for (const [id, unit] of [
 		['relief', 'm'],
 		['water-share', '%'],
 		['valley-length', 'km'],
 		['median-river-width', 'm']
 	] as const) {
-		const reading = overview.readings.find((reading) => reading.id === id);
+		const reading = frame.readings.find((reading) => reading.id === id);
 		expect(reading?.unit).toBe(unit);
 		expect(Number(reading?.value)).toBeGreaterThan(0);
 	}
 
-	const { input } = presetDefaults['side-lake'];
-	const lake = build(input);
-	const raisedRunoff = build({ ...input, runoff: 1.5 });
+	const input = resolveInput(sideLake.inputs);
+	const lake = sideLake.default(input);
+	const raisedRunoff = sideLake.default({ ...input, runoff: 1.5 });
 	expect(Number(lake.readings.find(({ id }) => id === 'lake-area')?.value)).toBeGreaterThan(0);
 	expect(
 		Number(raisedRunoff.readings.find(({ id }) => id === 'water-share')?.value)

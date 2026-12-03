@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { bounds } from '$lib/core/geometry';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { IconButton } from '$lib/ui/icon-button';
@@ -9,19 +10,31 @@
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { toStage } from '../_inspector/session';
 	import { chapterAt } from '../chapters';
-	import { createLandscapeDemo, fit, parameters, terrainGroups, terrainTelemetry } from './demo';
-	import { nextSeed, presetDefaults, type PresetId } from './descriptor';
+	import { readParameters } from '../_inspector/groups';
+	import type { DemoTiming } from '../_inspector/demo-wire';
+	import { createLandscapeDemo, fit, terrainGroups } from './demo';
+	import { nextSeed, viewParameter } from './descriptor';
+	import type { PageData } from './$types';
+
+	let { data }: { data: PageData } = $props();
 
 	const chapter = chapterAt('/landscape');
-	const demo = $derived(createLandscapeDemo(page.url.searchParams));
+	const demo = $derived(createLandscapeDemo(page.url.searchParams, data.presets));
 	const session = $derived(demo.session);
 	const seed = $derived(Number(session.snapshot.input.seed));
 	const groups = $derived(terrainGroups(session));
-	const telemetry = $derived(terrainTelemetry(session.snapshot.frame));
+	const parameters = $derived([...readParameters(data.presets[0].inputs), viewParameter]);
+	const timing = $derived((session.snapshot.frame as { timing?: DemoTiming }).timing);
+	const stageMetadata = $derived(session.snapshot.frame.stage);
+	const stageFit = $derived(
+		stageMetadata?.points?.length
+			? { ...fit, ...stageMetadata.fit, focus: bounds(stageMetadata.points) }
+			: (stageMetadata?.fit ?? fit)
+	);
 
 	$effect(() => {
 		const current = demo;
-		untrack(current.start);
+		untrack(() => current.session.start());
 		return () => current.close();
 	});
 </script>
@@ -32,26 +45,35 @@
 
 <ChapterHeader title={chapter.title} />
 
-<DemoShell {session} {groups} {telemetry} heroLabel="River valley" openSections={['seed']}>
+<DemoShell
+	{session}
+	{groups}
+	{timing}
+	modulePreset
+	heroLabel="River valley"
+	openSections={['seed']}
+>
 	{#snippet sections()}
-		<SidebarSection value="seed" label="Seed">
-			<div class="cluster sidebar-row">
-				<IconButton
-					icon="dices"
-					label="New terrain"
-					onclick={() => session.setInput({ ...session.snapshot.input, seed: nextSeed(seed) })}
-				/>
-				<span class="data">Seed {seed}</span>
-			</div>
-		</SidebarSection>
+		{#if typeof session.snapshot.input.seed === 'number'}
+			<SidebarSection value="seed" label="Seed">
+				<div class="cluster sidebar-row">
+					<IconButton
+						icon="dices"
+						label="New terrain"
+						onclick={() => session.setInput({ ...session.snapshot.input, seed: nextSeed(seed) })}
+					/>
+					<span class="data">Seed {seed}</span>
+				</div>
+			</SidebarSection>
+		{/if}
 	{/snippet}
 	{#snippet stage()}
 		<StageViewer
 			{...toStage(session.snapshot)}
-			display="normal"
-			label={presetDefaults[session.snapshot.preset.id as PresetId].sceneLabel}
-			landscape
-			{fit}
+			display={stageMetadata?.display ?? 'normal'}
+			label={stageMetadata?.label ?? 'River valley'}
+			landscape={stageMetadata?.landscape ?? true}
+			fit={stageFit}
 		/>
 	{/snippet}
 </DemoShell>

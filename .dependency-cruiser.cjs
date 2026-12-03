@@ -44,6 +44,7 @@ const configOwners = {
 	'lib/ui/slider': 'slider',
 	'lib/ui/tabs': 'tabs',
 	'lib/ui/sidebar': 'sidebar',
+	'lib/ui/code-editor': 'code-editor',
 	'lib/scene/stage': 'stage',
 	'lib/scene/surface': 'surface',
 	'lib/domain/material': 'material',
@@ -147,6 +148,16 @@ module.exports = {
 			}
 		),
 		error('app-css-only', { path: '^src/' }, { path: '\\.css$', pathNot: '^src/app\\.css$' }),
+		error(
+			'preset-worker-safe',
+			{ path: '^src/routes/.+/presets/[0-9]+-' },
+			{ pathNot: '^src/lib/(core|domain|world|scene)/[^/]+/index\\.ts$', path: '.+' }
+		),
+		error(
+			'preset-no-renderer',
+			{ path: '^src/routes/.+/presets/[0-9]+-' },
+			{ path: '^src/lib/(ui/|scene/(stage|stage-view)/)', reachable: true }
+		),
 		error('routes-own-pages', { path: '^src/lib/' }, { path: '^src/routes/' }),
 		error(
 			'three-only-in-scene',

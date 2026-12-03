@@ -14,6 +14,7 @@ export default defineConfig({
 	},
 	// Make the dev server reachable over Tailscale too (tailscale serve, own tailnet only).
 	server: { allowedHosts: ['.ts.net'] },
+	worker: { format: 'es' },
 	plugins: [
 		sveltekit({
 			compilerOptions: {
