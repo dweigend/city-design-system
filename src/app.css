@@ -1067,7 +1067,7 @@
 	.sidebar .control-select-field .control { justify-content: space-between; white-space: normal; }
 	.sidebar-row { align-items: center; column-gap: var(--space-2); }
 	.sidebar-row .control { --control-size: var(--ctl-c); }
-	.sidebar-preset { display: grid; gap: var(--space-3); }
+	.sidebar-field { display: grid; gap: var(--space-3); }
 	.sidebar-status { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-2); }
 	.sidebar-status > .control-icon-button { --control-size: var(--ctl-c); }
 	.sidebar .control-accordion-panel:has(> .code-editor) { padding: 0; }
@@ -1077,8 +1077,8 @@
 	.demo-shell:fullscreen :is(.demo-stage, .sandbox-stage, .demo-stage .frame) { block-size: 100%; }
 	.demo-shell:fullscreen > .demo-stage .frame { border: 0; }
 	/* Scrolling rests on a section heading instead of cutting through a label. */
-	.demo-shell:fullscreen .sidebar-body { scroll-snap-type: y proximity; }
-	.demo-shell:fullscreen .sidebar :is(.sidebar-lead, .control-accordion-heading) { scroll-snap-align: start; }
+	.demo-shell:fullscreen .sidebar-body { scroll-snap-type: y mandatory; scroll-padding-block-start: 0; }
+	.demo-shell:fullscreen .sidebar :is(.sidebar-lead, .control-accordion-heading, .control-accordion-panel :is(:has(> .label), .label)) { scroll-snap-align: start; }
 	.demo-shell:fullscreen > .sidebar {
 		position: absolute;
 		inset-block-start: var(--space-4);

@@ -13,6 +13,7 @@ import {
 	Vector3
 } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
+import { defaults } from '../../../config/stage';
 import { dotProduct, displacement, type Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { Random } from '../../core/random';
@@ -295,6 +296,16 @@ test('releases the device if strict WebGPU initialization fails', async () => {
 		)
 	).rejects.toThrow('Device lost');
 	expect(events).toEqual(['release device']);
+});
+
+test('fills a tall portrait view by cropping the sides of a wide subject', () => {
+	const bounds = { min: [-40, -10, 0], max: [40, 10, 2] } as const;
+	const limit = fitCamera('plan', bounds, defaults.stageMinimumFitAspect);
+	const phone = fitCamera('plan', bounds, 390 / 844);
+	// Narrower than the limit, the visible height stays and only the width shrinks.
+	expect(phone.halfHeight).toBeCloseTo(limit.halfHeight, 9);
+	expect(phone.halfWidth).toBeLessThan(limit.halfWidth);
+	expect(phone.halfWidth).toBeLessThan(40);
 });
 
 test('frames the same metric bounds in iso, plan and a portrait viewport', () => {

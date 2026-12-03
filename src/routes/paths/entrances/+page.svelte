@@ -4,7 +4,6 @@
 	import ChapterHeader from '../../ChapterHeader.svelte';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
-	import { SidebarSection } from '$lib/ui/sidebar';
 	import { createEntranceFixture, eastDoors, type EastDoor } from './fixture';
 	import { crossingDirection, entranceContext, entranceFit } from './view';
 
@@ -29,7 +28,7 @@
 	lead="Follow the stair around the west house and cross above the ground lane to the east house."
 />
 
-<DemoShell heroLabel="House entrance route fixture" bind:view openSections={['entrance']}>
+<DemoShell heroLabel="House entrance route fixture" bind:view>
 	{#snippet stage()}
 		<StageViewer
 			{drawables}
@@ -39,17 +38,15 @@
 			label="An outdoor stair wraps around the west house and meets a walkway above the ground lane"
 		/>
 	{/snippet}
-	{#snippet sections()}
-		<SidebarSection value="entrance" label="Entrance">
-			<ToggleGroup
-				label="Connect to"
-				showLabel
-				items={eastDoors}
-				bind:value={
-					() => entrance,
-					(value) => (entrance = value === 'east-north' ? 'east-north' : 'east-south')
-				}
-			/>
-		</SidebarSection>
+	{#snippet primary()}
+		<ToggleGroup
+			label="Connect to"
+			showLabel
+			items={eastDoors}
+			bind:value={
+				() => entrance,
+				(value) => (entrance = value === 'east-north' ? 'east-north' : 'east-south')
+			}
+		/>
 	{/snippet}
 </DemoShell>

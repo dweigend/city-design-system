@@ -1387,6 +1387,48 @@ journeys('opens the landscape side-lake deep link in Plan', async ({ page }) => 
 	await expect(canvas).toHaveAttribute('data-stage-view', 'plan');
 });
 
+// A reader who scrolls the phone fullscreen sheet must not stop on a heading or label cut by
+// the sheet's upper edge.
+journeys('keeps headings whole while scrolling the mobile fullscreen sheet', async ({ page }) => {
+	const viewport = { width: 390, height: 844 };
+	await page.setViewportSize(viewport);
+	await open(page, '/city?seed=42&step=01');
+	await readyStages(page, 1);
+	const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
+	await hero.getByRole('button', { name: 'Terrain and profile' }).click();
+	await hero.getByRole('radiogroup', { name: 'City steps' }).getByRole('radio', { name: 'Districts' }).click();
+	await hero.getByRole('button', { name: 'Enter fullscreen' }).click();
+	await expect(page.locator('.demo-shell:fullscreen')).toHaveCount(1);
+	await page.setViewportSize(viewport);
+	const body = page.locator('.demo-shell:fullscreen .sidebar-body');
+	await expect.poll(() => body.evaluate((el) => el.scrollHeight > el.clientHeight * 2)).toBe(true);
+	const readTop = () => body.evaluate((el) => el.scrollTop);
+	const end = await body.evaluate((el) => el.scrollHeight - el.clientHeight);
+	for (const delta of [70, 130, 170, 210, 260]) {
+		const before = await readTop();
+		if (before >= end) break;
+		await body.evaluate((el, top) => el.scrollBy({ top }), delta);
+		await expect.poll(readTop).toBeGreaterThan(before);
+		let last = -1;
+		await expect.poll(async () => {
+			const top = await readTop();
+			const settled = top === last;
+			last = top;
+			return settled;
+		}).toBe(true);
+		const cut = await body.evaluate((el) => {
+			const edge = el.getBoundingClientRect().top;
+			// Section headings and field labels; buttons styled as labels are controls, not headings.
+			return [...el.querySelectorAll('.control-accordion-trigger, .label:not(button)')]
+				.map((label) => ({ text: label.textContent?.trim(), rect: label.getBoundingClientRect() }))
+				.filter(({ rect }) => rect.height > 0 && rect.top < edge - 1 && rect.bottom > edge + 1)
+				.map(({ text }) => text);
+		});
+		expect(cut).toEqual([]);
+	}
+	await page.screenshot({ path: journeys.info().outputPath('city-fullscreen-scrolled-390.png') });
+});
+
 // City tabs and focus must change the displayed subject. This catches dead controls
 // and stale renders in the page wiring. Module tests cover the focus policy. No hooks are added.
 journeys('switches city steps and focuses on parcels', async ({ page }) => {

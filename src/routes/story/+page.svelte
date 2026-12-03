@@ -239,8 +239,21 @@
 <DemoShell
 	heroLabel="Valley through time"
 	bind:view
-	openSections={['timeline', 'setup', 'dissection']}
+	openSections={['timeline', 'setup']}
 >
+	{#snippet primary(portalTo)}
+		<div class="sidebar-field">
+			<Select
+				label="Dissection"
+				items={dissectionItems}
+				bind:value={() => dissection, (value) => (dissection = value as Dissection)}
+				{portalTo}
+			/>
+			{#if dissection === 'transparency' && shown?.serviceFit}
+				<p class="small">Water service visible</p>
+			{/if}
+		</div>
+	{/snippet}
 	{#snippet stage()}
 		<StageViewer {...stageProps} />
 	{/snippet}
@@ -335,17 +348,6 @@
 				label="New City"
 				onclick={() => start({ ...setup, seed: nextStorySeed(setup.seed) })}
 			/>
-		</SidebarSection>
-		<SidebarSection value="dissection" label="Model display">
-			<Select
-				label="Dissection"
-				items={dissectionItems}
-				bind:value={() => dissection, (value) => (dissection = value as Dissection)}
-				{portalTo}
-			/>
-			{#if dissection === 'transparency' && shown?.serviceFit}
-				<p class="small">Water service visible</p>
-			{/if}
 		</SidebarSection>
 	{/snippet}
 </DemoShell>

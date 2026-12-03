@@ -16,7 +16,7 @@
 		view?: View;
 		stage: Snippet;
 		/** Primary chapter controls, such as a seed or step switch, shown flat beside View. */
-		primary?: Snippet;
+		primary?: Snippet<[portalTo: HTMLElement | undefined]>;
 		/** Chapter sections placed before the parameter groups in the same sidebar. */
 		sections?: Snippet<[portalTo: HTMLElement | undefined]>;
 		/** Chapter section IDs that start open beside the first group. */
@@ -167,7 +167,7 @@
 					onclick={() => camera.reset?.()}
 				/>
 			</div>
-			{@render primary?.()}
+			{@render primary?.(portalTo)}
 			{#if inspector.session}
 				{@const session = inspector.session}
 				{@const current = session.snapshot}

@@ -67,6 +67,13 @@ export const cameraSettings = defineSettings({
 		meaning: 'Smallest height considered by camera fitting',
 		rationale: 'Keeps point-sized subjects from collapsing the view.'
 	},
+	stageMinimumFitAspect: {
+		value: 0.75,
+		unit: 'width/height',
+		meaning: 'Narrowest view proportion the camera fit assumes',
+		rationale:
+			'A portrait phone screen would otherwise fit a wide subject by its width and leave empty bands above and below; fitting as if the view were 3:4 fills the height and crops the sides, which the reader can pan to.'
+	},
 	stageMinimumDepthMarginM: {
 		value: 1,
 		unit: 'm',

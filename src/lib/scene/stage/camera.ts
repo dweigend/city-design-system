@@ -161,13 +161,15 @@ export function fitCamera(
 	);
 	const subjectHeight = fit.subject?.halfHeight ?? extent(imageUp);
 	const subjectWidth = fit.subject?.halfWidth ?? extent(right);
+	// A portrait view fits as if it were no narrower than the minimum aspect and crops the sides.
+	const fitAspect = Math.max(aspect, defaults.stageMinimumFitAspect);
 	const objectFit =
-		Math.max(subjectHeight, subjectWidth / aspect, defaults.stageMinimumFitHeightM) /
+		Math.max(subjectHeight, subjectWidth / fitAspect, defaults.stageMinimumFitHeightM) /
 		(fit.fill ?? fill);
 	const shadowFitHeight =
 		Math.max(
 			subjectHeight + Math.abs(dotProduct(shift, imageUp)),
-			(subjectWidth + Math.abs(dotProduct(shift, right))) / aspect
+			(subjectWidth + Math.abs(dotProduct(shift, right))) / fitAspect
 		) / (landscape ? (fit.fill ?? defaults.stageShadowFitFill) : defaults.stageShadowFitFill);
 	const halfHeight =
 		(fit.width === undefined ? Math.max(objectFit, shadowFitHeight) : fit.width / (2 * aspect)) /

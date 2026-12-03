@@ -29,7 +29,7 @@
 	}
 </script>
 
-<div class="sidebar-preset">
+<div class="sidebar-field">
 	<Select label="Preset" {items} {portalTo} bind:ref={trigger} bind:value={() => value, select} />
 	{#if modified || showReset}
 		<div class="sidebar-status">

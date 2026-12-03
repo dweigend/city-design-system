@@ -7,7 +7,7 @@ The canvas is supplied by the caller, who also forwards its CSS pixel size.
 `show` replaces the drawables in order, with one build per drawable when the ordered shapes change.
 Ground marks use the footprint of parts touching the lowest plane. The cast shadow projects the bounding outline.
 The optional landscape profile fits kilometer-scale geometry and draws only boundaries.
-The terrain finish uses a bicubic field of true heights and grades when supplied, contouring every 2 m with a stronger index line every 10 m. The view fit uses visible bounds and accepts an optional focus box, bearing, elevation, fill and zoom. An optional elevation curve reads the fitted width in meters. Explicit strokes can set their own token, pixel width and opacity.
+The terrain finish uses a bicubic field of true heights and grades when supplied, contouring every 2 m with a stronger index line every 10 m. The view fit uses visible bounds and accepts an optional focus box, bearing, elevation, fill and zoom. A view narrower than `stageMinimumFitAspect` is fitted as if it had that proportion, so a portrait screen fills its height and crops the sides. An optional elevation curve reads the fitted width in meters. Explicit strokes can set their own token, pixel width and opacity.
 The stage counts a new list of shapes as one geometry batch and also counts its individual drawables.
 Changing view, display, surface, size or theme preserves those geometries.
 Retained parts stay in the scene during `show`; only stale parts leave and new parts join.
