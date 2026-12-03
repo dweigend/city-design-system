@@ -2,7 +2,7 @@ import type { InputSchema } from '$lib/core/params';
 import type { View } from '$lib/scene/stage';
 import type { Diagnostic } from '$lib/ui/code-editor';
 import { defaults } from '../../config/inspector';
-import type { DemoResult, DemoRun } from './demo-wire';
+import type { DemoFrame, DemoResult, DemoRun } from './demo-wire';
 import { normalizeInput } from './input';
 import type { CodeResult, Frame, Input, Preset } from './types';
 
@@ -29,7 +29,11 @@ export type SessionOptions = Readonly<{
 		  }
 		| {
 				presets: readonly ModulePreset[];
-				run: (job: DemoRun, signal: AbortSignal) => Promise<DemoResult>;
+				run: (
+					job: DemoRun,
+					signal: AbortSignal,
+					preview: (frame: DemoFrame) => void
+				) => Promise<DemoResult>;
 				produce?: never;
 				evaluate?: never;
 				initialValues?: Input;
@@ -218,7 +222,11 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 					values,
 					inputKinds
 				},
-				job.controller.signal
+				job.controller.signal,
+				(frame) => {
+					if (current(job) && (source === undefined || source === sourceAccepted))
+						update({ frame });
+				}
 			);
 			if (!current(job)) return;
 			if (!result.ok) {

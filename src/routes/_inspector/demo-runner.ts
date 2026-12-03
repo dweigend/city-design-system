@@ -2,7 +2,7 @@ import { defineInput, resolveInput, type InputSchema } from '$lib/core/params';
 import { familyNames, surfaceLevels } from '$lib/domain/material';
 import { defaults } from '../../config/inspector';
 import { encodeOutput } from './codec';
-import type { DemoCapture, DemoReply, DemoRun } from './demo-wire';
+import type { DemoCapture, DemoFrameReply, DemoReply, DemoRun } from './demo-wire';
 import { descriptors, invalid, property } from './input';
 import {
 	bool,
@@ -61,12 +61,47 @@ const readCapture = optional(
 	)
 );
 
+const readCount: Reader<number> = (value, path) => {
+	const count = coordinate(value, path);
+	if (!Number.isInteger(count) || count < 0 || count > defaults.codeMaxDrawables)
+		invalid(path, 'expected a drawable count');
+	return count;
+};
+
+const cityFields = {
+	groundCount: readCount,
+	envelopeCount: readCount,
+	memberCount: readCount,
+	shares: object({ detached: coordinate, block: coordinate, center: coordinate }, [
+		'detached',
+		'block',
+		'center'
+	]),
+	relief: readCaptureRelief,
+	maxProfileScale: readCaptureZoom,
+	peak: coordinate,
+	levelHeightM: readCaptureZoom,
+	storeysPerLevel: readCaptureZoom
+};
+const readCityStage = object(cityFields, [
+	'groundCount',
+	'envelopeCount',
+	'memberCount',
+	'shares',
+	'relief',
+	'maxProfileScale',
+	'peak',
+	'levelHeightM',
+	'storeysPerLevel'
+]);
+
 const readStage = object(
 	{
 		label: text,
 		view: optional(oneOf({ iso: true, plan: true })),
 		display: optional(oneOf({ normal: true, transparency: true })),
 		landscape: optional(bool),
+		city: optional(readCityStage),
 		fit: optional(
 			object(
 				{
@@ -162,6 +197,69 @@ function diagnostic(error: unknown) {
 	return { message: error instanceof Error ? error.message : String(error) };
 }
 
+const generatorPrototype = Reflect.getPrototypeOf(
+	Reflect.getPrototypeOf((function* () {})()) as object
+);
+
+function isProgressive(value: unknown): value is Generator<unknown, unknown> {
+	return (
+		!!value &&
+		typeof value === 'object' &&
+		Object.prototype.isPrototypeOf.call(generatorPrototype, value)
+	);
+}
+
+function encodeVisualization(
+	visualization: unknown,
+	revision: number,
+	input: Frame['input'],
+	inputs: InputSchema,
+	start: number,
+	prepared: number
+): { reply: DemoFrameReply; transfer: ArrayBuffer[] } {
+	const result = object(
+		{
+			stage: readStage,
+			drawables: (value) => value,
+			readings: optional((value) => value)
+		},
+		['stage', 'drawables']
+	)(visualization, 'Visualization');
+	const drawn = performance.now();
+	const { view, ...metadata } = result.stage;
+	const stage: StageMetadata = { ...metadata, display: metadata.display ?? 'normal' };
+	const { output: frame, transfer } = encodeOutput(
+		{
+			kind: 'frame',
+			input,
+			view,
+			drawables: result.drawables,
+			readings: result.readings ?? []
+		},
+		inputs
+	);
+	if (frame.kind !== 'frame') throw new Error('Expected a visualization frame');
+	if (stage.city) {
+		const { groundCount, envelopeCount, memberCount } = stage.city;
+		const end = groundCount + envelopeCount;
+		if (
+			end + memberCount > frame.drawables.length ||
+			frame.drawables.slice(groundCount, end).some(({ cityBody }) => !cityBody)
+		)
+			invalid('Visualization.stage.city', 'expected ground, city bodies and members in order');
+	}
+	const timing = {
+		setupMs: prepared - start,
+		drawMs: drawn - prepared,
+		encodeMs: performance.now() - drawn,
+		triangles: frame.drawables.reduce(
+			(count, { shape }) => count + (shape.kind === 'mesh' ? shape.indices.length / 3 : 0),
+			0
+		)
+	};
+	return { reply: { revision, ok: true, inputs, frame, stage, timing }, transfer };
+}
+
 export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset) {
 	const shipped = new Map<string, PresetModule>();
 	let edited: { source: string; preset: string; module: PresetModule } | undefined;
@@ -180,7 +278,8 @@ export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset
 
 	return async (
 		run: DemoRun,
-		loaded?: (revision: number) => void
+		loaded?: (revision: number) => void,
+		publishPreview?: (preview: DemoFrameReply, transfer: ArrayBuffer[]) => void
 	): Promise<{ reply: DemoReply; transfer?: ArrayBuffer[] }> => {
 		const { revision, source, preset } = run;
 		try {
@@ -197,42 +296,35 @@ export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset
 				)
 			);
 			const input = resolveInput(module.inputs, values);
-			const result = object(
-				{
-					stage: readStage,
-					drawables: (value) => value,
-					readings: optional((value) => value)
-				},
-				['stage', 'drawables']
-			)(await module.default(input, capture), 'Visualization');
-			const drawn = performance.now();
-			const { view, ...metadata } = result.stage;
-			const stage: StageMetadata = { ...metadata, display: metadata.display ?? 'normal' };
-			const { output: frame, transfer } = encodeOutput(
-				{
-					kind: 'frame',
-					input,
-					view,
-					drawables: result.drawables,
-					readings: result.readings ?? []
-				},
-				module.inputs
+			let visualization = await module.default(input, capture);
+			if (isProgressive(visualization)) {
+				const preview = visualization.next();
+				if (preview.done) visualization = preview.value;
+				else {
+					const interim = encodeVisualization(
+						preview.value,
+						revision,
+						input,
+						module.inputs,
+						start,
+						prepared
+					);
+					publishPreview?.(interim.reply, interim.transfer);
+					const final = visualization.next();
+					if (!final.done) invalid('Visualization', 'expected one preview and one final frame');
+					visualization = final.value;
+				}
+			}
+			const result = encodeVisualization(
+				visualization,
+				revision,
+				input,
+				module.inputs,
+				start,
+				prepared
 			);
-			if (frame.kind !== 'frame') throw new Error('Expected a visualization frame');
-			const timing = {
-				setupMs: prepared - start,
-				drawMs: drawn - prepared,
-				encodeMs: performance.now() - drawn,
-				triangles: frame.drawables.reduce(
-					(count, { shape }) => count + (shape.kind === 'mesh' ? shape.indices.length / 3 : 0),
-					0
-				)
-			};
 			if (source !== undefined) edited = { source, preset, module };
-			return {
-				reply: { revision, ok: true, inputs: module.inputs, frame, stage, timing },
-				transfer
-			};
+			return result;
 		} catch (error) {
 			return { reply: { revision, ok: false, diagnostic: diagnostic(error) } };
 		}

@@ -2,65 +2,36 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { resolveParams } from '../../lib/core/params';
-	import { Random } from '../../lib/core/random';
-	import {
-		cityVolumeParams,
-		createCityLattice,
-		createCityTaper,
-		readCityColumns,
-		type LatticeVariant
-	} from '../../lib/domain/city-volume';
+	import { untrack } from 'svelte';
+	import { resolveInput } from '$lib/core/params';
+	import { Random } from '$lib/core/random';
 	import {
 		cityFocusPreset,
 		cityHeightScaleStoreys,
-		type FocusChoice,
 		cityPresentation,
-		projectCityDistricts,
-		projectCityTerrain,
-		projectCityLattice
-	} from '../../lib/scene/city-volume-projection';
-	import type { View } from '../../lib/scene/stage';
-	import {
-		createCitySlider,
-		readCityFit,
-		readCityPlanDrawables,
-		readCityStep,
-		readCityStepDrawables,
-		readCityStepFocus,
-		readCitySubject,
-		readCitySubjectPoints
-	} from './city';
-	import { valleyParams } from '../../lib/domain/valley';
-	import type { Drawable } from '../../lib/scene/surface';
-	import { Button } from '../../lib/ui/button';
-	import { ScaleLegend } from '../../lib/ui/scale-legend';
-	import { Select } from '../../lib/ui/select';
-	import { Slider } from '../../lib/ui/slider';
-	import { ToggleGroup } from '../../lib/ui/toggle-group';
-	import {
-		cityLatticesByPlan,
-		cityPlanVariants,
-		type CityPlanVariant,
-		citySiteParams,
-		cityParcelBudget,
-		cityscapeRecipe,
-		createCitySite,
-		readCityscapeDistricts,
-		readCityGrid,
-		readCityParcels,
-		riverCityRecipe,
-		readCitySeed
-	} from '../../lib/world/city-site';
-	import TerrainControls from '../TerrainControls.svelte';
+		type FocusChoice
+	} from '$lib/scene/city-volume-projection';
+	import { Button } from '$lib/ui/button';
+	import { IconButton } from '$lib/ui/icon-button';
+	import { InspectorControls } from '$lib/ui/inspector';
+	import { ScaleLegend } from '$lib/ui/scale-legend';
+	import { Select } from '$lib/ui/select';
+	import { SidebarSection } from '$lib/ui/sidebar';
+	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import ChapterExplainers from '../_explainers/ChapterExplainers.svelte';
+	import DemoShell from '../_inspector/DemoShell.svelte';
+	import type { DemoTiming } from '../_inspector/demo-wire';
+	import { readGroups } from '../_inspector/groups';
+	import type { Input } from '../_inspector/types';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
-	import DemoShell from '../_inspector/DemoShell.svelte';
-	import { SidebarSection } from '$lib/ui/sidebar';
 	import { chapterAt } from '../chapters';
+	import { readCityFit, readCityStepFocus, readCitySubject } from './city';
+	import { cityNumber, createCityDemo } from './demo';
 	import { explainers } from './explainers';
-	import { readCityStock, type CityStockDetail } from './stock';
+	import type { PageData } from './$types';
+
+	let { data }: { data: PageData } = $props();
 
 	const chapter = chapterAt('/city');
 	const { choices: focusChoices } = cityFocusPreset;
@@ -68,246 +39,128 @@
 		{ value: 'auto', label: 'Auto' },
 		{ value: 'true', label: 'True scale' }
 	];
-	const gridLabels: Record<CityPlanVariant, string> = {
-		organic: 'Organic',
-		square: 'Square',
-		hex: 'Hexagon',
-		triangle: 'Triangle',
-		bands: 'Axes',
-		contour: 'Contour',
-		voronoi: 'Voronoi'
-	};
-	const latticeLabels: Record<LatticeVariant, string> = {
-		box: 'Box',
-		braced: 'Braced',
-		centered: 'Body-centered',
-		tetrahedral: 'Tetrahedral',
-		antiprism: 'Antiprism',
-		diagrid: 'Diagrid',
-		tree: 'Tree'
-	};
-	const grids = cityPlanVariants.map((value) => ({ value, label: gridLabels[value] }));
-	const steps = [
-		{ value: '01', label: 'Plan' },
-		{ value: '02', label: 'Districts' },
-		{ value: '03', label: 'Buildings' },
-		{ value: '04', label: 'Lattice' }
-	];
-	const parcelParam = cityParcelBudget;
-	const { storeys: storeyParam, complexity: complexityParam, taper: taperParam } = cityVolumeParams;
-
-	function valueFromQuery(key: string) {
-		const raw = page.url.searchParams.get(key);
-		if (raw === null || raw.trim() === '') return undefined;
-		const value = Number(raw);
-		return Number.isFinite(value) ? value : undefined;
-	}
-
-	function choice<T extends string>(key: string, choices: readonly T[]) {
-		return choices.find((choice) => choice === page.url.searchParams.get(key)) ?? choices[0];
-	}
-
-	let gridVariant = $derived(choice('grid', cityPlanVariants));
-	const compatible = $derived(cityLatticesByPlan[gridVariant]);
-	const frames = $derived(compatible.map((value) => ({ value, label: latticeLabels[value] })));
-	let selectedLattice = $derived(choice('lattice', cityLatticesByPlan.organic));
-	const latticeVariant = $derived(
-		compatible.includes(selectedLattice) ? selectedLattice : compatible[0]
-	);
-	let profile = $derived(choice('profile', ['auto', 'true']));
+	const layout = 'Plan and focus';
+	const settlement = 'Settlement';
+	const terrain = 'Terrain and profile';
+	const planLabel = 'City plan showing pedestrian lanes, bridges and holdings';
+	const query = $derived(page.url.searchParams);
+	const demo = $derived(createCityDemo(query, data.presets));
+	const session = $derived(demo.session);
+	const step = $derived(demo.readStep());
+	const snapshot = $derived(session.snapshot);
+	const frame = $derived(snapshot.frame);
+	const stageMetadata = $derived(frame.stage);
+	const city = $derived(stageMetadata?.city);
+	const timing = $derived((frame as { timing?: DemoTiming }).timing);
+	let profile = $derived(query.get('profile') === 'true' ? 'true' : 'auto');
 	let focus = $derived<FocusChoice | undefined>(
-		focusChoices.find((value) => value === page.url.searchParams.get('focus'))
+		focusChoices.find((value) => value === query.get('focus'))
 	);
-	let step = $derived(readCityStep(page.url.searchParams.get('step')));
-	let view = $derived<View>(page.url.searchParams.get('view') === 'plan' ? 'plan' : 'iso');
-	const parcelLimit = $derived(createCitySlider(parcelParam, valueFromQuery('parcels')));
-	const oldHeight = $derived(valueFromQuery('height'));
-	const storeys = $derived(
-		createCitySlider(
-			storeyParam,
-			valueFromQuery('storeys') ??
-				(oldHeight === undefined
-					? undefined
-					: oldHeight / (riverCityRecipe.levelHeightM / riverCityRecipe.storeysPerLevel))
-		)
-	);
-	const complexity = $derived(createCitySlider(complexityParam, valueFromQuery('complexity')));
-	const parcelDraft = $derived(parcelLimit.draft);
-	const storeyDraft = $derived(storeys.draft);
-	const complexityDraft = $derived(complexity.draft);
-	const seed = $derived(readCitySeed((page.shallow?.url ?? page.url).searchParams.get('seed')));
-	let taper = $derived(
-		resolveParams({ taper: taperParam }, { taper: valueFromQuery('taper') ?? taperParam.default })
-			.taper
-	);
+	let stepControls = $state<HTMLDivElement>();
+	let taperEdit = $state.raw<{ session: typeof session; value: number }>();
+	const taperOverride = $derived.by(() => {
+		const field = snapshot.inputs.taper;
+		if (taperEdit?.session !== session || !field || (field.kind && field.kind !== 'number')) return;
+		return resolveInput({ taper: field }, { taper: taperEdit.value }).taper;
+	});
+	const taper = $derived(taperOverride ?? Number(frame.input.taper ?? 0));
 
-	let terrainSettings = $derived<Readonly<Record<string, number>>>(
-		resolveParams(
-			valleyParams,
-			Object.fromEntries(
-				Object.entries(valleyParams).map(([key, param]) => [
-					key,
-					valueFromQuery(key) ?? param.default
-				])
-			)
-		)
-	);
-	const city = $derived(
-		createCitySite(undefined, { ...terrainSettings, seed, recipe: cityscapeRecipe })
-	);
-	const plan = $derived(
-		readCityGrid(
-			city,
-			valueFromQuery('city') ?? citySiteParams.citySize.default,
-			gridVariant,
-			seed,
-			$parcelLimit
-		)
-	);
-	const recipe = $derived(city.recipe ?? riverCityRecipe);
-	// Every step stands on the whole plan, water cells included, so the plan and its crossings are
-	// one set of overlays that the focus draws at every step.
-	const terrain = $derived(projectCityTerrain(city, plan.grid, plan.plan));
-	const maxProfileScale = $derived(terrain.autoHeightScale);
-	const districts = $derived(
-		readCityscapeDistricts(city, plan, { storeys: $storeys, complexity: $complexity })
-	);
-	const columns = $derived(readCityColumns(plan.grid, districts, storeyParam.max));
-	// Only the step's drawable readers consume these projections. Framing uses column corners.
-	const taperField = $derived(createCityTaper(columns, plan.datumZ, recipe.levelHeightM));
-	const envelope = $derived(
-		projectCityDistricts(
-			columns,
-			plan.datumZ,
-			terrain,
-			taperField,
-			seed,
-			undefined,
-			recipe.levelHeightM
-		)
-	);
-	const lattice = $derived(
-		createCityLattice(columns, plan.datumZ, latticeVariant, {
-			...recipe,
-			maxLevels: storeyParam.max
-		})
-	);
-	const members = $derived(
-		projectCityLattice(lattice, terrain, taperField, {
-			datumZ: plan.datumZ,
-			levelHeightM: recipe.levelHeightM
-		})
-	);
-	const holdings = $derived(readCityParcels(city, plan));
-	const { planLines, parcelDrawables } = $derived(
-		readCityPlanDrawables(terrain, plan.selectedCrossings, holdings)
-	);
-	const focusState = $derived(
-		readCityStepFocus(step, districts.shares, [...planLines, ...parcelDrawables], focus)
-	);
-	const relief = $derived(city.valley.parameters.relief);
-	const subject = $derived(
-		readCitySubject(
-			view,
-			relief,
-			readCitySubjectPoints(columns, plan.datumZ, terrain, recipe.levelHeightM)
-		)
-	);
-	const cityFit = $derived(
-		readCityFit(relief, subject, valueFromQuery('width'), [
-			valueFromQuery('x') ?? 0,
-			valueFromQuery('y') ?? 0
-		])
-	);
-	const ground = $derived([...terrain.drawables, ...planLines, ...parcelDrawables]);
-	const stock = $derived(readCityStock(city, plan, holdings, columns, terrain, ground));
-	type Stock = ReturnType<typeof readCityStock>;
-	let stockWork = $state.raw<{ stock: Stock; run: () => boolean }>();
-	let settledStock = $state.raw<{ stock: Stock; detail: CityStockDetail }>();
-	const stockDetail = $derived(
-		step === '03' && settledStock?.stock === stock ? settledStock.detail : undefined
-	);
+	$effect(() => {
+		const current = demo;
+		untrack(() => current.session.start());
+		return () => current.close();
+	});
 
-	const peak = $derived(step === '03' ? stock.peakHeightM : districts.peakHeight);
-	const { tiles, wires } = $derived(
-		readCityStepDrawables(
-			step,
-			() => (step === '03' ? (stockDetail?.drawables ?? stock.drawables) : envelope.drawables),
-			() => members.drawables
-		)
-	);
-	const connections = $derived(stockDetail?.links ?? []);
-	const drawables = $derived([...ground, ...tiles, ...wires, ...connections]);
-	const presentation = $derived(
-		cityPresentation({
-			terrain: ground,
-			envelope: tiles,
-			members: wires,
-			connections,
-			focus: focusState.active,
-			peak: step === '01' ? 0 : peak,
-			relief,
-			trueScale: profile === 'true',
-			maxProfileScale,
-			levelHeightM: recipe.levelHeightM,
-			storeysPerLevel: recipe.storeysPerLevel,
-			taper
-		})
-	);
-
-	function confirmStock(shown: readonly Drawable[]) {
-		if (step !== '03' || shown !== drawables) return;
-		const requested = stock;
-		if (settledStock?.stock === requested || stockWork?.stock === requested) return;
-		const details = requested.readDetails();
-		stockWork = {
-			stock: requested,
-			run() {
-				if (step !== '03' || stock !== requested) return false;
-				const next = details.next();
-				if (!next.done) return true;
-				settledStock = { stock: requested, detail: next.value };
-				return false;
-			}
-		};
+	function setValue(key: string, value: Input[string]) {
+		if (key === 'taper' && typeof value === 'number') taperEdit = { session, value };
+		else session.setInput({ ...snapshot.input, [key]: value });
 	}
-
-	const stageProps = {
-		get drawables() {
-			return drawables;
-		},
-		get view() {
-			return view;
-		},
-		display: 'normal' as const,
-		get label() {
-			if (focusState.active === 'parcels' || step === '01')
-				return 'City plan showing pedestrian lanes, bridges and holdings';
-			if (step === '02') return 'Stepped district heights above the city plan';
-			if (step === '03') return 'Occupied buildings on the city height profile';
-			return 'Continuous carrier lattice under the stepped district envelope';
-		},
-		landscape: true,
-		interactive: true,
-		get presentation() {
-			return presentation;
-		},
-		onRender: confirmStock,
-		get frameWork() {
-			return step === '03' && stockWork?.stock === stock ? stockWork : undefined;
-		},
-		// Keep focus and presentation changes from invalidating StageView's navigation fit.
-		get fit() {
-			return cityFit;
-		}
-	};
 
 	function drawSeed() {
-		const next = Math.floor(Random.create({ seed: seed }).derive('new-city').number() * 2 ** 32);
+		const { seed } = snapshot.input;
+		if (typeof seed !== 'number') return;
+		const next = Math.floor(Random.create({ seed }).derive('new-city').number() * 2 ** 32);
+		setValue('seed', next);
 		const params = new URLSearchParams((page.shallow?.url ?? page.url).search);
 		params.set('seed', String(next));
 		void goto(resolve(`/city?${params}`), { shallow: true, reset: false, replace: true });
 	}
+
+	function reset() {
+		stepControls?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+		taperEdit = undefined;
+		demo.reset();
+	}
+
+	const groups = $derived(
+		readGroups(
+			snapshot.inputs,
+			{ ...snapshot.input, ...(taperOverride === undefined ? {} : { taper: taperOverride }) },
+			setValue,
+			['seed', 'city', ...(step === '01' ? ['storeys', 'complexity'] : [])]
+		).map((group) => ({
+			...group,
+			controls: group.controls.map((control) =>
+				control.kind === 'number' ? { ...control, unit: '' } : control
+			)
+		}))
+	);
+	const layoutControls = $derived(groups.find(({ id }) => id === layout));
+	const settlementControls = $derived(groups.find(({ id }) => id === settlement));
+	const terrainControls = $derived(groups.find(({ id }) => id === terrain));
+	const extraControls = $derived(
+		groups.filter(({ id }) => ![layout, settlement, terrain].includes(id))
+	);
+
+	const layers = $derived.by(() => {
+		if (!city) return;
+		const { groundCount, envelopeCount, memberCount } = city;
+		const { drawables } = frame;
+		const memberStart = groundCount + envelopeCount;
+		const connectionStart = memberStart + memberCount;
+		return {
+			terrain: drawables.slice(0, groundCount),
+			envelope: drawables
+				.slice(groundCount, memberStart)
+				.flatMap(({ cityBody, ...part }) => (cityBody ? [{ ...part, ...cityBody }] : [])),
+			members: drawables.slice(memberStart, connectionStart),
+			connections: drawables.slice(connectionStart)
+		};
+	});
+	const focusState = $derived(
+		readCityStepFocus(
+			step,
+			city?.shares ?? { center: 0, block: 0, detached: 0 },
+			layers?.terrain ?? [],
+			focus
+		)
+	);
+	const presentation = $derived(
+		city &&
+			layers &&
+			cityPresentation({
+				...layers,
+				...city,
+				focus: focusState.active,
+				trueScale: profile === 'true',
+				taper
+			})
+	);
+	const points = $derived(stageMetadata?.points);
+	const relief = $derived(city?.relief);
+	const stageFit = $derived(stageMetadata?.fit);
+	const view = $derived(snapshot.view);
+	const fit = $derived.by(() => {
+		if (relief === undefined) return stageFit;
+		const subject = readCitySubject(view, relief, points ?? []);
+		return {
+			...readCityFit(relief, subject, cityNumber(query, 'width'), [
+				cityNumber(query, 'x') ?? 0,
+				cityNumber(query, 'y') ?? 0
+			]),
+			...stageFit
+		};
+	});
 </script>
 
 <svelte:head>
@@ -317,42 +170,39 @@
 <ChapterHeader title={chapter.title} />
 <DemoShell
 	heroLabel="City plan, districts and lattice"
-	bind:view
-	openSections={['city-layout', 'city-size']}
+	{session}
+	groups={extraControls}
+	{timing}
+	modulePreset
+	presetPicker={false}
+	openSections={[layout, settlement]}
 >
 	{#snippet primary()}
-		<div class="city-steps">
-			<ToggleGroup label="City steps" items={steps} bind:value={step} />
+		<div class="city-steps" bind:this={stepControls}>
+			<ToggleGroup label="City steps" items={demo.steps} bind:value={() => step, demo.selectStep} />
 		</div>
+		{#if snapshot.codeOpen && (snapshot.canReset || taperOverride !== undefined)}
+			<IconButton label="Reset to preset" icon="reset" size="s" onclick={reset} />
+		{/if}
 	{/snippet}
 	{#snippet stage()}
-		<StageViewer {...stageProps} />
+		{#if stageMetadata}
+			<StageViewer
+				drawables={frame.drawables}
+				view={snapshot.view}
+				display={stageMetadata.display}
+				label={focusState.active === 'parcels' ? planLabel : stageMetadata.label}
+				landscape={stageMetadata.landscape ?? true}
+				{fit}
+				{presentation}
+			/>
+		{:else}
+			<div class="frame" aria-hidden="true"></div>
+		{/if}
 	{/snippet}
 	{#snippet sections(portalTo)}
-		<SidebarSection value="city-layout" label="Plan and focus">
-			<Select
-				label="Plan grid"
-				items={grids}
-				{portalTo}
-				bind:value={
-					() => gridVariant,
-					(value) =>
-						(gridVariant =
-							cityPlanVariants.find((variant) => variant === value) ?? cityPlanVariants[0])
-				}
-			/>
-			{#if step === '04'}
-				<Select
-					label="Lattice"
-					items={frames}
-					{portalTo}
-					bind:value={
-						() => latticeVariant,
-						(value) =>
-							(selectedLattice = compatible.find((variant) => variant === value) ?? compatible[0])
-					}
-				/>
-			{/if}
+		<SidebarSection value={layout} label={layout}>
+			{#if layoutControls}<InspectorControls group={layoutControls} {portalTo} />{/if}
 			<Select
 				label="Focus"
 				items={focusState.items}
@@ -363,46 +213,14 @@
 				}
 			/>
 		</SidebarSection>
-		<SidebarSection value="city-size" label="Settlement">
-			<Slider
-				label={parcelParam.label}
-				min={parcelParam.min}
-				max={parcelParam.max}
-				step={parcelParam.step}
-				bind:value={$parcelDraft}
-				onCommit={parcelLimit.commit}
-			/>
-			{#if step !== '01'}
-				<Slider
-					label={storeyParam.label}
-					min={storeyParam.min}
-					max={storeyParam.max}
-					step={storeyParam.step}
-					bind:value={$storeyDraft}
-					onCommit={storeys.commit}
-				/>
-				<Slider
-					label={complexityParam.label}
-					min={complexityParam.min}
-					max={complexityParam.max}
-					step={complexityParam.step}
-					bind:value={$complexityDraft}
-					onCommit={complexity.commit}
-				/>
-				{#if step !== '03'}
-					<Slider
-						label={taperParam.label}
-						min={taperParam.min}
-						max={taperParam.max}
-						step={taperParam.step}
-						bind:value={taper}
-					/>
-				{/if}
+		<SidebarSection value={settlement} label={settlement}>
+			{#if settlementControls}<InspectorControls group={settlementControls} {portalTo} />{/if}
+			{#if typeof snapshot.input.seed === 'number'}
+				<Button label="New city" onclick={drawSeed} />
 			{/if}
-			<Button label="New city" onclick={drawSeed} />
 		</SidebarSection>
-		<SidebarSection value="city-terrain" label="Terrain and profile">
-			<TerrainControls schema={valleyParams} bind:values={terrainSettings} />
+		<SidebarSection value={terrain} label={terrain}>
+			{#if terrainControls}<InspectorControls group={terrainControls} {portalTo} />{/if}
 			{#if step !== '01'}
 				<ToggleGroup label="Profile" showLabel items={profiles} bind:value={profile} />
 			{/if}

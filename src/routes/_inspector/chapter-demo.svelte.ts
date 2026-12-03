@@ -42,8 +42,10 @@ export function createChapterDemo(options: {
 			drawables: [],
 			readings: []
 		},
-		async run(job, signal) {
-			const result = await worker.request({ ...job, capture }, signal);
+		async run(job, signal, preview) {
+			const result = await worker.request({ ...job, capture }, signal, (frame) =>
+				preview(retainShapes(frame))
+			);
 			return result.ok ? { ...result, frame: retainShapes(result.frame) } : result;
 		}
 	});

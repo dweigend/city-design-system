@@ -26,13 +26,15 @@ export type DemoRun = {
 
 export type DemoTiming = { setupMs: number; drawMs: number; encodeMs: number; triangles: number };
 
+export type DemoFrame = Frame & { timing: DemoTiming };
+
 export type DemoResult =
-	| { ok: true; inputs: InputSchema; frame: Frame & { timing: DemoTiming } }
-	| { ok: false; diagnostic: Diagnostic };
+	{ ok: true; inputs: InputSchema; frame: DemoFrame } | { ok: false; diagnostic: Diagnostic };
 
 export type DemoReply = { revision: number } & (
 	| { ok: true; inputs: InputSchema; frame: WireOutput; stage: StageMetadata; timing: DemoTiming }
 	| { ok: false; diagnostic: Diagnostic }
 );
 
-export type DemoMessage = { loaded: number } | DemoReply;
+export type DemoFrameReply = Extract<DemoReply, { ok: true }>;
+export type DemoMessage = { loaded: number } | { preview: DemoFrameReply } | DemoReply;

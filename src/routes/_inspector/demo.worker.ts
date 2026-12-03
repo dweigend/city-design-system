@@ -20,7 +20,11 @@ self.addEventListener(
 		if (!port) return;
 		const send = port.postMessage.bind(port);
 		port.onmessage = async ({ data }: MessageEvent<DemoRun>) => {
-			const { reply, transfer } = await run(data, (revision) => send({ loaded: revision }));
+			const { reply, transfer } = await run(
+				data,
+				(revision) => send({ loaded: revision }),
+				(preview, transfer) => send({ preview }, transfer)
+			);
 			send(reply, transfer ?? []);
 		};
 	},

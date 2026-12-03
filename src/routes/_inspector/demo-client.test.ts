@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { defaults } from '../../config/inspector';
 import { openDemoWorker } from './demo-client';
-import type { DemoRun } from './demo-wire';
+import type { DemoFrameReply, DemoRun } from './demo-wire';
 
 class TestPort {
 	peer?: TestPort;
@@ -196,6 +196,45 @@ test('starts the execution watchdog once after the current revision loads', asyn
 		expect(timers).toHaveBeenCalledTimes(1);
 		replacement.reply(3, 'edited');
 		await edited;
+	} finally {
+		client.close();
+		timers.mockRestore();
+	}
+});
+
+test('a validated preview extends the watchdog and keeps the job active until its final frame', async () => {
+	const timers = spyOn(globalThis, 'setTimeout');
+	const client = openDemoWorker();
+	const signal = new AbortController().signal;
+	const frames: string[] = [];
+	try {
+		const running = client
+			.request({ ...initial, source: 'edited' }, signal, (frame) => {
+				if (frame.stage) frames.push(frame.stage.label);
+			})
+			.catch((error: unknown) => error);
+		const [worker] = TestWorker.instances;
+		worker.loaded(initial.revision);
+		const preview: DemoFrameReply = {
+			ok: true,
+			revision: initial.revision,
+			inputs: {},
+			frame: { kind: 'frame', input: {}, drawables: [], readings: [] },
+			stage: { label: 'Preview', display: 'normal' },
+			timing: { setupMs: 0, encodeMs: 0, drawMs: 0, triangles: 0 }
+		};
+		worker.port?.postMessage({ preview: { ...preview, revision: latest.revision } });
+		expect(frames).toEqual([]);
+		worker.port?.postMessage({ preview });
+		expect(frames).toEqual(['Preview']);
+		expect(timers.mock.calls.at(-1)?.[1]).toBe(defaults.codeDetailTimeoutMs);
+
+		const newer = client.request({ ...latest, source: 'edited' }, signal);
+		expect(worker.requests).toHaveLength(1);
+		worker.port?.postMessage({ ...preview, stage: { ...preview.stage, label: 'Detailed' } });
+		expect(await running).toHaveProperty('name', 'AbortError');
+		worker.reply(latest.revision, 'latest');
+		expect(await newer).toMatchObject({ ok: false, diagnostic: { message: 'latest' } });
 	} finally {
 		client.close();
 		timers.mockRestore();

@@ -23,12 +23,12 @@ import {
 	type Reader
 } from './readers';
 import type { View } from '$lib/scene/stage';
-import type { Drawable, Finish } from '$lib/scene/surface';
+import type { Finish } from '$lib/scene/surface';
 import type { KpiReading } from '$lib/ui/inspector';
 import { defaults } from '../../config/inspector';
-import type { Frame, PresetOutput } from './types';
+import type { Frame, FrameDrawable, PresetOutput } from './types';
 
-type WireDrawable = Omit<Drawable, 'shape'> & { shape: WireShape };
+type WireDrawable = Omit<FrameDrawable, 'shape'> & { shape: WireShape };
 type WireFrame = Omit<Frame, 'drawables' | 'stage'> & { drawables: readonly WireDrawable[] };
 export { createMeshRegistry } from './geometry-codec';
 export type WireOutput = Exclude<PresetOutput, Frame> | WireFrame;
@@ -58,6 +58,29 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 	const numbers: Reader<number[]> = (value, path) =>
 		readArray(value, path, defaults.codeMaxVertices * 3, coordinate);
 	const readers = {
+		cityBody: optional(
+			object(
+				{
+					kind: oneOf({ detached: true, block: true, center: true }),
+					levels: coordinate,
+					drawn: bool,
+					role: oneOf({
+						body: true,
+						roof: true,
+						storeys: true,
+						joints: true,
+						block: true,
+						'block-roof': true,
+						'block-storeys': true,
+						contact: true,
+						cast: true
+					}),
+					shellLayer: optional(oneOf({ solid: true, connected: true })),
+					boxShade: optional(bool)
+				},
+				['kind', 'levels', 'drawn', 'role']
+			)
+		),
 		id: text,
 		shape: (value, path) => readShape(value, path, registry, budget),
 		color,
@@ -104,7 +127,7 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 		warp: optional(
 			object({ fill: numbers, stroke: optional(numbers), amount: coordinate }, ['fill', 'amount'])
 		)
-	} satisfies { [K in keyof Drawable]-?: Reader<WireDrawable[K]> };
+	} satisfies { [K in keyof FrameDrawable]-?: Reader<WireDrawable[K]> };
 	return (value, path) => {
 		const drawable = required(readFields(value, path, readers), path, [
 			'id',

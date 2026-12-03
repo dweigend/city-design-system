@@ -25,6 +25,13 @@ export const settings = defineSettings({
 		meaning: 'Time allowed for ready-worker compilation, evaluation and encoding',
 		rationale: 'Lets procedural demos finish while recovering promptly from runaway loops.'
 	},
+	codeDetailTimeoutMs: {
+		value: 10_000,
+		unit: 'ms',
+		meaning: 'Time allowed to finish a preset after its validated preview',
+		rationale:
+			'The Buildings preset can display occupied blocks before projecting connected shells.'
+	},
 	codeMaxVertices: {
 		value: 1_000_000,
 		unit: 'vertices',

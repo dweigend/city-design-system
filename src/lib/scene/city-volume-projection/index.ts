@@ -317,3 +317,26 @@ export function projectCityLattice(
 
 /** Reads the exact study and coarse district columns for occupied City. */
 export { readCityStockWindow } from './study';
+
+export {
+	/** Projects occupied holdings and their vertical connections. */
+	readCityStock
+} from './stock';
+export {
+	/** Creates a seeded city study that reuses its plan and terrain across height changes. */
+	createCityStudy,
+	/** Collects city geometry, readings and framing data for a preset. */
+	projectCityStudy,
+	/** Projects plan and holding overlays without drawing merged interior edges. */
+	projectCityPlan,
+	/** Streams the vertices bounding the untapered city envelope. */
+	readCitySubjectPoints,
+	/** Metadata for the viewport-dependent city presenter. */
+	type CityStageData,
+	/** Presentation tags carried alongside a city body. */
+	type CityBodyData,
+	/** Input fields shared by the four city studies. */
+	cityStudyInputs,
+	/** Input field selecting the city carrier above the plan. */
+	cityLatticeInput
+} from './preset';

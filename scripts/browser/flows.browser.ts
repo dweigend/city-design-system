@@ -1486,7 +1486,7 @@ journeys('opens the landscape side-lake deep link in Plan', async ({ page }) => 
 
 // A reader who scrolls the phone fullscreen sheet must not stop on a heading or label cut by
 // the sheet's upper edge.
-journeys('keeps headings whole while scrolling the mobile fullscreen sheet', async ({ page }) => {
+journeys('scrolls the City fullscreen sheet on mobile', async ({ page }) => {
 	const viewport = { width: 390, height: 844 };
 	await page.setViewportSize(viewport);
 	await open(page, '/city?seed=42&step=01');
@@ -1522,7 +1522,10 @@ journeys('keeps headings whole while scrolling the mobile fullscreen sheet', asy
 			const edge = el.getBoundingClientRect().top;
 			// Section headings and field labels; buttons styled as labels are controls, not headings.
 			return [...el.querySelectorAll('.control-accordion-trigger, .label:not(button)')]
-				.map((label) => ({ text: label.textContent?.trim(), rect: label.getBoundingClientRect() }))
+				.map((label) => ({
+					text: label.textContent?.trim(),
+					rect: label.getBoundingClientRect()
+				}))
 				.filter(({ rect }) => rect.height > 0 && rect.top < edge - 1 && rect.bottom > edge + 1)
 				.map(({ text }) => text);
 		});
@@ -1553,6 +1556,73 @@ journeys('switches city steps and focuses on parcels', async ({ page }) => {
 	await expect(canvas).toHaveAccessibleName(
 		'City plan showing pedestrian lanes, bridges and holdings'
 	);
+});
+
+journeys('edits the executable City presets and restores the shipped source', async ({ page }) => {
+	const workers: string[] = [];
+	page.on('worker', (worker) => workers.push(worker.url()));
+	await open(page, '/city?preset=plan');
+	const canvas = (await readyStages(page, 1)).first();
+	const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
+	const stage = hero.locator('.demo-stage');
+	const steps = hero.getByRole('radiogroup', { name: 'City steps' });
+	const code = hero.getByRole('button', { name: 'Code', exact: true });
+	await code.click();
+	const source = hero.getByRole('region', { name: 'Preset source' });
+	const editor = source.locator('.cm-content');
+	for (const [label, projection] of [
+		['Plan', 'projectCityStudy'],
+		['Buildings', 'readCityStock'],
+		['Lattice', 'projectCityLattice'],
+		['Districts', 'projectCityDistricts']
+	]) {
+		await steps.getByRole('radio', { name: label, exact: true }).click();
+		await expect(editor).toContainText(projection);
+		if (label === 'Buildings') {
+			await expect(canvas).toHaveAccessibleName('Occupied buildings on the city height profile');
+			await expect(stage).toHaveAttribute('aria-busy', 'true');
+		}
+		await expect(stage).toHaveAttribute('aria-busy', 'false');
+	}
+	expect(workers.filter((url) => url.includes('demo.worker'))).toHaveLength(1);
+	const shipped = await readFile(
+		new URL('../../src/routes/city/presets/2-districts.ts', import.meta.url),
+		'utf8'
+	);
+	await renderedChange(canvas, () =>
+		editor.fill(
+			shipped.replace('storeys: fields.storeys,', 'storeys: { ...fields.storeys, default: 42 },')
+		)
+	);
+	await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
+	await expect(hero.getByRole('slider', { name: 'Peak storeys' })).toHaveAttribute(
+		'aria-valuenow',
+		'42'
+	);
+	await hero.screenshot({ path: journeys.info().outputPath('city-code-desktop.png') });
+	await hero.getByRole('button', { name: 'Reset to preset' }).click();
+	await source.getByRole('button', { name: 'Inputs', exact: true }).click();
+	await expect(editor).toContainText('storeys: fields.storeys');
+	await expect(stage).toHaveAttribute('aria-busy', 'false');
+	await expect(hero.getByRole('slider', { name: 'Peak storeys' })).toHaveAttribute(
+		'aria-valuenow',
+		'120'
+	);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await hero.screenshot({ path: journeys.info().outputPath('city-code-mobile.png') });
+	await steps.getByRole('radio', { name: 'Buildings', exact: true }).click();
+	await expect(stage).toHaveAttribute('aria-busy', 'false');
+	const stock = await readFile(
+		new URL('../../src/routes/city/presets/3-buildings.ts', import.meta.url),
+		'utf8'
+	);
+	await editor.fill(
+		stock.replace('Occupied buildings on the city', 'Connected buildings on the city')
+	);
+	await expect(canvas).toHaveAccessibleName('Connected buildings on the city height profile');
+	await expect(stage).toHaveAttribute('aria-busy', 'false');
+	await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
 });
 
 for (const viewport of [
@@ -1603,6 +1673,7 @@ for (const viewport of [
 			for (const slider of terrainSliders) await expect(slider).toBeHidden();
 			await expect(profile).toBeHidden();
 			await lattice.click();
+			await expect(hero.locator('.demo-stage')).toHaveAttribute('aria-busy', 'false');
 			await page.evaluate(() => window.scrollTo(0, 0));
 			await expect(hero.getByRole('combobox', { name: 'Lattice' })).toBeVisible();
 			await expect(enter).toBeInViewport({ ratio: 1 });
@@ -1659,7 +1730,7 @@ for (const viewport of [
 			await fullscreen.screenshot({
 				path: journeys.info().outputPath(`city-fullscreen-${viewport.width}.png`)
 			});
-			await expectStageIdle(page, canvas);
+			await expect(() => expectStageIdle(page, canvas)).toPass({ timeout: 15_000 });
 			const shownFrame = await frames();
 			const hide = sidebar.getByRole('button', { name: 'Hide controls' });
 			await hide.click();
@@ -1686,7 +1757,7 @@ for (const viewport of [
 			await expect(enter).toBeFocused();
 			await expect(fullscreen).toHaveCount(0);
 			await expectSameStage(before);
-			await expectStageIdle(page, canvas);
+			await expect(() => expectStageIdle(page, canvas)).toPass({ timeout: 15_000 });
 			expect((await canvas.screenshot()).equals(pannedFrame)).toBe(true);
 		}
 	);

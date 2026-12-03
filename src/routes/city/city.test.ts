@@ -1,38 +1,30 @@
-import { expect, mock, test } from 'bun:test';
-import { readCityStock } from './stock';
+import { expect, test } from 'bun:test';
+import { resolveInput } from '$lib/core/params';
 import { createCityHouseStock } from '../../lib/world/house-site';
 import { readDrawableTriangleCount } from '../../lib/scene/surface';
-import { get, derived } from 'svelte/store';
-import { cityVolumeParams, createCityLattice, readCityColumns } from '../../lib/domain/city-volume';
+import { readCityColumns } from '../../lib/domain/city-volume';
 import {
 	cityElevation,
+	cityStudyInputs,
+	createCityStudy,
+	readCityStock,
 	readCityStockWindow,
+	readCitySubjectPoints,
+	projectCityPlan,
 	projectCityDistricts,
 	projectCityTerrain
 } from '../../lib/scene/city-volume-projection';
 import {
 	citySiteParams,
-	cityParcelBudget,
-	cityscapeRecipe,
 	createCitySite,
 	readCityDistricts,
 	readCityscapeDistricts,
 	readCityGrid,
 	readCityParcels,
 	readCitySeed,
-	riverCityRecipe,
-	type CitySite
+	riverCityRecipe
 } from '../../lib/world/city-site';
-import {
-	createCitySlider,
-	readCityFit,
-	readCityPlanDrawables,
-	readCityStep,
-	readCityStepDrawables,
-	readCityStepFocus,
-	readCitySubject,
-	readCitySubjectPoints
-} from './city';
+import { readCityFit, readCityStep, readCityStepFocus, readCitySubject } from './city';
 
 test('chooses step-appropriate focus and recognizes the water-plan overlay', () => {
 	const shares = { detached: 0.4, block: 0.4, center: 0.2 };
@@ -60,22 +52,6 @@ test('chooses step-appropriate focus and recognizes the water-plan overlay', () 
 	expect(choices('02')).toEqual(['all', ...districts, 'height', ...ground]);
 	expect(choices('03')).toEqual(choices('02'));
 	expect(choices('04')).toEqual(['all', 'districts', ...districts, 'lattice', 'height', ...ground]);
-});
-
-test('projects districts and lattice only on the steps that display them', () => {
-	const projectDistricts = mock(() => []);
-	const projectLattice = mock(() => []);
-	readCityStepDrawables('01', projectDistricts, projectLattice);
-	expect(projectDistricts).not.toHaveBeenCalled();
-	expect(projectLattice).not.toHaveBeenCalled();
-	readCityStepDrawables('02', projectDistricts, projectLattice);
-	expect(projectDistricts).toHaveBeenCalledTimes(1);
-	expect(projectLattice).not.toHaveBeenCalled();
-	readCityStepDrawables('03', projectDistricts, projectLattice);
-	expect(projectDistricts).toHaveBeenCalledTimes(2);
-	expect(projectLattice).not.toHaveBeenCalled();
-	readCityStepDrawables('04', projectDistricts, projectLattice);
-	expect(projectLattice).toHaveBeenCalledTimes(1);
 });
 
 test.each([
@@ -116,98 +92,20 @@ test.each([
 	30_000
 );
 
-test('city slider drafts generate once on commit and match direct query inputs', () => {
-	const seed = 42;
-	const city = createCitySite(undefined, { seed, recipe: cityscapeRecipe });
-	const sizeParam = cityParcelBudget;
-	const { storeys: storeyParam, complexity: complexityParam } = cityVolumeParams;
-	const size = createCitySlider(sizeParam, 12);
-	const storeys = createCitySlider(storeyParam, 21);
-	const complexity = createCitySlider(complexityParam, 0);
+test('cityscape keeps the storey range, holding limits and merged plan overlays', () => {
+	const committed = createCityStudy()(
+		resolveInput(cityStudyInputs, { seed: 42, parcels: 24, storeys: 120, complexity: 0.57 })
+	);
 
-	const readGeometry = (site: CitySite, limit: number, storeys: number, complexity: number) => {
-		const plan = readCityGrid(site, citySiteParams.citySize.default, 'organic', seed, limit);
-		const districts = readCityscapeDistricts(site, plan, { storeys, complexity });
-		const columns = readCityColumns(plan.grid, districts, storeyParam.max);
-		const holdings = readCityParcels(site, plan);
-		const lattice = createCityLattice(columns, plan.datumZ, 'braced', {
-			...site.recipe,
-			maxLevels: storeyParam.max
-		});
-		return { site, plan, districts, columns, holdings, lattice };
-	};
-	const generated: ReturnType<typeof readGeometry>[] = [];
-	const stop = derived([size, storeys, complexity], ([size, storeys, complexity]) =>
-		readGeometry(city, size, storeys, complexity)
-	).subscribe((geometry) => generated.push(geometry));
-
-	try {
-		for (const [control, ticks, value] of [
-			[size, [16, 20, 24], 24],
-			[storeys, [35, 75, 120], 120],
-			[complexity, [0.17, 0.33, 0.57], 0.57]
-		] as const) {
-			const before = generated.length;
-			for (const tick of ticks) {
-				control.draft.set(tick);
-				expect(get(control.draft)).toBe(tick);
-				expect(generated).toHaveLength(before);
-			}
-			control.commit(value);
-			expect(generated).toHaveLength(before + 1);
-			control.commit(value);
-			expect(generated).toHaveLength(before + 1);
-		}
-	} finally {
-		stop();
-	}
-
-	const readOutput = ({
-		site,
-		plan,
-		districts,
-		columns,
-		holdings,
-		lattice
-	}: ReturnType<typeof readGeometry>) => {
-		const terrain = projectCityTerrain(site, plan.grid, plan.plan);
-		const { planLines, parcelDrawables } = readCityPlanDrawables(
-			terrain,
-			plan.selectedCrossings,
-			holdings
-		);
-		const overlays = [...planLines, ...parcelDrawables];
-		const focus = (['01', '02', '03'] as const).map((step) =>
-			readCityStepFocus(step, districts.shares, overlays)
-		);
-		return {
-			gridCells: plan.grid.cells,
-			planCells: plan.plan.cells,
-			districts,
-			columns,
-			lattice,
-			mergedUnits: holdings.mergedUnits,
-			planLines,
-			parcelDrawables,
-			focus: focus.map(({ active, items }) => ({ active, items })),
-			measurements: {
-				area: plan.areaKm2,
-				cellCount: plan.plan.cells.length,
-				peak: districts.peakHeight
-			}
-		};
-	};
-
-	const committed = generated[generated.length - 1];
 	expect(committed.holdings.parcels.length).toBeGreaterThanOrEqual(10);
 	expect(committed.holdings.parcels.length).toBeLessThanOrEqual(24);
 	expect(committed.districts.peakStoreys).toBe(120);
 	expect(Math.min(...committed.columns.map(({ levels }) => levels))).toBeLessThanOrEqual(2);
-	const oneStorey = readCityscapeDistricts(city, committed.plan, { storeys: 1 });
+	const oneStorey = readCityscapeDistricts(committed.city, committed.plan, { storeys: 1 });
 	for (const { id } of committed.plan.grid.cells) expect(oneStorey.cell(id).levels).toBe(1);
 	const occupiedStoreys = (columns: typeof committed.columns) =>
 		createCityHouseStock(
-			city,
+			committed.city,
 			committed.plan,
 			committed.holdings,
 			new Map(columns.map((column) => [column.planCellId, column]))
@@ -221,13 +119,10 @@ test('city slider drafts generate once on commit and match direct query inputs',
 		new Set([1])
 	);
 	expect(committed.holdings.mergedUnits.length).toBeGreaterThan(0);
-	const committedOutput = readOutput(committed);
-	const unmergedPlanLines = projectCityTerrain(
-		committed.site,
-		committed.plan.grid,
-		committed.plan.plan
-	).projectWetPlan(committed.plan.selectedCrossings);
-	const linePoints = (drawables: typeof committedOutput.planLines) =>
+	const { terrain, plan, holdings } = committed;
+	const { planLines, parcelDrawables } = projectCityPlan(terrain, plan.selectedCrossings, holdings);
+	const unmergedPlanLines = terrain.projectWetPlan(plan.selectedCrossings);
+	const linePoints = (drawables: typeof planLines) =>
 		drawables.reduce(
 			(sum, drawable) =>
 				sum +
@@ -235,15 +130,8 @@ test('city slider drafts generate once on commit and match direct query inputs',
 					(drawable.shape.kind === 'mesh' ? drawable.shape.positions.length : 0)),
 			0
 		);
-	expect(linePoints(committedOutput.planLines)).toBeLessThan(linePoints(unmergedPlanLines));
-	expect(committedOutput.parcelDrawables.length).toBeGreaterThan(0);
-	const query = readGeometry(
-		createCitySite(undefined, { seed, recipe: cityscapeRecipe }),
-		get(createCitySlider(sizeParam, 24)),
-		get(createCitySlider(storeyParam, 120)),
-		get(createCitySlider(complexityParam, 0.57))
-	);
-	expect(JSON.stringify(committedOutput)).toBe(JSON.stringify(readOutput(query)));
+	expect(linePoints(planLines)).toBeLessThan(linePoints(unmergedPlanLines));
+	expect(parcelDrawables.length).toBeGreaterThan(0);
 }, 30_000);
 
 test('fits the city with relief-dependent fill and preserves explicit navigation', () => {
@@ -284,7 +172,7 @@ test.each([6800, citySiteParams.citySize.max])(
 		expect(exact.length).toBeLessThanOrEqual(256);
 		expect(coarse.length).toBeGreaterThan(0);
 		const terrain = projectCityTerrain(site, layout.grid, layout.plan);
-		const { planLines, parcelDrawables } = readCityPlanDrawables(
+		const { planLines, parcelDrawables } = projectCityPlan(
 			terrain,
 			layout.selectedCrossings,
 			holdings

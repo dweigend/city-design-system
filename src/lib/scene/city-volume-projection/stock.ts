@@ -1,32 +1,25 @@
-import { readStoreyElevation } from '../../lib/domain/cell-space';
-import { columnRoof, type CityColumn } from '../../lib/domain/city-volume';
-import type { ParcelBlock, ParcelPlan } from '../../lib/domain/parcels';
+import { readStoreyElevation } from '../../domain/cell-space';
+import { columnRoof, type CityColumn } from '../../domain/city-volume';
+import type { ParcelBlock, ParcelPlan } from '../../domain/parcels';
 import {
 	houseBodyCreaseRad,
 	houseLevels,
 	projectConnectedHouse,
 	urbanDetailedHouseCap,
 	urbanFrameTriangleBudget
-} from '../../lib/scene/house-projection';
-import {
-	readCityStockWindow,
-	type CityDrawable,
-	type projectCityTerrain
-} from '../../lib/scene/city-volume-projection';
-import { projectBuildingLinks } from '../../lib/scene/paths-projection';
-import { readDrawableTriangleCount, type Drawable } from '../../lib/scene/surface';
-import {
-	cityWindow,
-	riverCityRecipe,
-	type CityGrid,
-	type CitySite
-} from '../../lib/world/city-site';
-import { createCityHouseStock, type PlacedParcelHouse } from '../../lib/world/house-site';
+} from '../house-projection';
+import type { CityDrawable } from './drawable';
+import { readCityStockWindow } from './study';
+import type { projectCityTerrain } from './terrain';
+import { projectBuildingLinks } from '../paths-projection';
+import { readDrawableTriangleCount, type Drawable } from '../surface';
+import { cityWindow, riverCityRecipe, type CityGrid, type CitySite } from '../../world/city-site';
+import { createCityHouseStock, type PlacedParcelHouse } from '../../world/house-site';
 import {
 	readConnectedBuildings,
 	readVerticalCity,
 	readVisibleVerticalLinks
-} from '../../lib/world/vertical-city';
+} from '../../world/vertical-city';
 
 type Terrain = ReturnType<typeof projectCityTerrain>;
 
@@ -60,12 +53,13 @@ function stockBoxes(
 	});
 }
 
-export type CityStockDetail = {
+type CityStockDetail = {
 	drawables: readonly CityDrawable[];
 	links: readonly Drawable[];
 	triangles: number;
 };
 
+/** Projects occupied holdings with solid and connected shells within the frame budget. */
 export function readCityStock(
 	site: CitySite,
 	layout: CityGrid,
@@ -136,7 +130,10 @@ export function readCityStock(
 			if (cost > available) {
 				return [
 					column.planCellId,
-					{ cost: 0, boxes: boxes.map((box) => ({ ...box, fillVisible: false })) }
+					{
+						cost: /* Exact arithmetic: a hidden fill spends no triangles. */ 0,
+						boxes: boxes.map((box) => ({ ...box, fillVisible: false }))
+					}
 				];
 			}
 			available -= cost;
@@ -175,7 +172,13 @@ export function readCityStock(
 		const selected = readVisibleVerticalLinks(readSnapshot(), visible, urbanDetailedHouseCap);
 		yield;
 		const placement = {
-			translation: [...terrain.toLocal(0, 0), 0] as const,
+			translation: /* Exact arithmetic: z stays at the terrain origin. */ [
+				...terrain.toLocal(
+					/* Exact arithmetic: world origin X. */ 0,
+					/* Exact arithmetic: world origin Y. */ 0
+				),
+				0
+			] as const,
 			radians: -cityWindow(site, layout.plan).bearing
 		};
 		const byId = new Map(houses.map((house) => [house.building.space.id, house]));

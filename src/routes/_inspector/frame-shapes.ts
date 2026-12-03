@@ -14,8 +14,9 @@ function sameShape(left: Drawable['shape'], right: Drawable['shape']) {
 	return JSON.stringify(left) === JSON.stringify(right);
 }
 
-/** Retains geometry across successive worker replies so paint-only changes reuse stage meshes. */
+/** Retains equivalent geometry and framing points across successive worker replies. */
 export function retainFrameShapes() {
+	let points: NonNullable<Frame['stage']>['points'];
 	let previous = new Map<string, Drawable['shape']>();
 	return <T extends Frame>(frame: T): T => {
 		const drawables = frame.drawables.map((drawable) => {
@@ -23,6 +24,18 @@ export function retainFrameShapes() {
 			return shape && sameShape(shape, drawable.shape) ? { ...drawable, shape } : drawable;
 		});
 		previous = new Map(drawables.map(({ id, shape }) => [id, shape]));
-		return { ...frame, drawables };
+		const next = frame.stage?.points;
+		const old = points;
+		const samePoints =
+			next &&
+			old &&
+			next.length === old.length &&
+			next.every(([x, y, z], i) => x === old[i][0] && y === old[i][1] && z === old[i][2]);
+		points = samePoints ? old : next;
+		return {
+			...frame,
+			drawables,
+			...(samePoints && frame.stage ? { stage: { ...frame.stage, points } } : {})
+		};
 	};
 }

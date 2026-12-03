@@ -23,6 +23,8 @@
 		openSections?: readonly string[];
 		heroLabel: string;
 		modulePreset?: boolean;
+		/** Show the default preset selector unless the chapter supplies its own. */
+		presetPicker?: boolean;
 		timing?: DemoTiming;
 		telemetry?: { generationMs?: number; projectionMs?: number; triangles?: number };
 	} & (
@@ -38,6 +40,7 @@
 		openSections = [],
 		heroLabel,
 		modulePreset = false,
+		presetPicker = true,
 		timing,
 		telemetry,
 		...inspector
@@ -168,7 +171,7 @@
 				/>
 			</div>
 			{@render primary?.(portalTo)}
-			{#if inspector.session}
+			{#if inspector.session && presetPicker}
 				{@const session = inspector.session}
 				{@const current = session.snapshot}
 				<PresetControl

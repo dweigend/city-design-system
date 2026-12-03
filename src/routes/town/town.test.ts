@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test';
-import { readCityStock } from '../city/stock';
+import { readCityStock } from '$lib/scene/city-volume-projection';
 import { readCityColumns } from '../../lib/domain/city-volume';
 import { projectCityTerrain } from '../../lib/scene/city-volume-projection';
 import { readDrawableTriangleCount } from '../../lib/scene/surface';

@@ -1,14 +1,20 @@
 import { defaults } from '../../config/inspector';
 import { decodeOutput } from './codec';
-import type { DemoMessage, DemoResult, DemoRun } from './demo-wire';
+import type { DemoFrame, DemoFrameReply, DemoMessage, DemoResult, DemoRun } from './demo-wire';
 
 type Request = {
 	job: DemoRun;
 	restore?: boolean;
 	signal: AbortSignal;
 	resolve: (frame: DemoResult) => void;
+	preview?: (frame: DemoFrame) => void;
 	reject: (error: Error) => void;
 };
+
+function decodeFrame({ frame: wire, stage, timing }: DemoFrameReply): DemoFrame | undefined {
+	const frame = decodeOutput(wire);
+	if (frame.kind === 'frame') return { ...frame, stage, timing };
+}
 
 export function openDemoWorker() {
 	let connection: { worker: Worker; port: MessagePort; source: string | undefined } | undefined;
@@ -59,6 +65,15 @@ export function openDemoWorker() {
 		if (next) send(next);
 	}
 
+	function showPreview(request: Request, preview: DemoFrameReply) {
+		if (preview.revision !== request.job.revision) return;
+		clearTimeout(timer);
+		timer = setTimeout(() => fail('Preset detail timed out.'), defaults.codeDetailTimeoutMs);
+		if (request.restore || pending || request.signal.aborted || !request.preview) return;
+		const frame = decodeFrame(preview);
+		if (frame) request.preview(frame);
+	}
+
 	function start(source: string | undefined) {
 		const worker = new Worker(new URL('./demo.worker.ts', import.meta.url), { type: 'module' });
 		const { port1: port, port2: remote } = new MessageChannel();
@@ -73,6 +88,10 @@ export function openDemoWorker() {
 				}
 				return;
 			}
+			if ('preview' in data) {
+				showPreview(active, data.preview);
+				return;
+			}
 			if (data.revision !== active.job.revision) return;
 			if (active.restore) {
 				advance();
@@ -81,21 +100,13 @@ export function openDemoWorker() {
 			if (pending || active.signal.aborted) active.reject(cancelled());
 			else if (!data.ok) active.resolve(data);
 			else {
-				const frame = decodeOutput(data.frame);
-				if (frame.kind !== 'frame') {
+				const frame = decodeFrame(data);
+				if (!frame) {
 					fail('The preset worker sent an invalid frame.');
 					return;
 				}
 				lastGood = active.job;
-				active.resolve({
-					ok: true,
-					inputs: data.inputs,
-					frame: {
-						...frame,
-						stage: data.stage,
-						timing: data.timing
-					}
-				});
+				active.resolve({ ok: true, inputs: data.inputs, frame });
 			}
 			advance();
 		};
@@ -135,9 +146,9 @@ export function openDemoWorker() {
 	}
 
 	return {
-		request(job: DemoRun, signal: AbortSignal) {
+		request(job: DemoRun, signal: AbortSignal, preview?: (frame: DemoFrame) => void) {
 			return new Promise<DemoResult>((resolve, reject) => {
-				const request = { job, signal, resolve, reject };
+				const request = { job, signal, resolve, reject, preview };
 				if (signal.aborted) reject(cancelled());
 				else if (!active) send(request);
 				else {
