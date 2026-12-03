@@ -3,7 +3,10 @@ import { readStoreyElevation } from '../../lib/domain/cell-space';
 import { cityVolumeParams, readCityColumns } from '../../lib/domain/city-volume';
 import {
 	cityPresentation,
+	projectCityPlan,
 	projectCityTerrain,
+	readCityStock,
+	readCitySubjectPoints,
 	type CityDrawable
 } from '../../lib/scene/city-volume-projection';
 import type { DisplayLevel } from '../../lib/scene/focus';
@@ -20,13 +23,7 @@ import {
 	riverCityRecipe
 } from '../../lib/world/city-site';
 import type { PlacedParcelHouse } from '../../lib/world/house-site';
-import {
-	readCityFit,
-	readCityPlanDrawables,
-	readCitySubject,
-	readCitySubjectPoints
-} from '../city/city';
-import { readCityStock } from '../city/stock';
+import { readCityFit, readCitySubject } from '../city/city';
 
 /** Largest number of houses a chapter may stand on: the upper end of the City parcel budget. */
 export const baseCityHouseLimit = cityParcelBudget.max;
@@ -124,7 +121,7 @@ export function readBaseCity(seedText?: number | string | null) {
 	});
 	const columns = readCityColumns(layout.grid, districts, cityVolumeParams.storeys.max);
 	const holdings = readCityParcels(site, layout);
-	const { planLines, parcelDrawables } = readCityPlanDrawables(
+	const { planLines, parcelDrawables } = projectCityPlan(
 		terrain,
 		layout.selectedCrossings,
 		holdings
