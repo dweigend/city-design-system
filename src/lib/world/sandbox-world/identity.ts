@@ -127,7 +127,7 @@ export function readSandboxIdentity(
 	houseRecipe: ParcelHouseRecipe,
 	customTerrainRevision?: string,
 	customTerrainId?: string
-): { identity: WorldIdentity; unprogrammedWorldId: string } {
+): { identity: WorldIdentity; unprogrammedWorldId?: string } {
 	const valley = site.valley;
 	if (!valley && !customTerrainRevision?.trim())
 		throw new RangeError('A custom terrain needs a stable revision for sandbox saves');
@@ -146,24 +146,29 @@ export function readSandboxIdentity(
 		holdingTopology(holdings),
 		columnTopology(columns),
 		byId(network.nodes).map(({ id }) => id),
-		byId(network.edges).map(({ id, kind, nodeIds }) => [id, kind, [...nodeIds].sort()])
+		byId(network.edges).map(({ id, kind, nodeIds }) => [id, kind, [...nodeIds].sort()]),
+		...(holdings.addresses
+			? [byId(holdings.parcels).map(({ id, outline, dimensioned }) => [id, outline, dimensioned])]
+			: [])
 	]);
 	const plan = [
-		layout.plan.identity.variant === 'voronoi' ? 'city-plan/2' : planAddressRevision,
+		holdings.addresses?.revision ??
+			(layout.plan.identity.variant === 'voronoi' ? 'city-plan/2' : planAddressRevision),
 		layout.seed,
 		layout.plan.identity.variant,
 		coarseCellSize,
 		site.origin,
 		site.frame.bearing,
-		valley ? ['valley', valley.seed] : ['custom', customTerrainId ?? customTerrainRevision]
+		valley ? ['valley', valley.seed] : ['custom', customTerrainId ?? customTerrainRevision],
+		...(holdings.addresses ? [['dimensioned', layout.citySize]] : [])
 	];
 	const identity: WorldIdentity = {
 		id: JSON.stringify([...plan, ...houseSignature(houseRecipe)]),
-		planScope: layout.plan.identity.scope,
+		planScope: holdings.addresses?.scope ?? layout.plan.identity.scope,
 		seed: layout.seed,
 		registryRevision: cityAssetRegistryRevision,
 		terrainRevision,
 		topologyRevision
 	};
-	return { identity, unprogrammedWorldId: JSON.stringify(plan) };
+	return { identity, ...(holdings.addresses ? {} : { unprogrammedWorldId: JSON.stringify(plan) }) };
 }

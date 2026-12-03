@@ -52,6 +52,7 @@
 	import {
 		collectPlacedDrawables,
 		createTownSandbox,
+		restoreTownSandbox,
 		submitPlacementRequests,
 		type Detail,
 		type PlacementRequest
@@ -768,8 +769,17 @@
 				throw new SandboxDataError('Sandbox save exceeds the restore byte limit');
 			const text = await file.text();
 			if (!mounted || token !== loadToken) return;
-			const next = town.world.restore(text, { allowUnprogrammedHouses: true });
-			const nextCache = town.createCache(next);
+			const { town: opened, document: next } = restoreTownSandbox(town, text);
+			const nextCache = opened.createCache(next);
+			if (opened !== town) {
+				pointer = createStrokePointer(opened.world.polygons, opened.projection.toWorld);
+				layout = opened.projection.background;
+				if (specimenTask !== undefined) clearTimeout(specimenTask);
+				specimenTask = undefined;
+				specimens = [];
+				town = opened;
+				scheduleSpecimens();
+			}
 			for (const id of requests.keys()) queue.cancel(id);
 			requests = new Map();
 			documentModel = next;

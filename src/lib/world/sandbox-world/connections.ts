@@ -97,15 +97,20 @@ export function createHouseConnections(
 	}
 
 	function readApproach(document: Document, parcelId: string, widthM: number) {
-		const to = readLandingNode(parcelId);
 		const placement = document.readPlacement({ kind: 'parcel', id: parcelId });
 		const house = placement && resolveHouse(placement);
 		if (house?.status !== 'placed') return { status: 'no-house' } as const;
+		const planned = house.portal.approach;
+		const portalNode = movement.portalNodeIds.get(house.portal.id);
+		const to =
+			planned && portalNode ? movement.network.readNode(portalNode) : readLandingNode(parcelId);
 		const entrance = createParcelHouseObject(house, 'block').anchors.find(
 			({ name }) => name === 'entrance'
 		);
 		if (!entrance || !to) return { status: 'no-path' } as const;
 		const [x, y] = entrance.position;
+		if (planned && distance([x, y], planned.door) > toleranceM)
+			return { status: 'no-path' } as const;
 		const [u, v] = to.position;
 		const landing = createLanding([x, y], [u, v], widthM, toleranceM);
 		if (!landing) return { status: 'no-path' } as const;

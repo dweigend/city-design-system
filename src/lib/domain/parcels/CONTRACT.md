@@ -19,13 +19,15 @@ The module draws no random numbers. The exhibition example uses six cells and tw
 convex OBB search uses exact lattice projections to order orientations, prefers midpoint
 cuts, then tries orthogonal and frontage-normal candidates. The convex frontage-strip
 mode may reserve a bounded core when the caller provides a depth and a named access side.
+The skeleton mode reads labelled faces from a pinned wavefront solver for simple rings.
+It slices each face along the lane and repairs pieces across shared boundaries. Each
+candidate returns to the same partition checks, including traced corner bisectors.
 Standalone Voronoi uses two draws per proposed site from a stream keyed by revision,
 block and attempt. It retries the complete bounded partition when a field fails a gate.
 
 Publication requires a conservation ledger, reciprocal boundaries, valid dimensions,
 aspect and angles, and group uniformity. Addressed lots also need a fitting rectangle
 and a continuous legal frontage with a door, portal and centerline tap. The approach
-uses the lane supplied in the input. Terrain clearance and graph reachability still need
-integration checks by their respective world modules. Reported field and lot IDs include
-candidate lineage. Unqualified shapes, including reflex outlines and holes, return typed
-diagnostics. The pinned boolean library does not provide the labelled skeleton events.
+uses the lane supplied in the input. The world resolves its elevation and connectivity.
+Reported field and lot IDs include candidate lineage. The solver returns typed diagnostics
+for holes, incomplete wavefronts and partitions that exhaust their candidate budget.

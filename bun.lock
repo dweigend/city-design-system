@@ -17,6 +17,7 @@
         "bits-ui": "^2.21.0",
         "clipper2-ts": "2.0.1-19",
         "lucide-svelte": "1.0.1",
+        "straight-skeleton": "1.1.0",
         "sucrase": "3.35.1",
         "three": "^0.187.0",
       },
@@ -528,6 +529,8 @@
     "sisteransi": ["sisteransi@1.0.5", "", {}, "sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg=="],
 
     "source-map-js": ["source-map-js@1.2.2", "", {}, "sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw=="],
+
+    "straight-skeleton": ["straight-skeleton@1.1.0", "", {}, "sha512-nbRx+Mky4aX3HNWsoz+JQZ2Pjy8ju5CFK9kHQ/D8PRSa1GYPJoLDgM50Ia5QD0G55hgWZFJujUCxRcSpYdKWtg=="],
 
     "strip-bom": ["strip-bom@3.0.0", "", {}, "sha512-vavAMRXOgBVNF6nyEEmL3DBK19iRpDcoIwW+swQ+CbGiu7lju6t+JklA1MHweoWtadgt4ISVUsXLyDq34ddcwA=="],
 

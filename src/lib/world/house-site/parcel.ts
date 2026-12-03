@@ -143,7 +143,12 @@ function prepareParcelSpace({
 	const { baseLevel, roofLevel } = readParcelStoreyWindow(members, datumZ, levelHeightM);
 	if (!(roofLevel > baseLevel)) return { reason: 'no-common-bay' } as const;
 
-	const corners = frontageCorners(parcel, portal.side);
+	const corners = parcel.dimensioned
+		? parcel.dimensioned.frontage.buildableFootprint.map((position): ParcelCorner => ({
+				id: JSON.stringify([parcel.id, 'footprint', position]),
+				position
+			}))
+		: frontageCorners(parcel, portal.side);
 	const ring = corners.map(({ position }) => position);
 	// Exact arithmetic: the ring starts with the directed frontage.
 	const edge = /* Exact arithmetic: first parcel side is the entrance edge. */ 0;

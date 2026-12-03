@@ -2,6 +2,7 @@
 import { required } from '../../core/invariant';
 import type { RailObstacle } from '../../domain/transit-line';
 import type { CityColumn } from '../../domain/city-volume';
+import type { ParcelPlan } from '../../domain/parcels';
 import {
 	createMovementNetwork,
 	type MovementNode,
@@ -60,10 +61,11 @@ export function readCityMovement(
 	layout: CityGrid,
 	columns: readonly CityColumn[],
 	rail?: ReturnType<typeof readCityRail>,
-	occupied?: readonly RailObstacle[]
+	occupied?: readonly RailObstacle[],
+	holdings?: ParcelPlan
 ) {
 	const { levelHeightM } = site.recipe ?? riverCityRecipe;
-	const ground = groundLanes(site, layout);
+	const ground = groundLanes(site, layout, holdings);
 	const clearColumns = occupied
 		? occupiedClearance(() => occupied)
 		: columnClearance(columns, layout.datumZ, levelHeightM);

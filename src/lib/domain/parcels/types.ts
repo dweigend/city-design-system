@@ -1,8 +1,8 @@
 import type { Vec2 } from '../../core/geometry';
 import type { DryPlanEdge, TerrainGrid } from '../terrain-grid';
-
-/** A simple oriented outer ring and any clockwise holes, in horizontal meters. Rings close implicitly. */
-export type PlanPolygon = readonly (readonly Vec2[])[];
+import type { PlannedLot } from './subdivision-types';
+import type { PlanPolygon } from './plan-polygon';
+export type { PlanPolygon } from './plan-polygon';
 
 /** The city's lane width and roles, assigned by the caller to one clipped edge. */
 export type LaneInput = Readonly<{
@@ -104,7 +104,16 @@ export type Parcel = Readonly<{
 }>;
 
 /** A realized parcel with stable corner keys and its implicitly closed CCW ring. */
-export type AddressedParcel = Parcel & Readonly<{ corners: readonly HoldingCorner[] }>;
+export type AddressedParcel = Parcel &
+	Readonly<{
+		corners: readonly HoldingCorner[];
+		/** Certified building polygon and its geometry lineage for a dimensioned holding. */
+		dimensioned?: Readonly<{
+			frontage: NonNullable<PlannedLot['frontage']>;
+			intervals: PlannedLot['intervals'];
+			plannedStoreys: number;
+		}>;
+	}>;
 
 /** Contiguous contact between a parcel and the public side of an addressed lane. */
 export type ParcelPortal = Readonly<{
@@ -115,6 +124,8 @@ export type ParcelPortal = Readonly<{
 	laneId: string;
 	points: readonly [Vec2, Vec2];
 	frontageM: number;
+	/** Exact frontage mouth and tap selected during dimensioned partition qualification. */
+	approach?: NonNullable<PlannedLot['frontage']>['approach'];
 }>;
 
 /** An entrance where a public court passage meets an addressed lane. */

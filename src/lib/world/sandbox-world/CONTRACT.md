@@ -139,3 +139,9 @@ and scope before replay and returns the prospective snapshot and document togeth
 known pre-sculpture `sandbox/3` fingerprint is compatible with the preserved Town topology
 fixture. The live Sandbox continues to use the historical generator during qualification
 of `city-plan/3`.
+
+`createDimensionedSandboxWorld` constructs a revision-three snapshot after the parcel
+plan passes qualification and its portals reach the ground graph. Its saves include the
+city extent and plan scope. The Sandbox reconstructs a saved valley and verifies its
+identity before replacing the open projection. The stock and stroke formats are shared
+with the historical revisions.

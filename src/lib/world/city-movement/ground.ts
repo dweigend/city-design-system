@@ -1,6 +1,7 @@
 import type { Vec2, Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import type { MovementNode } from '../../domain/movement-network';
+import type { ParcelPlan } from '../../domain/parcels';
 import { planEdges } from '../../domain/terrain-grid';
 import { readCityParcels, type CityGrid, type CitySite } from '../city-site';
 import { parcelClearance } from './parcel-clearance';
@@ -9,9 +10,12 @@ import { link, type Link } from './links';
 
 const groundId = (id: string) => 'ground/' + id;
 
-export function groundSurvey(site: CitySite, layout: CityGrid) {
+export function groundSurvey(
+	site: CitySite,
+	layout: CityGrid,
+	holdings: ParcelPlan = readCityParcels(site, layout)
+) {
 	const { grid, selectedCrossings } = layout;
-	const holdings = readCityParcels(site, layout);
 	const reserved = new Set(holdings.lanes.map(({ edgeId }) => edgeId));
 	const edges = planEdges(grid).filter(({ id }) => reserved.has(id));
 	const active = new Set<string>();
@@ -28,9 +32,9 @@ export function groundSurvey(site: CitySite, layout: CityGrid) {
 }
 
 // Exact arithmetic: distance along the bridge starts at zero chainage.
-export function groundLanes(site: CitySite, layout: CityGrid) {
+export function groundLanes(site: CitySite, layout: CityGrid, planned?: ParcelPlan) {
 	const { plan, selectedCrossings } = layout;
-	const { nodes, clear, holdings } = groundSurvey(site, layout);
+	const { nodes, clear, holdings } = groundSurvey(site, layout, planned);
 	const portalNodeIds = new Map<string, string>();
 	const frontage = new Map<string, MovementNode>();
 	const node = (id: string) => required(nodes.get(id), 'ground lane node');
@@ -47,7 +51,8 @@ export function groundLanes(site: CitySite, layout: CityGrid) {
 			frontage,
 			portalNodeIds,
 			frontageClear,
-			links
+			links,
+			holdings.linearToleranceM
 		);
 	const points = new Map(plan.vertices.map(({ id, position }) => [id, position]));
 	for (const {

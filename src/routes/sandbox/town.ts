@@ -1,11 +1,13 @@
 import { defaults } from '../../config/sandbox-brush';
-import type { Vec3 } from '../../lib/core/geometry';
+import type { Vec2, Vec3 } from '../../lib/core/geometry';
 import type { CellSpace } from '../../lib/domain/cell-space';
 import type { Parcel } from '../../lib/domain/parcels';
-import type {
-	createSandboxDocument,
-	FinishOverride,
-	SandboxPlacement
+import { readCityColumns } from '../../lib/domain/city-volume';
+import {
+	SandboxDataError,
+	type createSandboxDocument,
+	type FinishOverride,
+	type SandboxPlacement
 } from '../../lib/domain/sandbox-document';
 import {
 	readHouseFeatures,
@@ -21,14 +23,25 @@ import { createSandboxProjection } from '../../lib/scene/sandbox-projection';
 import type { Drawable, ModelTone } from '../../lib/scene/surface';
 import { groveLawnLiftM } from '../../lib/world/asset-registry';
 import {
+	citySiteParams,
+	createCitySite,
+	readCityDistricts,
+	readCityGrid,
+	type CityGrid,
+	type CitySite
+} from '../../lib/world/city-site';
+import {
 	createParcelSpace,
 	createTownHouseStudy,
 	townHouseRecipe,
 	type PlacedParcelHouse
 } from '../../lib/world/house-site';
 import {
+	createDimensionedSandboxWorld,
 	createPlacementCache,
 	createSandboxWorld,
+	readDispatchedSandbox,
+	readSandboxPlanSave,
 	UnavailableHostError
 } from '../../lib/world/sandbox-world';
 
@@ -86,8 +99,76 @@ export function createTownSandbox() {
 		undefined,
 		townHouseRecipe(site.recipe)
 	);
+	return townSandbox(site, layout, world, blocks.block.outline);
+}
+
+/** Rebuilds the generator named in a saved world before replacing the open projection. */
+export function restoreTownSandbox(open: ReturnType<typeof createTownSandbox>, json: string) {
+	const selected = readSandboxPlanSave(json);
+	if (selected.world.id === open.world.world.id)
+		return { town: open, document: open.world.restore(json) };
+	if (
+		selected.revision === 'city-plan/1' &&
+		selected.variant === 'organic' &&
+		selected.seed === citySiteParams.seed.default
+	) {
+		const town =
+			open.world.world.id.startsWith('["city-plan/1",') && open.world.world.seed === selected.seed
+				? open
+				: createTownSandbox();
+		return { town, document: town.world.restore(json, { allowUnprogrammedHouses: true }) };
+	}
+	const terrain: unknown = JSON.parse(selected.world.terrainRevision);
+	if (
+		!Array.isArray(terrain) ||
+		terrain[0] !== 'valley' ||
+		terrain[2] !== selected.seed ||
+		!terrain[3] ||
+		typeof terrain[3] !== 'object'
+	)
+		throw new SandboxDataError('This sandbox needs a saved valley recipe');
+	const { relief, sinuosity, runoff } = terrain[3];
+	if (![relief, sinuosity, runoff].every(Number.isFinite))
+		throw new SandboxDataError('Invalid saved valley recipe');
+	const request = selected.dimensioned;
+	const site = createCitySite(undefined, { seed: selected.seed, relief, sinuosity, runoff });
+	const layout = readCityGrid(
+		site,
+		request?.sizeM ?? citySiteParams.citySize.default,
+		selected.variant,
+		selected.seed
+	);
+	const profile = request && { height: request.height, complexity: request.complexity };
+	const columns = new Map(
+		readCityColumns(layout.grid, readCityDistricts(site, layout, selected.seed, profile)).map(
+			(column) => [column.planCellId, column]
+		)
+	);
+	const { snapshot, document } = readDispatchedSandbox(json, () => {
+		if (!request) return createSandboxWorld(site, layout, columns);
+		const next = createDimensionedSandboxWorld(site, layout, columns, {
+			...profile,
+			houseRecipe: request.programmed ? townHouseRecipe(site.recipe) : undefined
+		});
+		if (next.status === 'rejected')
+			throw new SandboxDataError(
+				'Saved parcel plan failed qualification at block ' + next.failures[0]?.blockId
+			);
+		return next.snapshot;
+	});
+	const outline = snapshot.holdings.blocks[0]?.outline;
+	if (!outline) throw new SandboxDataError('The saved city has no sandbox ground');
+	return { town: townSandbox(site, layout, snapshot, outline), document };
+}
+
+function townSandbox(
+	site: CitySite,
+	layout: CityGrid,
+	world: ReturnType<typeof createSandboxWorld>,
+	outline: readonly Vec2[]
+) {
 	const projection = createSandboxProjection(site, layout, world.holdings);
-	const points = blocks.block.outline.map(([x, y]): Vec3 => [
+	const points = outline.map(([x, y]): Vec3 => [
 		...projection.toLocal(x, y),
 		site.sampleGround(x, y).height
 	]);

@@ -231,3 +231,45 @@ test('rejects excess area variation even when the candidate lots each pass their
 		subdivideBlock({ ...request, policy: { ...request.policy, areaVariationMax: 0.01 } })
 	).toMatchObject({ status: 'rejected', constraint: 'uniformity' });
 });
+
+test.each([
+	[
+		[0, 0],
+		[60, 0],
+		[60, 30],
+		[30, 30],
+		[30, 60],
+		[0, 60]
+	],
+	[
+		[0, 0],
+		[72, 0],
+		[72, 60],
+		[48, 60],
+		[48, 20],
+		[24, 20],
+		[24, 60],
+		[0, 60]
+	]
+] as readonly (readonly Vec2[])[])(
+	'partitions a reflex block through labelled skeleton faces %#',
+	(...ring) => {
+		const input = fixture(
+			ring,
+			ring.map((_, i) => i)
+		);
+		const request: SubdivisionInput = {
+			...input,
+			mode: 'skeleton',
+			tier: { ...input.tier, widthM: [10, 32], depthM: [4, 45], areaM2: [35, 1200] }
+		};
+		const result = accepted(request);
+		expect(result.lots.length).toBeGreaterThan(1);
+		expect(result.measures.uncoveredM2).toBeLessThan(1e-4);
+		expect(result.measures.overlapM2).toBeLessThan(1e-6);
+		expect(result.lots.every(({ frontage }) => frontage !== undefined)).toBe(true);
+		expect(subdivideBlock({ ...request, intervals: [...request.intervals].reverse() })).toEqual(
+			result
+		);
+	}
+);

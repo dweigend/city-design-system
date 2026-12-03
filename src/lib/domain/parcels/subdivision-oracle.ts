@@ -1,13 +1,15 @@
-import type { Vec2 } from '../../core/geometry';
+import { measurePointSegmentDistance, type Vec2 } from '../../core/geometry';
 import {
 	boundingBox,
 	compareId,
+	convex,
 	cross,
 	delta,
 	differenceArea,
 	dot,
 	edges,
 	frameFor,
+	hull,
 	key,
 	left,
 	norm2,
@@ -27,6 +29,7 @@ import type {
 export type Frame = ReturnType<typeof frameFor>;
 export type Label = Readonly<{ source: BoundaryInterval; a: Point; b: Point }>;
 export type Region = Readonly<{ ring: Ring; path: readonly (number | string)[] }>;
+export type Ridge = readonly [Point, Point];
 
 export function edgeLabel(a: Point, b: Point, labels: readonly Label[], tolerance: bigint) {
 	return labels.find(
@@ -96,6 +99,7 @@ function fittingRectangle(ring: Ring, contact: Contact, frame: Frame, input: Sub
 		a[1] + u * direction[1] + v * direction[0]
 	];
 	const world = ring.map(frame.read);
+	const isConvex = convex(ring);
 	const areaBound = policy.quantumM * Math.max(contact.length, tier.depthM[1]);
 	// Convexity reduces rectangle and approach containment to their endpoints.
 	function contained(point: Vec2, setback: number) {
@@ -112,30 +116,51 @@ function fittingRectangle(ring: Ring, contact: Contact, frame: Frame, input: Sub
 	const near = tier.setbackM;
 	const interval = contact.length - 2 * near;
 	if (interval < tier.doorWidthM) return;
+	function fits(outline: readonly Vec2[], setback: number) {
+		if (isConvex) return outline.every((point) => contained(point, setback));
+		if (
+			differenceArea([outline.map(frame.snap)], [ring], policy.quantumM) > policy.overlapToleranceM2
+		)
+			return false;
+		if (setback === 0) return true;
+		const tooNear = (vertices: readonly Vec2[], boundary: readonly Vec2[]) =>
+			vertices.some((point) =>
+				boundary.some(
+					(a, i) =>
+						measurePointSegmentDistance(point, a, boundary[(i + 1) % boundary.length]) <
+						setback - policy.quantumM
+				)
+			);
+		return !tooNear(outline, world) && !tooNear(world, outline);
+	}
+	const rectangleAt = (start: number, end: number, low: number, high: number) => [
+		at(start, low),
+		at(end, low),
+		at(end, high),
+		at(start, high)
+	];
 	let best: { witness: readonly Vec2[]; area: number; along: number } | undefined;
 	for (let i = 0; i <= policy.fitStations; i++) {
 		const start = near + (i * interval) / policy.fitStations;
 		for (let j = i + 1; j <= policy.fitStations; j++) {
 			const end = near + (j * interval) / policy.fitStations;
 			const width = end - start;
-			if (
-				width < tier.doorWidthM ||
-				![at(start, near), at(end, near)].every((p) => contained(p, near))
-			)
-				continue;
+			if (width < tier.doorWidthM) continue;
 			const depthMin = tier.depthM[0] - 2 * near;
 			let far = near + depthMin;
-			if (![at(start, far), at(end, far)].every((p) => contained(p, near))) continue;
+			if (!fits(rectangleAt(start, end, near, far), near)) continue;
 			let upper = tier.depthM[1];
 			for (let step = 0; step < policy.fitStations; step++) {
 				const mid = (far + upper) / 2;
-				if ([at(start, mid), at(end, mid)].every((p) => contained(p, near))) far = mid;
+				if (fits(rectangleAt(start, end, near, mid), near)) far = mid;
 				else upper = mid;
 			}
 			const along = (start + end) / 2;
 			const area = width * (far - near);
 			if (best && area <= best.area) continue;
-			const witness = [at(start, near), at(end, near), at(end, far), at(start, far)];
+			const witness = rectangleAt(start, end, near, far);
+			const halfDoor = tier.doorWidthM / 2;
+			if (near > 0 && !fits(rectangleAt(along - halfDoor, along + halfDoor, 0, near), 0)) continue;
 			if (
 				differenceArea([witness.map(frame.snap)], [ring], policy.quantumM) >
 				policy.overlapToleranceM2
@@ -155,6 +180,7 @@ function readAngles(ring: Ring, original: Ring) {
 		const after = delta(ring[(i + 1) % ring.length], corner);
 		const d = dot(before, after);
 		const product = norm2(before) * norm2(after);
+		const reflex = cross(before, after) > 0n;
 		const index = original.findIndex((point) => key(point) === key(corner));
 		const inherited =
 			index >= 0 &&
@@ -167,8 +193,9 @@ function readAngles(ring: Ring, original: Ring) {
 			onSide(ring[(i + 1) % ring.length], corner, original[(index + 1) % original.length], 2n);
 		if (inherited) {
 			const cosine = Math.max(-1, Math.min(1, Number(d) / Math.sqrt(Number(product))));
-			inheritedAnglesDeg.push(Math.acos(cosine) * (180 / Math.PI));
-		} else if (d > 0n && 4n * d ** 2n > 3n * product) return;
+			const unsigned = Math.acos(cosine) * (180 / Math.PI);
+			inheritedAnglesDeg.push(reflex ? 360 - unsigned : unsigned);
+		} else if (!reflex && d > 0n && 4n * d ** 2n > 3n * product) return;
 	}
 	return inheritedAnglesDeg;
 }
@@ -184,7 +211,8 @@ export function validateLot(
 	original: Ring,
 	labels: readonly Label[],
 	frame: Frame,
-	input: SubdivisionInput
+	input: SubdivisionInput,
+	bisectors: readonly Ridge[] = []
 ): Omit<PlannedLot, 'id' | 'intervals' | 'lineage'> | SubdivisionGate {
 	const { tier, policy } = input;
 	const tolerance = BigInt(Math.ceil(policy.laneToleranceM / policy.quantumM));
@@ -198,7 +226,7 @@ export function validateLot(
 		return 'topology';
 	const areaM2 = frame.area(ring);
 	if (!within(areaM2, tier.areaM2, policy.overlapToleranceM2)) return 'dimensions';
-	const box = boundingBox(ring);
+	const box = boundingBox(convex(ring) ? ring : hull(ring));
 	const aspect = Math.max(
 		Number(box.width) / Number(box.depth),
 		Number(box.depth) / Number(box.width)
@@ -226,6 +254,8 @@ export function validateLot(
 	}
 	for (const [a, b] of edges(ring)) {
 		if (edges(original).some(([u, v]) => onSide(a, u, v, 2n) && onSide(b, u, v, 2n))) continue;
+		if (bisectors.some(([corner, end]) => onSide(a, corner, end, 2n) && onSide(b, corner, end, 2n)))
+			continue;
 		for (const { a: u, b: v, source } of labels) {
 			if (
 				source.kind === 'lane' &&
@@ -300,13 +330,13 @@ export function validateLot(
 	return frontage ? { ...common, widthM: primary.width, depthM, frontage } : 'fit';
 }
 
-export function stitch(ring: Ring, points: readonly Point[]) {
+export function stitch(ring: Ring, points: readonly Point[], tolerance = 0n) {
 	return edges(ring).flatMap(([a, b]) => {
 		const along = delta(b, a);
 		return [
 			a,
 			...points
-				.filter((p) => key(p) !== key(a) && key(p) !== key(b) && onSide(p, a, b))
+				.filter((p) => key(p) !== key(a) && key(p) !== key(b) && onSide(p, a, b, tolerance))
 				.sort((u, v) => Number(dot(delta(u, v), along)))
 		];
 	});

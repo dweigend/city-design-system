@@ -1,4 +1,4 @@
-import { areaPaths, difference, FillRule, intersect, type Path64 } from 'clipper2-ts';
+import { areaPaths, difference, FillRule, intersect, union, type Path64 } from 'clipper2-ts';
 import type { Vec2 } from '../../core/geometry';
 
 export type Point = readonly [bigint, bigint];
@@ -126,6 +126,59 @@ export function differenceArea(subject: readonly Ring[], clips: readonly Ring[],
 
 export function intersectionArea(a: Ring, b: Ring, quantum: number) {
 	return Math.abs(areaPaths(intersect([path(a)], [path(b)], FillRule.NonZero))) * quantum ** 2;
+}
+
+export function joinRings(a: Ring, b: Ring): Ring | undefined {
+	const paths = union([path(a), path(b)], FillRule.NonZero);
+	if (paths.length !== 1) return;
+	return canonical(paths[0].map(({ x, y }) => [BigInt(x), BigInt(y)]));
+}
+
+export function simpleRing(ring: Ring) {
+	if (ring.length < 3 || area2(ring) <= 0n || new Set(ring.map(key)).size !== ring.length)
+		return false;
+	const sides = edges(ring);
+	const opposite = (a: bigint, b: bigint) => (a < 0n && b > 0n) || (a > 0n && b < 0n);
+	for (const [i, [a, b]] of sides.entries()) {
+		const ab = delta(b, a);
+		const next = ring[(i + 2) % ring.length];
+		if (cross(ab, delta(next, b)) === 0n && dot(ab, delta(next, b)) < 0n) return false;
+		for (let j = i + 2; j < sides.length; j++) {
+			if (i === 0 && j === sides.length - 1) continue;
+			const [c, d] = sides[j];
+			const cd = delta(d, c);
+			if (
+				onSide(a, c, d) ||
+				onSide(b, c, d) ||
+				onSide(c, a, b) ||
+				onSide(d, a, b) ||
+				(opposite(cross(ab, delta(c, a)), cross(ab, delta(d, a))) &&
+					opposite(cross(cd, delta(a, c)), cross(cd, delta(b, c))))
+			)
+				return false;
+		}
+	}
+	return true;
+}
+
+export function hull(ring: Ring): Ring {
+	const sorted = [...ring].sort(([x, y], [u, v]) =>
+		x < u ? -1 : x > u ? 1 : y < v ? -1 : Number(y > v)
+	);
+	const chain = (points: Ring) => {
+		const out: Point[] = [];
+		for (const point of points) {
+			while (out.length > 1) {
+				const a = out[out.length - 2];
+				const b = out[out.length - 1];
+				if (cross(delta(b, a), delta(point, b)) > 0n) break;
+				out.pop();
+			}
+			out.push(point);
+		}
+		return out.slice(0, -1);
+	};
+	return canonical([...chain(sorted), ...chain(sorted.reverse())]);
 }
 
 export function onSide(p: Point, a: Point, b: Point, tolerance = 0n) {

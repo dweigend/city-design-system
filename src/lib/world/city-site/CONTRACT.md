@@ -41,4 +41,5 @@ recipe uses a uniform storey height. The river-city recipe uses two 3.5 m storey
 `readDimensionedCityPlan` qualifies a `city-plan/3` shadow plan for a growth prefix. It
 derives its tier from the planned common vertical stack on the full carrier. The result
 contains the complete qualified selection or the failed blocks and their diagnostics.
-The live holdings still come from `readCityParcels` while the new generator is evaluated.
+`readDimensionedCityHoldings` gives a complete selection its parcel, footprint and lane
+addresses. The default continues to use `readCityParcels` during qualification.
