@@ -22,3 +22,10 @@ export const settings = joinSettings(
 );
 
 export const defaults = settingValues(settings);
+
+/** Horizontal direction and reach of the cast shadow per meter of height. */
+export const shadowReach = defaults.stageShadowReachPerM;
+export const shadowDirection = Object.freeze([
+	-defaults.stageSunXY[0],
+	-defaults.stageSunXY[1]
+] as const);

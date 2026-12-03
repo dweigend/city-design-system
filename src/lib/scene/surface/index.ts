@@ -71,3 +71,13 @@ export {
 
 /** Counts submitted faces of the given drawables using the stage's extrusion rules. */
 export { readDrawableTriangleCount } from './triangles';
+
+/** Returns the indexed triangles of a mesh, prism or box using the stage's winding. */
+export { shapeArrays } from './geometry';
+
+export type {
+	/** Horizontal framing in true meters and CSS pixels. */
+	Viewport,
+	/** Calculates the appearance of existing geometry for a fitted viewport. */
+	Presentation
+} from './surfaces';

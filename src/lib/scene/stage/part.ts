@@ -17,7 +17,7 @@ import type { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeomet
 import type { Drawable } from '../surface';
 import { individualSectionMask, sectionPlane } from './dissection';
 import { boundaries, creases, lineGeometry, type Edges } from './edges';
-import { shapeArrays } from './geometry';
+import { shapeArrays } from '../surface';
 import type { individualMaterials } from './individual-materials';
 import { fillMaterial } from './material';
 import type { PartLook } from './rows';

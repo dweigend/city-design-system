@@ -1,11 +1,20 @@
-import type { Vec3 } from '../../lib/core/geometry';
-import { PlaceableObject, type Part, type Shape } from '../../lib/core/object';
-import { resolveSurfaces, type Surface } from '../../lib/scene/surface';
+import type { Vec3 } from '../../core/geometry';
+import { PlaceableObject, type Part, type Shape } from '../../core/object';
+import { resolveSurfaces, type Surface } from '../surface';
 
 type StudyBox = Part & { shape: Extract<Shape, { kind: 'box' }> };
 
 export function box(id: string, center: Vec3, size: Vec3): StudyBox {
-	return { id, slot: 'body', shape: { kind: 'box', center, size, rotation: 0 } };
+	return {
+		id,
+		slot: 'body',
+		shape: {
+			kind: 'box',
+			center,
+			size,
+			rotation: /* Exact arithmetic: the fixed stock boxes align to world axes. */ 0
+		}
+	};
 }
 
 export function studyStock(id: string, parts: readonly StudyBox[], finish: Surface) {
@@ -18,7 +27,10 @@ export function studyStock(id: string, parts: readonly StudyBox[], finish: Surfa
 			parts,
 			slots: ['body'],
 			anchors: [],
-			footprint: { width: extent(0), depth: extent(1) }
+			footprint: {
+				width: extent(/* Exact arithmetic: width is the X extent. */ 0),
+				depth: extent(/* Exact arithmetic: depth is the Y extent. */ 1)
+			}
 		}),
 		{ body: finish }
 	);

@@ -8,7 +8,7 @@ import type { FocusChoice, Subsystem } from './focus';
 import { cityFocusPreset } from './focus-policy';
 
 const { readFocusChoice, readFocusLevel } = cityFocusPreset;
-import type { Presentation, Viewport } from '../stage';
+import type { Presentation, Viewport } from '../surface';
 import { heightRamp, stockSurfaces, type Drawable } from '../surface';
 import {
 	bodyLooks,

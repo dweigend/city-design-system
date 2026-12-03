@@ -1,6 +1,6 @@
 import { readDisplayPresentation } from '../focus';
 import { pathsFocusPreset, type PathsFocusChoice } from './focus';
-import type { Presentation } from '../stage';
+import type { Presentation } from '../surface';
 import type { Drawable } from '../surface';
 
 /** Applies the shared focus policy to the already projected movement and rail geometry. */

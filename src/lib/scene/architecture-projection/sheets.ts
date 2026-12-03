@@ -1,5 +1,6 @@
-import { bounds } from '../../lib/core/object';
-import { createCellSpace } from '../../lib/domain/cell-space';
+import { defaults } from '../../../config/architecture-study';
+import { bounds } from '../../core/object';
+import { createCellSpace } from '../../domain/cell-space';
 import {
 	createHouseCourt,
 	createHouseObject,
@@ -7,16 +8,16 @@ import {
 	houseFigures,
 	houseStyles,
 	type HouseStyleName
-} from '../../lib/domain/house-court';
-import type { DisplayLevel } from '../../lib/scene/focus';
+} from '../../domain/house-court';
+import type { DisplayLevel } from '../focus';
 import {
 	blockTriangleBudget,
 	readHouseDetail,
 	houseMaterials,
 	houseSheetGapM,
 	projectCladHouse
-} from '../../lib/scene/house-projection';
-import type { Drawable } from '../../lib/scene/surface';
+} from '../house-projection';
+import type { Drawable } from '../surface';
 import { parcelShapes, type ParcelShape } from './parcels';
 
 /** One house of the chapter: parcel shape, style, block inputs, seed and display level. */
@@ -42,7 +43,7 @@ function buildCourt(setup: HouseSetup) {
 }
 
 /** Measures the selected house without preparing its model or cladding. */
-export function measureHouse(setup: HouseSetup) {
+export function readHouseFigures(setup: HouseSetup) {
 	const { space, house } = buildCourt(setup);
 	return houseFigures(space, house);
 }
@@ -69,7 +70,7 @@ function draw(
 }
 
 /** One house with its figures. */
-export function single(setup: HouseSetup) {
+export function projectCourtHouse(setup: HouseSetup) {
 	const built = build(setup);
 	return { drawables: draw(built, setup), figures: houseFigures(built.space, built.house) };
 }
@@ -85,9 +86,16 @@ function lay(rows: readonly (readonly HouseSetup[])[]): Drawable[] {
 		);
 		const drawables = built.flatMap((house, c) => {
 			const { min, max } = bounds(house.object);
-			const translation = [x - min[0], -y - max[1], 0] as const;
+			const translation = [
+				x - min[0],
+				-y - max[1],
+				/* Exact arithmetic: sheets translate only in plan. */ 0
+			] as const;
 			x += max[0] - min[0] + houseSheetGapM;
-			return draw(house, row[c], { translation, radians: 0 }).map((d) => ({
+			return draw(house, row[c], {
+				translation,
+				radians: /* Exact arithmetic: all houses keep their street bearing. */ 0
+			}).map((d) => ({
 				...d,
 				id: `${r}/${c}/${d.id}`
 			}));
@@ -105,8 +113,8 @@ export const sheets = {
 		lay([(['full', 'silhouette', 'pencil'] as const).map((level) => ({ ...setup, level }))]),
 	inputs: (setup: HouseSetup) =>
 		lay(
-			[10.5, 17.5, 28].map((height) =>
-				[0, 0.5, 1].map((complexity) => ({ ...setup, height, complexity }))
+			defaults.comparisonHeightsM.map((height) =>
+				defaults.comparisonComplexities.map((complexity) => ({ ...setup, height, complexity }))
 			)
 		),
 	styles: (setup: HouseSetup) => lay([styleNames.map((style) => ({ ...setup, style }))]),
@@ -125,12 +133,14 @@ export const sheets = {
 	'style-inputs': (setup: HouseSetup) =>
 		lay(
 			builtStyles.map((style) =>
-				[
-					[10.5, 0.2],
-					[10.5, 1],
-					[28, 0.2],
-					[28, 1]
-				].map(([height, complexity]) => ({ ...setup, style, height, complexity }))
+				defaults.styleComparisonHeightsM.flatMap((height) =>
+					defaults.styleComparisonComplexities.map((complexity) => ({
+						...setup,
+						style,
+						height,
+						complexity
+					}))
+				)
 			)
 		)
 } as const;

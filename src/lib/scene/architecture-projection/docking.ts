@@ -1,48 +1,38 @@
-import {
-	crossProduct,
-	displacement,
-	dotProduct,
-	length,
-	type Vec3
-} from '../../../lib/core/geometry';
-import { createMeshObject, mesh, squareSegment } from '../../../lib/core/mesh';
+import { defaults, dockingRing } from '../../../config/architecture-study';
+import { crossProduct, displacement, dotProduct, length, type Vec3 } from '../../core/geometry';
+import { createMeshObject, mesh, squareSegment } from '../../core/mesh';
 import {
 	createCityLattice,
 	createLatticeBayObject,
 	type LatticeVariant
-} from '../../../lib/domain/city-volume';
+} from '../../domain/city-volume';
 import {
 	createDockedModule,
 	readLatticeFaceSockets,
 	type DockFit,
 	type FaceSocket
-} from '../../../lib/domain/face-dock';
-import { resolveSurfaces, type Drawable, type SurfaceAssignment } from '../../../lib/scene/surface';
+} from '../../domain/face-dock';
+import { resolveSurfaces, type Drawable, type SurfaceAssignment } from '../surface';
 
-const plan: readonly Vec3[] = [
-	[-6, -3, 0],
-	[0, -6, 0],
-	[6, -3, 0],
-	[6, 3, 0],
-	[0, 6, 0],
-	[-6, 3, 0]
-];
 const column = {
 	planCellId: 'carrier',
-	corners: plan.map((position, index) => ({ id: String(index), position })),
-	neighbors: plan.map(() => null),
-	levels: 4
+	corners: dockingRing.map((position, index) => ({ id: String(index), position })),
+	neighbors: dockingRing.map(() => null),
+	levels: defaults.dockingCarrierLevels
 };
-const bearing = Math.PI / 5;
-const elevation = Math.PI / 8;
+const bearing = defaults.dockingBearing;
+const elevation = defaults.dockingElevation;
 const front: Vec3 = [
 	Math.sin(bearing) * Math.cos(elevation),
 	-Math.cos(bearing) * Math.cos(elevation),
 	Math.sin(elevation)
 ];
 
-export const fit = { bearing, elevation, fill: 0.86 };
-export const section = { normal: [1, 0, 0] as const, constant: -1 };
+export const fit = { bearing, elevation, fill: defaults.dockingFitFill };
+export const section = {
+	normal: /* Exact arithmetic: the section normal points east. */ [1, 0, 0] as const,
+	constant: defaults.dockingSectionOffsetM
+};
 
 const carrierSurfaces = {
 	solid: { color: '--model-grey', finish: 'matte' },
@@ -56,7 +46,11 @@ const moduleSurfaces = {
 
 function visibleSockets(sockets: readonly FaceSocket[]) {
 	return sockets
-		.filter(({ normal }) => dotProduct(normal, front) > 0.22 && Math.abs(normal[2]) < 0.95)
+		.filter(
+			({ normal }) =>
+				dotProduct(normal, front) > defaults.dockingFacingMin &&
+				Math.abs(normal[2]) < defaults.dockingVerticalMax
+		)
 		.toSorted((a, b) => Math.abs(b.normal[2]) - Math.abs(a.normal[2]) || b.center[2] - a.center[2]);
 }
 
@@ -69,9 +63,9 @@ function moduleSpec(socket: FaceSocket, id: string) {
 	);
 	return {
 		id,
-		widthM: clearance * 1.35,
-		heightM: clearance * 1.05,
-		depthM: Math.min(clearance * 1.45, 2.8)
+		widthM: clearance * defaults.dockingWidthScale,
+		heightM: clearance * defaults.dockingHeightScale,
+		depthM: Math.min(clearance * defaults.dockingDepthScale, defaults.dockingMaxDepthM)
 	};
 }
 
@@ -90,7 +84,7 @@ function dockModules(lattice: ReturnType<typeof createCityLattice>) {
 		trySocket(socket, 'module');
 		// Give the first socket a competing module to exercise the occupancy check.
 		if (accepted.length === 1 && socket === candidates[0]) trySocket(socket, 'alternate');
-		if (accepted.length === 5) break;
+		if (accepted.length === defaults.dockingRoomLimit) break;
 	}
 	return { accepted, rejected };
 }
@@ -106,14 +100,19 @@ function carrierDrawables(lattice: ReturnType<typeof createCityLattice>): Drawab
 	for (const { from, to } of lattice.edges) {
 		const a = positions.get(from);
 		const b = positions.get(to);
-		if (a && b && length(displacement(a, b))) members.append(squareSegment(a, b, 0.15));
+		if (a && b && length(displacement(a, b)))
+			members.append(squareSegment(a, b, defaults.dockingMemberWidthM));
 	}
 	const frame = createMeshObject('carrier-frame', { member: members }, []);
 	return [...solids, ...resolveSurfaces(frame, { member: carrierSurfaces.member })];
 }
 
-export function buildStudy(variant: LatticeVariant) {
-	const lattice = createCityLattice([column], 0, variant);
+export function projectDockingStudy(variant: LatticeVariant) {
+	const lattice = createCityLattice(
+		[column],
+		/* Exact arithmetic: the lattice starts at the ground datum. */ 0,
+		variant
+	);
 	const { accepted, rejected } = dockModules(lattice);
 	const modules = accepted.flatMap(({ object }) =>
 		resolveSurfaces(object, moduleSurfaces).map((part) => ({

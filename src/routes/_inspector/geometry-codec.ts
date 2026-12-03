@@ -86,8 +86,8 @@ function readMesh(
 	const { positions, indices } = readMeshBuffers(shape);
 	const vertices = positions.length / 3;
 	const triangles = indices.length / 3;
-	if (!Number.isInteger(vertices) || !Number.isInteger(triangles) || triangles === 0)
-		invalid(path, 'expected XYZ positions and nonempty index triples');
+	if (!Number.isInteger(vertices) || !Number.isInteger(triangles))
+		invalid(path, 'expected XYZ positions and index triples');
 	takeGeometry(budget, vertices, triangles, path);
 	const positionPath = `${path}.positions`;
 	for (const value of positions) coordinate(value, positionPath);

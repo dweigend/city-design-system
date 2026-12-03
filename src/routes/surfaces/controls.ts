@@ -1,25 +1,3 @@
-import type { Family, SurfaceLevel } from '../../lib/domain/material';
-
-export const familyLabels: Record<Family, string> = {
-	board: 'Painted board',
-	card: 'Grey board',
-	cork: 'Cork',
-	stripe: 'Stripe laminate',
-	perforated: 'Perforated sheet',
-	acrylic: 'Lit acrylic',
-	ground: 'Ground'
-};
-export const levelLabels: Record<SurfaceLevel, string> = {
-	near: 'Near',
-	mid: 'Mid',
-	far: 'Far',
-	plain: 'Plain',
-	pencil: 'Pencil'
-};
-
-/** The family shown horizontally on the sample board and around the body. */
-export const groundFamily = 'ground';
-
 /** Reads a shared URL's slider value, clamped to the same band as the on-page control. */
 export function readControl(value: string | null, [min, max]: readonly [number, number, number]) {
 	const number = value === null ? 1 : Number(value);

@@ -64,7 +64,7 @@ function contentOf() {
 	return { content: createContent(strokeMaterials(true), drawingPalette(), true) };
 }
 import { edgeGeometry } from './edges';
-import { shapeArrays } from './geometry';
+import { shapeArrays } from '../surface';
 import { individualMaterials } from './individual-materials';
 import { shadowPolygon } from './ground';
 import { readDisplay } from './material';

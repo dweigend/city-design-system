@@ -8,38 +8,41 @@
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
+	import type { DemoTiming } from '../_inspector/demo-wire';
 	import { toStage } from '../_inspector/session';
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
-	import { createArchitectureDemo } from './demo';
+	import { createArchitectureDemo, readSheet } from './demo';
 	import { architectureGroups, parameters } from './descriptor';
-	import { houseLabel } from './production';
-	import { readStudy } from './studies';
+	import { sheetItems } from '$lib/scene/architecture-projection';
+	import type { PageProps } from './$types';
 
+	let { data }: PageProps = $props();
 	const chapter = chapterAt('/architecture');
-	const demo = $derived(createArchitectureDemo(page.url.searchParams));
+	const demo = $derived(createArchitectureDemo(page.url.searchParams, data.presets));
 	const session = $derived(demo.session);
 	const groups = $derived(architectureGroups(session, setSheet));
 	const snapshot = $derived(session.snapshot);
 	const frame = $derived(snapshot.frame);
 	const view = $derived(snapshot.view);
 	const stageProps = $derived(
-		readStage(frame, view, () => ({ label: houseLabel, display: 'normal' }))
+		readStage(frame, view, () => ({ label: 'House and court on a parcel', display: 'normal' }))
 	);
-	const sheet = $derived(String(frame.input.sheet));
+	const sheet = $derived(readSheet(snapshot.preset.id, frame.input.sheet));
 	const heroLabel = $derived(
-		sheet === 'massing'
-			? 'Massing operators'
-			: (readStudy(sheet)?.label ?? 'House and court on a parcel')
+		['massing', 'frame', 'envelope', 'tubes', 'docking'].includes(sheet)
+			? (sheetItems.find(({ value }) => value === sheet)?.label ?? 'Architecture')
+			: 'House and court on a parcel'
 	);
 
 	$effect(() => {
 		const current = demo;
-		untrack(() => current.start());
-		return () => current.session.close();
+		untrack(() => current.session.start());
+		return () => current.close();
 	});
 
 	function setSheet(value: string) {
+		demo.setSheet(value);
 		const location = page.shallow?.url ?? page.url;
 		const query = new SvelteURLSearchParams(location.search);
 		query.set('sheet', value === 'one' ? 'house' : value);
@@ -58,7 +61,13 @@
 
 <ChapterHeader number={chapter.number} title={chapter.title} />
 
-<DemoShell {session} {groups} {heroLabel}>
+<DemoShell
+	{session}
+	{groups}
+	{heroLabel}
+	modulePreset
+	timing={'timing' in frame ? (frame.timing as DemoTiming) : undefined}
+>
 	{#snippet stage()}
 		<!-- Landscape rendering is selected when the stage opens. -->
 		{#key Boolean(stageProps.landscape)}

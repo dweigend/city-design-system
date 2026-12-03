@@ -1,11 +1,14 @@
 import { createBlockInputs, resolveParams } from '../../lib/core/params';
 import { houseStyles, type HouseStyleName } from '../../lib/domain/house-court';
 import { displayLevels, type DisplayLevel } from '../../lib/scene/focus';
-import { parcelShapes, type ParcelShape } from './parcels';
-import { sheets, type HouseSetup } from './sheets';
-import { studies } from './studies';
+import {
+	parcelShapes,
+	sheetItems,
+	type ParcelShape,
+	type HouseSetup
+} from '$lib/scene/architecture-projection';
 
-export const blockInputs = createBlockInputs();
+const blockInputs = createBlockInputs();
 
 const pickKey = <K extends string>(
 	table: Readonly<Record<K, unknown>>,
@@ -37,7 +40,7 @@ export function readQuery(query: Pick<URLSearchParams, 'get' | 'has'>) {
 		level: pickKey<DisplayLevel>(levels, query.get('level'), 'full'),
 		seed: seed !== undefined && Number.isInteger(seed) && seed >= 0 && seed < 2 ** 32 ? seed : 3
 	};
-	const sheetNames = { one: true, town: true, massing: true, ...sheets, ...studies };
+	const sheetNames = Object.fromEntries(sheetItems.map(({ value }) => [value, true]));
 	const sheet = query.get('sheet');
 	const scopes = { town: true, all: true, block: true, neighbour: true, merged: true } as const;
 	const relief = number(query, 'relief');
@@ -47,7 +50,7 @@ export function readQuery(query: Pick<URLSearchParams, 'get' | 'has'>) {
 		styles: query.get('styles') === 'mixed' ? ('mixed' as const) : ('one' as const),
 		detail: query.get('detail') === 'plain' ? ('plain' as const) : ('salient' as const),
 		relief: relief !== undefined && relief >= 0 && relief <= 1 ? relief : undefined,
-		sheet: sheet === 'house' ? 'one' : pickKey<keyof typeof sheetNames>(sheetNames, sheet, 'one'),
+		sheet: sheet === 'house' ? 'one' : pickKey<string>(sheetNames, sheet, 'one'),
 		bearing: number(query, 'bearing') ?? 212,
 		elevation: number(query, 'elevation') ?? 36,
 		view: query.get('view') === 'plan' ? ('plan' as const) : ('iso' as const)

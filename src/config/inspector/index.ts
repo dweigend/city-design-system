@@ -37,6 +37,12 @@ export const settings = defineSettings({
 		meaning: 'Maximum total mesh triangles per frame',
 		rationale: 'Caps triangle indices and the stage work derived from them.'
 	},
+	codeMaxStagePoints: {
+		value: 2_048,
+		unit: 'points',
+		meaning: 'Maximum subject points used to fit a preset camera',
+		rationale: 'Fits massing and town sheets while bounding frame metadata.'
+	},
 	codeMaxPrismPoints: {
 		value: 2_048,
 		unit: 'vertices',

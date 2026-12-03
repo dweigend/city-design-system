@@ -248,14 +248,16 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		}
 	}
 
-	function selectPreset(id: string) {
+	function selectPreset(id: string, overrides?: Input) {
 		if (closed) return;
 		const preset = findPreset(id);
 		const inputs = 'inputs' in preset ? (preset as ModulePreset).inputs : schema;
-		const input = normalizeInput(inputs, preset.input);
-		values = {};
+		values = Object.fromEntries(
+			Object.entries(overrides ?? {}).filter(([key]) => Object.hasOwn(inputs, key))
+		);
+		const input = normalizeInput(inputs, { ...preset.input, ...values });
 		sourceAccepted = undefined;
-		presetInput = input;
+		presetInput = normalizeInput(inputs, preset.input);
 		resumeSource = false;
 		edited = undefined;
 		const job = begin('preset', {
@@ -264,10 +266,10 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			input,
 			source: preset.source,
 			modified: false,
-			view: preset.view ?? options.initialView
+			view: overrides ? snapshot.view : (preset.view ?? options.initialView)
 		});
 		if (options.run) {
-			presetViewRevision = viewRevision;
+			presetViewRevision = overrides ? undefined : viewRevision;
 			void draw(job);
 		} else void generate(job, input);
 	}

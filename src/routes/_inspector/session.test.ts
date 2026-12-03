@@ -92,6 +92,35 @@ test('overlapping edit, slider move and preset switch reject stale replies', asy
 	session.close();
 });
 
+test('a sheet switch carries shared values and view across input schemas', async () => {
+	const session = createSession({
+		schema,
+		presets: presets.map((preset) => ({ ...preset, inputs: schema })),
+		initialFrame: frame(presets[0].input),
+		initialView: 'iso',
+		async run(job) {
+			return {
+				ok: true,
+				inputs: schema,
+				frame: {
+					...frame({ height: Number(job.values.height ?? 8) }),
+					timing: { setupMs: 0, drawMs: 0, encodeMs: 0, triangles: 0 }
+				}
+			};
+		}
+	});
+	session.setView('plan');
+	session.selectPreset('large', { height: 6, formerSheet: 'court' });
+	await Promise.resolve();
+	expect(session.snapshot.input).toEqual({ height: 6 });
+	expect(session.snapshot.view).toBe('plan');
+	expect(session.snapshot.source).toBe('// large');
+	session.reset();
+	await Promise.resolve();
+	expect(session.snapshot.input).toEqual({ height: 8 });
+	session.close();
+});
+
 test('reset restores authored source, input and the inspector marker', async () => {
 	const session = createSession(options());
 	session.setCodeOpen(true);

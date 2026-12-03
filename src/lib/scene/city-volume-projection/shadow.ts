@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../../core/geometry';
-import { shadowDirection, shadowReach } from '../stage';
+import { shadowDirection, shadowReach } from '../../../config/stage';
 import { contactShadeReachPerM } from '../../../config/city-volume-projection';
 import { mesh } from './mesh';
 

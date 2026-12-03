@@ -268,3 +268,8 @@ export function validateTokens(assignment: SurfaceAssignment, tokenNames: readon
 			throw new RangeError(`Unknown color token "${surface.color}" for slot "${slot}"`);
 	}
 }
+
+/** The fitted camera width and scale, and the point the camera looks at in stage meters. */
+export type Viewport = Readonly<{ width: number; metersPerPixel: number; center: Vec3 }>;
+/** Calculates presentation properties over existing drawable geometry for a fitted viewport. */
+export type Presentation = (viewport: Viewport) => readonly Drawable[];

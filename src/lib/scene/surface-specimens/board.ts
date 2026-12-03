@@ -1,5 +1,5 @@
-import { specimenSettings as m } from '../../config/surface-specimens';
-import { PlaceableObject, type Part } from '../../lib/core/object';
+import { specimenSettings as m } from '../../../config/surface-specimens';
+import { PlaceableObject, type Part } from '../../core/object';
 import { axes } from './axes';
 import {
 	createSamplePlateObject,
@@ -8,8 +8,7 @@ import {
 	type Patch,
 	type SurfaceLevel,
 	type SurfaceOptions
-} from '../../lib/domain/material';
-import { groundFamily } from './controls';
+} from '../../domain/material';
 
 /** One sample plate per entry, upright for wall families and flat for ground families, on
  * stands in rows that rise toward the back, centred on the origin. */
@@ -30,7 +29,7 @@ export function createSampleBoard(
 		const x = (column - (columns - 1) / 2) * (width + gapAcross) - width / 2;
 		const y = row * gapBack;
 		const z = standFront + row * standStep;
-		const flat = family === groundFamily;
+		const flat = family === 'ground';
 		const patch: Patch = flat
 			? {
 					origin: [x, y, z + m.plateThicknessM],
@@ -62,7 +61,7 @@ export function createSampleBoard(
 				kind: 'box',
 				center: [x + width / 2, y + depth / 2, z / 2],
 				size: [width, depth, z],
-				rotation: 0
+				rotation: /* Exact arithmetic: the stand is axis-aligned. */ 0
 			}
 		});
 	}
@@ -70,7 +69,10 @@ export function createSampleBoard(
 	return {
 		object: PlaceableObject.create({
 			id: 'sample-board',
-			footprint: { width: 0, depth: 0 },
+			footprint: {
+				width: /* Exact arithmetic: the board has no placement extent. */ 0,
+				depth: /* Exact arithmetic: the board has no placement extent. */ 0
+			},
 			anchors: [],
 			slots: [...plateParts.map(({ slot }) => slot), ...(stands.length ? ['stand'] : [])],
 			parts: [...plateParts, ...stands]

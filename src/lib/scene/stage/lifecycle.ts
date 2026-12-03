@@ -1,7 +1,7 @@
 import { defaults } from '../../../config/stage';
 import type { Vec2, Vec3 } from '../../core/geometry';
 import { OrthographicCamera, Scene } from 'three/webgpu';
-import type { Drawable } from '../surface';
+import type { Drawable, Presentation, Viewport } from '../surface';
 import {
 	cameraFrame,
 	fitCamera,
@@ -18,11 +18,6 @@ import { createStyle } from './style';
 import type { openRenderer } from './renderer';
 import { stageState } from './state';
 import { drawingPalette } from './tone';
-
-/** The fitted camera width and scale, and the point the camera looks at in stage meters. */
-export type Viewport = Readonly<{ width: number; metersPerPixel: number; center: Vec3 }>;
-/** Calculates presentation properties over existing drawable geometry for a fitted viewport. */
-export type Presentation = (viewport: Viewport) => readonly Drawable[];
 
 export type StageOptions = {
 	canvas: HTMLCanvasElement;

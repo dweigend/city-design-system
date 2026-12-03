@@ -1,19 +1,20 @@
-import { PlaceableObject } from '../../lib/core/object';
-import { createCellSpace, readStoreyElevation } from '../../lib/domain/cell-space';
+import { defaults } from '../../../config/architecture-study';
+import { PlaceableObject } from '../../core/object';
+import { createCellSpace, readStoreyElevation } from '../../domain/cell-space';
 import {
 	createHouseCourt,
 	createHouseObject,
 	houseStyles,
 	type HouseStyleName
-} from '../../lib/domain/house-court';
+} from '../../domain/house-court';
 import {
 	createMassing,
 	createMassingParts,
 	createPorousMassing,
 	createSetbackMassing
-} from '../../lib/domain/massing';
-import { projectHouse } from '../../lib/scene/house-projection';
-import type { Drawable } from '../../lib/scene/surface';
+} from '../../domain/massing';
+import { projectHouse } from '../house-projection';
+import type { Drawable } from '../surface';
 import { parcelShapes, type ParcelShape } from './parcels';
 
 export const massingVariants = [
@@ -41,13 +42,25 @@ function storeyIndices(
 	return indices;
 }
 
-export function massingSpecimen(shape: ParcelShape, style: HouseStyleName, seed: number) {
+export function createMassingSpecimen(shape: ParcelShape, style: HouseStyleName, seed: number) {
 	const styleRow = houseStyles[style];
 	const space = createCellSpace(parcelShapes[shape].parcel);
-	const house = createHouseCourt(space, { height: 24.5, width: 32, complexity: 0, seed }, styleRow);
+	const house = createHouseCourt(
+		space,
+		{
+			height: defaults.massingHeightM,
+			width: defaults.massingWidthM,
+			complexity: defaults.massingComplexity,
+			seed
+		},
+		styleRow
+	);
 	const ground = createHouseObject(space, house, 'block', styleRow);
 	const baseline = createMassing(house);
-	const setback = createSetbackMassing(space, baseline, { startStorey: 3, depth: 1 });
+	const setback = createSetbackMassing(space, baseline, {
+		startStorey: defaults.setbackStorey,
+		depth: defaults.setbackDepth
+	});
 	const z = readStoreyElevation(space, house.storeys);
 	const northings = parcelShapes[shape].parcel.corners.map(({ position }) => position[1]);
 	return {
@@ -66,14 +79,14 @@ export function massingSpecimen(shape: ParcelShape, style: HouseStyleName, seed:
 	};
 }
 
-export function massingSheet(
-	specimen: ReturnType<typeof massingSpecimen>,
+export function projectMassing(
+	specimen: ReturnType<typeof createMassingSpecimen>,
 	variant: MassingVariant
 ) {
 	const { space, ground, baseline, setback, seed } = specimen;
 	const source = variant.setback ? setback : baseline;
 	const cut = variant.porosity
-		? createPorousMassing(space, source, { ratio: 0.25, seed })
+		? createPorousMassing(space, source, { ratio: defaults.porosityRatio, seed })
 		: undefined;
 	const finalMassing = cut?.massing ?? source;
 	const parts = createMassingParts(space, finalMassing);
@@ -106,12 +119,18 @@ export function massingSheet(
 	};
 }
 
-export function dissectMassing(
-	massing: ReturnType<typeof massingSheet>,
+export function projectMassingCut(
+	massing: ReturnType<typeof projectMassing>,
 	{ gapM, cutY }: { gapM: number; cutY?: number }
 ): Drawable[] {
 	if (!gapM && cutY === undefined) return massing.drawables;
-	const section = cutY === undefined ? undefined : { normal: [0, -1, 0] as const, constant: cutY };
+	const section =
+		cutY === undefined
+			? undefined
+			: {
+					normal: /* Exact arithmetic: the section normal points south. */ [0, -1, 0] as const,
+					constant: cutY
+				};
 	return massing.drawables.map((part) => {
 		const storey = massing.storeys.get(part.id);
 		if (storey === undefined) return part;
@@ -119,7 +138,32 @@ export function dissectMassing(
 			? { ...part, section }
 			: {
 					...part,
-					vertical: { scale: 1, pivot: 0, offset: storey * gapM }
+					vertical: {
+						scale: /* Exact arithmetic: exploded storeys retain their scale. */ 1,
+						pivot: /* Exact arithmetic: the world origin is the unchanged scale pivot. */ 0,
+						offset: storey * gapM
+					}
 				};
 	});
+}
+
+/** Resolves the vertical gap and cut plane in meters, and fits the full specimen. */
+export function readMassingCut(
+	specimen: ReturnType<typeof createMassingSpecimen>,
+	dissection: (typeof dissectionModes)[number]['value'],
+	gap: number,
+	cut: number
+) {
+	const gapM = dissection === 'exploded' ? gap : 0;
+	const cutY =
+		dissection === 'section'
+			? specimen.minY +
+				((specimen.maxY - specimen.minY) * cut) /
+					/* Exact arithmetic: converts percent to a fraction. */ 100
+			: undefined;
+	const lift = (specimen.storeys - 1) * gapM;
+	const points = lift
+		? specimen.points.map(([x, y, z]) => [x, y, z === specimen.space.baseZ ? z : z + lift] as const)
+		: specimen.points;
+	return { gapM, cutY, points };
 }

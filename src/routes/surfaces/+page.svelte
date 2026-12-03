@@ -3,7 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
-	import { resolveInput } from '$lib/core/params';
+	import { untrack } from 'svelte';
+	import type { PageProps } from './$types';
 	import { ParameterTable } from '$lib/ui/inspector';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
@@ -12,26 +13,27 @@
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
 	import { createSurfaceDemo } from './demo';
-	import { parameters, surfaceGroups, surfaceSchema } from './descriptor';
-	import { readSurfaceStage } from './production';
+	import { parameters, surfaceGroups } from './descriptor';
+	import type { DemoTiming } from '../_inspector/demo-wire';
 
+	let { data }: PageProps = $props();
 	const chapter = chapterAt('/surfaces');
-	const demo = $derived(createSurfaceDemo(page.url.searchParams));
+	const demo = $derived(createSurfaceDemo(page.url.searchParams, data.presets));
 	const session = $derived(demo.session);
 	const groups = $derived(surfaceGroups(session, setSpecimen));
 	const { frame, view } = $derived(session.snapshot);
 	const stageProps = $derived(
-		readStage(frame, view, () =>
-			readSurfaceStage(resolveInput(surfaceSchema, frame.input), demo.query)
-		)
+		readStage(frame, view, () => ({ label: 'Material specimens', display: 'normal' }))
 	);
 
 	$effect(() => {
-		const current = session;
+		const current = demo;
+		untrack(() => current.session.start());
 		return () => current.close();
 	});
 
 	function setSpecimen(value: string) {
+		demo.setSpecimen(value);
 		const location = page.shallow?.url ?? page.url;
 		const query = new SvelteURLSearchParams(location.search);
 		query.set('specimen', value);
@@ -50,7 +52,13 @@
 
 <ChapterHeader title={chapter.title} />
 
-<DemoShell {session} {groups} heroLabel="Material specimens">
+<DemoShell
+	{session}
+	{groups}
+	heroLabel="Material specimens"
+	modulePreset
+	timing={'timing' in frame ? (frame.timing as DemoTiming) : undefined}
+>
 	{#snippet stage()}
 		<StageViewer {...toStage(session.snapshot)} {...stageProps} />
 	{/snippet}

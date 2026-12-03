@@ -1,5 +1,5 @@
-import { specimenSettings as m } from '../../config/surface-specimens';
-import { scaled, sum, type Vec3 } from '../../lib/core/geometry';
+import { specimenSettings as m } from '../../../config/surface-specimens';
+import { scaled, sum, type Vec3 } from '../../core/geometry';
 import {
 	createClad,
 	fitModuleScale,
@@ -13,9 +13,8 @@ import {
 	type Patch,
 	type Rect,
 	type SurfaceOptions
-} from '../../lib/domain/material';
+} from '../../domain/material';
 import { axes } from './axes';
-import { groundFamily } from './controls';
 
 type Volume = Readonly<{
 	origin: Vec3;
@@ -148,7 +147,7 @@ export function createSampleBody(family: Family, options: SurfaceOptions = {}): 
 	const [groundMargin, groundThickness] = m.bodyGroundM;
 	// Exact arithmetic: center both plan rectangles, then apply the upper volume's offset.
 	const bar: Volume = {
-		origin: [-width / 2, -depth / 2, 0],
+		origin: [-width / 2, -depth / 2, /* Exact arithmetic: the lower bar sits on the ground. */ 0],
 		size: m.bodyBarM,
 		front: [m.bodyBarFrontLightM, m.bodyBarEntranceM]
 	};
@@ -168,7 +167,16 @@ export function createSampleBody(family: Family, options: SurfaceOptions = {}): 
 		roof(slab(bar, barRoof, overhang, slabThickness)),
 		roof(slab(pavilion, pavilionFloor, overhang, slabThickness)),
 		roof(slab(pavilion, pavilionFloor + pavilionHeight + slabThickness, overhang, slabThickness)),
-		{ role: 'ground', family: groundFamily, patch: slab(bar, 0, groundMargin, groundThickness) }
+		{
+			role: 'ground',
+			family: 'ground',
+			patch: slab(
+				bar,
+				/* Exact arithmetic: the top of the ground slab is the datum. */ 0,
+				groundMargin,
+				groundThickness
+			)
+		}
 	]);
 	const wallScale = fitWallScale(claddings, family, options) / (options.moduleScale ?? 1);
 	return createClad(

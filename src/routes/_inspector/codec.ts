@@ -112,6 +112,12 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 			'color',
 			'finish'
 		]);
+		if (
+			drawable.shape.kind === 'mesh' &&
+			drawable.shape.indices.length === 0 &&
+			(drawable.fillVisible !== false || !drawable.strokeSegments?.length)
+		)
+			invalid(`${path}.shape`, 'expected a mesh with faces or explicit strokes');
 		validateWarp(drawable, path);
 		return drawable;
 	};

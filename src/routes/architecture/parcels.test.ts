@@ -2,8 +2,12 @@ import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { createCellSpace } from '../../lib/domain/cell-space';
 import { createHouseCourt, createHouseObject } from '../../lib/domain/house-court';
-import { massingSheet, massingSpecimen, massingVariants } from './massing';
-import { parcelShapes } from './parcels';
+import {
+	projectMassing,
+	createMassingSpecimen,
+	massingVariants,
+	parcelShapes
+} from '$lib/scene/architecture-projection';
 
 // Full neutral model houses (#91), including envelope, rim, opening and canopy meshes.
 const specimens = {
@@ -24,24 +28,24 @@ test('the regular neutral specimens preserve their serialized geometry', () => {
 });
 
 test('the massing specimen uses the existing addressed envelope part IDs across styles', () => {
-	const specimen = massingSpecimen('rectangle', 'neutral', 3);
+	const specimen = createMassingSpecimen('rectangle', 'neutral', 3);
 	const { baseline, space, ground } = specimen;
 	const addressed = createHouseObject(space, baseline.base, 'block', undefined, [], true);
 	const originalIds = addressed.parts.filter(({ slot }) => slot === 'mass').map(({ id }) => id);
 	const groundIds = new Set(ground.parts.filter(({ slot }) => slot !== 'mass').map(({ id }) => id));
-	const { drawables } = massingSheet(specimen, massingVariants[0]);
+	const { drawables } = projectMassing(specimen, massingVariants[0]);
 	expect(drawables.filter(({ id }) => !groundIds.has(id)).map(({ id }) => id)).toEqual(originalIds);
 
-	const memphis = massingSpecimen('rectangle', 'memphis', 3);
-	const combined = massingSheet(memphis, massingVariants[3]);
+	const memphis = createMassingSpecimen('rectangle', 'memphis', 3);
+	const combined = projectMassing(memphis, massingVariants[3]);
 	expect(memphis.baseline.base.styleId).toBe('memphis');
 	expect(combined.drawables.length).toBeGreaterThan(0);
 });
 
 test('massing reductions keep the occupied cells, terraces and openings measurable', () => {
-	const specimen = massingSpecimen('rectangle', 'memphis', 3);
+	const specimen = createMassingSpecimen('rectangle', 'memphis', 3);
 	const [baseline, ...variants] = massingVariants.map(
-		(variant) => massingSheet(specimen, variant).measurements
+		(variant) => projectMassing(specimen, variant).measurements
 	);
 	const value = (readings: typeof baseline, id: string) =>
 		Number(readings.find((reading) => reading.id === id)?.value);

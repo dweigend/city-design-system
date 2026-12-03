@@ -1,58 +1,77 @@
-import { resolveInput } from '$lib/core/params';
-import { createDemoSession } from '../_inspector/session.svelte';
-import { architecturePresets, architectureSchema } from './descriptor';
-import { createArchitectureProducer } from './production';
+import { createChapterDemo, type PresetMetadata } from '../_inspector/chapter-demo.svelte';
+import { readPresetEntries } from '../_inspector/preset-path';
+import type { Input } from '../_inspector/types';
 import { readQuery } from './query';
-import { readStudy } from './studies';
-import court from './presets/court?raw';
-import setback from './presets/setback?raw';
-import frame from './presets/frame?raw';
-import envelope from './presets/envelope?raw';
-import comparison from './presets/comparison?raw';
 
-const sources = { court, setback, frame, envelope, comparison };
+const sources = new Map(
+	readPresetEntries(
+		import.meta.glob<string>('./presets/[0-9]*-*.ts', {
+			query: '?raw',
+			import: 'default',
+			eager: true
+		})
+	)
+);
 
-export function createArchitectureDemo(query: Pick<URLSearchParams, 'get' | 'has'>) {
+const sheetPresets: Readonly<Record<string, string>> = {
+	massing: 'setback',
+	shapes: 'comparison',
+	frame: 'frame',
+	envelope: 'envelope',
+	docking: 'docking',
+	tubes: 'tubes'
+};
+
+export function readSheet(preset: string, value: unknown): string {
+	const name = preset.slice('architecture/'.length);
+	if (name === 'court') return typeof value === 'string' ? value : 'one';
+	return Object.keys(sheetPresets).find((sheet) => sheetPresets[sheet] === name) ?? 'one';
+}
+
+export function createArchitectureDemo(
+	query: Pick<URLSearchParams, 'get' | 'has'>,
+	manifest: readonly PresetMetadata[]
+) {
 	const initial = readQuery(query);
-	const input = resolveInput(architectureSchema, {
+	const camera = {
+		...(query.has('bearing') ? { bearing: (initial.bearing * Math.PI) / 180 } : {}),
+		...(query.has('elevation') ? { elevation: (initial.elevation * Math.PI) / 180 } : {})
+	};
+	const demo = createChapterDemo({
+		chapter: 'architecture',
+		manifest,
+		sources,
+		preset: sheetPresets[initial.sheet] ?? 'court',
+		view: initial.view,
+		context: { relief: initial.relief },
+		values: {
+			...Object.fromEntries(Object.entries(initial.setup).filter(([key]) => query.has(key))),
+			...(query.has('sheet') ? { sheet: initial.sheet } : {}),
+			...(query.has('block') ? { block: initial.block } : {}),
+			...(query.has('styles') ? { styles: initial.styles } : {}),
+			...(query.has('detail') ? { detail: initial.detail } : {}),
+			...(initial.sheet === 'massing' ? { variant: 'baseline' } : {})
+		},
+		readFrame: (frame) => ({
+			...frame,
+			stage: frame.stage && { ...frame.stage, fit: { ...frame.stage.fit, ...camera } }
+		})
+	});
+	let carried: Input = {
 		...initial.setup,
-		sheet: initial.sheet,
 		block: initial.block,
 		styles: initial.styles,
 		detail: initial.detail
-	});
-	const initialPreset =
-		input.sheet === 'frame' || input.sheet === 'envelope'
-			? input.sheet
-			: input.sheet === 'shapes'
-				? 'comparison'
-				: 'court';
-	const { produce, initialFrame } = createArchitectureProducer(initial, query);
-	const session = createDemoSession({
-		schema: architectureSchema,
-		includeSchema: true,
-		presets: Object.entries(architecturePresets).map(([id, preset]) => ({
-			id,
-			label: preset.label,
-			source: sources[id as keyof typeof sources],
-			input: preset.input
-		})),
-		initialPreset,
-		initialView: initial.view,
-		initialFrame: initialFrame(input),
-		produce(input, _signal, job) {
-			const resolved = resolveInput(architectureSchema, input);
-			if (job.kind !== 'preset') return produce(resolved);
-			const preset = architecturePresets[job.preset.id as keyof typeof architecturePresets];
-			return produce(
-				resolveInput(architectureSchema, preset.run(resolved, architectureSchema).input)
-			);
-		}
-	});
+	};
 	return {
-		session,
-		start() {
-			if (readStudy(input.sheet)) session.setInput(input);
+		...demo,
+		setSheet(sheet: string) {
+			carried = { ...carried, ...demo.session.snapshot.input };
+			demo.session.selectPreset(`architecture/${sheetPresets[sheet] ?? 'court'}`, {
+				...carried,
+				sheet,
+				variant: carried.variant ?? 'baseline'
+			});
 		}
 	};
 }

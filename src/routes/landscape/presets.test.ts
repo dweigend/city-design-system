@@ -43,7 +43,6 @@ test('preset import policy admits public worker-safe entries only', () => {
 	expect(readPresetModule('$lib/domain/valley')).toBe('domain/valley');
 	for (const specifier of [
 		'$lib/scene/stage',
-		'$lib/scene/house-projection',
 		'$lib/ui/slider',
 		'$lib/core/params/index',
 		'../demo'

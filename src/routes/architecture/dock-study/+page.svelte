@@ -10,7 +10,7 @@
 	import ChapterHeader from '../../ChapterHeader.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { SidebarSection } from '$lib/ui/sidebar';
-	import { buildStudy, fit, section } from './study';
+	import { projectDockingStudy, fit, section } from '$lib/scene/architecture-projection';
 
 	const lattices = [
 		{ value: 'box', label: 'Prism' },
@@ -31,7 +31,7 @@
 	const shown = $derived(
 		modes.find(({ value }) => value === location.searchParams.get('view')) ?? modes[0]
 	);
-	const study = $derived(buildStudy(selected.value));
+	const study = $derived(projectDockingStudy(selected.value));
 	const drawables = $derived(
 		shown.value === 'section'
 			? study.drawables.map((part) => ({ ...part, section }))

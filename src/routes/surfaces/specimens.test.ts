@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test';
-import { specimenSettings as settings } from '../../config/surface-specimens';
+import { specimenSettings as settings } from '$lib/scene/surface-specimens';
 import { crossProduct, displacement, length, type Vec3 } from '../../lib/core/geometry';
 import * as material from '../../lib/domain/material';
-import { createSampleBoard } from './board';
-import { createSampleBody } from './body';
-import { groundFamily, readControl, readSpecimen } from './controls';
+import { createSampleBoard, createSampleBody } from '$lib/scene/surface-specimens';
+import { readControl, readSpecimen } from './controls';
 
 test('the module query underflow clamps to the slider minimum before building', () => {
 	const query = new URL('/surfaces?module=5e-324&seed=-1', 'http://localhost').searchParams;
@@ -27,7 +26,7 @@ test.each([
 	expect(readSpecimen(new URLSearchParams(query))).toBe(specimen);
 });
 
-const wallFamilies = material.familyNames.filter((name) => name !== groundFamily);
+const wallFamilies = material.familyNames.filter((name) => name !== 'ground');
 
 test('the plates keep their families, per-plate levels, stands and budgets', () => {
 	const entries = material.familyNames.map((family) => ({ family, level: 'near' as const }));

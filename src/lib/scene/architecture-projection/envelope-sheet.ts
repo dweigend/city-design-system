@@ -1,33 +1,19 @@
 import {
+	defaults,
+	canopyGrips,
+	canopyPlatform,
+	frontage
+} from '../../../config/architecture-study';
+import {
 	createFacadeBands,
-	createTensionPatch,
+	type createTensionPatch,
 	type TensionPatchSpec
-} from '../../lib/domain/envelope';
-import { resolveSurfaces, type SurfaceAssignment } from '../../lib/scene/surface';
+} from '../../domain/envelope';
+import { resolveSurfaces, type SurfaceAssignment } from '../surface';
 import { box, studyStock } from './study-parts';
 
-const survey = {
-	id: 'canopy',
-	corners: [
-		{ id: 'south-west', position: [-10, -4, 10] },
-		{ id: 'south-east', position: [10, -4, 6] },
-		{ id: 'north-east', position: [10, 4, 10] },
-		{ id: 'north-west', position: [-10, 4, 6] }
-	],
-	edgeGrips: [
-		{ id: 'south-edge', position: [0, -4, 6.4] },
-		undefined,
-		{ id: 'north-edge', position: [0, 4, 6.4] },
-		undefined
-	]
-} as const satisfies TensionPatchSpec;
-
-const frontage = [
-	{ id: 'west', position: [-10, -4, 2.3] },
-	{ id: 'west-bay', position: [-3, -4, 2.3] },
-	{ id: 'east-bay', position: [4, -4, 2.3] },
-	{ id: 'east', position: [10, -4, 2.3] }
-] as const;
+/** Fixed measured canopy grips in meters. */
+export const canopySurvey = canopyGrips satisfies TensionPatchSpec;
 
 const envelopeSurfaces = {
 	'envelope-band': { color: '--model-cream', finish: 'matte' },
@@ -35,24 +21,30 @@ const envelopeSurfaces = {
 	membrane: { color: '--model-pink', finish: 'matte' }
 } as const satisfies SurfaceAssignment;
 
-export function envelopeSheet(sagRatio?: number) {
+/** Draws a canopy patch and its supporting frontage. */
+export function projectEnvelopeStudy(patch: ReturnType<typeof createTensionPatch>) {
 	const bands = createFacadeBands({
 		id: 'frontage',
 		grips: frontage,
-		bandCount: 3,
-		bandHeightM: 0.6,
-		pitchM: 1.15
+		bandCount: defaults.canopyBandCount,
+		bandHeightM: defaults.canopyBandHeightM,
+		pitchM: defaults.canopyBandPitchM
 	});
-	const patch = createTensionPatch({ ...survey, sagRatio });
 	const intermediatePosts = frontage
 		.slice(1, -1)
-		.map(({ id, position: [x, y] }) => box(id, [x, y, 2.5], [0.3, 0.3, 5]));
+		.map(({ id, position: [x, y] }) =>
+			box(
+				id,
+				[x, y, defaults.canopyPostHeightM / 2],
+				[defaults.canopyPostWidthM, defaults.canopyPostWidthM, defaults.canopyPostHeightM]
+			)
+		);
 	const stock = studyStock(
 		'canopy-supports',
 		[
-			box('platform', [0, 0, 0.25], [21.6, 9.6, 0.5]),
+			box('platform', canopyPlatform.center, canopyPlatform.size),
 			...patch.anchors.map(({ name, position: [x, y, z] }) =>
-				box(name, [x, y, z / 2], [0.33, 0.33, z])
+				box(name, [x, y, z / 2], [defaults.canopyGripPostWidthM, defaults.canopyGripPostWidthM, z])
 			),
 			...intermediatePosts
 		],
@@ -72,8 +64,12 @@ export function envelopeSheet(sagRatio?: number) {
 				...part,
 				id: `canopy/${part.id}`,
 				...(part.id === 'membrane' && {
-					creaseAngleRad: Math.PI / 6,
-					faces: { top: 0.025, lit: 0.005, shadow: 0.005 }
+					creaseAngleRad: defaults.canopyCreaseAngle,
+					faces: {
+						top: defaults.canopyTopLight,
+						lit: defaults.canopyLitLight,
+						shadow: defaults.canopyLitLight
+					}
 				})
 			}))
 		],

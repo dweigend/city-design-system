@@ -19,7 +19,7 @@ import type { Frame, StageMetadata } from './types';
 type PresetModule = {
 	label: string;
 	inputs: InputSchema;
-	default: (values: Frame['input']) => unknown;
+	default: (values: Frame['input'], context?: unknown) => unknown;
 };
 type LoadPreset = (name: string) => Promise<unknown>;
 
@@ -41,7 +41,7 @@ const readStage = object(
 				[]
 			)
 		),
-		points: optional((value, path) => readArray(value, path, 100, point3))
+		points: optional((value, path) => readArray(value, path, defaults.codeMaxStagePoints, point3))
 	},
 	['label']
 );
@@ -165,7 +165,7 @@ export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset
 					readings: optional((value) => value)
 				},
 				['stage', 'drawables']
-			)(await module.default(input), 'Visualization');
+			)(await module.default(input, run.context), 'Visualization');
 			const drawn = performance.now();
 			const { view, ...metadata } = result.stage;
 			const stage: StageMetadata = { ...metadata, display: metadata.display ?? 'normal' };

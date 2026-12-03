@@ -1841,9 +1841,9 @@ for (const [width, colorScheme] of [
 }
 
 for (const [route, preset, filename, edit] of [
-	['surfaces', 'Stripe laminate', 'stripes', "body: 'cork'"],
+	['surfaces', 'Stripe laminate', '3-stripes', "default: 'cork'"],
 	['supply', 'Wet with retention', 'buffered', "measures: 'baseline'"],
-	['architecture', 'Setback', 'setback', "variant: 'baseline'"]
+	['architecture', 'Setback', '2-setback', "default: 'baseline'"]
 ] as const) {
 	journeys(`edits the /${route} preset in the shared code panel`, async ({ page }) => {
 		await open(page, `/${route}`);
@@ -1858,22 +1858,27 @@ for (const [route, preset, filename, edit] of [
 			await renderedChange(canvas, () => shell.getByRole('radio', { name: 'Iso' }).click());
 		await shell.getByRole('button', { name: 'Code', exact: true }).click();
 		const editor = shell.locator('.cm-content');
-		await expect(editor).toContainText(`function ${filename}`);
+		if (route === 'supply') {
+			await expect(editor).toContainText(`function ${filename}`);
+		} else {
+			await shell.getByRole('button', { name: 'Visualization', exact: true }).click();
+			await expect(editor).toContainText('function draw');
+		}
 		const original = await readFile(
 			new URL(`../../src/routes/${route}/presets/${filename}.ts`, import.meta.url),
 			'utf8'
 		);
-		await renderedChange(canvas, () =>
-			editor.fill(
-				route === 'surfaces'
-					? original.replace(
-							"kind: 'request', input",
-							`kind: 'request', input: { ...input, ${edit} }`
-						)
-					: original.replace(`{ ...input, ${edit.split(':')[0]} }`, `{ ...input, ${edit} }`)
-			)
-		);
+		const revised =
+			route === 'supply'
+				? original.replace('{ ...input, measures }', `{ ...input, ${edit} }`)
+				: original.replace(route === 'surfaces' ? "default: 'stripe'" : "default: 'setback'", edit);
+		expect(revised).not.toBe(original);
+		await renderedChange(canvas, () => editor.fill(revised));
 		await expect(shell.getByLabel('Code diagnostics')).toHaveCount(0);
+		if (route !== 'supply') {
+			await shell.getByRole('button', { name: 'Inputs', exact: true }).click();
+			await expect(editor).toContainText(edit);
+		}
 		await shell.screenshot({ path: journeys.info().outputPath(`${route}-code.png`) });
 		await shell.getByRole('button', { name: 'Code', exact: true }).click();
 		await renderedChange(canvas, () =>

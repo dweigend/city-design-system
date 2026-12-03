@@ -29,14 +29,14 @@ export {
 	type ZoomLimits
 } from './navigation';
 /** Triangulates a box, prism or mesh shape into flat positions and triangle indices. */
-export { shapeArrays } from './geometry';
+export { shapeArrays } from '../surface';
 /** Horizontal framing in world meters and CSS pixels, independent of device pixel ratio. */
 export type {
 	/** The fitted camera width and scale, and the point the camera looks at in stage meters. */
 	Viewport,
 	/** Calculates presentation properties over existing drawable geometry for a fitted viewport. */
 	Presentation
-} from './lifecycle';
+} from '../surface';
 
 /** Surface displays for the same geometry. */
 export type { Display } from './material';

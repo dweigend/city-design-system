@@ -2,7 +2,7 @@ import type { Vec2, Vec3 } from '../../core/geometry';
 import { move, PlaceableObject } from '../../core/object';
 import type { HouseFace } from '../../domain/house-court';
 import { defaults } from '../../../config/house-projection';
-import { shapeArrays } from '../stage';
+import { shapeArrays } from '../surface';
 import { readSurfaceLevel, type DisplayLevel } from '../focus';
 import {
 	createClad,

@@ -7,6 +7,7 @@ export type DemoRun = {
 	revision: number;
 	preset: string;
 	source?: string;
+	context?: unknown;
 	values: Input;
 	inputKinds: Readonly<Record<string, string>>;
 };

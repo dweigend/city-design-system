@@ -7,9 +7,7 @@ export const blockedModules = Object.freeze([
 	'scene/stage-view',
 	'scene/stage-stills',
 	'scene/sandbox-interaction',
-	'scene/sketch',
-	'scene/house-projection',
-	'scene/city-volume-projection'
+	'scene/sketch'
 ]);
 
 /** @param {string} specifier */

@@ -1,4 +1,4 @@
-import { defaults } from '../../../config/stage';
+import { defaults, shadowDirection, shadowReach } from '../../../config/stage';
 import { hash, uniform, screenCoordinate, screenDPR, vec3 } from 'three/tsl';
 import { Color, type Node } from 'three/webgpu';
 import type { Vec3 } from '../../core/geometry';
@@ -14,8 +14,7 @@ export function drawingPalette() {
 export const sun = defaults.stageSunXY;
 /** A level roof whose normal leans less than this toward the sun still reads as lit from above. */
 export const flatTolerance = defaults.stageFlatFacingTolerance;
-export const shadowReach = defaults.stageShadowReachPerM;
-export const shadowDirection = Object.freeze([-sun[0], -sun[1]] as const);
+export { shadowDirection, shadowReach };
 
 /** Direction of the stage light in world axes, per meter of descent. */
 // Exact arithmetic: light descends one meter per meter of shadow reach.
