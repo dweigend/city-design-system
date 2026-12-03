@@ -46,6 +46,13 @@ export const settings = defineSettings({
 		bounds: { exclusiveMin: 0 },
 		principle: 'MAT-11'
 	},
+	sedimentLightnessGap: {
+		value: 0.08,
+		unit: 'Oklab L',
+		meaning: 'Least lightness step between neighbouring sediment bands of a cut, in both themes',
+		rationale: 'Bands that differ in lightness stay apart in grey prints and for colour-blind readers.',
+		bounds: { exclusiveMin: 0 }
+	},
 	grainCellM: {
 		value: 0.022,
 		unit: 'm',

@@ -427,9 +427,10 @@ const color: DesignPrinciple[] = [
 		id: 'COLOR-1',
 		page: 'color',
 		title: 'One palette',
-		rule: 'One palette serves web, world, HUD and diagrams; a flow is a role mapped onto its tokens, never a color of its own.',
-		reason: 'Depth comes from material, not from extra hues.',
-		decided: '2026-11-11',
+		rule: 'One palette serves web, world, HUD and diagrams as seven hue families (rose, coral, amber, lemon, leaf, sky, cobalt) and one warm neutral on one ladder of fixed lightness steps, where a role points at a step, the dark theme at another step, and a flow is a role mapped onto its tokens, never a color of its own.',
+		reason:
+			'Depth comes from material, not from extra hues. One ladder keeps light and dark in step without hand-tuned twins; violet left the palette, so analysis bands use rose and the body of living uses cobalt.',
+		decided: '2026-12-03',
 		demo: { route: '/interface', label: 'Compare the functional colors' }
 	},
 	{
@@ -448,7 +449,7 @@ const color: DesignPrinciple[] = [
 		title: 'Pink is for paths',
 		rule: 'Pink belongs to paths and people: walkways, stairs and bridges carry it, houses never do.',
 		reason:
-			'Paths stay opaque pink in every view. The accent of living maps to the lavender of living instead. The city plan shows pedestrian reservations and selected crossings in the path hue, whether a crossing follows plan edges or spans straight between bank nodes.',
+			'Paths stay opaque pink in every view. The accent of living maps to the soft cobalt of living instead. The city plan shows pedestrian reservations and selected crossings in the path hue, whether a crossing follows plan edges or spans straight between bank nodes.',
 		decided: '2026-11-23'
 	},
 	{

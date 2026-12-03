@@ -16,7 +16,7 @@ const utilizationColors = [
 	'--structure-use-overload-severe'
 ] as const;
 
-/** Fixed warm steps through 100%, then three violet overload bands. */
+/** Fixed warm steps through 100%, then three rose overload bands. */
 export function utilizationBand(ratio: number | null) {
 	if (ratio === null) return undefined;
 	if (ratio <= 1) return Math.round(ratio * (nominalColors.length - 1));
