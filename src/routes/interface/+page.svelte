@@ -68,6 +68,7 @@
 
 <InspectorSpecimen />
 <p><a href={resolve('/interface/live')}>Live preset example</a></p>
+<p><a href={resolve('/interface/motion')}>Motion: one district on one clock</a></p>
 <ControlsSpecimen />
 <ColorSpecimen />
 

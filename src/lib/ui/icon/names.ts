@@ -25,4 +25,6 @@ export type IconName =
 	| 'panel-close'
 	| 'panel-open'
 	| 'rotate-3d'
-	| 'image';
+	| 'image'
+	| 'play'
+	| 'pause';

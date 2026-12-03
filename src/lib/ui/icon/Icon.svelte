@@ -17,6 +17,8 @@
 		PanelRightClose,
 		PanelRightOpen,
 		Paintbrush,
+		Pause,
+		Play,
 		Redo2,
 		Rotate3d,
 		RotateCcw,
@@ -56,7 +58,9 @@
 		'panel-close': PanelRightClose,
 		'panel-open': PanelRightOpen,
 		'rotate-3d': Rotate3d,
-		image: Image
+		image: Image,
+		play: Play,
+		pause: Pause
 	} satisfies Record<IconName, typeof X>;
 
 	interface Props {

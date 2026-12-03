@@ -259,3 +259,24 @@ Use US English for repository text and names, including `center` and `color`. Th
 | frozen evidence                   | Eingefrorene Evidenz           | Historical measurement reports, hashes, and findings that are never rewritten (DOC-60).     |
 | author sign-off / author decision | Autorenabnahme / Autorenurteil | Explicit sign-off or decision by David.                                                     |
 | measurement contract / metric     | Messvertrag / Kennzahl         | Binding test conditions (device, seed, budget) and measured value with unit.                |
+
+---
+
+## 10. Motion
+
+| EN                  | DE                 | Note                                                                                           |
+| :------------------ | :----------------- | :--------------------------------------------------------------------------------------------- |
+| score               | Partitur           | Timeline of one duration whose tracks are read at any time; plain data, never a simulation.    |
+| track               | Spur               | One named quantity of a score: a cycle track or a flow track.                                  |
+| cycle track         | Zyklusspur         | One number over time read from a curve, such as a fill or a charge.                            |
+| flow track          | Flussspur          | Pulses of one flow moving along a run.                                                         |
+| lap                 | Umlauf             | One repeat of a track. A track makes a whole number of laps per score loop.                    |
+| phase               | Phase              | Share of one lap in `[0, 1)`.                                                                  |
+| curve / key         | Kurve / Stützpunkt | Values over one lap, given by keys with an easing each.                                        |
+| playhead            | Abspielkopf        | Time cursor that plays, pauses and scrubs; it holds no clock.                                  |
+| run                 | Strang             | Centerline along which a flow travels; do not confuse with the verb `run`.                     |
+| segment             | Abschnitt          | Straight piece of a run that a pulse lights as it passes.                                      |
+| pulse / pulse train | Puls / Pulsfolge   | A lit stretch with a head and a tail; a train repeats it at one spacing.                       |
+| binding / channel   | Bindung / Kanal    | Connection from a track to one property of a part: fill, lift, glow, fade, warp, reveal, flow. |
+| still share         | Standbild-Anteil   | The moment that stands for a score under reduced motion and as its poster frame.               |
+| transport           | Laufwerk           | Control that plays, pauses and scrubs a timeline and draws its tracks as lanes.                |

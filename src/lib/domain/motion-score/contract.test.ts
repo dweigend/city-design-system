@@ -1,0 +1,88 @@
+import { expect, test } from 'bun:test';
+import { defineCurve } from '../../core/time-curve';
+import { createScore, readScore, readScoreLane } from './index';
+import { example } from './example';
+
+test('reads every track at one time and gates the flow by its pump', () => {
+	const { score, observation } = example();
+	// Six seconds in: the basin is full, the pump runs and a head sits 1 m into the main.
+	expect(observation.timeS).toBe(6);
+	expect(observation.share).toBe(0.375);
+	expect(observation.values).toEqual({ basin: 1, pump: 1 });
+	expect(observation.flows.drain.intensities).toEqual([1, 0, 0, 0.5, 1, 0, 0]);
+	expect(observation.flows.drain.heads.map(({ distanceM }) => distanceM)).toEqual([1, 9]);
+	// Two seconds in the basin is still rising and the pump is off, so the main is dark.
+	const early = readScore(score, 2);
+	expect(early.values).toEqual({ basin: 0.75, pump: 0 });
+	expect(early.flows.drain.intensities).toEqual([0, 0, 0, 0, 0, 0, 0]);
+});
+
+test('the same time gives the same state, on every lap of the loop', () => {
+	const { score, observation } = example();
+	expect(readScore(score, 6)).toEqual(observation);
+	expect(readScore(score, 6 + 16)).toEqual(observation);
+	expect(readScore(score, 6 - 32)).toEqual(observation);
+});
+
+test('resolves labels, laps and the pulse speed that closes the loop', () => {
+	const { score } = example();
+	expect(score.tracks.map(({ id, label, laps }) => [id, label, laps])).toEqual([
+		['basin', 'Basin level', 1],
+		['pump', 'pump', 2],
+		['drain', 'drain', 3]
+	]);
+	// Three pulses 8 m apart leave the source in 16 s.
+	const drain = score.tracks[2];
+	expect(drain.kind === 'flow' && drain.speedMPerS).toBe(1.5);
+	expect(score.stillShare).toBe(0.375);
+	expect(Object.isFrozen(score.tracks)).toBe(true);
+});
+
+test('draws a track as a lane across the loop', () => {
+	const { score } = example();
+	expect(readScoreLane(score, 'pump', 8)).toEqual([0, 0, 1, 1, 0, 0, 1, 1, 0]);
+	// The flow lane shows the first segment: lit as a head leaves while the pump runs.
+	expect(readScoreLane(score, 'drain', 8)).toEqual([0, 0, 0, 1, 0, 0, 0.75, 0, 0]);
+	expect(() => readScoreLane(score, 'tide', 8)).toThrow('unknown-track');
+	expect(() => readScoreLane(score, 'pump', 0)).toThrow('invalid-sample-count');
+});
+
+test('a bounded score clamps time and ends on the last value of an open curve', () => {
+	const rise = defineCurve(
+		[
+			{ at: 0, value: 0 },
+			{ at: 1, value: 4, ease: 'linear' }
+		],
+		{ closed: false }
+	);
+	const reveal = createScore({
+		durationS: 8,
+		loop: false,
+		tracks: [{ id: 'storeys', kind: 'cycle', curve: rise }]
+	});
+	expect([-3, 0, 2, 8, 20].map((timeS) => readScore(reveal, timeS).values.storeys)).toEqual([
+		0, 0, 1, 4, 4
+	]);
+	expect(readScore(reveal, 20).timeS).toBe(8);
+	expect(readScoreLane(reveal, 'storeys', 2)).toEqual([0, 2, 4]);
+});
+
+test('rejects scores whose tracks cannot be addressed or closed', () => {
+	const curve = defineCurve([{ at: 0, value: 1 }]);
+	const track = { id: 'a', kind: 'cycle', curve } as const;
+	expect(() => createScore({ durationS: 0, tracks: [] })).toThrow('invalid-duration');
+	expect(() => createScore({ durationS: 4, tracks: [track, track] })).toThrow('duplicate-track');
+	expect(() => createScore({ durationS: 4, tracks: [{ ...track, laps: 1.5 }] })).toThrow(
+		'invalid-laps'
+	);
+	expect(() => createScore({ durationS: 4, stillShare: 2, tracks: [] })).toThrow(
+		'invalid-still-share'
+	);
+	const { score } = example();
+	const drain = score.tracks[2];
+	if (drain.kind !== 'flow') throw new Error('Expected the flow track');
+	expect(() =>
+		createScore({ durationS: 4, tracks: [{ ...drain, gain: 'missing' }, track] })
+	).toThrow('unknown-gain');
+	expect(() => readScore(score, NaN)).toThrow('non-finite-time');
+});

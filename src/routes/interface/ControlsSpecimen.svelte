@@ -12,6 +12,8 @@
 	import { ToggleGroup } from '../../lib/ui/toggle-group';
 	import { SpecimenPicker } from '../../lib/ui/specimen-picker';
 	import { ToolBar } from '../../lib/ui/tool-bar';
+	import { Transport } from '../../lib/ui/transport';
+	import { loopLanes, loopS } from './transport-loop';
 
 	const modes = [
 		{ value: 'all', label: 'All items' },
@@ -56,6 +58,12 @@
 		{ value: 'tower', label: 'Tower', sketch: block('--model-cork', 4) },
 		{ value: 'slab', label: 'Slab', sketch: block('--cat-mobility', 0) }
 	];
+	const loopSeconds = new Intl.NumberFormat('en', {
+		minimumFractionDigits: 1,
+		maximumFractionDigits: 1
+	});
+	let loopPlaying = $state(false);
+	let loopTimeS = $state(3);
 	let drawTool = $state('draw');
 	let blockChoice = $state('tower');
 	let mode = $state('all');
@@ -175,6 +183,27 @@
 		<Slider label="Height" min={0} max={10} step={1} bind:value={height} />
 	{/snippet}
 	{@render sample('Slider', 'Adjust a number in fixed steps.', slider)}
+
+	{#snippet transport()}
+		<Transport
+			label="Rain loop"
+			playing={loopPlaying}
+			timeS={loopTimeS}
+			durationS={loopS}
+			lanes={loopLanes}
+			onPlay={() => (loopPlaying = true)}
+			onPause={() => (loopPlaying = false)}
+			onSeek={(timeS: number) => (loopTimeS = timeS)}
+		/>
+		<p class="data" role="status">
+			Loop · {loopPlaying ? 'play requested' : 'paused'} at {loopSeconds.format(loopTimeS)} s
+		</p>
+	{/snippet}
+	{@render sample(
+		'Transport',
+		'Play, pause and scrub a loop. Each lane draws one track of the loop under the scrubber.',
+		transport
+	)}
 
 	{#snippet select()}
 		<Select label="Focus field" items={fields} bind:value={() => field, chooseField} />
