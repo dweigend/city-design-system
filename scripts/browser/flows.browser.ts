@@ -719,8 +719,16 @@ journeys('carries a selected city seed through Supply, Paths and City', async ({
 	await notes.getByRole('link', { name: 'City', exact: true }).click();
 	await expect(page).toHaveURL(/\/city\?seed=42$/);
 	await readyStages(page, 1);
-	await page.locator('.site-chapters').getByRole('link', { name: 'Supply', exact: true }).click();
-	await expect(page).toHaveURL(/\/supply\?seed=42$/);
+	const supply = page.locator('.site-chapters').getByRole('link', { name: 'Supply', exact: true });
+	await expect(supply).toHaveAttribute('href', '/supply?seed=42');
+	await page.getByRole('button', { name: 'New city', exact: true }).click();
+	await expect(page).not.toHaveURL(/\/city\?seed=42$/);
+	await expect(page).toHaveURL(/\/city\?seed=\d+$/);
+	const seed = new URL(page.url()).searchParams.get('seed');
+	await expect(supply).toHaveAttribute('href', `/supply?seed=${seed}`);
+	const destination = new URL(`/supply?seed=${seed}`, page.url()).href;
+	await supply.click();
+	await expect(page).toHaveURL(destination);
 	await readyStages(page, 1);
 });
 
