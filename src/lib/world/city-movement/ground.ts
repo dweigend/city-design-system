@@ -118,7 +118,18 @@ export function groundLanes(
 		const lanePortals = portals.get(lane.id) ?? noPortals;
 		if (cache) cache.addLane({ lane, from, to, portals: lanePortals }, frontageClear, output);
 		else
-			connectLane(site, lane, from, to, lanePortals, frontage, portalNodeIds, frontageClear, links);
+			connectLane(
+				site,
+				lane,
+				from,
+				to,
+				lanePortals,
+				frontage,
+				portalNodeIds,
+				frontageClear,
+				links,
+				holdings.linearToleranceM
+			);
 	}
 	if (publicCrossing) appendPublicCrossing(publicCrossing, site, nodes, links);
 	const bridges = appendSelectedCrossings(

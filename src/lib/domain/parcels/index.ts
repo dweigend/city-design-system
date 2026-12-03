@@ -172,7 +172,10 @@ export function createParcelPlan(input: ParcelPlanInput) {
 }
 
 /** Addresses, block reserves and lane intervals of one growth selection. */
-export type ParcelPlan = ReturnType<ReturnType<typeof createParcelPlan>['read']>;
+export type ParcelPlan = ReturnType<ReturnType<typeof createParcelPlan>['read']> &
+	Readonly<{
+		addresses?: Readonly<{ revision: 'city-plan/3'; scope: string }>;
+	}>;
 
 /** Bisects a private parcel inward from its portal midpoint. Returns two frozen children with
  * direct access to the same lane, or undefined when the cut cannot meet the supplied minimum

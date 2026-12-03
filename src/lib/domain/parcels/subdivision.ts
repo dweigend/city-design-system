@@ -18,6 +18,7 @@ import {
 	norm2,
 	onSide,
 	range,
+	simpleRing,
 	split,
 	type Point,
 	type Ring
@@ -28,8 +29,15 @@ import {
 	validateLot,
 	type Frame,
 	type Label,
-	type Region
+	type Region,
+	type Ridge
 } from './subdivision-oracle';
+import {
+	readSkeleton,
+	repairNeighbors,
+	sliceSkeleton,
+	stitchSkeleton
+} from './skeleton-subdivision';
 import type { SubdivisionGate, SubdivisionInput, SubdivisionResult } from './subdivision-types';
 
 function variation(values: readonly number[]) {
@@ -70,13 +78,19 @@ function validPolicy({ tier, policy, seed, blockId }: SubdivisionInput) {
 	);
 }
 
-function partitions(ring: Ring, labels: readonly Label[]) {
+function partitions(
+	ring: Ring,
+	labels: readonly Label[],
+	widthM: readonly [number, number],
+	frame: Frame
+) {
 	const box = boundingBox(ring);
 	const axes = box.width >= box.depth ? [box.axis, box.normal] : [box.normal, box.axis];
 	const candidates = axes.map((axis) => {
 		const [lo, hi] = range(ring, axis);
 		return { axis, station: lo + hi, divisor: 2n };
 	});
+	const dimensioned: typeof candidates = [];
 	for (const { a, b, source } of labels) {
 		if (source.kind !== 'lane') continue;
 		const axis = delta(b, a);
@@ -94,8 +108,17 @@ function partitions(ring: Ring, labels: readonly Label[]) {
 			[start + 2n * end, 3n]
 		])
 			candidates.push({ axis, station, divisor });
+		const quantum = frame.length([1n, 0n]);
+		for (const width of widthM) {
+			const span = BigInt(Math.round((width * frame.length(axis)) / quantum ** 2));
+			if (start + span >= end) continue;
+			dimensioned.push(
+				{ axis, station: start + span, divisor: 1n },
+				{ axis, station: end - span, divisor: 1n }
+			);
+		}
 	}
-	return candidates;
+	return [...candidates, ...dimensioned];
 }
 
 function frontageBands(
@@ -174,7 +197,7 @@ function fieldRegions(
 	});
 }
 
-/** Partitions one labelled convex net block. A rejection publishes no partial holdings. */
+/** Partitions one labelled net block. A rejection publishes no partial holdings. */
 export function subdivideBlock(input: SubdivisionInput): SubdivisionResult {
 	const { blockId, mode, boundary, policy, tier } = input;
 	let attempted = 0;
@@ -215,9 +238,13 @@ export function subdivideBlock(input: SubdivisionInput): SubdivisionResult {
 		failed = 'precision';
 		return reject('invalid-input');
 	}
-	if (area2(original) <= 0n || new Set(original.map(key)).size !== original.length)
+	if (
+		area2(original) <= 0n ||
+		new Set(original.map(key)).size !== original.length ||
+		!simpleRing(original)
+	)
 		return reject('invalid-input');
-	if (boundary.length !== 1 || mode === 'skeleton' || !convex(original))
+	if (boundary.length !== 1 || (mode !== 'skeleton' && mode !== 'single' && !convex(original)))
 		return reject('unsupported-geometry');
 	if (
 		new Set(labels.map(({ source }) => source.id)).size !== labels.length ||
@@ -276,7 +303,10 @@ export function subdivideBlock(input: SubdivisionInput): SubdivisionResult {
 			]
 		: [{ ring: original, path: [] }];
 
-	function certify(regions: readonly Region[]): SubdivisionResult | undefined {
+	function certify(
+		regions: readonly Region[],
+		bisectors: readonly Ridge[] = []
+	): SubdivisionResult | undefined {
 		const vertices = unique([
 			...original,
 			...regions.flatMap(({ ring }) => ring),
@@ -297,7 +327,7 @@ export function subdivideBlock(input: SubdivisionInput): SubdivisionResult {
 			!contacts ||
 			rings.some(
 				(ring) =>
-					!convex(ring) ||
+					!simpleRing(ring) ||
 					edges(ring).some(([a, b]) => frame.length(delta(b, a)) < policy.minimumEdgeM)
 			)
 		) {
@@ -320,7 +350,7 @@ export function subdivideBlock(input: SubdivisionInput): SubdivisionResult {
 		}
 		const lots = [];
 		for (const [i, { id, path, ring }] of rows.entries()) {
-			const measured = validateLot(ring, original, labels, frame, input);
+			const measured = validateLot(ring, original, labels, frame, input, bisectors);
 			if (typeof measured === 'string') {
 				failed = measured;
 				return;
@@ -410,7 +440,7 @@ export function subdivideBlock(input: SubdivisionInput): SubdivisionResult {
 		} else failed = measured;
 		if (mode === 'single' || frame.area(ring) < 2 * minimum) return;
 		const tried = new Set<string>();
-		for (const { axis, station, divisor } of partitions(ring, labels)) {
+		for (const { axis, station, divisor } of partitions(ring, labels, tier.widthM, frame)) {
 			if (attempted >= policy.maxCandidates) break;
 			attempted++;
 			candidates.push(JSON.stringify([first.path, key(axis), String(station), String(divisor)]));
@@ -432,7 +462,88 @@ export function subdivideBlock(input: SubdivisionInput): SubdivisionResult {
 			if (result) return result;
 		}
 	}
-	if (mode === 'voronoi') {
+	if (mode === 'skeleton') {
+		const skeleton = readSkeleton(original, labels, frame);
+		if (!skeleton) return reject('unsupported-geometry');
+		const { faces, bisectors } = skeleton;
+		const seen = new Set<string>();
+		function repair(regions: readonly Region[], reslice: boolean): SubdivisionResult | undefined {
+			if (attempted >= policy.maxCandidates) return;
+			const stitched = stitchSkeleton(regions, original);
+			const signature =
+				String(reslice) +
+				':' +
+				stitched
+					.map(({ ring }) => ring.map(key).join('/'))
+					.sort()
+					.join('|');
+			if (seen.has(signature)) return;
+			seen.add(signature);
+			attempted++;
+			candidates.push(JSON.stringify(stitched.map(({ path }) => path)));
+			for (const [i, { ring, path }] of stitched.entries()) {
+				const measured = validateLot(ring, original, labels, frame, input, bisectors);
+				if (typeof measured !== 'string') continue;
+				failed = measured;
+				for (const peer of repairNeighbors(
+					stitched,
+					i,
+					2 * tier.areaM2[1] + policy.overlapToleranceM2,
+					frame
+				)) {
+					const lineage = [...path, ...stitched[peer.index].path];
+					const others = stitched.filter((_, j) => j !== i && j !== peer.index);
+					if (frame.area(peer.ring) <= tier.areaM2[1] + policy.overlapToleranceM2) {
+						const result = repair([{ ring: peer.ring, path: lineage }, ...others], reslice);
+						if (result) return result;
+					}
+					if (!reslice) continue;
+					for (const { axis, station, divisor } of partitions(
+						peer.ring,
+						labels,
+						tier.widthM,
+						frame
+					)) {
+						if (attempted >= policy.maxCandidates) break;
+						attempted++;
+						candidates.push(JSON.stringify([lineage, key(axis), String(station), String(divisor)]));
+						const pieces = split(peer.ring, axis, station, divisor);
+						if (
+							pieces.some(
+								(piece) =>
+									!simpleRing(piece) ||
+									frame.area(piece) < minimum ||
+									frame.area(piece) > tier.areaM2[1] + policy.overlapToleranceM2
+							)
+						)
+							continue;
+						const result = repair(
+							[
+								...pieces.map((part, j) => ({ ring: part, path: [...lineage, 'repair', j] })),
+								...others
+							],
+							reslice
+						);
+						if (result) return result;
+					}
+				}
+				return;
+			}
+			return certify(stitched, bisectors);
+		}
+		for (const reslice of [false, true]) {
+			for (
+				let offset = 0;
+				offset < policy.fitStations && attempted < policy.maxCandidates;
+				offset++
+			) {
+				const regions = sliceSkeleton(faces, tier, frame, offset);
+				if (!regions) continue;
+				const result = repair(regions, reslice);
+				if (result) return result;
+			}
+		}
+	} else if (mode === 'voronoi') {
 		if (Math.ceil(netAreaM2 / tier.areaM2[1]) > Math.floor(netAreaM2 / tier.areaM2[0])) {
 			failed = 'dimensions';
 			return reject('incompatible');

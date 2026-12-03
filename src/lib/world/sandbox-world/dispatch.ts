@@ -14,7 +14,7 @@ export function readSandboxPlanSave(json: string) {
 		throw new SandboxDataError('Invalid city world ID', { cause });
 	}
 	if (!Array.isArray(tuple)) throw new SandboxDataError('Invalid city world ID');
-	const [revision, seed, variant, cellSize, origin, bearing, terrain] = tuple;
+	const [revision, seed, variant, cellSize, origin, bearing, terrain, selection] = tuple;
 	if (revision !== 'city-plan/1' && revision !== 'city-plan/2' && revision !== 'city-plan/3')
 		throw new SandboxDataError('Unsupported city plan revision');
 	if (
@@ -37,25 +37,61 @@ export function readSandboxPlanSave(json: string) {
 		(revision === 'city-plan/3' && world.planScope === undefined)
 	)
 		throw new SandboxDataError('Ambiguous city plan metadata');
+	let dimensioned:
+		{ sizeM: number; height?: number; complexity?: number; programmed: boolean } | undefined;
+	if (revision === 'city-plan/3') {
+		if (
+			!Array.isArray(selection) ||
+			selection.length !== 2 ||
+			selection[0] !== 'dimensioned' ||
+			!Number.isFinite(selection[1]) ||
+			selection[1] <= 0
+		)
+			throw new SandboxDataError('Invalid dimensioned city selection');
+		let scope: unknown;
+		try {
+			scope = JSON.parse(world.planScope!);
+		} catch (cause) {
+			throw new SandboxDataError('Invalid dimensioned plan scope', { cause });
+		}
+		if (
+			!Array.isArray(scope) ||
+			scope[0] !== revision ||
+			scope[2] !== seed ||
+			(scope[7] !== null && !Array.isArray(scope[7]))
+		)
+			throw new SandboxDataError('Invalid dimensioned plan scope');
+		const profile: { height?: number; complexity?: number } = {};
+		for (const item of scope[7] ?? []) {
+			if (
+				!Array.isArray(item) ||
+				(item[0] !== 'height' && item[0] !== 'complexity') ||
+				!Number.isFinite(item[1]) ||
+				Object.hasOwn(profile, item[0])
+			)
+				throw new SandboxDataError('Invalid dimensioned plan profile');
+			profile[item[0] as keyof typeof profile] = item[1];
+		}
+		dimensioned = { sizeM: selection[1], ...profile, programmed: tuple.length > 8 };
+	}
 	return {
 		revision: revision as CityPlanRevision,
 		variant: variant as CityPlanVariant,
 		seed: seed as number,
 		world,
-		version
+		version,
+		dimensioned
 	};
 }
 
 type SaveWorld = ReturnType<typeof readSandboxPlanSave>['world'];
+type RestorableWorld = { world: SaveWorld; restore: (json: string) => unknown };
 
 /** Constructs and replays the selected generator in isolation. Publish the result after it returns. */
-export function readDispatchedSandbox<Document>(
+export function readDispatchedSandbox<Snapshot extends RestorableWorld>(
 	json: string,
-	construct: (save: ReturnType<typeof readSandboxPlanSave>) => {
-		world: SaveWorld;
-		restore: (json: string) => Document;
-	}
-) {
+	construct: (save: ReturnType<typeof readSandboxPlanSave>) => Snapshot
+): { snapshot: Snapshot; document: ReturnType<Snapshot['restore']> } {
 	const save = readSandboxPlanSave(json);
 	const snapshot = construct(save);
 	// The frozen pre-sculpture /3 save uses the same addressed geometry. Its fingerprint
@@ -72,5 +108,5 @@ export function readDispatchedSandbox<Document>(
 		snapshot.world.terrainRevision !== save.world.terrainRevision
 	)
 		throw new SandboxDataError('This document belongs to a different world snapshot');
-	return { snapshot, document: snapshot.restore(json) };
+	return { snapshot, document: snapshot.restore(json) as ReturnType<Snapshot['restore']> };
 }

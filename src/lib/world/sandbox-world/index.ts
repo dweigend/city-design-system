@@ -33,6 +33,7 @@ import {
 import { readCityMovement, type CommittedBridgeDecks } from '../city-movement';
 import {
 	createCityVerticalRecipe,
+	readDimensionedCityHoldings,
 	readCityParcels,
 	riverCityRecipe,
 	type CityGrid,
@@ -143,7 +144,7 @@ export function createSandboxWorld(
 	}
 	const columnSnapshot = snapshotColumns(columns);
 	const baseHoldings = readCityParcels(site, layout);
-	const holdings = overrides?.holdings
+	const holdings: ParcelPlan & Pick<typeof baseHoldings, 'mainLanes'> = overrides?.holdings
 		? Object.freeze({ ...overrides.holdings, mainLanes: baseHoldings.mainLanes })
 		: baseHoldings;
 	const allowGroundHosts = overrides?.allowGroundHosts ?? false;
@@ -162,8 +163,11 @@ export function createSandboxWorld(
 		undefined,
 		undefined,
 		undefined,
-		overrides?.committedBridges
+		overrides?.committedBridges,
+		holdings.addresses ? holdings : undefined
 	);
+	if (holdings.addresses && holdings.portals.some(({ id }) => !movement.portalNodeIds.has(id)))
+		throw new RangeError('A dimensioned parcel portal has no path to its lane');
 	const edges = new Map(movement.network.edges.map((edge) => [edge.id, edge]));
 	const { identity, unprogrammedWorldId } = readSandboxIdentity(
 		site,
@@ -475,7 +479,14 @@ export function createSandboxWorld(
 		/** Restores a same-plan document, retaining unavailable hosts as orphans. The sandbox can
 		 * opt into updating addresses from its earlier world without the house program. */
 		restore(json: string, { allowUnprogrammedHouses = false } = {}) {
-			readSandboxPlanSave(json);
+			const save = readSandboxPlanSave(json);
+			if (
+				holdings.addresses &&
+				(save.world.planScope !== identity.planScope ||
+					save.world.topologyRevision !== identity.topologyRevision ||
+					save.world.terrainRevision !== identity.terrainRevision)
+			)
+				throw new SandboxDataError('This document belongs to a different world snapshot');
 			return restoreSandboxDocument(
 				json,
 				identity,
@@ -490,4 +501,37 @@ export function createSandboxWorld(
 			);
 		}
 	});
+}
+
+/** Builds a revision-three sandbox from an accepted parcel plan and its exact ground network. */
+export function createDimensionedSandboxWorld(
+	site: CitySite,
+	layout: CityGrid,
+	columns: ReadonlyMap<string, CityColumn>,
+	options: Readonly<{
+		height?: number;
+		complexity?: number;
+		terrainRevision?: string;
+		terrainId?: string;
+		houseRecipe?: ParcelHouseRecipe;
+	}> = {}
+) {
+	const { height, complexity, terrainRevision, terrainId, houseRecipe } = options;
+	const profile = {
+		...(height === undefined ? {} : { height }),
+		...(complexity === undefined ? {} : { complexity })
+	};
+	const result = readDimensionedCityHoldings(
+		site,
+		layout,
+		Object.keys(profile).length ? profile : undefined
+	);
+	if (result.status === 'rejected') return result;
+	return {
+		status: 'ready' as const,
+		coverage: result.coverage,
+		snapshot: createSandboxWorld(site, layout, columns, terrainRevision, terrainId, houseRecipe, {
+			holdings: result.holdings
+		})
+	};
 }

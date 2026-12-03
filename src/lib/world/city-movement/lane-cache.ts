@@ -60,6 +60,17 @@ function sameValues<T>(
 	return a === b || (a.length === b.length && a.every((value, i) => equal(value, b[i])));
 }
 
+function sameApproach(a: ParcelPortal['approach'], b: ParcelPortal['approach']) {
+	return (
+		a === b ||
+		(a !== undefined &&
+			b !== undefined &&
+			a.tapId === b.tapId &&
+			sameValues(a.tap, b.tap) &&
+			sameValues(a.points, b.points, sameValues<number>))
+	);
+}
+
 function sameLane(a: LaneInput, b: LaneInput) {
 	return (
 		a.from.id === b.from.id &&
@@ -74,7 +85,10 @@ function sameLane(a: LaneInput, b: LaneInput) {
 		sameValues(
 			a.portals,
 			b.portals,
-			(p, q) => p.id === q.id && sameValues(p.points, q.points, sameValues<number>)
+			(p, q) =>
+				p.id === q.id &&
+				sameValues(p.points, q.points, sameValues<number>) &&
+				sameApproach(p.approach, q.approach)
 		)
 	);
 }
@@ -117,7 +131,12 @@ function boundsCollector() {
 	};
 }
 
-function createLaneEntry(site: CitySite, input: LaneInput, clear: FrontageClearance): LaneEntry {
+function createLaneEntry(
+	site: CitySite,
+	input: LaneInput,
+	clear: FrontageClearance,
+	linearToleranceM: number
+): LaneEntry {
 	const frontage = boundsCollector();
 	const terrain = boundsCollector();
 	const { lane, from, to, portals } = input;
@@ -141,7 +160,8 @@ function createLaneEntry(site: CitySite, input: LaneInput, clear: FrontageCleara
 			frontage.add(b[0], b[1]);
 			return clear(a, b);
 		},
-		output.links
+		output.links,
+		linearToleranceM
 	);
 	return { input, output, frontage: frontage.read(), terrain: terrain.read() };
 }
@@ -188,7 +208,7 @@ export function createLaneCache(
 				touches(parcelChanges, entry.frontage) ||
 				touches(terrainChanges, entry.terrain)
 			) {
-				entry = createLaneEntry(site, input, clear);
+				entry = createLaneEntry(site, input, clear, linearToleranceM);
 				recomputedLaneCount++;
 			}
 			// A cached entry holds the exact data used by the last computation.

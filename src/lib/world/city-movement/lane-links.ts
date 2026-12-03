@@ -1,4 +1,4 @@
-import type { Vec2, Vec3 } from '../../core/geometry';
+import { measurePointSegmentDistance, type Vec2, type Vec3 } from '../../core/geometry';
 import type { ParcelLane, ParcelPortal } from '../../domain/parcels';
 import type { MovementNode } from '../../domain/movement-network';
 import { defaults } from '../../../config/city-movement';
@@ -41,7 +41,8 @@ export function connectLane(
 	nodes: Map<string, MovementNode>,
 	portalNodeIds: Map<string, string>,
 	frontageClear: (a: Vec2, b: Vec2) => boolean,
-	links: Link[]
+	links: Link[],
+	toleranceM = /* Exact arithmetic: an unspecified tolerance requires coincidence. */ 0
 ) {
 	const {
 		id,
@@ -74,9 +75,13 @@ export function connectLane(
 		{ t: number; xy: Vec2; items: { portal: ParcelPortal; midpoint: Vec2 }[] }
 	>();
 	for (const portal of portals) {
-		const midpoint = frontageMidpoint(portal);
-		const t = laneParameter(midpoint, lane);
-		const xy: Vec2 = [normalizeZero(x + (u - x) * t), normalizeZero(y + (v - y) * t)];
+		const midpoint = portal.approach?.points[1] ?? frontageMidpoint(portal);
+		const t = laneParameter(portal.approach?.tap ?? midpoint, lane);
+		const xy: Vec2 = portal.approach?.tap ?? [
+			normalizeZero(x + (u - x) * t),
+			normalizeZero(y + (v - y) * t)
+		];
+		if (portal.approach && measurePointSegmentDistance(xy, ...lane.points) > toleranceM) continue;
 		if (!frontageClear(midpoint, xy)) continue;
 		const key = positionKey(xy);
 		const group = contacts.get(key);
@@ -87,12 +92,17 @@ export function connectLane(
 	}
 	for (const [key, { t, xy, items }] of contacts) {
 		const incident = items.map(({ portal }) => portal.id).sort();
+		const plannedTap = items
+			.map(({ portal }) => portal.approach?.tapId)
+			.filter((id) => id !== undefined)
+			.sort()[0];
 		const tap =
 			key === fromKey
 				? from
 				: key === toKey
 					? to
-					: (stops.get(t) ?? ground('lane-tap/' + JSON.stringify([id, incident]), xy));
+					: (stops.get(t) ??
+						ground(plannedTap ?? 'lane-tap/' + JSON.stringify([id, incident]), xy));
 		if (tap !== from && tap !== to) stops.set(t, tap);
 		nodes.set(tap.id, tap);
 		for (const { portal, midpoint } of items) {

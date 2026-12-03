@@ -67,7 +67,8 @@ export function readCityRail(
 
 /** Composes plan lanes, selected crossings and platform access into one graph.
  * Plan vertices retain ground/<plan-vertex> addresses, and portalNodeIds maps permanent entrances to graph nodes.
- * Dated stock can supply committed deck geometry for selected crossings. */
+ * Dated stock can supply committed deck geometry for selected crossings.
+ * Supplied holdings, such as a dimensioned parcel plan, replace the layout's city parcels. */
 export function readCityMovement(
 	site: CitySite,
 	layout: CityGrid,
@@ -75,7 +76,8 @@ export function readCityMovement(
 	rail?: ReturnType<typeof readCityRail>,
 	occupied?: readonly RailObstacle[],
 	publicCrossing?: PublicCrossing,
-	committedBridges?: CommittedBridgeDecks
+	committedBridges?: CommittedBridgeDecks,
+	holdings?: CityMovementHoldings
 ) {
 	return composeMovement({
 		site,
@@ -84,7 +86,8 @@ export function readCityMovement(
 		rail,
 		occupied,
 		publicCrossing,
-		committedBridges
+		committedBridges,
+		holdings
 	}).movement;
 }
 

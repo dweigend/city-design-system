@@ -14,7 +14,7 @@ import {
 import type { prepareCityParcels } from './parcel-policy';
 import type { CityVerticalRecipe } from './recipe';
 
-const planRevision = 'city-plan/3';
+const planRevision = 'city-plan/3' as const;
 
 /** Resolves the dimension tier from an unchanging count in the planned common vertical stack. */
 export function readCityParcelTier(
@@ -43,6 +43,7 @@ export function readCityParcelTier(
 type LegacyPlan = ReturnType<typeof prepareCityParcels>['parcels'];
 type PublicGround = Readonly<{
 	id: string;
+	blockId: string;
 	kind: 'square' | 'open-reserve' | 'pocket-park';
 	program: string;
 	boundary: PlanPolygon;
@@ -90,11 +91,16 @@ export function qualifyDimensionedPlan(
 	const blocks = plan.readSubdivisionBlocks(cellIds, policy);
 	const failures: Extract<SubdivisionResult, { status: 'rejected' }>[] = [];
 	const reservations: PublicGround[] = [];
-	const laneReservations: { blockId: string; ground: readonly PlanPolygon[]; areaM2: number }[] =
-		[];
+	const laneReservations: {
+		blockId: string;
+		ground: readonly PlanPolygon[];
+		netGround: readonly PlanPolygon[];
+		areaM2: number;
+	}[] = [];
 	const areaOf = (polygon: PlanPolygon) =>
 		polygon.reduce((sum, ring) => sum + measurePolygon(ring).area, 0);
 	const partitions: (Extract<SubdivisionResult, { status: 'partition' }> & {
+		sourceBlockId: string;
 		storeys: number;
 		tierStoreys: number;
 	})[] = [];
@@ -138,7 +144,12 @@ export function qualifyDimensionedPlan(
 			if (program) coverage.intended.count++;
 			continue;
 		}
-		laneReservations.push({ blockId: id, ground: laneGround, areaM2: laneAreaM2 });
+		laneReservations.push({
+			blockId: id,
+			ground: laneGround,
+			areaM2: laneAreaM2,
+			netGround: components.map(({ boundary }) => boundary)
+		});
 		const members = memberCellIds.flatMap((id) => plannedById.get(id) ?? []);
 		if (members.length !== memberCellIds.length)
 			throw new RangeError('Missing planned column for parcel tier');
@@ -162,6 +173,7 @@ export function qualifyDimensionedPlan(
 			if (!program) {
 				reservations.push({
 					id: blockId,
+					blockId: id,
 					kind: 'square',
 					program: plannedKind,
 					boundary,
@@ -185,6 +197,7 @@ export function qualifyDimensionedPlan(
 				record('reserved', netAreaM2);
 				reservations.push({
 					id: blockId,
+					blockId: id,
 					kind: maxContactM >= tier.doorWidthM ? 'pocket-park' : 'open-reserve',
 					program: plannedKind,
 					boundary,
@@ -195,7 +208,7 @@ export function qualifyDimensionedPlan(
 				continue;
 			}
 			record('qualified', netAreaM2);
-			const result = subdivideBlock({
+			const request = {
 				blockId,
 				seed,
 				mode: program.mode,
@@ -204,9 +217,14 @@ export function qualifyDimensionedPlan(
 				intervals,
 				tier,
 				policy: program.allowCourt ? { ...policy, courtDepthM: tier.depthM[1] } : policy
-			});
+			};
+			const base = subdivideBlock(request);
+			const result =
+				base.status === 'rejected' && program.mode !== 'single'
+					? subdivideBlock({ ...request, mode: 'skeleton' })
+					: base;
 			if (result.status === 'partition') {
-				partitions.push({ ...result, storeys, tierStoreys });
+				partitions.push({ ...result, sourceBlockId: id, storeys, tierStoreys });
 				record('retained', result.measures.lotAreaM2);
 				if (storeys !== tierStoreys) record('downgraded', result.measures.lotAreaM2);
 			} else failures.push(result);

@@ -24,6 +24,7 @@ import { citySiteConfig, citySiteDimensions as dimensions } from '../../../confi
 import type { CityTerrainSampler } from './sampling';
 import type { CityCrossing } from './crossings';
 import { qualifyDimensionedPlan } from './dimensioned-plan';
+import { publishDimensionedParcels } from './dimensioned-addresses';
 
 export { readCityParcelTier } from './dimensioned-plan';
 import {
@@ -527,6 +528,18 @@ export function readDimensionedCityPlan(
 		city.recipe ?? riverCityRecipe,
 		parameters && Object.entries(parameters).sort(([a], [b]) => (a < b ? -1 : Number(a > b)))
 	);
+}
+
+/** Publishes parcel, doorway and lane addresses only for a complete dimensioned selection. */
+export function readDimensionedCityHoldings(
+	city: CitySite,
+	layout: CityGrid,
+	parameters?: Parameters<typeof createCityDistricts>[3]
+) {
+	const result = readDimensionedCityPlan(city, layout, parameters);
+	return result.status === 'planned'
+		? { ...result, holdings: publishDimensionedParcels(result, readCityParcels(city, layout)) }
+		: result;
 }
 
 /** Derives districts from the same fixed accessibility order as the footprint. */

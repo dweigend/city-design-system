@@ -1,5 +1,5 @@
 import type { Vec2 } from '../../core/geometry';
-import type { PlanPolygon } from './types';
+import type { PlanPolygon } from './plan-polygon';
 
 export type ParcelDimensions = Readonly<{
 	widthM: readonly [number, number];

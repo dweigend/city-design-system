@@ -35,9 +35,11 @@ import {
 import { readAsset } from '../asset-registry';
 import { resolveParams } from '../../core/params';
 import {
+	createDimensionedSandboxWorld,
 	createPlacementCache,
 	createSandboxWorld,
 	readDispatchedSandbox,
+	readSandboxPlanSave,
 	UnavailableHostError
 } from './index';
 import { example } from './example';
@@ -895,3 +897,58 @@ test('dispatches historical Voronoi before construction and restores the redo-on
 	);
 	expect(document.readPlacements()).toHaveLength(1);
 }, 15_000);
+
+test('replays a dimensioned city with its certified footprint and reachable door-to-lane route', () => {
+	const seed = 3;
+	const site = createCitySite(() => ({ height: 0, waterKind: null, waterClearance: Infinity }));
+	const layout = readCityGrid(site, 600, 'square', seed);
+	const columns = new Map(
+		readCityColumns(layout.grid, readCityDistricts(site, layout, seed)).map((column) => [
+			column.planCellId,
+			column
+		])
+	);
+	function construct() {
+		const result = createDimensionedSandboxWorld(site, layout, columns, {
+			terrainRevision: 'flat/1'
+		});
+		if (result.status !== 'ready') throw Error('Expected the fixed flat plan to qualify');
+		expect(result.coverage.retained.count).toBe(96);
+		return result.snapshot;
+	}
+	const world = construct();
+	const parcel = world.holdings.parcels[0];
+	if (!parcel?.dimensioned) throw Error('Expected a dimensioned parcel');
+	const host = { kind: 'parcel', id: parcel.id } as const;
+	const document = world.createDocument();
+	document.apply([world.place('house/court-neutral', host, { height: 4, width: 9 })]);
+	const placement = document.readPlacement(host);
+	if (!placement) throw Error('Expected the placed house');
+	const occupied = world.resolveHouse(placement);
+	expect(occupied?.status).toBe('placed');
+	expect(world.placeHouseConnection(document, parcel.id)).toBe('connected');
+	const network = world.readMovementNetwork(document);
+	const entrance = network.readNode('house-entrance/' + parcel.id);
+	const tap = network.readNode(parcel.dimensioned.frontage.approach.tapId);
+	if (!entrance || !tap) throw Error('Expected the planned entrance and lane tap');
+	expect(entrance.position.slice(0, 2)).toEqual([...parcel.dimensioned.frontage.approach.door]);
+	expect(network.readRoute(entrance.id, tap.id)?.edges).toHaveLength(2);
+	document.undo();
+	const save = document.serialize();
+	expect(readSandboxPlanSave(save)).toMatchObject({
+		revision: 'city-plan/3',
+		seed,
+		variant: 'square',
+		dimensioned: { sizeM: 600 }
+	});
+	const reopened = readDispatchedSandbox(save, construct);
+	expect(reopened.document.serialize()).toBe(save);
+	reopened.document.redo();
+	expect(
+		reopened.snapshot.readMovementNetwork(reopened.document).readRoute(entrance.id, tap.id)
+	).toEqual(network.readRoute(entrance.id, tap.id));
+	const tampered = JSON.parse(save);
+	tampered.world.topologyRevision = 'wrong-topology';
+	expect(() => world.restore(JSON.stringify(tampered))).toThrow('different world snapshot');
+	expect(document.serialize()).toBe(save);
+}, 30_000);
