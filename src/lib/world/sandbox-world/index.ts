@@ -156,7 +156,7 @@ export function createSandboxWorld(
 	);
 	const movement = readCityMovement(site, layout, []);
 	const edges = new Map(movement.network.edges.map((edge) => [edge.id, edge]));
-	const identity = readSandboxIdentity(
+	const { identity, unprogrammedWorldId } = readSandboxIdentity(
 		site,
 		layout,
 		holdings,
@@ -463,8 +463,9 @@ export function createSandboxWorld(
 			}
 			return buildAsset(assetId, resolveHost(host), params, seed);
 		},
-		/** Restores a same-world document against this snapshot, retaining unavailable hosts as orphans. */
-		restore(json: string) {
+		/** Restores a same-plan document, retaining unavailable hosts as orphans. The sandbox can
+		 * opt into updating addresses from its earlier world without the house program. */
+		restore(json: string, { allowUnprogrammedHouses = false } = {}) {
 			readSandboxPlanSave(json);
 			return restoreSandboxDocument(
 				json,
@@ -475,7 +476,8 @@ export function createSandboxWorld(
 					'city-assets/2',
 					'city-assets/3'
 				],
-				validateOverrides
+				validateOverrides,
+				allowUnprogrammedHouses ? unprogrammedWorldId : undefined
 			);
 		}
 	});

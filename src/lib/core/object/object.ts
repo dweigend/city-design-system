@@ -134,6 +134,11 @@ const triangleVertexCount = /* Exact arithmetic: vertices per triangle. */ 3;
 type MeshShape = Extract<Shape, { kind: 'mesh' }>;
 const meshArrays = new WeakMap<MeshShape, Omit<MeshShape, 'kind'>>();
 
+/** Identifies an immutable mesh produced by the validated object factory. */
+export function hasMeshBuffers(shape: MeshShape) {
+	return meshArrays.has(shape);
+}
+
 /** Copies mesh coordinates in meters and triangle indices into detached transfer buffers.
  * Both arrays preserve double precision, including signed zero. */
 export function readMeshBuffers(shape: MeshShape) {

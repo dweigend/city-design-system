@@ -15,6 +15,7 @@ import {
 	attribute,
 	cameraFar,
 	cameraNear,
+	context,
 	diffuseColor,
 	materialColor,
 	positionView,
@@ -123,6 +124,8 @@ function floatArray(values: number[] | Float32Array) {
 
 export function lineGeometry({ segments, fronts, backs }: LineArrays) {
 	const geometry = new LineSegmentsGeometry().setPositions(segments);
+	geometry.setAttribute('baseStart', geometry.getAttribute('instanceStart'));
+	geometry.setAttribute('baseEnd', geometry.getAttribute('instanceEnd'));
 	if (fronts.length) {
 		geometry.setAttribute(
 			'edgeFront',
@@ -134,6 +137,17 @@ export function lineGeometry({ segments, fronts, backs }: LineArrays) {
 		);
 	}
 	return geometry;
+}
+
+/** Supplies displaced endpoints before Line2 expands the screen-space ribbon. */
+export function lineEndpointContext(start: Node<'vec3'>, end: Node<'vec3'>) {
+	return context({
+		getAttribute: (name: string) => {
+			if (name === 'instanceStart') return start;
+			if (name === 'instanceEnd') return end;
+			return null;
+		}
+	});
 }
 
 export function edgeGeometry(
@@ -210,15 +224,7 @@ export function boundaries(
 	return { segments, fronts: normals, backs: normals, vertices };
 }
 
-export function strokeMaterials(landscape = false) {
-	const eye = uniform(new Vector3());
-	const front = attribute('edgeFront', 'vec3')
-		.dot(eye)
-		.greaterThan(defaults.stageEdgeFacingTolerance);
-	const back = attribute('edgeBack', 'vec3')
-		.dot(eye)
-		.greaterThan(defaults.stageEdgeFacingTolerance);
-	const silhouette = front.and(back.not()).or(back.and(front.not()));
+export function pencilMaterials(landscape: boolean) {
 	const options = { depthWrite: false, transparent: true };
 	const pencilBias = landscape
 		? { polygonOffset: true, polygonOffsetUnits: defaults.stageTerrainPencilDepthBias }
@@ -249,6 +255,18 @@ export function strokeMaterials(landscape = false) {
 		...gridDepth,
 		linewidth: defaults.stageGridBoundaryStrokePx
 	});
+	return { outer, crease, grid, gridBoundary };
+}
+
+export function strokeMaterials(landscape = false) {
+	const eye = uniform(new Vector3());
+	const silhouette = edgeSilhouette(
+		eye,
+		attribute('edgeFront', 'vec3'),
+		attribute('edgeBack', 'vec3')
+	);
+	const { outer, crease, grid, gridBoundary } = pencilMaterials(landscape);
+	const options = { depthWrite: false, transparent: true };
 	const ground = new Line2NodeMaterial({ ...options, linewidth: defaults.stageGroundStrokePx });
 	const inside = individualSectionMask();
 	outer.maskNode = silhouette.and(inside);
@@ -273,6 +291,16 @@ export function strokeMaterials(landscape = false) {
 		depth,
 		materials: new Set([outer, crease, grid, gridBoundary, ground])
 	};
+}
+
+export function edgeSilhouette(
+	eye: Node<'vec3'>,
+	frontNormal: Node<'vec3'>,
+	backNormal: Node<'vec3'>
+) {
+	const front = frontNormal.dot(eye).greaterThan(defaults.stageEdgeFacingTolerance);
+	const back = backNormal.dot(eye).greaterThan(defaults.stageEdgeFacingTolerance);
+	return front.and(back.not()).or(back.and(front.not()));
 }
 
 /** One explicit stroke layer: the visible pass, or the hidden pass drawn only where a nearer

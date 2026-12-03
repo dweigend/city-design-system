@@ -167,7 +167,7 @@ const context: readonly Drawable[] = [
 			'river',
 			[-halfRiverWidthM, southM, -bankDepthM],
 			[halfRiverWidthM, northM, -1],
-			'--water'
+			'--river-water'
 		),
 		flat: true
 	},

@@ -14,6 +14,9 @@
 	import type { Drawable } from '../../lib/scene/surface';
 	import { readCitySeed } from '../../lib/world/city-site';
 	import StageViewer from '../StageViewer.svelte';
+	import ChapterHeader from '../ChapterHeader.svelte';
+	import DemoShell from '../_inspector/DemoShell.svelte';
+	import { SidebarSection } from '$lib/ui/sidebar';
 	import { Switch } from '../../lib/ui/switch';
 	import { Select } from '../../lib/ui/select';
 	import { ToggleGroup } from '../../lib/ui/toggle-group';
@@ -25,11 +28,6 @@
 
 	const relief = valleyParams.relief.default;
 	const { grownCitySizeM } = defaults;
-	const format = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
-	const views = [
-		{ value: 'iso', label: '3D' },
-		{ value: 'plan', label: 'Plan' }
-	];
 	const focusItems = townFocus.choices.map((value) => ({
 		value,
 		label: townFocus.readFocusChoice(value).label
@@ -84,26 +82,6 @@
 			elevationAtWidth: (width: number) => cityElevation(relief, width),
 			subject: projectFocus(view, camera, review.subjects[frame])
 		}
-	);
-	const figures = $derived((settled ?? review)?.figures);
-	const measurements = $derived(
-		figures
-			? [
-					{ label: 'Houses', value: String(figures.houses), unit: '' },
-					{ label: 'Unbuildable parcels', value: String(figures.unbuildable), unit: '' },
-					...(settled
-						? [
-								{
-									label: 'Cladding',
-									value: format.format(figures.claddingTriangles),
-									unit: 'triangles'
-								}
-							]
-						: []),
-					{ label: 'Rail', value: format.format(figures.railKm), unit: 'km' },
-					{ label: 'Stations', value: String(figures.stations), unit: '' }
-				]
-			: []
 	);
 
 	$effect(() => {
@@ -185,49 +163,18 @@
 	<title>Town review · City Design System</title>
 </svelte:head>
 
-<header class="stack">
-	<h1>Town review</h1>
-	<p class="small">The house functions view reveals the uses stacked within each building.</p>
-</header>
+<ChapterHeader
+	title="Town review"
+	lead="The house functions view reveals the uses stacked within each building."
+/>
 
-<section class="stack" aria-label="Whole-town review">
-	<div class="cluster">
-		<Select
-			label="Focus"
-			items={focusItems}
-			bind:value={() => focus, (value: string) => select('focus', value)}
-		/>
-		<ToggleGroup
-			label="Extent"
-			items={extents}
-			bind:value={() => extent, (value: string) => select('extent', value)}
-		/>
-		<ToggleGroup
-			label="Frame"
-			items={frameItems}
-			bind:value={() => frame, (value: string) => select('frame', value)}
-		/>
-		<ToggleGroup
-			label="View"
-			items={views}
-			bind:value={() => view, (value: string) => select('view', value === 'plan' ? 'plan' : 'iso')}
-		/>
-		<Switch
-			label="Transparency"
-			bind:checked={
-				() => transparent, (checked) => select('display', checked ? 'transparency' : 'normal')
-			}
-		/>
-	</div>
-	{#if focus === 'houses'}
-		<ul class="cluster house-uses small" role="list" aria-label="House functions">
-			{#each houseUses as { use, label, tone } (use)}
-				<li><span data-tone={tone} aria-hidden="true"></span>{label}</li>
-			{/each}
-		</ul>
-	{/if}
-	{#if review && fit}
-		<div class="city-stage">
+<DemoShell
+	heroLabel="Whole-town review"
+	bind:view={() => view, (value: View) => select('view', value)}
+	openSections={['town-framing', 'town-display']}
+>
+	{#snippet stage()}
+		{#if review && fit}
 			<StageViewer
 				{drawables}
 				{view}
@@ -242,19 +189,49 @@
 					? 'The grown city center'
 					: 'The town with its houses, parks, paths, rail and structure'}
 			/>
-		</div>
-		<dl class="data cluster city-measurements" aria-live="polite">
-			{#each measurements as { label, value, unit } (label)}
-				<div>
-					<dt>{label}</dt>
-					<dd>
-						{value}{#if unit}&nbsp;{unit}{/if}
-					</dd>
-				</div>
-			{/each}
-		</dl>
-	{/if}
-	{#if status}
-		<p class="small" role="status">{status}</p>
-	{/if}
-</section>
+		{:else}
+			<div class="frame"><p class="small" role="status">{status}</p></div>
+		{/if}
+	{/snippet}
+	{#snippet sections(portalTo)}
+		<SidebarSection value="town-framing" label="Framing">
+			<ToggleGroup
+				label="Extent"
+				showLabel
+				items={extents}
+				bind:value={() => extent, (value: string) => select('extent', value)}
+			/>
+			<ToggleGroup
+				label="Frame"
+				showLabel
+				items={frameItems}
+				bind:value={() => frame, (value: string) => select('frame', value)}
+			/>
+		</SidebarSection>
+		<SidebarSection value="town-display" label="Model display">
+			<Select
+				label="Focus"
+				items={focusItems}
+				{portalTo}
+				bind:value={() => focus, (value: string) => select('focus', value)}
+			/>
+			<Switch
+				label="Transparency"
+				bind:checked={
+					() => transparent, (checked) => select('display', checked ? 'transparency' : 'normal')
+				}
+			/>
+			{#if focus === 'houses'}
+				<ul class="cluster house-uses small" role="list" aria-label="House functions">
+					{#each houseUses as { use, label, tone } (use)}
+						<li><span data-tone={tone} aria-hidden="true"></span>{label}</li>
+					{/each}
+				</ul>
+			{/if}
+		</SidebarSection>
+	{/snippet}
+</DemoShell>
+
+{#if review && status}
+	<div class="chapter-notes"><p class="small" role="status">{status}</p></div>
+{/if}

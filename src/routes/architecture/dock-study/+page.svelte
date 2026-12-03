@@ -1,11 +1,15 @@
 <script lang="ts">
+	import type { View } from '$lib/scene/stage';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import type { LatticeVariant } from '../../../lib/domain/city-volume';
 	import { Select } from '../../../lib/ui/select';
-	import ChapterViewer from '../../ChapterViewer.svelte';
+	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import ChapterHeader from '../../ChapterHeader.svelte';
+	import StageViewer from '../../StageViewer.svelte';
+	import { SidebarSection } from '$lib/ui/sidebar';
 	import { buildStudy, fit, section } from './study';
 
 	const lattices = [
@@ -44,55 +48,43 @@
 			reset: false
 		});
 	}
+	let view = $state<View>('iso');
 </script>
 
 <svelte:head>
 	<title>Face docking · City Design System</title>
 </svelte:head>
 
-<header class="stack">
-	<a class="small" href={resolve('/architecture')}>Architecture</a>
-	<h1>Face docking</h1>
-</header>
+<ChapterHeader title="Face docking" />
 
-<section class="chapter-hero stack" aria-label="Face docking study">
-	<ChapterViewer
-		stage={{
-			drawables,
-			view: 'iso',
-			display: shown.value === 'transparency' ? 'transparency' : 'normal',
-			fit,
-			interactive: true,
-			label: `${selected.label} lattice with face-docked modules · ${shown.label}`
-		}}
-	>
-		{#snippet controls()}
+<DemoShell heroLabel="Face docking study" bind:view openSections={['docking']}>
+	{#snippet stage()}
+		<StageViewer
+			{drawables}
+			{view}
+			display={shown.value === 'transparency' ? 'transparency' : 'normal'}
+			{fit}
+			label={`${selected.label} lattice with face-docked modules · ${shown.label}`}
+		/>
+	{/snippet}
+	{#snippet sections(portalTo)}
+		<SidebarSection value="docking" label="Docking">
 			<Select
 				label="Lattice model"
 				items={lattices}
 				bind:value={() => selected.value, (value: string) => selectOption('lattice', value)}
-				portalTo=".chapter-viewer"
+				{portalTo}
 			/>
 			<Select
 				label="Dissection"
 				items={modes}
 				bind:value={() => shown.value, (value: string) => selectOption('view', value)}
-				portalTo=".chapter-viewer"
+				{portalTo}
 			/>
-		{/snippet}
-	</ChapterViewer>
-	<dl class="city-measurements cluster data" aria-live="polite">
-		<div>
-			<dt>Docked</dt>
-			<dd>{study.docked}</dd>
-		</div>
-		<div>
-			<dt>Rejected collisions</dt>
-			<dd>{study.rejected}</dd>
-		</div>
-		<div>
-			<dt>FORM-5 joints</dt>
-			<dd>{study.joints}</dd>
-		</div>
-	</dl>
-</section>
+		</SidebarSection>
+	{/snippet}
+</DemoShell>
+
+<div class="chapter-notes">
+	<a class="small" href={resolve('/architecture')}>Architecture</a>
+</div>

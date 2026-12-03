@@ -1,13 +1,114 @@
 /* Shared styles for the design bible and the game. */
 :root,
 [data-theme] {
-	--paper: oklch(0.985 0.004 85);
-	--paper-2: oklch(0.962 0.006 85);
-	--paper-3: oklch(0.928 0.008 85);
-	--line: oklch(0.905 0.007 85);
-	--ink-3: oklch(0.655 0.008 265);
-	--ink-2: oklch(0.5 0.012 265);
-	--ink: oklch(0.2 0.014 265);
+	/* Palette (COLOR-1): seven hue families and one warm neutral on one ladder. A step keeps its
+	   lightness in every family; chroma peaks at 500 and a few hues drift warm into the dark steps.
+	   Roles below point at steps, and the dark theme picks other steps instead of new values. */
+	--rose-50: oklch(0.975 0.013 0);
+	--rose-100: oklch(0.94 0.031 0);
+	--rose-200: oklch(0.88 0.067 0);
+	--rose-300: oklch(0.8 0.123 0);
+	--rose-400: oklch(0.72 0.171 0);
+	--rose-500: oklch(0.645 0.19 0);
+	--rose-600: oklch(0.565 0.18 0);
+	--rose-700: oklch(0.48 0.162 0);
+	--rose-800: oklch(0.395 0.137 0);
+	--rose-900: oklch(0.31 0.11 0);
+	--rose-950: oklch(0.235 0.086 0);
+
+	--coral-50: oklch(0.975 0.012 26);
+	--coral-100: oklch(0.94 0.03 27);
+	--coral-200: oklch(0.88 0.062 28);
+	--coral-300: oklch(0.8 0.114 30);
+	--coral-400: oklch(0.72 0.174 31);
+	--coral-500: oklch(0.645 0.2 32);
+	--coral-600: oklch(0.565 0.19 33);
+	--coral-700: oklch(0.48 0.17 34);
+	--coral-800: oklch(0.395 0.136 36);
+	--coral-900: oklch(0.31 0.104 37);
+	--coral-950: oklch(0.235 0.076 38);
+
+	--amber-50: oklch(0.975 0.016 76);
+	--amber-100: oklch(0.94 0.04 74);
+	--amber-200: oklch(0.88 0.077 73);
+	--amber-300: oklch(0.8 0.115 71);
+	--amber-400: oklch(0.72 0.144 70);
+	--amber-500: oklch(0.645 0.14 68);
+	--amber-600: oklch(0.565 0.124 66);
+	--amber-700: oklch(0.48 0.108 65);
+	--amber-800: oklch(0.395 0.089 63);
+	--amber-900: oklch(0.31 0.071 62);
+	--amber-950: oklch(0.235 0.054 60);
+
+	--lemon-50: oklch(0.975 0.02 116);
+	--lemon-100: oklch(0.94 0.05 113);
+	--lemon-200: oklch(0.88 0.096 110);
+	--lemon-300: oklch(0.8 0.144 108);
+	--lemon-400: oklch(0.72 0.152 105);
+	--lemon-500: oklch(0.645 0.134 102);
+	--lemon-600: oklch(0.565 0.116 99);
+	--lemon-700: oklch(0.48 0.098 96);
+	--lemon-800: oklch(0.395 0.08 94);
+	--lemon-900: oklch(0.31 0.062 91);
+	--lemon-950: oklch(0.235 0.048 88);
+
+	--leaf-50: oklch(0.975 0.017 142);
+	--leaf-100: oklch(0.94 0.043 143);
+	--leaf-200: oklch(0.88 0.082 144);
+	--leaf-300: oklch(0.8 0.122 146);
+	--leaf-400: oklch(0.72 0.153 147);
+	--leaf-500: oklch(0.645 0.17 148);
+	--leaf-600: oklch(0.565 0.158 149);
+	--leaf-700: oklch(0.48 0.131 150);
+	--leaf-800: oklch(0.395 0.104 152);
+	--leaf-900: oklch(0.31 0.079 153);
+	--leaf-950: oklch(0.235 0.058 154);
+
+	--sky-50: oklch(0.975 0.014 228);
+	--sky-100: oklch(0.94 0.035 228);
+	--sky-200: oklch(0.88 0.067 228);
+	--sky-300: oklch(0.8 0.101 228);
+	--sky-400: oklch(0.72 0.126 228);
+	--sky-500: oklch(0.645 0.124 228);
+	--sky-600: oklch(0.565 0.109 228);
+	--sky-700: oklch(0.48 0.093 228);
+	--sky-800: oklch(0.395 0.077 228);
+	--sky-900: oklch(0.31 0.059 228);
+	--sky-950: oklch(0.235 0.045 228);
+
+	--cobalt-50: oklch(0.975 0.01 266);
+	--cobalt-100: oklch(0.94 0.028 266);
+	--cobalt-200: oklch(0.88 0.058 266);
+	--cobalt-300: oklch(0.8 0.1 266);
+	--cobalt-400: oklch(0.72 0.144 266);
+	--cobalt-500: oklch(0.645 0.188 266);
+	--cobalt-600: oklch(0.565 0.19 266);
+	--cobalt-700: oklch(0.48 0.17 266);
+	--cobalt-800: oklch(0.395 0.144 266);
+	--cobalt-900: oklch(0.31 0.116 266);
+	--cobalt-950: oklch(0.235 0.09 266);
+
+	--neutral-0: oklch(0.985 0.008 75);
+	--neutral-50: oklch(0.962 0.008 75);
+	--neutral-100: oklch(0.928 0.008 75);
+	--neutral-150: oklch(0.905 0.008 75);
+	--neutral-300: oklch(0.76 0.008 75);
+	--neutral-400: oklch(0.655 0.008 75);
+	--neutral-500: oklch(0.56 0.01 75);
+	--neutral-600: oklch(0.5 0.01 75);
+	--neutral-700: oklch(0.4 0.01 75);
+	--neutral-800: oklch(0.3 0.01 75);
+	--neutral-850: oklch(0.26 0.01 75);
+	--neutral-900: oklch(0.215 0.01 75);
+	--neutral-950: oklch(0.18 0.01 75);
+
+	--paper: var(--neutral-0);
+	--paper-2: var(--neutral-50);
+	--paper-3: var(--neutral-100);
+	--line: var(--neutral-150);
+	--ink-3: var(--neutral-400);
+	--ink-2: var(--neutral-600);
+	--ink: var(--neutral-900);
 	--plan-trace: color-mix(in oklab, var(--ink-2) 33%, var(--paper-2));
 	/* Stock out of focus: pale veil, pencil paper, graphite edges and ground shade */
 	--stock-veil: color-mix(in oklab, var(--paper) 88%, var(--ink-3));
@@ -16,63 +117,66 @@
 	--overlay-surface: color-mix(in oklab, var(--paper) 80%, transparent);
 	--stock-line: color-mix(in oklab, var(--ink) 62%, var(--ink-2));
 	--ground-shadow: color-mix(in oklab, var(--paper-2) 64%, var(--ink-2));
-	--cat-living: oklch(0.75 0.125 62);
-	--cat-health: oklch(0.68 0.11 238);
-	--cat-mobility: oklch(0.87 0.135 94);
-	--cat-business: oklch(0.7 0.13 355);
-	--cat-nature: oklch(0.7 0.12 152);
-	--cat-foliage: oklch(0.68 0.056 118);
-	--cat-evergreen: oklch(0.47 0.058 157);
-	--cat-willow: oklch(0.65 0.068 151);
-	--cat-grass: oklch(0.76 0.082 105);
-	--cat-bark: oklch(0.39 0.024 69);
+	/* Use colors sit on step 400 in both themes, so text on them stays the same */
+	--cat-living: var(--amber-400);
+	--cat-health: var(--sky-400);
+	--cat-mobility: oklch(from var(--lemon-300) l 0.17 h);
+	--cat-business: var(--rose-400);
+	--cat-nature: var(--leaf-400);
+	--cat-foliage: oklch(from var(--leaf-400) l calc(c * 0.5) h);
+	--cat-evergreen: oklch(from var(--leaf-700) l calc(c * 0.5) h);
+	--cat-willow: oklch(from var(--leaf-500) l calc(c * 0.4) h);
+	--cat-grass: oklch(from var(--leaf-300) l calc(c * 0.6) h);
+	--cat-bark: oklch(from var(--amber-800) l calc(c * 0.3) h);
 	--cat-lawn: color-mix(in oklab, var(--cat-foliage) 62%, var(--paper));
-	--river-earth: oklch(0.67 0 0);
-	--river-water: color-mix(in oklab, var(--cat-health-2) 77%, var(--paper-3));
+	--river-earth: var(--neutral-400);
+	--river-water: oklch(from var(--sky-200) l calc(c * 0.9) h);
 	--river-section: color-mix(in oklab, var(--river-water) 77%, var(--ink-2));
-	--terrain-soil: oklch(0.806 0.058 79);
+	--terrain-soil: oklch(from var(--amber-200) l calc(c * 0.5) h);
 	--sediment-bedrock: color-mix(in oklab, var(--river-earth) 82%, var(--cat-bark));
 	--sediment-limestone: color-mix(in oklab, var(--river-earth) 34%, var(--ground-sand));
 	--sediment-sandstone: color-mix(in oklab, var(--river-earth) 55%, var(--ground-clay));
 	--sediment-humus: color-mix(in oklab, var(--river-earth) 36%, var(--cat-bark));
-	--blueprint: oklch(0.46 0.16 268);
-	--height-low: #f6dfb4;
-	--height-mid: #d59049;
-	--height-high: #4b2113;
-	--height-line: #633b22;
+	--blueprint: var(--cobalt-700);
+	--height-low: oklch(from var(--amber-100) l calc(c * 0.9) h);
+	--height-mid: var(--amber-400);
+	--height-high: var(--amber-900);
+	--height-line: var(--amber-800);
 	--alpha-opaque: 1;
-	--ground-stone: oklch(0.76 0.025 240);
+	--ground-stone: oklch(from var(--sky-300) l calc(c * 0.25) h);
 	--ground-plinth: color-mix(in oklch, var(--ground-stone) 29%, var(--paper-3));
-	--ground-sand: oklch(0.85 0.045 85);
-	--ground-sage: oklch(0.76 0.035 145);
-	--ground-clay: oklch(0.72 0.055 47);
-	--body-living: oklch(0.7 0.14 288);
-	--house-public: oklch(0.58 0.18 318);
-	--signal: oklch(0.575 0.18 33);
-	--cat-hazard: oklch(0.47 0.165 12);
-	--ana-zug: oklch(0.56 0.095 195);
+	--ground-sand: oklch(from var(--amber-100) l calc(c * 0.5) h);
+	--ground-sage: oklch(from var(--leaf-300) l calc(c * 0.3) h);
+	--ground-clay: oklch(from var(--coral-300) l calc(c * 0.35) h);
+	--body-living: oklch(from var(--cobalt-400) l calc(c * 0.8) h);
+	/* Rose 600 in both themes: in dark it keeps the least distance from model pink (rose 500)
+	   and from path pink (rose 400), which a step-500 public space would not */
+	--house-public: var(--rose-600);
+	--signal: var(--coral-600);
+	--cat-hazard: var(--coral-800);
+	--ana-zug: oklch(from var(--sky-600) l calc(c * 0.9) h);
 	--ana-null: color-mix(in oklab, var(--paper), var(--ink-3) 12%);
-	--ana-druck: oklch(0.52 0.16 305);
+	--ana-druck: var(--rose-700);
 	/* Model materials (MAT-11): saturated matte solids beside warm neutrals, each at least the
 	   configured Oklab distance from every flow colour */
-	--model-white: oklch(0.965 0.008 90);
-	--model-cream: oklch(0.915 0.045 88);
-	--model-chocolate: oklch(0.42 0.065 45);
-	--model-grey: oklch(0.76 0.01 250);
-	--model-cork: oklch(0.64 0.08 68);
-	--model-blue: oklch(0.5 0.18 266);
-	--model-yellow: oklch(0.92 0.19 110);
-	--model-pink: oklch(0.8 0.075 15);
-	--model-orange: oklch(0.65 0.18 42);
-	--model-red: oklch(0.6 0.2 27);
-	--model-roof: oklch(0.46 0.014 260);
-	--model-ink: oklch(0.22 0.01 265);
-	--model-hole: oklch(0.3 0.012 265);
-	--model-acrylic: oklch(0.95 0.012 85);
-	--model-glow: oklch(0.985 0.05 88);
-	--model-ground: oklch(0.95 0.006 90);
-	--model-lawn: oklch(0.82 0.045 114);
-	--model-canopy: oklch(0.62 0.047 135);
+	--model-white: var(--neutral-50);
+	--model-cream: oklch(from var(--amber-100) l calc(c * 0.45) h);
+	--model-chocolate: oklch(from var(--amber-800) l calc(c * 0.5) h);
+	--model-grey: var(--neutral-300);
+	--model-cork: oklch(from var(--amber-500) l calc(c * 0.6) h);
+	--model-blue: var(--cobalt-600);
+	--model-yellow: oklch(from var(--lemon-100) l 0.17 h);
+	--model-pink: oklch(from var(--rose-300) l calc(c * 0.6) h);
+	--model-orange: var(--coral-400);
+	--model-red: var(--coral-500);
+	--model-roof: var(--neutral-600);
+	--model-ink: var(--neutral-900);
+	--model-hole: var(--neutral-800);
+	--model-acrylic: var(--neutral-50);
+	--model-glow: var(--amber-50);
+	--model-ground: var(--neutral-50);
+	--model-lawn: oklch(from var(--leaf-200) l calc(c * 0.45) h);
+	--model-canopy: oklch(from var(--leaf-500) l calc(c * 0.45) h);
 	--alpha-acrylic: 0.72;
 	/* Ramp: L moves toward the paper (1–3) or toward the ink (5), chroma drops along */
 	--step-1: calc(l + (0.955 - l) * 1) min(calc(c * 0.14), 0.016) h;
@@ -104,10 +208,10 @@
 	--blueprint-3: oklch(from var(--blueprint) var(--step-3));
 	--blueprint-5: oklch(from var(--blueprint) var(--step-5));
 	--blueprint-soft: var(--blueprint-1);
-	--district-detached: oklch(from var(--blueprint) calc(l + 0.2) calc(c * 0.8) h);
-	--district-block: oklch(from var(--blueprint) calc(l + 0.08) calc(c * 0.95) h);
-	--district-center: oklch(from var(--blueprint) calc(l - 0.04) c h);
-	--district-edge: oklch(from var(--blueprint) calc(l - 0.22) calc(c * 0.6) h);
+	--district-detached: var(--cobalt-300);
+	--district-block: var(--cobalt-400);
+	--district-center: var(--cobalt-600);
+	--district-edge: oklch(from var(--cobalt-800) l calc(c * 0.6) h);
 	--path: var(--cat-business);
 	--path-plan: color-mix(in oklab, var(--path) 62%, var(--paper-2));
 	--public-ground: color-mix(in oklab, var(--ink-3) 17%, var(--paper-3));
@@ -126,8 +230,8 @@
 	--alpha-hull: 0.3;
 	--alpha-trace: 0.12;
 	/* Text on color surfaces: the same in both modes */
-	--on-cat: oklch(0.2 0.014 265);
-	--on-accent: oklch(0.99 0.003 85);
+	--on-cat: var(--neutral-900);
+	--on-accent: var(--neutral-0);
 	color-scheme: only light;
 	--font-sans: 'Geist', 'Helvetica Neue', Arial, sans-serif;
 	--font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
@@ -159,49 +263,61 @@
 }
 
 [data-theme='dark'] {
-	--river-earth: oklch(0.39 0 0);
+	/* The dark theme picks ladder steps: the paper mirrors the neutral, materials move a step darker */
+	--paper: var(--neutral-950);
+	--paper-2: var(--neutral-900);
+	--paper-3: var(--neutral-850);
+	--line: var(--neutral-800);
+	--ink-3: var(--neutral-500);
+	--ink-2: var(--neutral-300);
+	--ink: var(--neutral-50);
+	--river-earth: var(--neutral-700);
+	--terrain-soil: oklch(from var(--amber-700) l calc(c * 0.5) h);
+	--river-water: oklch(from var(--sky-800) l calc(c * 0.9) h);
+	--ground-stone: oklch(from var(--sky-700) l calc(c * 0.25) h);
+	--ground-sand: oklch(from var(--amber-800) l calc(c * 0.5) h);
+	--ground-sage: oklch(from var(--leaf-700) l calc(c * 0.3) h);
+	--ground-clay: oklch(from var(--coral-700) l calc(c * 0.35) h);
+	/* Dark grounds sit close in lightness, so the cut lifts limestone toward the ink and sinks
+	   humus toward the paper to keep neighbouring bands apart */
 	--sediment-bedrock: color-mix(in oklab, var(--river-earth) 74%, var(--paper-2));
-	--sediment-humus: color-mix(in oklab, var(--cat-bark) 79%, var(--ground-clay));
-	--ana-zug: oklch(0.72 0.095 195);
-	--ana-druck: oklch(0.72 0.16 305);
-	--paper: oklch(0.18 0.008 265);
-	--paper-2: oklch(0.215 0.009 265);
-	--paper-3: oklch(0.26 0.01 265);
-	--line: oklch(0.3 0.01 265);
-	--ink-3: oklch(0.56 0.008 85);
-	--ink-2: oklch(0.74 0.008 85);
-	--ink: oklch(0.95 0.008 85);
-	--blueprint: oklch(0.545 0.16 268);
-	--height-line: #633b22;
+	--sediment-limestone: color-mix(in oklab, var(--ground-sand) 55%, var(--ink-2));
+	--sediment-sandstone: color-mix(in oklab, var(--river-earth) 55%, var(--ground-clay));
+	--sediment-humus: color-mix(in oklab, var(--cat-bark) 60%, var(--paper-2));
+	--ana-zug: oklch(from var(--sky-400) l calc(c * 0.9) h);
+	--ana-druck: var(--rose-400);
+	--blueprint: var(--cobalt-600);
+	--signal: var(--coral-500);
+	--cat-hazard: var(--coral-700);
+	--cat-mobility: oklch(from var(--lemon-300) l 0.15 h);
 	--stock-veil: color-mix(in oklab, var(--paper) 74%, var(--ink-3));
 	--stock-pencil: color-mix(in oklab, var(--paper) 82%, var(--ink-3));
 	--overlay-surface: color-mix(in oklab, var(--paper) 74%, transparent);
 	--stock-line: var(--ink-2);
-	--district-detached: oklch(from var(--blueprint) calc(l + 0.03) calc(c * 0.9) h);
-	--district-block: oklch(from var(--blueprint) calc(l - 0.05) c h);
-	--district-center: oklch(from var(--blueprint) calc(l - 0.13) c h);
-	--district-edge: oklch(from var(--blueprint) calc(l - 0.3) calc(c * 0.6) h);
-	--ground-shadow: color-mix(in oklab, var(--paper) 55%, black);
-	--body-living: oklch(0.74 0.1 268);
-	--model-white: oklch(0.82 0.008 90);
-	--model-cream: oklch(0.76 0.04 88);
-	--model-chocolate: oklch(0.36 0.055 45);
-	--model-grey: oklch(0.6 0.01 250);
-	--model-cork: oklch(0.54 0.07 68);
-	--model-blue: oklch(0.45 0.16 266);
-	--model-yellow: oklch(0.78 0.16 110);
-	--model-pink: oklch(0.62 0.08 20);
-	--model-orange: oklch(0.58 0.16 42);
-	--model-red: oklch(0.52 0.18 27);
-	--model-roof: oklch(0.34 0.012 260);
-	--model-ink: oklch(0.16 0.01 265);
-	--model-hole: oklch(0.14 0.01 265);
-	--model-acrylic: oklch(0.7 0.01 85);
-	--model-glow: oklch(0.93 0.07 85);
-	--model-ground: oklch(0.3 0.008 265);
-	--model-lawn: oklch(0.67 0.04 115);
-	--model-canopy: oklch(0.49 0.052 135);
-	--cat-hazard: oklch(0.52 0.17 8);
+	--district-detached: var(--cobalt-500);
+	--district-block: var(--cobalt-600);
+	--district-center: var(--cobalt-700);
+	--district-edge: oklch(from var(--cobalt-900) l calc(c * 0.6) h);
+	--ground-shadow: oklch(from var(--neutral-950) calc(l * 0.45) c h);
+	--body-living: oklch(from var(--cobalt-400) l calc(c * 0.7) h);
+	--model-white: var(--neutral-300);
+	--model-cream: oklch(from var(--amber-300) l calc(c * 0.45) h);
+	--model-chocolate: oklch(from var(--amber-900) l calc(c * 0.5) h);
+	--model-grey: var(--neutral-500);
+	--model-cork: oklch(from var(--amber-600) l calc(c * 0.6) h);
+	--model-blue: var(--cobalt-700);
+	--model-yellow: var(--lemon-500);
+	--model-pink: oklch(from var(--rose-500) l calc(c * 0.6) h);
+	--model-orange: var(--coral-500);
+	--model-red: var(--coral-600);
+	--model-roof: var(--neutral-800);
+	--model-ink: var(--neutral-950);
+	--model-hole: var(--neutral-950);
+	--model-acrylic: var(--neutral-400);
+	--model-glow: var(--amber-100);
+	--model-ground: var(--neutral-800);
+	--model-lawn: oklch(from var(--leaf-500) l calc(c * 0.45) h);
+	--model-canopy: oklch(from var(--leaf-700) l calc(c * 0.45) h);
 	--step-1: calc(l + (0.25 - l) * 1) calc(c * 0.3) h;
 	--step-2: calc(l + (0.25 - l) * 0.7) calc(c * 0.5) h;
 	--step-3: calc(l + (0.25 - l) * 0.38) calc(c * 0.8) h;
@@ -293,7 +409,6 @@
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
 		gap: var(--space-4);
 	}
-	.blocks-assets > .frame { aspect-ratio: 3 / 2; background: var(--paper-2); }
 	.blocks-specimens {
 		display: grid;
 		grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -312,18 +427,12 @@
 	.blocks-table thead th:nth-child(5) { inline-size: 9%; }
 	.blocks-table thead th:nth-child(6) { inline-size: 13%; }
 	@media (max-width: 720px) {
-		.blocks-assets > .frame { aspect-ratio: 1; }
 		.blocks-specimens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	}
 	.grid-aside { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
-	.city-stage { display: grid; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
-	.city-stage > .frame { inline-size: 100%; }
 	.scale-legend { margin: 0; inline-size: min(100%, 14rem); }
 	.scale-ramp { block-size: 0.45rem; background: linear-gradient(90deg in srgb-linear, var(--height-low), var(--height-mid) 15%, var(--height-high)); }
 	.scale-ticks { display: flex; justify-content: space-between; }
-	.city-measurements { margin: 0; }
-	.city-measurements > div { display: flex; gap: var(--space-1); }
-	.city-measurements dd { margin: 0; }
 	.frame { display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: clip; }
 	.frame, .panel { border: var(--hair) solid var(--line); }
 	.frame > :is(img, canvas) { inline-size: 100%; block-size: 100%; object-fit: contain; }
@@ -334,80 +443,8 @@
 	.stage-interactive:focus-visible { outline-offset: calc(-1 * var(--stroke)); }
 	.stage-interactive:active { cursor: grabbing; }
 	.stage-paint, .stage-paint:active { cursor: crosshair; }
-	.stage-camera-controls {
-		position: absolute;
-		inset-block-start: var(--space-3);
-		inset-inline-end: var(--space-3);
-	}
-	@media (min-width: 721px) {
-		.sandbox-stage .stage-camera-controls { inset-inline: var(--space-3) auto; }
-		.sandbox-hud-tools { margin-block-start: calc(var(--ctl-m) + var(--space-2)); }
-	}
-	.page > .sandbox { display: grid; gap: var(--space-3); margin-block-start: 0; }
-	.sandbox h1 { margin: 0; }
-	.sandbox-stage { display: grid; grid-template-rows: max(26rem, 72svh); }
-	.sandbox-stage > * { grid-area: 1 / 1; min-inline-size: 0; min-block-size: 0; }
-	.sandbox-stage > .frame { inline-size: 100%; block-size: 100%; aspect-ratio: auto; }
-	.sandbox-hud {
-		display: grid;
-		grid-template: 'tools view' auto 'tools panel' 1fr 'status file' auto / 1fr auto;
-		gap: var(--space-3);
-		padding: var(--space-3);
-		pointer-events: none;
-	}
-	.sandbox-hud > * { pointer-events: auto; }
-	.sandbox-hud-tools { grid-area: tools; justify-self: start; align-self: start; }
-	.sandbox-hud-view { grid-area: view; justify-self: end; display: grid; gap: var(--space-1); }
-	.sandbox-hud-panel {
-		grid-area: panel;
-		align-self: start;
-		display: grid;
-		gap: var(--space-3);
-		inline-size: 15rem;
-		max-block-size: 100%;
-		overflow-y: auto;
-		padding: var(--space-3);
-		background: var(--paper);
-	}
-	.sandbox-hud-panel > p { margin: 0; }
-	.sandbox-hud-panel[data-inspector] .control-specimens { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
-	.sandbox-hud-panel[data-inspector] .control-specimen { padding: var(--space-1); }
-	.sandbox-hud-panel[data-inspector] .control-specimen > svg { block-size: 2.25rem; }
-	.sandbox-hud-panel[data-inspector] .control-specimen-label { display: none; }
-	.sandbox-hud-panel .control-slider-field { inline-size: 100%; }
-	.sandbox-hud-status {
-		grid-area: status;
-		align-self: end;
-		justify-self: start;
-		display: grid;
-		gap: var(--space-1);
-		margin: 0;
-		padding: var(--space-2) var(--space-3);
-		max-inline-size: 36rem;
-		background: var(--paper);
-		border: var(--hair) solid var(--line);
-		pointer-events: none;
-	}
+	.sandbox-status { display: grid; gap: var(--space-1); }
 	.sandbox-hint { color: var(--ink-2); }
-	.sandbox-hud-file { grid-area: file; align-self: end; gap: 0; }
-	.sandbox-hud-file > .control + .control { margin-inline-start: calc(-1 * var(--hair)); }
-	@media (max-width: 720px) {
-		.sandbox-stage > .frame { block-size: auto; aspect-ratio: 4 / 5; }
-		.sandbox-hud-panel { max-block-size: none; }
-		.sandbox-stage > .sandbox-hud { grid-area: auto; }
-		.sandbox-hud {
-			grid-template: 'tools view' auto 'status status' auto 'panel panel' auto 'file file' auto / 1fr auto;
-			padding: var(--space-3) 0 0;
-		}
-		.sandbox-hud-panel { inline-size: auto; }
-		.sandbox-hud .control-tool-bar { flex-direction: row; flex-wrap: wrap; }
-		.sandbox-hud .control-tool + .control-tool { margin-block-start: 0; margin-inline-start: calc(-1 * var(--hair)); }
-		.sandbox-hud .control-tool-rule { block-size: auto; inline-size: var(--space-2); }
-		.sandbox-hud-status { max-inline-size: none; justify-self: stretch; }
-		.sandbox-stage { grid-template-rows: auto auto; }
-		.control-specimens { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-		.sandbox-stage > .sandbox-hud { grid-row: 2; }
-	}
 	.frame > [role='status'] { margin: var(--space-4); }
 	.panel {
 		padding: var(--space-4);
@@ -421,68 +458,72 @@
 		th[scope='row'] { inline-size: 6.5rem; }
 	}
 
-	.page > .chapter-hero, .supply-demo > .chapter-hero, .city-hero {
+	.page > .chapter-hero {
 		margin-block-start: var(--space-3);
 		padding-block-start: 0;
 		border: 0;
 	}
 	.chapter-notes { margin-block-start: var(--space-6); }
-	.chapter-viewer { position: relative; background: var(--paper); }
-	.chapter-viewer > .frame { block-size: clamp(20rem, 54svh, 34rem); aspect-ratio: auto; }
-	.chapter-viewer-hud {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-3);
-		padding: var(--space-3);
-		border: var(--hair) solid var(--line);
-		border-block-start: 0;
-	}
-	.chapter-viewer:fullscreen > .frame { block-size: 100%; border: 0; }
-	.chapter-viewer:fullscreen > .chapter-viewer-hud {
-		position: absolute;
-		inset-inline: var(--space-4);
-		inset-block-end: var(--space-4);
-		max-inline-size: 64rem;
-		max-block-size: calc(100% - 2 * var(--space-4));
-		margin-inline: auto;
-		overflow-y: auto;
-		border-block-start: var(--hair) solid var(--line);
-		background: color-mix(in oklab, var(--paper) 92%, transparent);
-	}
-	.chapter-viewer-subject { margin-inline-end: auto; }
-
-	.story-hero .chapter-viewer-hud {
+	/* Three explainers under a chapter hero (UI-3): the picture left, text and modules right. */
+	.page > .chapter-explainers { margin-block-start: var(--space-12); }
+	.explainer-list { display: grid; margin: 0; padding: 0; list-style: none; }
+	.explainer {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
 		align-items: start;
+		gap: var(--space-6);
+		padding-block: var(--space-6);
+		border-block-start: var(--hair) solid var(--line);
 	}
-	.story-hero .chapter-viewer-hud > .control-icon-button { grid-column: 2; grid-row: 1; }
-	.story-overview, .story-controls, .story-playback, .story-transport {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-3);
-		min-inline-size: 0;
+	.explainer:first-child { padding-block-start: 0; border-block-start: 0; }
+	.explainer:last-child { padding-block-end: 0; }
+	.explainer-visual { min-inline-size: 0; }
+	.explainer-visual > .frame { aspect-ratio: 4 / 3; }
+	.explainer-text { display: grid; align-content: start; gap: var(--space-3); min-inline-size: 0; }
+	.explainer-number { color: var(--ink-2); }
+	.explainer-text > h3 { margin: 0; font-size: var(--text-l); font-weight: 500; line-height: 1.15; }
+	.explainer-modules {
+		display: grid;
+		gap: var(--space-2);
+		margin: var(--space-2) 0 0;
+		padding-block-start: var(--space-3);
+		border-block-start: var(--hair) solid var(--line);
 	}
-	.story-controls, .story-playback, .story-hero .chapter-viewer-hud > .story-stock {
-		grid-column: 1 / -1;
+	.explainer-modules > div {
+		display: grid;
+		grid-template-columns: minmax(0, 15.5rem) minmax(0, 1fr);
+		align-items: baseline;
+		gap: 0 var(--space-4);
 	}
-	.story-controls { align-items: end; }
+	.explainer-modules dt { color: var(--ink-2); overflow-wrap: anywhere; }
+	.explainer-modules dd { margin: 0; overflow-wrap: anywhere; }
+	.explainer-modules dd > .small { margin-inline-start: var(--space-2); }
+	/* A still keeps the picture of a stage scene; the one live stage lies over it while in use. */
+	.stage-still { position: relative; background: var(--paper); }
+	.stage-still > canvas { visibility: hidden; object-fit: cover; }
+	.stage-still:is([data-state='still'], [data-state='live']) > canvas { visibility: visible; }
+	.stage-still-live { position: absolute; inset: 0; }
+	.stage-still-live > .frame { inline-size: 100%; block-size: 100%; aspect-ratio: auto; border: 0; }
+	.stage-still-controls {
+		position: absolute;
+		inset-block-end: var(--space-2);
+		inset-inline-end: var(--space-2);
+		z-index: 1;
+		background: var(--paper);
+	}
+	[data-stills='unavailable'] .explainer { grid-template-columns: minmax(0, 1fr); }
+	[data-stills='unavailable'] .explainer-visual { display: none; }
+	@media (max-width: 720px) {
+		.explainer { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+		.explainer-visual > .frame { aspect-ratio: 3 / 2; }
+		.explainer-modules > div { grid-template-columns: minmax(0, 1fr); }
+	}
 	.story-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
 	.story-seed { color: var(--ink-2); }
-	.story-overview .control-segments { margin-inline-start: auto; }
-	.story-playback .control-slider-field { flex: 1 1 12rem; min-inline-size: 0; }
-	.story-stock { margin-block-start: var(--space-2); }
 	.story-adoption { display: grid; gap: var(--space-2); }
 	.story-adoption dd { margin: 0; overflow-wrap: anywhere; }
-	@media (max-width: 720px) {
-		.story-hero .chapter-viewer:not(:fullscreen) > .frame { block-size: clamp(15rem, 70vw, 30rem); }
-		.story-overview .control-segments { margin-inline-start: 0; }
-	}
-	.supply-demo {
-		display: contents;
+	.supply-stage { display: contents; }
+	.supply-stage, .supply-legend {
 		--water: var(--cat-health);
 		--energy: var(--cat-mobility);
 	}
@@ -491,129 +532,9 @@
 	.supply-legend [data-tone='water'] { --tone: var(--water); }
 	.supply-legend [data-tone='energy'] { --tone: var(--energy); }
 
-	.paths-hero { --water: var(--river-water); }
-	.paths-hero .chapter-viewer-hud { align-items: end; justify-content: flex-start; }
-	.paths-hero .chapter-viewer-hud > .control-icon-button { margin-inline-start: auto; }
-	.paths-metrics { padding-block-start: var(--space-3); }
-	@media (max-width: 720px) {
-		.paths-hero .chapter-viewer:not(:fullscreen) > .frame {
-			block-size: auto;
-			aspect-ratio: 4 / 3;
-		}
-		.paths-hero .chapter-viewer-hud {
-			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-		.paths-hero .chapter-viewer-hud .control-with-icon { text-align: start; }
-		.paths-hero .chapter-viewer-hud .control-choice { justify-items: start; }
-	}
-	.page > .control-tabs:has(> .city-hero) { inline-size: 100%; }
-	.city-hero .chapter-viewer-hud { align-items: end; }
-	.city-hero .control-tabs-list { margin-inline-end: auto; }
-	.city-hero .control-tab { justify-content: center; white-space: nowrap; }
-	.city-hero .control-tab > .data { display: none; }
-	.city-view-settings {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		gap: var(--space-2) var(--space-3);
-	}
-	.city-view-settings > .control-select-field { min-inline-size: 0; }
-	.city-view-settings .control-with-icon { text-align: start; }
-	.city-view-settings .control-select-field > .label { color: var(--ink-2); }
-	.control-tabs:has(> .city-hero) > .chapter-notes > .control-tab-panel { padding: 0; }
-	.city-edit { justify-items: start; gap: var(--space-3); }
-	.city-parameters {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-		gap: var(--space-3) var(--space-6);
-		inline-size: 100%;
-	}
-	.city-specialist-panel { border-block-start: var(--hair) solid var(--line); }
-	.city-specialist-panel > summary {
-		align-content: center;
-		min-block-size: var(--ctl-m);
-		font-size: var(--text-s);
-		cursor: pointer;
-	}
-	@media (hover: hover) {
-		.city-specialist-panel > summary:hover { text-decoration: underline; }
-	}
-	.city-specialist-panel > .city-parameters { margin-block: var(--space-2) var(--space-4); }
-	.city-specialist-panel .control-choice { justify-items: start; }
-	@media (max-width: 720px) {
-		.city-hero .chapter-viewer:not(:fullscreen) > .frame { block-size: clamp(20rem, 46svh, 34rem); }
-		.city-hero .chapter-viewer-hud {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
-		.city-hero .control-tabs-list { margin-inline-end: 0; }
-		.city-hero .chapter-viewer-hud > .control-icon-button { grid-area: 1 / 2; }
-		.city-view-settings {
-			grid-column: 1 / -1;
-			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-		.city-view-settings > .control-choice { justify-items: start; }
-	}
-	.chapter-aspects {
-		display: grid;
-		margin: var(--space-4) 0 0;
-		padding: 0;
-		list-style: none;
-	}
-	.chapter-aspect {
-		padding-block: var(--space-3);
-		border-block-end: var(--hair) solid var(--line);
-	}
-	.chapter-aspect-row {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		gap: var(--space-3);
-	}
-	.chapter-aspect h2 {
-		font-size: var(--text-m);
-		text-wrap: balance;
-	}
-	.chapter-aspect [role='status'] { margin-block-start: var(--space-2); }
-	.chapter-aspect-details {
-		display: grid;
-		gap: var(--space-3);
-		margin-block-start: var(--space-4);
-		min-inline-size: 0;
-	}
-	.chapter-aspect-values {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-4);
-		margin: 0;
-		font-variant-numeric: tabular-nums;
-	}
-	.chapter-aspect-values dt { color: var(--ink-2); }
-	.chapter-aspect-values dd { margin: 0; }
-	.chapter-aspect-metric { font-weight: 600; }
-	.chapter-aspect-disclosure {
-		min-inline-size: 0;
-		border: var(--hair) solid var(--line);
-		background: var(--paper-2);
-	}
-	.chapter-aspect-disclosure > summary {
-		padding: var(--space-2) var(--space-3);
-		cursor: pointer;
-	}
-	.chapter-aspect-disclosure[open] > summary {
-		border-block-end: var(--hair) solid var(--line);
-	}
-	.chapter-aspect-source {
-		margin: 0;
-		padding: var(--space-3);
-		max-block-size: 16rem;
-		overflow: auto;
-		background: var(--paper-2);
-		font: var(--text-xs) / 1.5 var(--font-mono);
-		tab-size: 2;
-	}
+
+	.city-steps .control-segments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }
+	.city-steps .control-segments > .control + .control { margin-inline-start: 0; }
 
 	/* Book frame */
 	.site-header {
@@ -1008,16 +929,13 @@
 		var(--structure-use-limit) 60%
 	);
 	--structure-use-limit: var(--height-high);
-	--structure-use-overload: oklch(0.73 0.13 315);
-	--structure-use-overload-high: oklch(0.57 0.17 305);
-	--structure-use-overload-severe: oklch(0.41 0.16 297);
+	--structure-use-overload: var(--rose-400);
+	--structure-use-overload-high: var(--rose-600);
+	--structure-use-overload-severe: var(--rose-800);
 }
 
 [data-theme='dark'] {
-	--structure-use-limit: oklch(0.51 0.1 54);
-	--structure-use-overload: oklch(0.79 0.12 315);
-	--structure-use-overload-high: oklch(0.67 0.16 305);
-	--structure-use-overload-severe: oklch(0.55 0.17 297);
+	--structure-use-limit: var(--amber-700);
 }
 
 @layer interface {
@@ -1055,57 +973,8 @@
 
 /* prettier-ignore */
 @layer interface {
-	.inspector-specimen { max-inline-size: 46rem; }
-	.inspector-panel, .inspector-kpis {
-		min-inline-size: 0;
-		border: var(--hair) solid var(--ink);
-		background: var(--paper);
-	}
-	.inspector-panel .control-accordion,
-	.inspector-panel .control-slider-field { inline-size: 100%; }
-	.inspector-panel .control-accordion-heading { border-block-start-color: var(--line); }
-	.inspector-panel .control-accordion > :first-child .control-accordion-heading { border-block-start: 0; }
-	.inspector-panel .control-accordion > * + * { margin-block-start: 0; }
-	.inspector-panel .control-accordion-trigger { background: var(--paper-2); color: var(--ink); }
-	.inspector-panel .control-accordion-trigger:is(:hover, :focus-visible) { background: var(--paper-3); }
-	.inspector-panel .control-accordion-panel { padding: var(--space-4); }
-	.inspector-panel .control-select-field, .inspector-controls > .cluster { min-inline-size: 0; }
-	.inspector-panel .control-select-field .control { justify-content: space-between; white-space: normal; }
+	.inspector-specimen { max-inline-size: 19rem; }
 	.inspector-controls { display: grid; gap: var(--space-4); }
-	.inspector-preset, .inspector-status[data-visible='true'] {
-		display: grid;
-		padding: var(--space-3) var(--space-4);
-	}
-	.inspector-preset { border-block-end: var(--hair) solid var(--line); }
-	.inspector-status[data-visible='true'] {
-		grid-template-columns: 1fr auto;
-		align-items: center;
-		gap: var(--space-2);
-		border-block-start: var(--hair) solid var(--line);
-	}
-	.inspector-status > button { grid-column: 2; }
-	.inspector-status > .control-icon-button { --control-size: var(--ctl-c); }
-	.inspector-kpis dl { margin: 0; }
-	.inspector-kpi {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: var(--space-1) var(--space-3);
-		padding: var(--space-3) var(--space-4);
-	}
-	.inspector-kpi + .inspector-kpi, .inspector-legend { border-block-start: var(--hair) solid var(--line); }
-	.inspector-kpi dt, .inspector-legend { color: var(--ink-2); }
-	.inspector-kpi dd { margin: 0; font-size: var(--text-s); }
-	.inspector-visually-hidden {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-	}
-	.inspector-legend { padding: var(--space-3) var(--space-4); }
 	.inspector-parameter-table { max-inline-size: 54rem; font-size: var(--text-s); }
 	.inspector-parameter-table th[scope='row'] { inline-size: auto; }
 	.inspector-parameter-table td:last-child, .inspector-parameter-table th:last-child { padding-inline-end: 0; }
@@ -1131,24 +1000,34 @@
 		min-inline-size: 0;
 	}
 	.demo-shell[data-code-open='true'] { grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem); }
+	.demo-shell[data-module-preset] {
+		/* Size for Geist Mono's 0.6em advance plus gutters, padding and scrollbar. */
+		--code-columns: 52;
+		--code-panel-width: calc(var(--code-columns) * 0.6 * var(--text-s) + 4.25rem);
+	}
+	.demo-shell[data-code-open='true'][data-module-preset] {
+		grid-template-columns: minmax(0, 1fr) minmax(20rem, var(--code-panel-width));
+	}
 	.demo-shell > p { grid-column: 1 / -1; margin: 0; }
 	.demo-stage { min-inline-size: 0; }
-	.demo-stage > .frame { inline-size: 100%; }
+	.demo-stage .frame { inline-size: 100%; }
 	.chapter-hero.demo-shell {
 		--landscape-frame-height: clamp(20rem, 54svh, 34rem);
 		touch-action: auto;
 	}
-	.chapter-hero .demo-stage > .frame { block-size: var(--landscape-frame-height); aspect-ratio: auto; }
+	.chapter-hero .demo-stage .frame { block-size: var(--landscape-frame-height); aspect-ratio: auto; }
 	.sidebar {
-		display: grid;
-		align-content: start;
+		display: flex;
+		flex-direction: column;
 		min-inline-size: 0;
 		border: var(--hair) solid var(--ink);
 		background: var(--paper);
 	}
-	.chapter-hero > .sidebar { max-block-size: var(--landscape-frame-height); overflow-y: auto; overscroll-behavior: contain; }
+	.chapter-hero > .sidebar { max-block-size: var(--landscape-frame-height); }
+	.sidebar-body { overflow-y: auto; overscroll-behavior: contain; }
 	.sidebar-head {
 		display: flex;
+		flex-shrink: 0;
 		align-items: center;
 		gap: var(--space-1);
 		padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
@@ -1164,33 +1043,40 @@
 	.sidebar .control-accordion-trigger { background: var(--paper-2); color: var(--ink); }
 	.sidebar .control-accordion-trigger:is(:hover, :focus-visible) { background: var(--paper-3); }
 	.sidebar .control-accordion-panel { padding: var(--space-3) var(--space-4) var(--space-4); }
+	.sidebar .control-accordion-panel[data-state='open'] { display: grid; gap: var(--space-3); }
+	.sidebar .control-segments, .sidebar .control-tool-bar { flex-wrap: wrap; }
+	.sidebar .control-tool-bar { row-gap: var(--space-1); }
+	.sidebar .control-tool + .control-tool { margin: 0; }
+	@media (pointer: fine) {
+		.sidebar .control-tool { --control-size: var(--ctl-c); inline-size: var(--control-size); }
+	}
+	.sidebar .control-tool-rule { block-size: auto; inline-size: var(--space-2); }
+	.sidebar .control-specimens { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.sidebar .control-specimen > svg { block-size: 2.5rem; }
 	.sidebar .control-select-field, .sidebar .inspector-controls > .cluster { min-inline-size: 0; }
 	.sidebar .control-select-field .control { justify-content: space-between; white-space: normal; }
 	.sidebar-row { align-items: center; column-gap: var(--space-2); }
 	.sidebar-row .control { --control-size: var(--ctl-c); }
 	.sidebar-preset { display: grid; gap: var(--space-3); }
-	.sidebar-preset:focus { outline: none; }
 	.sidebar-status { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-2); }
 	.sidebar-status > .control-icon-button { --control-size: var(--ctl-c); }
 	.sidebar .control-accordion-panel:has(> .code-editor) { padding: 0; }
 	.sidebar .code-editor { border: 0; }
 	/* Fullscreen: the stage fills the screen and the sidebar floats over it. */
 	.demo-shell:fullscreen { display: block; position: relative; overflow: hidden; background: var(--paper); }
-	.demo-shell:fullscreen > .demo-stage, .demo-shell:fullscreen > .demo-stage > .frame { block-size: 100%; }
-	.demo-shell:fullscreen > .demo-stage > .frame { border: 0; }
+	.demo-shell:fullscreen :is(.demo-stage, .sandbox-stage, .demo-stage .frame) { block-size: 100%; }
+	.demo-shell:fullscreen > .demo-stage .frame { border: 0; }
 	.demo-shell:fullscreen > .sidebar {
 		position: absolute;
 		inset-block-start: var(--space-4);
 		inset-inline-end: var(--space-4);
 		inline-size: min(20rem, calc(100% - 2 * var(--space-4)));
 		max-block-size: calc(100% - 2 * var(--space-4));
-		overflow-y: auto;
-		overscroll-behavior: contain;
 		border-color: var(--line);
 		background: var(--overlay-surface);
 		backdrop-filter: blur(var(--overlay-blur));
 	}
-	.demo-shell[data-code-open='true']:fullscreen > .sidebar { inline-size: min(30rem, calc(100% - 2 * var(--space-4))); }
+	.demo-shell[data-code-open='true']:fullscreen > .sidebar { inline-size: min(var(--code-panel-width, 30rem), calc(100% - 2 * var(--space-4))); }
 	.demo-shell:fullscreen .sidebar :is(.control-accordion-trigger, .control-accordion-panel) { background: transparent; }
 	.demo-shell:fullscreen .sidebar .control-accordion-trigger:is(:hover, :focus-visible) { background: var(--ink); color: var(--paper); }
 	.demo-shell:fullscreen > p {
@@ -1205,6 +1091,8 @@
 		border: var(--hair) solid var(--ink);
 		background: var(--paper);
 	}
+	.code-editor-sections { gap: var(--space-1); padding: var(--space-1); border-block-end: var(--hair) solid var(--line); }
+	.code-editor-sections .control { padding-inline: var(--space-1); text-transform: none; }
 	.code-editor-status { padding: var(--space-3); }
 	.code-editor-diagnostics {
 		margin: 0;
@@ -1218,8 +1106,8 @@
 	.code-editor-diagnostics .control { white-space: normal; text-align: start; text-transform: none; max-inline-size: 100%; }
 	@media (max-width: 720px) {
 		.chapter-hero.demo-shell { --landscape-frame-height: clamp(17rem, 40svh, 23rem); }
-		.demo-shell, .demo-shell[data-code-open='true'] { grid-template-columns: minmax(0, 1fr); }
-		.chapter-hero > .sidebar { max-block-size: none; overflow-y: visible; }
+		.demo-shell, .demo-shell[data-code-open='true'], .demo-shell[data-code-open='true'][data-module-preset] { grid-template-columns: minmax(0, 1fr); }
+		.chapter-hero > .sidebar { max-block-size: none; }
 		.demo-shell:fullscreen > .sidebar,
 		.demo-shell[data-code-open='true']:fullscreen > .sidebar {
 			inset-block: auto var(--space-3);
@@ -1240,6 +1128,52 @@
 }
 .code-editor .code-editor-host .cm-content {
 	caret-color: var(--ink);
+}
+.code-editor .code-editor-host .code-editor-line {
+	padding-inline-start: calc(4px + var(--code-indent));
+	text-indent: calc(-1 * var(--code-indent));
+}
+.code-editor .code-indent-4 {
+	--code-indent: 4ch;
+}
+.code-editor .code-indent-5 {
+	--code-indent: 5ch;
+}
+.code-editor .code-indent-6 {
+	--code-indent: 6ch;
+}
+.code-editor .code-indent-7 {
+	--code-indent: 7ch;
+}
+.code-editor .code-indent-8 {
+	--code-indent: 8ch;
+}
+.code-editor .code-indent-9 {
+	--code-indent: 9ch;
+}
+.code-editor .code-indent-10 {
+	--code-indent: 10ch;
+}
+.code-editor .code-indent-11 {
+	--code-indent: 11ch;
+}
+.code-editor .code-indent-12 {
+	--code-indent: 12ch;
+}
+.code-editor .code-indent-13 {
+	--code-indent: 13ch;
+}
+.code-editor .code-indent-14 {
+	--code-indent: 14ch;
+}
+.code-editor .code-indent-15 {
+	--code-indent: 15ch;
+}
+.code-editor .code-indent-16 {
+	--code-indent: 16ch;
+}
+.code-editor .code-editor-host .code-editor-token {
+	white-space: nowrap;
 }
 .code-editor .code-editor-host .cm-gutters {
 	background: var(--paper-2);

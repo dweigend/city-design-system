@@ -2,6 +2,7 @@ import type { InputSchema } from '$lib/core/params';
 import type { View } from '$lib/scene/stage';
 import type { Diagnostic } from '$lib/ui/code-editor';
 import { defaults } from '../../config/inspector';
+import type { DemoResult, DemoRun } from './demo-wire';
 import { normalizeInput } from './input';
 import type { CodeResult, Frame, Input, Preset } from './types';
 
@@ -10,6 +11,8 @@ type Evaluate = (source: string, input: Input, signal: AbortSignal) => Promise<C
 type Production = Readonly<{ revision: number }> &
 	(Readonly<{ kind: 'preset' | 'model'; preset: Preset }> | Readonly<{ kind: 'request' }>);
 
+type ModulePreset = Preset & { inputs: InputSchema };
+
 export type SessionOptions = Readonly<{
 	schema: InputSchema;
 	presets: readonly Preset[];
@@ -17,14 +20,27 @@ export type SessionOptions = Readonly<{
 	initialPreset?: string;
 	initialView: View;
 	includeSchema?: boolean;
-	produce: (input: Input, signal: AbortSignal, job: Production) => Frame | Promise<Frame>;
-	evaluate?: Evaluate;
-}>;
+}> &
+	(
+		| {
+				produce: (input: Input, signal: AbortSignal, job: Production) => Frame | Promise<Frame>;
+				evaluate?: Evaluate;
+				run?: never;
+		  }
+		| {
+				presets: readonly ModulePreset[];
+				run: (job: DemoRun, signal: AbortSignal) => Promise<DemoResult>;
+				produce?: never;
+				evaluate?: never;
+				initialValues?: Input;
+		  }
+	);
 
 type Snapshot = Readonly<{
 	preset: Preset;
 	source: string;
 	input: Input;
+	inputs: InputSchema;
 	frame: Frame;
 	view: View;
 	revision: number;
@@ -55,6 +71,8 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	const initial =
 		options.initialPreset === undefined ? presets[0] : findPreset(options.initialPreset);
 	if (!initial) throw new Error('An inspector session needs a preset');
+	let values: Input = options.run ? (options.initialValues ?? {}) : {};
+	let sourceAccepted: string | undefined;
 	let presetInput = normalizeInput(schema, initial.input);
 	const differsFromPreset = (input: Input) =>
 		Object.entries(presetInput).some(([key, value]) => !Object.is(input[key], value));
@@ -63,6 +81,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		preset: initial,
 		source: initial.source,
 		input: initialInput,
+		inputs: schema,
 		frame: options.initialFrame,
 		view: options.initialFrame.view ?? initial.view ?? options.initialView,
 		revision: 0,
@@ -75,6 +94,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	let active: Job | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let viewRevision = 0;
+	let presetViewRevision: number | undefined;
 	let closed = false;
 	let resumeSource = false;
 	let edited: { kind: 'frame'; source: string } | { kind: 'request' } | undefined;
@@ -98,11 +118,15 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		active = undefined;
 	}
 
-	function begin(kind: Job['kind'], patch: Partial<Snapshot>) {
+	function begin(
+		kind: Job['kind'],
+		patch: Partial<Snapshot>,
+		diagnostics = [] as Snapshot['diagnostics']
+	) {
 		cancel();
 		const job = { controller: new AbortController(), viewRevision, kind };
 		active = job;
-		update({ ...patch, revision: snapshot.revision + 1, pending: true, diagnostics: [] });
+		update({ ...patch, revision: snapshot.revision + 1, pending: true, diagnostics });
 		return job;
 	}
 
@@ -145,6 +169,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			const production: Production = request
 				? { revision, kind: 'request' }
 				: { revision, kind: job.kind === 'preset' ? 'preset' : 'model', preset };
+			if (!produce) throw new Error('Inspector session has no production function');
 			const frame = await produce(input, job.controller.signal, production);
 			if (!current(job)) return;
 			accept(job, frame);
@@ -178,33 +203,100 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		}
 	}
 
+	async function draw(job: Job, source?: string) {
+		if (!options.run) return;
+		const { revision, preset, inputs } = snapshot;
+		const inputKinds = Object.fromEntries(
+			Object.entries(inputs).map(([key, field]) => [key, field.kind ?? 'number'])
+		);
+		try {
+			const result = await options.run(
+				{
+					revision,
+					preset: preset.id,
+					source,
+					values,
+					inputKinds
+				},
+				job.controller.signal
+			);
+			if (!current(job)) return;
+			if (!result.ok) {
+				fail(job, result.diagnostic);
+				return;
+			}
+			const { frame, inputs: nextInputs } = result;
+			values = Object.fromEntries(
+				Object.entries(values).filter(
+					([key]) =>
+						Object.hasOwn(nextInputs, key) && (nextInputs[key].kind ?? 'number') === inputKinds[key]
+				)
+			);
+			sourceAccepted = source;
+			active = undefined;
+			const maySetView = presetViewRevision === viewRevision;
+			presetViewRevision = undefined;
+			update({
+				inputs: nextInputs,
+				input: frame.input,
+				frame,
+				pending: false,
+				view: maySetView ? (frame.view ?? options.initialView) : snapshot.view
+			});
+		} catch (error) {
+			report(job, error);
+		}
+	}
+
 	function selectPreset(id: string) {
 		if (closed) return;
 		const preset = findPreset(id);
-		const input = normalizeInput(schema, preset.input);
+		const inputs = 'inputs' in preset ? (preset as ModulePreset).inputs : schema;
+		const input = normalizeInput(inputs, preset.input);
+		values = {};
+		sourceAccepted = undefined;
 		presetInput = input;
 		resumeSource = false;
 		edited = undefined;
 		const job = begin('preset', {
 			preset,
+			inputs,
 			input,
 			source: preset.source,
 			modified: false,
 			view: preset.view ?? options.initialView
 		});
-		void generate(job, input);
+		if (options.run) {
+			presetViewRevision = viewRevision;
+			void draw(job);
+		} else void generate(job, input);
 	}
 
 	function commitModel(job: Job, input: Input) {
-		if (edited?.kind === 'frame') void evaluate(job, edited.source, input);
+		if (options.run) void draw(job, sourceAccepted);
+		else if (edited?.kind === 'frame') void evaluate(job, edited.source, input);
 		else void generate(job, input);
 	}
 
 	function setInput(input: Input, commit = true) {
 		if (closed) return;
 		if (active?.kind === 'source') resumeSource = true;
-		const normalized = normalizeInput(schema, input);
-		const job = begin(commit ? 'model' : 'draft', { input: normalized, modified: true });
+		const normalized = normalizeInput(snapshot.inputs, input);
+		if (options.run) {
+			values = {
+				...values,
+				...Object.fromEntries(
+					Object.entries(normalized).filter(
+						([key, value]) => !Object.is(snapshot.input[key], value)
+					)
+				)
+			};
+		}
+		const job = begin(
+			commit ? 'model' : 'draft',
+			{ input: normalized, modified: true },
+			options.run ? snapshot.diagnostics : []
+		);
 		if (commit) commitModel(job, normalized);
 	}
 
@@ -213,6 +305,11 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			return snapshot;
 		},
 		presets,
+		start() {
+			if (closed || !options.run || snapshot.revision !== 0) return;
+			if (options.initialFrame.view === undefined) presetViewRevision = viewRevision;
+			void draw(begin('preset', {}));
+		},
 		setCodeOpen(codeOpen: boolean) {
 			if (closed || codeOpen === snapshot.codeOpen) return;
 			// Hiding the editor leaves its current job running. Retry only a draft
@@ -221,7 +318,8 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 				resumeSource = false;
 				const { source, input } = snapshot;
 				const job = begin('source', { codeOpen });
-				void evaluate(job, source, input);
+				if (options.run) void draw(job, source === snapshot.preset.source ? undefined : source);
+				else void evaluate(job, source, input);
 			} else update({ codeOpen });
 		},
 		editSource(source: string) {
@@ -231,7 +329,8 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			const job = begin('source', { source, modified: false });
 			timer = setTimeout(() => {
 				timer = undefined;
-				void evaluate(job, source, input);
+				if (options.run) void draw(job, source === snapshot.preset.source ? undefined : source);
+				else void evaluate(job, source, input);
 			}, defaults.codeDebounceMs);
 		},
 		setInput,

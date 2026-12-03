@@ -1,0 +1,55 @@
+{
+	"format": "sandbox/3",
+	"world": {
+		"id": "[\"city-plan/1\",1201,\"organic\",60,[0,0],-1.5707963267948966,[\"valley\",1201]]",
+		"planScope": "[\"terrain-plan/1\",null,\"organic\",1201,65,0,0,-1.5707963267948966]",
+		"seed": 1201,
+		"terrainRevision": "[\"valley\",4,1201,{\"sinuosity\":1.15,\"relief\":0,\"runoff\":1}]",
+		"topologyRevision": "2992ab70a4f9fad2",
+		"registryRevision": "city-assets/3"
+	},
+	"strokes": [
+		[
+			{
+				"kind": "place",
+				"assetId": "house/court-neutral",
+				"host": {
+					"v": 1,
+					"world": "[\"city-plan/1\",1201,\"organic\",60,[0,0],-1.5707963267948966,[\"valley\",1201]]",
+					"kind": "parcel",
+					"key": "[\"[\\\"face/base/-2,4/base/-3,4/base/-3,5/split/base/-2,4\\\"]\",[0,0,0,0]]"
+				},
+				"params": {
+					"complexity": 0.5,
+					"height": 4,
+					"width": 9
+				},
+				"seed": 3665137930
+			}
+		],
+		[
+			{
+				"kind": "place",
+				"assetId": "park/grove",
+				"host": {
+					"v": 1,
+					"world": "[\"city-plan/1\",1201,\"organic\",60,[0,0],-1.5707963267948966,[\"valley\",1201]]",
+					"kind": "parcel",
+					"key": "[\"[\\\"face/base/-2,4/base/-3,4/base/-3,5/split/base/-2,4\\\"]\",[0,0,0,1]]"
+				},
+				"params": {
+					"density": 5,
+					"height": 8
+				},
+				"seed": 1771340845
+			}
+		],
+		[
+			{
+				"kind": "remove",
+				"id": "[\"[\\\"city-plan/1\\\",1201,\\\"organic\\\",60,[0,0],-1.5707963267948966,[\\\"valley\\\",1201]]\",\"parcel\",\"[\\\"[\\\\\\\"face/base/-2,4/base/-3,4/base/-3,5/split/base/-2,4\\\\\\\"]\\\",[0,0,0,1]]\"]"
+			}
+		]
+	],
+	"position": 2
+}

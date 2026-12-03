@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import * as appearance from '../material';
 import { createClad, familyNames, readFamily, type Patch } from '../../domain/material';
-import { functionColourDistance } from '../material';
+import { functionColourDistance, sedimentLightnessGap } from '../material';
 import { existing, modelTones, paintClad, readMaterialSurface, readModelSurface } from './index';
 
 const css = await Bun.file(new URL('../../../app.css', import.meta.url)).text();
@@ -13,15 +13,51 @@ const lightTheme = block(':root,');
 const dark = block("[data-theme='dark'] {");
 const defined = (text: string, token: string) => new RegExp(`^\\s*${token}:`, 'm').test(text);
 
-/** An oklch literal of a token in one theme block as Oklab, or undefined for a derived token. */
-function oklab(text: string, token: string): [number, number, number] | undefined {
-	const match = new RegExp(`^\\s*${token}:\\s*oklch\\(([\\d.]+) ([\\d.]+) ([\\d.]+)\\)`, 'm').exec(
-		text
-	);
-	if (!match) return undefined;
-	const [l, c, h] = match.slice(1).map(Number);
+type Lab = [number, number, number];
+
+const declared = (text: string, token: string) =>
+	new RegExp(`^\\s*${token}:\\s*(.+);$`, 'm').exec(text)?.[1];
+const fromLch = (l: number, c: number, h: number): Lab => {
 	const radians = (h * Math.PI) / 180;
 	return [l, c * Math.cos(radians), c * Math.sin(radians)];
+};
+
+/**
+ * A token of one theme as Oklab, following ladder steps (`var`), relative chroma
+ * (`oklch(from …)`) and Oklab mixes; a token the theme leaves out comes from the light theme.
+ */
+function oklab(text: string, token: string): Lab | undefined {
+	const value = declared(text, token) ?? declared(lightTheme, token);
+	if (!value) return undefined;
+	const resolve = (name: string) => oklab(text, name);
+	const literal = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(value);
+	if (literal) {
+		const [l, c, h] = literal.slice(1).map(Number);
+		return fromLch(l, c, h);
+	}
+	const reference = /^var\((--[\w-]+)\)$/.exec(value);
+	if (reference) return resolve(reference[1]);
+	const relative = /^oklch\(from var\((--[\w-]+)\) l (?:calc\(c \* ([\d.]+)\)|([\d.]+)) h\)$/.exec(
+		value
+	);
+	if (relative) {
+		const base = resolve(relative[1]);
+		if (!base) return undefined;
+		const chroma = Math.hypot(base[1], base[2]);
+		const c = relative[2] ? chroma * Number(relative[2]) : Number(relative[3]);
+		return [base[0], (base[1] / chroma) * c, (base[2] / chroma) * c];
+	}
+	const mix =
+		/^color-mix\(in oklab, var\((--[\w-]+)\)(?: ([\d.]+)%)?, var\((--[\w-]+)\)(?: ([\d.]+)%)?\)$/.exec(
+			value
+		);
+	if (mix) {
+		const [first, second] = [resolve(mix[1]), resolve(mix[3])];
+		if (!first || !second) return undefined;
+		const share = mix[2] ? Number(mix[2]) / 100 : mix[4] ? 1 - Number(mix[4]) / 100 : 0.5;
+		return first.map((component, i) => component * share + second[i] * (1 - share)) as Lab;
+	}
+	return undefined;
 }
 
 const flows = ['--cat-living', '--cat-health', '--cat-mobility', '--cat-business', '--cat-nature'];
@@ -49,11 +85,11 @@ test('the palette is complete for every family, slot, tone and display, in light
 });
 
 test('every model tone stays the configured distance from every flow colour in both themes', () => {
-	const flowColours = flows.map((token) => oklab(lightTheme, token));
-	for (const theme of [lightTheme, dark])
+	for (const theme of [lightTheme, dark]) {
+		const flowColours = flows.map((token) => oklab(theme, token));
 		for (const token of tones('--model-ink').filter((name) => name !== '--model-ink')) {
 			const tone = oklab(theme, token);
-			expect({ token, literal: tone !== undefined }).toEqual({ token, literal: true });
+			expect({ token, resolved: tone !== undefined }).toEqual({ token, resolved: true });
 			for (const [i, flow] of flowColours.entries()) {
 				if (!tone || !flow) throw new Error(`Missing ${token} or ${flows[i]}`);
 				const distance = Math.hypot(tone[0] - flow[0], tone[1] - flow[1], tone[2] - flow[2]);
@@ -64,13 +100,14 @@ test('every model tone stays the configured distance from every flow colour in b
 				});
 			}
 		}
+	}
 });
 
 test('public-space focus stays distinct from path pink, flow colors and model surfaces', () => {
-	const own = oklab(lightTheme, '--house-public');
-	if (!own) throw new Error('Expected a literal public-space color');
 	expect(lightTheme).toMatch(/--path:\s*var\(--cat-business\)/);
 	for (const theme of [lightTheme, dark]) {
+		const own = oklab(theme, '--house-public');
+		if (!own) throw new Error('Expected a resolvable public-space color');
 		for (const token of [...flows, ...tones('--body-living'), '--cat-foliage']) {
 			const other = oklab(theme, token) ?? oklab(lightTheme, token);
 			if (!other) throw new Error('Missing palette token ' + token);
@@ -94,6 +131,70 @@ test('model materials use model tones only, and the transparency view is neutral
 	expect(readModelSurface({ family: 'board', tone: 'blue' }, 'normal').color).toBe('--model-blue');
 	expect(readModelSurface({ family: 'cork' }, 'normal').grain).toBeDefined();
 	expect(readModelSurface({ family: 'cork' }, 'normal', false).grain).toBeUndefined();
+});
+
+/** Every declaration of every rule whose selector starts with the dark theme. */
+const darkDeclarations = [...css.matchAll(/^\[data-theme='dark'\][^{]*\{([^}]*)\}/gm)].flatMap(
+	([, body]) => [...body.matchAll(/^\s*([\w-]+):\s*([^;]+);/gm)].map(([, name, value]) => ({ name, value }))
+);
+/** Words a colour value may hold besides custom properties: functions, spaces and channels. */
+const colourWords = new Set([
+	'var',
+	'calc',
+	'oklch',
+	'oklab',
+	'from',
+	'in',
+	'color-mix',
+	'srgb',
+	'srgb-linear',
+	'transparent',
+	'currentColor',
+	'l',
+	'c',
+	'h'
+]);
+
+test('every dark colour is a ladder step: no literal, hex or named colour in any dark rule', () => {
+	expect(darkDeclarations.length).toBeGreaterThan(40);
+	for (const { name, value } of darkDeclarations) {
+		if (name === 'color-scheme') continue;
+		const words = value
+			.replace(/var\(--[\w-]+\)/g, '')
+			.match(/[a-z][\w-]*/gi)
+			?.filter((word) => !colourWords.has(word));
+		const literal = /#[\da-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch)\(|\boklch\(\s*[\d.]/i.test(value);
+		expect({ name, value, literal, words: words ?? [] }).toEqual({
+			name,
+			value,
+			literal: false,
+			words: []
+		});
+	}
+	for (const token of [...flows, ...tones('--model-ink'), '--paper', '--ink', '--blueprint'])
+		for (const theme of [lightTheme, dark])
+			expect({ token, resolved: oklab(theme, token) !== undefined }).toEqual({
+				token,
+				resolved: true
+			});
+});
+
+test('neighbouring sediment bands keep the configured lightness step in both themes', () => {
+	const bands = ['bedrock', 'limestone', 'sandstone', 'humus'].map((band) => `--sediment-${band}`);
+	for (const [name, theme] of [
+		['light', lightTheme],
+		['dark', dark]
+	] as const)
+		for (const [i, token] of bands.slice(1).entries()) {
+			const [below, above] = [oklab(theme, bands[i]), oklab(theme, token)];
+			if (!below || !above) throw new Error(`Missing ${bands[i]} or ${token}`);
+			const gap = Math.abs(above[0] - below[0]);
+			expect({ name, token, apart: gap >= sedimentLightnessGap }).toEqual({
+				name,
+				token,
+				apart: true
+			});
+		}
 });
 
 const patch: Patch = {
@@ -199,6 +300,7 @@ test('the scene material entry exposes only appearance settings', () => {
 	expect(Object.keys(appearance).sort()).toEqual([
 		'functionColourDistance',
 		'modelGrain',
-		'pencilStroke'
+		'pencilStroke',
+		'sedimentLightnessGap'
 	]);
 });

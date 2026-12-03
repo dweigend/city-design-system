@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { defineChoice, defineInput, resolveInput, type InputValues } from '$lib/core/params';
-	import { InspectorPanel, KpiList, ParameterTable, type InspectorGroup } from '$lib/ui/inspector';
-	import { Select } from '$lib/ui/select';
+	import { InspectorControls, ParameterTable, type InspectorGroup } from '$lib/ui/inspector';
+	import { Sidebar, SidebarSection } from '$lib/ui/sidebar';
+	import PresetSection from '../_inspector/PresetSection.svelte';
 
 	const schema = defineInput({
 		width: { label: 'Block width', unit: 'm', default: 12, min: 6, max: 24, step: 1 },
@@ -51,7 +52,6 @@
 			values.grid !== presetValues.grid ||
 			values.view !== presetValues.view
 	);
-	const viewLabel = $derived(view.options.find((option) => option.value === values.view)?.label);
 	const groups = $derived<InspectorGroup[]>([
 		{
 			id: 'footprint',
@@ -103,29 +103,18 @@
 
 <section class="stack" aria-labelledby="inspector-specimen">
 	<h2 id="inspector-specimen">Inspector</h2>
-	<div class="grid grid-aside inspector-specimen">
-		<InspectorPanel {groups} {modified} onReset={reset}>
-			{#snippet preset()}
-				<Select label="Preset" items={presets} bind:value={() => presetId, selectPreset} />
-			{/snippet}
-		</InspectorPanel>
-		<KpiList
-			readings={[
-				{
-					id: 'area',
-					label: 'Footprint area',
-					value: values.width * values.depth,
-					unit: 'm²',
-					precision: 1
-				},
-				{ id: 'view', label: 'Drawing view', value: viewLabel ?? null },
-				{ id: 'clearance', label: 'Roof clearance', value: null, unit: 'm' }
-			]}
-		>
-			{#snippet legend()}
-				<p class="data" role="status">Drawing {drawing} · Grid {values.grid ? 'on' : 'off'}</p>
-			{/snippet}
-		</KpiList>
+	<div class="inspector-specimen">
+		<Sidebar label="Drawing controls" open={['preset', 'footprint']}>
+			<PresetSection items={presets} value={presetId} select={selectPreset} {modified} {reset} />
+			{#each groups as group (group.id)}
+				<SidebarSection value={group.id} label={group.label}>
+					<InspectorControls {group} />
+					{#if group.id === 'drawing'}
+						<p class="small" role="status">Drawing {drawing} · Grid {values.grid ? 'on' : 'off'}</p>
+					{/if}
+				</SidebarSection>
+			{/each}
+		</Sidebar>
 	</div>
 	<ParameterTable parameters={[width, depth, grid, view]} />
 </section>

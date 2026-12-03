@@ -7,6 +7,7 @@
 		Dices,
 		Download,
 		Eraser,
+		Image,
 		Layers,
 		LocateFixed,
 		Maximize,
@@ -17,6 +18,7 @@
 		PanelRightOpen,
 		Paintbrush,
 		Redo2,
+		Rotate3d,
 		RotateCcw,
 		SlidersHorizontal,
 		Square,
@@ -52,7 +54,9 @@
 		box: Box,
 		square: Square,
 		'panel-close': PanelRightClose,
-		'panel-open': PanelRightOpen
+		'panel-open': PanelRightOpen,
+		'rotate-3d': Rotate3d,
+		image: Image
 	} satisfies Record<IconName, typeof X>;
 
 	interface Props {

@@ -1,13 +1,4 @@
-import {
-	Box3,
-	Group,
-	Mesh,
-	MeshBasicNodeMaterial,
-	Raycaster,
-	Sphere,
-	Vector3,
-	Vector4
-} from 'three/webgpu';
+import { Box3, Group, Mesh, Raycaster, Sphere, Vector3, Vector4 } from 'three/webgpu';
 import type { Bounds3, Vec2, Vec3 } from '../../core/geometry';
 import type { Drawable } from '../surface';
 import {
@@ -17,12 +8,14 @@ import {
 	packChunk,
 	type BatchedPart
 } from './batch';
-import { individualSectionMask, verticalTransform } from './dissection';
+import { verticalTransform } from './dissection';
 import type { strokeMaterials } from './edges';
 import { projectGround } from './ground';
-import { projectPart, replaceTerrain, styleIndividual, warpPart } from './part';
+import { individualMaterials } from './individual-materials';
+import { projectPart, replaceTerrain, setPartWarp, styleIndividual } from './part';
 import { batchMaterials, createRows, type PartLook } from './rows';
 import type { drawingPalette } from './tone';
+import { readPartWarp } from './warp';
 
 export function hasSameGeometry(
 	parts: readonly { drawable: Drawable }[],
@@ -159,8 +152,7 @@ export function createContent(
 	group.add(individuals);
 	const rows = createRows();
 	const materials = batchMaterials(rows, palette, strokes, landscape);
-	const veil = new MeshBasicNodeMaterial({ colorWrite: false });
-	veil.maskNode = individualSectionMask();
+	const standalone = individualMaterials(strokes, landscape);
 	const chunks = new Map<string, Chunk>();
 	const repack = new Set<string>();
 	const restyle = new Set<Part>();
@@ -175,7 +167,6 @@ export function createContent(
 	let clippingBounds = frameBounds;
 	let boundsDirty = true;
 	let chunkBuilds = 0;
-	let individualMaterials = 0;
 
 	function removeGround() {
 		if (!ground) return;
@@ -218,7 +209,7 @@ export function createContent(
 		if (previous === drawable) return;
 		part.drawable = drawable;
 		if (previous.warp?.amount !== drawable.warp?.amount) {
-			warpPart(part);
+			setPartWarp(part);
 			boundsDirty = true;
 		}
 		if (previous.visible !== drawable.visible || previous.vertical !== drawable.vertical)
@@ -228,19 +219,15 @@ export function createContent(
 
 	function add(drawable: Drawable) {
 		const part: Part = {
-			...projectPart(drawable, strokes, palette, landscape),
+			...projectPart(drawable, standalone, palette, landscape),
 			row: /* Exact arithmetic: an unallocated row is outside the nonnegative index range. */ -1
 		};
-		warpPart(part);
+		setPartWarp(part);
 		if (part.fill) {
 			individuals.add(part.fill.mesh);
-			individualMaterials++;
+			individualParts.add(part);
 		}
-		for (const { line, owned } of part.individual) {
-			individuals.add(line);
-			if (owned) individualMaterials++;
-		}
-		if (part.fill || part.individual.length) individualParts.add(part);
+		for (const { line } of part.individual) individuals.add(line);
 		if (drawable.finish === 'terrain') terrain.add(part);
 		if ((part.arrays?.indices.length && drawable.finish !== 'line') || part.sources.length) {
 			part.row = rows.allocate();
@@ -266,7 +253,6 @@ export function createContent(
 		}
 		const { fill, individual } = part;
 		if (fill) {
-			individualMaterials--;
 			fill.mesh.removeFromParent();
 			fill.veil?.removeFromParent();
 			fill.veil?.dispose();
@@ -276,13 +262,9 @@ export function createContent(
 			fill.drawing.atlas?.image.dispose();
 		}
 		const geometry = new Set(individual.map(({ line }) => line.geometry));
-		for (const { line, owned } of individual) {
+		for (const { line } of individual) {
 			line.removeFromParent();
 			line.dispose();
-			if (owned) {
-				individualMaterials--;
-				line.material.dispose();
-			}
 		}
 		for (const item of geometry) item.dispose();
 	}
@@ -323,7 +305,8 @@ export function createContent(
 		const fill = parts[index]?.fill;
 		if (!fill) return;
 		const local = fill.mesh.worldToLocal(hit.point);
-		const offsets = fill.warpTargets[0]?.offsets;
+		const offsets = fill.warp?.offsets;
+		const amount = readPartWarp(fill.mesh);
 		let dx = 0;
 		let dy = 0;
 		if (offsets && hit.face && hit.barycoord) {
@@ -336,7 +319,7 @@ export function createContent(
 		}
 		return {
 			index,
-			position: [local.x - dx * fill.warpAmount, local.y - dy * fill.warpAmount, local.z],
+			position: [local.x - dx * amount, local.y - dy * amount, local.z],
 			warp: [dx, dy]
 		};
 	}
@@ -353,7 +336,13 @@ export function createContent(
 			return chunkBuilds;
 		},
 		get materialCount() {
-			return materials.count + strokes.materials.size + Number(!!ground) + individualMaterials + 1;
+			return (
+				materials.count +
+				strokes.materials.size +
+				Number(!!ground) +
+				individualParts.size +
+				standalone.count
+			);
 		},
 		get clippingBounds(): Bounds3 {
 			refreshBounds();
@@ -458,7 +447,7 @@ export function createContent(
 					if (updateBatchLook(part, look)) refresh.add(part.chunk);
 					rows.write(part.row, part.drawable, look);
 				}
-				if (part.fill || part.individual.length) styleIndividual(part, look, veil, landscape);
+				if (part.fill) styleIndividual(part, look, standalone, landscape);
 			}
 			restyle.clear();
 			for (const key of repack) {
@@ -489,7 +478,7 @@ export function createContent(
 			for (const chunk of chunks.values()) unpack(chunk);
 			detachChildren(group);
 			materials.delete();
-			veil.dispose();
+			standalone.delete();
 			rows.delete();
 			chunks.clear();
 			terrain.clear();

@@ -26,6 +26,8 @@
 	} from '../../../lib/scene/paths-projection';
 	import { projectFocus, type View } from '../../../lib/scene/stage';
 	import StageViewer from '../../StageViewer.svelte';
+	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import { SidebarSection } from '$lib/ui/sidebar';
 	import { projectValleyWindow } from '../../../lib/scene/valley-projection';
 	import { Button } from '../../../lib/ui/button';
 	import { Select } from '../../../lib/ui/select';
@@ -52,7 +54,6 @@
 	import { dockQuarter, portalRoute } from './demo';
 
 	const { choices: focusChoices } = pathsFocusPreset;
-	const format = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 	const grids: Record<CityPlanVariant, string> = {
 		organic: 'Organic',
 		square: 'Square',
@@ -63,10 +64,6 @@
 		voronoi: 'Voronoi'
 	};
 	const gridItems = cityPlanVariants.map((value) => ({ value, label: grids[value] }));
-	const views = [
-		{ value: 'iso', label: 'Iso' },
-		{ value: 'plan', label: 'Plan' }
-	];
 	const extents = [
 		{ value: 'town', label: 'Town' },
 		{ value: 'valley', label: 'Valley' }
@@ -81,13 +78,6 @@
 		stair: 'stairs',
 		'station-dock': 'deck'
 	};
-	const kinds: Record<CityMovementKind, string> = {
-		lane: 'Lanes',
-		bridge: 'Bridges',
-		stair: 'Stairs',
-		'station-dock': 'Station docks'
-	};
-
 	// The prerendered page uses defaults. The browser applies the requested acceptance view.
 	const query = $derived(building ? new URLSearchParams() : page.url.searchParams);
 
@@ -261,108 +251,76 @@
 		width: width === undefined ? undefined : Math.max(cityCameraMinimumWidthM, width),
 		offset: [numberFromQuery('x') ?? 0, numberFromQuery('y') ?? 0] as const
 	});
-	const distances = $derived.by(() => {
-		const totals: Record<CityMovementKind, number> = {
-			lane: 0,
-			bridge: 0,
-			stair: 0,
-			'station-dock': 0
-		};
-		for (const { kind, lengthM } of movement.network.edges) totals[kind] += lengthM;
-		return (Object.keys(totals) as CityMovementKind[]).map((kind) => ({
-			label: kinds[kind],
-			value: format.format(totals[kind] / 1000),
-			unit: 'km'
-		}));
-	});
-	const measurements = $derived([
-		...distances,
-		{ label: 'Rail', value: format.format((rail?.lengthM ?? 0) / 1000), unit: 'km' },
-		{ label: 'Stations', value: format.format(rail?.stations.length ?? 0), unit: '' },
-		...(showRoute && route
-			? [
-					{ label: 'Route', value: format.format(route.lengthM), unit: 'm' },
-					{ label: 'Climb', value: format.format(route.climbM), unit: 'm' }
-				]
-			: [])
-	]);
-
 	function drawSeed() {
 		seed = Math.floor(Random.create({ seed }).derive('new-city').number() * 2 ** 32);
 	}
 </script>
 
-<section class="grid grid-aside" aria-label="Walking network and elevated rail">
-	<div class="city-stage">
+<DemoShell
+	heroLabel="Walking network and elevated rail"
+	bind:view
+	openSections={['network', 'route']}
+>
+	{#snippet stage()}
 		<StageViewer
 			{drawables}
 			{view}
 			display="normal"
-			label="Pink walking routes and an elevated rail line with stations"
+			label={showRoute && route
+				? 'Highlighted walking route from a parcel portal to a station'
+				: 'Pink walking routes and an elevated rail line with stations'}
 			landscape
 			interactive
 			{presentation}
 			{fit}
 		/>
-		<div class="cluster">
-			<ToggleGroup
-				label="View"
-				items={views}
-				bind:value={() => view, (value) => (view = value === 'plan' ? 'plan' : 'iso')}
-			/>
-			<ToggleGroup label="Extent" items={extents} bind:value={extent} />
+	{/snippet}
+	{#snippet sections(portalTo)}
+		<SidebarSection value="network" label="Network">
+			<ToggleGroup label="Extent" showLabel items={extents} bind:value={extent} />
 			<Select
 				label="Focus"
 				items={focus.items}
+				{portalTo}
 				bind:value={
 					() => focus.active,
 					(value) => (requestedFocus = focusChoices.find((choice) => choice === value))
 				}
 			/>
-		</div>
-		<dl class="data cluster city-measurements" aria-live="polite">
-			{#each measurements as { label, value, unit } (label)}
-				<div>
-					<dt>{label}</dt>
-					<dd>
-						{value}{#if unit}&nbsp;{unit}{/if}
-					</dd>
-				</div>
-			{/each}
-		</dl>
-		{#if showRoute && !route}
-			<p class="small" role="status">No parcel portal reaches a station on the opposite bank.</p>
-		{/if}
-	</div>
-	<div class="stack">
-		<p>Pink lanes show the ground reserved for walking. Stairs connect them to station docks.</p>
-		<Button label="New town" onclick={drawSeed} />
-		<Select
-			label="Plan grid"
-			items={gridItems}
-			bind:value={
-				() => grid,
-				(value) =>
-					(grid = cityPlanVariants.find((variant) => variant === value) ?? cityPlanVariants[0])
-			}
-		/>
-		<div class="control-choice">
+			<Select
+				label="Plan grid"
+				items={gridItems}
+				{portalTo}
+				bind:value={
+					() => grid,
+					(value) =>
+						(grid = cityPlanVariants.find((variant) => variant === value) ?? cityPlanVariants[0])
+				}
+			/>
+			<Button label="New town" onclick={drawSeed} />
+		</SidebarSection>
+		<SidebarSection value="route" label="Station access">
 			<ToggleGroup
 				label="Portal to station route"
 				showLabel
 				items={routeChoices}
 				bind:value={routeMode}
 			/>
-		</div>
+			{#if showRoute && !route}
+				<p class="small" role="status">No parcel portal reaches a station on the opposite bank.</p>
+			{/if}
+		</SidebarSection>
 		{#if extent === 'valley'}
-			<Slider
-				label={valleyParams.relief.label}
-				min={valleyParams.relief.min}
-				max={valleyParams.relief.max}
-				step={valleyParams.relief.step}
-				bind:value={reliefDraft}
-				onCommit={(value: number) => (relief = value)}
-			/>
+			<SidebarSection value="terrain" label="Terrain">
+				<Slider
+					label={valleyParams.relief.label}
+					min={valleyParams.relief.min}
+					max={valleyParams.relief.max}
+					step={valleyParams.relief.step}
+					bind:value={reliefDraft}
+					onCommit={(value: number) => (relief = value)}
+				/>
+			</SidebarSection>
 		{/if}
-	</div>
-</section>
+	{/snippet}
+</DemoShell>

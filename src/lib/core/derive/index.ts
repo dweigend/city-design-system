@@ -29,3 +29,6 @@ export function createDeriveCache<Scope extends object, Value>(maxKeysPerScope =
 		return value;
 	};
 }
+
+/** Keeps the last successful result for immutable scalar and plain-record arguments. */
+export { keepLatest } from './latest';

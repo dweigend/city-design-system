@@ -116,6 +116,10 @@ describe('Paths teaching schematic', () => {
 
 	test('projects a city-independent transit line and inspects active nodes and edges', () => {
 		const level2 = createSchematic(2);
+		expect(level2.drawables.find(({ id }) => id === 'river')).toMatchObject({
+			color: '--river-water',
+			flat: true
+		});
 		expect(level2.drawables.some(({ id }) => id === 'rail-guideway')).toBe(true);
 		expect(level2.drawables.some(({ id }) => id === 'rail-stations')).toBe(true);
 

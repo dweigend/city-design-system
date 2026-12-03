@@ -68,4 +68,5 @@ export {
 	type ModelTone
 } from './palette';
 
+/** Counts submitted faces of the given drawables using the stage's extrusion rules. */
 export { readDrawableTriangleCount } from './triangles';

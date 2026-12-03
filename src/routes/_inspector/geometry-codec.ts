@@ -1,4 +1,4 @@
-import { PlaceableObject, readMeshBuffers, type Shape } from '$lib/core/object';
+import { PlaceableObject, hasMeshBuffers, readMeshBuffers, type Shape } from '$lib/core/object';
 import type { TerrainField } from '$lib/scene/surface';
 import { defaults } from '../../config/inspector';
 import { descriptors, invalid, property } from './input';
@@ -61,7 +61,7 @@ function readMesh(
 		if (key !== 'kind' && key !== 'positions' && key !== 'indices')
 			invalid(`${path}.${String(key)}`, 'unknown key');
 	}
-	const trusted = registry?.has(value as Mesh);
+	const trusted = registry?.has(value as Mesh) || hasMeshBuffers(value as Mesh);
 	let shape: Mesh;
 	if (trusted) {
 		// The core WeakMap supplies the buffers without reading the public lazy-accessor views.
@@ -89,7 +89,8 @@ function readMesh(
 	if (!Number.isInteger(vertices) || !Number.isInteger(triangles) || triangles === 0)
 		invalid(path, 'expected XYZ positions and nonempty index triples');
 	takeGeometry(budget, vertices, triangles, path);
-	for (const value of positions) coordinate(value, `${path}.positions`);
+	const positionPath = `${path}.positions`;
+	for (const value of positions) coordinate(value, positionPath);
 	validateTriangles(indices, vertices, `${path}.indices`);
 	return { kind: 'mesh', positions, indices: Uint32Array.from(indices) } satisfies WireMesh;
 }
@@ -168,7 +169,6 @@ function terrainSamples(value: unknown, path: string, count: number) {
 	const offset = read('byteOffset');
 	if (!(buffer instanceof ArrayBuffer) || typeof offset !== 'number' || read('length') !== count)
 		invalid(path, 'expected four samples per texel over an ArrayBuffer');
-	if (Reflect.ownKeys(value).length !== count) invalid(path, 'unexpected array properties');
 	const samples = new Float32Array(buffer, offset, count);
 	for (const sample of samples) coordinate(sample, path);
 	return new Float32Array(samples);

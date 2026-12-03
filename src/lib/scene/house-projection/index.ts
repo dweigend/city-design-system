@@ -105,4 +105,5 @@ export function projectConnectedHouse(
 	return projectHouse(move(object, translation, radians), 'full');
 }
 
+/** Projects the hull and height of occupied parcel cells as a single coarse extrusion. */
 export { projectOccupiedHouseSilhouette } from './silhouette';

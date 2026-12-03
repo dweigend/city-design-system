@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { Explainer, ExplainerList } from '$lib/ui/explainer';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import { chapterAt } from '../chapters';
 	import ColorSpecimen from './ColorSpecimen.svelte';
@@ -69,6 +70,28 @@
 <p><a href={resolve('/interface/live')}>Live preset example</a></p>
 <ControlsSpecimen />
 <ColorSpecimen />
+
+<section class="stack">
+	<h2>Explainer</h2>
+	<p>
+		<code>Explainer</code> sets a picture beside a short text and the library modules behind it. A chapter
+		shows three of them under its hero.
+	</p>
+	<ExplainerList label="Explainer example">
+		<Explainer
+			number="01"
+			title="A weir holds the level"
+			text="The old weir keeps the upstream reach deep enough for the ferry. Below it the river drops to its natural bed and the towpath follows the bank."
+			modules={[
+				{ module: 'domain/valley', entry: 'Valley.create', role: 'generates the catchment' }
+			]}
+		>
+			{#snippet visual()}
+				<div class="frame" aria-hidden="true"><span class="data">4:3</span></div>
+			{/snippet}
+		</Explainer>
+	</ExplainerList>
+</section>
 
 <section class="stack">
 	<h2>Layout</h2>

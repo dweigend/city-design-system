@@ -1,28 +1,36 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Button } from '../button';
+	import { readSections } from './sections';
 	import type { openEditor } from './editor';
 	import type { Diagnostic } from './types';
 
 	let {
 		source,
 		diagnostics,
-		onChange
+		onChange,
+		modulePreset = false,
+		onReady
 	}: {
 		source: string;
 		diagnostics: readonly Diagnostic[];
 		onChange: (source: string) => void;
+		modulePreset?: boolean;
+		onReady?: () => void;
 	} = $props();
 
 	let host: HTMLDivElement;
 	let editor = $state.raw<ReturnType<typeof openEditor>>();
 	let failed = $state(false);
+	const sections = $derived(modulePreset ? readSections(source) : []);
 
 	onMount(() => {
 		let mounted = true;
 		void import('./editor')
 			.then(({ openEditor }) => {
-				if (mounted) editor = openEditor(host, source, (next) => onChange(next));
+				if (!mounted) return;
+				editor = openEditor(host, source, (next) => onChange(next), modulePreset);
+				onReady?.();
 			})
 			.catch(() => {
 				if (mounted) failed = true;
@@ -44,6 +52,13 @@
 		<p class="code-editor-status small" role="status">
 			{failed ? 'Could not load the code editor.' : 'Loading editor…'}
 		</p>
+	{/if}
+	{#if editor && sections.length}
+		<nav class="cluster code-editor-sections" aria-label="Code sections">
+			{#each sections as { name, from } (from)}
+				<Button size="s" label={name} onclick={() => editor?.jump({ from, message: name })} />
+			{/each}
+		</nav>
 	{/if}
 	<div class="code-editor-host" translate="no" bind:this={host}></div>
 	{#if diagnostics.length}

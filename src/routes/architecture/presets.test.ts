@@ -55,3 +55,35 @@ test('editing the setback request to baseline restores occupied storey cells', a
 		Number(await occupied(resolveInput(architectureSchema, result.output.input)))
 	).toBeGreaterThan(Number(await occupied(input)));
 });
+
+test('docking studies retain collision, joint and service measurements', async () => {
+	const { buildStudy } = await import('./dock-study/study');
+	for (const lattice of ['box', 'antiprism', 'diagrid', 'tree'] as const) {
+		const { docked, rejected, joints } = buildStudy(lattice);
+		expect(docked).toBeGreaterThan(0);
+		expect(rejected).toBeGreaterThan(0);
+		expect(joints).toBe(docked);
+	}
+	const { createArchitectureProducer } = await import('./production');
+	const { readQuery } = await import('./query');
+	const query = new URLSearchParams('sheet=tubes');
+	const input = readQuery(query);
+	const { produce } = createArchitectureProducer(input, query);
+	for (const [display, value] of [
+		['normal', 'Concealed'],
+		['transparency', 'Visible']
+	] as const) {
+		const frame = await produce({
+			...architecturePresets.court.input,
+			sheet: 'tubes',
+			tubeFill: display
+		});
+		expect(frame.readings).toContainEqual({
+			id: 'walkway-span',
+			label: 'Walkway span',
+			value: 24,
+			unit: 'm'
+		});
+		expect(frame.readings.find(({ id }) => id === 'water-service')?.value).toBe(value);
+	}
+});

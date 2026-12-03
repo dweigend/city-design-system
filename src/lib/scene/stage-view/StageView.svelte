@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { onMount, untrack, type Snippet } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { Vec2 } from '../../core/geometry';
 	import {
 		Stage,
 		stageNavigation,
 		type Display,
 		type Presentation,
+		type StageSlot,
 		type View,
 		type ViewFit,
 		type Viewport
@@ -23,9 +24,13 @@
 		interactive?: boolean;
 		presentation?: Presentation;
 		onViewport?: (viewport: Viewport) => void;
-		/** Observes the drawable list after the stage successfully renders it. */
-		onRender?: (drawables: readonly Drawable[]) => void;
+		/** Observes the drawable list after the stage successfully renders it. The second argument is
+		 * the canvas holding the image just rendered; it is valid to copy during this call only. */
+		onRender?: (drawables: readonly Drawable[], frame: HTMLCanvasElement) => void;
 		onUnavailable?: () => void;
+		/** Shared by views that replace each other in one place: this view opens its stage only
+		 * after the previous view of the slot deleted its own. Read once, when the view mounts. */
+		slot?: StageSlot;
 		onGroundPointer?: (pointer: GroundPointer) => void;
 		/** Set true for primary-drag pan, or false to reserve primary drag for a tool. */
 		panOnDrag?: boolean;
@@ -35,7 +40,6 @@
 		dragSlopPx?: number;
 		/** The host can reserve R for its own shortcut. */
 		resetKey?: boolean;
-		cameraControls?: Snippet<[reset: () => void]>;
 		/** Receives the camera reset while navigation is active, and undefined when it ends, so
 		 * a host can offer the reset outside the canvas. */
 		onCameraReset?: (reset: (() => void) | undefined) => void;
@@ -56,12 +60,12 @@
 		onViewport,
 		onRender,
 		onUnavailable,
+		slot,
 		onGroundPointer,
 		panOnDrag,
 		touchOrbit,
 		dragSlopPx,
 		resetKey = true,
-		cameraControls,
 		onCameraReset,
 		frameWork
 	}: Props = $props();
@@ -113,14 +117,22 @@
 		let mounted = true;
 		let openedStage: typeof stage;
 		let resize: ResizeObserver | undefined;
-		void Stage.create({
-			canvas: target,
-			landscape,
-			fit,
-			onViewport: (value) => onViewport?.(value),
-			onRender: (shown) => onRender?.(shown)
-		}).then(
+		const create = () =>
+			Stage.create({
+				canvas: target,
+				landscape,
+				fit,
+				onViewport: (value) => onViewport?.(value),
+				onRender: (shown) => onRender?.(shown, target)
+			});
+		// In a slot the stage waits until the stage it replaces has released its device.
+		const turn = untrack(() => slot)?.take();
+		const started: Promise<typeof stage> = turn
+			? turn.ready.then(() => (mounted ? create() : undefined))
+			: create();
+		const opening = started.then(
 			(opened) => {
+				if (!opened) return;
 				if (!mounted) return opened.delete();
 				openedStage = opened;
 				resize = new ResizeObserver(([entry]) => {
@@ -141,7 +153,9 @@
 			mounted = false;
 			listeners.abort();
 			resize?.disconnect();
-			void openedStage?.delete();
+			const deleted = openedStage?.delete();
+			// A stage still opening deletes itself; the turn ends after either deletion.
+			turn?.close(Promise.all([opening, deleted]));
 		};
 	});
 
@@ -191,10 +205,5 @@
 				? `+ - ArrowUp ArrowDown ArrowLeft ArrowRight Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Home${resetKey ? ' R' : ''}`
 				: undefined}
 		></canvas>
-		{#if interactive && navigation && cameraControls}
-			<div class="stage-camera-controls">
-				{@render cameraControls(navigation.reset)}
-			</div>
-		{/if}
 	{/if}
 </div>

@@ -9,26 +9,28 @@ import {
 	MinEquation,
 	NormalBlending,
 	OneFactor,
-	Sphere,
-	Vector3,
+	type MeshBasicNodeMaterial,
 	Vector4
 } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import type { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { Drawable } from '../surface';
 import { individualSectionMask, sectionPlane } from './dissection';
-import {
-	boundaries,
-	creases,
-	explicitStroke,
-	lineGeometry,
-	type Edges,
-	type strokeMaterials
-} from './edges';
+import { boundaries, creases, lineGeometry, type Edges } from './edges';
 import { shapeArrays } from './geometry';
+import type { individualMaterials } from './individual-materials';
 import { fillMaterial } from './material';
 import type { PartLook } from './rows';
 import { levels, type drawingPalette } from './tone';
+import {
+	fillWarpNormals,
+	readPartWarp,
+	strokeWarpAttributes,
+	warpBounds,
+	warpedPosition
+} from './warp';
+
+type IndividualMaterials = ReturnType<typeof individualMaterials>;
 
 type StrokeSpec = { kind: 'edge' | 'grid' | 'rim' | 'explicit'; edges: Edges };
 export type StrokeSource = StrokeSpec & { bounds: Box3 };
@@ -91,12 +93,6 @@ function strokeSources(
 	return [{ kind: 'edge', edges }];
 }
 
-type WarpTarget = {
-	array: Float32Array;
-	base: Float32Array;
-	offsets: readonly number[];
-};
-
 /** The interleaved XYZ endpoints owned by r187 LineSegmentsGeometry. */
 export function segmentData(geometry: LineSegmentsGeometry) {
 	const attribute = geometry.getAttribute('instanceStart');
@@ -137,7 +133,7 @@ export function replaceTerrain(part: ProjectedPart, drawable: Drawable) {
 	const oldField = previous.terrainField;
 	if (
 		!fill?.drawing.atlas ||
-		fill.warpTargets.length ||
+		fill.warp ||
 		drawable.finish !== 'terrain' ||
 		previous.finish !== 'terrain' ||
 		drawable.warp ||
@@ -190,77 +186,95 @@ function separateFill(
 	landscape: boolean
 ) {
 	const fill = plainGeometry(arrays, landscape);
-	const drawing = fillMaterial(palette, drawable.terrainField);
+	const warp = drawable.warp && prepareFillWarp(fill, drawable.warp.fill, arrays, landscape);
+	const normal =
+		warp &&
+		drawable.finish !== 'shadow' &&
+		drawable.finish !== 'line' &&
+		drawable.finish !== 'terrain'
+			? fillWarpNormals(fill, warp.offsets)
+			: undefined;
+	const drawing = fillMaterial(palette, drawable.terrainField, normal);
 	const mesh = new Mesh(fill, drawing.material);
 	const section = new Vector4(...sectionPlane(drawable.section));
 	mesh.userData.stageSection = section;
 	drawing.material.maskNode = individualSectionMask();
 	mesh.renderOrder = renderOrder(drawable);
-	const warp = drawable.warp;
-	const warpTargets: WarpTarget[] = [];
 	if (warp) {
-		const array = fill.attributes.position.array as Float32Array;
-		const offsets = landscape
-			? warp.fill
-			: arrays.indices.flatMap((i) => [warp.fill[2 * i], warp.fill[2 * i + 1]]);
-		warpTargets.push({ array, base: array.slice(), offsets });
+		drawing.material.positionNode = warpedPosition();
+		if (drawable.finish === 'terrain') {
+			// Mesh.raycast reads these positions on demand against the displayed bounds.
+			const basePosition = mesh.getVertexPosition.bind(mesh);
+			mesh.getVertexPosition = (index, point) => {
+				basePosition(index, point);
+				const amount = readPartWarp(mesh);
+				point.x = Math.fround(point.x + warp.offsets[2 * index] * amount);
+				point.y = Math.fround(point.y + warp.offsets[2 * index + 1] * amount);
+				return point;
+			};
+		}
 	}
 	return {
 		mesh,
 		drawing,
 		section,
-		warpTargets,
-		warpAmount: /* Exact arithmetic: initially no warp has been applied. */ 0,
-		veil: undefined as Mesh | undefined
+		warp,
+		veil: undefined as Mesh<BufferGeometry, MeshBasicNodeMaterial> | undefined
+	};
+}
+
+function prepareFillWarp(
+	geometry: BufferGeometry,
+	fill: readonly number[],
+	arrays: ReturnType<typeof shapeArrays>,
+	landscape: boolean
+) {
+	const offsets = new Float32BufferAttribute(
+		landscape ? fill : arrays.indices.flatMap((i) => [fill[2 * i], fill[2 * i + 1]]),
+		/* Exact arithmetic: two horizontal components. */ 2
+	);
+	geometry.setAttribute('warpOffset', offsets);
+	return {
+		offsets: offsets.array,
+		updateBounds: warpBounds(geometry, geometry.getAttribute('position').array, offsets.array)
 	};
 }
 
 function separateStrokes(
 	sources: StrokeSpec[],
-	strokes: ReturnType<typeof strokeMaterials>,
-	drawable: Drawable,
+	materials: IndividualMaterials,
 	warp: NonNullable<Drawable['warp']>,
-	targets: WarpTarget[],
+	positions: readonly number[],
 	section: Vector4
 ) {
 	return sources.flatMap(({ kind, edges }) => {
-		const geometry = lineGeometry(edges);
+		const geometry = lineGeometry({ segments: edges.segments, fronts: [], backs: [] });
 		const explicit = kind === 'explicit';
 		const offsets = explicit
 			? warp.stroke
 			: edges.vertices?.flatMap((i) => [warp.fill[2 * i], warp.fill[2 * i + 1]]);
-		if (offsets) {
-			const array = segmentData(geometry).array as Float32Array;
-			targets.push({ array, base: array.slice(), offsets });
-		}
-		const base =
-			kind === 'edge'
-				? [strokes.crease, strokes.outer]
-				: [kind === 'grid' ? strokes.grid : strokes.gridBoundary];
-		const painters = explicit
-			? [explicitStroke(strokes.depth), explicitStroke(strokes.depth, true)].map((stroke) => ({
-					...stroke,
-					owned: true,
-					shared: undefined
-				}))
-			: base.map((shared) => {
-					const owned = drawable.finish === 'line';
-					return { material: owned ? shared.clone() : shared, recede: undefined, owned, shared };
-				});
-		return painters.map(({ material, recede, owned, shared }, index) => {
+		const packed = new Float32Array(offsets ?? []);
+		strokeWarpAttributes(geometry, edges, positions, warp.fill, packed, kind === 'edge');
+		const updateBounds = offsets && warpBounds(geometry, segmentData(geometry).array, packed);
+		const painters = {
+			explicit: [materials.front, materials.back],
+			edge: [materials.crease, materials.outer],
+			grid: [materials.grid],
+			rim: [materials.gridBoundary]
+		}[kind];
+		return painters.map((material, index) => {
 			const line = new LineSegments2(geometry, material);
 			line.userData.stageSection = section;
-			if (explicit) material.maskNode = individualSectionMask();
+			const ink = new Vector4();
+			line.userData.stageStroke = ink;
 			line.renderOrder = explicit
 				? defaults.stageExplicitStrokeOrder
 				: defaults.stageDerivedStrokeBaseOrder + index;
 			return {
 				line,
-				kind,
-				recede,
-				owned,
-				shared,
-				faces: edges.faces,
+				ink,
+				explicit,
+				updateBounds: index === 0 ? updateBounds : undefined,
 				hidden: explicit && index === 1
 			};
 		});
@@ -269,7 +283,7 @@ function separateStrokes(
 
 export function projectPart(
 	drawable: Drawable,
-	strokes: ReturnType<typeof strokeMaterials>,
+	materials: IndividualMaterials,
 	palette: ReturnType<typeof drawingPalette>,
 	landscape: boolean
 ) {
@@ -286,7 +300,7 @@ export function projectPart(
 	const fill = standalone ? separateFill(drawable, arrays, palette, landscape) : undefined;
 	const individual =
 		fill && drawable.warp
-			? separateStrokes(sources, strokes, drawable, drawable.warp, fill.warpTargets, fill.section)
+			? separateStrokes(sources, materials, drawable.warp, arrays.positions, fill.section)
 			: [];
 	return {
 		drawable,
@@ -294,8 +308,6 @@ export function projectPart(
 		fill,
 		individual,
 		arrays: fill ? undefined : arrays,
-		warpPositions:
-			drawable.warp && individual.some(({ faces }) => faces) ? arrays.positions : undefined,
 		sources: individual.length
 			? []
 			: sources.map((source) => ({
@@ -307,80 +319,24 @@ export function projectPart(
 
 export type ProjectedPart = ReturnType<typeof projectPart>;
 
-function warpNormals(
-	geometry: LineSegmentsGeometry,
-	faces: NonNullable<Edges['faces']>,
-	positions: readonly number[],
-	offsets: readonly number[],
-	amount: number
-) {
-	const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
-	function moveVertex(point: Vector3, vertex: number) {
-		const i = vertex * /* Exact arithmetic: XYZ components per vertex. */ 3;
-		point.set(
-			positions[i] + amount * offsets[vertex * 2],
-			positions[i + 1] + amount * offsets[vertex * 2 + 1],
-			positions[i + 2]
-		);
-	}
-	for (const [name, triangles] of [
-		['edgeFront', faces.fronts],
-		['edgeBack', faces.backs]
-	] as const) {
-		const attribute = geometry.getAttribute(name);
-		for (let i = 0; i < triangles.length; i += 3) {
-			moveVertex(a, triangles[i]);
-			moveVertex(b, triangles[i + 1]);
-			moveVertex(c, triangles[i + 2]);
-			b.sub(a).cross(c.sub(a)).normalize();
-			attribute.setXYZ(
-				i / /* Exact arithmetic: convert a packed XYZ offset to a vertex index. */ 3,
-				b.x,
-				b.y,
-				b.z
-			);
-		}
-		attribute.needsUpdate = true;
-	}
-}
-
-function updateWarpBounds(geometry: BufferGeometry, vertices: ArrayLike<number>) {
-	const box = (geometry.boundingBox ??= new Box3()).setFromArray(vertices);
-	// The box encloses every warped vertex. Its sphere is conservative for culling.
-	box.getBoundingSphere((geometry.boundingSphere ??= new Sphere()));
-	return box;
-}
-
-export function warpPart({ fill, drawable, bounds, individual, warpPositions }: ProjectedPart) {
-	const amount = drawable.warp?.amount ?? 0;
-	if (!fill || !fill.warpTargets.length || amount === fill.warpAmount) return;
-	fill.warpAmount = amount;
-	for (const { array, base, offsets } of fill.warpTargets) {
-		for (let point = 0; point < offsets.length / 2; point++) {
-			const i = point * /* Exact arithmetic: XYZ components per point. */ 3;
-			array[i] = base[i] + amount * offsets[2 * point];
-			array[i + 1] = base[i + 1] + amount * offsets[2 * point + 1];
-		}
-	}
-	const geometry = fill.mesh.geometry;
-	geometry.attributes.position.needsUpdate = true;
-	// Shadow fills are flat-shaded and never use their vertex normals.
-	if (drawable.finish !== 'shadow') geometry.computeVertexNormals();
-	bounds.copy(updateWarpBounds(geometry, geometry.getAttribute('position').array));
-	const strokes = new Map(individual.map(({ line, faces }) => [line.geometry, faces]));
-	for (const [geometry, faces] of strokes) {
-		if (faces && warpPositions && drawable.warp)
-			warpNormals(geometry, faces, warpPositions, drawable.warp.fill, amount);
-		const endpoints = segmentData(geometry);
-		endpoints.needsUpdate = true;
-		updateWarpBounds(geometry, endpoints.array);
+export function setPartWarp({ fill, drawable, bounds, individual }: ProjectedPart) {
+	const warp = fill?.warp;
+	const amount = Math.fround(drawable.warp?.amount ?? 0);
+	if (!warp || amount === readPartWarp(fill.mesh)) return;
+	fill.mesh.userData.warpAmount = amount;
+	if (fill.veil) fill.veil.userData.warpAmount = amount;
+	const displayed = warp.updateBounds?.(amount);
+	if (displayed) bounds.copy(displayed);
+	for (const { line, updateBounds } of individual) {
+		line.userData.warpAmount = amount;
+		updateBounds?.(amount);
 	}
 }
 
 export function styleIndividual(
 	part: ProjectedPart,
 	look: PartLook,
-	veilMaterial: Mesh['material'],
+	materials: IndividualMaterials,
 	landscape: boolean
 ) {
 	const { fill, individual, drawable } = part;
@@ -422,8 +378,10 @@ export function styleIndividual(
 		mesh.scale.z = look.scale;
 		mesh.position.z = look.offset;
 		if (look.veil && !fill.veil) {
-			fill.veil = new Mesh(mesh.geometry, veilMaterial);
+			const depth = fill.warp ? materials.warpVeil : materials.veil;
+			fill.veil = new Mesh(mesh.geometry, depth);
 			fill.veil.userData.stageSection = fill.section;
+			fill.veil.userData.warpAmount = readPartWarp(mesh);
 			fill.veil.renderOrder = defaults.stageVeilOrder;
 			mesh.add(fill.veil);
 		} else if (!look.veil && fill.veil) {
@@ -432,16 +390,15 @@ export function styleIndividual(
 			fill.veil = undefined;
 		}
 	}
-	for (const { line, kind, hidden, recede, owned, shared } of individual) {
-		if (owned && shared)
-			line.material.color.copy(kind === 'grid' || kind === 'rim' ? look.strokeColor : shared.color);
-		if (recede) {
-			line.material.color.copy(look.strokeColor);
-			line.material.opacity = look.strokeOpacity * (hidden ? look.hidden : 1);
-			line.material.linewidth = look.width * (hidden ? defaults.stageHiddenStrokeWidthRatio : 1);
-			recede.value = look.recede;
-		}
-		line.visible = look.visible && line.material.opacity > 0;
+	for (const { line, ink, explicit, hidden } of individual) {
+		const opacity = explicit
+			? look.strokeOpacity * (hidden ? look.hidden : 1)
+			: line.material.opacity;
+		const { r, g, b } = look.strokeColor;
+		ink.set(r, g, b, opacity);
+		line.userData.stageStrokeWidth = look.width;
+		line.userData.stageStrokeRecede = look.recede;
+		line.visible = look.visible && opacity > 0;
 		line.scale.z = look.scale;
 		line.position.z = look.offset;
 		line.frustumCulled = !drawable.vertical && !drawable.warp;

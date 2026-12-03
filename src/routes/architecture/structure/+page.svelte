@@ -12,8 +12,11 @@
 		memberSections
 	} from '../../../lib/domain/structure';
 	import { cityCameraBearingRad } from '../../../lib/scene/city-volume-projection';
-	import { projectFocus } from '../../../lib/scene/stage';
+	import { projectFocus, type View } from '../../../lib/scene/stage';
 	import StageViewer from '../../StageViewer.svelte';
+	import ChapterHeader from '../../ChapterHeader.svelte';
+	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import { SidebarSection } from '$lib/ui/sidebar';
 	import {
 		projectStructure,
 		structureFocusPreset,
@@ -87,6 +90,7 @@
 		}).intensity;
 	});
 	let dragIntensity = $derived(intensity);
+	let view = $state<View>('iso');
 
 	function selectOption(field: string, value: string) {
 		const params = new SvelteURLSearchParams(location.search);
@@ -135,7 +139,7 @@
 					fill: structureProjectionDefaults.townFrameFill,
 					bearing: cityCameraBearingRad,
 					subject: projectFocus(
-						'iso',
+						view,
 						{ bearing: cityCameraBearingRad },
 						graph.joints.map(({ position }) => town.toLocal(position))
 					)
@@ -147,104 +151,96 @@
 	<title>Structural members · City Design System</title>
 </svelte:head>
 
-<header class="stack">
-	<a class="small" href={resolve('/architecture')}>Architecture</a>
-	<h1>Structural members</h1>
-</header>
+<ChapterHeader title="Structural members" />
 
-<section class="stack" aria-label="Structural member study">
-	<div class="cluster">
-		<Select
-			label="Frame"
-			items={scenes}
-			bind:value={() => scene, (value: string) => selectOption('scene', value)}
-		/>
-		{#if !standalone}
-			<Select
-				label="Lattice model"
-				items={lattices}
-				bind:value={() => lattice, (value: string) => selectOption('lattice', value)}
-			/>
-		{/if}
-		<Select
-			label="Display"
-			items={displays}
-			bind:value={() => mode, (value: string) => selectOption('show', value)}
-		/>
-		<Slider
-			label={loadField.label}
-			min={loadField.min}
-			max={loadField.max}
-			step={loadField.step}
-			bind:value={dragIntensity}
-			onCommit={(value: number) => selectOption('load', String(value))}
-		/>
-	</div>
-	<div class="city-stage">
+<DemoShell heroLabel="Structural member study" bind:view openSections={['structure']}>
+	{#snippet stage()}
 		<StageViewer
 			{drawables}
-			view="iso"
+			{view}
 			display="normal"
 			{fit}
 			interactive
 			landscape
 			label={`${selectedScene.label}. ${display.label}.`}
 		/>
-		{#if display.analysis === 'utilization'}
-			<figure class="scale-legend structure-legend">
-				<figcaption class="small">Nominal axial utilization</figcaption>
-				<div class="structure-scale small">
-					<div><span class="scale-ramp" aria-hidden="true"></span><span>0–100%</span></div>
-					{#each overloadLabels as label (label)}
-						<div><span class="scale-ramp" aria-hidden="true"></span><span>{label}</span></div>
-					{/each}
-				</div>
-			</figure>
-		{:else if display.analysis === 'axial'}
-			<figure class="scale-legend structure-legend">
-				<figcaption class="small">Axial force (kN)</figcaption>
-				<div class="cluster small">
-					<div>
-						<div data-color-band aria-hidden="true"><span data-tone="ana-druck"></span></div>
-						<span>Compression (−)</span>
-					</div>
-					<div>
-						<div data-color-band aria-hidden="true"><span data-tone="ana-zug"></span></div>
-						<span>Tension (+)</span>
-					</div>
-					<div>
-						<div data-color-band aria-hidden="true"><span data-tone="ink-3"></span></div>
-						<span>No estimate</span>
-					</div>
-				</div>
-			</figure>
-		{/if}
-	</div>
-	<dl class="city-measurements cluster data" aria-live="polite">
-		<div>
-			<dt>Applied</dt>
-			<dd>{format.format(analysis.appliedKN)}&nbsp;kN</dd>
-		</div>
-		<div>
-			<dt>Reaction</dt>
-			<dd>{format.format(analysis.reactedKN)}&nbsp;kN</dd>
-		</div>
-		{#if analysis.status === 'unrouted'}
-			<div>
-				<dt>Unrouted</dt>
-				<dd>
-					{format.format(analysis.unreactedKN)}&nbsp;kN at {analysis.unsupported.length} joints without
-					a gravity route
-				</dd>
+	{/snippet}
+	{#snippet sections(portalTo)}
+		<SidebarSection value="structure" label="Frame and load">
+			<Select
+				label="Frame"
+				{portalTo}
+				items={scenes}
+				bind:value={() => scene, (value: string) => selectOption('scene', value)}
+			/>
+			{#if !standalone}
+				<Select
+					label="Lattice model"
+					{portalTo}
+					items={lattices}
+					bind:value={() => lattice, (value: string) => selectOption('lattice', value)}
+				/>
+			{/if}
+			<Select
+				label="Display"
+				{portalTo}
+				items={displays}
+				bind:value={() => mode, (value: string) => selectOption('show', value)}
+			/>
+			<Slider
+				label={loadField.label}
+				min={loadField.min}
+				max={loadField.max}
+				step={loadField.step}
+				bind:value={dragIntensity}
+				onCommit={(value: number) => selectOption('load', String(value))}
+			/>
+		</SidebarSection>
+	{/snippet}
+</DemoShell>
+
+<div class="chapter-notes stack">
+	<a class="small" href={resolve('/architecture')}>Architecture</a>
+	{#if display.analysis === 'utilization'}
+		<figure class="scale-legend structure-legend">
+			<figcaption class="small">Nominal axial utilization</figcaption>
+			<div class="structure-scale small">
+				<div><span class="scale-ramp" aria-hidden="true"></span><span>0–100%</span></div>
+				{#each overloadLabels as label (label)}
+					<div><span class="scale-ramp" aria-hidden="true"></span><span>{label}</span></div>
+				{/each}
 			</div>
-		{/if}
-		{#if !analysis.balanced}
-			<div>
-				<dt>Balance error</dt>
-				<dd>{format.format(analysis.balanceErrorKN)}&nbsp;kN</dd>
+		</figure>
+	{:else if display.analysis === 'axial'}
+		<figure class="scale-legend structure-legend">
+			<figcaption class="small">Axial force (kN)</figcaption>
+			<div class="cluster small">
+				<div>
+					<div data-color-band aria-hidden="true"><span data-tone="ana-druck"></span></div>
+					<span>Compression (−)</span>
+				</div>
+				<div>
+					<div data-color-band aria-hidden="true"><span data-tone="ana-zug"></span></div>
+					<span>Tension (+)</span>
+				</div>
+				<div>
+					<div data-color-band aria-hidden="true"><span data-tone="ink-3"></span></div>
+					<span>No estimate</span>
+				</div>
 			</div>
-		{/if}
-	</dl>
+		</figure>
+	{/if}
+	{#if analysis.status === 'unrouted'}
+		<p class="small" role="status">
+			{format.format(analysis.unreactedKN)}&nbsp;kN at {analysis.unsupported.length} joints have no gravity
+			route.
+		</p>
+	{/if}
+	{#if !analysis.balanced}
+		<p class="small" role="status">
+			Balance error: {format.format(analysis.balanceErrorKN)}&nbsp;kN.
+		</p>
+	{/if}
 	<p class="small">
 		{#if standalone}Down arrows show applied loads. Up arrows show support reactions.{/if}
 		{#if scene === 'truss'}
@@ -261,4 +257,4 @@
 			The model omits horizontal equilibrium, stiffness, buckling and bending.
 		{/if}
 	</p>
-</section>
+</div>

@@ -38,11 +38,12 @@ values keyed by `Ref<'house-part'>`. Replacement retains either set when omitted
 when given `null` or an empty collection. An atomic remove-and-place stroke starts with the new
 placement's own overrides. Undo restores the original placement and overrides.
 
-Restore accepts a same-world `sandbox/3` log with the same registry revision or an explicitly
-compatible one. It keeps the saved cursor, redo tail and unavailable records. Resaving writes
-`sandbox/4`. A saved plan scope must match the target snapshot. Saves without a plan scope still
-compare the world ID. `UnsupportedSandboxVersionError` identifies `sandbox/1` and `sandbox/2`
-saves. Version 2 encoded revisions into slot IDs and used different movement addresses.
+Restore accepts `sandbox/3` and `sandbox/4` logs from the same world with a compatible registry
+revision. A caller may supply one earlier world ID for the same plan. Restore then updates
+placement IDs and scoped references to the current world ID during replay. A saved plan scope
+must match the target snapshot. Restore keeps the cursor, redo tail and unavailable records.
+Resaving writes `sandbox/4`. `UnsupportedSandboxVersionError` identifies `sandbox/1` and
+`sandbox/2` saves. Version 2 encoded revisions into slot IDs and used different movement addresses.
 
 Restore checks the configured UTF-8 byte limit before JSON parsing and the combined stock and
 history edit limit before replay. Edits past the cursor count toward the limit. A save that exceeds

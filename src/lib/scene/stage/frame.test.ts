@@ -191,6 +191,61 @@ test.each(['fill', 'stroke'] as const)(
 	}
 );
 
+test('zoom and orbit retain fill and stroke buffers through taper and vertical scaling', async () => {
+	const wall = {
+		id: 'warped-wall',
+		color: '--paper',
+		finish: 'matte',
+		shape: { kind: 'mesh', positions: [0, 0, 0, 0, 10, 0, 0, 0, 10], indices: [0, 1, 2] },
+		strokeSegments: [0, 0, 0, 0, 0, 10],
+		warp: { fill: [0, 0, 0, 0, 8, 2], stroke: [0, 0, 8, 2], amount: 0 }
+	} satisfies Drawable;
+	const { warp, ...base } = wall;
+	const packed = { ...base, id: 'packed-wall' };
+	const frames: Map<BufferGeometry, { values: ArrayLike<number>; version: number }[]>[] = [];
+	await withHeadlessStage(
+		(stage, _canvas, draw) => {
+			stage.setFit({ width: 1000 });
+			stage.show([wall, packed], ({ width }) => {
+				const amount = width > 2000 ? 1 : 0;
+				const vertical = { pivot: 0, scale: 1 + amount };
+				return [
+					{ ...wall, warp: { ...warp, amount }, vertical },
+					{ ...packed, vertical }
+				];
+			});
+			draw();
+			const builds = stage.read().geometryBuildCount;
+			stage.setFit({ width: 4000 });
+			draw();
+			stage.setFit({ width: 4000, bearing: Math.PI / 3 });
+			draw();
+			expect(stage.read().geometryBuildCount).toBe(builds);
+			expect(frames[0].size).toBeGreaterThan(3);
+			for (const frame of frames.slice(1)) {
+				expect([...frame.keys()]).toEqual([...frames[0].keys()]);
+				for (const [geometry, attributes] of frames[0])
+					expect(frame.get(geometry)).toEqual(attributes);
+			}
+		},
+		(scene) => {
+			const frame: (typeof frames)[number] = new Map();
+			scene.traverse((object) => {
+				if (!(object instanceof Mesh)) return;
+				const geometry: BufferGeometry = object.geometry;
+				frame.set(
+					geometry,
+					Object.values(geometry.attributes).map((attribute) => ({
+						values: attribute.array.slice(),
+						version: 'data' in attribute ? attribute.data.version : attribute.version
+					}))
+				);
+			});
+			frames.push(frame);
+		}
+	);
+});
+
 test('keeps a 100 m terrain anchor under the cursor across two wheel events before one draw', async () => {
 	await withHeadlessStage((stage, canvas, draw) => {
 		const initial: ViewFit = { width: 1600, elevation: Math.PI / 4 };

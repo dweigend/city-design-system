@@ -1,6 +1,19 @@
 import { expect, test } from 'bun:test';
 import { example } from './example';
-import { createDeriveCache } from './index';
+import { createDeriveCache, keepLatest } from './index';
+
+test('keeps the last successful result for a structurally equal argument', () => {
+	const read = keepLatest((arg: { seed: number; parameters: { relief: number } }) => {
+		if (arg.seed < 0) throw new RangeError('Expected a nonnegative seed');
+		return { arg };
+	});
+	const first = read({ seed: 1, parameters: { relief: 0 } });
+	expect(read({ parameters: { relief: 0 }, seed: 1 })).toBe(first);
+	expect(() => read({ seed: -1, parameters: { relief: 0 } })).toThrow(RangeError);
+	expect(read({ seed: 1, parameters: { relief: 0 } })).toBe(first);
+	expect(read({ seed: 1, parameters: { relief: 1 } })).not.toBe(first);
+	expect(read({ seed: 1, parameters: { relief: 0 } })).not.toBe(first);
+});
 
 test('keeps derived values by identity within a scope, key and revision', () => {
 	const read = createDeriveCache<object, object>();

@@ -193,7 +193,7 @@ const city: DesignPrinciple[] = [
 		id: 'CITY-17',
 		page: 'city',
 		title: 'Elevated spans land on occupied buildings',
-		rule: 'A building span joins two clear openings on occupied faces. People enter through reachable stairs and landings. Water and energy use directed terminals and risers.',
+		rule: 'A building span joins two clear openings on occupied faces, with people entering through reachable stairs and landings and water and energy using directed terminals and risers.',
 		reason:
 			'Both owners must support the span. Commit the openings together after checking the swept section. Surveyed rail and ground crossings use their own bearings and approaches.',
 		decided: '2026-12-02',
@@ -427,9 +427,10 @@ const color: DesignPrinciple[] = [
 		id: 'COLOR-1',
 		page: 'color',
 		title: 'One palette',
-		rule: 'One palette serves web, world, HUD and diagrams; a flow is a role mapped onto its tokens, never a color of its own.',
-		reason: 'Depth comes from material, not from extra hues.',
-		decided: '2026-11-11',
+		rule: 'One palette serves web, world, HUD and diagrams as seven hue families (rose, coral, amber, lemon, leaf, sky, cobalt) and one warm neutral on one ladder of fixed lightness steps, where a role points at a step, the dark theme at another step, and a flow is a role mapped onto its tokens, never a color of its own.',
+		reason:
+			'Depth comes from material, not from extra hues. One ladder keeps light and dark in step without hand-tuned twins; violet left the palette, so analysis bands use rose and the body of living uses cobalt.',
+		decided: '2026-12-03',
 		demo: { route: '/interface', label: 'Compare the functional colors' }
 	},
 	{
@@ -448,7 +449,7 @@ const color: DesignPrinciple[] = [
 		title: 'Pink is for paths',
 		rule: 'Pink belongs to paths and people: walkways, stairs and bridges carry it, houses never do.',
 		reason:
-			'Paths stay opaque pink in every view. The accent of living maps to the lavender of living instead. The city plan shows pedestrian reservations and selected crossings in the path hue, whether a crossing follows plan edges or spans straight between bank nodes.',
+			'Paths stay opaque pink in every view. The accent of living maps to the soft cobalt of living instead. The city plan shows pedestrian reservations and selected crossings in the path hue, whether a crossing follows plan edges or spans straight between bank nodes.',
 		decided: '2026-11-23'
 	},
 	{
@@ -670,11 +671,12 @@ const ui: DesignPrinciple[] = [
 	{
 		id: 'UI-3',
 		page: 'interface',
-		title: 'Lead demo, then single demos',
-		rule: 'Each chapter opens with a combined lead demo on one persistent StageView beside one accordion sidebar (UI-6), followed by two to five lazy-loaded single-aspect demos with only Play and Stop and at most one running at a time.',
+		title: 'Hero demo, then three explainers',
+		rule: 'Each chapter opens with a hero demo beside one accordion sidebar (UI-6) and follows it with exactly three explainers, each a mini view on the left with its text and library modules on the right, where every mini view starts as a still, at most one is live at a time and it returns to its still when left.',
 		reason:
-			'Readers can explore the chapter as a whole before isolating one aspect. Each single-aspect demo starts still and returns to that state when stopped.',
-		decided: '2026-12-02'
+			'Readers explore the chapter as a whole in the hero, and three pictures then explain it at a glance. One shared live stage keeps load time and GPU memory constant however many explainers a page shows.',
+		decided: '2026-12-03',
+		demo: { route: '/landscape', label: 'Explore one of the three explainers' }
 	},
 	{
 		id: 'UI-4',

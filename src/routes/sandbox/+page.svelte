@@ -37,7 +37,9 @@
 	import { Slider } from '../../lib/ui/slider';
 	import { SpecimenPicker } from '../../lib/ui/specimen-picker';
 	import { Switch } from '../../lib/ui/switch';
-	import { ToggleGroup } from '../../lib/ui/toggle-group';
+	import { SidebarSection } from '$lib/ui/sidebar';
+	import DemoShell from '../_inspector/DemoShell.svelte';
+	import ChapterHeader from '../ChapterHeader.svelte';
 	import { ToolBar } from '../../lib/ui/tool-bar';
 	import { UnavailableHostError } from '../../lib/world/sandbox-world';
 	import { housePhaseLabels, houseUseLabels, houseUseTone } from '../house-uses';
@@ -88,10 +90,6 @@
 		select: 'Click a placement to edit it',
 		storeys: 'Drag up or down on a fine cell'
 	};
-	const views = [
-		{ value: 'iso', label: '3D' },
-		{ value: 'plan', label: 'Plan' }
-	];
 	const address = (id: string) => ({ kind: 'parcel', id }) as const;
 	const plural = (count: number, one: string, many = one + 's') =>
 		`${count} ${count === 1 ? one : many}`;
@@ -302,10 +300,9 @@
 		submit();
 	}
 
-	function setView(next: string) {
-		const selectedView = next === 'plan' ? 'plan' : 'iso';
-		if (view !== selectedView) releaseVertical();
-		view = selectedView;
+	function setView(next: View) {
+		if (view !== next) releaseVertical();
+		view = next;
 	}
 
 	function describeHover(parcel: Parcel | undefined, request: PlacementRequest | undefined) {
@@ -771,7 +768,7 @@
 				throw new SandboxDataError('Sandbox save exceeds the restore byte limit');
 			const text = await file.text();
 			if (!mounted || token !== loadToken) return;
-			const next = town.world.restore(text);
+			const next = town.world.restore(text, { allowUnprogrammedHouses: true });
 			const nextCache = town.createCache(next);
 			for (const id of requests.keys()) queue.cancel(id);
 			requests = new Map();
@@ -793,128 +790,65 @@
 <svelte:head><title>Sandbox · City Design System</title></svelte:head>
 <svelte:window onkeydown={shortcut} onkeyup={shortcut} />
 
-<section class="sandbox">
-	<h1>Sandbox</h1>
-	{#if town}
-		<div
-			class="sandbox-stage"
-			data-sandbox-waiting={waiting}
-			data-sandbox-placements={history.placements}
-		>
-			<StageViewer
-				{drawables}
-				{view}
-				{fit}
-				display={transparent ? 'transparency' : 'normal'}
-				label="Editable town parcels"
-				landscape
-				interactive
-				resetKey={false}
-				panOnDrag={(tool === 'select' || panning) && !loading}
-				touchOrbit={tool === 'select' && !loading && !panning}
-				dragSlopPx={town?.clickSlopPx}
-				onGroundPointer={groundPointer}
-				onRender={scheduleSpecimens}
-				onUnavailable={scheduleSpecimens}
-				{frameWork}
-			/>
-			<div class="sandbox-hud">
-				<div class="sandbox-hud-tools">
-					<ToolBar
-						label="Sandbox tools"
-						{tools}
-						bind:value={() => tool, setTool}
-						actions={[
-							{
-								value: 'undo',
-								label: 'Undo',
-								icon: 'undo',
-								shortcut: 'Ctrl+Z',
-								disabled: loading || !history.position,
-								onclick: () => moveHistory('undo')
-							},
-							{
-								value: 'redo',
-								label: 'Redo',
-								icon: 'redo',
-								shortcut: 'Ctrl+Shift+Z',
-								disabled: loading || history.position === history.strokes,
-								onclick: () => moveHistory('redo')
-							}
-						]}
-					/>
-				</div>
-				<div class="sandbox-hud-view">
-					<ToggleGroup label="View" items={views} bind:value={() => view, setView} />
-					<Switch label="House functions" bind:checked={functionsVisible} />
-					<Switch label="Transparency" bind:checked={transparent} />
-					{#if verticalPreview?.kind === 'plan'}
-						<Select
-							label="Storey"
-							items={verticalPreview.target.storeys.map(({ storey }) => ({
-								value: String(storey),
-								label: numberFormat.format(storey + 1)
-							}))}
-							bind:value={planStorey}
-						/>
-					{/if}
-				</div>
-				{#if tool === 'paint' || (tool === 'select' && selected)}
-					<div
-						class="sandbox-hud-panel panel"
-						data-inspector={tool === 'select' && selected ? '' : undefined}
-					>
-						{#if tool === 'select' && selected && asset}
-							{#if selectedProgram?.length}
-								<ul class="house-uses small" role="list" aria-label="Storey phases and uses">
-									{#each selectedProgram as { storey, phase, use } (`${storey}/${phase}/${use}`)}
-										<li>
-											<span data-tone={houseUseTone(use)} aria-hidden="true"></span>
-											Storey {numberFormat.format(storey + 1)} · {housePhaseLabels[phase]} · {houseUseLabels[
-												use
-											]}
-										</li>
-									{/each}
-								</ul>
-							{/if}
-							<p class="label">{styleNames[selected.assetId]}</p>
-							{#if town.isHouse(selected.assetId)}
-								<Button
-									label={selectedConnected ? 'Connected to path' : 'Connect to path'}
-									size="s"
-									disabled={loading || selectedConnected}
-									onclick={connectSelected}
-								/>
-							{/if}
-						{:else}
-							<p class="label">Brush</p>
-						{/if}
-						<SpecimenPicker
-							label="Parcel brush"
-							items={specimens}
-							bind:value={
-								() => (tool === 'select' && selected ? selected.assetId : style), setStyle
-							}
-						/>
-						{#if tool === 'select' && selected && asset}
-							{#each Object.entries(asset.params) as [key, param] (key)}
-								<Slider
-									label={`${param.label} · ${selected.params[key]} ${param.unit}`}
-									min={param.min}
-									max={param.max}
-									step={param.step}
-									value={selected.params[key] ?? param.default}
-									onCommit={(value: number) => setParam(key, value)}
-								/>
-							{/each}
-							<div class="cluster">
-								<IconButton label="Reseed (R)" icon="dices" onclick={reseedSelected} />
-								<IconButton label="Remove (Delete)" icon="trash" onclick={removeSelected} />
-							</div>
-						{/if}
-					</div>
-				{/if}
-				<p class="sandbox-hud-status small" role="status">
+<ChapterHeader title="Sandbox" />
+{#if town}
+	<DemoShell
+		heroLabel="Editable town"
+		bind:view={() => view, setView}
+		openSections={['tools', 'brush', 'display', 'document']}
+	>
+		{#snippet stage()}
+			<div
+				class="sandbox-stage"
+				data-sandbox-waiting={waiting}
+				data-sandbox-placements={history.placements}
+			>
+				<StageViewer
+					{drawables}
+					{view}
+					{fit}
+					display={transparent ? 'transparency' : 'normal'}
+					label="Editable town parcels"
+					landscape
+					interactive
+					resetKey={false}
+					panOnDrag={(tool === 'select' || panning) && !loading}
+					touchOrbit={tool === 'select' && !loading && !panning}
+					dragSlopPx={town?.clickSlopPx}
+					onGroundPointer={groundPointer}
+					onRender={scheduleSpecimens}
+					onUnavailable={scheduleSpecimens}
+					{frameWork}
+				/>
+			</div>
+		{/snippet}
+		{#snippet sections(portalTo)}
+			<SidebarSection value="tools" label="Tools">
+				<ToolBar
+					orientation="horizontal"
+					label="Sandbox tools"
+					{tools}
+					bind:value={() => tool, setTool}
+					actions={[
+						{
+							value: 'undo',
+							label: 'Undo',
+							icon: 'undo',
+							shortcut: 'Ctrl+Z',
+							disabled: loading || !history.position,
+							onclick: () => moveHistory('undo')
+						},
+						{
+							value: 'redo',
+							label: 'Redo',
+							icon: 'redo',
+							shortcut: 'Ctrl+Shift+Z',
+							disabled: loading || history.position === history.strokes,
+							onclick: () => moveHistory('redo')
+						}
+					]}
+				/>
+				<p class="sandbox-status small" role="status">
 					<span
 						>{status ||
 							`${plural(history.placements, 'placement')} on ${history.strokes ? plural(history.position, 'stroke') : 'an empty town'}.`}</span
@@ -924,7 +858,72 @@
 						>{hint} · Space-drag or two fingers to move · Scroll to zoom</span
 					>
 				</p>
-				<div class="sandbox-hud-file cluster" role="group" aria-label="Document">
+			</SidebarSection>
+			<SidebarSection value="display" label="Display">
+				<Switch label="House functions" bind:checked={functionsVisible} />
+				<Switch label="Transparency" bind:checked={transparent} />
+				{#if verticalPreview?.kind === 'plan'}
+					<Select
+						label="Storey"
+						{portalTo}
+						items={verticalPreview.target.storeys.map(({ storey }) => ({
+							value: String(storey),
+							label: numberFormat.format(storey + 1)
+						}))}
+						bind:value={planStorey}
+					/>
+				{/if}
+			</SidebarSection>
+			{#if tool === 'paint' || (tool === 'select' && selected)}
+				<SidebarSection value="brush" label={tool === 'select' ? 'Selection' : 'Brush'}>
+					{#if tool === 'select' && selected && asset}
+						{#if selectedProgram?.length}
+							<ul class="house-uses small" role="list" aria-label="Storey phases and uses">
+								{#each selectedProgram as { storey, phase, use } (`${storey}/${phase}/${use}`)}
+									<li>
+										<span data-tone={houseUseTone(use)} aria-hidden="true"></span>
+										Storey {numberFormat.format(storey + 1)} · {housePhaseLabels[phase]} · {houseUseLabels[
+											use
+										]}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						<p class="label">{styleNames[selected.assetId]}</p>
+						{#if town?.isHouse(selected.assetId)}
+							<Button
+								label={selectedConnected ? 'Connected to path' : 'Connect to path'}
+								size="s"
+								disabled={loading || selectedConnected}
+								onclick={connectSelected}
+							/>
+						{/if}
+					{/if}
+					<SpecimenPicker
+						label="Parcel brush"
+						items={specimens}
+						bind:value={() => (tool === 'select' && selected ? selected.assetId : style), setStyle}
+					/>
+					{#if tool === 'select' && selected && asset}
+						{#each Object.entries(asset.params) as [key, param] (key)}
+							<Slider
+								label={`${param.label} · ${selected.params[key]} ${param.unit}`}
+								min={param.min}
+								max={param.max}
+								step={param.step}
+								value={selected.params[key] ?? param.default}
+								onCommit={(value: number) => setParam(key, value)}
+							/>
+						{/each}
+						<div class="cluster">
+							<IconButton label="Reseed (R)" icon="dices" onclick={reseedSelected} />
+							<IconButton label="Remove (Delete)" icon="trash" onclick={removeSelected} />
+						</div>
+					{/if}
+				</SidebarSection>
+			{/if}
+			<SidebarSection value="document" label="Document">
+				<div class="cluster sidebar-row">
 					<IconButton label="Save" icon="download" disabled={loading} onclick={save} />
 					<FilePicker
 						label="Load"
@@ -940,9 +939,9 @@
 						onclick={clear}
 					/>
 				</div>
-			</div>
-		</div>
-	{:else}
-		<p class="small" role="status">{status || 'Opening town…'}</p>
-	{/if}
-</section>
+			</SidebarSection>
+		{/snippet}
+	</DemoShell>
+{:else}
+	<p class="small" role="status">{status || 'Opening town…'}</p>
+{/if}

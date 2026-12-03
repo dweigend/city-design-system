@@ -38,6 +38,10 @@ defines the stock, history, and override fields in `sandbox/4`. The world reads 
 `sandbox/3` saves and writes `sandbox/4`, keeping the saved position and redo history.
 A retained orphan resolves again when the host returns in the same world.
 
+The sandbox loads saves from before its house program with `restore(json, { allowUnprogrammedHouses: true })`.
+This option matches the earlier ID for the current plan. The restored document uses the current
+house recipe and keeps its placement edits and history.
+
 A cell override changes the top of an existing built column. The count is an integer measured
 from the cell's original floor. The house clamps positive counts to the allowed parcel height.
 A count of zero clears the column and leaves an open passage at a gate. Invalid cells and changes

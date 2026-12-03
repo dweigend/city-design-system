@@ -8,6 +8,7 @@
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
+	import { toStage } from '../_inspector/session';
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
 	import { createArchitectureDemo } from './demo';
@@ -58,10 +59,10 @@
 <ChapterHeader number={chapter.number} title={chapter.title} />
 
 <DemoShell {session} {groups} {heroLabel}>
-	{#snippet stage(stageState)}
+	{#snippet stage()}
 		<!-- Landscape rendering is selected when the stage opens. -->
 		{#key Boolean(stageProps.landscape)}
-			<StageViewer {...stageState} {...stageProps} />
+			<StageViewer {...toStage(session.snapshot)} {...stageProps} />
 		{/key}
 	{/snippet}
 </DemoShell>

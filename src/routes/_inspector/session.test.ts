@@ -21,7 +21,9 @@ function frame(input: Input): Frame {
 	};
 }
 
-function options(overrides: Partial<SessionOptions> = {}): SessionOptions {
+type ProductionOptions = Extract<SessionOptions, { produce: unknown }>;
+
+function options(overrides: Partial<ProductionOptions> = {}): ProductionOptions {
 	return {
 		schema,
 		presets,

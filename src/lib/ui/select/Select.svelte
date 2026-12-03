@@ -12,17 +12,23 @@
 		value: string;
 		/** Portal container, for example the viewer that enters fullscreen. */
 		portalTo?: string | Element;
+		/** Trigger reference for restoring focus after an adjacent action. */
+		ref?: HTMLButtonElement | null;
 	}
 
 	const id = $props.id();
-	let { label, items, value = $bindable(), portalTo }: Props = $props();
+	let { label, items, value = $bindable(), portalTo, ref = $bindable(null) }: Props = $props();
 	const selectedLabel = $derived(items.find((item) => item.value === value)?.label ?? 'Choose…');
 </script>
 
 <label class="control-select-field">
 	<span class="label" {id}>{label}</span>
 	<Primitive.Root type="single" bind:value>
-		<Primitive.Trigger class="control control-button control-with-icon label" aria-labelledby={id}>
+		<Primitive.Trigger
+			bind:ref
+			class="control control-button control-with-icon label"
+			aria-labelledby={id}
+		>
 			{selectedLabel}
 			<Icon name="chevron-down" />
 		</Primitive.Trigger>

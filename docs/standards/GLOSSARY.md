@@ -13,6 +13,8 @@ Use US English for repository text and names, including `center` and `color`. Th
 | reading path         | Leseweg             | Recommended sequence through the chapters.                        |
 | deep dive            | Vertiefung          | Collapsible detail or derivation block.                           |
 | workbench            | Werkbank            | Interactive 3D inspection view for buildings and layers.          |
+| explainer            | Erklärzeile         | One of the three rows under a chapter hero: mini view and text.   |
+| still                | Standbild           | Captured image of a stage scene, shown until its view goes live.  |
 
 ---
 
@@ -141,7 +143,7 @@ Use US English for repository text and names, including `center` and `color`. Th
 | sizing / structural sizing               | Bemessung                    | Stage 2 of structural simulation: cross-section sizing by load.                                    |
 | pruning / load-path reduction            | Abtrag (Topologie-Abtrag)    | Stage 3 of structural simulation: removal of lightly loaded struts.                                |
 | axial force                              | Normalkraft                  | Longitudinal force in a member in newtons or `kN`.                                                 |
-| tension / compression                    | Zug / Druck                  | Positive axial force (teal, solid) vs. negative axial force (violet, hollow).                      |
+| tension / compression                    | Zug / Druck                  | Positive axial force (sky, solid) vs. negative axial force (rose, hollow).                          |
 | utilization                              | Ausnutzung                   | Ratio of actual to allowable stress in `%`.                                                        |
 | deflection / deformation                 | Durchbiegung / Verformung    | Static displacement under load in `mm`.                                                            |
 

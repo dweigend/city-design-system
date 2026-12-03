@@ -1,3 +1,5 @@
+const { blockedModules, presetModule } = require('./src/routes/_inspector/preset-modules.js');
+
 const layers = {
 	ui: ['ui'],
 	scene: ['scene', 'world', 'domain', 'core'],
@@ -44,7 +46,9 @@ const configOwners = {
 	'lib/ui/slider': 'slider',
 	'lib/ui/tabs': 'tabs',
 	'lib/ui/sidebar': 'sidebar',
+	'lib/ui/code-editor': 'code-editor',
 	'lib/scene/stage': 'stage',
+	'lib/scene/stage-stills': 'stage-stills',
 	'lib/scene/surface': 'surface',
 	'lib/domain/material': 'material',
 	'lib/scene/material': 'material-drawing',
@@ -53,6 +57,7 @@ const configOwners = {
 	'lib/scene/sandbox-interaction': 'sandbox-interaction',
 	'routes/surfaces': 'surface-specimens',
 	'routes/_inspector': 'inspector',
+	'routes/_explainers': 'explainers',
 	'routes/blocks': 'blocks-board',
 	'routes/sandbox': 'sandbox-brush',
 	'routes/town': 'town-parks|town-review',
@@ -60,6 +65,7 @@ const configOwners = {
 };
 const allowedConfigEntries = Object.values(configOwners).join('|');
 const modulePath = 'src/lib/(?:ui|scene|world|domain|core)/[^/]+';
+const presetFile = '^src/routes/[^/]+/presets/[0-9]+-[a-z][a-z0-9-]*\\.ts$';
 const headlessPackages = '(?:three|svelte|bits-ui|lucide-svelte)';
 const installed = '(?:^|/)node_modules/';
 const error = (name, from, to) => ({ name, severity: 'error', from, to });
@@ -147,6 +153,16 @@ module.exports = {
 			}
 		),
 		error('app-css-only', { path: '^src/' }, { path: '\\.css$', pathNot: '^src/app\\.css$' }),
+		error(
+			'preset-worker-safe',
+			{ path: presetFile },
+			{ pathNot: `^src/lib/${presetModule.source.slice(1, -1)}/index\\.ts$`, path: '.+' }
+		),
+		error(
+			'preset-no-renderer',
+			{ path: presetFile },
+			{ path: `^src/lib/(?:ui|${blockedModules.join('|')})/`, reachable: true }
+		),
 		error('routes-own-pages', { path: '^src/lib/' }, { path: '^src/routes/' }),
 		error(
 			'three-only-in-scene',
