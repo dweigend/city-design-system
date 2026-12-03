@@ -130,7 +130,7 @@
 	--cat-bark: oklch(from var(--amber-800) l calc(c * 0.3) h);
 	--cat-lawn: color-mix(in oklab, var(--cat-foliage) 62%, var(--paper));
 	--river-earth: var(--neutral-400);
-	--river-water: color-mix(in oklab, var(--cat-health-2) 77%, var(--paper-3));
+	--river-water: oklch(from var(--sky-200) l calc(c * 0.9) h);
 	--river-section: color-mix(in oklab, var(--river-water) 77%, var(--ink-2));
 	--terrain-soil: oklch(from var(--amber-200) l calc(c * 0.5) h);
 	--sediment-bedrock: color-mix(in oklab, var(--river-earth) 82%, var(--cat-bark));
@@ -149,6 +149,8 @@
 	--ground-sage: oklch(from var(--leaf-300) l calc(c * 0.3) h);
 	--ground-clay: oklch(from var(--coral-300) l calc(c * 0.35) h);
 	--body-living: oklch(from var(--cobalt-400) l calc(c * 0.8) h);
+	/* Rose 600 in both themes: in dark it keeps the least distance from model pink (rose 500)
+	   and from path pink (rose 400), which a step-500 public space would not */
 	--house-public: var(--rose-600);
 	--signal: var(--coral-600);
 	--cat-hazard: var(--coral-800);
@@ -206,10 +208,10 @@
 	--blueprint-3: oklch(from var(--blueprint) var(--step-3));
 	--blueprint-5: oklch(from var(--blueprint) var(--step-5));
 	--blueprint-soft: var(--blueprint-1);
-	--district-detached: oklch(from var(--blueprint) calc(l + 0.2) calc(c * 0.8) h);
-	--district-block: oklch(from var(--blueprint) calc(l + 0.08) calc(c * 0.95) h);
-	--district-center: oklch(from var(--blueprint) calc(l - 0.04) c h);
-	--district-edge: oklch(from var(--blueprint) calc(l - 0.22) calc(c * 0.6) h);
+	--district-detached: var(--cobalt-300);
+	--district-block: var(--cobalt-400);
+	--district-center: var(--cobalt-600);
+	--district-edge: oklch(from var(--cobalt-800) l calc(c * 0.6) h);
 	--path: var(--cat-business);
 	--path-plan: color-mix(in oklab, var(--path) 62%, var(--paper-2));
 	--public-ground: color-mix(in oklab, var(--ink-3) 17%, var(--paper-3));
@@ -270,8 +272,18 @@
 	--ink-2: var(--neutral-300);
 	--ink: var(--neutral-50);
 	--river-earth: var(--neutral-700);
+	--terrain-soil: oklch(from var(--amber-700) l calc(c * 0.5) h);
+	--river-water: oklch(from var(--sky-800) l calc(c * 0.9) h);
+	--ground-stone: oklch(from var(--sky-700) l calc(c * 0.25) h);
+	--ground-sand: oklch(from var(--amber-800) l calc(c * 0.5) h);
+	--ground-sage: oklch(from var(--leaf-700) l calc(c * 0.3) h);
+	--ground-clay: oklch(from var(--coral-700) l calc(c * 0.35) h);
+	/* Dark grounds sit close in lightness, so the cut lifts limestone toward the ink and sinks
+	   humus toward the paper to keep neighbouring bands apart */
 	--sediment-bedrock: color-mix(in oklab, var(--river-earth) 74%, var(--paper-2));
-	--sediment-humus: color-mix(in oklab, var(--cat-bark) 79%, var(--ground-clay));
+	--sediment-limestone: color-mix(in oklab, var(--ground-sand) 55%, var(--ink-2));
+	--sediment-sandstone: color-mix(in oklab, var(--river-earth) 55%, var(--ground-clay));
+	--sediment-humus: color-mix(in oklab, var(--cat-bark) 60%, var(--paper-2));
 	--ana-zug: oklch(from var(--sky-400) l calc(c * 0.9) h);
 	--ana-druck: var(--rose-400);
 	--blueprint: var(--cobalt-600);
@@ -282,11 +294,11 @@
 	--stock-pencil: color-mix(in oklab, var(--paper) 82%, var(--ink-3));
 	--overlay-surface: color-mix(in oklab, var(--paper) 74%, transparent);
 	--stock-line: var(--ink-2);
-	--district-detached: oklch(from var(--blueprint) calc(l + 0.03) calc(c * 0.9) h);
-	--district-block: oklch(from var(--blueprint) calc(l - 0.05) c h);
-	--district-center: oklch(from var(--blueprint) calc(l - 0.13) c h);
-	--district-edge: oklch(from var(--blueprint) calc(l - 0.3) calc(c * 0.6) h);
-	--ground-shadow: color-mix(in oklab, var(--paper) 55%, black);
+	--district-detached: var(--cobalt-500);
+	--district-block: var(--cobalt-600);
+	--district-center: var(--cobalt-700);
+	--district-edge: oklch(from var(--cobalt-900) l calc(c * 0.6) h);
+	--ground-shadow: oklch(from var(--neutral-950) calc(l * 0.45) c h);
 	--body-living: oklch(from var(--cobalt-400) l calc(c * 0.7) h);
 	--model-white: var(--neutral-300);
 	--model-cream: oklch(from var(--amber-300) l calc(c * 0.45) h);

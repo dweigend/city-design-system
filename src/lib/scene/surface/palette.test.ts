@@ -85,8 +85,8 @@ test('the palette is complete for every family, slot, tone and display, in light
 });
 
 test('every model tone stays the configured distance from every flow colour in both themes', () => {
-	const flowColours = flows.map((token) => oklab(lightTheme, token));
-	for (const theme of [lightTheme, dark])
+	for (const theme of [lightTheme, dark]) {
+		const flowColours = flows.map((token) => oklab(theme, token));
 		for (const token of tones('--model-ink').filter((name) => name !== '--model-ink')) {
 			const tone = oklab(theme, token);
 			expect({ token, resolved: tone !== undefined }).toEqual({ token, resolved: true });
@@ -100,13 +100,14 @@ test('every model tone stays the configured distance from every flow colour in b
 				});
 			}
 		}
+	}
 });
 
 test('public-space focus stays distinct from path pink, flow colors and model surfaces', () => {
-	const own = oklab(lightTheme, '--house-public');
-	if (!own) throw new Error('Expected a resolvable public-space color');
 	expect(lightTheme).toMatch(/--path:\s*var\(--cat-business\)/);
 	for (const theme of [lightTheme, dark]) {
+		const own = oklab(theme, '--house-public');
+		if (!own) throw new Error('Expected a resolvable public-space color');
 		for (const token of [...flows, ...tones('--body-living'), '--cat-foliage']) {
 			const other = oklab(theme, token) ?? oklab(lightTheme, token);
 			if (!other) throw new Error('Missing palette token ' + token);
@@ -132,9 +133,44 @@ test('model materials use model tones only, and the transparency view is neutral
 	expect(readModelSurface({ family: 'cork' }, 'normal', false).grain).toBeUndefined();
 });
 
-test('every dark tone is a ladder step, and each role is defined in both themes', () => {
-	for (const [token, value] of dark.matchAll(/^\s*(--[\w-]+):\s*(oklch\([\d.].*);$/gm))
-		expect({ token, value }).toEqual({ token, value: 'a ladder step' });
+/** Every declaration of every rule whose selector starts with the dark theme. */
+const darkDeclarations = [...css.matchAll(/^\[data-theme='dark'\][^{]*\{([^}]*)\}/gm)].flatMap(
+	([, body]) => [...body.matchAll(/^\s*([\w-]+):\s*([^;]+);/gm)].map(([, name, value]) => ({ name, value }))
+);
+/** Words a colour value may hold besides custom properties: functions, spaces and channels. */
+const colourWords = new Set([
+	'var',
+	'calc',
+	'oklch',
+	'oklab',
+	'from',
+	'in',
+	'color-mix',
+	'srgb',
+	'srgb-linear',
+	'transparent',
+	'currentColor',
+	'l',
+	'c',
+	'h'
+]);
+
+test('every dark colour is a ladder step: no literal, hex or named colour in any dark rule', () => {
+	expect(darkDeclarations.length).toBeGreaterThan(40);
+	for (const { name, value } of darkDeclarations) {
+		if (name === 'color-scheme') continue;
+		const words = value
+			.replace(/var\(--[\w-]+\)/g, '')
+			.match(/[a-z][\w-]*/gi)
+			?.filter((word) => !colourWords.has(word));
+		const literal = /#[\da-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch)\(|\boklch\(\s*[\d.]/i.test(value);
+		expect({ name, value, literal, words: words ?? [] }).toEqual({
+			name,
+			value,
+			literal: false,
+			words: []
+		});
+	}
 	for (const token of [...flows, ...tones('--model-ink'), '--paper', '--ink', '--blueprint'])
 		for (const theme of [lightTheme, dark])
 			expect({ token, resolved: oklab(theme, token) !== undefined }).toEqual({

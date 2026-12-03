@@ -143,7 +143,7 @@ Use US English for repository text and names, including `center` and `color`. Th
 | sizing / structural sizing               | Bemessung                    | Stage 2 of structural simulation: cross-section sizing by load.                                    |
 | pruning / load-path reduction            | Abtrag (Topologie-Abtrag)    | Stage 3 of structural simulation: removal of lightly loaded struts.                                |
 | axial force                              | Normalkraft                  | Longitudinal force in a member in newtons or `kN`.                                                 |
-| tension / compression                    | Zug / Druck                  | Positive axial force (teal, solid) vs. negative axial force (violet, hollow).                      |
+| tension / compression                    | Zug / Druck                  | Positive axial force (sky, solid) vs. negative axial force (rose, hollow).                          |
 | utilization                              | Ausnutzung                   | Ratio of actual to allowable stress in `%`.                                                        |
 | deflection / deformation                 | Durchbiegung / Verformung    | Static displacement under load in `mm`.                                                            |
 
