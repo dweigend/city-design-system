@@ -143,10 +143,10 @@ const city: DesignPrinciple[] = [
 	{
 		id: 'CITY-12',
 		page: 'city',
-		title: 'Size sets the skyline',
-		rule: 'A settlement takes its districts from its built-up area: a village below 1 km² has only two-storey houses, a town adds six-storey blocks, and only a city of several square kilometres grows a high-rise center whose peak rises with its size and falls off in steps.',
+		title: 'A skyline is a landscape',
+		rule: 'The cityscape forms a ridge and stepped flanks from one- and two-storey buildings to peaks over 100 storeys. Its growth order shapes the skyline, and the chapter shows it within a small parcel budget.',
 		reason:
-			'The nominal peak reaches 105 m at 8 km². Neighboring district heights differ by at most six storeys, and a narrow center can peak lower. Columns meet the terrain at their corners and rise to common 7 m roof planes. Body-centered hubs also meet the ground at their own sampled elevations.',
+			'District height is set in storeys. Shared storey planes carry the chapter lattice, with corners and body-centered hubs seated on sampled ground. The saved valley settlement recipe keeps the area thresholds for houses, blocks and towers.',
 		decided: '2026-11-23'
 	},
 	{
@@ -165,7 +165,7 @@ const city: DesignPrinciple[] = [
 		title: 'Taper only from afar',
 		rule: 'The city envelope retreats above its lower neighbours or overhangs them as one continuous deformation that appears only where zooming out hides member detail and is zero at quarter zoom.',
 		reason:
-			'Up close the lattice shows true, upright columns; from afar, where members can no longer be read anyway, the taper gives the skyline its gesture. It waits for both the fading of members and a frame wider than the quarter, so a narrow screen never shows it at quarter zoom. Each corner moves up to 5 m per level above its lowest neighbour, capped so no column folds over. One signed Taper value runs from 1 (retreat) through 0 to −1 (overhang) and applies to every lattice model.',
+			'Up close the lattice shows true, upright columns; from afar, where members can no longer be read anyway, the taper gives the skyline its gesture. It waits for both the fading of members and a frame wider than the quarter, so a narrow screen never shows it at quarter zoom. Corner retreat scales with vertical rise above the lowest neighbour and is capped so no column folds over. One signed Taper value runs from 1 (retreat) through 0 to −1 (overhang) and applies to every lattice model.',
 		decided: '2026-11-23',
 		demo: { route: '/city', label: 'Zoom out with Taper' }
 	},
@@ -177,7 +177,7 @@ const city: DesignPrinciple[] = [
 		reason:
 			'A future large holding can begin with a small volume and open ground. Densification preserves the address, boundary and access of the holding.',
 		decided: '2026-11-23',
-		demo: { route: '/city', label: 'Grow the city with Parcels in focus' }
+		demo: { route: '/city', label: 'Read the skyline with Parcels in focus' }
 	},
 	{
 		id: 'CITY-16',
@@ -486,7 +486,7 @@ const color: DesignPrinciple[] = [
 		title: 'Analytical colour',
 		rule: 'Analysis views use a labelled scale whose colours remain distinct from the surrounding layers.',
 		reason:
-			'Force has its own analysis view. The city height view uses an opaque warm scale from 0 to 140 m, distinct from the blue river and lake surfaces in both themes, so the same column height reads alike in every settlement.',
+			'Force has its own analysis view. The city height view uses an opaque warm scale from 0 to 120 storeys, distinct from the blue river and lake surfaces in both themes, so the same column height reads alike in every settlement.',
 		decided: '2026-11-13'
 	},
 	{
@@ -554,7 +554,7 @@ const material: DesignPrinciple[] = [
 		title: 'Depth in the line drawing',
 		rule: 'Lines hidden behind a nearer surface and distant lines are lighter and thinner than near ones, secondary members are lighter than primary ones, and the stepped silhouette is the strongest line of a structure.',
 		reason:
-			'A dense lattice drawn with one line weight turns into black scribble. Weight by visibility, distance and rank lets a large city read as a stepped mass with structure; a translucent body in front still lets the subject behind it show, subdued.',
+			'A dense lattice drawn with one line weight turns into black scribble. Emphasize guides every ten storeys in a tall lattice. At a distance the guides and uprights remain readable as the individual floors and braces fade. A translucent body in front subdues the subject behind it.',
 		decided: '2026-11-23',
 		demo: { route: '/city', label: 'Lattice focus' }
 	},

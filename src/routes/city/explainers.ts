@@ -7,18 +7,15 @@ import {
 	type CityExplainerScene
 } from './explainer-scenes';
 
-/** Frame width in meters of the lattice explainer: close enough to read single members. */
-const latticeFrameWidthM = 700;
-
 /** Frames a received city scene with the hero's camera law and presents it like the hero step
  * it follows. */
-function compose(id: CityExplainerId, width?: number) {
+function compose(id: CityExplainerId) {
 	return (scene: CityExplainerScene) => {
 		const { data } = scene;
 		if (!data) throw new Error('A city scene needs its framing data');
 		return {
 			...presentCityScene(id, scene),
-			fit: readCityFit(data.relief, data.subject, width, [0, 0])
+			fit: readCityFit(data.relief, data.subject, undefined, [0, 0])
 		};
 	};
 }
@@ -30,8 +27,8 @@ export const explainers = defineExplainers({
 	items: [
 		{
 			id: 'grid',
-			title: 'A grid across the water',
-			text: 'The 60 m plan grid continues over the river, its tributaries and lakes. Buildings take dry cells only. Growth reaches the other bank through selected crossings, drawn along grid edges or straight between two bank nodes.',
+			title: 'A grid follows the valley',
+			text: 'The plan follows the valley and reserves the wet ground. A fixed parcel budget keeps the example to a few blocks. Crossings enter the plan when growth reaches both banks.',
 			label: 'City plan grid with water cells and bridges',
 			modules: [
 				{
@@ -55,8 +52,8 @@ export const explainers = defineExplainers({
 		},
 		{
 			id: 'skyline',
-			title: 'Size sets the skyline',
-			text: 'Built-up area decides the districts. A village keeps two storeys, a town adds six-storey blocks, and only a city of several square kilometers grows a center that falls in steps from its peak to the block eaves.',
+			title: 'A ridge of storeys',
+			text: 'Read the skyline from its summit down to one- and two-storey buildings. The peak and its stepped flanks form a ridge even within a small set of parcels.',
 			label: 'Stepped district heights from detached houses to the center',
 			modules: [
 				{
@@ -67,7 +64,7 @@ export const explainers = defineExplainers({
 				{
 					module: 'domain/city-volume',
 					entry: 'readCityColumns',
-					role: 'sets levels per column'
+					role: 'assigns storeys to each column'
 				},
 				{
 					module: 'scene/city-volume-projection',
@@ -81,13 +78,13 @@ export const explainers = defineExplainers({
 		{
 			id: 'lattice',
 			title: 'A lattice carries the profile',
-			text: 'A coarse lattice rises on shared 7 m levels and follows the plan up to the district heights. Each plan grid offers its compatible lattice models, and plots and finer grids build on the same members.',
+			text: 'The lattice shares a plane at each storey. At a distance, ten-storey guides and uprights trace the silhouette. Zoom in to see individual floor chords, joints and braces.',
 			label: 'Structural lattice under the district envelope',
 			modules: [
 				{
 					module: 'domain/city-volume',
 					entry: 'createCityLattice',
-					role: 'builds members on shared levels'
+					role: 'builds members on shared storey planes'
 				},
 				{
 					module: 'scene/city-volume-projection',
@@ -96,7 +93,7 @@ export const explainers = defineExplainers({
 				}
 			],
 			view: cityExplainerSteps.lattice.view,
-			compose: compose('lattice', latticeFrameWidthM)
+			compose: compose('lattice')
 		}
 	]
 });

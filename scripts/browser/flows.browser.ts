@@ -1604,15 +1604,54 @@ function readout(slider: Locator) {
 	);
 }
 
+for (const viewport of [
+	{ width: 1440, height: 900 },
+	{ width: 390, height: 844 }
+]) {
+	journeys(`reads city storeys and lattice at ${viewport.width}px`, async ({ page }) => {
+		await page.setViewportSize(viewport);
+		await open(page, '/city');
+		const canvas = (await readyStages(page, 1)).first();
+		const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
+		const steps = hero.getByRole('radiogroup', { name: 'City steps' });
+		const peak = hero.getByRole('slider', { name: 'Peak storeys' });
+		await expect(peak).toHaveAttribute('aria-valuenow', '120');
+		await expect(hero.getByRole('slider', { name: 'Parcel limit' })).toHaveAttribute(
+			'aria-valuenow',
+			'24'
+		);
+		await expect(() => expectStageIdle(page, canvas)).toPass({ timeout: 15_000 });
+		await hero.screenshot({ path: journeys.info().outputPath(`buildings-${viewport.width}.png`) });
+		await renderedChange(canvas, () => steps.getByRole('radio', { name: 'Lattice' }).click());
+		await hero.screenshot({ path: journeys.info().outputPath(`lattice-${viewport.width}.png`) });
+		await renderedChange(canvas, () => choose(page, 'Focus', 'Height'));
+		await expect(page.getByRole('figure', { name: 'Column height in storeys' })).toBeVisible();
+		await renderedChange(canvas, () => peak.press('Home'));
+		await expect(peak).toHaveAttribute('aria-valuenow', '1');
+
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await open(page, '/city');
+		await readyStages(page, 1);
+		await expect(() => expectStageIdle(page, canvas)).toPass({ timeout: 15_000 });
+		await hero.screenshot({
+			path: journeys.info().outputPath(`buildings-dark-${viewport.width}.png`)
+		});
+		await renderedChange(canvas, () => steps.getByRole('radio', { name: 'Lattice' }).click());
+		await hero.screenshot({
+			path: journeys.info().outputPath(`lattice-dark-${viewport.width}.png`)
+		});
+	});
+}
+
 journeys('commits city geometry sliders and previews taper live', async ({ page }) => {
-	await open(page, '/city?step=04&seed=42&city=1000&height=21&complexity=0&taper=-1');
+	await open(page, '/city?step=04&seed=42&parcels=12&storeys=21&complexity=0&taper=-1');
 	const canvas = (await readyStages(page, 1)).first();
 	const paint = () => page.screenshot();
 	const stageCount = async (name: 'builds' | 'drawable-builds' | 'frames') =>
 		Number(await canvas.getAttribute(`data-stage-${name}`));
 	const inputs = [
-		{ label: 'City size', values: ['1600', '2800', '3800'] },
-		{ label: 'Height', values: ['35', '49', '63'] },
+		{ label: 'Parcel limit', values: ['16', '20', '24'] },
+		{ label: 'Peak storeys', values: ['35', '75', '120'] },
 		{ label: 'Complexity', values: ['0.17', '0.33', '0.5'] },
 		{ label: 'Taper', values: ['-0.75', '-0.25', '0'] }
 	];
@@ -1660,10 +1699,10 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 		}
 	}
 
-	const size = page.getByRole('slider', { name: 'City size', exact: true });
+	const size = page.getByRole('slider', { name: 'Parcel limit', exact: true });
 	const builds = await stageCount('drawable-builds');
 	await size.press('ArrowRight');
-	await expect(readout(size)).toHaveText('4000');
+	await expect(readout(size)).toHaveText('25');
 	await expect.poll(() => stageCount('drawable-builds')).toBeGreaterThan(builds);
 
 	const citySummary = async () => {
@@ -1680,7 +1719,7 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 		return { scene, choices, active: await focus.innerText() };
 	};
 	const committed = await citySummary();
-	await open(page, '/city?step=04&seed=42&city=4000&height=63&complexity=0.5&taper=0');
+	await open(page, '/city?step=04&seed=42&parcels=25&storeys=120&complexity=0.5&taper=0');
 	await readyStages(page, 1);
 	expect(await citySummary()).toEqual(committed);
 	for (const { label, values } of inputs.slice(1)) {
@@ -1688,13 +1727,13 @@ journeys('commits city geometry sliders and previews taper live', async ({ page 
 			values[values.length - 1]
 		);
 	}
-	await expect(readout(size)).toHaveText('4000');
+	await expect(readout(size)).toHaveText('25');
 
 	await page.getByRole('link', { name: 'City', exact: true }).click();
 	await expect(page).toHaveURL(/\/city$/);
 	for (const [label, value] of [
-		['City size', '1800'],
-		['Height', '105'],
+		['Parcel limit', '24'],
+		['Peak storeys', '120'],
 		['Complexity', '0.35']
 	]) {
 		await expect(readout(page.getByRole('slider', { name: label, exact: true }))).toHaveText(value);
@@ -2486,7 +2525,7 @@ const explainerChapters = [
 	},
 	{
 		route: '/city',
-		titles: ['A grid across the water', 'Size sets the skyline', 'A lattice carries the profile']
+		titles: ['A grid follows the valley', 'A ridge of storeys', 'A lattice carries the profile']
 	}
 ] as const;
 const everyStage = 'canvas[data-stage-ready="true"]';

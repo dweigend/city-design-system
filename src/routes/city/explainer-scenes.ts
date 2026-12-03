@@ -17,14 +17,22 @@ import {
 import type { View, ViewFit } from '$lib/scene/stage';
 import {
 	cityPlanVariants,
+	cityParcelBudget,
+	cityscapeRecipe,
 	citySiteParams,
 	createCitySite,
-	readCityDistricts,
+	readCityscapeDistricts,
 	readCityGrid,
+	readCityParcels,
 	riverCityRecipe
 } from '$lib/world/city-site';
 import type { ExplainerScene, ExplainerScenes } from '../_explainers/types';
-import { readCitySubject, readCitySubjectPoints, readCityStepFocus } from './city';
+import {
+	readCityPlanDrawables,
+	readCitySubject,
+	readCitySubjectPoints,
+	readCityStepFocus
+} from './city';
 
 type Step = Readonly<{ view: View; step: '01' | '02' | '04'; focus?: FocusChoice }>;
 
@@ -45,6 +53,7 @@ export type CityExplainerData = Readonly<{
 	relief: number;
 	maxProfileScale: number;
 	levelHeightM: number;
+	storeysPerLevel: number;
 	peak: number;
 	shares: Readonly<Record<DistrictKind, number>>;
 	subject: ViewFit['subject'];
@@ -86,6 +95,7 @@ export function presentCityScene(id: CityExplainerId, { layers, data }: CityExpl
 			trueScale: false,
 			maxProfileScale: data.maxProfileScale,
 			levelHeightM: data.levelHeightM,
+			storeysPerLevel: data.storeysPerLevel,
 			taper: cityVolumeParams.taper.default
 		})
 	};
@@ -116,24 +126,24 @@ function keepShown(id: CityExplainerId, scene: CityExplainerScene): CityExplaine
 }
 
 /** Builds the three city scenes on one site and one carrier: the plan across the water at the
- * default size, the stepped districts of the smallest city with a center, and the lattice under
- * the default town. The scenes follow the hero's steps 01, 02 and 04 and hold only the
+ * chapter parcel budget, its stepped skyline and the lattice that supports it. The scenes follow the hero's steps 01, 02 and 04 and hold only the
  * drawables those steps show. */
 export function createCityScenes() {
-	const readCity = once(() => createCitySite(undefined, { seed }));
+	const readCity = once(() => createCitySite(undefined, { seed, recipe: cityscapeRecipe }));
 
-	function settle(size: number, view: View) {
+	function settle(view: View) {
 		const city = readCity();
 		const recipe = city.recipe ?? riverCityRecipe;
-		const plan = readCityGrid(city, size, variant, seed);
+		const plan = readCityGrid(city, citySize.default, variant, seed, cityParcelBudget.default);
 		const terrain = projectCityTerrain(city, plan.grid, plan.plan);
-		const districts = readCityDistricts(city, plan, seed);
-		const columns = readCityColumns(plan.grid, districts);
+		const districts = readCityscapeDistricts(city, plan);
+		const columns = readCityColumns(plan.grid, districts, cityVolumeParams.storeys.max);
 		const { relief } = city.valley.parameters;
 		const data: CityExplainerData = {
 			relief,
 			maxProfileScale: terrain.autoHeightScale,
 			levelHeightM: recipe.levelHeightM,
+			storeysPerLevel: recipe.storeysPerLevel,
 			peak: districts.peakHeight,
 			shares: districts.shares,
 			subject: readCitySubject(
@@ -142,9 +152,15 @@ export function createCityScenes() {
 				readCitySubjectPoints(columns, plan.datumZ, terrain, recipe.levelHeightM)
 			)
 		};
+		const holdings = readCityParcels(city, plan);
+		const { planLines, parcelDrawables } = readCityPlanDrawables(
+			terrain,
+			plan.selectedCrossings,
+			holdings
+		);
 		const layers = {
 			terrain: terrain.drawables,
-			plan: terrain.projectWetPlan(plan.selectedCrossings)
+			plan: [...planLines, ...parcelDrawables]
 		};
 		return { plan, recipe, terrain, columns, layers, data };
 	}
@@ -163,42 +179,33 @@ export function createCityScenes() {
 		return { taper, drawables };
 	}
 
-	/** The smallest city size on the slider whose built area grows a center. */
-	function readCitySize() {
-		const city = readCity();
-		for (let size = citySize.default; size < citySize.max; size += citySize.step) {
-			const plan = readCityGrid(city, size, variant, seed);
-			if (readCityDistricts(city, plan, seed).settlement === 'city') return size;
-		}
-		return citySize.max;
-	}
-
 	return {
 		grid: (): CityExplainerScene => {
-			const { layers, data } = settle(citySize.default, cityExplainerSteps.grid.view);
+			const { layers, data } = settle(cityExplainerSteps.grid.view);
 			return keepShown('grid', { layers, data });
 		},
 		skyline: (): CityExplainerScene => {
-			const settled = settle(readCitySize(), cityExplainerSteps.skyline.view);
+			const settled = settle(cityExplainerSteps.skyline.view);
 			return keepShown('skyline', {
 				layers: { ...settled.layers, envelope: envelope(settled).drawables },
 				data: settled.data
 			});
 		},
 		lattice: (): CityExplainerScene => {
-			const settled = settle(citySize.default, cityExplainerSteps.lattice.view);
+			const settled = settle(cityExplainerSteps.lattice.view);
 			const { taper, drawables } = envelope(settled);
-			const lattice = createCityLattice(
-				settled.columns,
-				settled.plan.datumZ,
-				latticeVariant,
-				settled.recipe
-			);
+			const lattice = createCityLattice(settled.columns, settled.plan.datumZ, latticeVariant, {
+				...settled.recipe,
+				maxLevels: cityVolumeParams.storeys.max
+			});
 			return keepShown('lattice', {
 				layers: {
 					...settled.layers,
 					envelope: drawables,
-					members: projectCityLattice(lattice, settled.terrain, taper).drawables
+					members: projectCityLattice(lattice, settled.terrain, taper, {
+						datumZ: settled.plan.datumZ,
+						levelHeightM: settled.recipe.levelHeightM
+					}).drawables
 				},
 				data: settled.data
 			});

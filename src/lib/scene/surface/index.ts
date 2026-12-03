@@ -34,7 +34,6 @@ export {
 /** The default city height scale in meters and a ramp with a caller-selectable upper elevation. */
 export {
 	/** Default upper tick of the column height ramp in true meters. */
-	cityHeightScaleM,
 	/** Sequential palette from zero to a finite positive upper elevation in meters. */
 	heightRamp
 } from './surfaces';

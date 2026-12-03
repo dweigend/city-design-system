@@ -58,7 +58,7 @@ export {
 /** The city page vocabulary and display levels. */
 export { cityFocusPreset } from './focus-policy';
 /** Styles terrain, envelope and lattice by focus as the camera moves. */
-export { cityPresentation } from './presentation';
+export { cityPresentation, cityHeightScaleStoreys } from './presentation';
 
 /** Ordered district kinds of the default city projection. */
 export const cityDistrictKinds = Object.freeze(['detached', 'block', 'center'] as const);
@@ -248,9 +248,15 @@ function strokeSibling(
 export function projectCityLattice(
 	lattice: CityLattice,
 	frame: Frame,
-	taper: CityTaper = () => /* Exact arithmetic: no taper produces the zero XY offset. */ [0, 0]
+	taper: CityTaper = () => /* Exact arithmetic: no taper produces the zero XY offset. */ [0, 0],
+	storeyGrid?: Readonly<{ datumZ: number; levelHeightM: number }>
 ) {
-	const { geometry, jointTaper, wires, offsets } = latticeMesh(lattice, frame.toLocal, taper);
+	const { geometry, jointTaper, wires, offsets } = latticeMesh(
+		lattice,
+		frame.toLocal,
+		taper,
+		storeyGrid
+	);
 	const object = PlaceableObject.create({
 		id: 'lattice',
 		slots: ['lattice'],
@@ -281,30 +287,20 @@ export function projectCityLattice(
 						amount: /* Exact arithmetic: zero leaves positions unwarped. */ 0
 					}
 				},
-				{
-					...part,
-					id: 'uprights',
-					shape,
-					fillVisible: false,
-					strokeSegments: wires.uprights,
-					warp: {
-						fill: first,
-						stroke: offsets.uprights,
-						amount: /* Exact arithmetic: zero leaves positions unwarped. */ 0
-					}
-				},
-				{
-					...part,
-					id: 'detail',
-					shape,
-					fillVisible: false,
-					strokeSegments: wires.detail,
-					warp: {
-						fill: first,
-						stroke: offsets.detail,
-						amount: /* Exact arithmetic: zero leaves positions unwarped. */ 0
-					}
-				}
+				...(['uprights', 'detail', 'storeys'] as const)
+					.filter((id) => id !== 'storeys' || wires.storeys.length > 0)
+					.map((id) => ({
+						...part,
+						id,
+						shape,
+						fillVisible: false,
+						strokeSegments: wires[id],
+						warp: {
+							fill: first,
+							stroke: offsets[id],
+							amount: /* Exact arithmetic: zero leaves positions unwarped. */ 0
+						}
+					}))
 			];
 		})
 	};

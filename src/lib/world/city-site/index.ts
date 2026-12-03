@@ -5,7 +5,11 @@ import type { Vec2 } from '../../core/geometry';
 import { laneSettings } from '../../../config/lanes';
 import { defineParams, resolveParams } from '../../core/params';
 import { Random, uint32Limit } from '../../core/random';
-import { createCityDistricts, type DistrictGrowth } from '../../domain/city-volume';
+import {
+	createCityDistricts,
+	createCityscapeDistricts,
+	type DistrictGrowth
+} from '../../domain/city-volume';
 import { TerrainGrid, type TerrainGrid as Grid } from '../../domain/terrain-grid';
 import { Valley, type ValleySettings } from '../../domain/valley';
 import type { CityPlanVariant } from './presets';
@@ -44,6 +48,8 @@ export {
 	createCityVerticalRecipe,
 	/** The seeded valley favors main-river approaches and permits crossings of flowing water. */
 	riverCityRecipe,
+	/** River-city layout with one structural plane per storey for cityscape profiles. */
+	cityscapeRecipe,
 	/** Selects water, growth thresholds and vertical sizing. */
 	type CityRecipe,
 	/** Author-supplied overrides for the city recipe. */
@@ -80,6 +86,16 @@ export const citySiteParams = defineParams({
 		max: uint32Limit - 1,
 		step: /* Exact arithmetic: adjacent integer seeds differ by one. */ 1
 	}
+});
+
+/** Parcel budget for a chapter study. Whole merged holdings enter or stay out together. */
+export const cityParcelBudget = Object.freeze({
+	label: 'Parcel limit',
+	unit: 'parcels',
+	min: dimensions.chapterMinimumParcels,
+	max: dimensions.chapterMaximumParcels,
+	default: dimensions.chapterDefaultParcels,
+	step: /* Exact arithmetic: parcels are counted whole. */ 1
 });
 
 /** Equivalent square side of a typical coarse plan cell, in meters. */
@@ -305,17 +321,32 @@ export function cityWindow(city: CitySite, grid: Grid) {
  * The grid holds setback-clipped buildable cells, the plan holds the uncut cells including
  * water inside and along the edge of the footprint. Crossings list channel candidates
  * with both heads in the built footprint. The default selection takes up to one candidate
- * plus one per started 1.25 km² of built area, in candidate order. */
+ * plus one per started 1.25 km² of built area, in candidate order. An optional parcel budget
+ * keeps only the whole growth steps that fit that budget. */
 export function readCityGrid(
 	city: CitySite,
 	citySize: number,
 	variant: CityPlanVariant = 'organic',
-	seed?: number
+	seed?: number,
+	maximumParcels?: number
 ) {
 	const params = siteParams(citySize, seed);
-	const { candidates, plan, planSelection, crossings, order, ranks, datumZ, parcelSelections } =
-		carrier(city, variant, params.seed);
-	const selected = growthPrefix(order, targetArea(params.citySize));
+	const {
+		candidates,
+		plan,
+		planSelection,
+		crossings,
+		order,
+		ranks,
+		datumZ,
+		parcels,
+		parcelSelections
+	} = carrier(city, variant, params.seed);
+	const areaSelection = growthPrefix(order, targetArea(params.citySize));
+	const selected =
+		maximumParcels === undefined
+			? areaSelection
+			: readParcelPrefix(areaSelection, parcels, maximumParcels);
 	const ids = selected.map(({ id }) => id);
 	const grid = TerrainGrid.select(candidates, ids);
 	const built = new Set(ids);
@@ -388,6 +419,25 @@ export function readCityGrid(
 	});
 }
 
+function readParcelPrefix(
+	order: PreparedCarrier['order'],
+	parcels: PreparedCarrier['parcels'],
+	limit: number
+) {
+	if (!Number.isSafeInteger(limit) || limit < 1)
+		throw new RangeError('Expected a positive whole parcel limit');
+	let start = 0;
+	let count = 0;
+	for (const [index, step] of order.entries()) {
+		if (!step.complete) continue;
+		const end = index + 1;
+		count += parcels.read(order.slice(start, end).map(({ id }) => id)).parcels.length;
+		if (count > limit) break;
+		start = end;
+	}
+	return order.slice(0, start);
+}
+
 /** Detached grid, selected crossings, datum and serializable growth metadata. */
 export type CityGrid = ReturnType<typeof readCityGrid>;
 
@@ -437,6 +487,21 @@ export function readCityDistricts(
 		growth,
 		(city.recipe ?? riverCityRecipe).levelHeightM
 	);
+}
+
+/** Derives a cityscape from accessibility rank. Use a one-storey structural recipe. */
+export function readCityscapeDistricts(
+	city: CitySite,
+	layout: CityGrid,
+	parameters?: Parameters<typeof createCityscapeDistricts>[4]
+) {
+	const { levelHeightM, storeysPerLevel } = city.recipe ?? riverCityRecipe;
+	if (storeysPerLevel !== 1) throw new RangeError('Cityscape planes must span one storey');
+	const { grid, growth, seed } = layout;
+	const heightGroups = readCityParcels(city, layout).mergedUnits.map(
+		({ memberCellIds }) => memberCellIds
+	);
+	return createCityscapeDistricts(grid, growth, seed, levelHeightM, parameters, heightGroups);
 }
 
 /** Samples the mesh geometry for an alternate terrain source in the city window. */

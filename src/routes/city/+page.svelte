@@ -11,6 +11,7 @@
 	} from '../../lib/domain/city-volume';
 	import {
 		cityFocusPreset,
+		cityHeightScaleStoreys,
 		type FocusChoice,
 		cityPresentation,
 		projectCityDistricts,
@@ -29,7 +30,7 @@
 		readCitySubjectPoints
 	} from './city';
 	import { valleyParams } from '../../lib/domain/valley';
-	import { cityHeightScaleM, type Drawable } from '../../lib/scene/surface';
+	import type { Drawable } from '../../lib/scene/surface';
 	import { Button } from '../../lib/ui/button';
 	import { ScaleLegend } from '../../lib/ui/scale-legend';
 	import { Select } from '../../lib/ui/select';
@@ -40,8 +41,10 @@
 		cityPlanVariants,
 		type CityPlanVariant,
 		citySiteParams,
+		cityParcelBudget,
+		cityscapeRecipe,
 		createCitySite,
-		readCityDistricts,
+		readCityscapeDistricts,
 		readCityGrid,
 		readCityParcels,
 		riverCityRecipe,
@@ -88,8 +91,8 @@
 		{ value: '03', label: 'Buildings' },
 		{ value: '04', label: 'Lattice' }
 	];
-	const { citySize: sizeParam } = citySiteParams;
-	const { height: heightParam, complexity: complexityParam, taper: taperParam } = cityVolumeParams;
+	const parcelParam = cityParcelBudget;
+	const { storeys: storeyParam, complexity: complexityParam, taper: taperParam } = cityVolumeParams;
 
 	function valueFromQuery(key: string) {
 		const raw = page.url.searchParams.get(key);
@@ -115,11 +118,20 @@
 	);
 	let step = $derived(readCityStep(page.url.searchParams.get('step')));
 	let view = $derived<View>(page.url.searchParams.get('view') === 'plan' ? 'plan' : 'iso');
-	const citySize = $derived(createCitySlider(sizeParam, valueFromQuery('city')));
-	const height = $derived(createCitySlider(heightParam, valueFromQuery('height')));
+	const parcelLimit = $derived(createCitySlider(parcelParam, valueFromQuery('parcels')));
+	const oldHeight = $derived(valueFromQuery('height'));
+	const storeys = $derived(
+		createCitySlider(
+			storeyParam,
+			valueFromQuery('storeys') ??
+				(oldHeight === undefined
+					? undefined
+					: oldHeight / (riverCityRecipe.levelHeightM / riverCityRecipe.storeysPerLevel))
+		)
+	);
 	const complexity = $derived(createCitySlider(complexityParam, valueFromQuery('complexity')));
-	const sizeDraft = $derived(citySize.draft);
-	const heightDraft = $derived(height.draft);
+	const parcelDraft = $derived(parcelLimit.draft);
+	const storeyDraft = $derived(storeys.draft);
 	const complexityDraft = $derived(complexity.draft);
 	let seed = $derived(readCitySeed(page.url.searchParams.get('seed')));
 	let taper = $derived(
@@ -138,17 +150,27 @@
 			)
 		)
 	);
-	const city = $derived(createCitySite(undefined, { ...terrainSettings, seed }));
-	const plan = $derived(readCityGrid(city, $citySize, gridVariant, seed));
+	const city = $derived(
+		createCitySite(undefined, { ...terrainSettings, seed, recipe: cityscapeRecipe })
+	);
+	const plan = $derived(
+		readCityGrid(
+			city,
+			valueFromQuery('city') ?? citySiteParams.citySize.default,
+			gridVariant,
+			seed,
+			$parcelLimit
+		)
+	);
 	const recipe = $derived(city.recipe ?? riverCityRecipe);
 	// Every step stands on the whole plan, water cells included, so the plan and its crossings are
 	// one set of overlays that the focus draws at every step.
 	const terrain = $derived(projectCityTerrain(city, plan.grid, plan.plan));
 	const maxProfileScale = $derived(terrain.autoHeightScale);
 	const districts = $derived(
-		readCityDistricts(city, plan, seed, { height: $height, complexity: $complexity })
+		readCityscapeDistricts(city, plan, { storeys: $storeys, complexity: $complexity })
 	);
-	const columns = $derived(readCityColumns(plan.grid, districts));
+	const columns = $derived(readCityColumns(plan.grid, districts, storeyParam.max));
 	// Only the step's drawable readers consume these projections. Framing uses column corners.
 	const taperField = $derived(createCityTaper(columns, plan.datumZ, recipe.levelHeightM));
 	const envelope = $derived(
@@ -162,8 +184,18 @@
 			recipe.levelHeightM
 		)
 	);
-	const lattice = $derived(createCityLattice(columns, plan.datumZ, latticeVariant, recipe));
-	const members = $derived(projectCityLattice(lattice, terrain, taperField));
+	const lattice = $derived(
+		createCityLattice(columns, plan.datumZ, latticeVariant, {
+			...recipe,
+			maxLevels: storeyParam.max
+		})
+	);
+	const members = $derived(
+		projectCityLattice(lattice, terrain, taperField, {
+			datumZ: plan.datumZ,
+			levelHeightM: recipe.levelHeightM
+		})
+	);
 	const holdings = $derived(readCityParcels(city, plan));
 	const { planLines, parcelDrawables } = $derived(
 		readCityPlanDrawables(terrain, plan.selectedCrossings, holdings)
@@ -216,6 +248,7 @@
 			trueScale: profile === 'true',
 			maxProfileScale,
 			levelHeightM: recipe.levelHeightM,
+			storeysPerLevel: recipe.storeysPerLevel,
 			taper
 		})
 	);
@@ -327,21 +360,21 @@
 		</SidebarSection>
 		<SidebarSection value="city-size" label="Settlement">
 			<Slider
-				label={sizeParam.label}
-				min={sizeParam.min}
-				max={sizeParam.max}
-				step={sizeParam.step}
-				bind:value={$sizeDraft}
-				onCommit={citySize.commit}
+				label={parcelParam.label}
+				min={parcelParam.min}
+				max={parcelParam.max}
+				step={parcelParam.step}
+				bind:value={$parcelDraft}
+				onCommit={parcelLimit.commit}
 			/>
 			{#if step !== '01'}
 				<Slider
-					label={heightParam.label}
-					min={heightParam.min}
-					max={heightParam.max}
-					step={heightParam.step}
-					bind:value={$heightDraft}
-					onCommit={height.commit}
+					label={storeyParam.label}
+					min={storeyParam.min}
+					max={storeyParam.max}
+					step={storeyParam.step}
+					bind:value={$storeyDraft}
+					onCommit={storeys.commit}
 				/>
 				<Slider
 					label={complexityParam.label}
@@ -375,9 +408,9 @@
 {#if step !== '01' && focusState.analysis === 'height'}
 	<div class="chapter-notes">
 		<ScaleLegend
-			label="Column height in meters"
-			values={['0', String(cityHeightScaleM / 2), String(cityHeightScaleM)]}
-			unit="m"
+			label="Column height in storeys"
+			values={['0', String(cityHeightScaleStoreys / 2), String(cityHeightScaleStoreys)]}
+			unit="storeys"
 		/>
 	</div>
 {/if}

@@ -82,6 +82,9 @@ export function projectHouse(object: PlaceableObject, level: DisplayLevel): Draw
 /** Applies semantic part finishes to a previously projected addressed house. */
 export { paintHouseFinishes } from './finishes';
 
+/** Crease threshold for plain house masses in landscape views. */
+export const houseBodyCreaseRad = defaults.plainCreaseRad;
+
 /** Maximum fill triangles for the occupied urban study. */
 export const urbanFrameTriangleBudget = defaults.urbanFrameTriangleBudget;
 

@@ -10,6 +10,7 @@ import {
 	peakTransitionLevels,
 	quarterElevationDeg,
 	rimFadeMPerPx,
+	storeyDetailFadePx,
 	taperFadeMPerPx,
 	taperFadeWidthM,
 	townFrameShare,
@@ -48,6 +49,16 @@ function fade(value: number, [start, end]: readonly [number, number]) {
 		throw new RangeError(`Expected finite increasing fade range, got [${start}, ${end}]`);
 	const t = Math.max(0, Math.min(1, (value - start) / (end - start)));
 	return t * t * /* Exact arithmetic: cubic smoothstep polynomial. */ (3 - 2 * t);
+}
+
+/** Fade detail as the projected distance between consecutive floors becomes too small. */
+export function readStoreyDetail(
+	levelHeightM: number,
+	elevation: number,
+	scale: number,
+	metersPerPixel: number
+) {
+	return fade((levelHeightM * scale * Math.cos(elevation)) / metersPerPixel, storeyDetailFadePx);
 }
 
 /** Camera elevation in radians for a true horizontal frame width in meters. */

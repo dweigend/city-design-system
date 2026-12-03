@@ -106,6 +106,12 @@ export const riverCityRecipe = Object.freeze<CityRecipe>({
 	...createCityVerticalRecipe(defaultVertical)
 });
 
+/** Chapter study recipe using the river city's storey height and a one-storey bay. */
+export const cityscapeRecipe = Object.freeze<CityRecipeInput>({
+	levelHeightM: defaultVertical.levelHeightM / defaultVertical.storeysPerLevel,
+	storeysPerLevel: /* Exact arithmetic: one shared plane per storey. */ 1
+});
+
 export function resolveCityRecipe(recipe: CityRecipeInput): CityRecipe {
 	return Object.freeze({
 		isCrossable: recipe.isCrossable ?? riverCityRecipe.isCrossable,

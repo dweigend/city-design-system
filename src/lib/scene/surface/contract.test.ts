@@ -75,7 +75,7 @@ test('accents only the wall and keeps every other stock surface', () => {
 });
 
 test('spreads the height palette over a caller-supplied elevation range', () => {
-	expect(heightRamp(21).colorMix.amount).toBe(1);
+	expect(heightRamp(21, 140).colorMix.amount).toBe(1);
 	expect(heightRamp(21, 280).colorMix.amount).toBe(0.5);
 	expect(heightRamp(300, 280).colorMix.amount).toBe(1);
 });

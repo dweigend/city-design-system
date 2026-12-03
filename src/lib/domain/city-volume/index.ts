@@ -3,12 +3,19 @@ import { required } from '../../core/invariant';
 import { createBlockInputs, defineParams, resolveParams } from '../../core/params';
 import {
 	cityVolumeConfig as coarseSettings,
-	cityVolumeInputs as inputs
+	cityVolumeInputs as inputs,
+	cityscapeConfig
 } from '../../../config/city-volume';
 import type { TerrainGrid } from '../terrain-grid';
 import { columnPlanes, levelHeight, requireLevelSpacing } from './foundation';
 import { createStructuralColumns, validateColumns, type StructuralColumn } from './columns';
-import { seedDistricts, type DistrictCell, type DistrictGrowth } from './districts';
+import {
+	seedCityscape,
+	seedDistricts,
+	type DistrictCell,
+	type DistrictGrowth,
+	type DistrictPlan
+} from './districts';
 import type { CityCore } from './rank';
 import { districtLevels, peakLaw } from './settlement';
 import type { CityLattice } from './frame';
@@ -65,17 +72,15 @@ export type { SettlementKind } from './settlement';
  * axis ratio of the city. */
 export type { CityCore } from './rank';
 
-/** Height caps the peak above the site datum in meters; the city's area sets what the peak can
- * reach below that cap. Complexity is unitless district fragmentation. Taper is the signed share
- * of the taper field a far view applies: 1 retreats, 0 keeps the columns upright, −1 overhangs. */
+/** Cityscape controls. Storeys cap the peak, complexity varies the ridge and taper shapes the distant silhouette. */
 export const cityVolumeParams = defineParams({
-	height: {
-		label: 'Height',
-		unit: 'm',
-		min: districtLevels.block * levelHeight,
-		max: peakLaw.fullLevels * levelHeight,
-		default: peakLaw.fullLevels * levelHeight,
-		step: levelHeight
+	storeys: {
+		label: 'Peak storeys',
+		unit: 'storeys',
+		min: /* Exact arithmetic: a building starts at one storey. */ 1,
+		max: cityscapeConfig.peakStoreys,
+		default: cityscapeConfig.peakStoreys,
+		step: /* Exact arithmetic: storeys are whole. */ 1
 	},
 	complexity: { ...createBlockInputs().complexity, default: inputs.districtComplexityDefaultRatio },
 	taper: {
@@ -86,6 +91,18 @@ export const cityVolumeParams = defineParams({
 		default: inputs.cityTaperDefaultRatio,
 		step: inputs.cityTaperStepRatio
 	}
+});
+
+const settlementParams = defineParams({
+	height: {
+		label: 'Height',
+		unit: 'm',
+		min: districtLevels.block * levelHeight,
+		max: peakLaw.fullLevels * levelHeight,
+		default: peakLaw.fullLevels * levelHeight,
+		step: levelHeight
+	},
+	complexity: cityVolumeParams.complexity
 });
 
 /** Signed volume in m³ of every solid of a lattice, in solid order. Unknown joints throw. */
@@ -195,8 +212,43 @@ export function createCityDistricts(
 		requested === undefined || levelHeightM === levelHeight
 			? parameters
 			: { ...parameters, height: (requested / levelHeightM) * levelHeight };
-	const { height, complexity } = resolveParams(cityVolumeParams, scaled);
-	const profile = seedDistricts(plan, core, seed, complexity, height / levelHeight, growth);
+	const { height, complexity } = resolveParams(settlementParams, scaled);
+	return readDistrictProfile(
+		seedDistricts(plan, core, seed, complexity, height / levelHeight, growth),
+		levelHeightM
+	);
+}
+
+/** Builds a compact skyline whose structural planes each represent one storey.
+ * Growth rank orders the ridge and the storey cap applies even to the lowest buildings. */
+export function createCityscapeDistricts(
+	plan: TerrainGrid,
+	growth: DistrictGrowth,
+	seed: number,
+	storeyHeightM: number,
+	parameters?: Readonly<{ storeys?: number; complexity?: number }>,
+	heightGroups: readonly (readonly string[])[] = []
+) {
+	requireBuildableGrid(plan);
+	if (growth.planScope !== plan.identity.scope)
+		throw new RangeError('District growth belongs to a different plan');
+	requireLevelSpacing(storeyHeightM);
+	const { storeys, complexity } = resolveParams(cityVolumeParams, parameters);
+	const profile = seedCityscape(
+		plan,
+		growth.rankedCellIds,
+		seed,
+		storeys,
+		complexity,
+		heightGroups
+	);
+	return Object.freeze({
+		...readDistrictProfile(profile, storeyHeightM),
+		peakStoreys: profile.peakLevels
+	});
+}
+
+function readDistrictProfile(profile: DistrictPlan, levelHeightM: number) {
 	return Object.freeze({
 		settlement: profile.settlement,
 		areaKm2: profile.areaKm2,

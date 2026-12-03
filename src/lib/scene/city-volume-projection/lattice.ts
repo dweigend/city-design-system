@@ -1,8 +1,9 @@
 import type { Vec2, Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
-import type { CityLattice, CityTaper } from '../../domain/city-volume';
+import { readLevelIndex, type CityLattice, type CityTaper } from '../../domain/city-volume';
 import {
 	chordRiseMaxM,
+	latticeGuideInterval,
 	latticeJointRadiusM,
 	latticeUprightRunPerRise
 } from '../../../config/city-volume-projection';
@@ -22,7 +23,8 @@ export function memberRank([ax, ay, az]: Vec3, [bx, by, bz]: Vec3, chord: boolea
 export function latticeMesh(
 	lattice: CityLattice,
 	toLocal: (x: number, y: number) => Vec2,
-	taper: CityTaper
+	taper: CityTaper,
+	storeyGrid?: Readonly<{ datumZ: number; levelHeightM: number }>
 ) {
 	const geometry = mesh();
 	const jointTaper: number[] = [];
@@ -38,8 +40,18 @@ export function latticeMesh(
 		for (let i = 0; i < /* Exact arithmetic: four ring vertices and two tips. */ 6; i++)
 			jointTaper.push(...joint.offset);
 	}
-	const wires = { rims: [] as number[], uprights: [] as number[], detail: [] as number[] };
-	const offsets = { rims: [] as number[], uprights: [] as number[], detail: [] as number[] };
+	const wires = {
+		rims: [] as number[],
+		storeys: [] as number[],
+		uprights: [] as number[],
+		detail: [] as number[]
+	};
+	const offsets = {
+		rims: [] as number[],
+		storeys: [] as number[],
+		uprights: [] as number[],
+		detail: [] as number[]
+	};
 	const key = (a: string, b: string) => JSON.stringify(a < b ? [a, b] : [b, a]);
 	const sides = new Set<string>();
 	for (const { sideFaces } of lattice.cells) for (const id of sideFaces) sides.add(id);
@@ -56,11 +68,24 @@ export function latticeMesh(
 		const a = required(positions.get(from), 'lattice joint');
 		const b = required(positions.get(to), 'lattice joint');
 		const chord = rank === undefined ? rim.has(id) : rank === 'chord';
-		const group = memberRank(a.point, b.point, chord);
+		const rankGroup = memberRank(a.point, b.point, chord);
+		const group =
+			rankGroup === 'rims' && storeyGrid && !isGuide(a.point, b.point, storeyGrid)
+				? 'storeys'
+				: rankGroup;
 		wires[group].push(...a.point, ...b.point);
 		offsets[group].push(...a.offset, ...b.offset);
 	}
 	return { geometry, jointTaper, wires, offsets };
+}
+
+function isGuide(
+	a: Vec3,
+	b: Vec3,
+	{ datumZ, levelHeightM }: Readonly<{ datumZ: number; levelHeightM: number }>
+) {
+	const plane = readLevelIndex(datumZ, a[2], levelHeightM);
+	return a[2] === b[2] && Number.isInteger(plane) && plane % latticeGuideInterval === 0;
 }
 
 function addNode(nodes: ReturnType<typeof mesh>, [x, y, z]: Vec3) {

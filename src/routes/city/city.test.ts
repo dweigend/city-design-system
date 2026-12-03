@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'bun:test';
 import { readCityStock } from './stock';
+import { createCityHouseStock } from '../../lib/world/house-site';
 import { readDrawableTriangleCount } from '../../lib/scene/surface';
 import { get, derived } from 'svelte/store';
 import { cityVolumeParams, createCityLattice, readCityColumns } from '../../lib/domain/city-volume';
@@ -11,8 +12,11 @@ import {
 } from '../../lib/scene/city-volume-projection';
 import {
 	citySiteParams,
+	cityParcelBudget,
+	cityscapeRecipe,
 	createCitySite,
 	readCityDistricts,
+	readCityscapeDistricts,
 	readCityGrid,
 	readCityParcels,
 	readCitySeed,
@@ -114,30 +118,33 @@ test.each([
 
 test('city slider drafts generate once on commit and match direct query inputs', () => {
 	const seed = 42;
-	const city = createCitySite(undefined, { seed });
-	const { citySize: sizeParam } = citySiteParams;
-	const { height: heightParam, complexity: complexityParam } = cityVolumeParams;
-	const size = createCitySlider(sizeParam, 1000);
-	const height = createCitySlider(heightParam, 21);
+	const city = createCitySite(undefined, { seed, recipe: cityscapeRecipe });
+	const sizeParam = cityParcelBudget;
+	const { storeys: storeyParam, complexity: complexityParam } = cityVolumeParams;
+	const size = createCitySlider(sizeParam, 12);
+	const storeys = createCitySlider(storeyParam, 21);
 	const complexity = createCitySlider(complexityParam, 0);
 
-	const readGeometry = (site: CitySite, citySize: number, height: number, complexity: number) => {
-		const plan = readCityGrid(site, citySize, 'organic', seed);
-		const districts = readCityDistricts(site, plan, seed, { height, complexity });
-		const columns = readCityColumns(plan.grid, districts);
+	const readGeometry = (site: CitySite, limit: number, storeys: number, complexity: number) => {
+		const plan = readCityGrid(site, citySiteParams.citySize.default, 'organic', seed, limit);
+		const districts = readCityscapeDistricts(site, plan, { storeys, complexity });
+		const columns = readCityColumns(plan.grid, districts, storeyParam.max);
 		const holdings = readCityParcels(site, plan);
-		const lattice = createCityLattice(columns, plan.datumZ);
+		const lattice = createCityLattice(columns, plan.datumZ, 'braced', {
+			...site.recipe,
+			maxLevels: storeyParam.max
+		});
 		return { site, plan, districts, columns, holdings, lattice };
 	};
 	const generated: ReturnType<typeof readGeometry>[] = [];
-	const stop = derived([size, height, complexity], ([size, height, complexity]) =>
-		readGeometry(city, size, height, complexity)
+	const stop = derived([size, storeys, complexity], ([size, storeys, complexity]) =>
+		readGeometry(city, size, storeys, complexity)
 	).subscribe((geometry) => generated.push(geometry));
 
 	try {
 		for (const [control, ticks, value] of [
-			[size, [1600, 2800, 4000], 4000],
-			[height, [35, 49, 63], 63],
+			[size, [16, 20, 24], 24],
+			[storeys, [35, 75, 120], 120],
 			[complexity, [0.17, 0.33, 0.57], 0.57]
 		] as const) {
 			const before = generated.length;
@@ -192,6 +199,27 @@ test('city slider drafts generate once on commit and match direct query inputs',
 	};
 
 	const committed = generated[generated.length - 1];
+	expect(committed.holdings.parcels.length).toBeGreaterThanOrEqual(10);
+	expect(committed.holdings.parcels.length).toBeLessThanOrEqual(24);
+	expect(committed.districts.peakStoreys).toBe(120);
+	expect(Math.min(...committed.columns.map(({ levels }) => levels))).toBe(1);
+	const oneStorey = readCityscapeDistricts(city, committed.plan, { storeys: 1 });
+	for (const { id } of committed.plan.grid.cells) expect(oneStorey.cell(id).levels).toBe(1);
+	const occupiedStoreys = (columns: typeof committed.columns) =>
+		createCityHouseStock(
+			city,
+			committed.plan,
+			committed.holdings,
+			new Map(columns.map((column) => [column.planCellId, column]))
+		)
+			.readBuildings()
+			.map(({ house }) => house.storeys);
+	const occupied = occupiedStoreys(committed.columns);
+	expect(Math.max(...occupied)).toBeGreaterThanOrEqual(100);
+	expect(Math.min(...occupied)).toBeLessThanOrEqual(2);
+	expect(new Set(occupiedStoreys(readCityColumns(committed.plan.grid, oneStorey)))).toEqual(
+		new Set([1])
+	);
 	expect(committed.holdings.mergedUnits.length).toBeGreaterThan(0);
 	const committedOutput = readOutput(committed);
 	const unmergedPlanLines = projectCityTerrain(
@@ -210,9 +238,9 @@ test('city slider drafts generate once on commit and match direct query inputs',
 	expect(linePoints(committedOutput.planLines)).toBeLessThan(linePoints(unmergedPlanLines));
 	expect(committedOutput.parcelDrawables.length).toBeGreaterThan(0);
 	const query = readGeometry(
-		createCitySite(undefined, { seed }),
-		get(createCitySlider(sizeParam, 4000)),
-		get(createCitySlider(heightParam, 63)),
+		createCitySite(undefined, { seed, recipe: cityscapeRecipe }),
+		get(createCitySlider(sizeParam, 24)),
+		get(createCitySlider(storeyParam, 120)),
 		get(createCitySlider(complexityParam, 0.57))
 	);
 	expect(JSON.stringify(committedOutput)).toBe(JSON.stringify(readOutput(query)));

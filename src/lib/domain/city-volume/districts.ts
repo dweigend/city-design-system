@@ -1,4 +1,4 @@
-import { towerDefaults as config } from '../../../config/city-volume';
+import { cityscapeConfig, towerDefaults as config } from '../../../config/city-volume';
 import { measurePolygon, type Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { Random } from '../../core/random';
@@ -203,6 +203,75 @@ export function seedDistricts(
 	const levels = assignLevels(ranked, kinds, areaKm2, peak, random.derive('towers'), complexity);
 	supportPeaks(levels, cells, kinds);
 	limitSteps(levels, cells, new Set(growth?.futureFringe));
+	return districtPlan(cells, ranked, total, areaKm2, kinds, levels);
+}
+
+/** Access rank traces the ridge and a seeded sample varies its flanks.
+ * The first cell reaches the requested summit. The outer cells stay at one or two storeys. */
+export function seedCityscape(
+	plan: TerrainGrid,
+	rankedCellIds: readonly string[],
+	seed: number,
+	peak: number,
+	complexity: number,
+	heightGroups: readonly (readonly string[])[]
+): DistrictPlan {
+	const cells = planCells(plan);
+	const grouped = new Set(heightGroups.flat());
+	const groups = [
+		...heightGroups,
+		...rankedCellIds.filter((id) => !grouped.has(id)).map((id) => [id])
+	];
+	const growthRanks = new Map(rankedCellIds.map((id, rank) => [id, rank]));
+	const rankedGroups = groups
+		.map((group) => ({
+			group,
+			first: Math.min(...group.map((id) => required(growthRanks.get(id), 'cityscape growth rank')))
+		}))
+		.sort((a, b) => a.first - b.first);
+	const ranks = new Map(
+		rankedGroups.flatMap(({ group }, rank) => group.map((id) => [id, rank] as const))
+	);
+	const { ranked, total } = rankCells(cells, ({ id }) =>
+		required(ranks.get(id), 'cityscape growth rank')
+	);
+	const random = Random.create({ seed }).derive('cityscape');
+	const { ridgeShare, towerShare, lowRiseStoreys, podiumStoreys } = cityscapeConfig;
+	const kinds = new Map<string, DistrictKind>();
+	const levels = new Map<string, number>();
+	const lastRank = Math.max(1, rankedGroups.length - 1);
+	for (const { id, rank } of ranked) {
+		const progress = rank / lastRank;
+		const variation = random.derive(rankedGroups[rank].group[0]).number();
+		const onRidge = progress < ridgeShare;
+		kinds.set(id, progress < towerShare ? 'center' : onRidge ? 'block' : 'detached');
+		const shoulder = 1 - progress / ridgeShare;
+		const height = onRidge
+			? Math.round(
+					podiumStoreys +
+						(peak - podiumStoreys) * shoulder * shoulder * (1 - progress * variation * complexity)
+				)
+			: 1 + Math.floor(variation * lowRiseStoreys);
+		levels.set(id, Math.min(peak, height));
+	}
+	return districtPlan(
+		cells,
+		ranked,
+		total,
+		total / /* Exact arithmetic: m² per km². */ 1e6,
+		kinds,
+		levels
+	);
+}
+
+function districtPlan(
+	cells: readonly PlanCell[],
+	ranked: readonly Ranked[],
+	total: number,
+	areaKm2: number,
+	kinds: ReadonlyMap<string, DistrictKind>,
+	levels: ReadonlyMap<string, number>
+): DistrictPlan {
 	const ids = regionIds(ranked);
 	const densityIds = regionIds(ranked, kinds);
 	const assignment = new Map(

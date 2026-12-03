@@ -211,15 +211,11 @@ export const stockSurfaces = Object.freeze({
 	pencil: { color: '--stock-pencil', finish: 'matte', stroke: '--stock-line' }
 } as const);
 
-/** Upper tick of the fixed column height scale in true meters. */
-export const { cityHeightScaleM } = defaults;
-
-/** Sequential palette from zero to a finite positive upper elevation in meters.
- * Uses the city height scale when omitted and clamps heights to the chosen range. */
-export function heightRamp(height: number, maximumHeightM: number = cityHeightScaleM) {
-	if (!Number.isFinite(maximumHeightM) || maximumHeightM <= 0)
+/** Sequential palette from zero to a finite positive upper tick in the caller's units. */
+export function heightRamp(height: number, maximumHeight: number) {
+	if (!Number.isFinite(maximumHeight) || maximumHeight <= 0)
 		throw new RangeError('Expected a finite positive height ramp range');
-	const share = Math.min(1, Math.max(0, height / maximumHeightM));
+	const share = Math.min(1, Math.max(0, height / maximumHeight));
 	const breakPoint = defaults.cityHeightRampKnee;
 	const low = share <= breakPoint;
 	return {

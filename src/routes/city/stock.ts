@@ -2,6 +2,7 @@ import { readStoreyElevation } from '../../lib/domain/cell-space';
 import { columnRoof, type CityColumn } from '../../lib/domain/city-volume';
 import type { ParcelBlock, ParcelPlan } from '../../lib/domain/parcels';
 import {
+	houseBodyCreaseRad,
 	houseLevels,
 	projectConnectedHouse,
 	urbanDetailedHouseCap,
@@ -48,6 +49,7 @@ function stockBoxes(
 		const levels = (top - bottom) / levelHeightM;
 		return (['body', 'block'] as const).map((role) => ({
 			...houseLevels.full.surfaces.mass,
+			creaseAngleRad: houseBodyCreaseRad,
 			id: JSON.stringify([space.id, id, role]),
 			kind,
 			drawn: false,
@@ -72,7 +74,7 @@ export function readCityStock(
 	terrain: Terrain,
 	ground: readonly Drawable[]
 ) {
-	const { levelHeightM } = site.recipe ?? riverCityRecipe;
+	const { levelHeightM, storeysPerLevel } = site.recipe ?? riverCityRecipe;
 	const columnsById = new Map(columns.map((column) => [column.planCellId, column]));
 	const stock = createCityHouseStock(site, layout, holdings, columnsById);
 	const groundTriangles = readDrawableTriangleCount(ground);
@@ -122,6 +124,7 @@ export function readCityStock(
 			};
 			const boxes = (['body', 'block'] as const).map((role): CityDrawable => ({
 				...houseLevels.full.surfaces.mass,
+				creaseAngleRad: houseBodyCreaseRad,
 				id: JSON.stringify([column.planCellId, 'district-stock', role]),
 				kind: column.kind,
 				drawn: false,
@@ -188,10 +191,7 @@ export function readCityStock(
 					...part,
 					kind: house.kind,
 					drawn: false,
-					levels:
-						(readStoreyElevation(house.building.space, house.building.house.storeys) -
-							house.building.groundZ) /
-						levelHeightM,
+					levels: house.building.house.storeys / storeysPerLevel,
 					role: 'body',
 					shellLayer: 'connected'
 				}))

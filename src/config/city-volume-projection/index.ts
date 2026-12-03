@@ -85,6 +85,18 @@ const projectionSettings = defineSettings({
 		meaning: 'Peak heights in level counts over which the target moves from town to city',
 		rationale: 'Blends between the town and city skyline targets.'
 	},
+	latticeGuideInterval: {
+		value: 10,
+		unit: 'storeys',
+		meaning: 'Storeys between emphasized horizontal guides in a tall lattice',
+		principle: 'MAT-6'
+	},
+	storeyDetailFadePx: {
+		value: [2, 6],
+		unit: 'CSS px',
+		meaning: 'Projected spacing at which individual floor chords and braces become readable',
+		principle: 'MAT-6'
+	},
 	detailFadeMPerPx: {
 		value: [0.7, 3.2],
 		unit: 'm/px',
@@ -291,6 +303,8 @@ export const settings = joinSettings(projectionSettings, lookSettings);
 export const defaults = settingValues(settings);
 
 export const {
+	latticeGuideInterval,
+	storeyDetailFadePx,
 	cityCameraBearingRad,
 	cityFrameFillFlat,
 	cityFrameFillPerRelief,

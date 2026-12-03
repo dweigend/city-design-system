@@ -331,6 +331,41 @@ const tower = defineSettings({
 	)
 });
 
+const cityscape = defineSettings({
+	peakStoreys: {
+		value: 120,
+		unit: 'storeys',
+		meaning: 'Highest selectable cityscape tower',
+		principle: 'CITY-12'
+	},
+	lowRiseStoreys: {
+		value: 2,
+		unit: 'storeys',
+		meaning: 'Upper height of low-rise cityscape parcels',
+		principle: 'CITY-12'
+	},
+	podiumStoreys: {
+		value: 6,
+		unit: 'storeys',
+		meaning: 'Height at the foot of the cityscape ridge',
+		principle: 'CITY-12'
+	},
+	ridgeShare: {
+		value: 0.6,
+		unit: 'ratio',
+		meaning: 'Fraction of ranked cityscape cells above the low-rise fringe',
+		principle: 'CITY-12'
+	},
+	towerShare: {
+		value: 0.25,
+		unit: 'ratio',
+		meaning: 'Fraction of ranked cityscape cells in the tower district',
+		principle: 'CITY-12'
+	}
+});
+
+export const cityscapeConfig = settingValues(cityscape);
+
 const inputs = defineSettings({
 	districtComplexityDefaultRatio: setting(
 		0.35,
@@ -359,6 +394,7 @@ export const settings = joinSettings(
 	ranking,
 	taper,
 	tower,
+	cityscape,
 	inputs
 );
 export const cityVolumeConfig = settingValues(cityVolume);

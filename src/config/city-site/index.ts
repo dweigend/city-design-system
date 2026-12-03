@@ -169,6 +169,24 @@ function setting(value: number, unit: string, meaning: string) {
 }
 
 const dimensions = defineSettings({
+	chapterDefaultParcels: {
+		value: 24,
+		unit: 'parcels',
+		meaning: 'Parcel budget for the city chapter and its examples',
+		principle: 'CITY-12'
+	},
+	chapterMinimumParcels: {
+		value: 10,
+		unit: 'parcels',
+		meaning: 'Smallest selectable parcel budget in the chapter',
+		principle: 'CITY-12'
+	},
+	chapterMaximumParcels: {
+		value: 30,
+		unit: 'parcels',
+		meaning: 'Largest selectable parcel budget in the chapter',
+		principle: 'CITY-12'
+	},
 	cityLevelHeightM: setting(7, 'm', 'Spacing between river-city structural levels'),
 	cityStoreysPerLevel: setting(2, 'count', 'Fine storeys in one river-city structural level'),
 	citySizeDefaultM: setting(1800, 'm', 'Initial city extent'),

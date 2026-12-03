@@ -222,6 +222,67 @@ test('ranks lattice members by direction, so the slants of a model stay its own'
 	expect(count(antiprism)).toBeGreaterThan(0);
 });
 
+test('ten-storey lattice guides stay legible when individual floors fade', () => {
+	const column = {
+		planCellId: 'tower',
+		levels: 120,
+		neighbors: [null, null, null, null],
+		corners: [
+			{ id: 'a', position: [0, 0, 0] as const },
+			{ id: 'b', position: [60, 0, 0] as const },
+			{ id: 'c', position: [60, 60, 0] as const },
+			{ id: 'd', position: [0, 60, 0] as const }
+		]
+	};
+	const levelHeightM = 3.5;
+	const datumZ = 0;
+	const lattice = createCityLattice([column], datumZ, 'braced', { levelHeightM, maxLevels: 120 });
+	const frame = {
+		footprint: { width: 60, depth: 60 },
+		toLocal: (x: number, y: number) => [x, y] as const
+	};
+	const { drawables: members } = projectCityLattice(lattice, frame, undefined, {
+		datumZ,
+		levelHeightM
+	});
+	const guides = required(
+		members.find(({ id }) => id === 'lattice'),
+		'lattice guides'
+	);
+	const floors = required(
+		members.find(({ id }) => id === 'storeys'),
+		'lattice floors'
+	);
+	const elevations = (line: Drawable) =>
+		new Set(line.strokeSegments?.filter((_, index) => index % 3 === 2));
+	expect(elevations(guides)).toContain(420);
+	expect(elevations(guides)).toContain(35);
+	expect(elevations(guides)).not.toContain(3.5);
+	expect(elevations(floors)).toContain(3.5);
+	expect(elevations(floors)).not.toContain(35);
+
+	const present = cityPresentation({
+		terrain: [],
+		envelope: [],
+		members,
+		focus: 'lattice',
+		peak: 420,
+		relief: 0,
+		trueScale: true,
+		maxProfileScale: 1,
+		levelHeightM,
+		storeysPerLevel: 1,
+		taper: 0
+	});
+	const frameAt = (metersPerPixel: number) =>
+		present({ width: 600, metersPerPixel, center: [0, 0, 0] });
+	const opacity = (list: readonly Drawable[], id: string) =>
+		required(list.find((part) => part.id === id)?.stroke?.opacity, id);
+	expect(opacity(frameAt(0.25), 'storeys')).toBeGreaterThan(0);
+	expect(opacity(frameAt(2), 'storeys')).toBe(0);
+	expect(opacity(frameAt(2), 'lattice')).toBeGreaterThan(0);
+});
+
 test('styles plan overlays from their slots and reuses one list per viewport', () => {
 	const city = createCitySite(undefined, { relief: 0.5 });
 	const plan = readCityGrid(city, 2600);

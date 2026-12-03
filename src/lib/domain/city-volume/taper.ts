@@ -38,7 +38,7 @@ function cornerClearance({ columns, centres }: PlanTopology, { corner, cells }: 
 /** Retreat of one corner at one level: `taperStep` per level above the lowest column around it,
  * along the line to the mean centre of the columns that still reach that level. Open plan edges
  * count as the foundation cap. */
-function cornerRetreat(topology: PlanTopology, bands: Bands) {
+function cornerRetreat(topology: PlanTopology, bands: Bands, stepM: number) {
 	const noRetreat = (): Vec2 => /* Exact arithmetic: zero displacement. */ [0, 0];
 	const clearances = new Map<string, number>();
 	return (ring: PlanRing, level: number): Vec2 => {
@@ -62,7 +62,7 @@ function cornerRetreat(topology: PlanTopology, bands: Bands) {
 			clearance = cornerClearance(topology, ring);
 			clearances.set(corner.id, clearance);
 		}
-		const move = Math.min(taperStep * depth, config.taperReachShare * reach, clearance) / reach;
+		const move = Math.min(stepM * depth, config.taperReachShare * reach, clearance) / reach;
 		return [dx * move, dy * move];
 	};
 }
@@ -85,7 +85,11 @@ export function createCityTaper(
 	const planes = new Map(
 		columns.map((column) => [column.planCellId, columnPlanes(column, datumZ, levelHeightM)])
 	);
-	const retreat = cornerRetreat(topology, (id) => required(planes.get(id), 'taper column'));
+	const retreat = cornerRetreat(
+		topology,
+		(id) => required(planes.get(id), 'taper column'),
+		taperStep * (levelHeightM / levelHeight)
+	);
 	const atCorner = (id: string, level: number) =>
 		retreat(required(topology.rings.get(id), 'taper ring'), level);
 	const addresses = new Map<string, (level: number) => Vec2>();

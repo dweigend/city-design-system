@@ -1,4 +1,8 @@
-import { levelHeight } from '../../domain/city-volume';
+import {
+	cityVolumeParams,
+	levelHeight,
+	storeysPerLevel as defaultStoreysPerLevel
+} from '../../domain/city-volume';
 import { readDisplayPresentation, type DisplayLevel } from '../focus';
 import type { FocusChoice, Subsystem } from './focus';
 import { cityFocusPreset } from './focus-policy';
@@ -23,7 +27,10 @@ import {
 } from '../../../config/city-volume-projection';
 import type { CityDrawable } from './drawable';
 import { overlaySubsystems } from './focus';
-import { cityElevation, cityProfile } from './profile';
+import { cityElevation, cityProfile, readStoreyDetail } from './profile';
+
+/** Upper tick of the fixed storey ramp used by the city height analysis. */
+export const cityHeightScaleStoreys = cityVolumeParams.storeys.max;
 
 type Options = Readonly<{
 	/** Ground, water and the plan overlays. */
@@ -38,6 +45,7 @@ type Options = Readonly<{
 	trueScale: boolean;
 	maxProfileScale: number;
 	levelHeightM?: number;
+	storeysPerLevel?: number;
 	/** Signed share of the taper field, 1 retreat … −1 overhang. */
 	taper: number;
 }>;
@@ -47,7 +55,8 @@ type Frame = Readonly<{
 	detail: Profile;
 	vertical: { pivot: number; scale: number };
 	amount: number;
-	levelHeightM: number;
+	storeysPerLevel: number;
+	storeyDetail: number;
 }>;
 
 function groundSubsystem(part: Drawable): Subsystem {
@@ -120,7 +129,7 @@ function styleBody(
 	drawing: VisibleDrawing,
 	open: boolean,
 	analysis: string | undefined,
-	{ detail, vertical, amount, levelHeightM }: Frame
+	{ detail, vertical, amount, storeysPerLevel, storeyDetail }: Frame
 ): CityDrawable {
 	const look = bodyLook(drawing);
 	const full = drawing.detail === 'full';
@@ -141,7 +150,11 @@ function styleBody(
 	// Neutral edges thin out where member detail fades, so far stock stays a quiet mass.
 	const far = full ? 1 : farStockEdgeShare + (1 - farStockEdgeShare) * detail.rims;
 	const neutral = look.surface && stockSurfaces[look.surface];
-	const { line, ...rampSurface } = heightRamp(part.levels * levelHeightM);
+	const { line, ...rampSurface } = heightRamp(
+		part.levels * storeysPerLevel,
+		cityHeightScaleStoreys
+	);
+	const floorLine = part.role === 'storeys' || part.role === 'block-storeys';
 	return {
 		...part,
 		...(neutral ? { color: neutral.color } : {}),
@@ -160,7 +173,7 @@ function styleBody(
 		stroke: part.stroke && {
 			...part.stroke,
 			color: ramp ? line : (neutral?.stroke ?? part.stroke.color),
-			opacity: opacity * far,
+			opacity: opacity * far * (floorLine ? storeyDetail : 1),
 			width: silhouette ? Math.max(weight.width, silhouetteOverLattice.width) : weight.width,
 			hidden: look.hidden,
 			recede: look.recede
@@ -168,20 +181,25 @@ function styleBody(
 	};
 }
 
-function styleMember(part: Drawable, drawing: Drawing, { detail, vertical, amount }: Frame) {
+function styleMember(
+	part: Drawable,
+	drawing: Drawing,
+	{ detail, vertical, amount, storeyDetail }: Frame
+) {
 	if (!drawing.visible) return { ...part, visible: false };
 	const rank = part.id === 'lattice' ? 'lattice' : part.id === 'uprights' ? 'uprights' : 'detail';
 	const fade = rank === 'lattice' ? detail.rims : detail[rank];
+	const fine = rank === 'detail' ? storeyDetail : 1;
 	const look = memberLooks[rank];
 	const quiet = drawing.detail === 'full' ? 1 : quietMembers;
 	return {
 		...part,
 		vertical,
-		fillAlpha: detail.detail * quiet,
+		fillAlpha: detail.detail * quiet * storeyDetail,
 		warp: part.warp && { ...part.warp, amount },
 		stroke: part.stroke && {
 			...part.stroke,
-			opacity: look.opacity * fade * quiet,
+			opacity: look.opacity * fade * quiet * fine,
 			width: look.width * (fadedMemberWidth + (1 - fadedMemberWidth) * fade),
 			hidden: look.hidden,
 			recede: look.recede
@@ -203,6 +221,7 @@ export function cityPresentation({
 	trueScale,
 	maxProfileScale,
 	levelHeightM = levelHeight,
+	storeysPerLevel = defaultStoreysPerLevel,
 	taper
 }: Options): Presentation {
 	const analysis = typeof focus === 'string' ? readFocusChoice(focus).analysis : focus.analysis;
@@ -227,7 +246,11 @@ export function cityPresentation({
 		const detail = cityProfile(width, metersPerPixel, peak, elevation, trueScale, maxProfileScale);
 		const frame: Frame = {
 			detail,
-			levelHeightM,
+			storeysPerLevel,
+			storeyDetail:
+				storeysPerLevel === 1
+					? readStoreyDetail(levelHeightM, elevation, detail.factor, metersPerPixel)
+					: 1,
 			vertical: {
 				pivot: /* Exact arithmetic: scale elevations about the origin. */ 0,
 				scale: detail.factor

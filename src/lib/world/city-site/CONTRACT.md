@@ -37,3 +37,10 @@ predicate to identify the primary channel.
 The city recipe declares the coarse level spacing and the number and heights of the storeys
 within it. An explicit ordered stack repeats from each coarse plane. Without a stack, the
 recipe uses a uniform storey height. The river-city recipe uses two 3.5 m storeys per 7 m level.
+
+The City chapter supplies a parcel budget to `readCityGrid`. It selects the longest
+complete prefix within the area and parcel limits. A merged holding counts as one unit of
+admission, and all its parcels count toward the budget. The chapter uses
+`cityscapeRecipe` and `readCityscapeDistricts` for one-storey bays and a 1–120-storey peak.
+Members of a merged holding share their nominal storey count. The river-city settlement
+recipe continues to supply the area-based heights for saved worlds.
