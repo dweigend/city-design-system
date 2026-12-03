@@ -144,7 +144,7 @@ const city: DesignPrinciple[] = [
 		id: 'CITY-12',
 		page: 'city',
 		title: 'A skyline is a landscape',
-		rule: 'The cityscape forms a ridge and stepped flanks from one- and two-storey buildings to peaks over 100 storeys. Its growth order shapes the skyline, and the chapter shows it within a small parcel budget.',
+		rule: 'Within a small parcel budget, the chapter shows how growth order shapes the cityscape into a ridge with stepped flanks rising from one- and two-storey buildings to peaks over 100 storeys.',
 		reason:
 			'District height is set in storeys. Shared edges step down from the ridge within a fraction of the peak. Shared storey planes carry the chapter lattice, with corners and body-centered hubs seated on sampled ground. The saved valley settlement recipe keeps the area thresholds for houses, blocks and towers.',
 		decided: '2026-11-23'
