@@ -20,7 +20,7 @@ export const explainers = defineExplainers({
 				},
 				{
 					module: 'scene/city-volume-projection',
-					entry: 'projectWetPlan',
+					entry: 'projectCityTerrain',
 					role: 'drapes dry and wet grid edges'
 				}
 			],

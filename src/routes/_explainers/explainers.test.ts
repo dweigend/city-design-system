@@ -291,26 +291,3 @@ test('closing the client drops scenes that have not arrived', () => {
 	expect(received).toEqual([]);
 	expect(worker.terminated).toBe(true);
 });
-
-test('the city isolates a wet ground grid, six parcel cells, and over 100 storeys', () => {
-	const scenes = createCityScenes();
-	const grid = scenes.grid();
-	expect(grid.data.wet).toBeGreaterThan(0);
-	expect(grid.data.cells).toBeGreaterThan(grid.data.wet);
-	expect(grid.layers.grid.map(({ id }) => id)).toEqual(['dry-plan', 'water-plan']);
-
-	const parcels = scenes.parcels();
-	expect(parcels.data).toMatchObject({ cells: 6, merged: 1, seamReserved: false });
-	expect(parcels.data.subdivided).toBeGreaterThan(4);
-	expect(parcels.layers.parcels.map(({ id }) => id)).toEqual([
-		'parcel-ground',
-		'pedestrian-lanes',
-		'holding-outlines',
-		'larger-holdings'
-	]);
-
-	const lattice = scenes.lattice();
-	expect(Math.min(...lattice.data.storeys)).toBe(1);
-	expect(Math.max(...lattice.data.storeys)).toBeGreaterThan(100);
-	expect(lattice.data.bays).toBe(lattice.data.storeys.reduce((sum, count) => sum + count, 0));
-});

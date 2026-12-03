@@ -91,7 +91,7 @@ export function projectParcelPlanView(plan: ParcelPlan): Drawable[] {
 	for (const { outline } of plan.blocks)
 		appendFlatParcelFill(ground, [outline], /* Exact arithmetic: base plane at Z zero. */ 0);
 	return [
-		{ id: 'parcel-ground', shape: ground, color: '--paper-2', finish: 'matte', flat: true },
+		{ id: 'parcel-ground', shape: ground, ...planOverlaySurfaces.parcelGround },
 		...projectParcelDrawables(
 			plan,
 			(a, b, lift) => [

@@ -4,7 +4,13 @@ import { required } from '../../core/invariant';
 import { PlaceableObject, type Shape } from '../../core/object';
 import { createSedimentProfile, type Valley } from '../../domain/valley';
 import { terrainGridProjection } from '../terrain-grid-projection';
-import { landscape, resolveSurfaces, stratifiedLandscape, type TerrainField } from '../surface';
+import {
+	landscape,
+	resolveSurfaces,
+	stratifiedLandscape,
+	type SurfaceAssignment,
+	type TerrainField
+} from '../surface';
 import {
 	bindValley,
 	reachFrame,
@@ -25,6 +31,13 @@ export type { ValleyProjectionStage } from './timing';
 
 /** Maximum triangle count including ground, water and the cut earth sides. */
 export const { valleyTriangleBudget } = defaults;
+
+const valleySurfaces = {
+	ground: landscape.ground,
+	earth: landscape.earth,
+	water: landscape.water,
+	'water-section': landscape['water-section']
+};
 
 const stripWidth = defaults.valleyStripWidthM;
 
@@ -158,12 +171,12 @@ export function projectValleyRelief(
 	const parts = terrainMeshes(frame, scale, field, water, valleyTriangleBudget);
 	const object = PlaceableObject.create({
 		id: 'relief',
-		slots: Object.keys(landscape),
+		slots: Object.keys(valleySurfaces),
 		parts,
 		footprint: { width: window.length, depth: window.width },
 		anchors: []
 	});
-	return valleyDrawables(object, landscape, scale, field);
+	return valleyDrawables(object, valleySurfaces, scale, field);
 }
 
 function validateWindow(window: ValleyWindow) {
@@ -251,7 +264,7 @@ function project(
 		sediments,
 		cutDepthM
 	);
-	const surfaces = stratified ? stratifiedLandscape : landscape;
+	const surfaces = stratified ? stratifiedLandscape : valleySurfaces;
 	const traces = regional
 		? time(onTiming, 'tributaryStrokes', () =>
 				traceTributaries(valley, frame, width, heightScale, parts[0].shape)
@@ -283,7 +296,7 @@ function project(
 }
 function valleyDrawables(
 	object: ReturnType<typeof PlaceableObject.create>,
-	surfaces: typeof landscape | typeof stratifiedLandscape,
+	surfaces: SurfaceAssignment,
 	heightScale: number,
 	field: TerrainField,
 	traces?: ReturnType<typeof traceTributaries>

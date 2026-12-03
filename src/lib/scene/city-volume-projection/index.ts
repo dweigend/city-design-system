@@ -44,8 +44,6 @@ export {
 } from '../../../config/city-volume-projection';
 /** Projects the terrain and the city plan in one frame. */
 export { projectCityTerrain } from './terrain';
-/** Drapes dry and wet grid edges over sampled ground. Crossings are optional. */
-export { projectWetPlan } from './plan-water';
 /** Projects lane reserves and holding polygons directly in plan. */
 export { projectParcelPlanView } from './parcel-plan';
 /** Projects a schematic lattice with one chord per storey. */

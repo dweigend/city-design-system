@@ -100,6 +100,7 @@ export const landscape = Object.freeze({
 	ground: Object.freeze({ color: '--paper-2', finish: 'terrain' }),
 	earth: Object.freeze({ color: '--river-earth', finish: 'matte' }),
 	water: Object.freeze({ color: '--river-water', finish: 'matte', flat: true }),
+	drainage: Object.freeze({ color: '--blueprint', finish: 'matte', flat: true }),
 	'water-section': Object.freeze({ color: '--river-section', finish: 'matte', flat: true })
 } satisfies SurfaceAssignment);
 
@@ -151,6 +152,7 @@ export const planningStudy = Object.freeze({
 /** Plan overlays by slot: the dry plan grid in graphite, the edges of its water cells in the water
  * hue, selected crossings in path pink, and the lane, parcel and public ground overlays. */
 export const planOverlaySurfaces = Object.freeze({
+	parcelGround: { color: '--paper-2', finish: 'matte', flat: true },
 	plan: {
 		color: '--ink-2',
 		finish: 'matte',

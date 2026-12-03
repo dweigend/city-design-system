@@ -11,7 +11,7 @@ import {
 	type CityColumn,
 	type CityLattice
 } from '../../domain/city-volume';
-import { planEdgeGraph, TerrainGrid } from '../../domain/terrain-grid';
+import { dryPlanEdges, planEdgeGraph, TerrainGrid } from '../../domain/terrain-grid';
 import {
 	cityLatticesByPlan,
 	cityParcelBudget,
@@ -22,6 +22,8 @@ import {
 	cityWindow,
 	createCitySite,
 	createCityPlan,
+	createCityParcelPlan,
+	createLaneReservations,
 	createCityVerticalRecipe,
 	readCitySide,
 	readCityDistricts,
@@ -599,4 +601,57 @@ test('builds a local ground carrier and classifies water before any growth selec
 	expect(grid.cells.every(({ groundKind }) => groundKind === 'dry')).toBe(true);
 	expect(grid.cells.length).toBeGreaterThan(0);
 	expect(new Set(grid.vertices.map(({ position }) => position[2])).size).toBeGreaterThan(1);
+});
+
+test('reserves local frontage on six cells and leaves the merged seam open', () => {
+	const grid = TerrainGrid.create({
+		seed: 42,
+		variant: 'square',
+		parameters: { cellSize: 60 },
+		heightAt: () => 0,
+		site: {
+			origin: [0, 0],
+			bearing: 0,
+			outline: [
+				[0, 0],
+				[180, 0],
+				[180, 120],
+				[0, 120]
+			]
+		}
+	});
+	expect(grid.cells).toHaveLength(6);
+	const edges = dryPlanEdges(grid, grid);
+	const seam = required(
+		edges.find(({ cellIds }) => cellIds.length === 2),
+		'shared seam'
+	);
+	const [a, b] = seam.cellIds;
+	const lanes = createLaneReservations(edges);
+	expect(lanes).toHaveLength(edges.length);
+	expect(
+		lanes.every(
+			({ hierarchy, widthM, protectedFromMerge }) =>
+				hierarchy.length === 1 && hierarchy[0] === 'local' && widthM > 0 && !protectedFromMerge
+		)
+	).toBe(true);
+	expect(lanes.some(({ edge }) => edge.id === seam.id)).toBe(true);
+	const plan = createCityParcelPlan({
+		grid,
+		lanes,
+		merges: [{ memberCellIds: [a, b], plannedKind: 'square' }],
+		plannedKinds: Object.fromEntries(grid.cells.map(({ id }) => [id, 'detached']))
+	}).read();
+	expect(plan.blocks).toHaveLength(5);
+	expect(plan.mergedUnits).toHaveLength(1);
+	expect(plan.lanes.some(({ edgeId }) => edgeId === seam.id)).toBe(false);
+	const lanesById = new Map(plan.lanes.map((lane) => [lane.id, lane]));
+	const portalsById = new Map(plan.portals.map((portal) => [portal.id, portal]));
+	expect(plan.parcels.length).toBeGreaterThan(plan.blocks.length);
+	for (const parcel of plan.parcels) {
+		const portal = required(portalsById.get(parcel.portalId), 'parcel frontage');
+		expect(portal.parcelId).toBe(parcel.id);
+		expect(portal.frontageM).toBeGreaterThan(0);
+		expect(lanesById.get(portal.laneId)?.hierarchy).toEqual(['local']);
+	}
 });

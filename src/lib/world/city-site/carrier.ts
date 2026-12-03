@@ -147,13 +147,12 @@ export function prepareCarrier(
 	const edges = dryEdges.filter(({ cellIds }) => cellIds.some((id) => ranks.has(id)));
 	mainLanes.push(...crossingLandingLanes(maximumGrid, edges, crossings, ranks, mainLanes, route));
 	const headIds = new Set(crossings.flatMap(({ heads }) => heads.map(({ nodeId }) => nodeId)));
-	const lanes = createLaneReservations(
-		edges,
+	const lanes = createLaneReservations(edges, {
 		mainLanes,
 		headIds,
 		grade,
-		shoreDetours(maximumGrid, edges, sampleGround)
-	);
+		promenadeDetours: shoreDetours(maximumGrid, edges, sampleGround)
+	});
 	const { order, parcels } = prepareCityParcels(
 		maximumGrid,
 		maximumOrder,

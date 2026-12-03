@@ -29,18 +29,28 @@ export function laneGrades(grid: TerrainGrid, sample: CityTerrainSampler) {
 	};
 }
 
+/** Reads one detached reservation per dry edge in input order. Without a grade sampler,
+ * edges are flat. Empty route, bridgehead and detour selections produce local lanes and
+ * the bank edges still reserve promenades. */
 export function createLaneReservations(
 	edges: readonly DryPlanEdge[],
-	mainLanes: readonly MainLanePath[],
-	headIds: ReadonlySet<string>,
-	grade: (edge: PlanEdge) => number,
-	promenadeDetours: ReadonlySet<string>
+	{
+		mainLanes = [],
+		headIds,
+		grade,
+		promenadeDetours
+	}: Readonly<{
+		mainLanes?: readonly MainLanePath[];
+		headIds?: ReadonlySet<string>;
+		grade?: (edge: PlanEdge) => number;
+		promenadeDetours?: ReadonlySet<string>;
+	}> = {}
 ): LaneInput[] {
 	const mainIds = new Set(mainLanes.flatMap(({ edges }) => edges.map(({ id }) => id)));
 	return edges.map((edge): LaneInput => {
 		const main = mainIds.has(edge.id);
-		const promenade = edge.bank || promenadeDetours.has(edge.id);
-		const stairs = grade(edge) > settings.stairGradeRatio;
+		const promenade = edge.bank || promenadeDetours?.has(edge.id) === true;
+		const stairs = grade !== undefined && grade(edge) > settings.stairGradeRatio;
 		const hierarchy = [...(promenade ? ['promenade'] : []), ...(main ? ['main'] : [])];
 		return {
 			edge,
@@ -54,7 +64,8 @@ export function createLaneReservations(
 						: settings.localWidthM,
 			surface: stairs ? 'stairs' : 'walk',
 			oneSided: edge.bank,
-			protectedFromMerge: hierarchy.length > 0 || edge.nodeIds.some((id) => headIds.has(id))
+			protectedFromMerge:
+				hierarchy.length > 0 || edge.nodeIds.some((id) => headIds?.has(id) === true)
 		};
 	});
 }

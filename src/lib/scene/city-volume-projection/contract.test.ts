@@ -372,27 +372,41 @@ test('projects both the ground and water elevations from the alternate city samp
 			? { height: 240, waterKind: 'river', waterClearance: x, waterHeight: 245 }
 			: { height: 240, waterKind: null, waterClearance: x }
 	);
-	const { drawables } = projectCityTerrain(site, {
-		vertices: [],
-		cells: [],
-		identity: { variant: 'square' as const, scope: 'test-plan' },
-		boundary: []
+	const grid = TerrainGrid.create({
+		seed: 42,
+		variant: 'square',
+		heightAt: () => 240,
+		parameters: { cellSize: 50 },
+		site: {
+			origin: [0, 0],
+			bearing: 0,
+			outline: [
+				[0, 0],
+				[50, 0],
+				[50, 50],
+				[0, 50]
+			]
+		}
 	});
 	expect(site.valley).toBeNull();
-	for (const [id, z] of [
-		['ground', 240],
-		['river', 245]
-	] as const) {
-		const shape = required(
-			drawables.find((part) => part.id === id),
-			id
-		).shape;
-		if (shape.kind !== 'mesh') throw new Error('Expected a sampled mesh');
-		expect(shape.indices.length).toBeGreaterThan(0);
-		expect(shape.positions.filter((_, i) => i % 3 === 2).every((height) => height === z)).toBe(
-			true
-		);
+	for (const heightScale of [1, 2.4]) {
+		const { drawables } = projectCityTerrain(site, grid, grid, { heightScale });
+		for (const [id, z] of [
+			['ground', 240],
+			['river', 245]
+		] as const) {
+			const shape = required(
+				drawables.find((part) => part.id === id),
+				id
+			).shape;
+			if (shape.kind !== 'mesh') throw new Error('Expected a sampled mesh');
+			expect(shape.indices.length).toBeGreaterThan(0);
+			expect(
+				shape.positions.filter((_, i) => i % 3 === 2).every((height) => height === z * heightScale)
+			).toBe(true);
+		}
 	}
+	expect(() => projectCityTerrain(site, grid, grid, { heightScale: 0 })).toThrow(RangeError);
 });
 
 test('drapes occupied lane widths and holding outlines across pinned terrain faces', () => {

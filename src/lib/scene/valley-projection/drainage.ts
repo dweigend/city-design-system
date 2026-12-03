@@ -60,12 +60,12 @@ export function projectDrainageGrid(heights: readonly number[], spacing: number)
 			.map(({ id, strokeSegments, width }): Drawable => ({
 				id,
 				shape: mesh(),
-				...landscape['water-section'],
+				...landscape.drainage,
 				preserveColor: true,
 				fillVisible: false,
 				strokeSegments,
 				stroke: {
-					color: '--blueprint',
+					color: landscape.drainage.color,
 					width,
 					opacity: /* Exact arithmetic: opaque arrow strokes. */ 1
 				}

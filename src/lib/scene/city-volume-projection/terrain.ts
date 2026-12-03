@@ -15,17 +15,23 @@ import { pinGround } from './ground-anchors';
 import { projectParcelPlan } from './parcel-plan';
 import { projectWetPlan } from './plan-water';
 
-/** Projects the city window at true scale, welding the plan's sampled foundation corners
- * into the ground triangles. The terrain itself stays unchanged outside this projection. */
-export function projectCityTerrain(city: CitySite, grid: TerrainGrid, plan = grid) {
+const trueScale = /* Exact arithmetic: unit scale retains true elevations. */ 1;
+
+/** Projects the city window and welds sampled foundation corners into the bed.
+ * Height scale defaults to 1 and applies to the bed, water and all draped geometry.
+ * Returns detached drawables and adapters. A non-positive or non-finite scale throws. */
+export function projectCityTerrain(
+	city: CitySite,
+	grid: TerrainGrid,
+	plan = grid,
+	{ heightScale = trueScale }: Readonly<{ heightScale?: number }> = {}
+) {
+	if (!Number.isFinite(heightScale) || heightScale <= 0)
+		throw new RangeError('Height scale must be finite and positive');
 	const window = cityWindow(city, plan);
 	const { drawables, footprint, toLocal, autoHeightScale, traceTributaries } = city.valley
-		? projectValleyWindow(
-				city.valley,
-				window,
-				/* Exact arithmetic: unit scale retains true elevations. */ 1
-			)
-		: projectSampledWindow(city, window);
+		? projectValleyWindow(city.valley, window, heightScale)
+		: projectSampledWindow(city, window, heightScale);
 	const ground = required(
 		drawables.find(({ finish }) => finish === 'terrain'),
 		'terrain ground'
@@ -33,7 +39,7 @@ export function projectCityTerrain(city: CitySite, grid: TerrainGrid, plan = gri
 	if (ground.shape.kind !== 'mesh') throw new Error('Expected a terrain mesh');
 	const shape = pinGround(
 		ground.shape,
-		grid.vertices.map(({ position: [x, y, z] }): Vec3 => [...toLocal(x, y), z])
+		grid.vertices.map(({ position: [x, y, z] }): Vec3 => [...toLocal(x, y), z * heightScale])
 	);
 	const traces = traceTributaries?.(shape);
 	return {
@@ -52,19 +58,31 @@ export function projectCityTerrain(city: CitySite, grid: TerrainGrid, plan = gri
 		projectWetPlan: (
 			crossings: readonly CityCrossing[],
 			mergedUnits: ParcelPlan['mergedUnits'] = []
-		) => projectWetPlan(city, shape, toLocal, plan, { crossings, mergedUnits })
+		) => projectWetPlan(city, shape, toLocal, plan, { crossings, mergedUnits, heightScale })
 	};
 }
 
-function projectSampledWindow(city: CitySite, window: ReturnType<typeof cityWindow>) {
+function projectSampledWindow(
+	city: CitySite,
+	window: ReturnType<typeof cityWindow>,
+	heightScale: number
+) {
 	const { ground, water, toLocal, footprint } = sampleCityWindow(city.sampleGround, window);
+	if (heightScale !== trueScale)
+		for (const { positions } of [ground, water])
+			for (
+				let i = /* Exact arithmetic: Z is the third component. */ 2;
+				i < positions.length;
+				i += 3
+			)
+				positions[i] *= heightScale;
 	const drawables: Drawable[] = [{ id: 'ground', shape: ground, ...landscape.ground }];
 	if (water.indices.length) drawables.push({ id: 'river', shape: water, ...landscape.water });
 	return {
 		drawables,
 		footprint,
 		toLocal,
-		autoHeightScale: /* Exact arithmetic: unit scale retains true elevations. */ 1,
+		autoHeightScale: trueScale,
 		traceTributaries: undefined
 	};
 }

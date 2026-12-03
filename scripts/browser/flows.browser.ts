@@ -2658,6 +2658,8 @@ for (const { route, titles } of explainerChapters) {
 				await expect(third.getByRole('button', { name: 'Explore in 3D' })).toBeFocused();
 				await expect(section).toHaveAttribute('data-stills', 'ready');
 
+				// Keep the mouse outside the stills while keyboard focus scrolls between rows.
+				await page.mouse.move(0, 0);
 				// Focus that leaves the row ends its live view, as a leaving pointer does.
 				await page.keyboard.press('Enter');
 				await expectStills(frames, ['still', 'still', 'live']);

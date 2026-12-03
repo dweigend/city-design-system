@@ -5,9 +5,8 @@ import { dryPlanEdges, TerrainGrid } from '$lib/domain/terrain-grid';
 import {
 	projectParcelPlanView,
 	projectStoreyLattice,
-	projectWetPlan
+	projectCityTerrain
 } from '$lib/scene/city-volume-projection';
-import { projectValleyWindow } from '$lib/scene/valley-projection';
 import {
 	cityscapeRecipe,
 	createCityParcelPlan,
@@ -19,7 +18,7 @@ import type { ExplainerScenes } from '../_explainers/types';
 
 const seed = 194;
 const parcelCellSideM = 60;
-const storeyCounts = [1, 8, 24, cityVolumeParams.storeys.default, 63, 12];
+const storeyCounts = [1, 39, 79, cityVolumeParams.storeys.max, 80, 40];
 
 function rectangle(origin: Vec2, bearing: number, length: number, width: number) {
 	const c = Math.cos(bearing);
@@ -60,7 +59,7 @@ function groundGrid() {
 	const origin: Vec2 = [xy[middle], xy[middle + 1]];
 	const length = 880;
 	const width = 660;
-	const { plan } = createCityPlan(
+	const { grid, plan } = createCityPlan(
 		city.sampleGround,
 		{
 			origin,
@@ -69,16 +68,11 @@ function groundGrid() {
 		},
 		{ seed, variant: 'square', cellSideM: 110 }
 	);
-	const terrain = projectValleyWindow(valley, { origin, bearing, length, width }, 2.4);
-	const bed = required(
-		terrain.drawables.find(({ id }) => id === 'ground'),
-		'grid bed'
-	).shape;
-	if (bed.kind !== 'mesh') throw new Error('Expected sampled terrain');
+	const terrain = projectCityTerrain(city, grid, plan, { heightScale: 2.4 });
 	return {
 		layers: {
 			terrain: terrain.drawables,
-			grid: projectWetPlan(city, bed, terrain.toLocal, plan, { heightScale: terrain.heightScale })
+			grid: terrain.projectWetPlan([])
 		},
 		data: {
 			cells: plan.cells.length,
@@ -95,7 +89,7 @@ function parcels() {
 		'shared parcel seam'
 	);
 	const [a, b] = pair.cellIds;
-	const reservation = createLaneReservations(edges, [], new Set(), () => 0, new Set());
+	const reservation = createLaneReservations(edges);
 	const plan = createCityParcelPlan({
 		grid,
 		lanes: reservation,
