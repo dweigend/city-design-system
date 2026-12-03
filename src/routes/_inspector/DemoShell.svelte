@@ -9,15 +9,17 @@
 	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import { viewItems } from '../view-icons';
 	import { provideCameraReset } from './camera-reset.svelte';
-	import PresetSection from './PresetSection.svelte';
+	import PresetControl from './PresetControl.svelte';
 	import type { DemoSession } from './session.svelte';
 
 	type Props = {
 		view?: View;
 		stage: Snippet;
-		/** Chapter sections, such as a seed, placed after View in the same sidebar. */
+		/** Primary chapter controls, such as a seed or step switch, shown flat beside View. */
+		primary?: Snippet;
+		/** Chapter sections placed before the parameter groups in the same sidebar. */
 		sections?: Snippet<[portalTo: HTMLElement | undefined]>;
-		/** Chapter section IDs that start open beside View, Preset and the first group. */
+		/** Chapter section IDs that start open beside the first group. */
 		openSections?: readonly string[];
 		heroLabel: string;
 		modulePreset?: boolean;
@@ -31,6 +33,7 @@
 	let {
 		view = $bindable<View>('iso'),
 		stage,
+		primary,
 		sections,
 		openSections = [],
 		heroLabel,
@@ -48,12 +51,10 @@
 	let fullscreenButton = $state<HTMLElement | null>(null);
 	let fullscreenFailed = $state(false);
 	// Open sections apart from Code, whose state belongs to the session. Until the reader picks,
-	// View, Preset and the current first group are open.
+	// the chapter's open sections and the current first group are open.
 	let chosen = $state<string[]>();
-	const inspectorSections = $derived(
-		inspector.groups ? ['preset', ...inspector.groups.slice(0, 1).map(({ id }) => id)] : []
-	);
-	const open = $derived(chosen ?? ['view', ...openSections, ...inspectorSections]);
+	const inspectorSections = $derived(inspector.groups?.slice(0, 1).map(({ id }) => id) ?? []);
+	const open = $derived(chosen ?? [...openSections, ...inspectorSections]);
 	const camera = provideCameraReset();
 	const snapshot = $derived(inspector.session?.snapshot);
 	const presets = $derived(
@@ -145,7 +146,7 @@
 				/>
 			{/if}
 		{/snippet}
-		<SidebarSection value="view" label="View">
+		{#snippet lead()}
 			<div class="cluster sidebar-row">
 				<ToggleGroup
 					label="View"
@@ -166,20 +167,25 @@
 					onclick={() => camera.reset?.()}
 				/>
 			</div>
-		</SidebarSection>
+			{@render primary?.()}
+			{#if inspector.session}
+				{@const session = inspector.session}
+				{@const current = session.snapshot}
+				<PresetControl
+					items={presets}
+					value={current.preset.id}
+					select={(id: string) => session.selectPreset(id)}
+					reset={() => session.reset()}
+					modified={current.modified}
+					canReset={current.canReset}
+					{portalTo}
+				/>
+			{/if}
+		{/snippet}
 		{@render sections?.(portalTo)}
 		{#if inspector.session}
 			{@const { session, groups } = inspector}
 			{@const current = session.snapshot}
-			<PresetSection
-				items={presets}
-				value={current.preset.id}
-				select={(id: string) => session.selectPreset(id)}
-				reset={() => session.reset()}
-				modified={current.modified}
-				canReset={current.canReset}
-				{portalTo}
-			/>
 			{#each groups as group (group.id)}
 				<SidebarSection value={group.id} label={group.label}>
 					<InspectorControls {group} {portalTo} />

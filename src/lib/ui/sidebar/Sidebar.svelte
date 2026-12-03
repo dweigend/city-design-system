@@ -11,11 +11,20 @@
 		collapsed?: boolean;
 		/** Always-visible header actions, such as fullscreen and hide. */
 		actions?: Snippet;
+		/** Primary controls shown flat above the sections, without a section heading. */
+		lead?: Snippet;
 		/** SidebarSection children in display order. */
 		children: Snippet;
 	}
 
-	let { label, open = $bindable([]), collapsed = false, actions, children }: Props = $props();
+	let {
+		label,
+		open = $bindable([]),
+		collapsed = false,
+		actions,
+		lead,
+		children
+	}: Props = $props();
 </script>
 
 <aside class="sidebar" aria-label={label} data-collapsed={collapsed}>
@@ -23,6 +32,9 @@
 		<div class="sidebar-head">{@render actions()}</div>
 	{/if}
 	<div class="sidebar-body" hidden={collapsed}>
+		{#if lead}
+			<div class="sidebar-lead">{@render lead()}</div>
+		{/if}
 		<Primitive.Root class="control-accordion sidebar-sections" type="multiple" bind:value={open}>
 			{@render children()}
 		</Primitive.Root>

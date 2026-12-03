@@ -5,7 +5,6 @@
 	import { IconButton } from '$lib/ui/icon-button';
 	import StageViewer from '../StageViewer.svelte';
 	import { ParameterTable } from '$lib/ui/inspector';
-	import { SidebarSection } from '$lib/ui/sidebar';
 	import ChapterExplainers from '../_explainers/ChapterExplainers.svelte';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
@@ -53,20 +52,17 @@
 	{timing}
 	modulePreset
 	heroLabel="River valley"
-	openSections={['seed']}
 >
-	{#snippet sections()}
+	{#snippet primary()}
 		{#if typeof session.snapshot.input.seed === 'number'}
-			<SidebarSection value="seed" label="Seed">
-				<div class="cluster sidebar-row">
-					<IconButton
-						icon="dices"
-						label="New terrain"
-						onclick={() => session.setInput({ ...session.snapshot.input, seed: nextSeed(seed) })}
-					/>
-					<span class="data">Seed {seed}</span>
-				</div>
-			</SidebarSection>
+			<div class="cluster sidebar-row">
+				<IconButton
+					icon="dices"
+					label="New terrain"
+					onclick={() => session.setInput({ ...session.snapshot.input, seed: nextSeed(seed) })}
+				/>
+				<span class="data">Seed {seed}</span>
+			</div>
 		{/if}
 	{/snippet}
 	{#snippet stage()}

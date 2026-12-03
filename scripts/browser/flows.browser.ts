@@ -1498,10 +1498,19 @@ for (const viewport of [
 			const sidebarBox = await sidebar.boundingBox();
 			if (!canvasBox || !sidebarBox)
 				throw new Error('Expected fullscreen canvas and sidebar boxes');
+			const phone = viewport.width <= 720;
 			expect(sidebarBox.x).toBeGreaterThan(canvasBox.x);
 			expect(sidebarBox.x + sidebarBox.width).toBeLessThan(canvasBox.x + canvasBox.width);
-			expect(sidebarBox.y).toBeGreaterThan(canvasBox.y);
-			expect(sidebarBox.y + sidebarBox.height).toBeLessThan(canvasBox.y + canvasBox.height);
+			if (phone) {
+				// The sheet docks under the view, which keeps the full width above it.
+				expect(canvasBox.y).toBe(0);
+				expect(canvasBox.width).toBe(viewport.width);
+				expect(sidebarBox.y).toBeGreaterThanOrEqual(canvasBox.y + canvasBox.height - 1);
+				expect(sidebarBox.y + sidebarBox.height).toBeLessThan(viewport.height);
+			} else {
+				expect(sidebarBox.y).toBeGreaterThan(canvasBox.y);
+				expect(sidebarBox.y + sidebarBox.height).toBeLessThan(canvasBox.y + canvasBox.height);
+			}
 			await expect(sidebar).toHaveCSS('backdrop-filter', /^blur/);
 			await fullscreen.screenshot({
 				path: journeys.info().outputPath(`city-fullscreen-${viewport.width}.png`)
@@ -1511,9 +1520,20 @@ for (const viewport of [
 			const hide = sidebar.getByRole('button', { name: 'Hide controls' });
 			await hide.click();
 			await expect(focus).toBeHidden();
+			if (phone) {
+				// Without the sheet the view takes the whole screen.
+				await expect.poll(async () => (await canvas.boundingBox())?.height).toBe(viewport.height);
+				await expect(sidebar.getByRole('button', { name: 'Show controls' })).toBeInViewport({
+					ratio: 1
+				});
+				await page.screenshot({
+					path: journeys.info().outputPath(`city-fullscreen-hidden-${viewport.width}.png`)
+				});
+			}
 			await sidebar.getByRole('button', { name: 'Show controls' }).click();
 			await expect(focus).toBeVisible();
-			expect(await frames()).toBe(shownFrame);
+			// A floating sidebar leaves the stage untouched; a docked sheet resizes it.
+			if (!phone) expect(await frames()).toBe(shownFrame);
 
 			await choose(page, 'Focus', 'Parcels');
 			await choose(page, 'Focus', 'All');

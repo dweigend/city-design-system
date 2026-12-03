@@ -991,7 +991,7 @@
 
 /* prettier-ignore */
 @layer interface {
-	/* One frame for every lead demo: the stage and one accordion sidebar beside it. */
+	/* One frame for every lead demo: the stage and one sidebar beside it, with flat primary controls above its accordion. */
 	.demo-shell {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
@@ -1037,6 +1037,16 @@
 	.sidebar-head .control { --control-size: var(--ctl-c); }
 	.sidebar-title { margin-inline-end: auto; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.sidebar .control-accordion, .sidebar .control-slider-field { inline-size: 100%; }
+	/* Primary controls sit flat under the head; short rows share a line, wider controls take their own. */
+	.sidebar-lead {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3) var(--space-4);
+		padding: var(--space-3) var(--space-4) var(--space-4);
+		border-block-end: var(--hair) solid var(--line);
+	}
+	.sidebar-lead > :not(.sidebar-row) { flex: 1 1 100%; min-inline-size: 0; }
 	.sidebar .control-accordion > * + * { margin-block-start: 0; }
 	.sidebar .control-accordion-heading { border-block-start-color: var(--line); }
 	.sidebar .control-accordion > :first-child .control-accordion-heading { border-block-start: 0; }
@@ -1066,6 +1076,9 @@
 	.demo-shell:fullscreen { display: block; position: relative; overflow: hidden; background: var(--paper); }
 	.demo-shell:fullscreen :is(.demo-stage, .sandbox-stage, .demo-stage .frame) { block-size: 100%; }
 	.demo-shell:fullscreen > .demo-stage .frame { border: 0; }
+	/* Scrolling rests on a section heading instead of cutting through a label. */
+	.demo-shell:fullscreen .sidebar-body { scroll-snap-type: y proximity; }
+	.demo-shell:fullscreen .sidebar :is(.sidebar-lead, .control-accordion-heading) { scroll-snap-align: start; }
 	.demo-shell:fullscreen > .sidebar {
 		position: absolute;
 		inset-block-start: var(--space-4);
@@ -1108,13 +1121,20 @@
 		.chapter-hero.demo-shell { --landscape-frame-height: clamp(17rem, 40svh, 23rem); }
 		.demo-shell, .demo-shell[data-code-open='true'], .demo-shell[data-code-open='true'][data-module-preset] { grid-template-columns: minmax(0, 1fr); }
 		.chapter-hero > .sidebar { max-block-size: none; }
+		/* On a phone the sheet docks under the view, so the camera frames the scene in the visible part
+		   of the screen instead of centering it behind the sheet. Hiding the sheet gives the view the whole screen. */
+		.demo-shell:fullscreen { display: flex; flex-direction: column; align-items: stretch; }
+		.demo-shell:fullscreen > .demo-stage { flex: 1 1 0; min-block-size: 0; }
 		.demo-shell:fullscreen > .sidebar,
 		.demo-shell[data-code-open='true']:fullscreen > .sidebar {
-			inset-block: auto var(--space-3);
-			inset-inline: var(--space-3);
+			position: relative;
+			inset: auto;
+			flex: 0 1 auto;
 			inline-size: auto;
 			max-block-size: 45%;
+			margin: 0 var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
 		}
+		.demo-shell:fullscreen > .sidebar[data-collapsed='true'] { position: absolute; inset: auto 0 0; }
 	}
 }
 

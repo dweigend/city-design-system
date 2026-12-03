@@ -672,7 +672,7 @@ const ui: DesignPrinciple[] = [
 		id: 'UI-3',
 		page: 'interface',
 		title: 'Hero demo, then three explainers',
-		rule: 'Each chapter opens with a hero demo beside one accordion sidebar (UI-6) and follows it with exactly three explainers, each a mini view on the left with its text and library modules on the right, where every mini view starts as a still, at most one is live at a time and it returns to its still when left.',
+		rule: 'Each chapter opens with a hero demo beside one sidebar (UI-6) and follows it with exactly three explainers, each a mini view on the left with its text and library modules on the right, where every mini view starts as a still, at most one is live at a time and it returns to its still when left.',
 		reason:
 			'Readers explore the chapter as a whole in the hero, and three pictures then explain it at a glance. One shared live stage keeps load time and GPU memory constant however many explainers a page shows.',
 		decided: '2026-12-03',
@@ -700,11 +700,11 @@ const ui: DesignPrinciple[] = [
 	{
 		id: 'UI-6',
 		page: 'interface',
-		title: 'One accordion sidebar',
-		rule: 'Every lead demo keeps all its controls (seed, view, camera reset, fullscreen, preset, parameters and code) in one sidebar of collapsible sections beside the view, and in fullscreen the view fills the screen while that sidebar floats over it on a translucent, blurred surface that the reader can hide, with no measurement box and no buttons on the canvas.',
+		title: 'One sidebar, flat primary controls',
+		rule: 'Every lead demo keeps all its controls in one sidebar beside the view, with view, seed, preset and step switch flat at the top and only groups of several parameters and the code in collapsible sections; in fullscreen the view fills the screen and the sidebar floats over it on a translucent, blurred surface the reader can hide, docking as a sheet under the view on a phone, and the canvas carries no measurement box and no buttons.',
 		reason:
-			'Controls scattered over and around the canvas compete with the drawing and change from chapter to chapter. One frame with the same top bar, view and sidebar everywhere lets each chapter add only its own sections, and the picture stays free of chrome.',
-		decided: '2026-12-02',
+			'Controls scattered over and around the canvas compete with the drawing and change from chapter to chapter. One frame with the same top bar, view and sidebar everywhere lets each chapter add only its own sections, and the picture stays free of chrome. A heading over a single control takes as much room as the control and repeats its name, so only real groups fold. A phone sheet that floated over the view would hide half of a scene the camera centres on the whole screen.',
+		decided: '2026-12-03',
 		demo: { route: '/landscape', label: 'Open the sidebar sections' }
 	}
 ];

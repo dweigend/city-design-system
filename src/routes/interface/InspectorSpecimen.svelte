@@ -2,7 +2,7 @@
 	import { defineChoice, defineInput, resolveInput, type InputValues } from '$lib/core/params';
 	import { InspectorControls, ParameterTable, type InspectorGroup } from '$lib/ui/inspector';
 	import { Sidebar, SidebarSection } from '$lib/ui/sidebar';
-	import PresetSection from '../_inspector/PresetSection.svelte';
+	import PresetControl from '../_inspector/PresetControl.svelte';
 
 	const schema = defineInput({
 		width: { label: 'Block width', unit: 'm', default: 12, min: 6, max: 24, step: 1 },
@@ -104,8 +104,10 @@
 <section class="stack" aria-labelledby="inspector-specimen">
 	<h2 id="inspector-specimen">Inspector</h2>
 	<div class="inspector-specimen">
-		<Sidebar label="Drawing controls" open={['preset', 'footprint']}>
-			<PresetSection items={presets} value={presetId} select={selectPreset} {modified} {reset} />
+		<Sidebar label="Drawing controls" open={['footprint']}>
+			{#snippet lead()}
+				<PresetControl items={presets} value={presetId} select={selectPreset} {modified} {reset} />
+			{/snippet}
 			{#each groups as group (group.id)}
 				<SidebarSection value={group.id} label={group.label}>
 					<InspectorControls {group} />

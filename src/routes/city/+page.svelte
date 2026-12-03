@@ -280,17 +280,17 @@
 <DemoShell
 	heroLabel="City plan, districts and lattice"
 	bind:view
-	openSections={['city-steps', 'city-layout', 'city-size']}
+	openSections={['city-layout', 'city-size']}
 >
+	{#snippet primary()}
+		<div class="city-steps">
+			<ToggleGroup label="City steps" items={steps} bind:value={step} />
+		</div>
+	{/snippet}
 	{#snippet stage()}
 		<StageViewer {...stageProps} />
 	{/snippet}
 	{#snippet sections(portalTo)}
-		<SidebarSection value="city-steps" label="City steps">
-			<div class="city-steps">
-				<ToggleGroup label="City steps" items={steps} bind:value={step} />
-			</div>
-		</SidebarSection>
 		<SidebarSection value="city-layout" label="Plan and focus">
 			<Select
 				label="Plan grid"
