@@ -7,7 +7,8 @@ import {
 	createParcelPlan,
 	type HoldingRule,
 	type LaneInput,
-	type MergeProposal
+	type MergeProposal,
+	type ParcelPlanInput
 } from '../../domain/parcels';
 import { planEdgeId, type PlanEdge, type TerrainGrid } from '../../domain/terrain-grid';
 import { frontageDistance } from './lane-policy';
@@ -36,6 +37,16 @@ const holdingRules = {
 	square: { minimumFrontageM, publicUse: true },
 	hall: { minimumFrontageM }
 } satisfies Record<string, HoldingRule>;
+
+/** Prepares reservations, authored merges and holdings on a caller-supplied dry grid.
+ * City holding sizes and tolerances match the growth planner. Throws for invalid parcel data. */
+export function createCityParcelPlan(
+	input: Pick<ParcelPlanInput, 'grid' | 'lanes' | 'merges'> & {
+		plannedKinds: Readonly<Record<string, keyof typeof holdingRules>>;
+	}
+) {
+	return createParcelPlan({ ...input, holdingRules, tolerance: settings });
+}
 
 type Growth = readonly Readonly<{ id: string; builtArea: number; complete: boolean }>[];
 
@@ -147,13 +158,11 @@ export function prepareCityParcels(
 	const plannedKinds = Object.fromEntries(rankedCellIds.map((id) => [id, districts.cell(id).kind]));
 	const eligible = readEligible(grid, lanes, plannedKinds, grade);
 	const merges = mergeProposals(lanes, eligible, order, nominalSideM, seed);
-	const parcels = createParcelPlan({
+	const parcels = createCityParcelPlan({
 		grid,
 		lanes,
 		merges,
-		plannedKinds,
-		holdingRules,
-		tolerance: settings
+		plannedKinds
 	});
 	const rank = new Map(rankedCellIds.map((id, i) => [id, i]));
 	const starts = new Set(

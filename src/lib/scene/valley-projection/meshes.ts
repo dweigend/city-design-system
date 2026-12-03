@@ -2,6 +2,10 @@ import { defaults } from '../../../config/valley-projection';
 import { sedimentSlots, type createSedimentProfile } from '../../domain/valley';
 import type { TerrainField } from '../surface';
 import type { ReachFrame } from './frame';
+
+type MeshFrame = Omit<ReachFrame, 'sample'> & {
+	sample: (x: number, y: number) => { height: number; water: number };
+};
 import { sectionCutsByStation } from './sections';
 import { time, type RecordTiming } from './timing';
 import { skirt } from './skirt';
@@ -12,7 +16,7 @@ type Water = ReturnType<typeof waterSurface>;
 type SedimentProfile = ReturnType<typeof createSedimentProfile>;
 
 function section(
-	frame: ReachFrame,
+	frame: MeshFrame,
 	x: number,
 	scale: number,
 	field: TerrainField,
@@ -135,7 +139,7 @@ function groundMesh(rows: readonly (readonly SectionPoint[])[]) {
 }
 
 function stations(
-	frame: ReachFrame,
+	frame: MeshFrame,
 	field: TerrainField,
 	count: number,
 	polygons: Water['polygons']
@@ -194,13 +198,14 @@ function layeredLateralLimit(
 }
 
 export function terrainMeshes(
-	frame: ReachFrame,
+	frame: MeshFrame,
 	scale: number,
 	field: TerrainField,
 	water: Water,
 	budget: number,
 	onTiming?: RecordTiming,
-	sediments?: SedimentProfile
+	sediments?: SedimentProfile,
+	depthM: number = defaults.valleySkirtDepthM
 ) {
 	const count = Math.max(
 		defaults.valleyAcrossMinSegments,
@@ -237,7 +242,7 @@ export function terrainMeshes(
 		return { rows, ground: groundMesh(rows) };
 	});
 	return time(onTiming, 'earthSides', () =>
-		earthSides(rows, ground, water, frame, scale, sediments)
+		earthSides(rows, ground, water, frame, scale, depthM, sediments)
 	);
 }
 
@@ -245,8 +250,9 @@ function earthSides(
 	rows: readonly Row[],
 	ground: Mesh,
 	water: Water,
-	frame: ReachFrame,
+	frame: MeshFrame,
 	scale: number,
+	depthM: number,
 	sediments?: SedimentProfile
 ) {
 	const sides = [
@@ -257,7 +263,6 @@ function earthSides(
 	];
 	let lowest = Infinity;
 	for (const row of rows) for (const { z } of row) lowest = Math.min(lowest, z);
-	const depthM = defaults.valleySkirtDepthM;
 	const bottom = lowest - depthM * scale;
 	const readContacts = sediments
 		? ({ x, y, z }: Pick<SectionPoint, 'x' | 'y' | 'z'>) =>

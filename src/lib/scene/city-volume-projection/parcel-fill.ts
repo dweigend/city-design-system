@@ -6,6 +6,27 @@ import type { createTerrainDrape } from '../terrain-grid-projection';
 import { overlayClipPrecisionDigits } from '../../../config/city-volume-projection';
 import type { mesh } from './mesh';
 
+function appendRings(
+	shape: ReturnType<typeof mesh>,
+	contour: Vector2[],
+	holes: Vector2[][],
+	heightAt: (x: number, y: number) => number
+) {
+	const triangles = ShapeUtils.triangulateShape(contour, holes);
+	const offset = shape.positions.length / 3;
+	for (const { x, y } of [contour, ...holes].flat()) shape.positions.push(x, y, heightAt(x, y));
+	for (const [a, b, c] of triangles) shape.indices.push(offset + a, offset + b, offset + c);
+}
+
+export function appendFlatParcelFill(
+	shape: ReturnType<typeof mesh>,
+	polygon: PlanPolygon,
+	z: number
+) {
+	const [outline, ...holes] = polygon.map((ring) => ring.map(([x, y]) => new Vector2(x, y)));
+	appendRings(shape, outline, holes, () => z);
+}
+
 export function appendParcelFill(
 	shape: ReturnType<typeof mesh>,
 	polygon: PlanPolygon,
@@ -34,11 +55,7 @@ export function appendParcelFill(
 				const children = Array.from({ length: outer.count }, (_, j) => outer.child(j));
 				const contour = outline(outer);
 				const holes = children.map(outline);
-				const triangles = ShapeUtils.triangulateShape(contour, holes);
-				const offset = shape.positions.length / 3;
-				for (const { x, y } of [contour, ...holes].flat())
-					shape.positions.push(x, y, project.heightOnFacet([x, y], facet) + liftM);
-				for (const [a, b, c] of triangles) shape.indices.push(offset + a, offset + b, offset + c);
+				appendRings(shape, contour, holes, (x, y) => project.heightOnFacet([x, y], facet) + liftM);
 				for (const hole of children) append(hole);
 			}
 		}

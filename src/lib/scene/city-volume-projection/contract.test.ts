@@ -13,7 +13,7 @@ import {
 	readCityParcels
 } from '../../world/city-site';
 import { createParcelPlan } from '../../domain/parcels';
-import type { TerrainGrid } from '../../domain/terrain-grid';
+import { TerrainGrid } from '../../domain/terrain-grid';
 import type { CityDrawable, FocusChoice } from './index';
 import type { Drawable } from '../surface';
 import { drawnInPencil } from './blocks';
@@ -25,7 +25,9 @@ import {
 	cityProfile,
 	projectCityDistricts,
 	projectCityLattice,
-	projectCityTerrain
+	projectCityTerrain,
+	projectParcelPlanView,
+	projectStoreyLattice
 } from './index';
 import { projectParcelPlan } from './parcel-plan';
 import { cityElevationRangeM, planLineLiftM } from '../../../config/city-volume-projection';
@@ -404,6 +406,17 @@ test('drapes occupied lane widths and holding outlines across pinned terrain fac
 			.projectWetPlan(layout.selectedCrossings, mergedUnits)
 			.find(({ id }) => id === 'dry-plan')?.strokeSegments?.length ?? 0;
 	expect(planStroke(holdingsPlan.mergedUnits)).toBeLessThan(planStroke([]));
+	const flat = projectParcelPlanView(holdingsPlan);
+	expect(flat.map(({ id }) => id)).toEqual([
+		'parcel-ground',
+		'pedestrian-lanes',
+		'holding-outlines',
+		'larger-holdings'
+	]);
+	for (const { shape } of flat) {
+		if (shape.kind !== 'mesh') throw new Error('Expected plan meshes');
+		expect(new Set(shape.positions.filter((_, i) => i % 3 === 2)).size).toBeLessThanOrEqual(2);
+	}
 	const lanes = required(
 		drawables.find(({ id }) => id === 'pedestrian-lanes'),
 		'lane reserve'
@@ -595,4 +608,33 @@ test('City switches atomically from connected shells and spans to sealed stock b
 	expect(ids('all')).toEqual(['shell', 'skywalk']);
 	expect(ids('center')).toEqual(['box']);
 	expect(ids('block')).toEqual(['solid']);
+});
+
+test('draws each storey chord on the canonical planes and roofs the last one', () => {
+	const grid = TerrainGrid.create({
+		seed: 42,
+		variant: 'square',
+		heightAt: () => 0,
+		parameters: { cellSize: 50 },
+		site: {
+			origin: [0, 0],
+			bearing: 0,
+			outline: [
+				[0, 0],
+				[50, 0],
+				[50, 50],
+				[0, 50]
+			]
+		}
+	});
+	const columns = readCityColumns(grid, () => ({ levels: 12, kind: 'detached' }), 12);
+	const lattice = createCityLattice(columns, 0, 'box', { levelHeightM: 3, maxLevels: 12 });
+	const [roof, chords, guides] = projectStoreyLattice(lattice);
+	expect(roof.shape.kind === 'mesh' && roof.shape.indices.length).toBe(6);
+	const heights = (segments: readonly number[]) => new Set(segments.filter((_, i) => i % 3 === 2));
+	expect(heights(chords.strokeSegments ?? [])).toEqual(
+		new Set([3, 6, 9, 12, 15, 18, 21, 24, 27, 33, 36])
+	);
+	expect(guides.stroke?.width ?? 0).toBeGreaterThan(chords.stroke?.width ?? 0);
+	expect(projectStoreyLattice(createCityLattice([], 0))).toEqual([]);
 });

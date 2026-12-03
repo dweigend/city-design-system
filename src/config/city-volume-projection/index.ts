@@ -12,6 +12,24 @@ export {
 } from './looks';
 
 const projectionSettings = defineSettings({
+	storeyGuideInterval: {
+		value: 10,
+		unit: 'storeys',
+		meaning: 'Spacing of bold guides in the storey drawing',
+		principle: 'CITY-12'
+	},
+	storeyChordStrokePx: {
+		value: 0.8,
+		unit: 'px',
+		meaning: 'Fine stroke for the chord on each storey plane',
+		principle: 'CITY-12'
+	},
+	storeyGuideStrokePx: {
+		value: 1.65,
+		unit: 'px',
+		meaning: 'Reference stroke for uprights and decade planes',
+		principle: 'CITY-12'
+	},
 	cityExactHoldingCap: {
 		value: 256,
 		unit: 'holdings',

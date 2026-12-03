@@ -52,7 +52,7 @@ export function projectCityTerrain(city: CitySite, grid: TerrainGrid, plan = gri
 		projectWetPlan: (
 			crossings: readonly CityCrossing[],
 			mergedUnits: ParcelPlan['mergedUnits'] = []
-		) => projectWetPlan(city, shape, toLocal, plan, crossings, mergedUnits)
+		) => projectWetPlan(city, shape, toLocal, plan, { crossings, mergedUnits })
 	};
 }
 

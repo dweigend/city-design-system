@@ -44,6 +44,13 @@ export {
 } from '../../../config/city-volume-projection';
 /** Projects the terrain and the city plan in one frame. */
 export { projectCityTerrain } from './terrain';
+/** Drapes dry and wet grid edges over sampled ground. Crossings are optional. */
+export { projectWetPlan } from './plan-water';
+/** Projects lane reserves and holding polygons directly in plan. */
+export { projectParcelPlanView } from './parcel-plan';
+/** Projects a schematic lattice with one chord per storey. */
+export { projectStoreyLattice } from './storey-lattice';
+
 /** Resolves the focus choices a city picture offers and the one in effect. */
 export {
 	/** Resolves available focus choices, their order, the active choice, and its analysis colors. */
@@ -57,8 +64,12 @@ export {
 } from './focus';
 /** The city page vocabulary and display levels. */
 export { cityFocusPreset } from './focus-policy';
-/** Styles terrain, envelope and lattice by focus as the camera moves. */
-export { cityPresentation, cityHeightScaleStoreys } from './presentation';
+export {
+	/** Styles terrain, envelope and lattice by focus as the camera moves. */
+	cityPresentation,
+	/** Upper storey tick of the city height scale. */
+	cityHeightScaleStoreys
+} from './presentation';
 
 /** Ordered district kinds of the default city projection. */
 export const cityDistrictKinds = Object.freeze(['detached', 'block', 'center'] as const);

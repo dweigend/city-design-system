@@ -2526,11 +2526,11 @@ async function saveSandbox(page: Page, filename: string) {
 const explainerChapters = [
 	{
 		route: '/landscape',
-		titles: ['Ground from drainage', 'Water from runoff', 'A strip for the stage']
+		titles: ['Hills from seeded relief', 'Runoff joins downhill', 'A meander in section']
 	},
 	{
 		route: '/city',
-		titles: ['A grid follows the valley', 'A ridge of storeys', 'A lattice carries the profile']
+		titles: ['Ground Grid', 'Parcels & Lanes', 'Vertical Lattice (Storeys)']
 	}
 ] as const;
 const everyStage = 'canvas[data-stage-ready="true"]';

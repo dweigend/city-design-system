@@ -16,8 +16,10 @@ export type RasterSamples = {
 /** Samples elevations and distance to the bank independently of the visible triangle grid.
  * Gradients stay in true meters. The optional snapshot belongs to the same fixed frame. */
 export function terrainField(
-	valley: Valley,
-	frame: ReachFrame,
+	valley: Valley | undefined,
+	frame: Pick<ReachFrame, 'length' | 'toWorld'> & {
+		sample: (x: number, y: number) => { height: number; bank: number };
+	},
 	width: number,
 	cache?: { samples?: RasterSamples }
 ) {
@@ -26,7 +28,7 @@ export function terrainField(
 	const dx = frame.length / (columns - 1);
 	const dy = width / (rows - 1);
 	const samples = new Float32Array(columns * rows * channels);
-	const influence = cache && valley.hasRunoffInfluence;
+	const influence = cache && valley?.hasRunoffInfluence;
 	const previous = influence && cache?.samples;
 	const heights = influence && new Float64Array(columns * rows);
 	const banks = influence && new Float32Array(columns * rows);
@@ -39,18 +41,18 @@ export function terrainField(
 		const y = row * dy - width / 2;
 		for (let column = 0; column < columns; column++) {
 			const node = row * columns + column;
-			const [worldX, worldY] = frame.toWorld(column * dx - frame.length / 2, y);
+			const x = column * dx - frame.length / 2;
 			let height: number;
 			let bank: number;
 			const hasInfluence = sameRunoff
 				? (previous?.influenced[node] ?? 0)
-				: Number(influence !== undefined && influence.call(valley, worldX, worldY));
+				: Number(influence !== undefined && influence.call(valley, ...frame.toWorld(x, y)));
 			if (influenced) influenced[node] = hasInfluence;
 			if (previous && (sameRunoff || (!hasInfluence && !previous.influenced[node]))) {
 				height = previous.heights[node];
 				bank = previous.banks[node];
 			} else {
-				const ground = valley.sampleTerrain(worldX, worldY);
+				const ground = frame.sample(x, y);
 				height = ground.height;
 				bank = Math.max(
 					-defaults.valleyRasterBankLimitM,
@@ -70,7 +72,7 @@ export function terrainField(
 	}
 	if (cache)
 		cache.samples =
-			influence && heights && banks && influenced
+			valley && influence && heights && banks && influenced
 				? { heights, banks, influenced, valley }
 				: undefined;
 	const stride = channels * columns;

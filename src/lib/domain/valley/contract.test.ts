@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { required } from '../../core/invariant';
 import { drainageExample, regionalDrainageExample } from './drainage-example';
-import { createSedimentProfile, surveyValley, Valley } from './index';
+import { createDrainageGrid, createSedimentProfile, surveyValley, Valley } from './index';
 import { sedimentProfileExample, valleyExample } from './example';
 
 test('replays a detached, immutable valley for the same seed and settings', () => {
@@ -275,4 +275,25 @@ test('rejects non-finite sediment coordinates and invalid cut depths', () => {
 	expect(() => read(0, 0, 7, NaN)).toThrow(RangeError);
 	expect(() => read(0, 0, 0, 0)).toThrow(RangeError);
 	expect(() => read(0, 0, 5, 7)).toThrow(RangeError);
+});
+
+test('solves local runoff with open edges and conserves the sampled area', () => {
+	const heights = [9, 0, 9, 9, 2, 9, 9, 9, 9];
+	const { receiver, area } = createDrainageGrid(heights, 10);
+	expect(receiver[4]).toBe(1);
+	expect(area[1]).toBe(150);
+	expect(area.reduce((sum, value, i) => sum + (receiver[i] < 0 ? value : 0), 0)).toBeCloseTo(400);
+	expect(() => createDrainageGrid([1, 2, 3], 10)).toThrow(RangeError);
+});
+
+test('samples deterministic regional relief before any water or channel solve', () => {
+	const samples = (seed: number) => {
+		const height = Valley.createRelief({ seed, parameters: { relief: 0.9 } });
+		return [height(-2300, -1800), height(2300, -1800), height(3000, 1500)];
+	};
+	const relief = samples(7463);
+	expect(relief.every(Number.isFinite)).toBe(true);
+	expect(new Set(relief).size).toBe(3);
+	expect(samples(7463)).toEqual(relief);
+	expect(samples(7464)).not.toEqual(relief);
 });

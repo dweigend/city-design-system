@@ -6,7 +6,7 @@ import { planOverlaySurfaces, type Drawable } from '../surface';
 import { createTerrainDrape } from '../terrain-grid-projection';
 import { planLineLiftM } from '../../../config/city-volume-projection';
 import { mesh } from './mesh';
-import { appendParcelFill } from './parcel-fill';
+import { appendFlatParcelFill, appendParcelFill } from './parcel-fill';
 import { planOverlayIds } from './plan-water';
 
 const emptyMesh = { kind: 'mesh', positions: [], indices: [] } as const;
@@ -82,4 +82,23 @@ export function projectParcelPlan(
 			project.segment(toLocal(...a), toLocal(...b)).map(([x, y, z]) => [x, y, z + lift]),
 		(shape, polygon, lift) => appendParcelFill(shape, polygon, lift, toLocal, project)
 	);
+}
+
+/** Projects a detached XY drawing of a parcel plan with true lane widths and holding outlines.
+ * Uses the plan's own metric coordinates. Accepts an empty plan. */
+export function projectParcelPlanView(plan: ParcelPlan): Drawable[] {
+	const ground = mesh();
+	for (const { outline } of plan.blocks)
+		appendFlatParcelFill(ground, [outline], /* Exact arithmetic: base plane at Z zero. */ 0);
+	return [
+		{ id: 'parcel-ground', shape: ground, color: '--paper-2', finish: 'matte', flat: true },
+		...projectParcelDrawables(
+			plan,
+			(a, b, lift) => [
+				[...a, lift],
+				[...b, lift]
+			],
+			appendFlatParcelFill
+		)
+	];
 }

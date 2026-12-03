@@ -14,7 +14,7 @@ export function windowFrame(valley: Valley, window: ValleyWindow) {
 	return bindValley(valley, windowTransform(window, valley.course.xy));
 }
 
-function windowTransform(
+export function windowTransform(
 	{ origin: [cx, cy], bearing, length }: ValleyWindow,
 	xy: readonly number[]
 ) {

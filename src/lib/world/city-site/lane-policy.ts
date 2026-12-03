@@ -29,7 +29,7 @@ export function laneGrades(grid: TerrainGrid, sample: CityTerrainSampler) {
 	};
 }
 
-export function laneReservations(
+export function createLaneReservations(
 	edges: readonly DryPlanEdge[],
 	mainLanes: readonly MainLanePath[],
 	headIds: ReadonlySet<string>,

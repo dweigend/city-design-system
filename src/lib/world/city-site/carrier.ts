@@ -4,19 +4,62 @@ import {
 	dryPlanEdges,
 	planCellSide,
 	shorelineMorphLimits,
-	TerrainGrid
+	TerrainGrid,
+	type TerrainGridSite
 } from '../../domain/terrain-grid';
 import type { CityPlanVariant } from './presets';
-import { laneGrades, laneReservations } from './lane-policy';
+import { laneGrades, createLaneReservations } from './lane-policy';
 import { prepareCityParcels } from './parcel-policy';
 import { shoreDetours } from './promenade';
 import { createMainLaneRouter, crossingLandingLanes, type MainLanePath } from './main-lanes';
-import { planGround } from './sampling';
+import { planGround, type CityTerrainSampler } from './sampling';
 import { crossingApproaches, type CarrierSite, type CityRecipe } from './recipe';
 import {
 	citySiteConfig as config,
 	citySiteDimensions as dimensions
 } from '../../../config/city-site';
+
+/** Creates an addressed carrier and the dry buildable subset for a finite site outline.
+ * Applies the city setback, water-center classification and grade limits before growth. */
+export function createCityPlan(
+	sampleGround: CityTerrainSampler,
+	site: TerrainGridSite,
+	{
+		cellSideM: coarseCellSize,
+		variant,
+		seed
+	}: Readonly<{
+		cellSideM: number;
+		variant: CityPlanVariant;
+		seed: number;
+	}>
+) {
+	const ground = planGround(sampleGround, config.bankSetbackM);
+	return TerrainGrid.createPlan(
+		{
+			seed,
+			site,
+			variant,
+			parameters: { cellSize: coarseCellSize / planCellSide[variant] },
+			maximumCellRise: config.maximumCellRiseM,
+			edgeSampleStep: config.groundSampleStepM,
+
+			shore: {
+				align: true,
+				clearanceAt: ground.clearanceAt,
+				waterClearanceAt: ground.waterClearanceAt,
+				minimumEdge: shorelineMorphLimits.clippedMinimumEdgeRatio * coarseCellSize,
+				minimumArea: shorelineMorphLimits.clippedMinimumAreaRatio * coarseCellSize ** 2
+			},
+			referenceHeightAt: (x, y) => sampleGround(x, y).height,
+			heightAt: ground.heightAt
+		},
+		(point) => {
+			const ground = sampleGround(...point);
+			return ground.waterKind ?? 'dry';
+		}
+	);
+}
 
 export function prepareCarrier(
 	site: CarrierSite,
@@ -39,29 +82,13 @@ export function prepareCarrier(
 		origin[0] + a * span.along * u - b * span.across * v,
 		origin[1] + a * span.along * v + b * span.across * u
 	]);
-	const ground = planGround(sampleGround, config.bankSetbackM);
-	const { grid: candidates, plan } = TerrainGrid.createPlan(
+	const { grid: candidates, plan } = createCityPlan(
+		sampleGround,
+		{ origin, bearing, outline },
 		{
-			seed,
-			site: { origin, bearing, outline },
+			cellSideM: coarseCellSize,
 			variant,
-			parameters: { cellSize: coarseCellSize / planCellSide[variant] },
-			maximumCellRise: config.maximumCellRiseM,
-			edgeSampleStep: config.groundSampleStepM,
-
-			shore: {
-				align: true,
-				clearanceAt: ground.clearanceAt,
-				waterClearanceAt: ground.waterClearanceAt,
-				minimumEdge: shorelineMorphLimits.clippedMinimumEdgeRatio * coarseCellSize,
-				minimumArea: shorelineMorphLimits.clippedMinimumAreaRatio * coarseCellSize ** 2
-			},
-			referenceHeightAt: (x, y) => sampleGround(x, y).height,
-			heightAt: ground.heightAt
-		},
-		(point) => {
-			const ground = sampleGround(...point);
-			return ground.waterKind ?? 'dry';
+			seed
 		}
 	);
 	const { crossings, primary, approaches, heads, secondBank } = crossingApproaches(
@@ -120,7 +147,7 @@ export function prepareCarrier(
 	const edges = dryEdges.filter(({ cellIds }) => cellIds.some((id) => ranks.has(id)));
 	mainLanes.push(...crossingLandingLanes(maximumGrid, edges, crossings, ranks, mainLanes, route));
 	const headIds = new Set(crossings.flatMap(({ heads }) => heads.map(({ nodeId }) => nodeId)));
-	const lanes = laneReservations(
+	const lanes = createLaneReservations(
 		edges,
 		mainLanes,
 		headIds,

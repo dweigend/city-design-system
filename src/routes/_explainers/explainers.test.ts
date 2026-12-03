@@ -45,9 +45,6 @@ const viewports = [
 	{ width: 6000, metersPerPixel: 10, center: [0, 0, 0] }
 ] as const;
 
-/** A city scene grows a whole settlement twice; the default five seconds are too short. */
-const sceneTimeoutMs = 60_000;
-
 for (const { name, explainers, createScenes } of chapters) {
 	test(`${name} declares three short explainers with one scene each`, () => {
 		expect(explainers.items).toHaveLength(3);
@@ -71,38 +68,34 @@ for (const { name, explainers, createScenes } of chapters) {
 		}
 	});
 
-	test(
-		`${name} scenes stay within budget, survive the worker boundary and repeat`,
-		() => {
-			const first = createScenes();
-			const second = createScenes();
-			for (const item of explainers.items) {
-				const scene = first[item.id]();
-				const { drawables, triangles, fields } = measureScene(scene);
-				expect(drawables).toBeGreaterThan(0);
-				expect(drawables).toBeLessThanOrEqual(defaults.explainerMaxDrawables);
-				expect(triangles).toBeGreaterThan(0);
-				expect(triangles).toBeLessThanOrEqual(defaults.explainerMaxTriangles);
-				expect(fields).toBeLessThanOrEqual(defaults.explainerMaxTerrainFields);
+	test(`${name} scenes stay within budget, survive the worker boundary and repeat`, () => {
+		const first = createScenes();
+		const second = createScenes();
+		for (const item of explainers.items) {
+			const scene = first[item.id]();
+			const { drawables, triangles, fields } = measureScene(scene);
+			expect(drawables).toBeGreaterThan(0);
+			expect(drawables).toBeLessThanOrEqual(defaults.explainerMaxDrawables);
+			expect(triangles).toBeGreaterThan(0);
+			expect(triangles).toBeLessThanOrEqual(defaults.explainerMaxTriangles);
+			expect(fields).toBeLessThanOrEqual(defaults.explainerMaxTerrainFields);
 
-				const packed = packScene(scene);
-				const received = unpackScene(structuredClone(packed.scene, { transfer: packed.transfer }));
-				expect(fingerprint(received)).toBe(fingerprint(scene));
-				expect(fingerprint(second[item.id]())).toBe(fingerprint(scene));
+			const packed = packScene(scene);
+			const received = unpackScene(structuredClone(packed.scene, { transfer: packed.transfer }));
+			expect(fingerprint(received)).toBe(fingerprint(scene));
+			expect(fingerprint(second[item.id]())).toBe(fingerprint(scene));
 
-				// A scene sends only what its picture draws: nothing arrives to stay hidden.
-				const stage = composeScene(item, received);
-				expect(stage.drawables).toHaveLength(drawables);
-				for (const viewport of viewports) {
-					const styled = stage.presentation?.(viewport) ?? stage.drawables;
-					expect(styled.filter(({ visible }) => visible === false)).toEqual([]);
-				}
-				expect(stage.view).toBe(item.view);
-				expect(stage.label).toBe(item.label);
+			// A scene sends only what its picture draws: nothing arrives to stay hidden.
+			const stage = composeScene(item, received);
+			expect(stage.drawables).toHaveLength(drawables);
+			for (const viewport of viewports) {
+				const styled = stage.presentation?.(viewport) ?? stage.drawables;
+				expect(styled.filter(({ visible }) => visible === false)).toEqual([]);
 			}
-		},
-		sceneTimeoutMs
-	);
+			expect(stage.view).toBe(item.view);
+			expect(stage.label).toBe(item.label);
+		}
+	});
 }
 
 test('rejects a chapter that repeats an explainer id', () => {
@@ -297,4 +290,27 @@ test('closing the client drops scenes that have not arrived', () => {
 	worker.reply({ kind: 'scene', id: 'a', scene: empty });
 	expect(received).toEqual([]);
 	expect(worker.terminated).toBe(true);
+});
+
+test('the city isolates a wet ground grid, six parcel cells, and over 100 storeys', () => {
+	const scenes = createCityScenes();
+	const grid = scenes.grid();
+	expect(grid.data.wet).toBeGreaterThan(0);
+	expect(grid.data.cells).toBeGreaterThan(grid.data.wet);
+	expect(grid.layers.grid.map(({ id }) => id)).toEqual(['dry-plan', 'water-plan']);
+
+	const parcels = scenes.parcels();
+	expect(parcels.data).toMatchObject({ cells: 6, merged: 1, seamReserved: false });
+	expect(parcels.data.subdivided).toBeGreaterThan(4);
+	expect(parcels.layers.parcels.map(({ id }) => id)).toEqual([
+		'parcel-ground',
+		'pedestrian-lanes',
+		'holding-outlines',
+		'larger-holdings'
+	]);
+
+	const lattice = scenes.lattice();
+	expect(Math.min(...lattice.data.storeys)).toBe(1);
+	expect(Math.max(...lattice.data.storeys)).toBeGreaterThan(100);
+	expect(lattice.data.bays).toBe(lattice.data.storeys.reduce((sum, count) => sum + count, 0));
 });

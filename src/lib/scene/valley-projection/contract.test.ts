@@ -9,6 +9,8 @@ import {
 	createValleyProjector,
 	projectValley,
 	projectValleyWindow,
+	projectValleyRelief,
+	projectDrainageGrid,
 	readValleyKpis,
 	valleyTriangleBudget
 } from './index';
@@ -394,4 +396,62 @@ test('re-samples influenced nodes when distinct valley snapshots share one proto
 	const project = createValleyProjector();
 	expect(project(first)).toEqual(projectValley(first));
 	expect(project(second)).toEqual(projectValley(second));
+});
+
+test('projects dry relief independently, with metric contours and a single terrain field', () => {
+	const drawables = projectValleyRelief(
+		(x, y) => (x + y) / 10,
+		{
+			origin: [0, 0],
+			bearing: 0,
+			length: 200,
+			width: 120
+		},
+		2
+	);
+	expect(drawables.map(({ id }) => id)).toEqual(['ground', 'earth']);
+	const [ground] = drawables;
+	expect(ground.heightScale).toBe(2);
+	expect(ground.terrainField?.width).toBe(200);
+	if (ground.shape.kind !== 'mesh') throw new Error('Expected sampled terrain');
+	expect(ground.shape.positions.slice(0, 3)).toEqual([-100, -60, -32]);
+});
+
+test('draws the receiver network with wider strokes below the confluence', () => {
+	const drawables = projectDrainageGrid(
+		[4, 3, 0, 3, 4, 9, 6, 1, 6, 9, 9, 7, 2, 7, 9, 9, 8, 3, 8, 9, 9, 9, 6, 9, 9],
+		100
+	);
+	const [bed, runoff, channels] = drawables;
+	expect(bed.shape.kind === 'mesh' && bed.shape.indices.length / 3).toBe(32);
+	expect(runoff.id).toBe('runoff');
+	expect(channels.id).toBe('channels');
+	expect(channels.stroke?.width ?? 0).toBeGreaterThan(runoff.stroke?.width ?? 0);
+});
+
+test('a stratified window adds all four exposed sediment bands to the local cut', () => {
+	const valley = Valley.create({ seed: 42 });
+	const window = {
+		origin: [0, 0] as const,
+		bearing: valley.course.bearing,
+		length: 900,
+		width: 650
+	};
+	const slice = projectValleyWindow(valley, window, 2, { stratified: true, cutDepthM: 40 });
+	expect(slice.drawables.map(({ id }) => id)).toEqual([
+		'ground',
+		'earth',
+		'limestone',
+		'sandstone',
+		'humus',
+		'river',
+		'river-cut'
+	]);
+	expect(slice.triangleCount).toBeLessThan(valleyTriangleBudget);
+	const [ground, earth] = slice.object.parts;
+	if (ground.shape.kind !== 'mesh' || earth.shape.kind !== 'mesh')
+		throw new Error('Expected cut meshes');
+	const base = (positions: readonly number[]) =>
+		Math.min(...positions.filter((_, i) => i % 3 === 2));
+	expect(base(ground.shape.positions) - base(earth.shape.positions)).toBeCloseTo(80);
 });

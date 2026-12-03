@@ -21,6 +21,7 @@ import {
 	citySiteConfig,
 	cityWindow,
 	createCitySite,
+	createCityPlan,
 	createCityVerticalRecipe,
 	readCitySide,
 	readCityDistricts,
@@ -570,4 +571,32 @@ test('validates the river recipe and rejects a uniform height that conflicts wit
 	const mixed = createCityVerticalRecipe({ storeyHeightsM: [4.8, 3.2] });
 	expect(mixed.storeyHeightM).toBeUndefined();
 	expect(createCityVerticalRecipe(mixed)).toEqual(mixed);
+});
+
+test('builds a local ground carrier and classifies water before any growth selection', () => {
+	const { plan, grid } = createCityPlan(
+		(x, y) => {
+			const height = y / 60;
+			const waterClearance = Math.abs(x - 75) - 30;
+			return waterClearance <= 0
+				? { height, waterClearance, waterKind: 'river', waterHeight: 3 }
+				: { height, waterClearance, waterKind: null };
+		},
+		{
+			origin: [0, 0],
+			bearing: 0,
+			outline: [
+				[0, 0],
+				[150, 0],
+				[150, 100],
+				[0, 100]
+			]
+		},
+		{ variant: 'square', seed: 42, cellSideM: 50 }
+	);
+	expect(plan.cells.filter(({ groundKind }) => groundKind === 'river')).toHaveLength(2);
+	expect(plan.cells).toHaveLength(6);
+	expect(grid.cells.every(({ groundKind }) => groundKind === 'dry')).toBe(true);
+	expect(grid.cells.length).toBeGreaterThan(0);
+	expect(new Set(grid.vertices.map(({ position }) => position[2])).size).toBeGreaterThan(1);
 });

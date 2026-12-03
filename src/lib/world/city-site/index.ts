@@ -25,6 +25,13 @@ import {
 	type CityRecipeInput
 } from './recipe';
 
+/** Builds only the addressed plan and its buildable subset within a caller-supplied metric outline. */
+export { createCityPlan } from './carrier';
+/** Applies the city's land-lane reservation policy to dry carrier edges. */
+export { createLaneReservations } from './lane-policy';
+/** Takes a parcel program through the same city holding rules used during growth. */
+export { createCityParcelPlan } from './parcel-policy';
+
 /** Maximum sampled height range, in meters, in a buildable city cell. */
 export const maximumCellRiseM = citySiteConfig.maximumCellRiseM;
 /** Minimum dry clearance required for occupied cells, in meters. */

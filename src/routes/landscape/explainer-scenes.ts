@@ -1,50 +1,56 @@
-import type { Vec2 } from '$lib/core/geometry';
-import { resolveInput } from '$lib/core/params';
 import { Valley } from '$lib/domain/valley';
-import { projectValley, projectValleyWindow } from '$lib/scene/valley-projection';
+import {
+	projectDrainageGrid,
+	projectValleyRelief,
+	projectValleyWindow
+} from '$lib/scene/valley-projection';
 import type { ExplainerScenes } from '../_explainers/types';
-import { inputs } from './presets/4-side-lake';
 
-/** Along-valley length and width, in meters, of the block cut for the third explainer. */
-const stripWindowM = { length: 1600, width: 1200 } as const;
-const waterParts: ReadonlySet<string> = new Set(['river', 'river-cut']);
+const seed = 7463;
+const relief = 0.9;
+const drainageSpacingM = 100;
 
-function once<T>(build: () => T) {
-	let value: { built: T } | undefined;
-	return () => (value ??= { built: build() }).built;
-}
+// A sloping trough, with higher shoulders on both sides. The linked receivers use the solver.
+const catchmentBedM = [
+	[84, 66, 52, 35, 18, 30, 47, 64, 83],
+	[89, 72, 54, 35, 22, 38, 56, 70, 89],
+	[93, 79, 58, 46, 26, 42, 59, 76, 96],
+	[96, 79, 61, 43, 30, 48, 64, 81, 102],
+	[102, 86, 67, 40, 35, 49, 62, 86, 104],
+	[107, 89, 71, 54, 40, 54, 66, 91, 108],
+	[114, 94, 77, 61, 46, 56, 74, 94, 112],
+	[118, 100, 84, 69, 54, 59, 81, 99, 116],
+	[123, 108, 94, 76, 63, 70, 87, 107, 121]
+] as const;
 
-function courseCenter(xy: readonly number[]): Vec2 {
-	const middle = Math.floor(xy.length / 4) * 2;
-	return [xy[middle], xy[middle + 1]];
-}
-
-/** Builds the three landscape scenes from one valley: the side-lake preset of the hero at its
- * default inputs, shown as its ground alone, its water in plan and a metric block around the
- * outlet of its first lake. */
+/** Builds three independent experiments: uncarved relief, local runoff and a stratified bend. */
 export function createLandscapeScenes() {
-	const readValley = once(() => {
-		const { seed, sinuosity, relief, runoff } = resolveInput(inputs, {});
-		return Valley.createCatchment({ seed, parameters: { sinuosity, relief } }).create(runoff);
-	});
-	const readRegion = once(() => projectValley(readValley()));
 	return {
 		ground: () => ({
-			layers: { ground: readRegion().drawables.filter(({ id }) => !waterParts.has(id)) }
+			layers: {
+				ground: projectValleyRelief(
+					Valley.createRelief({ seed, parameters: { relief } }),
+					{ origin: [2300, -1800], bearing: 0, length: 4600, width: 3400 },
+					1.2
+				)
+			}
 		}),
-		// The network lies on its ground: in plan the contours show why the water runs there.
-		water: () => ({ layers: { water: readRegion().drawables } }),
+		water: () => ({
+			layers: { receivers: projectDrainageGrid(catchmentBedM.flat(), drainageSpacingM) }
+		}),
 		strip: () => {
-			const valley = readValley();
-			const lake = valley.lakes.at(0);
+			const valley = Valley.create({ seed, parameters: { sinuosity: 1.28, relief: 0.2 } });
+			// Frame the bend along its chord, about 2.3 km downstream of the datum.
 			const strip = projectValleyWindow(
 				valley,
 				{
-					origin: lake?.outlet ?? courseCenter(valley.course.xy),
-					bearing: valley.course.bearing,
-					...stripWindowM
+					origin: [-480, -2290],
+					bearing: -2.74,
+					length: 1750,
+					width: 950
 				},
-				readRegion().autoHeightScale
+				4.5,
+				{ stratified: true, cutDepthM: 50 }
 			);
 			return { layers: { strip: strip.drawables } };
 		}

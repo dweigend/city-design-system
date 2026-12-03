@@ -21,14 +21,22 @@ export const planOverlayIds = {
 } as const;
 
 /** Projects the continuous plan as three overlays: dry plan edges, edges touching a water cell, and
- * the selected crossing paths or direct spans, each resolved from its surface slot. */
+ * optional crossings. Plan points use world XY meters, while ground and stroke elevations
+ * use the projected scale. The default height scale is 1. Returns detached drawables. */
 export function projectWetPlan(
-	city: CitySite,
+	city: Pick<CitySite, 'sampleGround'>,
 	ground: Extract<Shape, { kind: 'mesh' }>,
 	toLocal: (x: number, y: number) => Vec2,
 	grid: TerrainGrid,
-	crossings: readonly CityCrossing[],
-	mergedUnits: ParcelPlan['mergedUnits']
+	{
+		crossings = [],
+		mergedUnits = [],
+		heightScale = /* Exact arithmetic: identity height scale. */ 1
+	}: Readonly<{
+		crossings?: readonly CityCrossing[];
+		mergedUnits?: ParcelPlan['mergedUnits'];
+		heightScale?: number;
+	}> = {}
 ): readonly Drawable[] {
 	const drape = createTerrainSegmentProjector(ground);
 	const vertices = new Map(grid.vertices.map(({ id, position: [x, y] }) => [id, [x, y] as Vec2]));
@@ -67,7 +75,11 @@ export function projectWetPlan(
 			const t = distance(start, [x, y]) / length;
 			const world: Vec2 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
 			const reading = city.sampleGround(...world);
-			return [x, y, (reading.waterKind === null ? z : Math.max(z, reading.waterHeight)) + lift];
+			return [
+				x,
+				y,
+				(reading.waterKind === null ? z : Math.max(z, reading.waterHeight * heightScale)) + lift
+			];
 		});
 		for (let i = 1; i < points.length; i++) output.push(...points[i - 1], ...points[i]);
 	}

@@ -1,6 +1,42 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
+	drainageArrowHeadRatio: {
+		value: 0.19,
+		unit: 'ratio',
+		meaning: 'Receiver arrowhead width and length relative to the link',
+		principle: 'CITY-11'
+	},
+	drainageArrowTailInsetRatio: {
+		value: 0.13,
+		unit: 'ratio',
+		meaning: 'Gap at each end of a receiver arrow',
+		rationale: 'Keeps adjacent directions individually legible.'
+	},
+	drainageArrowLiftM: {
+		value: 8,
+		unit: 'm',
+		meaning: 'Height bias of receiver arrows',
+		rationale: 'Keeps arrowheads above the slope on the traced facet.'
+	},
+	drainageChannelAreaRatio: {
+		value: 4,
+		unit: 'sample squares',
+		meaning: 'Contributing area that is shown as accumulated flow',
+		principle: 'CITY-11'
+	},
+	drainageRunoffStrokePx: {
+		value: 1.15,
+		unit: 'px',
+		meaning: 'Stroke for a local receiver arrow',
+		principle: 'CITY-11'
+	},
+	drainageChannelStrokePx: {
+		value: 2.8,
+		unit: 'px',
+		meaning: 'Stroke for an accumulated receiver arrow',
+		principle: 'CITY-11'
+	},
 	valleyMeterReadingDigits: {
 		value: 0,
 		unit: 'decimal places',

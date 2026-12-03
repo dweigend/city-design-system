@@ -10,12 +10,13 @@ import {
 	reachFrame,
 	reachTransform,
 	windowFrame,
+	windowTransform,
 	type ReachFrame,
 	type ValleyWindow
 } from './frame';
 import { terrainField, type RasterSamples } from './raster';
 import { terrainMeshes } from './meshes';
-import { createWaterProjector, waterSurface } from './water';
+import { createWaterProjector, mesh, waterSurface } from './water';
 import { tributaryStrokes } from './tributaries';
 import { time, type RecordTiming } from './timing';
 
@@ -96,16 +97,26 @@ export function createValleyProjector() {
 
 /** Projects a metric window of the same valley, with local X along its bearing and Z
  * exaggerated by the supplied positive height scale. Returns world XY to local XY
- * conversion for overlays, plan and tributary draping adapters, drawables, and a triangle count. */
-export function projectValleyWindow(valley: Valley, window: ValleyWindow, heightScale: number) {
-	if (
-		![...window.origin, window.bearing, window.length, window.width].every(Number.isFinite) ||
-		window.length <= 0 ||
-		window.width <= 0
-	)
-		throw new RangeError('Expected a finite valley window with positive extents');
+ * conversion for overlays, plan and tributary draping adapters, drawables, and a triangle count.
+ * Enable stratified to expose the four seeded sediment bands. Cut depth is measured in true
+ * meters below the lowest point. Invalid windows, scales or cut depths throw. */
+export function projectValleyWindow(
+	valley: Valley,
+	window: ValleyWindow,
+	heightScale: number,
+	{
+		stratified = false,
+		cutDepthM = defaults.valleySkirtDepthM
+	}: Readonly<{
+		stratified?: boolean;
+		cutDepthM?: number;
+	}> = {}
+) {
+	validateWindow(window);
 	const frame = windowFrame(valley, window);
-	const result = project(valley, frame, window.width, heightScale);
+	if (!Number.isFinite(cutDepthM) || cutDepthM <= 0)
+		throw new RangeError('Expected a finite positive cut depth');
+	const result = project(valley, frame, window.width, heightScale, { stratified, cutDepthM });
 	const ground = required(
 		result.object.parts.find(({ slot }) => slot === 'ground'),
 		'valley ground'
@@ -119,6 +130,49 @@ export function projectValleyWindow(valley: Valley, window: ValleyWindow, height
 			traceTributaries(valley, frame, window.width, heightScale, ground),
 		projectPlan: terrainGridProjection(ground, frame.toLocal, result.object.footprint)
 	});
+}
+
+/** Projects an uncarved height sampler in a finite metric window without solving water.
+ * Returns detached contours, ground and cut sides with the supplied positive Z scale. */
+export function projectValleyRelief(
+	heightAt: (x: number, y: number) => number,
+	window: ValleyWindow,
+	scale: number
+) {
+	validateWindow(window);
+	const transform = windowTransform(window, []);
+	const frame = {
+		...transform,
+		sample(x: number, y: number) {
+			return { height: heightAt(...transform.toWorld(x, y)), water: -Infinity, bank: Infinity };
+		}
+	};
+	const { field, lowestM, highestM } = terrainField(undefined, frame, window.width);
+	prepareElevations(field, highestM - lowestM, scale);
+	const water = {
+		surface: mesh(),
+		polygons: [],
+		area: /* Exact arithmetic: dry surface area. */ 0,
+		lakeArea: /* Exact arithmetic: dry lake area. */ 0
+	};
+	const parts = terrainMeshes(frame, scale, field, water, valleyTriangleBudget);
+	const object = PlaceableObject.create({
+		id: 'relief',
+		slots: Object.keys(landscape),
+		parts,
+		footprint: { width: window.length, depth: window.width },
+		anchors: []
+	});
+	return valleyDrawables(object, landscape, scale, field);
+}
+
+function validateWindow(window: ValleyWindow) {
+	if (
+		![...window.origin, window.bearing, window.length, window.width].every(Number.isFinite) ||
+		window.length <= 0 ||
+		window.width <= 0
+	)
+		throw new RangeError('Expected a finite valley window with positive extents');
 }
 
 function traceTributaries(
@@ -163,11 +217,15 @@ function project(
 	scale?: number,
 	{
 		regional = false,
+		stratified = regional,
+		cutDepthM,
 		onTiming,
 		raster,
 		projectWater = waterSurface
 	}: {
 		regional?: boolean;
+		stratified?: boolean;
+		cutDepthM?: number;
 		onTiming?: RecordTiming;
 		raster?: { samples?: RasterSamples };
 		projectWater?: typeof waterSurface;
@@ -182,7 +240,7 @@ function project(
 		scale
 	);
 	const water = time(onTiming, 'waterUnion', () => projectWater(valley, frame, width, heightScale));
-	const sediments = regional ? createSedimentProfile(valley.seed) : undefined;
+	const sediments = stratified ? createSedimentProfile(valley.seed) : undefined;
 	const parts = terrainMeshes(
 		frame,
 		heightScale,
@@ -190,9 +248,10 @@ function project(
 		water,
 		valleyTriangleBudget,
 		onTiming,
-		sediments
+		sediments,
+		cutDepthM
 	);
-	const surfaces = regional ? stratifiedLandscape : landscape;
+	const surfaces = stratified ? stratifiedLandscape : landscape;
 	const traces = regional
 		? time(onTiming, 'tributaryStrokes', () =>
 				traceTributaries(valley, frame, width, heightScale, parts[0].shape)
@@ -219,19 +278,30 @@ function project(
 		triangleCount,
 		reliefRange: Object.freeze({ lowestM, highestM }),
 		waterArea: Object.freeze({ totalM2: water.area, lakeM2: water.lakeArea }),
-		drawables: Object.freeze(
-			resolveSurfaces(object, surfaces).map((part) =>
-				Object.freeze({
-					...part,
-					heightScale,
-					terrainField: part.finish === 'terrain' ? field : undefined,
-					boundaryStroke: part.flat === true && part.id !== 'river',
-					...(part.id === 'river' ? traces : undefined)
-				})
-			)
-		)
+		drawables: Object.freeze(valleyDrawables(object, surfaces, heightScale, field, traces))
 	});
 }
+function valleyDrawables(
+	object: ReturnType<typeof PlaceableObject.create>,
+	surfaces: typeof landscape | typeof stratifiedLandscape,
+	heightScale: number,
+	field: TerrainField,
+	traces?: ReturnType<typeof traceTributaries>
+) {
+	return resolveSurfaces(object, surfaces).map((part) =>
+		Object.freeze({
+			...part,
+			heightScale,
+			terrainField: part.finish === 'terrain' ? field : undefined,
+			boundaryStroke: part.flat === true && part.id !== 'river',
+			...(part.id === 'river' ? traces : undefined)
+		})
+	);
+}
+
+/** Projects directed arrows on the bed of a solved local drainage grid. */
+export { projectDrainageGrid } from './drainage';
+
 /** Projects the trunk channel aligned to the horizontal axis of the valley plan. */
 export { projectMeander } from './meander';
 

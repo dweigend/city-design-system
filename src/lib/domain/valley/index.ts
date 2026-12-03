@@ -21,6 +21,7 @@ import {
 	type SurveyWindow
 } from './survey';
 import { axisBow } from './ground-profile';
+import { regionalGround } from './catchment';
 import { createValleyAxis } from './valley-axis';
 
 const {
@@ -45,6 +46,9 @@ export {
 export { channelPolygons } from './channel-outline';
 /** Channel width in meters for discharge in cubic meters per second. */
 export { channelWidth } from './reaches';
+
+/** Solves a finite square bed sampled in row-major order, with open boundary outlets. */
+export { createDrainageGrid } from './local-drainage';
 
 /** Public numeric controls and their units and bounds. */
 export { valleyParams } from './parameters';
@@ -204,7 +208,7 @@ function createCatchment({ seed, parameters, wetWidth }: ValleyCatchmentOptions)
 	});
 }
 
-function prepareCatchment(seed: number, settings: ValleySettings, wetWidth?: number) {
+function prepareGuide(seed: number, settings: ValleySettings) {
 	const root = Random.create({ seed });
 	const openSide = root.derive('open-bank').number() < openBankPositiveSideProbability ? 1 : -1;
 	const guide = generateCourse(
@@ -213,6 +217,11 @@ function prepareCatchment(seed: number, settings: ValleySettings, wetWidth?: num
 		openSide,
 		valleyFrameBearingRad
 	);
+	return { root, guide, openSide };
+}
+
+function prepareCatchment(seed: number, settings: ValleySettings, wetWidth?: number) {
+	const { root, guide, openSide } = prepareGuide(seed, settings);
 	if (
 		wetWidth !== undefined &&
 		(!Number.isFinite(wetWidth) || wetWidth < minimumImportedWetWidthM || wetWidth > guide.wetWidth)
@@ -317,9 +326,19 @@ function buildValley(
 	});
 }
 
+/** Returns the uncarved regional surface sampler in meters, before slope limiting or drainage. */
+function createRelief({ seed, parameters }: Omit<ValleyCatchmentOptions, 'wetWidth'>) {
+	validateSeed(seed);
+	const settings = resolveSettings(parameters);
+	const { root, guide, openSide } = prepareGuide(seed, settings);
+	const axis = createValleyAxis(root.derive('ground'), guide, openSide);
+	return regionalGround(guide, axis, root, settings.relief).ground;
+}
+
 /** Factory for the seeded large-lowland valley. */
 export const Valley = Object.freeze({
 	create,
+	createRelief,
 	/** Solves the seeded catchment once for multiple runoff values. */
 	createCatchment
 });

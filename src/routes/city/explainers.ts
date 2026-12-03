@@ -1,99 +1,71 @@
 import { defineExplainers } from '../_explainers/types';
-import { readCityFit } from './city';
-import {
-	cityExplainerSteps,
-	presentCityScene,
-	type CityExplainerId,
-	type CityExplainerScene
-} from './explainer-scenes';
 
-/** Frames a received city scene with the hero's camera law and presents it like the hero step
- * it follows. */
-function compose(id: CityExplainerId) {
-	return (scene: CityExplainerScene) => {
-		const { data } = scene;
-		if (!data) throw new Error('A city scene needs its framing data');
-		return {
-			...presentCityScene(id, scene),
-			fit: readCityFit(data.relief, data.subject, undefined, [0, 0])
-		};
-	};
-}
+const degrees = Math.PI / 180;
 
-/** The three explainers under the city hero, following its steps Plan, Districts and Lattice. */
+/** Ground carrier, reserved holdings and storeys under the city hero. */
 export const explainers = defineExplainers({
 	landscape: true,
 	open: () => new Worker(new URL('./explainers.worker.ts', import.meta.url), { type: 'module' }),
 	items: [
 		{
 			id: 'grid',
-			title: 'A grid follows the valley',
-			text: 'The plan follows the valley and reserves the wet ground. A fixed parcel budget keeps the example to a few blocks. Crossings enter the plan when growth reaches both banks.',
-			label: 'City plan grid with water cells and bridges',
+			title: 'Ground Grid',
+			text: 'The plan grid drapes over the slopes and continues across the river. Blue edges border cells whose centers fall in water. On the banks, the grid aligns with the shore where cell shape allows it.',
+			label: 'A small city grid draped over both banks, with blue edges at water cells',
 			modules: [
 				{
 					module: 'world/city-site',
-					entry: 'readCityGrid',
-					role: 'selects the grown plan and crossings'
-				},
-				{
-					module: 'domain/terrain-grid',
-					entry: 'TerrainGrid',
-					role: 'holds the plan cells on the ground'
+					entry: 'createCityPlan',
+					role: 'classifies cells and aligns the bank edges'
 				},
 				{
 					module: 'scene/city-volume-projection',
-					entry: 'projectCityTerrain',
-					role: 'drapes plan and water cells'
+					entry: 'projectWetPlan',
+					role: 'drapes dry and wet grid edges'
 				}
 			],
-			view: cityExplainerSteps.grid.view,
-			compose: compose('grid')
+			view: 'iso',
+			fit: { bearing: 23 * degrees, elevation: 44 * degrees, fill: 0.91 }
 		},
 		{
-			id: 'skyline',
-			title: 'A ridge of storeys',
-			text: 'Read the skyline from its summit down to one- and two-storey buildings. The peak and its stepped flanks form a ridge even within a small set of parcels.',
-			label: 'Stepped district heights from detached houses to the center',
+			id: 'parcels',
+			title: 'Parcels & Lanes',
+			text: 'Six cells reserve space for pedestrian lanes. Two cells share one larger holding, so the lane on their common edge disappears. The other cells split into smaller parcels, each with frontage on a lane.',
+			label: 'Six cells in plan showing lane reserves, one merged holding and subdivided parcels',
 			modules: [
 				{
 					module: 'world/city-site',
-					entry: 'readCityDistricts',
-					role: 'ranks cells into districts by area'
-				},
-				{
-					module: 'domain/city-volume',
-					entry: 'readCityColumns',
-					role: 'assigns storeys to each column'
+					entry: 'createCityParcelPlan',
+					role: 'reserves lanes and divides the blocks'
 				},
 				{
 					module: 'scene/city-volume-projection',
-					entry: 'projectCityDistricts',
-					role: 'draws the stepped envelope'
+					entry: 'projectParcelPlanView',
+					role: 'draws lane widths and holding outlines'
 				}
 			],
-			view: cityExplainerSteps.skyline.view,
-			compose: compose('skyline')
+			view: 'plan',
+			fit: { fill: 0.84 }
 		},
 		{
 			id: 'lattice',
-			title: 'A lattice carries the profile',
-			text: 'The lattice shares a plane at each storey. At a distance, ten-storey guides and uprights trace the silhouette. Zoom in to see individual floor chords, joints and braces.',
-			label: 'Structural lattice under the district envelope',
+			title: 'Vertical Lattice (Storeys)',
+			text: 'One horizontal chord marks each storey, with heavier lines every ten. Six columns climb from a one-storey building to a peak above 100 storeys, then step down on the far side.',
+			label: 'Six stepped lattice columns from one storey to over one hundred',
 			modules: [
 				{
 					module: 'domain/city-volume',
 					entry: 'createCityLattice',
-					role: 'builds members on shared storey planes'
+					role: 'shares joints and storey planes'
 				},
 				{
 					module: 'scene/city-volume-projection',
-					entry: 'projectCityLattice',
-					role: 'projects members onto the terrain'
+					entry: 'projectStoreyLattice',
+					role: 'draws floor chords and decade guides'
 				}
 			],
-			view: cityExplainerSteps.lattice.view,
-			compose: compose('lattice')
+			view: 'iso',
+			fit: { bearing: 14 * degrees, elevation: 23 * degrees, fill: 0.92 }
 		}
 	]
 });
