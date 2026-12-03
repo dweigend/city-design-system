@@ -1396,7 +1396,10 @@ journeys('keeps headings whole while scrolling the mobile fullscreen sheet', asy
 	await readyStages(page, 1);
 	const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
 	await hero.getByRole('button', { name: 'Terrain and profile' }).click();
-	await hero.getByRole('radiogroup', { name: 'City steps' }).getByRole('radio', { name: 'Districts' }).click();
+	await hero
+		.getByRole('radiogroup', { name: 'City steps' })
+		.getByRole('radio', { name: 'Districts' })
+		.click();
 	await hero.getByRole('button', { name: 'Enter fullscreen' }).click();
 	await expect(page.locator('.demo-shell:fullscreen')).toHaveCount(1);
 	await page.setViewportSize(viewport);
@@ -1410,12 +1413,14 @@ journeys('keeps headings whole while scrolling the mobile fullscreen sheet', asy
 		await body.evaluate((el, top) => el.scrollBy({ top }), delta);
 		await expect.poll(readTop).toBeGreaterThan(before);
 		let last = -1;
-		await expect.poll(async () => {
-			const top = await readTop();
-			const settled = top === last;
-			last = top;
-			return settled;
-		}).toBe(true);
+		await expect
+			.poll(async () => {
+				const top = await readTop();
+				const settled = top === last;
+				last = top;
+				return settled;
+			})
+			.toBe(true);
 		const cut = await body.evaluate((el) => {
 			const edge = el.getBoundingClientRect().top;
 			// Section headings and field labels; buttons styled as labels are controls, not headings.
@@ -1871,40 +1876,54 @@ journeys('uses the accordion drawing specimen and restores preset focus', async 
 	await sidebar.screenshot({ path: journeys.info().outputPath('inspector-specimen-390.png') });
 });
 
-// Filtering must show the selected specimen kind and reset must restore the complete list.
-// This catches stale results that the asset registry's tests cannot detect. No hooks are added.
-journeys('filters the specimen list and restores all assets', async ({ page }) => {
-	await open(page, '/blocks');
-	const specimens = page
-		.getByRole('list', { name: 'Specimens' })
-		.getByRole('listitem')
-		.filter({ visible: true });
-	const all = await specimens.allInnerTexts();
-	expect(all.length).toBeGreaterThan(1);
-	await choose(page, 'Asset kind', 'Houses');
-	const houses = await specimens.allInnerTexts();
-	expect(houses.length).toBeGreaterThan(0);
-	expect(houses.length).toBeLessThan(all.length);
-	for (const item of houses) expect(item).toMatch(/\bhouse\/\S+/);
-	await choose(page, 'Asset kind', 'Parks');
-	await expect(specimens).toHaveText([/Grove.*park\/grove/s]);
-	const canvas = (await readyStages(page, 1)).first();
-	await renderedChange(canvas, () => choose(page, 'Asset kind', 'Sculptures'));
-	const sculptures = [
-		/sculpture\/portal-arch/,
-		/sculpture\/cantilever-totem/,
-		/sculpture\/plaza-canopy/
-	];
-	await expect(specimens).toHaveText(sculptures);
-	const builds = await canvas.getAttribute('data-stage-drawable-builds');
-	for (const level of ['Pencil', 'Transparent', 'Normal']) {
-		await renderedChange(canvas, () => choose(page, 'Display level', level));
-		await expect(specimens).toHaveText(sculptures);
-		await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds ?? '');
-	}
-	await renderedChange(canvas, () => choose(page, 'Asset kind', 'All kinds'));
-	await expect(specimens).toHaveText(all, { useInnerText: true });
-});
+// The material experiment must repaint the cut-out from a preset, from a surface clicked in the
+// view and from the sidebar, and isolate one element. This catches a lost pick ray, stale
+// drawables and a broken mode switch that the module tests cannot see. No hooks are added.
+for (const viewport of [
+	{ width: 1440, height: 900 },
+	{ width: 390, height: 844 }
+]) {
+	journeys(
+		`picks and repaints surfaces of the blocks cut-out at ${viewport.width}px`,
+		async ({ page }) => {
+			await page.setViewportSize(viewport);
+			await open(page, '/blocks');
+			const canvas = (await readyStages(page, 1)).first();
+			const shot = (name: string) =>
+				canvas.screenshot({
+					...unobstructedCanvas,
+					path: journeys.info().outputPath(`blocks-${name}-${viewport.width}.png`)
+				});
+			await canvas.scrollIntoViewIfNeeded();
+			await shot('district');
+			await renderedChange(canvas, () => choose(page, 'Preset', 'Workshop'));
+			const box = await canvas.boundingBox();
+			if (!box) throw new Error('Missing canvas box');
+			await renderedChange(canvas, () =>
+				page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+			);
+			const status = page.getByRole('status').filter({ hasText: /^Picked / });
+			await expect(status).toHaveText(/^Picked \w[\w ]* on \w+\.$/);
+			const surface = page.getByRole('combobox', { name: 'Surface', exact: true });
+			const picked = (await status.innerText()).match(/^Picked (.+) on /)?.[1];
+			await expect(surface).toHaveText(picked ?? '');
+			await renderedChange(canvas, () => choose(page, 'Material', 'Perforated sheet'));
+			await expect(page.getByRole('combobox', { name: 'Preset', exact: true })).toHaveText(
+				'Custom'
+			);
+			await shot('picked');
+			await renderedChange(canvas, () =>
+				page.getByRole('radio', { name: 'Single view', exact: true }).click()
+			);
+			await shot('single');
+			const other = picked === 'Roof' ? 'Plinth' : 'Roof';
+			await renderedChange(canvas, () => choose(page, 'Surface', other));
+			await renderedChange(canvas, () =>
+				page.getByRole('radio', { name: 'City cut-out', exact: true }).click()
+			);
+		}
+	);
+}
 
 // The browser's save must carry the same revisions as the Bun default-town contract.
 journeys('saves the default town with engine-portable revisions', async ({ page }) => {

@@ -1,87 +1,122 @@
 <script lang="ts">
 	import { browser } from '$app/env';
-	import { resolve } from '$app/paths';
 	import { defaults } from '../../config/blocks-board';
+	import {
+		familyNames,
+		modelTones,
+		surfaceLevels,
+		type Family,
+		type ModelTone,
+		type SurfaceLevel
+	} from '$lib/domain/material';
 	import type { View } from '$lib/scene/stage';
+	import type { GroundPointer } from '$lib/scene/stage-view';
+	import { Select } from '$lib/ui/select';
 	import { SidebarSection } from '$lib/ui/sidebar';
+	import { Slider } from '$lib/ui/slider';
+	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import DemoShell from '../_inspector/DemoShell.svelte';
-	import { createFocusResolver } from '../../lib/scene/focus';
-	import StageViewer from '../StageViewer.svelte';
-	import { Select } from '../../lib/ui/select';
-	import { listAssets, type buildAssetResult } from '../../lib/world/asset-registry';
 	import ChapterHeader from '../ChapterHeader.svelte';
+	import StageViewer from '../StageViewer.svelte';
+	import ModuleCatalogue from './ModuleCatalogue.svelte';
 	import { chapterAt } from '../chapters';
-	import { buildBoard, presentBoard } from './board';
 	import type { ModuleRow } from '../../../scripts/module-catalogue';
+	import { buildDistrict, presentDistrict, readSlotElement, type DistrictPart } from './district';
+	import { elementLabels, type ElementId } from './grid';
+	import {
+		familyLabels,
+		isTinted,
+		matchPreset,
+		presets,
+		readPreset,
+		readSlotMaterial,
+		setSlotMaterial,
+		slotIds,
+		slotLabels,
+		type SlotId,
+		type SlotMaterials
+	} from './materials';
+	import { createClickTracker, pickNearest } from './pick';
 
 	let { data }: { data: { catalogue: ModuleRow[] } } = $props();
-	let view = $state<View>('iso');
 	const chapter = chapterAt('/blocks');
-	const allAssets = listAssets();
-	const specimenBuilds = new Map<string, ReturnType<typeof buildAssetResult>>();
-	// The static page only needs the asset labels. The stage opens in the browser.
-	const allBoard = $derived(browser ? buildBoard(allAssets, specimenBuilds) : undefined);
-	const kindLabels: Record<string, string> = {
-		house: 'Houses',
-		park: 'Parks',
-		access: 'Access',
-		rail: 'Rail',
-		surface: 'Surfaces',
-		structure: 'Frames',
-		lattice: 'Lattices',
-		sculpture: 'Sculptures'
-	};
-	const kinds = [
-		{ value: 'all', label: 'All kinds' },
-		...[...new Set(allAssets.map(({ kind }) => kind))].map((kind) => ({
-			value: kind,
-			label: kindLabels[kind] ?? kind
-		}))
+	const [scaleMin, scaleMax] = defaults.districtPatternScale;
+
+	let view = $state<View>('iso');
+	let mode = $state<'district' | 'single'>('district');
+	let materials = $state<SlotMaterials>(readPreset(presets[0].id));
+	let selected = $state<SlotId>('facade');
+	let element = $state<ElementId>('hall');
+	let level = $state<SurfaceLevel>('near');
+	let patternScale = $state(1);
+	let moduleScale = $state(1);
+	let status = $state('');
+	const click = createClickTracker(defaults.districtClickSlopPx);
+
+	const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+	const modeItems = [
+		{ value: 'district', label: 'City cut-out' },
+		{ value: 'single', label: 'Single view' }
 	];
-	const assetLabels: Record<string, string> = {
-		'house/court-neutral': 'Neutral',
-		'house/court-memphis': 'Memphis',
-		'house/court-archigram': 'Archigram',
-		'house/court-organic': 'Organic',
-		'park/grove': 'Grove',
-		'structure/frame-bay': 'Frame bay',
-		'rail/platform': 'Station platform'
-	};
-	const boardFocus = createFocusResolver(
-		{
-			full: { label: 'Normal', subject: ['specimens'] },
-			transparent: { label: 'Transparent', subject: ['specimens'] },
-			pencil: { label: 'Pencil', subject: ['specimens'] }
-		},
-		{ specimens: { full: 'full', transparent: 'transparent', pencil: 'pencil' } }
+	const presetItems = [
+		...presets.map(({ id, label }) => ({ value: id, label })),
+		{ value: 'custom', label: 'Custom', disabled: true }
+	];
+	const slotItems = slotIds.map((id) => ({ value: id, label: slotLabels[id] }));
+	const familyItems = familyNames.map((id) => ({ value: id, label: familyLabels[id] }));
+	const toneItems = modelTones.map((id) => ({ value: id, label: capitalize(id) }));
+	const levelItems = surfaceLevels.map((id) => ({ value: id, label: capitalize(id) }));
+
+	// The static page carries the controls; the cut-out is built in the browser.
+	const parts = $derived<readonly DistrictPart[]>(
+		browser ? buildDistrict(materials, { level, moduleScale }) : []
 	);
-	let kind = $state('all');
-	let display = $state('full');
-	const assets = $derived(kind === 'all' ? allAssets : listAssets({ kind }));
-	const board = $derived(
-		!browser ? undefined : kind === 'all' ? allBoard : buildBoard(assets, specimenBuilds)
+	const drawables = $derived(
+		presentDistrict(parts, selected, mode === 'single' ? element : undefined)
 	);
-	const focus = $derived(
-		boardFocus.selectFocus(
-			['specimens'],
-			display === 'transparent' || display === 'pencil' ? display : 'full',
-			'full'
-		)
+	const targets = $derived(
+		parts
+			.filter(({ slot, drawable }) => slot && drawable.fillVisible !== false)
+			.filter((part) => mode === 'district' || part.element === element)
+			.map((part) => ({ value: part, shape: part.drawable.shape }))
 	);
-	const presentation = $derived.by(() => {
-		if (!board) return undefined;
-		const styled = presentBoard(board, focus.readLevel('specimens'));
-		return () => styled;
+	const current = $derived(materials[selected]);
+	const fit = $derived({
+		fill: mode === 'district' ? defaults.districtFitFill : defaults.singleFitFill,
+		bearing: defaults.districtFitBearingRad,
+		elevation: defaults.districtFitElevationRad
 	});
-	const labels = $derived(
-		assets.map(({ id }) => assetLabels[id] ?? (id.split('/').at(-1) ?? id).replaceAll('-', ' '))
+	const label = $derived(
+		mode === 'district'
+			? `City cut-out on a ${defaults.districtCellM} m grid with five houses, streets, plazas, lawns, a grove and a basin. Selected surface: ${slotLabels[selected]}.`
+			: `${elementLabels[element]} alone. Selected surface: ${slotLabels[selected]}.`
 	);
-	const fit = {
-		fill: defaults.boardFitFill,
-		bearing: defaults.boardFitBearingRad,
-		elevation: defaults.boardFitElevationRad,
-		offset: [0, defaults.boardFitOffsetYM] as const
-	};
+
+	function selectSlot(slot: SlotId) {
+		selected = slot;
+		element = readSlotElement(parts, slot) ?? element;
+		status = '';
+	}
+
+	function setFamily(family: Family) {
+		materials = setSlotMaterial(materials, selected, readSlotMaterial(family, current.tone));
+	}
+
+	function setTone(tone: ModelTone) {
+		materials = setSlotMaterial(materials, selected, readSlotMaterial(current.family, tone));
+	}
+
+	function pick({ event, ray }: GroundPointer) {
+		if (!click.read(event)) return;
+		const hit = ray && pickNearest(ray, targets);
+		if (!hit?.slot) {
+			status = 'No surface here.';
+			return;
+		}
+		selected = hit.slot;
+		element = hit.element;
+		status = `Picked ${slotLabels[hit.slot]} on ${elementLabels[hit.element]}.`;
+	}
 </script>
 
 <svelte:head>
@@ -90,82 +125,87 @@
 
 <ChapterHeader number={chapter.number} title={chapter.title} lead={chapter.lead} />
 
-<DemoShell heroLabel="Asset specimens" bind:view openSections={['assets']}>
+<DemoShell heroLabel="Material experiment" bind:view openSections={['surface']}>
 	{#snippet stage()}
-		{#if assets.length}
-			<StageViewer
-				drawables={board?.drawables ?? []}
-				{presentation}
-				{fit}
-				{view}
-				display="normal"
-				label={`Placeable specimens on plinths: ${labels.join(', ')}`}
-			/>
-		{:else}
-			<div class="frame"><p role="status">No assets match this kind.</p></div>
-		{/if}
+		<StageViewer
+			{drawables}
+			{fit}
+			{view}
+			display="normal"
+			{label}
+			dragSlopPx={defaults.districtClickSlopPx}
+			onGroundPointer={pick}
+		/>
+	{/snippet}
+	{#snippet primary(portalTo)}
+		<ToggleGroup label="Mode" items={modeItems} bind:value={mode} />
+		<Select
+			label="Preset"
+			items={presetItems}
+			{portalTo}
+			bind:value={
+				() => matchPreset(materials) ?? 'custom',
+				(id: string) => {
+					if (id !== 'custom') materials = readPreset(id);
+				}
+			}
+		/>
 	{/snippet}
 	{#snippet sections(portalTo)}
-		<SidebarSection value="assets" label="Specimens">
-			<Select label="Asset kind" items={kinds} {portalTo} bind:value={kind} />
-			<Select label="Display level" items={focus.items} {portalTo} bind:value={display} />
+		<SidebarSection value="surface" label="Selected surface">
+			<p class="small">Click a surface in the view, or choose it here.</p>
+			<Select
+				label="Surface"
+				items={slotItems}
+				{portalTo}
+				bind:value={() => selected, (slot) => selectSlot(slot as SlotId)}
+			/>
+			<Select
+				label="Material"
+				items={familyItems}
+				{portalTo}
+				bind:value={() => current.family, (family) => setFamily(family as Family)}
+			/>
+			{#if isTinted(current.family)}
+				<Select
+					label="Tone"
+					items={toneItems}
+					{portalTo}
+					bind:value={() => current.tone ?? 'white', (tone) => setTone(tone as ModelTone)}
+				/>
+			{/if}
+			<p class="small" role="status">{status}</p>
+		</SidebarSection>
+		<SidebarSection value="finish" label="Finish">
+			<Select
+				label="Detail"
+				items={levelItems}
+				{portalTo}
+				bind:value={() => level, (next) => (level = next as SurfaceLevel)}
+			/>
+			<Slider
+				label="Pattern scale"
+				min={scaleMin}
+				max={scaleMax}
+				step={0.25}
+				bind:value={patternScale}
+				onCommit={(value: number) => (moduleScale = value)}
+			/>
 		</SidebarSection>
 	{/snippet}
 </DemoShell>
 
 <div class="chapter-notes stack">
-	<section class="stack" aria-labelledby="assets">
-		<h2 id="assets">Assets</h2>
-		{#if assets.length}
-			<ul class="blocks-specimens" role="list" aria-label="Specimens">
-				{#each assets as asset, index (asset.id)}
-					<li>
-						<strong>{labels[index]}</strong>
-						<code>{asset.id}</code>
-					</li>
-				{/each}
-			</ul>
-		{/if}
+	<section class="stack" aria-labelledby="cut-out">
+		<h2 id="cut-out">One block at 1:1</h2>
+		<p>
+			Five houses, two streets, a court, lawns, a grove and a basin stand on whole cells of a {defaults.districtCellM}
+			m grid. Every surface names a role slot and carries no colour (MAT-1); the sidebar paints each slot
+			with a family of the model workshop and a tone of the one palette (COLOR-1).
+			<code translate="no">domain/material</code>
+			lays the pattern of each family on the walls and roofs, and the windows cut through it.
+		</p>
 	</section>
 
-	<section class="stack" aria-labelledby="catalogue">
-		<h2 id="catalogue">Module catalogue</h2>
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can scroll the wide table.) -->
-		<div class="blocks-table" role="region" aria-labelledby="catalogue" tabindex="0">
-			<table aria-labelledby="catalogue">
-				<thead>
-					<tr>
-						<th scope="col">Module</th>
-						<th scope="col">Purpose</th>
-						<th scope="col">Public exports</th>
-						<th scope="col">Fixed example</th>
-						<th scope="col">Config</th>
-						<th scope="col">Principles</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.catalogue as row (row.module)}
-						<tr>
-							<th scope="row"><code>{row.module}</code></th>
-							<td class="small">{row.purpose ?? 'Missing purpose'}</td>
-							<td><code>{row.exports.join(', ')}</code></td>
-							<td>
-								{#if row.exampleCall}
-									<code>{row.exampleCall}()</code>
-								{:else if row.exampleDemo === '/interface' || row.exampleDemo === '/sandbox'}
-									<a class="small" href={resolve(row.exampleDemo)}
-										>{row.exampleDemo === '/sandbox' ? 'Sandbox' : 'Interface'}</a
-									>
-								{:else}
-									<span class="small">{row.example ? 'Missing caller' : 'Missing example'}</span>
-								{/if}
-							</td>
-							<td><code>{row.config.join(', ') || '—'}</code></td>
-							<td><code>{row.principles.join(', ') || '—'}</code></td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	</section>
+	<ModuleCatalogue rows={data.catalogue} />
 </div>

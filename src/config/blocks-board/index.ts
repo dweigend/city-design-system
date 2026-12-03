@@ -1,96 +1,125 @@
 import { defineSettings, settingValues } from '../setting';
 
-/** Metric specimen spacing and framing for the Blocks board. */
+/** Grid, massing and framing of the Blocks chapter's city cut-out at 1:1 in meters. */
 export const settings = defineSettings({
-	boardMaximumColumns: {
-		value: 5,
-		unit: 'count',
-		meaning: 'Columns on the full board',
-		bounds: { min: 1 },
-		rationale: 'Keeps each row readable at the chapter width.'
-	},
-	boardCompactColumns: {
-		value: 2,
-		unit: 'count',
-		meaning: 'Columns for small filtered selections',
-		bounds: { min: 1 },
-		rationale: 'Keeps a small collection centered.'
-	},
-	boardCompactLimit: {
-		value: 4,
-		unit: 'count',
-		meaning: 'Largest selection shown on a compact board',
-		bounds: { min: 1 },
-		rationale: 'Fits the four house styles in two rows.'
-	},
-	boardPlotSideM: {
-		value: 16,
+	districtCellM: {
+		value: 6,
 		unit: 'm',
-		meaning: 'Side of the specimen plot',
+		meaning: 'Side of one grid cell of the cut-out',
 		bounds: { exclusiveMin: 0 },
-		rationale: 'One metric plot size across registered assets.'
+		rationale: 'Two storeys of depth per cell keep every house on whole cells.'
 	},
-	boardColumnPitchM: {
-		value: 22,
+	districtJointM: {
+		value: 0.16,
 		unit: 'm',
-		meaning: 'Center separation across columns',
-		bounds: { exclusiveMin: 0 },
-		rationale: 'Leaves a gap between adjacent plinths.'
+		meaning: 'Open joint between neighbouring ground tiles',
+		bounds: { min: 0 },
+		rationale: 'Shows the grid as fine lines without a separate overlay.'
 	},
-	boardRowPitchM: {
-		value: 34,
+	districtTileThicknessM: {
+		value: 0.3,
 		unit: 'm',
-		meaning: 'Center separation between rows',
+		meaning: 'Thickness of one ground tile',
 		bounds: { exclusiveMin: 0 },
-		rationale: 'Keeps tall specimens clear at the board elevation.'
+		rationale: 'Gives the model board a visible edge.'
 	},
-	boardPlinthHeightM: {
+	districtCurbM: {
+		value: 0.15,
+		unit: 'm',
+		meaning: 'Height of plazas and lawns above the street',
+		bounds: { min: 0 },
+		rationale: 'Separates streets from courts at the iso view.'
+	},
+	districtWaterDepthM: {
 		value: 0.6,
 		unit: 'm',
-		meaning: 'Thickness of the specimen plinth',
+		meaning: 'Depth of the basin surface below the street',
 		bounds: { exclusiveMin: 0 },
-		rationale: 'Gives each specimen a visible base.'
+		rationale: 'Reads as water held in the block, not as a painted tile.'
 	},
-	boardPlinthRimM: {
-		value: 0.5,
+	districtStoreyM: {
+		value: 3,
 		unit: 'm',
-		meaning: 'Rim around each specimen plot',
-		bounds: { min: 0 },
-		rationale: 'Keeps specimen edges distinct from the plinth edges.'
+		meaning: 'Storey height of the houses',
+		bounds: { exclusiveMin: 0 },
+		rationale: 'One metric storey for plinths, windows and heights.'
 	},
-	boardSeed: {
+	districtWallM: {
+		value: 0.24,
+		unit: 'm',
+		meaning: 'Thickness of walls and roofs',
+		bounds: { exclusiveMin: 0 },
+		rationale: 'Thick enough for window reveals, thin beside a 6 m cell.'
+	},
+	districtWindowM: {
+		value: [1.4, 1.5],
+		unit: 'm',
+		meaning: 'Window width and height in the upper storeys',
+		bounds: { exclusiveMin: 0 },
+		rationale: 'Half a storey wide keeps the facade a wall with holes, not a frame.'
+	},
+	districtWindowSillM: {
+		value: 0.8,
+		unit: 'm',
+		meaning: 'Window sill above the storey floor',
+		bounds: { min: 0 },
+		rationale: 'Centres the window in a 3 m storey.'
+	},
+	districtSeed: {
 		value: 73,
 		unit: 'seed',
-		meaning: 'Fixed seed for the specimens',
+		meaning: 'Fixed seed for the grove and surface grain',
 		bounds: { min: 0 },
-		rationale: 'Keeps the same board across display and filter changes.'
+		rationale: 'Keeps the same cut-out across material changes.'
 	},
-	boardFitFill: {
-		value: 0.87,
+	districtPatternScale: {
+		value: [0.5, 2],
 		unit: 'ratio',
-		meaning: 'Fraction of the frame occupied by the board',
+		meaning: 'Smallest and largest pattern scale offered',
+		bounds: { exclusiveMin: 0 },
+		rationale: 'From half to twice the family module stays readable on a 6 m cell.'
+	},
+	districtDimAmount: {
+		value: 0.6,
+		unit: 'ratio',
+		meaning: 'Mix toward paper of surfaces outside the selected slot',
 		bounds: { min: 0, max: 1 },
-		rationale: 'Leaves a margin around the full board.'
+		rationale: 'The selected slot keeps full colour while the rest stays legible.'
 	},
-	boardFitBearingRad: {
-		value: 0.18,
+	districtClickSlopPx: {
+		value: 6,
+		unit: 'px',
+		meaning: 'Largest pointer travel that still counts as a click on a surface',
+		bounds: { min: 0 },
+		rationale: 'A tap selects, a drag orbits.'
+	},
+	districtFitFill: {
+		value: 0.9,
+		unit: 'ratio',
+		meaning: 'Fraction of the frame occupied by the cut-out',
+		bounds: { min: 0, max: 1 },
+		rationale: 'Leaves a margin around the board.'
+	},
+	districtFitBearingRad: {
+		value: 0.55,
 		unit: 'rad',
-		meaning: 'Board camera bearing',
-		rationale: 'Keeps rows distinct with a slight diagonal.'
+		meaning: 'Camera bearing of the cut-out',
+		rationale: 'Shows two facades of every house.'
 	},
-	boardFitElevationRad: {
-		value: 0.76,
+	districtFitElevationRad: {
+		value: 0.62,
 		unit: 'rad',
-		meaning: 'Board camera elevation',
-		rationale: 'Shows both footprint and height of the specimens.'
+		meaning: 'Camera elevation of the cut-out',
+		rationale: 'Shows roofs, courts and facades together.'
 	},
-	boardFitOffsetYM: {
-		value: -1,
-		unit: 'm',
-		meaning: 'Vertical frame offset for the board',
-		rationale: 'Centers the raised specimens in the view.'
+	singleFitFill: {
+		value: 0.7,
+		unit: 'ratio',
+		meaning: 'Fraction of the frame occupied by the single element',
+		bounds: { min: 0, max: 1 },
+		rationale: 'Leaves room around a tall element.'
 	}
 });
 
-/** Frozen Blocks board settings. */
+/** Frozen Blocks cut-out settings. */
 export const defaults = settingValues(settings);

@@ -409,15 +409,6 @@
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
 		gap: var(--space-4);
 	}
-	.blocks-specimens {
-		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		gap: var(--space-3);
-		padding: 0;
-		list-style: none;
-	}
-	.blocks-specimens > li > strong { text-transform: capitalize; }
-	.blocks-specimens > li > code { display: block; overflow-wrap: anywhere; color: var(--ink-2); }
 	.blocks-table { overflow-x: auto; }
 	.blocks-table table { min-inline-size: 62rem; table-layout: fixed; }
 	.blocks-table :is(th, td) { overflow-wrap: anywhere; }
@@ -426,9 +417,6 @@
 	.blocks-table thead th:nth-child(4) { inline-size: 15%; }
 	.blocks-table thead th:nth-child(5) { inline-size: 9%; }
 	.blocks-table thead th:nth-child(6) { inline-size: 13%; }
-	@media (max-width: 720px) {
-		.blocks-specimens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	}
 	.grid-aside { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
 	.scale-legend { margin: 0; inline-size: min(100%, 14rem); }
 	.scale-ramp { block-size: 0.45rem; background: linear-gradient(90deg in srgb-linear, var(--height-low), var(--height-mid) 15%, var(--height-high)); }
