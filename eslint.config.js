@@ -181,6 +181,15 @@ export default defineConfig(
 		}
 	},
 	{
+		files: ['.dependency-cruiser.cjs'],
+		rules: {
+			'@typescript-eslint/no-require-imports': [
+				'error',
+				{ allow: ['^\\./src/routes/_inspector/preset-modules\\.js$'] }
+			]
+		}
+	},
+	{
 		files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
 		languageOptions: { parserOptions: { parser: ts.parser } }
 	},

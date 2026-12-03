@@ -140,12 +140,16 @@ export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset
 		return module;
 	}
 
-	return async (run: DemoRun): Promise<{ reply: DemoReply; transfer?: ArrayBuffer[] }> => {
+	return async (
+		run: DemoRun,
+		loaded?: (revision: number) => void
+	): Promise<{ reply: DemoReply; transfer?: ArrayBuffer[] }> => {
 		const { revision, source, preset } = run;
 		try {
 			const start = performance.now();
 			const module = await select(run);
 			const prepared = performance.now();
+			loaded?.(revision);
 			const values = Object.fromEntries(
 				Object.entries(run.values).filter(
 					([key]) =>

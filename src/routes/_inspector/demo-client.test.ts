@@ -1,20 +1,46 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
+import { defaults } from '../../config/inspector';
 import { openDemoWorker } from './demo-client';
-import type { DemoRun, DemoReply } from './demo-wire';
+import type { DemoRun } from './demo-wire';
+
+class TestPort {
+	peer?: TestPort;
+	onmessage?: (message: MessageEvent<unknown>) => void;
+
+	postMessage(data: unknown) {
+		this.peer?.onmessage?.(new MessageEvent('message', { data }));
+	}
+
+	close() {
+		this.onmessage = undefined;
+	}
+}
+
+class TestChannel {
+	port1 = new TestPort();
+	port2 = new TestPort();
+
+	constructor() {
+		this.port1.peer = this.port2;
+		this.port2.peer = this.port1;
+	}
+}
 
 class TestWorker {
 	static instances: TestWorker[] = [];
-	onmessage?: (event: MessageEvent<DemoReply>) => void;
 	onerror?: (event: Pick<ErrorEvent, 'message' | 'preventDefault'>) => void;
 	requests: DemoRun[] = [];
+	port?: TestPort;
 	terminated = false;
 
 	constructor() {
 		TestWorker.instances.push(this);
 	}
 
-	postMessage(request: DemoRun) {
-		this.requests.push(request);
+	postMessage(data: null, [port]: [TestPort]) {
+		expect(data).toBeNull();
+		this.port = port;
+		port.onmessage = (event) => this.requests.push(event.data as DemoRun);
 	}
 
 	terminate() {
@@ -22,9 +48,11 @@ class TestWorker {
 	}
 
 	reply(revision: number, message: string) {
-		this.onmessage?.(
-			new MessageEvent('message', { data: { ok: false, revision, diagnostic: { message } } })
-		);
+		this.port?.postMessage({ ok: false, revision, diagnostic: { message } });
+	}
+
+	loaded(revision: number) {
+		this.port?.postMessage({ loaded: revision });
 	}
 
 	crash(message: string) {
@@ -35,12 +63,15 @@ class TestWorker {
 }
 
 const originalWorker = globalThis.Worker;
+const originalChannel = globalThis.MessageChannel;
 beforeEach(() => {
 	TestWorker.instances = [];
 	globalThis.Worker = TestWorker as unknown as typeof Worker;
+	globalThis.MessageChannel = TestChannel as unknown as typeof MessageChannel;
 });
 afterEach(() => {
 	globalThis.Worker = originalWorker;
+	globalThis.MessageChannel = originalChannel;
 });
 
 const input = { seed: 1201, sinuosity: 1.15, relief: 0, runoff: 1 };
@@ -113,7 +144,7 @@ test('skips an aborted queued job and keeps the warm worker', async () => {
 	worker.close();
 });
 
-test('uses the same warm worker for edits and replaces it on reset', async () => {
+test('isolates edited sources and keeps a worker warm for repeated values', async () => {
 	const client = openDemoWorker();
 	const signal = new AbortController().signal;
 	const first = client.request(initial, signal);
@@ -121,13 +152,52 @@ test('uses the same warm worker for edits and replaces it on reset', async () =>
 	worker.reply(1, 'initial');
 	await first;
 	const edit = client.request({ ...initial, revision: 2, source: 'edited' }, signal);
-	expect(TestWorker.instances).toHaveLength(1);
-	worker.reply(2, 'edit');
-	await edit;
-	const reset = client.request({ ...initial, revision: 3 }, signal);
+	const firstEdit = TestWorker.instances[1];
 	expect(worker.terminated).toBe(true);
-	const replacement = TestWorker.instances[1];
-	replacement.reply(3, 'reset');
+	firstEdit.reply(2, 'edit');
+	await edit;
+	const slider = client.request({ ...latest, source: 'edited' }, signal);
+	expect(TestWorker.instances).toHaveLength(2);
+	firstEdit.reply(3, 'slider');
+	await slider;
+	const nextEdit = client.request({ ...initial, revision: 4, source: 'next edit' }, signal);
+	const secondEdit = TestWorker.instances[2];
+	expect(firstEdit.terminated).toBe(true);
+	secondEdit.reply(4, 'edit');
+	await nextEdit;
+	const reset = client.request({ ...initial, revision: 5 }, signal);
+	expect(secondEdit.terminated).toBe(true);
+	TestWorker.instances[3].reply(5, 'reset');
 	await reset;
 	client.close();
+});
+
+test('starts the execution watchdog once after the current revision loads', async () => {
+	const timers = spyOn(globalThis, 'setTimeout');
+	const client = openDemoWorker();
+	const signal = new AbortController().signal;
+	try {
+		const shipped = client.request(initial, signal);
+		const [worker] = TestWorker.instances;
+		expect(timers.mock.calls.at(-1)?.[1]).toBe(defaults.codeLoadTimeoutMs);
+		worker.loaded(1);
+		expect(timers.mock.calls.at(-1)?.[1]).toBe(defaults.codeLoadTimeoutMs);
+		worker.reply(1, 'shipped');
+		await shipped;
+
+		const edited = client.request({ ...latest, source: 'edited' }, signal);
+		const replacement = TestWorker.instances[1];
+		timers.mockClear();
+		replacement.loaded(2);
+		expect(timers).not.toHaveBeenCalled();
+		replacement.loaded(3);
+		expect(timers.mock.calls.at(-1)?.[1]).toBe(defaults.codeExecutionTimeoutMs);
+		replacement.loaded(3);
+		expect(timers).toHaveBeenCalledTimes(1);
+		replacement.reply(3, 'edited');
+		await edited;
+	} finally {
+		client.close();
+		timers.mockRestore();
+	}
 });

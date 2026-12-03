@@ -2,18 +2,16 @@ import { required } from '$lib/core/invariant';
 import { resolveInput, type InputSchema } from '$lib/core/params';
 import { openDemoWorker } from '../_inspector/demo-client';
 import { readGroups } from '../_inspector/groups';
-import { readPresetId } from '../_inspector/preset-path';
+import { readPresetEntries } from '../_inspector/preset-path';
 import { createDemoSession, type DemoSession } from '../_inspector/session.svelte';
 import { readLandscapeQuery } from './descriptor';
 
-const sourceModules = import.meta.glob<string>('./presets/*.ts', {
+const sourceModules = import.meta.glob<string>(['./presets/[0-9]*-*.ts', '!./presets/*.test.ts'], {
 	query: '?raw',
 	import: 'default',
 	eager: true
 });
-const sources = new Map(
-	Object.entries(sourceModules).map(([path, source]) => [readPresetId(path), source])
-);
+const sources = new Map(readPresetEntries(sourceModules));
 
 export const fit = { bearing: (28 * Math.PI) / 180, elevation: (39 * Math.PI) / 180, fill: 0.96 };
 

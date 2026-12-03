@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { resolveInput } from '$lib/core/params';
 import { createDemoRunner } from '../_inspector/demo-runner';
+import { readPresetModule } from '../_inspector/preset-modules.js';
+import { readPresetEntries } from '../_inspector/preset-path';
 import { loadEditedModule } from '../_inspector/transpile';
 import * as overview from './presets/1-overview';
 import * as meander from './presets/2-meander';
@@ -19,9 +21,41 @@ const modules = {
 };
 
 const importLibrary = async (path: string) => {
-	if (!/^\$lib\/(core|domain|world|scene)\/[a-z][a-z0-9-]+$/.test(path)) return;
+	if (!readPresetModule(path)) return;
 	return import(path) as Promise<Record<string, unknown>>;
 };
+
+test('the preset registry skips non-preset paths', () => {
+	expect(
+		readPresetEntries({
+			'../landscape/presets/1-overview.ts': 'overview',
+			'../surfaces/presets/brick.ts': 'brick',
+			'../other/presets/2-helper.test.ts': 'test',
+			'../other/presets/3-district-2.ts': 'district'
+		})
+	).toEqual([
+		['landscape/overview', 'overview'],
+		['other/district-2', 'district']
+	]);
+});
+
+test('preset import policy admits public worker-safe entries only', () => {
+	expect(readPresetModule('$lib/domain/valley')).toBe('domain/valley');
+	for (const specifier of [
+		'$lib/scene/stage',
+		'$lib/scene/house-projection',
+		'$lib/ui/slider',
+		'$lib/core/params/index',
+		'../demo'
+	]) {
+		expect(readPresetModule(specifier)).toBeUndefined();
+	}
+});
+
+test('the sidebar width matches the preset formatter', async () => {
+	const css = await Bun.file(new URL('../../app.css', import.meta.url)).text();
+	expect(css).toContain(`--code-columns: ${codeFormat.codeColumns};`);
+});
 
 for (const [id, module] of Object.entries(modules)) {
 	test(`${id} source fits the editor and produces the same validated frame when linked`, async () => {

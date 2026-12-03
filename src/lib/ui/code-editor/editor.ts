@@ -30,15 +30,10 @@ function visibleIndents(view: EditorView) {
 			const line = view.state.doc.lineAt(position);
 			const indentation = /^\s*/.exec(line.text)?.[0] ?? '';
 			const columns = indentation.replaceAll('\t', ' '.repeat(defaults.codeTabSize)).length;
+			const indent =
+				Math.min(columns, defaults.codeMaxIndentColumns) + defaults.codeContinuationColumns;
 			lines.push(
-				Decoration.line({
-					class: 'code-editor-line',
-					attributes: {
-						'data-code-indent': String(
-							Math.min(columns, defaults.codeMaxIndentColumns) + defaults.codeContinuationColumns
-						)
-					}
-				}).range(line.from)
+				Decoration.line({ class: `code-editor-line code-indent-${indent}` }).range(line.from)
 			);
 			position = line.to + 1;
 		}

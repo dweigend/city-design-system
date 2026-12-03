@@ -835,7 +835,8 @@
 	.demo-shell[data-code-open='true'] { grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem); }
 	.demo-shell[data-module-preset] {
 		/* Size for Geist Mono's 0.6em advance plus gutters, padding and scrollbar. */
-		--code-panel-width: calc(attr(data-code-columns type(<number>), 52) * 0.6 * var(--text-s) + 4.25rem);
+		--code-columns: 52;
+		--code-panel-width: calc(var(--code-columns) * 0.6 * var(--text-s) + 4.25rem);
 	}
 	.demo-shell[data-code-open='true'][data-module-preset] {
 		grid-template-columns: minmax(0, 1fr) minmax(20rem, var(--code-panel-width));
@@ -962,10 +963,22 @@
 	caret-color: var(--ink);
 }
 .code-editor .code-editor-host .code-editor-line {
-	--code-indent: calc(attr(data-code-indent type(<number>), 4) * 1ch);
 	padding-inline-start: calc(4px + var(--code-indent));
 	text-indent: calc(-1 * var(--code-indent));
 }
+.code-editor .code-indent-4 { --code-indent: 4ch; }
+.code-editor .code-indent-5 { --code-indent: 5ch; }
+.code-editor .code-indent-6 { --code-indent: 6ch; }
+.code-editor .code-indent-7 { --code-indent: 7ch; }
+.code-editor .code-indent-8 { --code-indent: 8ch; }
+.code-editor .code-indent-9 { --code-indent: 9ch; }
+.code-editor .code-indent-10 { --code-indent: 10ch; }
+.code-editor .code-indent-11 { --code-indent: 11ch; }
+.code-editor .code-indent-12 { --code-indent: 12ch; }
+.code-editor .code-indent-13 { --code-indent: 13ch; }
+.code-editor .code-indent-14 { --code-indent: 14ch; }
+.code-editor .code-indent-15 { --code-indent: 15ch; }
+.code-editor .code-indent-16 { --code-indent: 16ch; }
 .code-editor .code-editor-host .code-editor-token { white-space: nowrap; }
 .code-editor .code-editor-host .cm-gutters {
 	background: var(--paper-2);

@@ -1,6 +1,6 @@
 import { defaults } from '../../config/inspector';
 import { decodeOutput } from './codec';
-import type { DemoReply, DemoResult, DemoRun } from './demo-wire';
+import type { DemoMessage, DemoResult, DemoRun } from './demo-wire';
 
 type Request = {
 	job: DemoRun;
@@ -11,8 +11,7 @@ type Request = {
 };
 
 export function openDemoWorker() {
-	let worker: Worker | undefined;
-	let edited = false;
+	let connection: { worker: Worker; port: MessagePort; source: string | undefined } | undefined;
 	let lastGood: DemoRun | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let active: Request | undefined;
@@ -21,9 +20,9 @@ export function openDemoWorker() {
 
 	function stop() {
 		clearTimeout(timer);
-		worker?.terminate();
-		worker = undefined;
-		edited = false;
+		connection?.port.close();
+		connection?.worker.terminate();
+		connection = undefined;
 	}
 
 	function close() {
@@ -60,14 +59,18 @@ export function openDemoWorker() {
 		if (next) send(next);
 	}
 
-	function start() {
-		const opened = new Worker(new URL('./demo.worker.ts', import.meta.url), { type: 'module' });
-		let ready = false;
-		opened.onmessage = ({ data }: MessageEvent<DemoReply | { ready: true }>) => {
-			if (opened !== worker || !active) return;
-			if ('ready' in data) {
-				if (!ready) watchExecution();
-				ready = true;
+	function start(source: string | undefined) {
+		const worker = new Worker(new URL('./demo.worker.ts', import.meta.url), { type: 'module' });
+		const { port1: port, port2: remote } = new MessageChannel();
+		connection = { worker, port, source };
+		let loaded: number | undefined;
+		port.onmessage = ({ data }: MessageEvent<DemoMessage>) => {
+			if (worker !== connection?.worker || !active) return;
+			if ('loaded' in data) {
+				if (data.loaded === active.job.revision && loaded !== data.loaded) {
+					loaded = data.loaded;
+					watchExecution(source);
+				}
 				return;
 			}
 			if (data.revision !== active.job.revision) return;
@@ -96,19 +99,22 @@ export function openDemoWorker() {
 			}
 			advance();
 		};
-		opened.onerror = (event) => {
+		worker.onerror = (event) => {
 			event.preventDefault();
-			if (opened === worker) fail(event.message || 'The preset worker stopped.');
+			if (worker === connection?.worker) fail(event.message || 'The preset worker stopped.');
 		};
-		opened.onmessageerror = () => {
-			if (opened === worker) fail('The preset worker sent an unreadable frame.');
+		port.onmessageerror = () => {
+			if (worker === connection?.worker) fail('The preset worker sent an unreadable frame.');
 		};
-		return opened;
+		worker.postMessage(null, [remote]);
+		return port;
 	}
 
-	function watchExecution() {
+	function watchExecution(source: string | undefined) {
 		clearTimeout(timer);
-		timer = setTimeout(() => fail('Preset execution timed out.'), defaults.codeExecutionTimeoutMs);
+		const timeout =
+			source === undefined ? defaults.codeLoadTimeoutMs : defaults.codeExecutionTimeoutMs;
+		timer = setTimeout(() => fail('Preset execution timed out.'), timeout);
 	}
 
 	function send(request: Request) {
@@ -118,17 +124,11 @@ export function openDemoWorker() {
 		}
 		active = request;
 		try {
-			if (edited && request.job.source === undefined) stop();
-			const cold = !worker;
-			worker ??= start();
-			edited ||= request.job.source !== undefined;
-			worker.postMessage(request.job);
-			if (cold) {
-				timer = setTimeout(
-					() => fail('The preset worker did not load.'),
-					defaults.codeLoadTimeoutMs
-				);
-			} else watchExecution();
+			const { source } = request.job;
+			if (connection && connection.source !== source) stop();
+			const port = connection?.port ?? start(source);
+			timer = setTimeout(() => fail('The preset worker did not load.'), defaults.codeLoadTimeoutMs);
+			port.postMessage(request.job);
 		} catch (error) {
 			fail(error instanceof Error ? error.message : String(error));
 		}

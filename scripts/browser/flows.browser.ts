@@ -738,28 +738,37 @@ journeys('renders the landscape shell and coalesces rapid runoff changes', async
 	expect(html).toContain('Landscape API parameters');
 
 	await page.addInitScript(() => {
-		const OriginalWorker = window.Worker;
+		const OriginalChannel = window.MessageChannel;
 		const sent: { revision: number; preset: string; values: { runoff: number } }[] = [];
 		const replies = new Map<number, () => void>();
-		class HeldWorker extends OriginalWorker {
-			constructor(url: string | URL, options?: WorkerOptions) {
-				super(url, options);
-				Object.defineProperty(this, 'onmessage', {
-					set: (handler: Worker['onmessage']) => {
-						this.addEventListener('message', (event) => {
-							if (sent.length === 1) handler?.call(this, event);
-							else replies.set(sent.length, () => handler?.call(this, event));
+		class HeldChannel extends OriginalChannel {
+			constructor() {
+				super();
+				const { port1 } = this;
+				const post = port1.postMessage.bind(port1);
+				port1.postMessage = (
+					data: unknown,
+					options?: StructuredSerializeOptions | Transferable[]
+				) => {
+					if (data && typeof data === 'object' && 'preset' in data)
+						sent.push(data as (typeof sent)[number]);
+					if (Array.isArray(options)) post(data, options);
+					else post(data, options);
+				};
+				Object.defineProperty(port1, 'onmessage', {
+					set: (handler: MessagePort['onmessage']) => {
+						port1.addEventListener('message', (event: MessageEvent<unknown>) => {
+							const { data } = event;
+							if (!data || typeof data !== 'object' || !('revision' in data) || sent.length === 1)
+								handler?.call(port1, event);
+							else replies.set(sent.length, () => handler?.call(port1, event));
 						});
+						port1.start();
 					}
 				});
 			}
-
-			override postMessage(job: (typeof sent)[number]) {
-				sent.push(job);
-				super.postMessage(job);
-			}
 		}
-		window.Worker = HeldWorker;
+		window.MessageChannel = HeldChannel;
 		Object.assign(window, {
 			landscapeRequests: sent,
 			releaseLandscapeReply: (number: number) => {
@@ -1279,7 +1288,7 @@ journeys(
 		await expect
 			.poll(async () => Number(await canvas.getAttribute('data-stage-drawable-builds')))
 			.toBeGreaterThan(builds);
-		expect(demoWorkers()).toHaveLength(1);
+		expect(demoWorkers()).toHaveLength(2);
 		expect(fetched(clientAsset)).toBe(false);
 		await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
 		await expect(hero.locator('canvas')).toHaveCount(1);
@@ -1318,14 +1327,16 @@ journeys(
 		await expect
 			.poll(async () => Number(await canvas.getAttribute('data-stage-drawable-builds')))
 			.toBeGreaterThan(editedBuilds);
+		expect(demoWorkers()).toHaveLength(3);
 		await codeTab.click();
 		await source.getByRole('button', { name: 'Inputs', exact: true }).click();
 		await expect(content).toContainText('default: 1.3');
 		await content.fill('export default (');
 		await expect(source.getByLabel('Code diagnostics')).toBeVisible();
+		expect(demoWorkers()).toHaveLength(4);
 		await content.fill(original.replace('const { seed', 'while (true) {}\n\tconst { seed'));
 		await expect(source.getByLabel('Code diagnostics')).toHaveText('Preset execution timed out.');
-		await expect.poll(demoWorkers).toHaveLength(2);
+		await expect.poll(demoWorkers).toHaveLength(6);
 		await inspectorTab.click();
 		await expect(reset).toBeVisible();
 		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
@@ -1340,7 +1351,7 @@ journeys(
 		await expect(preset).toBeInViewport({ ratio: 1 });
 		expect(await preset.evaluate((trigger) => trigger.matches(':focus-visible'))).toBe(true);
 		await expect(reset).toHaveCount(0);
-		await expect.poll(demoWorkers).toHaveLength(3);
+		await expect.poll(demoWorkers).toHaveLength(7);
 		await expect(hero.getByRole('slider', { name: 'Runoff (ratio)' })).toHaveAttribute(
 			'aria-valuenow',
 			'1'

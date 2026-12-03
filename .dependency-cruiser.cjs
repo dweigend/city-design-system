@@ -1,3 +1,5 @@
+const { blockedModules, presetModule } = require('./src/routes/_inspector/preset-modules.js');
+
 const layers = {
 	ui: ['ui'],
 	scene: ['scene', 'world', 'domain', 'core'],
@@ -61,6 +63,7 @@ const configOwners = {
 };
 const allowedConfigEntries = Object.values(configOwners).join('|');
 const modulePath = 'src/lib/(?:ui|scene|world|domain|core)/[^/]+';
+const presetFile = '^src/routes/[^/]+/presets/[0-9]+-[a-z][a-z0-9-]*\\.ts$';
 const headlessPackages = '(?:three|svelte|bits-ui|lucide-svelte)';
 const installed = '(?:^|/)node_modules/';
 const error = (name, from, to) => ({ name, severity: 'error', from, to });
@@ -150,13 +153,13 @@ module.exports = {
 		error('app-css-only', { path: '^src/' }, { path: '\\.css$', pathNot: '^src/app\\.css$' }),
 		error(
 			'preset-worker-safe',
-			{ path: '^src/routes/.+/presets/[0-9]+-' },
-			{ pathNot: '^src/lib/(core|domain|world|scene)/[^/]+/index\\.ts$', path: '.+' }
+			{ path: presetFile },
+			{ pathNot: `^src/lib/${presetModule.source.slice(1, -1)}/index\\.ts$`, path: '.+' }
 		),
 		error(
 			'preset-no-renderer',
-			{ path: '^src/routes/.+/presets/[0-9]+-' },
-			{ path: '^src/lib/(ui/|scene/(stage|stage-view)/)', reachable: true }
+			{ path: presetFile },
+			{ path: `^src/lib/(?:ui|${blockedModules.join('|')})/`, reachable: true }
 		),
 		error('routes-own-pages', { path: '^src/lib/' }, { path: '^src/routes/' }),
 		error(

@@ -169,7 +169,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			const production: Production = request
 				? { revision, kind: 'request' }
 				: { revision, kind: job.kind === 'preset' ? 'preset' : 'model', preset };
-			if (!produce) return;
+			if (!produce) throw new Error('Inspector session has no production function');
 			const frame = await produce(input, job.controller.signal, production);
 			if (!current(job)) return;
 			accept(job, frame);

@@ -1,15 +1,17 @@
 import type { InputSchema } from '$lib/core/params';
-import { readPresetId } from './preset-path';
+import { readPresetEntries } from './preset-path';
 
 type Metadata = { id: string; label: string; inputs: InputSchema };
 
 const modules = import.meta.glob<{ label: string; inputs: InputSchema }>(
-	'../landscape/presets/*.ts',
+	['../*/presets/[0-9]*-*.ts', '!../*/presets/*.test.ts'],
 	{ eager: true }
 );
-const manifest = Object.entries(modules)
-	.sort(([a], [b]) => a.localeCompare(b))
-	.map(([path, { label, inputs }]) => ({ id: readPresetId(path), label, inputs }));
+const manifest = readPresetEntries(modules).map(([id, { label, inputs }]) => ({
+	id,
+	label,
+	inputs
+}));
 
 export function readPresetManifest(chapter: string): Metadata[] {
 	const prefix = chapter + '/';

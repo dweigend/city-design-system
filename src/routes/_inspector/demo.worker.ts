@@ -1,12 +1,9 @@
 import { createDemoRunner } from './demo-runner';
 import type { DemoRun } from './demo-wire';
-import { readPresetId } from './preset-path';
+import { readPresetEntries } from './preset-path';
 
 const presets = new Map(
-	Object.entries(import.meta.glob('../landscape/presets/*.ts')).map(([path, load]) => [
-		readPresetId(path),
-		load
-	])
+	readPresetEntries(import.meta.glob(['../*/presets/[0-9]*-*.ts', '!../*/presets/*.test.ts']))
 );
 const run = createDemoRunner(
 	async (preset) => {
@@ -17,9 +14,15 @@ const run = createDemoRunner(
 	async (source) => (await import('./edit-runtime')).loadPresetSource(source)
 );
 
-self.onmessage = async ({ data }: MessageEvent<DemoRun>) => {
-	const { reply, transfer } = await run(data);
-	self.postMessage(reply, { transfer });
-};
-
-self.postMessage({ ready: true });
+self.addEventListener(
+	'message',
+	({ ports: [port] }: MessageEvent) => {
+		if (!port) return;
+		const send = port.postMessage.bind(port);
+		port.onmessage = async ({ data }: MessageEvent<DemoRun>) => {
+			const { reply, transfer } = await run(data, (revision) => send({ loaded: revision }));
+			send(reply, transfer ?? []);
+		};
+	},
+	{ once: true }
+);

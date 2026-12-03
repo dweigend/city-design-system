@@ -21,3 +21,5 @@ export type DemoReply = { revision: number } & (
 	| { ok: true; inputs: InputSchema; frame: WireOutput; stage: StageMetadata; timing: DemoTiming }
 	| { ok: false; diagnostic: Diagnostic }
 );
+
+export type DemoMessage = { loaded: number } | DemoReply;

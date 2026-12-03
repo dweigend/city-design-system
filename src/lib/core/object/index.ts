@@ -4,6 +4,7 @@ export {
 	PlaceableObject,
 	/** Returns detached world bounds of the parts in meters. */
 	bounds,
+	/** Checks whether a mesh came from a validated placeable object. */
 	hasMeshBuffers,
 	/** Rotates about the world Z axis in radians, then translates in meters. */
 	move,

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { DemoTiming } from './demo-wire';
 	import { onMount, tick, type Snippet } from 'svelte';
-	import { CodeEditor, codeColumns } from '$lib/ui/code-editor';
+	import { CodeEditor } from '$lib/ui/code-editor';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { View } from '$lib/scene/stage';
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
@@ -113,7 +113,6 @@
 	aria-label={heroLabel}
 	data-code-open={snapshot?.codeOpen}
 	data-module-preset={modulePreset || undefined}
-	data-code-columns={modulePreset ? codeColumns : undefined}
 	data-setup-ms={timing?.setupMs.toFixed(2)}
 	data-draw-ms={timing?.drawMs.toFixed(2)}
 	data-encode-ms={timing?.encodeMs.toFixed(2)}
