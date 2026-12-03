@@ -1,7 +1,14 @@
 import { untrack } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
+import { createSubscriber } from 'svelte/reactivity';
 import { defaults } from '../../../config/stage-stills';
-import type { Display, Presentation, View, ViewFit } from '../stage';
+import {
+	createStageSlot,
+	type Display,
+	type Presentation,
+	type View,
+	type ViewFit
+} from '../stage';
 import type { Drawable } from '../surface';
 import { createStillQueue } from './queue';
 
@@ -17,6 +24,8 @@ export type StillScene = Readonly<{
 
 type Shown = Readonly<{ id: string; scene: StillScene }>;
 type Registry<Value> = Partial<Record<string, Value>>;
+/** The size of a frame when its still was taken, in CSS pixels. */
+type Taken = Readonly<{ width: number; aspect: number }>;
 
 /** Copies the rendered frame into a still and reports whether its center holds an image. */
 function copyFrame(source: HTMLCanvasElement, still: HTMLCanvasElement) {
@@ -31,24 +40,41 @@ function copyFrame(source: HTMLCanvasElement, still: HTMLCanvasElement) {
 	return rgba[rgba.length - pixel] !== /* Exact arithmetic: fully transparent. */ 0;
 }
 
+function isSameAspect(aspect: number, other: number) {
+	return Math.abs(aspect - other) <= other * defaults.stillsAspectTolerance;
+}
+
+function readAspect(frame: HTMLElement) {
+	return frame.clientHeight ? frame.clientWidth / frame.clientHeight : undefined;
+}
+
 /** A frame rendered before the stage took the size of its row has another aspect. */
 function hasFrameAspect(source: HTMLCanvasElement, frame: HTMLElement) {
-	if (!frame.clientWidth || !frame.clientHeight) return false;
-	const aspect = frame.clientWidth / frame.clientHeight;
-	return Math.abs(source.width / source.height - aspect) <= aspect * defaults.stillsAspectTolerance;
+	const aspect = readAspect(frame);
+	return aspect !== undefined && isSameAspect(source.width / source.height, aspect);
+}
+
+/** A still no longer fits its frame once the frame clearly outgrew it or changed its aspect. */
+function isOutdated(frame: HTMLElement, taken: Taken) {
+	const aspect = readAspect(frame);
+	if (!aspect) return false;
+	const grown = frame.clientWidth > taken.width + taken.width * defaults.stillsGrowthTolerance;
+	return grown || !isSameAspect(aspect, taken.aspect);
 }
 
 /** Lets one stage serve the stills named by `ids`. Stills are captured in that order while
  * they are within reach, and at most one of them holds the live stage. The controller uses the
- * one mounted StageView and creates no renderer, camera or frame loop. */
+ * one mounted StageView and creates no renderer, camera or frame loop. Its readings are
+ * reactive in Svelte and plain values elsewhere. */
 export function createStageStills(ids: readonly string[]) {
 	const queue = createStillQueue(ids, defaults.stillsCaptureAttempts);
+	const slot = createStageSlot();
 	const scenes: Registry<StillScene> = {};
 	const frames: Registry<HTMLElement> = {};
 	const images: Registry<HTMLCanvasElement> = {};
-	const widths: Registry<number> = {};
-	let snapshot = $state.raw(queue.read());
-	let shown = $state.raw<Shown>();
+	const taken: Registry<Taken> = {};
+	let snapshot = queue.read();
+	let shown: Shown | undefined;
 	let host: HTMLElement | undefined;
 	let home: ParentNode | null = null;
 	let releaseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -56,6 +82,11 @@ export function createStageStills(ids: readonly string[]) {
 	let hoverTimer: ReturnType<typeof setTimeout> | undefined;
 	let sizes: ResizeObserver | undefined;
 	let visibility: IntersectionObserver | undefined;
+	let notify = () => {};
+	const subscribe = createSubscriber((update) => {
+		notify = update;
+		return () => (notify = () => {});
+	});
 
 	/** Moves the host into the still that holds the stage, or parks it. */
 	function place() {
@@ -74,6 +105,7 @@ export function createStageStills(ids: readonly string[]) {
 	function sync() {
 		snapshot = queue.read();
 		place();
+		notify();
 	}
 
 	function invalidate() {
@@ -81,18 +113,14 @@ export function createStageStills(ids: readonly string[]) {
 		sync();
 	}
 
-	/** Takes stills again once a frame clearly outgrew the picture captured for it. */
-	function watchGrowth() {
-		const outgrown = Object.entries(widths).some(([id, width]) => {
+	/** Takes stills again once a frame no longer fits the picture captured for it. */
+	function watchSize() {
+		const outdated = Object.entries(taken).some(([id, size]) => {
 			const frame = frames[id];
-			return (
-				frame !== undefined &&
-				width !== undefined &&
-				frame.clientWidth > width + width * defaults.stillsGrowthTolerance
-			);
+			return frame !== undefined && size !== undefined && isOutdated(frame, size);
 		});
 		clearTimeout(settleTimer);
-		if (outgrown) settleTimer = setTimeout(invalidate, defaults.stillsResizeSettleMs);
+		if (outdated) settleTimer = setTimeout(invalidate, defaults.stillsResizeSettleMs);
 	}
 
 	function release() {
@@ -114,7 +142,7 @@ export function createStageStills(ids: readonly string[]) {
 			untrack(() => {
 				elements[id] = element;
 				const stop = observe?.(element);
-				place();
+				sync();
 				return () => {
 					stop?.();
 					if (elements[id] === element) delete elements[id];
@@ -132,7 +160,7 @@ export function createStageStills(ids: readonly string[]) {
 		const filled = copyFrame(frame, still);
 		queue.render(id, filled);
 		if (filled) {
-			widths[id] = box.clientWidth;
+			taken[id] = { width: box.clientWidth, aspect: box.clientWidth / box.clientHeight };
 			still.dataset.captures = String(Number(still.dataset.captures ?? '0') + 1);
 		} else if (queue.read().capture === id) {
 			// A new list with the same shapes makes the stage draw once more and builds nothing.
@@ -150,21 +178,21 @@ export function createStageStills(ids: readonly string[]) {
 				attributes: true,
 				attributeFilter: ['data-theme']
 			});
-			const growth = (sizes = new ResizeObserver(watchGrowth));
+			const resized = (sizes = new ResizeObserver(watchSize));
 			const leaving = (visibility = new IntersectionObserver((entries) => {
 				const live = snapshot.live === undefined ? undefined : frames[snapshot.live];
 				if (entries.some((entry) => !entry.isIntersecting && entry.target === live)) release();
 			}));
 			for (const frame of Object.values(frames)) {
 				if (!frame) continue;
-				growth.observe(frame);
+				resized.observe(frame);
 				leaving.observe(frame);
 			}
-			place();
+			sync();
 			return () => {
 				for (const timer of [releaseTimer, settleTimer, hoverTimer]) clearTimeout(timer);
 				theme.disconnect();
-				growth.disconnect();
+				resized.disconnect();
 				leaving.disconnect();
 				sizes = visibility = undefined;
 				if (home && element.parentNode !== home) home.append(element);
@@ -175,20 +203,27 @@ export function createStageStills(ids: readonly string[]) {
 	return {
 		/** Where the shared stage stands, for the page and its tests. */
 		get phase() {
+			subscribe();
 			return snapshot.phase;
 		},
 		/** The state of every still by its id. */
 		get states() {
+			subscribe();
 			return snapshot.states;
 		},
 		/** The still that holds the live stage. */
 		get live() {
+			subscribe();
 			return snapshot.live;
 		},
 		/** Props of the scene on the stage, or undefined while no stage should be mounted. */
 		get stage() {
+			subscribe();
 			return snapshot.mounted ? shown?.scene : undefined;
 		},
+		/** The device slot of the one StageView. A stage that opens after a release waits here
+		 * until the released stage deleted its device, so the stills never hold two devices. */
+		slot,
 		/** Supplies the scene of a still, or the error that kept it from loading. */
 		setScene: (id: string, scene: StillScene | Error) => {
 			if (!(scene instanceof Error)) scenes[id] = scene;
@@ -216,6 +251,11 @@ export function createStageStills(ids: readonly string[]) {
 			clearTimeout(hoverTimer);
 			if (inside) hoverTimer = setTimeout(() => activate(id), defaults.stillsHoverDelayMs);
 			else if (snapshot.live === id) release();
+		},
+		/** Ends the live view of a still whose frame lost keyboard focus. A still that already
+		 * gave the stage away ignores it: moving the stage out of a frame blurs its canvas. */
+		leave: (id: string) => {
+			if (snapshot.live === id) release();
 		},
 		/** Forward from the one StageView: copies the frame of the still being captured. */
 		onRender: capture,

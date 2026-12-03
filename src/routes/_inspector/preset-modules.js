@@ -5,6 +5,7 @@ export const presetModule = /^(core|domain|world|scene)\/[a-z][a-z0-9-]*$/;
 export const blockedModules = Object.freeze([
 	'scene/stage',
 	'scene/stage-view',
+	'scene/stage-stills',
 	'scene/sandbox-interaction',
 	'scene/sketch',
 	'scene/house-projection',

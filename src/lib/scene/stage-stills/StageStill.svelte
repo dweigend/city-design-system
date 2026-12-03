@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { StageStills } from './stage-stills.svelte';
+	import type { StageStills } from './stage-stills';
 
 	interface Props {
 		/** The controller shared by every still on the page. */
@@ -28,6 +28,12 @@
 		if (event.pointerType === 'mouse') stills.hover(id, inside);
 	}
 
+	/** Keyboard focus that leaves the frame ends the live view, as a leaving pointer does. */
+	function leaveWithFocus(event: FocusEvent & { currentTarget: HTMLElement }) {
+		const next = event.relatedTarget;
+		if (!(next instanceof Node && event.currentTarget.contains(next))) stills.leave(id);
+	}
+
 	function leaveOnEscape(event: KeyboardEvent) {
 		if (!live || event.key !== 'Escape') return;
 		event.preventDefault();
@@ -44,6 +50,7 @@
 	onpointerenter={(event) => hover(event, true)}
 	onpointerleave={(event) => hover(event, false)}
 	onkeydown={leaveOnEscape}
+	onfocusout={leaveWithFocus}
 >
 	<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
 	<canvas role="img" aria-label={label} aria-hidden={live} {@attach stills.image(id)}></canvas>

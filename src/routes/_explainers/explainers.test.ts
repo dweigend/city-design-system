@@ -8,6 +8,7 @@ import { createCityScenes } from '../city/explainer-scenes';
 import { explainers as landscape } from '../landscape/explainers';
 import { createLandscapeScenes } from '../landscape/explainer-scenes';
 import { openExplainers } from './client';
+import { createReach, readReachMargin } from './reach';
 import { measureScene, produceScenes } from './serve';
 import {
 	composeScene,
@@ -37,6 +38,12 @@ function fingerprint({ layers, data }: ExplainerScene) {
 	]);
 	return JSON.stringify([parts, data]);
 }
+
+/** A close and a wide framing, in meters and meters per CSS pixel. */
+const viewports = [
+	{ width: 700, metersPerPixel: 1.2, center: [0, 0, 0] },
+	{ width: 6000, metersPerPixel: 10, center: [0, 0, 0] }
+] as const;
 
 /** A city scene grows a whole settlement twice; the default five seconds are too short. */
 const sceneTimeoutMs = 60_000;
@@ -71,17 +78,25 @@ for (const { name, explainers, createScenes } of chapters) {
 			const second = createScenes();
 			for (const item of explainers.items) {
 				const scene = first[item.id]();
-				const { drawables, triangles } = measureScene(scene);
+				const { drawables, triangles, fields } = measureScene(scene);
 				expect(drawables).toBeGreaterThan(0);
+				expect(drawables).toBeLessThanOrEqual(defaults.explainerMaxDrawables);
 				expect(triangles).toBeGreaterThan(0);
+				expect(triangles).toBeLessThanOrEqual(defaults.explainerMaxTriangles);
+				expect(fields).toBeLessThanOrEqual(defaults.explainerMaxTerrainFields);
 
 				const packed = packScene(scene);
 				const received = unpackScene(structuredClone(packed.scene, { transfer: packed.transfer }));
 				expect(fingerprint(received)).toBe(fingerprint(scene));
 				expect(fingerprint(second[item.id]())).toBe(fingerprint(scene));
 
+				// A scene sends only what its picture draws: nothing arrives to stay hidden.
 				const stage = composeScene(item, received);
 				expect(stage.drawables).toHaveLength(drawables);
+				for (const viewport of viewports) {
+					const styled = stage.presentation?.(viewport) ?? stage.drawables;
+					expect(styled.filter(({ visible }) => visible === false)).toEqual([]);
+				}
 				expect(stage.view).toBe(item.view);
 				expect(stage.label).toBe(item.label);
 			}
@@ -95,6 +110,29 @@ test('rejects a chapter that repeats an explainer id', () => {
 	expect(() => defineExplainers({ ...landscape, items: [first, first, third] })).toThrow(
 		RangeError
 	);
+});
+
+test('the budget holds for drawables, triangles and terrain fields', () => {
+	const scene: ExplainerScene = createLandscapeScenes().ground();
+	const [ground] = scene.layers.ground;
+	const field = ground.terrainField;
+	if (!field || ground.shape.kind !== 'mesh') throw new Error('Expected sampled mesh ground');
+	expect(measureScene(scene).fields).toBe(1);
+	// The same field under two drawables is one field; a second set of samples is another.
+	expect(measureScene({ layers: { twice: [ground, ground] } }).fields).toBe(1);
+	const other = { ...ground, terrainField: { ...field, samples: field.samples.slice() } };
+	expect(() => measureScene({ layers: { two: [ground, other] } })).toThrow(/1 fields, not 2/);
+
+	const copies = Math.ceil(defaults.explainerMaxTriangles / (ground.shape.indices.length / 3)) + 1;
+	expect(copies).toBeLessThanOrEqual(defaults.explainerMaxDrawables);
+	expect(() =>
+		measureScene({ layers: { heavy: Array<typeof ground>(copies).fill(ground) } })
+	).toThrow(/triangles/);
+	const crowd = Array<typeof ground>(defaults.explainerMaxDrawables + 1).fill({
+		...ground,
+		shape: { kind: 'mesh', positions: [], indices: [] }
+	});
+	expect(() => measureScene({ layers: { crowd } })).toThrow(/drawables/);
 });
 
 test('a scene that throws or exceeds the budget fails alone', () => {
@@ -124,6 +162,70 @@ test('a scene that throws or exceeds the budget fails alone', () => {
 		['scene', 'fine']
 	]);
 	expect(replies[0]).toMatchObject({ message: 'No valley' });
+});
+
+function openReach() {
+	const log: string[] = [];
+	const pending: (() => void)[] = [];
+	const reach = createReach(
+		{
+			request(run) {
+				pending.push(run);
+				return () => {
+					pending.splice(pending.indexOf(run), 1);
+					log.push('withdrawn');
+				};
+			}
+		},
+		{
+			start: () => log.push('start'),
+			onNear: (near) => log.push(near ? 'near' : 'far'),
+			onWaiting: (waiting) => log.push(waiting ? 'waiting' : 'settled')
+		}
+	);
+	return { reach, log, pending, idle: () => pending.shift()?.() };
+}
+
+test('the scenes start once, when the page is idle and still within reach', () => {
+	const { reach, log, pending, idle } = openReach();
+	reach.setNear(true);
+	reach.setNear(true);
+	expect(pending).toHaveLength(1);
+	expect(log).toEqual(['waiting']);
+	idle();
+	expect(log).toEqual(['waiting', 'settled', 'start', 'near']);
+	reach.setNear(false);
+	reach.setNear(true);
+	expect(log.slice(4)).toEqual(['far', 'near']);
+	expect(pending).toHaveLength(0);
+});
+
+test('leaving before the idle call withdraws it, and coming back asks again', () => {
+	const { reach, log, pending, idle } = openReach();
+	reach.setNear(true);
+	reach.setNear(false);
+	expect(pending).toHaveLength(0);
+	expect(log).toEqual(['waiting', 'withdrawn', 'settled']);
+	reach.setNear(true);
+	expect(pending).toHaveLength(1);
+	idle();
+	expect(log.slice(3)).toEqual(['waiting', 'settled', 'start', 'near']);
+});
+
+test('an idle call that still runs after the reader left opens nothing', () => {
+	const { reach, log, pending } = openReach();
+	reach.setNear(true);
+	const [late] = pending;
+	reach.setNear(false);
+	late();
+	expect(log).not.toContain('start');
+	reach.setNear(true);
+	expect(pending).toHaveLength(1);
+});
+
+test('the reach is a share of the viewport height in pixels', () => {
+	expect(readReachMargin(844, 1)).toBe('844px 0px');
+	expect(readReachMargin(900, 0.5)).toBe('450px 0px');
 });
 
 class TestWorker extends EventTarget {

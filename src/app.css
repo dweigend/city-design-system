@@ -384,7 +384,7 @@
 	.explainer-modules dd > .small { margin-inline-start: var(--space-2); }
 	/* A still keeps the picture of a stage scene; the one live stage lies over it while in use. */
 	.stage-still { position: relative; background: var(--paper); }
-	.stage-still > canvas { visibility: hidden; }
+	.stage-still > canvas { visibility: hidden; object-fit: cover; }
 	.stage-still:is([data-state='still'], [data-state='live']) > canvas { visibility: visible; }
 	.stage-still-live { position: absolute; inset: 0; }
 	.stage-still-live > .frame { inline-size: 100%; block-size: 100%; aspect-ratio: auto; border: 0; }
@@ -399,6 +399,7 @@
 	[data-stills='unavailable'] .explainer-visual { display: none; }
 	@media (max-width: 720px) {
 		.explainer { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+		.explainer-visual > .frame { aspect-ratio: 3 / 2; }
 		.explainer-modules > div { grid-template-columns: minmax(0, 1fr); }
 	}
 	.story-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
@@ -1019,20 +1020,48 @@
 	padding-inline-start: calc(4px + var(--code-indent));
 	text-indent: calc(-1 * var(--code-indent));
 }
-.code-editor .code-indent-4 { --code-indent: 4ch; }
-.code-editor .code-indent-5 { --code-indent: 5ch; }
-.code-editor .code-indent-6 { --code-indent: 6ch; }
-.code-editor .code-indent-7 { --code-indent: 7ch; }
-.code-editor .code-indent-8 { --code-indent: 8ch; }
-.code-editor .code-indent-9 { --code-indent: 9ch; }
-.code-editor .code-indent-10 { --code-indent: 10ch; }
-.code-editor .code-indent-11 { --code-indent: 11ch; }
-.code-editor .code-indent-12 { --code-indent: 12ch; }
-.code-editor .code-indent-13 { --code-indent: 13ch; }
-.code-editor .code-indent-14 { --code-indent: 14ch; }
-.code-editor .code-indent-15 { --code-indent: 15ch; }
-.code-editor .code-indent-16 { --code-indent: 16ch; }
-.code-editor .code-editor-host .code-editor-token { white-space: nowrap; }
+.code-editor .code-indent-4 {
+	--code-indent: 4ch;
+}
+.code-editor .code-indent-5 {
+	--code-indent: 5ch;
+}
+.code-editor .code-indent-6 {
+	--code-indent: 6ch;
+}
+.code-editor .code-indent-7 {
+	--code-indent: 7ch;
+}
+.code-editor .code-indent-8 {
+	--code-indent: 8ch;
+}
+.code-editor .code-indent-9 {
+	--code-indent: 9ch;
+}
+.code-editor .code-indent-10 {
+	--code-indent: 10ch;
+}
+.code-editor .code-indent-11 {
+	--code-indent: 11ch;
+}
+.code-editor .code-indent-12 {
+	--code-indent: 12ch;
+}
+.code-editor .code-indent-13 {
+	--code-indent: 13ch;
+}
+.code-editor .code-indent-14 {
+	--code-indent: 14ch;
+}
+.code-editor .code-indent-15 {
+	--code-indent: 15ch;
+}
+.code-editor .code-indent-16 {
+	--code-indent: 16ch;
+}
+.code-editor .code-editor-host .code-editor-token {
+	white-space: nowrap;
+}
 .code-editor .code-editor-host .cm-gutters {
 	background: var(--paper-2);
 	color: var(--ink-2);

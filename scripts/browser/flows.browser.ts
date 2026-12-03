@@ -2533,6 +2533,14 @@ for (const { route, titles } of explainerChapters) {
 				await expect(third.getByRole('button', { name: 'Explore in 3D' })).toBeFocused();
 				await expect(section).toHaveAttribute('data-stills', 'ready');
 
+				// Focus that leaves the row ends its live view, as a leaving pointer does.
+				await page.keyboard.press('Enter');
+				await expectStills(frames, ['still', 'still', 'live']);
+				await page.keyboard.press('Shift+Tab');
+				await expect(second.getByRole('button', { name: 'Explore in 3D' })).toBeFocused();
+				await expectStills(frames, ['still', 'still', 'still']);
+				await expect(section).toHaveAttribute('data-stills', 'ready');
+
 				// A new theme makes every still outdated; they are taken again from the kept scenes.
 				await page
 					.getByRole('radiogroup', { name: 'Theme' })
@@ -2574,3 +2582,49 @@ journeys('moves the live stage with the mouse and returns to the still', async (
 	await expectStills(frames, ['still', 'still', 'still']);
 	await expect(page.locator(everyStage)).toHaveCount(2);
 });
+
+// Out of reach the parked stage gives its device back after a grace time, and a reader who
+// returns gets a new stage in the same slot. A frame that changes its shape, as rows do between
+// the desktop and the phone layout, gets a new still instead of a stretched one.
+journeys(
+	'releases the parked stage, opens it again and retakes stills for a new shape',
+	async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open(page, '/landscape');
+		const section = page.getByRole('region', { name: 'How it works' });
+		await section.scrollIntoViewIfNeeded();
+		await expect(section).toHaveAttribute('data-stills', 'ready', { timeout: 60_000 });
+		const frames = section.locator('.stage-still');
+		const stills = section.getByRole('img');
+		const shape = (still: Locator) =>
+			still.evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.height);
+		expect(await shape(stills.first())).toBeCloseTo(4 / 3, 1);
+
+		// A hero in fullscreen covers the explainers, which counts as out of reach.
+		await page.getByRole('button', { name: 'Enter fullscreen' }).click();
+		await expect(section).toHaveAttribute('data-stills', 'released', { timeout: 15_000 });
+		await expect(page.locator(everyStage)).toHaveCount(1);
+		await expectStills(frames, ['still', 'still', 'still']);
+		await page.getByRole('button', { name: 'Exit fullscreen' }).click();
+		await expect(section).toHaveAttribute('data-stills', 'released');
+
+		const first = section.getByRole('listitem').first();
+		await first.getByRole('button', { name: 'Explore in 3D' }).click();
+		await expectStills(frames, ['live', 'still', 'still']);
+		const stage = section.locator(everyStage);
+		await expect(stage).toBeVisible();
+		await expect(page.locator(everyStage)).toHaveCount(2);
+		await first.getByRole('button', { name: 'Back to still' }).click();
+		await expectStills(frames, ['still', 'still', 'still']);
+
+		await page.setViewportSize({ width: 390, height: 844 });
+		await section.scrollIntoViewIfNeeded();
+		for (const still of await stills.all()) {
+			await expect(still).toHaveAttribute('data-captures', '2');
+			expect(await shape(still)).toBeCloseTo(3 / 2, 1);
+			expect(await stillColors(still)).toBeGreaterThan(1);
+		}
+		await expect(section).toHaveAttribute('data-stills', 'ready');
+		await expect(page.locator(everyStage)).toHaveCount(2);
+	}
+);

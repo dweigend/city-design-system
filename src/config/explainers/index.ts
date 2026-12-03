@@ -18,19 +18,26 @@ export const settings = defineSettings({
 		rationale: 'The hero keeps the first frames; a busy page still shows its explainers soon.'
 	},
 	explainerMaxTriangles: {
-		value: 60_000,
+		value: 36_000,
 		unit: 'triangles',
 		meaning: 'Maximum triangles in one explainer scene',
 		bounds: { min: 1 },
 		rationale:
-			'A city scene stands on a valley window of up to 36,000 triangles and adds its envelope; the stage builds this within one frame.'
+			'The size of the largest valley window. A scene sends only what its picture draws, so the stage builds it within one frame.'
 	},
 	explainerMaxDrawables: {
-		value: 96,
+		value: 64,
 		unit: 'drawables',
 		meaning: 'Maximum drawables in one explainer scene',
 		bounds: { min: 1 },
 		rationale: 'Bounds stage setup and draw calls of a mini view independently of mesh size.'
+	},
+	explainerMaxTerrainFields: {
+		value: 1,
+		unit: 'fields',
+		meaning: 'Maximum distinct terrain fields in one explainer scene',
+		bounds: { min: 0 },
+		rationale: 'A mini view stands on one ground; each field is a texture the stage uploads.'
 	},
 	explainerMaxWords: {
 		value: 60,

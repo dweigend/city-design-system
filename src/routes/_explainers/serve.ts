@@ -3,20 +3,28 @@ import { defaults } from '../../config/explainers';
 import type { ExplainerScene, ExplainerScenes } from './types';
 import { packScene, type ExplainerReply } from './wire';
 
-/** Counts what a scene asks of the stage. Throws RangeError when it exceeds the budget of a
- * mini view. */
+/** Counts what a scene asks of the stage: its drawables, their triangles and the distinct
+ * terrain fields they sample. Throws RangeError when one exceeds the budget of a mini view. */
 export function measureScene({ layers }: ExplainerScene) {
-	const drawables = Object.values(layers).flat();
-	const triangles = readDrawableTriangleCount(drawables);
-	if (drawables.length > defaults.explainerMaxDrawables)
-		throw new RangeError(
-			`An explainer scene holds at most ${defaults.explainerMaxDrawables} drawables`
-		);
-	if (triangles > defaults.explainerMaxTriangles)
-		throw new RangeError(
-			`An explainer scene holds at most ${defaults.explainerMaxTriangles} triangles`
-		);
-	return { drawables: drawables.length, triangles };
+	const parts = Object.values(layers).flat();
+	const measured = {
+		drawables: parts.length,
+		triangles: readDrawableTriangleCount(parts),
+		fields: new Set(
+			parts.flatMap(({ terrainField }) => (terrainField ? [terrainField.samples] : []))
+		).size
+	};
+	const limits = [
+		['drawables', defaults.explainerMaxDrawables],
+		['triangles', defaults.explainerMaxTriangles],
+		['fields', defaults.explainerMaxTerrainFields]
+	] as const;
+	for (const [name, limit] of limits)
+		if (measured[name] > limit)
+			throw new RangeError(
+				`An explainer scene holds at most ${limit} ${name}, not ${measured[name]}`
+			);
+	return measured;
 }
 
 /** Builds the scenes one after another and posts each as soon as it exists, so the first

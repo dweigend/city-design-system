@@ -1,40 +1,24 @@
-import { cityVolumeParams } from '$lib/domain/city-volume';
-import {
-	cityPresentation,
-	type CityDrawable,
-	type FocusChoice
-} from '$lib/scene/city-volume-projection';
 import { defineExplainers } from '../_explainers/types';
-import { readCityFit, readCityStepFocus } from './city';
-import { cityExplainerViews, type CityExplainerScene } from './explainer-scenes';
+import { readCityFit } from './city';
+import {
+	cityExplainerSteps,
+	presentCityScene,
+	type CityExplainerId,
+	type CityExplainerScene
+} from './explainer-scenes';
 
 /** Frame width in meters of the lattice explainer: close enough to read single members. */
 const latticeFrameWidthM = 700;
 
-/** Frames and presents a received city scene like the hero step it follows: the same focus
- * levels, height profile and camera law. These hold functions, so they are built on the page. */
-function compose(step: '01' | '02' | '04', focus?: FocusChoice, width?: number) {
-	return ({ layers, data }: CityExplainerScene) => {
+/** Frames a received city scene with the hero's camera law and presents it like the hero step
+ * it follows. */
+function compose(id: CityExplainerId, width?: number) {
+	return (scene: CityExplainerScene) => {
+		const { data } = scene;
 		if (!data) throw new Error('A city scene needs its framing data');
-		const { terrain = [], plan = [], members = [] } = layers;
-		// The worker's envelope keeps the focus metadata of every district drawable.
-		const envelope = (layers.envelope ?? []) as readonly CityDrawable[];
-		const ground = [...terrain, ...plan];
 		return {
-			drawables: [...ground, ...envelope, ...members],
-			fit: readCityFit(data.relief, data.subject, width, [0, 0]),
-			presentation: cityPresentation({
-				terrain: ground,
-				envelope,
-				members,
-				focus: readCityStepFocus(step, data.shares, plan, focus).active,
-				peak: step === '01' ? 0 : data.peak,
-				relief: data.relief,
-				trueScale: false,
-				maxProfileScale: data.maxProfileScale,
-				levelHeightM: data.levelHeightM,
-				taper: cityVolumeParams.taper.default
-			})
+			...presentCityScene(id, scene),
+			fit: readCityFit(data.relief, data.subject, width, [0, 0])
 		};
 	};
 }
@@ -66,8 +50,8 @@ export const explainers = defineExplainers({
 					role: 'drapes plan and water cells'
 				}
 			],
-			view: cityExplainerViews.grid,
-			compose: compose('01')
+			view: cityExplainerSteps.grid.view,
+			compose: compose('grid')
 		},
 		{
 			id: 'skyline',
@@ -91,8 +75,8 @@ export const explainers = defineExplainers({
 					role: 'draws the stepped envelope'
 				}
 			],
-			view: cityExplainerViews.skyline,
-			compose: compose('02')
+			view: cityExplainerSteps.skyline.view,
+			compose: compose('skyline')
 		},
 		{
 			id: 'lattice',
@@ -111,8 +95,8 @@ export const explainers = defineExplainers({
 					role: 'projects members onto the terrain'
 				}
 			],
-			view: cityExplainerViews.lattice,
-			compose: compose('04', 'lattice', latticeFrameWidthM)
+			view: cityExplainerSteps.lattice.view,
+			compose: compose('lattice', latticeFrameWidthM)
 		}
 	]
 });

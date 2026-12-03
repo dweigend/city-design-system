@@ -193,8 +193,7 @@ const city: DesignPrinciple[] = [
 		id: 'CITY-17',
 		page: 'city',
 		title: 'Elevated spans land on occupied buildings',
-		rule:
-			'A building span joins two clear openings on occupied faces, with people entering through reachable stairs and landings and water and energy using directed terminals and risers.',
+		rule: 'A building span joins two clear openings on occupied faces, with people entering through reachable stairs and landings and water and energy using directed terminals and risers.',
 		reason:
 			'Both owners must support the span. Commit the openings together after checking the swept section. Surveyed rail and ground crossings use their own bearings and approaches.',
 		decided: '2026-12-02',

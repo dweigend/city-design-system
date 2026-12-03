@@ -50,5 +50,13 @@ function create(options: StageOptions) {
 /** Opens a WebGPU stage on the supplied canvas. Rejects if WebGPU cannot initialise. */
 export const Stage = Object.freeze({ create });
 
+/** Orders stages that replace each other in one place, so only one of them holds a device. */
+export {
+	/** Creates a slot in which the next stage opens after the last one was deleted. */
+	createStageSlot,
+	/** One device slot for stages that replace each other. */
+	type StageSlot
+} from './slot';
+
 /** Checks whether an ordered drawable update can reuse the stage's current geometry. */
 export { hasSameGeometry as readGeometryMatch } from './content';

@@ -42,7 +42,6 @@ Modules under `src/lib/ui` are presentational and are demonstrated on the `/inte
 Modules under `src/lib/ui/file-picker` are presentational and are demonstrated on the `/sandbox` page instead of carrying `contract.test.ts` and `example.ts`.
 Modules under `src/lib/ui/scale-legend` are presentational and are demonstrated on the `/city` page instead of carrying `contract.test.ts` and `example.ts`.
 Modules under `src/lib/scene/stage-view` are presentational and are demonstrated on the `/sandbox` page instead of carrying `contract.test.ts` and `example.ts`.
-Modules under `src/lib/scene/stage-stills` are presentational and are demonstrated on the `/landscape` page instead of carrying `contract.test.ts` and `example.ts`.
 
 ## Object contract
 

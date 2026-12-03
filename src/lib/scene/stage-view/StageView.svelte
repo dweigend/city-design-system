@@ -6,6 +6,7 @@
 		stageNavigation,
 		type Display,
 		type Presentation,
+		type StageSlot,
 		type View,
 		type ViewFit,
 		type Viewport
@@ -27,6 +28,9 @@
 		 * the canvas holding the image just rendered; it is valid to copy during this call only. */
 		onRender?: (drawables: readonly Drawable[], frame: HTMLCanvasElement) => void;
 		onUnavailable?: () => void;
+		/** Shared by views that replace each other in one place: this view opens its stage only
+		 * after the previous view of the slot deleted its own. Read once, when the view mounts. */
+		slot?: StageSlot;
 		onGroundPointer?: (pointer: GroundPointer) => void;
 		/** Set true for primary-drag pan, or false to reserve primary drag for a tool. */
 		panOnDrag?: boolean;
@@ -56,6 +60,7 @@
 		onViewport,
 		onRender,
 		onUnavailable,
+		slot,
 		onGroundPointer,
 		panOnDrag,
 		touchOrbit,
@@ -112,14 +117,22 @@
 		let mounted = true;
 		let openedStage: typeof stage;
 		let resize: ResizeObserver | undefined;
-		void Stage.create({
-			canvas: target,
-			landscape,
-			fit,
-			onViewport: (value) => onViewport?.(value),
-			onRender: (shown) => onRender?.(shown, target)
-		}).then(
+		const create = () =>
+			Stage.create({
+				canvas: target,
+				landscape,
+				fit,
+				onViewport: (value) => onViewport?.(value),
+				onRender: (shown) => onRender?.(shown, target)
+			});
+		// In a slot the stage waits until the stage it replaces has released its device.
+		const turn = untrack(() => slot)?.take();
+		const started: Promise<typeof stage> = turn
+			? turn.ready.then(() => (mounted ? create() : undefined))
+			: create();
+		const opening = started.then(
 			(opened) => {
+				if (!opened) return;
 				if (!mounted) return opened.delete();
 				openedStage = opened;
 				resize = new ResizeObserver(([entry]) => {
@@ -140,7 +153,9 @@
 			mounted = false;
 			listeners.abort();
 			resize?.disconnect();
-			void openedStage?.delete();
+			const deleted = openedStage?.delete();
+			// A stage still opening deletes itself; the turn ends after either deletion.
+			turn?.close(Promise.all([opening, deleted]));
 		};
 	});
 

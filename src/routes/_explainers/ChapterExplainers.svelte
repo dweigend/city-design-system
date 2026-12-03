@@ -6,6 +6,7 @@
 	import { IconButton } from '$lib/ui/icon-button';
 	import { defaults } from '../../config/explainers';
 	import { openExplainers } from './client';
+	import { createReach, readReachMargin } from './reach';
 	import { composeScene, type Explainers, type ExplainerScene } from './types';
 
 	// The three explainers of a chapter (UI-3): every mini view starts as a still, and one
@@ -30,57 +31,73 @@
 		}
 	}
 
+	/** The hero keeps the first frames: scenes start once the main thread is idle. */
+	const idle = {
+		request(run: () => void) {
+			if (typeof requestIdleCallback === 'function') {
+				const handle = requestIdleCallback(run, { timeout: defaults.explainerIdleTimeoutMs });
+				return () => cancelIdleCallback(handle);
+			}
+			const handle = setTimeout(run);
+			return () => clearTimeout(handle);
+		}
+	};
+
 	onMount(() => {
 		if (!section) return;
+		const target = section;
 		let intersecting = false;
-		let started = false;
-		let cancel: (() => void) | undefined;
 		let client: ReturnType<typeof openExplainers> | undefined;
 		const listeners = new AbortController();
-
-		function start() {
-			started = true;
-			client = openExplainers(
-				open,
-				items.map(({ id }) => id),
-				receive
-			);
-			update();
-		}
-
-		/** The hero keeps the first frames: scenes start once the main thread is idle. */
-		function request() {
-			requested = true;
-			if (typeof requestIdleCallback === 'function') {
-				const handle = requestIdleCallback(start, { timeout: defaults.explainerIdleTimeoutMs });
-				cancel = () => cancelIdleCallback(handle);
-			} else {
-				const handle = setTimeout(start);
-				cancel = () => clearTimeout(handle);
-			}
-		}
+		const reach = createReach(idle, {
+			start: () => {
+				client = openExplainers(
+					open,
+					items.map(({ id }) => id),
+					receive
+				);
+			},
+			onNear: stills.setNear,
+			onWaiting: (waiting) => (requested = waiting)
+		});
 
 		function update() {
-			const near =
-				intersecting && document.visibilityState === 'visible' && !document.fullscreenElement;
-			if (near && !requested) request();
-			if (started) stills.setNear(near);
+			reach.setNear(
+				intersecting && document.visibilityState === 'visible' && !document.fullscreenElement
+			);
 		}
 
-		const reach = new IntersectionObserver(
-			([entry]) => {
-				intersecting = entry.isIntersecting;
-				update();
-			},
-			{ rootMargin: `${defaults.explainerReachViewports * 100}% 0px` }
-		);
-		reach.observe(section);
+		/** The reach is a share of the viewport height, so a new height needs a new observer. */
+		let observer: IntersectionObserver | undefined;
+		function observe() {
+			observer?.disconnect();
+			observer = new IntersectionObserver(
+				([entry]) => {
+					intersecting = entry.isIntersecting;
+					update();
+				},
+				{ rootMargin: readReachMargin(window.innerHeight, defaults.explainerReachViewports) }
+			);
+			observer.observe(target);
+		}
+
+		observe();
 		for (const type of ['visibilitychange', 'fullscreenchange'])
 			document.addEventListener(type, update, { signal: listeners.signal });
+		let height = window.innerHeight;
+		window.addEventListener(
+			'resize',
+			() => {
+				if (window.innerHeight === height) return;
+				height = window.innerHeight;
+				observe();
+			},
+			{ signal: listeners.signal }
+		);
 		return () => {
-			reach.disconnect();
+			observer?.disconnect();
 			listeners.abort();
-			cancel?.();
+			reach.close();
 			client?.close();
 		};
 	});
@@ -126,6 +143,7 @@
 					{...scene}
 					{landscape}
 					interactive={stills.live !== undefined}
+					slot={stills.slot}
 					onRender={stills.onRender}
 					onUnavailable={stills.onUnavailable}
 				/>
