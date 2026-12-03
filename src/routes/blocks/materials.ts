@@ -1,4 +1,5 @@
 import { familyNames, modelTones, type Family, type ModelTone } from '../../lib/domain/material';
+import { readDefaultTone } from '../../lib/scene/surface';
 
 /** The role slots the cut-out emits (MAT-1). Geometry names the slot; this table paints it. */
 export const slotIds = [
@@ -45,11 +46,10 @@ export const familyLabels: Readonly<Record<Family, string>> = {
 };
 
 /** Families whose face takes a tone from the model palette. */
-const tintedFamilies: ReadonlySet<Family> = new Set(['board', 'perforated']);
 
 /** Whether the family's face takes a tone. */
 export function isTinted(family: Family) {
-	return tintedFamilies.has(family);
+	return readDefaultTone(family) !== undefined;
 }
 
 /** Keeps a tone only on a tinted family, so a material compares equal however it was reached. */
@@ -57,7 +57,8 @@ export function readSlotMaterial(family: Family, tone?: ModelTone): SlotMaterial
 	if (!familyNames.includes(family)) throw new RangeError(`Unknown family "${family}"`);
 	if (tone !== undefined && !modelTones.includes(tone))
 		throw new RangeError(`Unknown tone "${tone}"`);
-	return isTinted(family) ? { family, tone: tone ?? 'white' } : { family };
+	const fallback = readDefaultTone(family);
+	return fallback === undefined ? { family } : { family, tone: tone ?? fallback };
 }
 
 const m = readSlotMaterial;

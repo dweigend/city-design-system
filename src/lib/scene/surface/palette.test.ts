@@ -135,7 +135,8 @@ test('model materials use model tones only, and the transparency view is neutral
 
 /** Every declaration of every rule whose selector starts with the dark theme. */
 const darkDeclarations = [...css.matchAll(/^\[data-theme='dark'\][^{]*\{([^}]*)\}/gm)].flatMap(
-	([, body]) => [...body.matchAll(/^\s*([\w-]+):\s*([^;]+);/gm)].map(([, name, value]) => ({ name, value }))
+	([, body]) =>
+		[...body.matchAll(/^\s*([\w-]+):\s*([^;]+);/gm)].map(([, name, value]) => ({ name, value }))
 );
 /** Words a colour value may hold besides custom properties: functions, spaces and channels. */
 const colourWords = new Set([
@@ -163,7 +164,9 @@ test('every dark colour is a ladder step: no literal, hex or named colour in any
 			.replace(/var\(--[\w-]+\)/g, '')
 			.match(/[a-z][\w-]*/gi)
 			?.filter((word) => !colourWords.has(word));
-		const literal = /#[\da-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch)\(|\boklch\(\s*[\d.]/i.test(value);
+		const literal = /#[\da-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch)\(|\boklch\(\s*[\d.]/i.test(
+			value
+		);
 		expect({ name, value, literal, words: words ?? [] }).toEqual({
 			name,
 			value,

@@ -54,6 +54,8 @@ export {
 	modelTones,
 	/** Paints compatible cladding groups by family, tone, level and slot. */
 	paintClad,
+	/** The tone a tinted family takes by default, undefined for an untinted family. */
+	readDefaultTone,
 	/** Paints the grove's three role slots as quiet matte model materials. */
 	projectGrove,
 	/** Resolves a family slot surface and applies the selected tone for tinted families. */

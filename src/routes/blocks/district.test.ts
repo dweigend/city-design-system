@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { defaults } from '../../config/blocks-board';
 import type { Vec3 } from '../../lib/core/geometry';
-import { buildDistrict, presentDistrict, readSlotElement } from './district';
+import { buildDistrict, presentDistrict, readPickTargets, readSlotElement } from './district';
 import { districtGrid, houses, readGroundSlot } from './grid';
 import {
 	matchPreset,
@@ -60,6 +60,7 @@ test('presets cover every slot with a palette family and are recognised again', 
 	expect(matchPreset(setSlotMaterial(memphis, 'facade', readSlotMaterial('cork')))).toBeUndefined();
 	expect(readSlotMaterial('cork', 'pink')).toEqual({ family: 'cork' });
 	expect(readSlotMaterial('board')).toEqual({ family: 'board', tone: 'white' });
+	expect(readSlotMaterial('perforated')).toEqual({ family: 'perforated', tone: 'orange' });
 	expect(() => readPreset('missing')).toThrow(RangeError);
 });
 
@@ -94,4 +95,27 @@ test('a ray from above picks the roof of the tower, and a ray past the block pic
 	);
 	expect(side?.element).toBe('tower');
 	expect(side?.slot === 'accent' || side?.slot === 'plinth').toBe(true);
+});
+
+test('a tree crown in front of the lawn hides it from a pick', () => {
+	const parts = buildDistrict(memphis, options);
+	const canopy = parts.find(({ drawable }) => drawable.id === 'grove/canopy');
+	if (canopy?.drawable.shape.kind !== 'mesh') throw new Error('Expected a canopy mesh');
+	const { positions, indices } = canopy.drawable.shape;
+	const corner = (k: number, axis: number) => positions[indices[k] * 3 + axis];
+	const center = [0, 1].map((axis) => (corner(0, axis) + corner(1, axis) + corner(2, axis)) / 3);
+	const ray = { origin: [center[0], center[1], 100] as Vec3, direction: [0, 0, -1] as Vec3 };
+	const hit = pickNearest(ray, readPickTargets(parts));
+	expect(hit?.drawable.id).toStartWith('grove/');
+	expect(hit?.slot).toBeUndefined();
+	const lawn = pickNearest(ray, readPickTargets(parts.filter(({ slot }) => slot)));
+	expect(lawn?.slot).toBe('lawn');
+});
+
+test('the single view keeps the chosen house when it carries the chosen slot', () => {
+	const parts = buildDistrict(memphis, options);
+	expect(readSlotElement(parts, 'roof', 'tower')).toBe('tower');
+	expect(readSlotElement(parts, 'plinth', 'studio')).toBe('studio');
+	expect(readSlotElement(parts, 'accent', 'hall')).toBe('tower');
+	expect(readSlotElement(parts, 'roof')).toBe(readSlotElement(parts, 'roof', 'water'));
 });

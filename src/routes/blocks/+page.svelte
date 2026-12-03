@@ -21,7 +21,13 @@
 	import ModuleCatalogue from './ModuleCatalogue.svelte';
 	import { chapterAt } from '../chapters';
 	import type { ModuleRow } from '../../../scripts/module-catalogue';
-	import { buildDistrict, presentDistrict, readSlotElement, type DistrictPart } from './district';
+	import {
+		buildDistrict,
+		presentDistrict,
+		readPickTargets,
+		readSlotElement,
+		type DistrictPart
+	} from './district';
 	import { elementLabels, type ElementId } from './grid';
 	import {
 		familyLabels,
@@ -74,12 +80,7 @@
 	const drawables = $derived(
 		presentDistrict(parts, selected, mode === 'single' ? element : undefined)
 	);
-	const targets = $derived(
-		parts
-			.filter(({ slot, drawable }) => slot && drawable.fillVisible !== false)
-			.filter((part) => mode === 'district' || part.element === element)
-			.map((part) => ({ value: part, shape: part.drawable.shape }))
-	);
+	const targets = $derived(readPickTargets(parts, mode === 'single' ? element : undefined));
 	const current = $derived(materials[selected]);
 	const fit = $derived({
 		fill: mode === 'district' ? defaults.districtFitFill : defaults.singleFitFill,
@@ -94,7 +95,7 @@
 
 	function selectSlot(slot: SlotId) {
 		selected = slot;
-		element = readSlotElement(parts, slot) ?? element;
+		element = readSlotElement(parts, slot, element) ?? element;
 		status = '';
 	}
 

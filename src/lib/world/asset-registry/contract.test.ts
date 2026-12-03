@@ -8,11 +8,19 @@ import {
 	type CellSubgridGenerator,
 	type Parcel
 } from '../../domain/cell-space';
-import { createSupportedFrame } from '../../domain/structure';
+import {
+	createCityLattice,
+	type CityLattice,
+	type LatticeVariant,
+	type StructuralColumn
+} from '../../domain/city-volume';
+import { createSupportedFrame, portalExample } from '../../domain/structure';
 import {
 	buildAsset,
 	buildAssetResult,
 	cityAssetRegistryRevision,
+	type AssetDefinition,
+	type CityAssetHost,
 	type Placement,
 	InvalidAssetParamsError,
 	listAssets,
@@ -514,4 +522,142 @@ test('rejects a missing or occupied socket and preserves oriented docking bounds
 			13
 		)
 	).toThrow(/occupied-overlap/);
+});
+
+// A fixed metric host of every registered kind, so the whole catalogue builds without a page.
+const matrixPlotM = 16;
+const matrixBayM = 8;
+const matrixLattices = new Map<LatticeVariant, CityLattice>();
+const matrixColumn: StructuralColumn = {
+	planCellId: 'matrix',
+	corners: [
+		{ id: 'a', position: [0, 0, 0] },
+		{ id: 'b', position: [matrixBayM, 0, 0.5] },
+		{ id: 'c', position: [matrixBayM, matrixBayM, 1.2] },
+		{ id: 'd', position: [0, matrixBayM, 0.3] }
+	],
+	neighbors: [null, null, null, null],
+	levels: 2
+};
+
+function readMatrixLattice(variant: LatticeVariant) {
+	const cached = matrixLattices.get(variant);
+	if (cached) return cached;
+	const lattice = createCityLattice([matrixColumn], 0, variant);
+	matrixLattices.set(variant, lattice);
+	return lattice;
+}
+
+function matrixHost({ id, kind }: AssetDefinition): CityAssetHost {
+	switch (kind) {
+		case 'park':
+		case 'house':
+			return {
+				kind: 'parcel',
+				parcel: {
+					id,
+					corners: [
+						{ id: 'a', position: [0, 0] },
+						{ id: 'b', position: [matrixPlotM, 0] },
+						{ id: 'c', position: [matrixPlotM, matrixPlotM] },
+						{ id: 'd', position: [0, matrixPlotM] }
+					],
+					frontage: [parcelEdgeId('a', 'b')],
+					baseZ: 0,
+					storeyCount: 10
+				}
+			};
+		case 'access':
+			return id === 'access/stair'
+				? {
+						kind: 'plan-edge',
+						id,
+						points: [
+							[0, 0, 0],
+							[9, 0, 3],
+							[9, 3, 3]
+						]
+					}
+				: {
+						kind: 'graph-edge',
+						id,
+						points: [
+							[0, 0, 3],
+							[6, 0, 3],
+							[11, 3, 3]
+						],
+						supports: [
+							{ base: [1, 0, 0], top: [0, 0, 3] },
+							{ base: [11, 3, 0], top: [11, 3, 3] }
+						]
+					};
+		case 'rail':
+			return {
+				kind: 'graph-edge',
+				id,
+				points:
+					id === 'rail/pier'
+						? [
+								[0, 0, 0],
+								[1.6, 0, 7]
+							]
+						: [
+								[0, 0, 1],
+								[10, 3, 1]
+							]
+			};
+		case 'surface':
+		case 'sculpture':
+			return { kind: 'ground', point: [0, 0, 0] };
+		case 'structure':
+			return { kind: 'frame', id, graph: portalExample().graph };
+		case 'lattice': {
+			const level = ['lattice/antiprism', 'lattice/diagrid', 'lattice/tree'].includes(id) ? 2 : 0;
+			const bay = readMatrixLattice('box').cells.find((cell) => cell.level === level);
+			if (!bay) throw new Error(`Missing matrix bay at level ${level}`);
+			return {
+				kind: 'lattice-bay',
+				id: bay.id,
+				model: 'box',
+				datumZ: 0,
+				readLattice: readMatrixLattice
+			};
+		}
+		default:
+			throw new Error(`Missing matrix host for ${id}`);
+	}
+}
+
+test('builds every registered asset at defaults and every combination of parameter bounds', () => {
+	const assets = listAssets();
+	expect(assets).toHaveLength(27);
+	for (const entry of assets) {
+		const host = matrixHost(entry);
+		const edges = Object.entries(entry.params).reduce<Record<string, number>[]>(
+			(rows, [key, { min, max }]) =>
+				rows.flatMap((row) => [
+					{ ...row, [key]: min },
+					{ ...row, [key]: max }
+				]),
+			[{}]
+		);
+		for (const overrides of [{}, ...edges]) {
+			const object = buildAsset(entry.id, host, overrides, 37);
+			expect(object).toEqual(buildAsset(entry.id, host, overrides, 37));
+			expect(object.parts.length).toBeGreaterThan(0);
+			if (entry.kind !== 'park') expect(object.anchors.length).toBeGreaterThan(0);
+			for (const { slot, shape } of object.parts) {
+				expect(object.slots).toContain(slot);
+				expect(JSON.stringify(shape)).not.toMatch(
+					/"(?:colou?r|material|finish|token)"|#[a-f\d]{3,8}\b/i
+				);
+			}
+		}
+	}
+});
+
+test('places a frame on a resolved lattice bay', () => {
+	const frame = buildAsset('structure/frame-bay', matrixHost(readAsset('lattice/box')), {}, 37);
+	expect(frame.parts.length).toBeGreaterThan(0);
+	expect(frame.anchors.length).toBeGreaterThan(0);
 });

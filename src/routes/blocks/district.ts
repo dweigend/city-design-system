@@ -195,9 +195,12 @@ export function buildDistrict(materials: SlotMaterials, options: DistrictOptions
 	];
 }
 
-/** The element that first carries a slot, for the single view of a slot chosen in the sidebar. */
-export function readSlotElement(parts: readonly DistrictPart[], slot: SlotId) {
-	return parts.find((part) => part.slot === slot)?.element;
+/** The element shown for a slot chosen in the sidebar: the current element when it carries the
+ * slot, otherwise the first element that does. */
+export function readSlotElement(parts: readonly DistrictPart[], slot: SlotId, current?: ElementId) {
+	const carriers = parts.filter((part) => part.slot === slot);
+	if (carriers.some((part) => part.element === current)) return current;
+	return carriers[0]?.element;
 }
 
 /** Drawables of the whole cut-out or of one element. Parts outside the selected slot mix toward
@@ -214,4 +217,13 @@ export function presentDistrict(
 				? drawable
 				: { ...drawable, colorMix: { token: '--paper', amount: dimAmount } }
 		);
+}
+
+/** Pick targets of every visible filled part, optionally of one element only, so a part in
+ * front hides the parts behind it even when it carries no editable slot. */
+export function readPickTargets(parts: readonly DistrictPart[], element?: ElementId) {
+	return parts
+		.filter(({ drawable }) => drawable.fillVisible !== false && drawable.visible !== false)
+		.filter((part) => element === undefined || part.element === element)
+		.map((part) => ({ value: part, shape: part.drawable.shape }));
 }

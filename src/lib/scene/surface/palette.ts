@@ -29,6 +29,11 @@ const tintedDefault: Readonly<Partial<Record<Family, ModelTone>>> = {
 	perforated: 'orange'
 };
 
+/** The tone a tinted family takes when none is given, or undefined for an untinted family. */
+export function readDefaultTone(family: Family): ModelTone | undefined {
+	return Object.hasOwn(tintedDefault, family) ? tintedDefault[family] : undefined;
+}
+
 /** Model colours by family and slot (MAT-11): one even tone per face, black and white laminate,
  * dark perforations, milky acrylic over flat glowing dots, grain only on cork and card. */
 function normalRow(family: Family, tone: ModelTone | undefined): Row {
