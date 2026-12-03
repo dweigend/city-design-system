@@ -19,7 +19,7 @@ import {
 	readCitySeed,
 	riverCityRecipe
 } from '../../lib/world/city-site';
-import { createCityHouseStock } from '../../lib/world/house-site';
+import type { PlacedParcelHouse } from '../../lib/world/house-site';
 import {
 	readCityFit,
 	readCityPlanDrawables,
@@ -63,10 +63,10 @@ function readMiddle(outline: readonly Vec2[]): Vec2 {
 }
 
 function readHouses(
-	stock: ReturnType<typeof createCityHouseStock>,
+	buildings: readonly PlacedParcelHouse[],
 	toLocal: (x: number, y: number) => Vec2
 ): BaseCityHouse[] {
-	return stock.readBuildings().map(({ portal, space, house, groundZ }, index) => {
+	return buildings.map(({ portal, space, house, groundZ }, index) => {
 		const roofs = house.cells.flatMap(({ fromStorey, toStorey }, cell) =>
 			toStorey > fromStorey
 				? [
@@ -131,15 +131,7 @@ export function readBaseCity(seedText?: number | string | null) {
 	);
 	const ground = [...terrain.drawables, ...planLines, ...parcelDrawables];
 	const stock = readCityStock(site, layout, holdings, columns, terrain, ground);
-	const houses = readHouses(
-		createCityHouseStock(
-			site,
-			layout,
-			holdings,
-			new Map(columns.map((column) => [column.planCellId, column]))
-		),
-		terrain.toLocal
-	);
+	const houses = readHouses(stock.readBuildings(), terrain.toLocal);
 	const relief = site.valley.parameters.relief;
 	const tiles: readonly CityDrawable[] = stock.drawables;
 

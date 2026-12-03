@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { Random } from '../../lib/core/random';
@@ -22,7 +23,7 @@
 	];
 	const query = $derived(page.url.searchParams);
 
-	let seedText = $derived<number | string | null>(query.get('seed'));
+	const seedText = $derived((page.shallow?.url ?? page.url).searchParams.get('seed'));
 	let view = $derived<View>(query.get('view') === 'plan' ? 'plan' : 'iso');
 	let routeMode = $derived(query.get('route') === 'on' ? 'on' : 'off');
 	let requestedFocus = $derived<PathsFocusChoice | undefined>(
@@ -33,10 +34,15 @@
 	const paths = $derived(readCityPaths(base));
 	const showRoute = $derived(routeMode === 'on' && paths.route !== undefined);
 	const shown = $derived(presentCityPaths(base, paths, requestedFocus, view, showRoute));
-	const fit = $derived(base.readFit(view));
+	const fit = $derived(base.readFit(view, paths.landmarks));
 
 	function drawSeed() {
-		seedText = Math.floor(Random.create({ seed: base.seed }).derive('new-city').number() * 2 ** 32);
+		const next = Math.floor(
+			Random.create({ seed: base.seed }).derive('new-city').number() * 2 ** 32
+		);
+		const params = new URLSearchParams((page.shallow?.url ?? page.url).search);
+		params.set('seed', String(next));
+		void goto(resolve(`/paths?${params}`), { shallow: true, reset: false, replace: true });
 	}
 </script>
 
@@ -84,8 +90,9 @@
 
 <div class="chapter-notes stack">
 	<p class="lead">
-		These are the {base.houses.length} houses of the <a href={resolve('/city')}>City</a> chapter, on the
-		same ground and the same plan. Nothing was rebuilt for this page. It adds one layer: how people move.
+		These are the {base.houses.length} houses of the
+		<a href={resolve('/city') + '?seed=' + base.seed}>City</a> chapter, on the same ground and the same
+		plan. Nothing was rebuilt for this page. It adds one layer: how people move.
 	</p>
 	<p>
 		The pale lanes are ground kept free for walking; every house opens onto one. There are no roads

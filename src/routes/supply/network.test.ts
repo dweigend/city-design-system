@@ -18,7 +18,8 @@ const network = createMovementNetwork(
 		{ id: 'bd', kind: 'lane', nodeIds: ['b', 'd'], cost: 80 }
 	]
 );
-const flat = (x: number) => ({ height: 6 - x / 50, waterKind: null });
+const flat = (x: number) => ({ height: 6 - x / 50, waterKind: null, waterClearance: Infinity });
+const siting = { offsetM: 30, radiusM: { water: 10, power: 5 } };
 const houses: SupplyHouse[] = [
 	{ index: 0, nodeId: 'a', door: [0, 10], roofZ: 60 },
 	{ index: 1, nodeId: 'd', door: [100, 80], roofZ: 40 },
@@ -28,24 +29,44 @@ const site = { nodeId: 'c', ground: [230, 0, 2] as const };
 const options = { shift: [0, 0] as Vec2, liftM: 1, hasRiser: () => false };
 
 test('puts water on the lowest open ground and power farthest from it', () => {
-	const sites = readStoreSites(network, [], flat, { offsetM: 30, clearM: 10 });
+	const sites = readStoreSites(network, [], flat, siting);
 	expect(sites?.water.nodeId).toBe('c');
 	expect(sites?.power.nodeId).toBe('a');
 	expect(sites?.water.ground[0]).toBeGreaterThan(200);
 });
 
-test('keeps stores off water and clear of house corners', () => {
-	const wetEast = (x: number) => ({ height: 6 - x / 50, waterKind: x > 200 ? 'river' : null });
-	expect(readStoreSites(network, [], wetEast, { offsetM: 30, clearM: 10 })?.water.nodeId).not.toBe(
-		'c'
-	);
-	const corner: Vec2 = [230, 0];
-	expect(
-		readStoreSites(network, [corner], flat, { offsetM: 30, clearM: 10 })?.water.nodeId
-	).not.toBe('c');
-	expect(
-		readStoreSites({ nodes: network.nodes.slice(0, 1) }, [], flat, { offsetM: 30, clearM: 10 })
-	).toBeUndefined();
+test('keeps the whole store clear of water and house edges', () => {
+	const bank = (x: number) => ({
+		...flat(x),
+		waterClearance: Math.abs(235 - x),
+		waterKind: x > 235 ? 'river' : null
+	});
+	expect(readStoreSites(network, [], bank, siting)?.water.nodeId).not.toBe('c');
+
+	const wall: Vec2[] = [
+		[220, 0],
+		[240, 0],
+		[240, 60],
+		[220, 60]
+	];
+	expect(readStoreSites(network, [wall], flat, siting)?.water.nodeId).not.toBe('c');
+	const enclosing: Vec2[] = [
+		[205, -50],
+		[260, -50],
+		[260, 50],
+		[205, 50]
+	];
+	expect(readStoreSites(network, [enclosing], flat, siting)?.water.nodeId).not.toBe('c');
+});
+
+test('omits the pair when there are fewer than two clear sites', () => {
+	const wetExceptWest = (x: number) => ({
+		...flat(x),
+		waterClearance: 0 - x,
+		waterKind: x >= 0 ? 'river' : null
+	});
+	expect(readStoreSites(network, [], wetExceptWest, siting)).toBeUndefined();
+	expect(readStoreSites({ nodes: network.nodes.slice(0, 1) }, [], flat, siting)).toBeUndefined();
 });
 
 test('shares each lane between the houses that walk it and points it at the store', () => {

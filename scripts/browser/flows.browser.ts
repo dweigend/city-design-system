@@ -653,13 +653,19 @@ for (const width of [1440, 390]) {
 		await page.getByRole('radio', { name: 'Light', exact: true }).click();
 
 		const systems = hero.getByRole('radiogroup', { name: 'Systems' });
+		const pausedTime = await scrubber.getAttribute('aria-valuetext');
+		const builds = await canvas.getAttribute('data-stage-drawable-builds');
+		const center = await canvas.getAttribute('data-stage-center');
 		await renderedChange(canvas, () => systems.getByRole('radio', { name: 'Water' }).click());
 		await expect(day.locator('.transport-lane')).toHaveCount(4);
 		await renderedChange(canvas, () => systems.getByRole('radio', { name: 'Power' }).click());
 		await expect(day.locator('.transport-lane')).toHaveCount(2);
-		// A new layer keeps the paused moment instead of starting the day again.
+		// Layer changes keep the same clock, camera and meshes.
 		await expect(play).toBeVisible();
 		await renderedChange(canvas, () => systems.getByRole('radio', { name: 'Both' }).click());
+		await expect(scrubber).toHaveAttribute('aria-valuetext', pausedTime!);
+		await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds!);
+		await expect(canvas).toHaveAttribute('data-stage-center', center!);
 		const houses = hero.getByRole('radiogroup', { name: 'Houses' });
 		await renderedChange(canvas, () => houses.getByRole('radio', { name: 'Solid' }).click());
 		await hero.screenshot({ path: journeys.info().outputPath(`supply-${width}-solid.png`) });
@@ -701,6 +707,51 @@ journeys('rests the /supply day on its still under reduced motion', async ({ pag
 	await expect.poll(() => distinctPixels(canvas)).toBe(true);
 	await expectStageRests(page, canvas);
 });
+
+journeys('carries a selected city seed through Supply, Paths and City', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await open(page, '/supply?seed=42');
+	await readyStages(page, 1);
+	const notes = page.locator('.chapter-notes');
+	await notes.getByRole('link', { name: 'Paths', exact: true }).click();
+	await expect(page).toHaveURL(/\/paths\?seed=42$/);
+	await readyStages(page, 1);
+	await notes.getByRole('link', { name: 'City', exact: true }).click();
+	await expect(page).toHaveURL(/\/city\?seed=42$/);
+	await readyStages(page, 1);
+	await page.locator('.site-chapters').getByRole('link', { name: 'Supply', exact: true }).click();
+	await expect(page).toHaveURL(/\/supply\?seed=42$/);
+	await readyStages(page, 1);
+});
+
+journeys(
+	'keeps requested play and viewport visibility when Supply changes city',
+	async ({ page }) => {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await open(page, '/supply');
+		const canvas = (await readyStages(page, 1)).first();
+		const hero = page.getByRole('region', { name: 'A day of water and power' });
+		const day = hero.getByRole('group', { name: 'Day of supply' });
+		const scrubber = day.getByRole('slider', { name: 'Seconds' });
+		await day.getByRole('button', { name: 'Play' }).click();
+		await page
+			.locator('.chapter-notes')
+			.getByRole('link', { name: /one façade bay/ })
+			.scrollIntoViewIfNeeded();
+		await expect(canvas).not.toBeInViewport();
+		await expectStageRests(page, canvas);
+		const time = await scrubber.getAttribute('aria-valuetext');
+		await hero
+			.getByRole('button', { name: 'New city' })
+			.evaluate((button: HTMLButtonElement) => button.click());
+		await expect(page).toHaveURL(/\/supply\?seed=\d+$/);
+		await expect(day.getByRole('button', { name: 'Pause' })).toBeVisible();
+		await expectStageRests(page, canvas);
+		await expect(scrubber).toHaveAttribute('aria-valuetext', time!);
+		await canvas.scrollIntoViewIfNeeded();
+		await expect(scrubber).not.toHaveAttribute('aria-valuetext', time!);
+	}
+);
 
 for (const width of [1440, 390]) {
 	journeys(`tracks supply component reuse at ${width}px`, async ({ page }) => {
@@ -1903,27 +1954,21 @@ for (const [route, preset, filename, edit] of [
 			await renderedChange(canvas, () => shell.getByRole('radio', { name: 'Iso' }).click());
 		await shell.getByRole('button', { name: 'Code', exact: true }).click();
 		const editor = shell.locator('.cm-content');
-		if (route === 'supply') {
-			await expect(editor).toContainText(`function ${filename}`);
-		} else {
-			await shell.getByRole('button', { name: 'Visualization', exact: true }).click();
-			await expect(editor).toContainText('function draw');
-		}
+		await shell.getByRole('button', { name: 'Visualization', exact: true }).click();
+		await expect(editor).toContainText('function draw');
 		const original = await readFile(
 			new URL(`../../src/routes/${route}/presets/${filename}.ts`, import.meta.url),
 			'utf8'
 		);
-		const revised =
-			route === 'supply'
-				? original.replace('{ ...input, measures }', `{ ...input, ${edit} }`)
-				: original.replace(route === 'surfaces' ? "default: 'stripe'" : "default: 'setback'", edit);
+		const revised = original.replace(
+			route === 'surfaces' ? "default: 'stripe'" : "default: 'setback'",
+			edit
+		);
 		expect(revised).not.toBe(original);
 		await renderedChange(canvas, () => editor.fill(revised));
 		await expect(shell.getByLabel('Code diagnostics')).toHaveCount(0);
-		if (route !== 'supply') {
-			await shell.getByRole('button', { name: 'Inputs', exact: true }).click();
-			await expect(editor).toContainText(edit);
-		}
+		await shell.getByRole('button', { name: 'Inputs', exact: true }).click();
+		await expect(editor).toContainText(edit);
 		await shell.screenshot({ path: journeys.info().outputPath(`${route}-code.png`) });
 		await shell.getByRole('button', { name: 'Code', exact: true }).click();
 		await renderedChange(canvas, () =>

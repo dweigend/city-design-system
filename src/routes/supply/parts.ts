@@ -17,6 +17,26 @@ export const tones = {
 /** Planted roofs soak in this many groups, each a little after the one before (CITY-9). */
 export const soakGroups = defaults.supplySoakGroups;
 
+const { supplyPlateM: plate, supplyPostM: post, supplyStoreGapM: gap } = defaults;
+const [basinW, basinD, basinH] = defaults.supplyBasinSizeM;
+const [tankW, tankD, tankH] = defaults.supplyCisternSizeM;
+const [batteryW, batteryD, batteryH] = defaults.supplyBatterySizeM;
+const basinOffset = -(gap + basinW) / 2;
+const tankOffset = (gap + tankW) / 2;
+const basinPlate: Vec2 = [basinW + 4 * plate, basinD + 4 * plate];
+const gaugePlate = (width: number, depth: number): Vec2 => [width + 4 * post, depth + 4 * post];
+const plateRadius = ([width, depth]: Vec2, offset = 0) =>
+	Math.hypot(Math.abs(offset) + width / 2, depth / 2);
+
+/** Radius in meters enclosing the full footprint of each system's ground plates. */
+export const storeRadius: Readonly<Record<SupplyKind, number>> = {
+	water: Math.max(
+		plateRadius(basinPlate, basinOffset),
+		plateRadius(gaugePlate(tankW, tankD), tankOffset)
+	),
+	power: plateRadius(gaugePlate(batteryW, batteryD))
+};
+
 function block(
 	id: string,
 	color: Token,
@@ -40,7 +60,6 @@ function block(
 
 /** A plate, four posts and a cap that mark the full height of a store around its moving body. */
 function gauge(id: string, [x, y]: Vec2, [width, depth]: Vec2, base: number, top: number) {
-	const { supplyPlateM: plate, supplyPostM: post } = defaults;
 	const corners = [
 		[-1, -1],
 		[1, -1],
@@ -56,9 +75,8 @@ function gauge(id: string, [x, y]: Vec2, [width, depth]: Vec2, base: number, top
 			top
 		)
 	);
-	const outer: Vec2 = [width + 4 * post, depth + 4 * post];
 	return [
-		block(`${id}/plate`, '--ground-stone', [x, y], outer, base - plate, base),
+		block(`${id}/plate`, '--ground-stone', [x, y], gaugePlate(width, depth), base - plate, base),
 		...corners,
 		block(
 			`${id}/cap`,
@@ -74,12 +92,10 @@ function gauge(id: string, [x, y]: Vec2, [width, depth]: Vec2, base: number, top
 /** Basin and cistern on either side of the point where the water main ends. */
 export function waterworks(base: BaseCity, { ground }: StoreSite) {
 	const [x, y, z] = base.toLocal(ground);
-	const [basinW, basinD, basinH] = defaults.supplyBasinSizeM;
-	const [tankW, tankD, tankH] = defaults.supplyCisternSizeM;
-	const { supplyStoreGapM: gap, supplyPlateM: plate, supplyConduitLiftM: lift } = defaults;
+	const lift = defaults.supplyConduitLiftM;
 	const floor = z + plate;
-	const basin: Vec2 = [x - gap / 2 - basinW / 2, y];
-	const tank: Vec2 = [x + gap / 2 + tankW / 2, y];
+	const basin: Vec2 = [x + basinOffset, y];
+	const tank: Vec2 = [x + tankOffset, y];
 	const drain = createFlowRun({
 		id: 'drain',
 		points: [
@@ -92,14 +108,7 @@ export function waterworks(base: BaseCity, { ground }: StoreSite) {
 		drain,
 		pivotM: floor,
 		drawables: [
-			block(
-				'basin/plate',
-				'--ground-stone',
-				basin,
-				[basinW + plate * 4, basinD + plate * 4],
-				z,
-				floor
-			),
+			block('basin/plate', '--ground-stone', basin, basinPlate, z, floor),
 			block('basin/water', tones.water.store, basin, [basinW, basinD], floor, floor + basinH),
 			...gauge('cistern', tank, [tankW, tankD], floor, floor + tankH),
 			block('cistern/water', tones.water.store, tank, [tankW, tankD], floor, floor + tankH)
@@ -110,13 +119,19 @@ export function waterworks(base: BaseCity, { ground }: StoreSite) {
 /** A battery whose charge stands inside a gauge at the end of the power main. */
 export function battery(base: BaseCity, { ground }: StoreSite) {
 	const [x, y, z] = base.toLocal(ground);
-	const [width, depth, height] = defaults.supplyBatterySizeM;
-	const floor = z + defaults.supplyPlateM;
+	const floor = z + plate;
 	return {
 		pivotM: floor,
 		drawables: [
-			...gauge('battery', [x, y], [width, depth], floor, floor + height),
-			block('battery/charge', tones.power.store, [x, y], [width, depth], floor, floor + height)
+			...gauge('battery', [x, y], [batteryW, batteryD], floor, floor + batteryH),
+			block(
+				'battery/charge',
+				tones.power.store,
+				[x, y],
+				[batteryW, batteryD],
+				floor,
+				floor + batteryH
+			)
 		]
 	};
 }

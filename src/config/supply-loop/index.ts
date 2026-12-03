@@ -135,13 +135,6 @@ export const settings = defineSettings({
 		bounds: { exclusiveMin: 0 },
 		rationale: 'Places basin and battery on open ground beside the last houses.'
 	},
-	supplyStoreClearM: {
-		value: 22,
-		unit: 'm',
-		meaning: 'Smallest distance from a store to the corner of any house',
-		bounds: { min: 0 },
-		rationale: 'Half the basin diagonal, so a store never stands inside a house.'
-	},
 	supplyBasinSizeM: {
 		value: [34, 24, 5],
 		unit: 'm',

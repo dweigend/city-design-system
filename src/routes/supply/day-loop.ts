@@ -86,19 +86,24 @@ function readTracks({ works, conduits, rain }: Parts): (CycleTrackSpec | FlowTra
 	];
 }
 
-function readDrawables({ works, cell, roofs, conduits, rain }: Parts): Drawable[] {
+function readDrawables(
+	{ works, cell, roofs, conduits, rain }: Parts,
+	kind: SupplyKind
+): Drawable[] {
 	const widthM = defaults.supplyConduitWidthM;
+	const water = kind === 'water';
 	return [
-		...(works?.drawables ?? []),
-		...(cell?.drawables ?? []),
-		...roofs,
-		...(works ? projectFlowRun(works.drain, { color: tones.water.rest, widthM }) : []),
-		...conduits.flatMap(({ kind, run }) =>
-			projectFlowRun(run, { color: tones[kind].rest, widthM })
-		),
-		...rain.runs.flatMap((run) =>
-			projectFlowRun(run, { color: tones.water.rest, widthM: widthM / 2 })
-		)
+		...((water ? works : cell)?.drawables ?? []),
+		...roofs.filter(({ id }) => id.startsWith('roof/planted') === water),
+		...(water && works ? projectFlowRun(works.drain, { color: tones.water.rest, widthM }) : []),
+		...conduits
+			.filter((conduit) => conduit.kind === kind)
+			.flatMap(({ run }) => projectFlowRun(run, { color: tones[kind].rest, widthM })),
+		...(water
+			? rain.runs.flatMap((run) =>
+					projectFlowRun(run, { color: tones.water.rest, widthM: widthM / 2 })
+				)
+			: [])
 	];
 }
 
@@ -177,21 +182,35 @@ const lanesOf: Record<SupplyKind, readonly Lane[]> = {
  * charges a battery, and the battery feeds the houses at night. The city's own drawables are not
  * part of the result: the page shows it over them.
  */
-export function buildSupplyLoop(base: BaseCity, layer: SupplyLayer = 'all') {
-	const { systems, landmarks } = readSystems(base, layer);
+export function buildSupplyLoop(base: BaseCity) {
+	const { systems, landmarks } = readSystems(base);
 	const parts = readParts(base, systems);
 	const score = createScore({
 		durationS: defaults.supplyDayS,
 		stillShare: defaults.supplyStillShare,
 		tracks: readTracks(parts)
 	});
+	const water = readDrawables(parts, 'water');
+	const power = readDrawables(parts, 'power');
+	const drawables = [...water, ...power];
+	const hidden = drawables.map((part) => ({ ...part, visible: false }));
+	const partsBySystem = {
+		water: new Set(water.map(({ id }) => id)),
+		power: new Set(power.map(({ id }) => id))
+	};
 	return {
 		score,
-		drawables: readDrawables(parts),
+		drawables,
 		bindings: readBindings(parts),
-		lanes: systems.flatMap(({ kind }) => lanesOf[kind]),
+		lanes: systems.flatMap(({ kind }) => lanesOf[kind].map((lane) => ({ ...lane, kind }))),
 		systems,
-		landmarks
+		landmarks,
+		/** Styles the projected parts while retaining the complete score and stage geometry. */
+		presentParts(parts: readonly Drawable[], layer: SupplyLayer) {
+			return layer === 'all'
+				? parts
+				: parts.map((part, index) => (partsBySystem[layer].has(part.id) ? part : hidden[index]));
+		}
 	};
 }
 

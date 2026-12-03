@@ -77,7 +77,6 @@ test('stays within a phone budget of moving parts', () => {
 
 test('keeps both stores in the frame whichever system is shown', () => {
 	expect(loop.landmarks.length).toBe(4);
-	expect(buildSupplyLoop(base, 'water').landmarks).toEqual(loop.landmarks);
 	const wide = base.readFit('plan', loop.landmarks).subject;
 	const city = base.readFit('plan').subject;
 	expect((wide?.halfWidth ?? 0) * (wide?.halfHeight ?? 0)).toBeGreaterThan(
@@ -85,16 +84,19 @@ test('keeps both stores in the frame whichever system is shown', () => {
 	);
 });
 
-test('carries only the chosen system', () => {
-	const water = buildSupplyLoop(base, 'water');
-	expect(water.systems.map(({ kind }) => kind)).toEqual(['water']);
-	expect(
-		water.drawables.some(({ id }) => id.startsWith('power/') || id.startsWith('battery'))
-	).toBe(false);
-	expect(water.lanes.map(({ id }) => id)).toEqual(['rain', 'soak/0', 'basin', 'cistern']);
-	const power = buildSupplyLoop(base, 'power');
-	expect(
-		power.drawables.some(({ id }) => id.startsWith('water/') || id.startsWith('rainfall'))
-	).toBe(false);
-	expect(() => planMotion(power.score, power.drawables, power.bindings)).not.toThrow();
+test('changes system visibility without changing the order or geometry of the moving parts', () => {
+	const plan = planMotion(score, loop.drawables, loop.bindings);
+	const parts = plan.project(at(0.3));
+	const visibleIds = (kind: 'water' | 'power') => {
+		const shown = loop.presentParts(parts, kind);
+		expect(shown.map(({ shape }) => shape)).toEqual(parts.map(({ shape }) => shape));
+		return shown.filter(({ visible }) => visible !== false).map(({ id }) => id);
+	};
+	const water = visibleIds('water');
+	expect(water).toContain('basin/plate');
+	expect(water).not.toContain('battery/plate');
+	const power = visibleIds('power');
+	expect(power).toContain('battery/plate');
+	expect(power).not.toContain('basin/plate');
+	expect(loop.presentParts(parts, 'all')).toBe(parts);
 });

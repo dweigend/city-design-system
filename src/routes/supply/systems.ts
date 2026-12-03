@@ -2,8 +2,8 @@ import { defaults } from '../../config/supply-loop';
 import type { Vec2, Vec3 } from '../../lib/core/geometry';
 import { createFlowRun, createPulseTrain } from '../../lib/domain/flow-run';
 import type { FlowTrackSpec } from '../../lib/domain/motion-score';
-import { readCityMovement } from '../../lib/world/city-movement';
 import type { BaseCity } from '../_base-city/base-city';
+import { readBaseCityNetwork } from '../_base-city/network';
 import {
 	readStoreSites,
 	readSupplySystem,
@@ -13,7 +13,7 @@ import {
 	type SupplyKind,
 	type SupplySystem
 } from './network';
-import { isPlanted } from './parts';
+import { isPlanted, storeRadius } from './parts';
 
 /** Which systems the picture carries. */
 export type SupplyLayer = 'all' | SupplyKind;
@@ -71,9 +71,9 @@ export function conduit(base: BaseCity, kind: SupplyKind, branch: SupplyBranch) 
 type Systems = Readonly<{ systems: readonly SupplySystem[]; landmarks: readonly Vec3[] }>;
 
 /** Two corners that bound a store: the ground it may cover and the height of the tallest. */
-function storeBounds(base: BaseCity, { ground }: StoreSite): Vec3[] {
+function storeBounds(base: BaseCity, { ground }: StoreSite, kind: SupplyKind): Vec3[] {
 	const [x, y, z] = base.toLocal(ground);
-	const reach = defaults.supplyStoreOffsetM;
+	const reach = Math.max(defaults.supplyStoreOffsetM, storeRadius[kind]);
 	const height = Math.max(defaults.supplyCisternSizeM[2], defaults.supplyBatterySizeM[2]);
 	return [
 		[x - reach, y - reach, z],
@@ -81,14 +81,14 @@ function storeBounds(base: BaseCity, { ground }: StoreSite): Vec3[] {
 	];
 }
 
-/** Reads the lane network of the base city and lays the chosen systems over it. */
-export function readSystems(base: BaseCity, layer: SupplyLayer): Systems {
-	const movement = readCityMovement(base.site, base.layout, base.columns);
+/** Reads the lane network of the base city and lays both systems over it. */
+export function readSystems(base: BaseCity): Systems {
+	const { movement } = readBaseCityNetwork(base);
 	const sites = readStoreSites(
 		movement.network,
-		base.houses.flatMap(({ roofs }) => roofs.flatMap(({ footprint }) => footprint)),
+		base.houses.flatMap(({ roofs }) => roofs.map(({ footprint }) => footprint)),
 		base.site.sampleGround,
-		{ offsetM: defaults.supplyStoreOffsetM, clearM: defaults.supplyStoreClearM }
+		{ offsetM: defaults.supplyStoreOffsetM, radiusM: storeRadius }
 	);
 	if (!sites) return { systems: [], landmarks: [] };
 	const houses = base.houses.map(({ index, portalId, door, front }): SupplyHouse => ({
@@ -103,10 +103,13 @@ export function readSystems(base: BaseCity, layer: SupplyLayer): Systems {
 		sign * defaults.supplySystemOffsetM * Math.cos(diagonal),
 		sign * defaults.supplySystemOffsetM * Math.sin(diagonal)
 	];
-	const kinds = (['water', 'power'] as const).filter((kind) => layer === 'all' || layer === kind);
+	const kinds = ['water', 'power'] as const;
 	return {
 		// Both stores stay in the frame whichever system is shown, so a layer keeps the camera.
-		landmarks: [...storeBounds(base, sites.water), ...storeBounds(base, sites.power)],
+		landmarks: [
+			...storeBounds(base, sites.water, 'water'),
+			...storeBounds(base, sites.power, 'power')
+		],
 		systems: kinds.map((kind) =>
 			readSupplySystem(kind, movement.network, houses, sites[kind], {
 				shift: side(kind === 'water' ? -1 : 1),

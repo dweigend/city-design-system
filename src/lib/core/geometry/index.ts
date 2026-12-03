@@ -292,7 +292,8 @@ function ringsMeet(first: readonly Vec2[], second: readonly Vec2[]): boolean {
 	return false;
 }
 
-function isPointInsideSimpleRing(point: Vec2, ring: readonly Vec2[]): boolean {
+/** Tests containment in a simple ring of XY points. Use a segment test for points on its boundary. */
+export function isPointInsideSimpleRing(point: Vec2, ring: readonly Vec2[]): boolean {
 	let inside = false;
 	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
 		const a = ring[i];

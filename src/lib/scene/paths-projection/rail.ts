@@ -101,7 +101,7 @@ export function guideway(line: TransitLine | undefined, frame: PathsFrame) {
 	const track = drawing.layer('rail-tracks', pathSurfaces.track);
 	const piers = drawing.layer('rail-piers', railSurfaces.bearing);
 	const stations = drawing.layer('rail-stations', railSurfaces.platform);
-	if (!line) return drawing.complete();
+	if (!line) return { ...drawing.complete(), landmarks: [] };
 	const spans = readSpans(line.points.map((point) => projectPoint(frame, point)));
 	const bearings = line.piers.map(({ top, base }) => ({
 		top: projectPoint(frame, top),
@@ -112,14 +112,16 @@ export function guideway(line: TransitLine | undefined, frame: PathsFrame) {
 		return { id, position: projectPoint(frame, position), stationM };
 	});
 	const runs = clippedRuns(spans, frame.footprint);
-	if (!runs.length) return drawing.complete();
+	if (!runs.length) return { ...drawing.complete(), landmarks: [] };
 	for (const run of runs) drawRun(run, rail, track.stroke);
 	for (const { top, base } of bearings) {
 		if (!onFootprint(top, frame.footprint) || !onFootprint(base, frame.footprint)) continue;
 		appendParts(createRailPierObject('pier', base, top), { bearing: piers.body });
 	}
-	for (const { position, stationM } of platforms) {
-		if (!onFootprint(position, frame.footprint)) continue;
+	const visiblePlatforms = platforms.filter(({ position }) =>
+		onFootprint(position, frame.footprint)
+	);
+	for (const { position, stationM } of visiblePlatforms) {
 		const object = createStationPlatformObject(
 			'station',
 			position,
@@ -127,7 +129,11 @@ export function guideway(line: TransitLine | undefined, frame: PathsFrame) {
 		);
 		appendParts(object, { platform: stations.body, bearing: piers.body });
 	}
-	return drawing.complete(
-		platforms.map(({ id, position }) => ({ name: id, position, normal: up }))
-	);
+	return {
+		...drawing.complete(platforms.map(({ id, position }) => ({ name: id, position, normal: up }))),
+		landmarks: [
+			...runs.flatMap((run) => [run[0], run[run.length - 1]]),
+			...visiblePlatforms.map(({ position }) => position)
+		]
+	};
 }

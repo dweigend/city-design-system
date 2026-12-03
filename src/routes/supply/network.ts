@@ -1,4 +1,9 @@
-import type { Vec2, Vec3 } from '../../lib/core/geometry';
+import {
+	isPointInsideSimpleRing,
+	measurePointSegmentDistance,
+	type Vec2,
+	type Vec3
+} from '../../lib/core/geometry';
 import type { MovementNetwork } from '../../lib/domain/movement-network';
 
 /** The two systems the chapter lays on the city. */
@@ -35,7 +40,10 @@ export type SupplySystem = Readonly<{
 	served: readonly number[];
 }>;
 
-type Sampler = (x: number, y: number) => { height: number; waterKind: unknown };
+type Sampler = (
+	x: number,
+	y: number
+) => { height: number; waterKind: unknown; waterClearance: number };
 
 const span = ([ax, ay]: Vec2 | Vec3, [bx, by]: Vec2 | Vec3) => Math.hypot(ax - bx, ay - by);
 
@@ -50,42 +58,56 @@ function length(points: readonly Vec3[]) {
 	return total;
 }
 
+function clearsHouse(center: Vec2, radius: number, outline: readonly Vec2[]) {
+	return (
+		!isPointInsideSimpleRing(center, outline) &&
+		outline.every(
+			(point, index) =>
+				measurePointSegmentDistance(center, point, outline[(index + 1) % outline.length]) > radius
+		)
+	);
+}
+
 /**
- * Chooses open ground for the two stores beside the lane network. Each candidate lies `offsetM`
- * outward from a lane node, on dry ground at least `clearM` from every house corner. Water takes
- * the lowest candidate, where runoff arrives by itself; power takes the one farthest from it.
- * When no candidate is clear, the nodes themselves stand in. Returns undefined for a city with
- * fewer than two lane nodes.
+ * Places the pair on open ground beside the lane network. Each candidate lies `offsetM` outward
+ * from a ground node. A disk enclosing its footprint must clear the bank and all house polygons.
+ * Water takes the lowest eligible site with room for a battery; power takes the farthest eligible
+ * site from it. Returns undefined when no clear pair fits.
  */
 export function readStoreSites(
 	network: Pick<MovementNetwork, 'nodes'>,
-	corners: readonly Vec2[],
+	houses: readonly (readonly Vec2[])[],
 	sampleGround: Sampler,
-	{ offsetM, clearM }: Readonly<{ offsetM: number; clearM: number }>
+	{ offsetM, radiusM }: Readonly<{ offsetM: number; radiusM: Readonly<Record<SupplyKind, number>> }>
 ): Readonly<Record<SupplyKind, StoreSite>> | undefined {
 	const nodes = network.nodes.filter(({ level }) => level === 'ground');
 	if (nodes.length < 2) return undefined;
 	const cx = nodes.reduce((sum, { position }) => sum + position[0], 0) / nodes.length;
 	const cy = nodes.reduce((sum, { position }) => sum + position[1], 0) / nodes.length;
-	const all = nodes.map(({ id, position: [x, y] }) => {
+	const candidates = nodes.flatMap(({ id, position: [x, y] }) => {
 		const reach = Math.hypot(x - cx, y - cy) || 1;
-		const spot: Vec2 = [x + ((x - cx) / reach) * offsetM, y + ((y - cy) / reach) * offsetM];
-		const { height, waterKind } = sampleGround(...spot);
-		const clear = waterKind === null && corners.every((corner) => span(corner, spot) >= clearM);
-		return { nodeId: id, ground: [...spot, height] as Vec3, clear };
+		const center: Vec2 = [x + ((x - cx) / reach) * offsetM, y + ((y - cy) / reach) * offsetM];
+		const { height, waterKind, waterClearance } = sampleGround(...center);
+		if (waterKind !== null || !Number.isFinite(height)) return [];
+		const clears = (radius: number) =>
+			waterClearance > radius && houses.every((outline) => clearsHouse(center, radius, outline));
+		const site: StoreSite = { nodeId: id, ground: [...center, height] };
+		return [{ site, water: clears(radiusM.water), power: clears(radiusM.power) }];
 	});
-	const open = all.filter(({ clear }) => clear);
-	const pool = open.length >= 2 ? open : all;
-	const byId = (a: { nodeId: string }, b: { nodeId: string }) =>
+	const byId = (a: StoreSite, b: StoreSite) =>
 		a.nodeId < b.nodeId ? -1 : Number(a.nodeId > b.nodeId);
-	const water = pool.toSorted((a, b) => a.ground[2] - b.ground[2] || byId(a, b))[0];
-	const power = pool
-		.filter((candidate) => candidate !== water)
-		.toSorted(
-			(a, b) => span(b.ground, water.ground) - span(a.ground, water.ground) || byId(a, b)
-		)[0];
-	const site = ({ nodeId, ground }: (typeof pool)[number]): StoreSite => ({ nodeId, ground });
-	return { water: site(water), power: site(power) };
+	const batteries = candidates.filter(({ power }) => power).map(({ site }) => site);
+	const waterSites = candidates
+		.filter(({ water }) => water)
+		.map(({ site }) => site)
+		.sort((a, b) => a.ground[2] - b.ground[2] || byId(a, b));
+	const separation = radiusM.water + radiusM.power;
+	for (const water of waterSites) {
+		const [power] = batteries
+			.filter(({ ground }) => span(ground, water.ground) > separation)
+			.sort((a, b) => span(b.ground, water.ground) - span(a.ground, water.ground) || byId(a, b));
+		if (power) return { water, power };
+	}
 }
 
 type Reach = Pick<MovementNetwork, 'readNode' | 'readRoute'>;

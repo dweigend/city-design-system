@@ -26,6 +26,22 @@ test('keeps the rail above every roof it crosses', () => {
 	for (const { position } of paths.rail?.stations ?? []) expect(position[2]).toBeGreaterThan(top);
 });
 
+test('frames rail ends and platforms in the local starting view', () => {
+	const rail = paths.rail;
+	if (!rail) throw new Error('Expected the default city to have rail');
+	const { width, depth } = base.terrain.footprint;
+	expect(paths.landmarks.length).toBe(rail.stations.length + 2);
+	for (const [x, y] of paths.landmarks) {
+		expect(Math.abs(x)).toBeLessThanOrEqual(width / 2 + 0.000001);
+		expect(Math.abs(y)).toBeLessThanOrEqual(depth / 2 + 0.000001);
+	}
+	for (const { position } of rail.stations)
+		expect(paths.landmarks).toContainEqual(base.toLocal(position));
+	const wide = base.readFit('iso', paths.landmarks).subject;
+	const bare = base.readFit('iso').subject;
+	expect(wide?.halfHeight ?? 0).toBeGreaterThan(bare?.halfHeight ?? 0);
+});
+
 test('shows the paths in front of see-through houses and hides the walk until asked', () => {
 	const network = presentCityPaths(base, paths, undefined, 'iso', false);
 	expect(network.focus.active).toBe('paths');

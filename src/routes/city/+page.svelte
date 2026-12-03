@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { resolveParams } from '../../lib/core/params';
 	import { Random } from '../../lib/core/random';
@@ -133,7 +135,7 @@
 	const parcelDraft = $derived(parcelLimit.draft);
 	const storeyDraft = $derived(storeys.draft);
 	const complexityDraft = $derived(complexity.draft);
-	let seed = $derived(readCitySeed(page.url.searchParams.get('seed')));
+	const seed = $derived(readCitySeed((page.shallow?.url ?? page.url).searchParams.get('seed')));
 	let taper = $derived(
 		resolveParams({ taper: taperParam }, { taper: valueFromQuery('taper') ?? taperParam.default })
 			.taper
@@ -301,7 +303,10 @@
 	};
 
 	function drawSeed() {
-		seed = Math.floor(Random.create({ seed }).derive('new-city').number() * 2 ** 32);
+		const next = Math.floor(Random.create({ seed: seed }).derive('new-city').number() * 2 ** 32);
+		const params = new URLSearchParams((page.shallow?.url ?? page.url).search);
+		params.set('seed', String(next));
+		void goto(resolve(`/city?${params}`), { shallow: true, reset: false, replace: true });
 	}
 </script>
 

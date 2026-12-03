@@ -1,10 +1,4 @@
-import {
-	createCityRailSurvey,
-	readCityCrossingHeads,
-	readCityMovement,
-	readCityRail,
-	type CityMovementKind
-} from '../../lib/world/city-movement';
+import type { CityMovementKind } from '../../lib/world/city-movement';
 import {
 	pathsFocusPreset,
 	pathsPresentation,
@@ -16,6 +10,7 @@ import {
 } from '../../lib/scene/paths-projection';
 import type { View } from '../../lib/scene/stage';
 import type { BaseCity } from '../_base-city/base-city';
+import { readBaseCityNetwork } from '../_base-city/network';
 
 /** How each surveyed link is drawn: lanes lie in the ground plan, the rest is built. */
 const drawing: Record<CityMovementKind, MovementDrawing> = {
@@ -25,7 +20,8 @@ const drawing: Record<CityMovementKind, MovementDrawing> = {
 	'station-dock': 'deck'
 };
 
-type Movement = ReturnType<typeof readCityMovement>;
+type CityNetwork = ReturnType<typeof readBaseCityNetwork>;
+type Movement = CityNetwork['movement'];
 
 type Walk = ReturnType<Movement['network']['readRoute']>;
 
@@ -34,7 +30,7 @@ const longer = (a: Walk, b: Walk) => (b && (!a || b.cost > a.cost) ? b : a);
 
 /** The longest shortest walk from a house door to its nearest platform: the house the station
  * serves worst shows most of the network. Equal walks keep the first house. */
-function stationWalk(base: BaseCity, movement: Movement, rail: ReturnType<typeof readCityRail>) {
+function stationWalk(base: BaseCity, movement: Movement, rail: CityNetwork['rail']) {
 	const { network, portalNodeIds } = movement;
 	const platforms = (rail?.stations ?? [])
 		.map(({ id }) => 'station/' + id)
@@ -53,30 +49,21 @@ function stationWalk(base: BaseCity, movement: Movement, rail: ReturnType<typeof
  * to its nearest station. Coordinates are world meters; the drawables use the city's local frame.
  */
 export function readCityPaths(base: BaseCity) {
-	const { site, layout, columns, terrain } = base;
-	const occupied = base.houses.flatMap(({ roofs }) =>
-		roofs.map(({ footprint, topZ }) => ({ outline: footprint, topM: topZ }))
-	);
-	const heads = readCityCrossingHeads(layout);
-	const rail = readCityRail(
-		site,
-		layout,
-		columns,
-		createCityRailSurvey(site, layout, heads),
-		occupied
-	);
-	const movement = readCityMovement(site, layout, columns, rail, occupied);
+	const { terrain } = base;
+	const { movement, rail } = readBaseCityNetwork(base);
+	const transit = projectTransitLine(rail, terrain);
 	const route = stationWalk(base, movement, rail);
 	const counts = { lane: 0, bridge: 0, stair: 0, 'station-dock': 0 };
 	for (const { kind } of movement.network.edges) counts[kind]++;
 	return {
 		movement,
 		rail,
+		landmarks: transit.landmarks,
 		route,
 		/** Number of links of each kind, and of stations on the line. */
 		counts: { ...counts, station: rail?.stations.length ?? 0 },
 		walkways: projectMovement(movement.network, drawing, terrain).drawables,
-		transit: projectTransitLine(rail, terrain).drawables,
+		transit: transit.drawables,
 		highlight: route
 			? projectMovementRoute(movement.network, route, drawing, terrain).drawables
 			: []

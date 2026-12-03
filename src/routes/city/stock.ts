@@ -236,5 +236,12 @@ export function readCityStock(
 					};
 		return detail;
 	}
-	return { drawables, peakHeightM, visible, readSnapshot, readDetails };
+	return {
+		drawables,
+		peakHeightM,
+		visible,
+		readBuildings: stock.readBuildings,
+		readSnapshot,
+		readDetails
+	};
 }
