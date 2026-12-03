@@ -1,17 +1,48 @@
+import { defineChoice } from '$lib/core/params';
 import { Random, uint32Limit } from '$lib/core/random';
-import {
-	architectureSchema,
-	massingVariants,
-	sheetItems
-} from '$lib/scene/architecture-projection';
+import { architectureSchema, massingVariants } from '$lib/scene/architecture-projection';
 import type { InspectorGroup } from '$lib/ui/inspector';
 import { readGroups, readParameters } from '../_inspector/groups';
 import type { DemoSession } from '../_inspector/session.svelte';
-import { readSheet } from './demo';
 
-const { houseSheet, ...fields } = architectureSchema;
-const show = { ...houseSheet, id: 'sheet', options: sheetItems };
-export const parameters = [show, ...readParameters(fields)];
+export const sheetItems = [
+	{ value: 'one', label: 'One house' },
+	{ value: 'styles', label: 'All styles' },
+	{ value: 'shapes', label: 'All parcels' },
+	{ value: 'levels', label: 'Display levels' },
+	{ value: 'inputs', label: 'Height × complexity' },
+	{ value: 'massing', label: 'Massing operators' },
+	{ value: 'docking', label: 'Face docking' },
+	{ value: 'frame', label: 'Supported frame' },
+	{ value: 'tubes', label: 'Elevated tubes' },
+	{ value: 'envelope', label: 'Spanned envelope' },
+	{ value: 'town', label: 'Town' },
+	{ value: 'style-shapes', label: 'Style × parcel' },
+	{ value: 'style-levels', label: 'Style × display level' },
+	{ value: 'style-inputs', label: 'Style × block inputs' }
+] as const;
+
+export const sheetPresets: Readonly<Record<string, string>> = {
+	massing: 'setback',
+	shapes: 'comparison',
+	frame: 'frame',
+	envelope: 'envelope',
+	docking: 'docking',
+	tubes: 'tubes'
+};
+
+export function readSheet(preset: string, value: unknown): string {
+	const name = preset.slice('architecture/'.length);
+	if (name === 'court') return typeof value === 'string' ? value : 'one';
+	return Object.keys(sheetPresets).find((sheet) => sheetPresets[sheet] === name) ?? 'one';
+}
+
+const show = {
+	...defineChoice({ label: 'Show', default: 'one', options: sheetItems }),
+	id: 'sheet',
+	description: 'Selects a single house, comparison, construction study or town.'
+};
+export const parameters = [show, ...readParameters(architectureSchema)];
 
 export function architectureGroups(
 	session: DemoSession,

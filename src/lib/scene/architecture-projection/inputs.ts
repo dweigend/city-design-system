@@ -1,8 +1,8 @@
 import { defaults } from '../../../config/architecture-study';
-import { defineChoice, defineInput, createBlockInputs } from '$lib/core/params';
-import { uint32Limit } from '$lib/core/random';
-import { defaultStoreyHeightM } from '$lib/domain/cell-space';
-import { displayLevels, type DisplayLevel } from '$lib/scene/focus';
+import { defineChoice, defineInput, createBlockInputs } from '../../core/params';
+import { uint32Limit } from '../../core/random';
+import { defaultStoreyHeightM } from '../../domain/cell-space';
+import { displayLevels, type DisplayLevel } from '../focus';
 import { dissectionModes, massingVariants } from './massing';
 import { parcelShapes, type ParcelShape } from './parcels';
 import { styleNames } from './sheets';
@@ -21,33 +21,6 @@ const levelLabels: Record<DisplayLevel, string> = {
 	hidden: 'Hidden'
 };
 
-const houseSheets = [
-	{ value: 'one', label: 'One house' },
-	{ value: 'styles', label: 'All styles' },
-	{ value: 'shapes', label: 'All parcels' },
-	{ value: 'levels', label: 'Display levels' },
-	{ value: 'inputs', label: 'Height × complexity' },
-	{ value: 'town', label: 'Town' },
-	{ value: 'style-shapes', label: 'Style × parcel' },
-	{ value: 'style-levels', label: 'Style × display level' },
-	{ value: 'style-inputs', label: 'Style × block inputs' }
-] as const;
-
-export const sheetItems = [
-	...houseSheets.slice(
-		0,
-		/* Exact arithmetic: construction sheets follow the five house comparisons. */ 5
-	),
-	{ value: 'massing', label: 'Massing operators' },
-	{ value: 'docking', label: 'Face docking' },
-	{ value: 'frame', label: 'Supported frame' },
-	{ value: 'tubes', label: 'Elevated tubes' },
-	{ value: 'envelope', label: 'Spanned envelope' },
-	...houseSheets.slice(
-		/* Exact arithmetic: the remaining views follow the construction sheets. */ 5
-	)
-] as const;
-
 const blockInputs = createBlockInputs();
 const fill = defineChoice({
 	label: 'Fill',
@@ -59,10 +32,6 @@ const fill = defineChoice({
 });
 
 export const architectureSchema = defineInput({
-	houseSheet: {
-		...defineChoice({ label: 'Show', default: 'one', options: houseSheets }),
-		description: 'Selects a single house, comparison, construction study or town.'
-	},
 	style: {
 		...defineChoice({
 			label: 'Style',

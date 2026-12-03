@@ -13,7 +13,8 @@ import {
 	projectMassing,
 	createMassingSpecimen,
 	massingVariants,
-	readMassingCut
+	readMassingCut,
+	type ArchitectureCapture
 } from '$lib/scene/architecture-projection';
 
 // 2 Variables
@@ -57,7 +58,10 @@ export const inputs = defineInput({
 type Input = InputValues<typeof inputs>;
 
 // 4 Visualization
-export default function draw(input: Input) {
+export default function draw(
+	input: Input,
+	{ camera }: ArchitectureCapture = {}
+) {
 	const { shape, style, seed, variant } = input;
 	const { dissection, gap, cut, massingFill } =
 		input;
@@ -87,7 +91,7 @@ export default function draw(input: Input) {
 		stage: {
 			label: `Massing operators · ${choice.label}`,
 			display: massingFill,
-			fit,
+			fit: { ...fit, ...camera },
 			points
 		},
 		drawables,

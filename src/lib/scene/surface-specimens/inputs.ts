@@ -1,5 +1,5 @@
-import { defineChoice, defineInput } from '$lib/core/params';
-import { familyNames, surfaceLevels } from '$lib/domain/material';
+import { defineChoice, defineInput } from '../../core/params';
+import { familyNames, surfaceLevels } from '../../domain/material';
 import { specimenSettings } from '../../../config/surface-specimens';
 
 import { familyLabels, levelLabels } from './labels';
@@ -8,17 +8,6 @@ const [moduleMin, moduleMax, moduleStep] = specimenSettings.moduleScaleBand;
 const [seedMin, seedMax, seedStep] = specimenSettings.seedBand;
 
 export const surfaceSchema = defineInput({
-	specimen: {
-		...defineChoice({
-			label: 'Specimen',
-			default: 'body',
-			options: [
-				{ value: 'body', label: 'Body' },
-				{ value: 'board', label: 'Plates' }
-			]
-		}),
-		description: 'Two-volume library or a board of material plates.'
-	},
 	body: {
 		...defineChoice({
 			label: 'Walls',

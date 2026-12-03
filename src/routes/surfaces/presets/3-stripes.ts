@@ -43,7 +43,10 @@ export const inputs = defineInput({
 type Input = InputValues<typeof inputs>;
 
 // 4 Visualization
-export default function draw(input: Input) {
+export default function draw(
+	input: Input,
+	{ bodyZoom = 1 }: { bodyZoom?: number } = {}
+) {
 	const { body, seed, moduleScale, level } = input;
 	const { transparency } = input;
 
@@ -67,6 +70,7 @@ export default function draw(input: Input) {
 	return {
 		stage: {
 			label: `${model} with a ${room}`,
+			fit: { zoom: bodyZoom },
 			display
 		},
 		drawables,

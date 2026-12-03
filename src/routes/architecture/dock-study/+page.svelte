@@ -10,7 +10,11 @@
 	import ChapterHeader from '../../ChapterHeader.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { SidebarSection } from '$lib/ui/sidebar';
-	import { projectDockingStudy, fit, section } from '$lib/scene/architecture-projection';
+	import {
+		projectDockingStudy,
+		dockingFit,
+		dockingSection
+	} from '$lib/scene/architecture-projection';
 
 	const lattices = [
 		{ value: 'box', label: 'Prism' },
@@ -34,7 +38,7 @@
 	const study = $derived(projectDockingStudy(selected.value));
 	const drawables = $derived(
 		shown.value === 'section'
-			? study.drawables.map((part) => ({ ...part, section }))
+			? study.drawables.map((part) => ({ ...part, section: dockingSection }))
 			: study.drawables
 	);
 
@@ -63,7 +67,7 @@
 			{drawables}
 			{view}
 			display={shown.value === 'transparency' ? 'transparency' : 'normal'}
-			{fit}
+			fit={dockingFit}
 			label={`${selected.label} lattice with face-docked modules · ${shown.label}`}
 		/>
 	{/snippet}

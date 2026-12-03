@@ -1,7 +1,8 @@
 import { defineInput, resolveInput, type InputSchema } from '$lib/core/params';
+import { familyNames, surfaceLevels } from '$lib/domain/material';
 import { defaults } from '../../config/inspector';
 import { encodeOutput } from './codec';
-import type { DemoReply, DemoRun } from './demo-wire';
+import type { DemoCapture, DemoReply, DemoRun } from './demo-wire';
 import { descriptors, invalid, property } from './input';
 import {
 	bool,
@@ -12,6 +13,7 @@ import {
 	point3,
 	readArray,
 	readTag,
+	type Reader,
 	text
 } from './readers';
 import type { Frame, StageMetadata } from './types';
@@ -19,9 +21,45 @@ import type { Frame, StageMetadata } from './types';
 type PresetModule = {
 	label: string;
 	inputs: InputSchema;
-	default: (values: Frame['input'], context?: unknown) => unknown;
+	default: (values: Frame['input'], capture?: DemoCapture) => unknown;
 };
 type LoadPreset = (name: string) => Promise<unknown>;
+
+const readCaptureZoom: Reader<number> = (value, path) => {
+	const zoom = coordinate(value, path);
+	if (zoom <= 0) invalid(path, 'expected a positive zoom');
+	return zoom;
+};
+const readCaptureRelief: Reader<number> = (value, path) => {
+	const relief = coordinate(value, path);
+	if (relief < 0 || relief > 1) invalid(path, 'expected relief between zero and one');
+	return relief;
+};
+
+function readCaptureList<const T extends string>(choices: readonly T[]): Reader<T[]> {
+	return (value, path) =>
+		readArray(value, path, defaults.codeMaxReadings, (entry, at) => {
+			const choice = choices.find((name) => name === entry);
+			if (choice === undefined) invalid(at, 'expected a supported option');
+			return choice;
+		});
+}
+
+const readCapture = optional(
+	object(
+		{
+			camera: optional(
+				object({ bearing: optional(coordinate), elevation: optional(coordinate) }, [])
+			),
+			relief: optional(readCaptureRelief),
+			show: optional(readCaptureList(familyNames)),
+			levels: optional(readCaptureList(surfaceLevels)),
+			zoom: optional(readCaptureZoom),
+			bodyZoom: optional(readCaptureZoom)
+		},
+		[]
+	)
+);
 
 const readStage = object(
 	{
@@ -147,6 +185,7 @@ export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset
 		const { revision, source, preset } = run;
 		try {
 			const start = performance.now();
+			const capture = readCapture(run.capture, 'Capture');
 			const module = await select(run);
 			const prepared = performance.now();
 			loaded?.(revision);
@@ -165,7 +204,7 @@ export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset
 					readings: optional((value) => value)
 				},
 				['stage', 'drawables']
-			)(await module.default(input, run.context), 'Visualization');
+			)(await module.default(input, capture), 'Visualization');
 			const drawn = performance.now();
 			const { view, ...metadata } = result.stage;
 			const stage: StageMetadata = { ...metadata, display: metadata.display ?? 'normal' };

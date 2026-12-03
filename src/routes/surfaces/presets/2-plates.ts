@@ -37,7 +37,7 @@ type Input = InputValues<typeof inputs>;
 // 4 Visualization
 export default function draw(
 	input: Input,
-	capture: PlateSelection = {}
+	capture: PlateSelection & { zoom?: number } = {}
 ) {
 	const { seed, moduleScale, level } = input;
 	const { compareLevels, transparency } = input;
@@ -64,6 +64,7 @@ export default function draw(
 	return {
 		stage: {
 			label: `Sample plates: ${names}`,
+			fit: { zoom: capture.zoom ?? 1 },
 			display
 		},
 		drawables,

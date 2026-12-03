@@ -3,11 +3,23 @@ import type { Diagnostic } from '$lib/ui/code-editor';
 import type { WireOutput } from './codec';
 import type { Frame, Input, StageMetadata } from './types';
 
+type Argument =
+	| string
+	| number
+	| boolean
+	| null
+	| undefined
+	| readonly Argument[]
+	| { readonly [key: string]: Argument };
+
+/** Structured capture URL values consumed explicitly by preset source. */
+export type DemoCapture = Readonly<Record<string, Argument>>;
+
 export type DemoRun = {
 	revision: number;
 	preset: string;
 	source?: string;
-	context?: unknown;
+	capture?: DemoCapture;
 	values: Input;
 	inputKinds: Readonly<Record<string, string>>;
 };

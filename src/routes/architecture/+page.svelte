@@ -12,9 +12,8 @@
 	import { toStage } from '../_inspector/session';
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
-	import { createArchitectureDemo, readSheet } from './demo';
-	import { architectureGroups, parameters } from './descriptor';
-	import { sheetItems } from '$lib/scene/architecture-projection';
+	import { createArchitectureDemo } from './demo';
+	import { architectureGroups, parameters, readSheet, sheetItems } from './descriptor';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

@@ -3,10 +3,11 @@ import { houseStyles, type HouseStyleName } from '../../lib/domain/house-court';
 import { displayLevels, type DisplayLevel } from '../../lib/scene/focus';
 import {
 	parcelShapes,
-	sheetItems,
 	type ParcelShape,
 	type HouseSetup
 } from '$lib/scene/architecture-projection';
+
+import { sheetItems } from './descriptor';
 
 const blockInputs = createBlockInputs();
 

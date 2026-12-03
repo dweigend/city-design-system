@@ -1,4 +1,4 @@
-import { resolveInput } from '$lib/core/params';
+import { defineChoice, resolveInput } from '$lib/core/params';
 import { familyNames, surfaceLevels } from '$lib/domain/material';
 import { specimenSettings, surfaceSchema } from '$lib/scene/surface-specimens';
 import type { InspectorGroup } from '$lib/ui/inspector';
@@ -6,7 +6,19 @@ import { readGroups, readParameters } from '../_inspector/groups';
 import type { DemoSession } from '../_inspector/session.svelte';
 import { readControl, readSpecimen } from './controls';
 
-export const parameters = readParameters(surfaceSchema);
+const specimenField = {
+	...defineChoice({
+		label: 'Specimen',
+		default: 'body',
+		options: [
+			{ value: 'body', label: 'Body' },
+			{ value: 'board', label: 'Plates' }
+		]
+	}),
+	id: 'specimen',
+	description: 'Two-volume library or a board of material plates.'
+};
+export const parameters = [specimenField, ...readParameters(surfaceSchema)];
 
 export function readSurfaceQuery(query: Pick<URLSearchParams, 'get' | 'has'>) {
 	const show = (query.get('show') ?? '')
@@ -17,13 +29,12 @@ export function readSurfaceQuery(query: Pick<URLSearchParams, 'get' | 'has'>) {
 		.flatMap((value) => surfaceLevels.find((level) => level === value) ?? []);
 	const zoom = (key: string) => {
 		const value = Number(query.get(key));
-		return query.has(key) && Number.isFinite(value) ? value : 1;
+		return query.has(key) && Number.isFinite(Math.fround(value)) && value > 0 ? value : undefined;
 	};
 	const specimen = readSpecimen(query);
 	return {
 		preset: specimen === 'board' ? 'plates' : 'library',
 		input: resolveInput(surfaceSchema, {
-			specimen,
 			body: query.get('body'),
 			level: query.get('level'),
 			transparency: query.get('display') === 'transparency',
@@ -33,8 +44,8 @@ export function readSurfaceQuery(query: Pick<URLSearchParams, 'get' | 'has'>) {
 		}),
 		show,
 		levels,
-		boardFit: { zoom: zoom('zoom') },
-		bodyFit: { zoom: zoom('bodyZoom') }
+		zoom: zoom('zoom'),
+		bodyZoom: zoom('bodyZoom')
 	} as const;
 }
 
@@ -61,8 +72,7 @@ export function surfaceGroups(
 			label: 'Material',
 			controls: [
 				{
-					...surfaceSchema.specimen,
-					id: 'specimen',
+					...specimenField,
 					value: board ? 'board' : 'body',
 					onChange: (value: string | number | boolean) => setSpecimen(String(value))
 				},

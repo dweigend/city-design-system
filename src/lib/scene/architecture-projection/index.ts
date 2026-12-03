@@ -1,10 +1,11 @@
 /** Module: Builds the house comparison, massing and construction studies. */
-export {
-	/** Editable fields for the architecture sheets. */
-	architectureSchema,
-	/** The chapter's ordered sheet menu. */
-	sheetItems
-} from './inputs';
+/** Editable fields for the architecture specimens. */
+export { architectureSchema } from './inputs';
+/** Optional camera angles in radians and town relief from the capture URL. */
+export type ArchitectureCapture = Readonly<{
+	camera?: Readonly<{ bearing?: number; elevation?: number }>;
+	relief?: number;
+}>;
 export {
 	/** House parcel samples, indexed by name. */
 	parcelShapes,
@@ -59,9 +60,9 @@ export {
 	/** Projects docking modules on the selected lattice. */
 	projectDockingStudy,
 	/** Default framing for the face-docking study. */
-	fit,
+	dockingFit,
 	/** Cut plane through the face-docking specimen. */
-	section
+	dockingSection
 } from './docking';
 export {
 	/** Formats the occupancy and dimensions of a court house. */

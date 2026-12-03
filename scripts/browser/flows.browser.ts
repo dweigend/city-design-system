@@ -420,10 +420,10 @@ for (const [width, colorScheme] of [
 		if (width === 1440) await choose(page, 'Show', 'Massing operators');
 		const hero = page.getByRole('region', { name: 'Massing operators' });
 		await expectNoMeasurements(hero);
-		await expect(canvas).toHaveAttribute('aria-label', 'Massing operators · Baseline');
+		await expect(canvas).toHaveAttribute('aria-label', 'Massing operators · Setback');
 		const originalWidth = await canvas.getAttribute('data-stage-width');
 
-		for (const variant of ['Setback', 'Porosity', 'Setback + Porosity']) {
+		for (const variant of ['Baseline', 'Porosity', 'Setback + Porosity']) {
 			await renderedChange(canvas, () => choose(page, 'Variant', variant));
 			await expect(canvas).toHaveAttribute('aria-label', `Massing operators · ${variant}`);
 			await expect(canvas).toHaveAttribute('data-stage-width', originalWidth ?? '');

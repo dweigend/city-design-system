@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { resolveInput } from '$lib/core/params';
-import { testPresetFiles } from '../_inspector/preset-contract.test';
+import { decodeOutput } from '../_inspector/codec';
+import { retainFrameShapes } from '../_inspector/frame-shapes';
+import { presetRequest, presetRunner, testPresetFiles } from '../_inspector/preset-contract.test';
 import * as library from './presets/1-library';
 import * as plates from './presets/2-plates';
 import * as stripes from './presets/3-stripes';
@@ -17,14 +19,34 @@ test('the library body projects without a stand assignment', () => {
 	expect(frame.readings[0]).toMatchObject({ label: 'Body triangles' });
 });
 
-test('capture URLs keep plate order and display changes preserve geometry', () => {
-	const capture = { show: ['ground', 'stripe'], levels: ['near', 'pencil'] } as const;
-	const input = resolveInput(plates.inputs, { compareLevels: true });
-	const plain = plates.default(input, capture);
-	const transparent = plates.default({ ...input, transparency: true }, capture);
+test('capture URLs keep plate order and repainting retains transferred shape identities', async () => {
+	const run = presetRunner(plates);
+	const capture = { show: ['ground', 'stripe'], levels: ['near', 'pencil'], zoom: 1.2 };
+	const request = presetRequest({
+		capture,
+		values: { compareLevels: true },
+		inputKinds: { compareLevels: 'boolean', transparency: 'boolean' }
+	});
+	const { reply: plain } = await run(request);
+	const { reply: transparent } = await run({
+		...request,
+		values: { ...request.values, transparency: true }
+	});
+	if (!plain.ok) throw new Error(plain.diagnostic.message);
+	if (!transparent.ok) throw new Error(transparent.diagnostic.message);
 	expect(plain.stage.label).toBe('Sample plates: Ground (Near), Ground (Pencil)');
+	expect(plain.stage.fit?.zoom).toBe(1.2);
 	expect(transparent.stage.display).toBe('transparency');
-	expect(transparent.drawables.map(({ shape }) => shape)).toEqual(
-		plain.drawables.map(({ shape }) => shape)
-	);
+	const first = decodeOutput(plain.frame);
+	const second = decodeOutput(transparent.frame);
+	if (first.kind !== 'frame' || second.kind !== 'frame') throw new Error('Expected frames');
+	const retain = retainFrameShapes();
+	const solid = retain(first);
+	const painted = retain(second);
+	expect(second.drawables[0].shape).not.toBe(solid.drawables[0].shape);
+	expect(painted.drawables.length).toBeGreaterThan(0);
+	expect(painted.drawables).toHaveLength(solid.drawables.length);
+	for (const [i, drawable] of painted.drawables.entries()) {
+		expect(drawable.shape).toBe(solid.drawables[i].shape);
+	}
 });

@@ -1,4 +1,3 @@
-import type { Drawable } from '$lib/scene/surface';
 import { createChapterDemo, type PresetMetadata } from '../_inspector/chapter-demo.svelte';
 import { readPresetEntries } from '../_inspector/preset-path';
 import { readSurfaceQuery } from './descriptor';
@@ -13,23 +12,11 @@ const sources = new Map(
 	)
 );
 
-function sameShape(left: Drawable['shape'], right: Drawable['shape']) {
-	if (left.kind === 'mesh' && right.kind === 'mesh')
-		return (
-			left.positions.length === right.positions.length &&
-			left.indices.length === right.indices.length &&
-			left.positions.every((value, i) => value === right.positions[i]) &&
-			left.indices.every((value, i) => value === right.indices[i])
-		);
-	return JSON.stringify(left) === JSON.stringify(right);
-}
-
 export function createSurfaceDemo(
 	search: Pick<URLSearchParams, 'get' | 'has'>,
 	manifest: readonly PresetMetadata[]
 ) {
-	const { preset, input, show, levels, bodyFit, boardFit } = readSurfaceQuery(search);
-	let previous = new Map<string, Drawable['shape']>();
+	const { preset, input, show, levels, zoom, bodyZoom } = readSurfaceQuery(search);
 	const demo = createChapterDemo({
 		chapter: 'surfaces',
 		manifest,
@@ -44,21 +31,7 @@ export function createSurfaceDemo(
 			...(levels.length ? { compareLevels: true } : {})
 		},
 		view: search.get('view') === 'plan' ? 'plan' : 'iso',
-		context: { show, levels },
-		readFrame(frame) {
-			// The worker transfer copies shapes. Keep stage geometry for paint-only changes.
-			const drawables = frame.drawables.map((drawable) => {
-				const shape = previous.get(drawable.id);
-				return shape && sameShape(shape, drawable.shape) ? { ...drawable, shape } : drawable;
-			});
-			previous = new Map(drawables.map(({ id, shape }) => [id, shape]));
-			const fit = demo.session.snapshot.preset.id === 'surfaces/plates' ? boardFit : bodyFit;
-			return {
-				...frame,
-				drawables,
-				stage: frame.stage && { ...frame.stage, fit: { ...frame.stage.fit, ...fit } }
-			};
-		}
+		capture: { show, levels, zoom, bodyZoom }
 	});
 	let body: string = input.body;
 	let compareLevels = input.compareLevels;

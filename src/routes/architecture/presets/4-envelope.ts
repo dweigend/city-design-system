@@ -13,7 +13,8 @@ from '$lib/domain/envelope';
 import {
 	architectureSchema,
 	canopySurvey,
-	projectEnvelopeStudy
+	projectEnvelopeStudy,
+	type ArchitectureCapture
 } from '$lib/scene/architecture-projection';
 
 // 2 Variables
@@ -42,7 +43,10 @@ export const inputs = defineInput({
 type Input = InputValues<typeof inputs>;
 
 // 4 Visualization
-export default function draw(input: Input) {
+export default function draw(
+	input: Input,
+	{ camera }: ArchitectureCapture = {}
+) {
 	const { sag } = input;
 
 	// Model
@@ -53,7 +57,10 @@ export default function draw(input: Input) {
 
 	// Readings
 	return {
-		stage,
+		stage: {
+			...stage,
+			fit: { ...stage.fit, ...camera }
+		},
 		drawables: result.drawables,
 		readings: result.measurements
 	};

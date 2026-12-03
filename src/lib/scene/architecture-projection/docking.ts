@@ -28,8 +28,8 @@ const front: Vec3 = [
 	Math.sin(elevation)
 ];
 
-export const fit = { bearing, elevation, fill: defaults.dockingFitFill };
-export const section = {
+export const dockingFit = { bearing, elevation, fill: defaults.dockingFitFill };
+export const dockingSection = {
 	normal: /* Exact arithmetic: the section normal points east. */ [1, 0, 0] as const,
 	constant: defaults.dockingSectionOffsetM
 };

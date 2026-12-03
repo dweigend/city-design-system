@@ -1,6 +1,7 @@
 import { resolveInput, type InputSchema } from '$lib/core/params';
 import { openDemoWorker } from './demo-client';
-import type { DemoResult } from './demo-wire';
+import type { DemoCapture } from './demo-wire';
+import { retainFrameShapes } from './frame-shapes';
 import { createDemoSession } from './session.svelte';
 import type { Frame, Input } from './types';
 
@@ -13,12 +14,9 @@ export function createChapterDemo(options: {
 	preset: string;
 	values: Input;
 	view: NonNullable<Frame['view']>;
-	context?: unknown;
-	readFrame?: (
-		frame: Extract<DemoResult, { ok: true }>['frame']
-	) => Extract<DemoResult, { ok: true }>['frame'];
+	capture?: DemoCapture;
 }) {
-	const { chapter, manifest, sources, preset, values, view, context, readFrame } = options;
+	const { chapter, manifest, sources, preset, values, view, capture } = options;
 	const presets = manifest.map(({ id, inputs, label }) => {
 		const source = sources.get(id);
 		if (source === undefined) throw new RangeError(`Missing preset source "${id}"`);
@@ -30,6 +28,7 @@ export function createChapterDemo(options: {
 		Object.entries(values).filter(([key]) => Object.hasOwn(initial.inputs, key))
 	);
 	const worker = openDemoWorker();
+	const retainShapes = retainFrameShapes();
 	const session = createDemoSession({
 		schema: initial.inputs,
 		presets,
@@ -44,8 +43,8 @@ export function createChapterDemo(options: {
 			readings: []
 		},
 		async run(job, signal) {
-			const result = await worker.request({ ...job, context }, signal);
-			return result.ok && readFrame ? { ...result, frame: readFrame(result.frame) } : result;
+			const result = await worker.request({ ...job, capture }, signal);
+			return result.ok ? { ...result, frame: retainShapes(result.frame) } : result;
 		}
 	});
 	return {

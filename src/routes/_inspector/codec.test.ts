@@ -94,6 +94,28 @@ test('rejects Float32 overflow and invalid indices', () => {
 	);
 });
 
+const emptyMesh = { kind: 'mesh', positions: [], indices: [] } as const;
+
+test('accepts a stroke-only mesh with its fill hidden', () => {
+	const value = frame(emptyMesh);
+	const strokes = {
+		...value,
+		drawables: [{ ...value.drawables[0], fillVisible: false, strokeSegments: [0, 0, 0, 1, 0, 0] }]
+	};
+	expect(decodeOutput(encodeOutput(strokes, schema).output)).toEqual(strokes);
+});
+
+test('rejects an empty mesh with its fill visible even when it has strokes', () => {
+	const value = frame(emptyMesh);
+	const visible = {
+		...value,
+		drawables: [{ ...value.drawables[0], fillVisible: true, strokeSegments: [0, 0, 0, 1, 0, 0] }]
+	};
+	expect(() => encodeOutput(visible, schema)).toThrow(
+		'expected a mesh with faces or explicit strokes'
+	);
+});
+
 test('rejects empty mesh warp offsets and retains the last accepted frame', async () => {
 	const accepted = frame();
 	const rejected = {

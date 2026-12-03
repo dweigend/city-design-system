@@ -4,6 +4,7 @@
 // 1 Imports
 import { keepLatest } from '$lib/core/derive';
 import {
+	defineChoice,
 	defineInput,
 	type InputValues
 } from '$lib/core/params';
@@ -15,7 +16,8 @@ import {
 	sheets,
 	projectCourtHouse,
 	projectTownSheet,
-	createTownStage
+	createTownStage,
+	type ArchitectureCapture
 } from '$lib/scene/architecture-projection';
 
 // 2 Variables
@@ -32,9 +34,22 @@ const prepareTown = keepLatest((relief?: number) =>
 );
 
 // 3 Inputs
+type Sheet = keyof typeof sheets | 'one' | 'town';
+const sheetKeys = [
+	'one',
+	'town',
+	...Object.keys(sheets)
+] as Sheet[];
 const fields = architectureSchema;
 export const inputs = defineInput({
-	sheet: fields.houseSheet,
+	sheet: defineChoice({
+		label: 'Sheet',
+		default: 'one',
+		options: sheetKeys.map((value) => ({
+			value,
+			label: value
+		}))
+	}),
 	style: fields.style,
 	shape: fields.shape,
 	height: fields.height,
@@ -51,13 +66,13 @@ type Input = InputValues<typeof inputs>;
 // 4 Visualization
 export default function draw(
 	input: Input,
-	capture: { relief?: number } = {}
+	{ camera, relief }: ArchitectureCapture = {}
 ) {
 	const { sheet, block, styles, detail } = input;
 
 	// Model
 	if (sheet === 'town') {
-		const town = prepareTown(capture.relief);
+		const town = prepareTown(relief);
 		const result = projectTownSheet(
 			town,
 			block,
@@ -71,7 +86,11 @@ export default function draw(
 			stage: {
 				label: 'Parcel houses and their lanes',
 				landscape: true,
-				fit: { ...stage.fit, fill: 0.64 },
+				fit: {
+					...stage.fit,
+					...camera,
+					fill: 0.64
+				},
 				points: result.points
 			},
 			drawables: result.drawables,
@@ -88,7 +107,10 @@ export default function draw(
 
 	// Projection and readings
 	return {
-		stage,
+		stage: {
+			...stage,
+			fit: { ...stage.fit, ...camera }
+		},
 		drawables: result.drawables,
 		readings: readHouseReadings(result.figures)
 	};

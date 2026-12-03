@@ -3,13 +3,17 @@
 
 // 1 Imports
 import { keepLatest } from '$lib/core/derive';
-import { defineInput } from '$lib/core/params';
+import {
+	defineInput,
+	type InputValues
+} from '$lib/core/params';
 // prettier-ignore
 import { createSupportedFrame }
 from '$lib/domain/structure';
 import {
 	frameStudy,
-	projectFrameStudy
+	projectFrameStudy,
+	type ArchitectureCapture
 } from '$lib/scene/architecture-projection';
 
 // 2 Variables
@@ -30,7 +34,10 @@ const prepare = keepLatest(() =>
 export const inputs = defineInput({});
 
 // 4 Visualization
-export default function draw() {
+export default function draw(
+	_input: InputValues<typeof inputs>,
+	{ camera }: ArchitectureCapture = {}
+) {
 	// Model
 	const frame = prepare();
 
@@ -39,7 +46,10 @@ export default function draw() {
 
 	// Readings
 	return {
-		stage,
+		stage: {
+			...stage,
+			fit: { ...stage.fit, ...camera }
+		},
 		drawables: result.drawables,
 		readings: result.measurements
 	};
