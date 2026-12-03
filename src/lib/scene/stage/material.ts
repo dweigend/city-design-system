@@ -11,6 +11,7 @@ import {
 	hash,
 	materialColor,
 	mix,
+	modelNormalMatrix,
 	normalWorldGeometry,
 	positionWorld,
 	screenCoordinate,
@@ -67,7 +68,11 @@ export function readDisplay(display: Display) {
 	return displayStyles[readStagePresentation(display).treatment];
 }
 
-export function fillMaterial(palette: ReturnType<typeof drawingPalette>, field?: TerrainField) {
+export function fillMaterial(
+	palette: ReturnType<typeof drawingPalette>,
+	field?: TerrainField,
+	warpNormal?: Node<'vec3'>
+) {
 	const material = new MeshBasicNodeMaterial({
 		side: DoubleSide,
 		forceSinglePass: true,
@@ -91,9 +96,12 @@ export function fillMaterial(palette: ReturnType<typeof drawingPalette>, field?:
 	);
 
 	const atlas = field ? projectTerrainField(field) : undefined;
+	const normal = warpNormal
+		? modelNormalMatrix.mul(warpNormal).toVarying().normalize()
+		: normalWorldGeometry;
 	material.colorNode = mix(
 		mix(
-			pencilFill(palette, materialColor, normalWorldGeometry, faces, grainAmount, grainCell, hatch),
+			pencilFill(palette, materialColor, normal, faces, grainAmount, grainCell, hatch),
 			materialColor,
 			flat
 		),

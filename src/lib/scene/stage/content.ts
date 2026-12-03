@@ -20,7 +20,7 @@ import {
 import { individualSectionMask, verticalTransform } from './dissection';
 import type { strokeMaterials } from './edges';
 import { projectGround } from './ground';
-import { projectPart, replaceTerrain, styleIndividual, warpPart } from './part';
+import { projectPart, replaceTerrain, setPartWarp, styleIndividual } from './part';
 import { batchMaterials, createRows, type PartLook } from './rows';
 import type { drawingPalette } from './tone';
 
@@ -218,7 +218,7 @@ export function createContent(
 		if (previous === drawable) return;
 		part.drawable = drawable;
 		if (previous.warp?.amount !== drawable.warp?.amount) {
-			warpPart(part);
+			setPartWarp(part);
 			boundsDirty = true;
 		}
 		if (previous.visible !== drawable.visible || previous.vertical !== drawable.vertical)
@@ -231,7 +231,7 @@ export function createContent(
 			...projectPart(drawable, strokes, palette, landscape),
 			row: /* Exact arithmetic: an unallocated row is outside the nonnegative index range. */ -1
 		};
-		warpPart(part);
+		setPartWarp(part);
 		if (part.fill) {
 			individuals.add(part.fill.mesh);
 			individualMaterials++;
@@ -270,6 +270,10 @@ export function createContent(
 			fill.mesh.removeFromParent();
 			fill.veil?.removeFromParent();
 			fill.veil?.dispose();
+			if (fill.warp && fill.veil) {
+				fill.veil.material.dispose();
+				individualMaterials--;
+			}
 			fill.mesh.dispose();
 			fill.mesh.geometry.dispose();
 			fill.mesh.material.dispose();
@@ -323,7 +327,8 @@ export function createContent(
 		const fill = parts[index]?.fill;
 		if (!fill) return;
 		const local = fill.mesh.worldToLocal(hit.point);
-		const offsets = fill.warpTargets[0]?.offsets;
+		const offsets = fill.warp?.offsets;
+		const amount = fill.warp?.amount.value ?? 0;
 		let dx = 0;
 		let dy = 0;
 		if (offsets && hit.face && hit.barycoord) {
@@ -336,7 +341,7 @@ export function createContent(
 		}
 		return {
 			index,
-			position: [local.x - dx * fill.warpAmount, local.y - dy * fill.warpAmount, local.z],
+			position: [local.x - dx * amount, local.y - dy * amount, local.z],
 			warp: [dx, dy]
 		};
 	}
@@ -458,7 +463,11 @@ export function createContent(
 					if (updateBatchLook(part, look)) refresh.add(part.chunk);
 					rows.write(part.row, part.drawable, look);
 				}
-				if (part.fill || part.individual.length) styleIndividual(part, look, veil, landscape);
+				if (part.fill || part.individual.length) {
+					const warpVeil = part.fill?.warp && part.fill.veil;
+					styleIndividual(part, look, veil, landscape);
+					individualMaterials += Number(!!(part.fill?.warp && part.fill.veil)) - Number(!!warpVeil);
+				}
 			}
 			restyle.clear();
 			for (const key of repack) {

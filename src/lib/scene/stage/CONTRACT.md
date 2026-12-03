@@ -32,8 +32,10 @@ show through its tint, only its front layer is tinted, and explicit strokes behi
 their hidden pass, thinner and at the stroke's `hidden` share of its opacity. Strokes lose up to
 their `recede` share with view depth. `hatch` adds pencil strokes on faces turned from the sun.
 The shadow finish darkens the ground with the darker of shade and ground, so shadows never stack.
-A warp moves retained positions by an amount times per-vertex offsets in place; it uploads
-changed arrays, recomputes normals and bounds, and builds nothing.
+A warp keeps base positions, offsets and normal coefficients in fixed attributes. An amount
+uniform deforms fills and stroke endpoints and updates their normals in the shader. Clipping
+bounds follow the amount, and terrain picking evaluates the displayed positions on demand.
+Amount changes build no geometry and upload no vertex attributes.
 
 `vertical.offset` translates a part along Z in meters after scaling about `vertical.pivot`.
 Fills, strokes and terrain anchors follow the same transform. Offset changes update stored

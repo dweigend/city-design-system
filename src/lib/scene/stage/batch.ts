@@ -11,7 +11,7 @@ import {
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { defaults } from '../../../config/stage';
 import { lineGeometry } from './edges';
-import { renderOrder, segmentData, type ProjectedPart, type StrokeSource } from './part';
+import { renderOrder, type ProjectedPart, type StrokeSource } from './part';
 import type { batchMaterials, PartLook } from './rows';
 
 export type BatchedPart = ProjectedPart & {
@@ -23,12 +23,6 @@ export type BatchedPart = ProjectedPart & {
 };
 type Materials = ReturnType<typeof batchMaterials>;
 type Range = { start: number; count: number };
-type StrokeRange = {
-	part: BatchedPart;
-	source: StrokeSource;
-	start: number;
-	scale: number;
-};
 
 export function chunkKey(part: ProjectedPart) {
 	let { bounds } = part;
@@ -185,16 +179,9 @@ function strokeBatch(
 		backs: new Float32Array(normalCount)
 	};
 	const rows = new Uint32Array(endpoints / segmentStride);
-	const ranges: StrokeRange[] = [];
 	let start = 0;
 	let normal = 0;
 	for (const { part, source } of members) {
-		ranges.push({
-			part,
-			source,
-			start,
-			scale: /* Exact arithmetic: identity stroke scale. */ 1
-		});
 		const next = start + source.edges.segments.length;
 		edges.segments.set(source.edges.segments, start);
 		edges.fronts.set(source.edges.fronts, normal);
@@ -224,39 +211,29 @@ function strokeBatch(
 				: defaults.stageDerivedStrokeBaseOrder + index;
 		return line;
 	});
-	return { geometry, lines, ranges };
+	return { geometry, lines, members };
 }
 
 function refreshStrokes(
-	{ geometry, lines, ranges }: ReturnType<typeof strokeBatch>,
+	{ geometry, lines, members }: ReturnType<typeof strokeBatch>,
 	box: Box3,
 	scratch: Box3
 ) {
-	const data = segmentData(geometry);
 	box.makeEmpty();
-	let moved = false;
 	let front = false;
 	let back = false;
-	for (const range of ranges) {
+	for (const member of members) {
 		const {
 			part: { look },
-			source,
-			start
-		} = range;
+			source
+		} = member;
 		if (!look) continue;
 		if (look.visible && (source.kind !== 'explicit' || look.strokeOpacity > 0)) {
 			front = true;
 			back ||= source.kind !== 'explicit' || look.hidden > 0;
 			box.union(displayedStrokeBounds(source, scratch, look.scale, look.offset));
 		}
-		if (look.scale === range.scale) continue;
-		range.scale = look.scale;
-		const { segments } = source.edges;
-		for (let i = 2; i < segments.length; i += 3) data.array[start + i] = segments[i] * look.scale;
-		data.addUpdateRange(start, segments.length);
-		moved = true;
 	}
-	if (moved) data.needsUpdate = true;
 	if (geometry.boundingSphere) box.getBoundingSphere(geometry.boundingSphere);
 	lines[0].visible = front;
 	if (lines[1]) lines[1].visible = back;
@@ -385,8 +362,8 @@ export function packChunk(materials: Materials, group: Group, smooth: boolean) {
 		for (const [kind, parts] of members) {
 			const previous = strokes.get(kind);
 			if (
-				previous?.ranges.length === parts.length &&
-				parts.every(({ source }, i) => source === previous.ranges[i].source)
+				previous?.members.length === parts.length &&
+				parts.every(({ source }, i) => source === previous.members[i].source)
 			)
 				continue;
 			const stroke = strokeBatch(kind, parts, materials, previous?.lines);

@@ -16,7 +16,7 @@ import {
 	varying
 } from 'three/tsl';
 import { sectionMask, sectionPlane } from './dissection';
-import { explicitStroke, type strokeMaterials } from './edges';
+import { explicitStroke, lineEndpointContext, type strokeMaterials } from './edges';
 import { pencilFill } from './material';
 import { levels, type drawingPalette } from './tone';
 import type { Drawable } from '../surface';
@@ -192,30 +192,28 @@ export function batchMaterials(
 		pencil.maskNode = visible;
 		pencil.colorNode = ink.rgb;
 	}
-	// The screen-space ribbon has already been expanded from scaled endpoints.
-	// Translating it here keeps its CSS width and avoids changing any endpoint buffer.
-	const unchanged = /* Exact arithmetic: translation leaves X and Y untouched. */ 0;
-	const translation = vec3(unchanged, unchanged, transform.y);
-	for (const pencil of [outer, crease, grid, rim])
-		pencil.positionNode = positionLocal.add(translation);
+	const transformEndpoint = (name: string) => {
+		const base = attribute(name, 'vec3');
+		return vec3(base.xy, base.z.mul(transform.x).add(transform.y));
+	};
+	const start = transformEndpoint('baseStart');
+	const end = transformEndpoint('baseEnd');
+	const endpoints = lineEndpointContext(start, end);
 	const front = explicitStroke(strokes.depth, false, { color: ink.rgb, recede: flags.y }).material;
 	const back = explicitStroke(strokes.depth, true, { color: ink.rgb, recede: flags.y }).material;
 	front.opacityNode = ink.a;
 	back.opacityNode = ink.a.mul(flags.x);
 	front.maskNode = visible;
 	back.maskNode = visible;
+	for (const pencil of [outer, crease, grid, rim, front, back]) pencil.contextNode = endpoints;
 	// Line2 expands a one-pixel ribbon around each endpoint. In an orthographic stage,
 	// scaling that offset preserves the CSS width, round caps and centerline depth.
 	const endpoint = positionGeometry.y
 		.lessThan(/* Exact arithmetic: split the normalized line at its midpoint. */ 0.5)
-		.select(attribute('instanceStart', 'vec3'), attribute('instanceEnd', 'vec3'));
+		.select(start, end);
 	const width = rows.inVertex(/* Exact arithmetic: flags column offset. */ 4).w;
-	front.positionNode = mix(endpoint, positionLocal, width).add(translation);
-	back.positionNode = mix(
-		endpoint,
-		positionLocal,
-		width.mul(defaults.stageHiddenStrokeWidthRatio)
-	).add(translation);
+	front.positionNode = mix(endpoint, positionLocal, width);
+	back.positionNode = mix(endpoint, positionLocal, width.mul(defaults.stageHiddenStrokeWidthRatio));
 
 	const materials = { opaque, alpha, glass, veil, outer, crease, grid, rim, front, back };
 	const unique = new Set(Object.values(materials));

@@ -759,7 +759,7 @@ test('keeps a terrain point above the frame plane under the cursor through a til
 	expect(drift(planeOf)).toBeGreaterThan(5);
 });
 
-test('moves warped fills with their normals and bounds', () => {
+test('changes warped fill bounds without rewriting positions or normals', () => {
 	const { content } = contentOf();
 	const warp = { fill: [0, 0, 0, 0, 1, 0], amount: 0 };
 	const wall: Drawable = {
@@ -769,20 +769,32 @@ test('moves warped fills with their normals and bounds', () => {
 		shape: { kind: 'mesh', positions: [0, 0, 0, 0, 1, 0, 0, 0, 1], indices: [0, 1, 2] },
 		warp
 	};
-	content.show([wall]);
-	content.style([{ ...wall, warp: { ...warp, amount: 1 } }]);
-	const [part] = content.parts;
-	expect(content.clippingBounds.max[0]).toBeCloseTo(1);
-	if (!part.fill) throw new Error('Expected a dedicated warped fill');
-	const geometry = part.fill.mesh.geometry;
-	expect(geometry.boundingBox?.max.x).toBeCloseTo(1);
+	expect(content.show([wall])).toBe(1);
+	content.update(appearance, false);
+	const fill = required(content.parts[0].fill, 'dedicated warped fill');
+	const { geometry } = fill.mesh;
+	const position = geometry.getAttribute('position');
 	const normal = geometry.getAttribute('normal');
-	expect(Math.abs(normal.getX(0))).toBeLessThan(0.99);
-	expect(Math.abs(normal.getZ(0))).toBeGreaterThan(0.5);
-	const reference = geometry.clone();
-	reference.computeVertexNormals();
-	expect(normal.array).toEqual(reference.getAttribute('normal').array);
-	reference.dispose();
+	const positions = position.array.slice();
+	const normals = normal.array.slice();
+	const uploads = [position, normal].map((attribute) =>
+		'data' in attribute ? attribute.data.version : attribute.version
+	);
+	const builds = content.chunkBuilds;
+	expect(content.show([{ ...wall, warp: { ...warp, amount: 1 } }])).toBe(0);
+	content.update(appearance, false);
+	expect(content.clippingBounds.max[0]).toBeCloseTo(1);
+	expect(geometry.boundingBox?.max.x).toBeCloseTo(1);
+	expect(fill.mesh.geometry).toBe(geometry);
+	expect(position.array).toEqual(positions);
+	expect(normal.array).toEqual(normals);
+	expect(
+		[position, normal].map((attribute) =>
+			'data' in attribute ? attribute.data.version : attribute.version
+		)
+	).toEqual(uploads);
+	expect(fill.warp?.amount.value).toBe(1);
+	expect(content.chunkBuilds).toBe(builds);
 	content.delete();
 });
 
@@ -1356,15 +1368,18 @@ test.each([true, false])(
 		content.show([part]);
 		const { fill, individual } = content.parts[0];
 		if (!fill) throw new Error('Expected a dedicated warped fill');
-		const data = segmentData(individual[0].line.geometry);
+		const geometry = individual[0].line.geometry;
+		const data = segmentData(geometry);
+		const endpoints = data.array.slice();
+		const version = data.version;
 		content.style([{ ...part, warp: { ...warp, amount: 1 } }]);
-		const positions = [...fill.mesh.geometry.attributes.position.array];
-		expect([...data.array]).toEqual([
-			...positions.slice(0, 6),
-			...positions.slice(3, 9),
-			...positions.slice(6, 9),
-			...positions.slice(0, 3)
-		]);
+		expect(fill.warp?.amount.value).toBe(1);
+		expect(geometry.boundingBox?.min.toArray()).toEqual([-1, 0, 0]);
+		expect(geometry.boundingBox?.max.toArray()).toEqual([4, 3, 1]);
+		expect([...geometry.getAttribute('warpStartOffset').array]).toEqual([4, 0, 1, 2, -1, 0]);
+		expect([...geometry.getAttribute('warpEndOffset').array]).toEqual([1, 2, -1, 0, 4, 0]);
+		expect(data.array).toEqual(endpoints);
+		expect(data.version).toBe(version);
 		content.delete();
 	}
 );
@@ -1408,7 +1423,7 @@ test('applies custom zoom limits to navigation', () => {
 	navigation.delete();
 });
 
-test('warped line creases own their materials and refresh both adjacent normals', () => {
+test('warped line creases retain both adjacent normals and their shader coefficients', () => {
 	const strokes = strokeMaterials();
 	const content = createContent(strokes, drawingPalette(), false);
 	const fill = [0, 0, 0, 0, 0, 1, 0, 1];
@@ -1430,16 +1445,19 @@ test('warped line creases own their materials and refresh both adjacent normals'
 	expect(outer.material).not.toBe(strokes.outer);
 	const front = crease.geometry.getAttribute('edgeFront');
 	const back = crease.geometry.getAttribute('edgeBack');
-	const original = [front.getY(0), back.getY(0)];
+	const original = [front.array.slice(), back.array.slice()];
+	const frontDelta = crease.geometry.getAttribute('warpFrontDelta');
+	const backDelta = crease.geometry.getAttribute('warpBackDelta');
+	expect([frontDelta.getW(0), backDelta.getW(0)]).toEqual([0, 0]);
+	expect([frontDelta.getZ(0), backDelta.getZ(0)]).toEqual([1, -1]);
 	const originalColor = strokes.crease.color.clone();
 	content.style([{ ...line, warp: { fill, amount: 1 } }]);
 	content.update(appearance, false);
-	expect(Math.abs(front.getY(0))).toBeLessThan(Math.abs(original[0]));
-	expect(Math.abs(back.getY(0))).toBeLessThan(Math.abs(original[1]));
+	expect([front.array, back.array]).toEqual(original);
 	expect(strokes.crease.color.equals(originalColor)).toBe(true);
 	content.style([line]);
 	content.update(appearance, false);
-	expect([front.getY(0), back.getY(0)]).toEqual(original);
+	expect([front.array, back.array]).toEqual(original);
 	content.delete();
 });
 
