@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
+	Box3,
 	BufferGeometry,
 	Color,
 	Float32BufferAttribute,
@@ -14,6 +15,7 @@ import {
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { dotProduct, displacement, type Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
+import { Random } from '../../core/random';
 import { createCellSpace, parcelEdgeId } from '../../domain/cell-space';
 import { createHouseCourt } from '../../domain/house-court';
 import {
@@ -55,12 +57,14 @@ import { chunkKey, sortTranslucent } from './batch';
 import { projectPart, segmentData } from './part';
 import { createRows } from './rows';
 import { drawingPalette } from './tone';
+import { readPartWarp } from './warp';
 
 function contentOf() {
 	return { content: createContent(strokeMaterials(true), drawingPalette(), true) };
 }
 import { edgeGeometry } from './edges';
 import { shapeArrays } from './geometry';
+import { individualMaterials } from './individual-materials';
 import { shadowPolygon } from './ground';
 import { readDisplay } from './material';
 import { stageState } from './state';
@@ -793,7 +797,7 @@ test('changes warped fill bounds without rewriting positions or normals', () => 
 			'data' in attribute ? attribute.data.version : attribute.version
 		)
 	).toEqual(uploads);
-	expect(fill.warp?.amount.value).toBe(1);
+	expect(readPartWarp(fill.mesh)).toBe(1);
 	expect(content.chunkBuilds).toBe(builds);
 	content.delete();
 });
@@ -1149,7 +1153,7 @@ test('extracts the same strokes from touching bodies when their crease groups ar
 	const a = shapeArrays(left.shape);
 	const b = shapeArrays(right.shape);
 	const project = (part: Drawable) =>
-		projectPart(part, strokeMaterials(true), drawingPalette(), true);
+		projectPart(part, individualMaterials(strokeMaterials(true), true), drawingPalette(), true);
 	const merged = project({
 		...left,
 		creaseGroups: [a.indices.length, a.indices.length + b.indices.length],
@@ -1373,11 +1377,26 @@ test.each([true, false])(
 		const endpoints = data.array.slice();
 		const version = data.version;
 		content.style([{ ...part, warp: { ...warp, amount: 1 } }]);
-		expect(fill.warp?.amount.value).toBe(1);
+		expect(readPartWarp(fill.mesh)).toBe(1);
 		expect(geometry.boundingBox?.min.toArray()).toEqual([-1, 0, 0]);
 		expect(geometry.boundingBox?.max.toArray()).toEqual([4, 3, 1]);
-		expect([...geometry.getAttribute('warpStartOffset').array]).toEqual([4, 0, 1, 2, -1, 0]);
-		expect([...geometry.getAttribute('warpEndOffset').array]).toEqual([1, 2, -1, 0, 4, 0]);
+		const offsets = (name: string) => {
+			const attribute = geometry.getAttribute(name);
+			return Array.from({ length: attribute.count }, (_, i) => [
+				attribute.getX(i),
+				attribute.getY(i)
+			]);
+		};
+		expect(offsets('warpStartOffset')).toEqual([
+			[4, 0],
+			[1, 2],
+			[-1, 0]
+		]);
+		expect(offsets('warpEndOffset')).toEqual([
+			[1, 2],
+			[-1, 0],
+			[4, 0]
+		]);
 		expect(data.array).toEqual(endpoints);
 		expect(data.version).toBe(version);
 		content.delete();
@@ -1391,7 +1410,14 @@ test('routes wide stroke-only overlays to the background and local strokes by th
 		finish: 'line'
 	} as const;
 	const tile = (strokeSegments: number[]) =>
-		chunkKey(projectPart({ ...line, strokeSegments }, strokeMaterials(), drawingPalette(), true));
+		chunkKey(
+			projectPart(
+				{ ...line, strokeSegments },
+				individualMaterials(strokeMaterials(true), true),
+				drawingPalette(),
+				true
+			)
+		);
 	expect(tile([10, 20, 0, 410, 20, 0])).toBe('background');
 	expect(tile([180, 20, 0, 220, 20, 0])).toBe('1/0');
 });
@@ -1423,45 +1449,115 @@ test('applies custom zoom limits to navigation', () => {
 	navigation.delete();
 });
 
-test('warped line creases retain both adjacent normals and their shader coefficients', () => {
-	const strokes = strokeMaterials();
-	const content = createContent(strokes, drawingPalette(), false);
-	const fill = [0, 0, 0, 0, 0, 1, 0, 1];
-	const line: Drawable = {
-		id: 'fold',
-		color: '--ink',
-		finish: 'line',
-		shape: {
+function displacedPositions(
+	positions: readonly number[],
+	offsets: readonly number[],
+	amount: number
+) {
+	return new Float32BufferAttribute(
+		positions.map((position, i) => {
+			const axis = i % 3;
+			return axis === 2 ? position : position + amount * offsets[Math.floor(i / 3) * 2 + axis];
+		}),
+		3
+	);
+}
+
+function coefficientNormal(geometry: BufferGeometry, name: string, index: number, amount: number) {
+	const base = geometry.getAttribute(name + 'Base');
+	const delta = geometry.getAttribute(name + 'Delta');
+	return new Vector3(
+		base.getX(index) + amount * delta.getX(index),
+		base.getY(index) + amount * delta.getY(index),
+		base.getZ(index) + amount * delta.getZ(index) + amount * amount * delta.getW(index)
+	).normalize();
+}
+
+function expectLineBufferCount(geometry: BufferGeometry) {
+	const attributes = Object.values(geometry.attributes);
+	const buffers = new Set(
+		attributes.map((attribute) => ('data' in attribute ? attribute.data : attribute))
+	);
+	expect(buffers.size).toBeLessThanOrEqual(8);
+	expect(buffers.size).toBe(4);
+}
+
+test.each([-1, 0.5, 1])(
+	'warp coefficients match displaced fill and crease normals at %s',
+	(amount) => {
+		const content = createContent(strokeMaterials(), drawingPalette(), false);
+		const warp = { fill: [0, 0, 0, 0.5, 0.75, 0.25, -0.5, 1.25], amount };
+		const shape = {
 			kind: 'mesh',
 			positions: [0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, -1],
 			indices: [0, 1, 2, 1, 0, 3]
-		},
-		warp: { fill, amount: 0 }
+		} as const;
+		content.show([{ ...boxAt('fold', 0), shape, warp }]);
+		content.update(appearance, false);
+		const [part] = content.parts;
+		const fill = required(part.fill, 'warped fill').mesh.geometry;
+		const stroke = part.individual[0].line.geometry;
+		const reference = new BufferGeometry()
+			.setAttribute('position', displacedPositions(shape.positions, warp.fill, amount))
+			.setIndex([...shape.indices])
+			.toNonIndexed();
+		reference.computeVertexNormals();
+		const normals = reference.getAttribute('normal');
+		for (let i = 0; i < normals.count; i++) {
+			const expected = new Vector3().fromBufferAttribute(normals, i);
+			expect(coefficientNormal(fill, 'warpNormal', i, amount).distanceTo(expected)).toBeCloseTo(
+				0,
+				6
+			);
+		}
+		for (const [name, face] of [
+			['warpFront', 0],
+			['warpBack', 3]
+		] as const) {
+			const expected = new Vector3().fromBufferAttribute(normals, face);
+			expect(coefficientNormal(stroke, name, 0, amount).distanceTo(expected)).toBeCloseTo(0, 6);
+		}
+		for (const { line } of part.individual) expectLineBufferCount(line.geometry);
+		reference.dispose();
+		content.delete();
+	}
+);
+
+test('warped fill and stroke bounds match displaced vertices across signed amounts', () => {
+	const random = Random.create({ seed: 175 });
+	const sample = (min: number, max: number) => random.number({ min, max });
+	const positions = Array.from({ length: 60 }, () => Math.fround(sample(-100, 100)));
+	const offsets = Array.from({ length: 40 }, () => Math.fround(sample(-50, 50)));
+	const shape = { kind: 'mesh', positions, indices: [0, 1, 2] } as const;
+	const wall = {
+		...boxAt('random-warp', 0),
+		shape,
+		strokeSegments: positions,
+		warp: { fill: offsets, stroke: offsets, amount: 0 }
 	};
-	content.show([line]);
-	content.update(appearance, false);
-	const [crease, outer] = content.parts[0].individual.map(({ line }) => line);
-	expect(crease.material).not.toBe(strokes.crease);
-	expect(outer.material).not.toBe(strokes.outer);
-	const front = crease.geometry.getAttribute('edgeFront');
-	const back = crease.geometry.getAttribute('edgeBack');
-	const original = [front.array.slice(), back.array.slice()];
-	const frontDelta = crease.geometry.getAttribute('warpFrontDelta');
-	const backDelta = crease.geometry.getAttribute('warpBackDelta');
-	expect([frontDelta.getW(0), backDelta.getW(0)]).toEqual([0, 0]);
-	expect([frontDelta.getZ(0), backDelta.getZ(0)]).toEqual([1, -1]);
-	const originalColor = strokes.crease.color.clone();
-	content.style([{ ...line, warp: { fill, amount: 1 } }]);
-	content.update(appearance, false);
-	expect([front.array, back.array]).toEqual(original);
-	expect(strokes.crease.color.equals(originalColor)).toBe(true);
-	content.style([line]);
-	content.update(appearance, false);
-	expect([front.array, back.array]).toEqual(original);
+	const { content } = contentOf();
+	content.show([wall]);
+	const [part] = content.parts;
+	for (const { line } of part.individual) expectLineBufferCount(line.geometry);
+	for (const amount of [
+		-2,
+		0,
+		2,
+		...Array.from({ length: 64 }, () => Math.fround(sample(-2, 2)))
+	]) {
+		content.style([{ ...wall, warp: { ...wall.warp, amount } }]);
+		const expected = new Box3().setFromBufferAttribute(
+			displacedPositions(positions, offsets, amount)
+		);
+		expect(part.bounds.equals(expected)).toBe(true);
+		for (const { line } of part.individual) {
+			expect(line.geometry.boundingBox?.equals(expected)).toBe(true);
+		}
+	}
 	content.delete();
 });
 
-test('warped landscape line overlays keep distinct stroke colors at zero warp', () => {
+test('shared warp materials keep each object’s stroke color and warp amount', () => {
 	const strokes = strokeMaterials();
 	const content = createContent(strokes, drawingPalette(), true);
 	const make = (id: string, color: `--${string}`): Drawable => ({
@@ -1473,7 +1569,9 @@ test('warped landscape line overlays keep distinct stroke colors at zero warp', 
 			positions: [0, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0],
 			indices: [0, 1, 2, 0, 2, 3]
 		},
-		warp: { fill: [0, 0, 0, 0, 0, 0, 0, 0], amount: 0 }
+		warp: { fill: [0, 0, 0, 0, 0, 0, 0, 0], amount: id === 'a' ? -1 : 0.5 },
+		fillAlpha: 0.5,
+		occlude: true
 	});
 	content.show([make('a', '--path'), make('b', '--water')]);
 	const rose = new Color('#ff0066');
@@ -1485,10 +1583,16 @@ test('warped landscape line overlays keep distinct stroke colors at zero warp', 
 		}),
 		false
 	);
-	const colorA = content.parts[0].individual[0].line.material.color;
-	const colorB = content.parts[1].individual[0].line.material.color;
-	expect(colorA.equals(rose)).toBe(true);
-	expect(colorB.equals(blue)).toBe(true);
-	expect(colorA.equals(colorB)).toBe(false);
+	const a = content.parts[0].individual[0];
+	const b = content.parts[1].individual[0];
+	expect(a.line.material).toBe(b.line.material);
+	expect(a.ink.toArray()).toEqual([rose.r, rose.g, rose.b, 1]);
+	expect(b.ink.toArray()).toEqual([blue.r, blue.g, blue.b, 1]);
+	const veils = content.parts.map(({ fill }) => required(fill?.veil, 'warped depth pass'));
+	expect(veils[0].material).toBe(veils[1].material);
+	expect(veils.map(readPartWarp)).toEqual([-1, 0.5]);
+	expect([a.line, b.line].map(readPartWarp)).toEqual([-1, 0.5]);
+	for (const part of content.parts)
+		for (const { line } of part.individual) expectLineBufferCount(line.geometry);
 	content.delete();
 });

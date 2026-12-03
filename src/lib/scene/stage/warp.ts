@@ -1,12 +1,14 @@
 import {
 	Float32BufferAttribute,
-	InstancedBufferAttribute,
+	InstancedInterleavedBuffer,
+	InterleavedBufferAttribute,
 	Sphere,
 	Vector3,
+	type Object3D,
 	type BufferGeometry
 } from 'three/webgpu';
 import { attribute, positionLocal, uniform, vec3 } from 'three/tsl';
-import { lineEndpointContext } from './edges';
+import type { Edges } from './edges';
 
 const xy = /* Exact arithmetic: two horizontal components. */ 2;
 const xyz = /* Exact arithmetic: three spatial components. */ 3;
@@ -18,22 +20,26 @@ const yAxis = /* Exact arithmetic: Y is the second component. */ 1;
 const lower = /* Exact arithmetic: negate the coordinates to find the minimum. */ -1;
 const upper = /* Exact arithmetic: retain the coordinates to find the maximum. */ 1;
 
-export function warpUniform() {
-	return uniform(zero);
+export function readPartWarp(object: Object3D | null) {
+	const amount: unknown = object?.userData.warpAmount;
+	return typeof amount === 'number' ? amount : zero;
 }
 
-type WarpUniform = ReturnType<typeof warpUniform>;
+const warpAmount = uniform(zero).onObjectUpdate(({ object }) => readPartWarp(object));
 
-export function warpedPosition(amount: WarpUniform) {
-	return positionLocal.add(vec3(attribute('warpOffset', 'vec2').mul(amount), zero));
+export function warpedPosition() {
+	return positionLocal.add(vec3(attribute('warpOffset', 'vec2').mul(warpAmount), zero));
 }
 
-function normalAt(base: string, delta: string, amount: WarpUniform) {
+function normalAt(base: string, delta: string) {
 	const change = attribute(delta, 'vec4');
-	return attribute(base, 'vec3')
-		.add(change.xyz.mul(amount))
-		.add(vec3(zero, zero, change.w.mul(amount.mul(amount))))
-		.normalize();
+	const normal = attribute(base, 'vec3')
+		.add(change.xyz.mul(warpAmount))
+		.add(vec3(zero, zero, change.w.mul(warpAmount.mul(warpAmount))));
+	const length = normal.length();
+	const valid = length.greaterThan(zero);
+	const one = /* Exact arithmetic: avoid division by zero for collapsed triangles. */ 1;
+	return valid.select(normal.div(valid.select(length, one)), vec3(zero, zero, one));
 }
 
 function triangleNormals(positions: ArrayLike<number>, offsets: ArrayLike<number>) {
@@ -69,11 +75,7 @@ function triangleNormals(positions: ArrayLike<number>, offsets: ArrayLike<number
 	};
 }
 
-export function fillWarpNormals(
-	geometry: BufferGeometry,
-	offsets: ArrayLike<number>,
-	amount: WarpUniform
-) {
+export function fillWarpNormals(geometry: BufferGeometry, offsets: ArrayLike<number>) {
 	const positions = geometry.getAttribute('position');
 	const indices = geometry.getIndex();
 	const count = indices?.count ?? positions.count;
@@ -100,50 +102,71 @@ export function fillWarpNormals(
 	}
 	geometry.setAttribute('warpNormalBase', new Float32BufferAttribute(bases, xyz));
 	geometry.setAttribute('warpNormalDelta', new Float32BufferAttribute(deltas, coefficients));
-	return normalAt('warpNormalBase', 'warpNormalDelta', amount);
+	return normalAt('warpNormalBase', 'warpNormalDelta');
 }
 
-export function strokeWarpNormals(
+const endpointStride = xy + xy;
+const normalStride = xyz + coefficients;
+const quadraticOffset = normalStride - upper;
+
+export function strokeWarpAttributes(
 	geometry: BufferGeometry,
-	name: string,
-	faces: readonly number[],
+	edges: Edges,
 	positions: ArrayLike<number>,
-	offsets: ArrayLike<number>,
-	amount: WarpUniform
+	offsetsByVertex: ArrayLike<number>,
+	offsets: Float32Array,
+	withNormals: boolean
 ) {
-	const count = faces.length / triangle;
-	const bases = new Float32Array(count * xyz);
-	const deltas = new Float32Array(count * coefficients);
-	const normal = triangleNormals(positions, offsets);
-	for (let i = 0; i < count; i++) {
-		const face = i * triangle;
-		const { base, linear, quadratic } = normal(faces[face], faces[face + 1], faces[face + 2]);
-		base.toArray(bases, i * xyz);
-		linear.toArray(deltas, i * coefficients);
-		deltas[i * coefficients + 3] = quadratic.z;
+	const count = geometry.getAttribute('instanceStart').count;
+	const stride = withNormals ? endpointStride + normalStride + normalStride : endpointStride;
+	const packed = new Float32Array(count * stride);
+	const buffer = new InstancedInterleavedBuffer(packed, stride);
+	if (!withNormals) {
+		packed.set(offsets);
+	} else {
+		for (let i = 0; i < count; i++) {
+			const start = i * endpointStride;
+			packed.set(offsets.subarray(start, start + endpointStride), i * stride);
+		}
 	}
-	geometry.setAttribute(name + 'Base', new InstancedBufferAttribute(bases, xyz));
-	geometry.setAttribute(name + 'Delta', new InstancedBufferAttribute(deltas, coefficients));
-	return normalAt(name + 'Base', name + 'Delta', amount);
+	geometry.setAttribute('warpStartOffset', new InterleavedBufferAttribute(buffer, xy, zero));
+	geometry.setAttribute('warpEndOffset', new InterleavedBufferAttribute(buffer, xy, xy));
+	if (!withNormals) return;
+	const normal = triangleNormals(positions, offsetsByVertex);
+	const sides = [
+		['warpFront', edges.fronts, edges.faces?.fronts, endpointStride],
+		['warpBack', edges.backs, edges.faces?.backs, endpointStride + normalStride]
+	] as const;
+	for (const [name, bases, faces, start] of sides) {
+		for (let i = 0; i < count; i++) {
+			const destination = i * stride + start;
+			const face = i * triangle;
+			if (!faces) {
+				packed.set(bases.slice(i * xyz, (i + 1) * xyz), destination);
+				continue;
+			}
+			const { base, linear, quadratic } = normal(faces[face], faces[face + 1], faces[face + 2]);
+			base.toArray(packed, destination);
+			linear.toArray(packed, destination + xyz);
+			packed[destination + quadraticOffset] = quadratic.z;
+		}
+		geometry.setAttribute(name + 'Base', new InterleavedBufferAttribute(buffer, xyz, start));
+		geometry.setAttribute(
+			name + 'Delta',
+			new InterleavedBufferAttribute(buffer, coefficients, start + xyz)
+		);
+	}
 }
 
-export function strokeWarp(geometry: BufferGeometry, offsets: Float32Array, amount: WarpUniform) {
-	const endpoints = [
-		['baseStart', 'warpStartOffset'],
-		['baseEnd', 'warpEndOffset']
+export function warpedStrokeNormals() {
+	return [
+		normalAt('warpFrontBase', 'warpFrontDelta'),
+		normalAt('warpBackBase', 'warpBackDelta')
 	] as const;
-	const [start, end] = endpoints.map(([base, offset], endpoint) => {
-		const attributeBase = geometry.getAttribute(base);
-		const values = new Float32Array(attributeBase.count * xy);
-		for (let i = 0; i < values.length; i += xy) {
-			const source = i * xy + endpoint * xy;
-			values[i] = offsets[source];
-			values[i + 1] = offsets[source + 1];
-		}
-		geometry.setAttribute(offset, new InstancedBufferAttribute(values, xy));
-		return attribute(base, 'vec3').add(vec3(attribute(offset, 'vec2').mul(amount), zero));
-	});
-	return lineEndpointContext(start, end);
+}
+
+export function warpedStrokeEndpoint(base: string, offset: string) {
+	return attribute(base, 'vec3').add(vec3(attribute(offset, 'vec2').mul(warpAmount), zero));
 }
 
 type Extreme = { position: number; offset: number; from: number };

@@ -224,13 +224,7 @@ export function boundaries(
 	return { segments, fronts: normals, backs: normals, vertices };
 }
 
-export function strokeMaterials(landscape = false) {
-	const eye = uniform(new Vector3());
-	const silhouette = edgeSilhouette(
-		eye,
-		attribute('edgeFront', 'vec3'),
-		attribute('edgeBack', 'vec3')
-	);
+export function pencilMaterials(landscape: boolean) {
 	const options = { depthWrite: false, transparent: true };
 	const pencilBias = landscape
 		? { polygonOffset: true, polygonOffsetUnits: defaults.stageTerrainPencilDepthBias }
@@ -261,6 +255,18 @@ export function strokeMaterials(landscape = false) {
 		...gridDepth,
 		linewidth: defaults.stageGridBoundaryStrokePx
 	});
+	return { outer, crease, grid, gridBoundary };
+}
+
+export function strokeMaterials(landscape = false) {
+	const eye = uniform(new Vector3());
+	const silhouette = edgeSilhouette(
+		eye,
+		attribute('edgeFront', 'vec3'),
+		attribute('edgeBack', 'vec3')
+	);
+	const { outer, crease, grid, gridBoundary } = pencilMaterials(landscape);
+	const options = { depthWrite: false, transparent: true };
 	const ground = new Line2NodeMaterial({ ...options, linewidth: defaults.stageGroundStrokePx });
 	const inside = individualSectionMask();
 	outer.maskNode = silhouette.and(inside);
