@@ -1,4 +1,4 @@
-import { compareText, ordered, parseGraphDoc } from './document';
+import { compareText, ordered, readGraphDoc } from './document';
 import type {
 	Endpoint,
 	GraphAddress,
@@ -153,8 +153,18 @@ function cycleNode(nodes: ReadonlyMap<string, PlannedNode>): string {
 	return blocked.node.id;
 }
 
+function missingInput(order: readonly PlannedNode[]) {
+	for (const { node, ports, bindings } of order)
+		for (const { name, optional } of ports.inputs)
+			if (!optional && !bindings.has(name))
+				return error('missing-input', 'Required port has no writer', {
+					nodeId: node.id,
+					port: name
+				});
+}
+
 export function prepareGraph(raw: GraphDoc, registry: OpRegistry) {
-	const parsed = parseGraphDoc(raw);
+	const parsed = readGraphDoc(raw);
 	if (!parsed.ok) return parsed;
 	const doc = parsed.value;
 	const nodes = new Map<string, PlannedNode>();
@@ -178,17 +188,12 @@ export function prepareGraph(raw: GraphDoc, registry: OpRegistry) {
 	const order = topologicalOrder(nodes);
 	if (order.length !== nodes.size)
 		return error('cycle', 'Graph has a cycle', { nodeId: cycleNode(nodes) });
-	for (const { node, ports, bindings } of order)
-		for (const { name, optional } of ports.inputs)
-			if (!optional && !bindings.has(name))
-				return error('missing-input', 'Required port has no writer', {
-					nodeId: node.id,
-					port: name
-				});
+	const missing = missingInput(order);
+	if (missing) return missing;
 	return { ok: true, value: { doc, order, nodes } } as const;
 }
 
-export function validateGraph(doc: GraphDoc, registry: OpRegistry) {
+export function resolveGraph(doc: GraphDoc, registry: OpRegistry) {
 	const result = prepareGraph(doc, registry);
 	if (!result.ok) return result;
 	return { ok: true, value: result.value.order.map(({ node }) => node.id) } as const;

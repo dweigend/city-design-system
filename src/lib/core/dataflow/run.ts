@@ -1,5 +1,5 @@
 import { Random } from '../random';
-import { canonicalJson, compareText, record, serializeGraphDoc } from './document';
+import { canonicalJson, compareText, record, encodeGraphDoc } from './document';
 import { prepareGraph, type PlannedNode } from './plan';
 import type {
 	Endpoint,
@@ -88,7 +88,7 @@ export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOp
 	if (invalid) return invalid;
 	const order = readOrder(prepared.value.order, inputs, seed);
 	const fingerprint = canonicalJson([
-		serializeGraphDoc(prepared.value.doc),
+		encodeGraphDoc(prepared.value.doc),
 		seed,
 		order.map(({ runKey }) => runKey.generatorVersion),
 		Object.entries(inputs)

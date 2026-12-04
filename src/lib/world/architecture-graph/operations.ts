@@ -1,5 +1,4 @@
 import { createOpRegistry, type Op } from '../../core/dataflow';
-import { createAddressSpace, type SolidProvenance } from '../../domain/address-space';
 import { createMemberGraph, runGravity, type GravityResult } from '../../domain/structure';
 import {
 	structuralSystems,
@@ -8,7 +7,6 @@ import {
 	type StructureSite
 } from '../architecture-structure';
 import type { FittedConnection } from '../../domain/module-connection';
-import type { LatticeVariant } from '../../domain/city-volume';
 import { modulePorts, type ModuleBody, type ModulePort } from '../../domain/module-body';
 import {
 	moduleConnections,
@@ -20,56 +18,7 @@ import {
 	type ConnectionInput,
 	type ConnectionLayout
 } from '../architecture-connections';
-import {
-	createArchitectureSite,
-	type ArchitectureSite,
-	type ArchitectureSiteResult,
-	type ArchitectureSizing,
-	type PlanInput
-} from '../architecture-site';
-
-/** Lattice choice and dimensional parameters of the address-space node. */
-export type AddressSpaceParameters = Readonly<{
-	lattice: LatticeVariant;
-	sizing: ArchitectureSizing;
-}>;
-
-type AddressCheckpoint = Omit<ArchitectureSite, 'space'> & { provenance: SolidProvenance };
-
-const addressCheckpoint = {
-	save({ space, ...site }: ArchitectureSite): AddressCheckpoint {
-		return {
-			...site,
-			provenance: new Map(
-				space.cells.map(({ id, planCells, parcels }) => [id, { planCells, parcels }])
-			)
-		};
-	},
-	restore(snapshot: unknown): ArchitectureSite {
-		const { provenance, ...site } = snapshot as AddressCheckpoint;
-		const space = createAddressSpace(site.lattice, provenance);
-		if (!space.ok) throw new RangeError(space.message);
-		return { ...site, space: space.value };
-	}
-};
-
-/** Builds columns, lattice and addresses for the supplied lattice solids from a plan. */
-export const addressSpaceOp = Object.freeze({
-	id: 'address-space' as const,
-	ports: Object.freeze({ inputs: Object.freeze(['plan']), outputs: Object.freeze(['site']) }),
-	version: '1',
-	portSpecs: {
-		inputs: [{ name: 'plan', kind: 'plan' }],
-		outputs: [{ name: 'site', kind: 'site' }]
-	},
-	checkpoint: addressCheckpoint,
-	run: (input, { lattice, sizing }) => createArchitectureSite(input, lattice, sizing)
-} satisfies Op<
-	PlanInput,
-	ArchitectureSite,
-	AddressSpaceParameters,
-	Extract<ArchitectureSiteResult, { ok: false }>['code']
->);
+import { addressSpaceOp } from './address-space';
 
 /** One module owner and one outer face on which to define an aperture. */
 export type DefinePortInput = Readonly<{

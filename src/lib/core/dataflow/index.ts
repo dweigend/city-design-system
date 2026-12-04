@@ -47,14 +47,14 @@ export type {
 
 export {
 	/** Reads and validates the JSON shape and format version of a graph document. */
-	parseGraphDoc,
+	readGraphDoc,
 	/** Writes a canonical graph document as JSON. Invalid documents throw TypeError. */
-	serializeGraphDoc
+	encodeGraphDoc
 } from './document';
 
 export {
 	/** Checks graph wiring and returns node IDs in deterministic topological order. */
-	validateGraph
+	resolveGraph
 } from './plan';
 
 export {

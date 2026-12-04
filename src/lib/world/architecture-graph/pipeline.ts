@@ -9,7 +9,8 @@ import { readModuleBodies, type Occupancy } from '../../domain/module-body';
 import type { ConnectionSite } from '../../domain/module-connection';
 import type { ArchitectureSite } from '../architecture-site';
 import type { StructureSite } from '../architecture-structure';
-import { operations, type AddressSpaceParameters } from './operations';
+import type { AddressSpaceParameters } from './address-space';
+import { operations } from './operations';
 
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
 type OccupiedSite = Readonly<{ connectionSite: ConnectionSite; structureSite: StructureSite }>;
@@ -136,6 +137,6 @@ export function createArchitectureGraphEvaluator() {
 }
 
 /** Evaluates an architecture graph with the shared core driver and the registered operations. */
-export function evaluateArchitectureGraph(doc: GraphDoc, options: GraphOptions = {}) {
+export function readArchitectureGraph(doc: GraphDoc, options: GraphOptions = {}) {
 	return createArchitectureGraphEvaluator().evaluateGraph(doc, options);
 }

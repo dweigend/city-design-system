@@ -96,20 +96,25 @@ function readNodes(nodes: unknown[]): GraphFailure<GraphDocErrorCode> | undefine
 	}
 }
 
-function readBindings(raw: Record<string, unknown>): GraphFailure<'invalid-document'> | undefined {
-	if (!Array.isArray(raw.edges)) return invalidDocument('Expected an edge list');
-	for (const edge of raw.edges) {
+function readEdges(edges: unknown) {
+	if (!list(edges)) return invalidDocument('Expected an edge list');
+	for (const edge of edges) {
 		if (!record(edge) || !id(edge.id)) return invalidDocument('Expected edges with IDs');
 		if (!endpoint(edge.from) || !endpoint(edge.to))
 			return { ...invalidDocument('Expected edge endpoints'), edgeId: edge.id };
 	}
-	if (!record(raw.outputs)) return invalidDocument('Expected named graph outputs');
-	for (const [output, value] of Object.entries(raw.outputs))
+}
+
+function readOutputs(outputs: unknown) {
+	if (!record(outputs)) return invalidDocument('Expected named graph outputs');
+	for (const [output, value] of Object.entries(outputs))
 		if (!id(output) || !endpoint(value))
 			return { ...invalidDocument('Expected a named output endpoint'), outputName: output };
+}
 
+function readBindings(raw: Record<string, unknown>) {
 	if (!Object.hasOwn(raw, 'inputs')) return;
-	if (!Array.isArray(raw.inputs)) return invalidDocument('Expected an input binding list');
+	if (!list(raw.inputs)) return invalidDocument('Expected an input binding list');
 	for (const input of raw.inputs) {
 		if (!record(input) || !id(input.id)) return invalidDocument('Expected input bindings with IDs');
 		if (!endpoint(input.to) || (Object.hasOwn(input, 'kind') && !id(input.kind)))
@@ -120,7 +125,7 @@ function readBindings(raw: Record<string, unknown>): GraphFailure<'invalid-docum
 	}
 }
 
-export function parseGraphDoc(
+export function readGraphDoc(
 	raw: unknown
 ): Readonly<{ ok: true; value: GraphDoc }> | GraphFailure<GraphDocErrorCode> {
 	try {
@@ -128,7 +133,8 @@ export function parseGraphDoc(
 		if (raw.format !== 'dataflow/1')
 			return { ok: false, code: 'invalid-format', message: 'Expected dataflow/1 format' };
 		if (!Array.isArray(raw.nodes)) return invalidDocument('Expected a node list');
-		const error = readNodes(raw.nodes) ?? readBindings(raw);
+		const error =
+			readNodes(raw.nodes) ?? readEdges(raw.edges) ?? readOutputs(raw.outputs) ?? readBindings(raw);
 		if (error) return error;
 		return { ok: true, value: JSON.parse(canonicalJson(raw)) as GraphDoc };
 	} catch {
@@ -140,8 +146,8 @@ export function ordered<T extends { id: string }>(entries: readonly T[]): T[] {
 	return [...entries].sort((a, b) => compareText(a.id, b.id));
 }
 
-export function serializeGraphDoc(doc: GraphDoc): string {
-	const parsed = parseGraphDoc(doc);
+export function encodeGraphDoc(doc: GraphDoc): string {
+	const parsed = readGraphDoc(doc);
 	if (!parsed.ok) throw new TypeError(parsed.message);
 	const { nodes, edges, inputs, ...rest } = parsed.value;
 	return canonicalJson({

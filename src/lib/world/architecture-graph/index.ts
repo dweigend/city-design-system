@@ -2,7 +2,15 @@
 
 export {
 	/** Builds columns, lattice and addresses from a plan. */
-	addressSpaceOp,
+	addressSpaceOp
+} from './address-space';
+
+export type {
+	/** Lattice choice and dimensional parameters of an address-space node. */
+	AddressSpaceParameters
+} from './address-space';
+
+export {
 	/** Defines an oriented port on a module face. */
 	definePortOp,
 	/** Finds compatible port pairs in catalog order. */
@@ -20,8 +28,6 @@ export {
 } from './operations';
 
 export type {
-	/** Lattice choice and dimensional parameters of an address-space node. */
-	AddressSpaceParameters,
 	/** Module owner and face address for an aperture. */
 	DefinePortInput,
 	/** Connector candidate and the occupied site it must fit. */
@@ -40,7 +46,7 @@ export {
 	/** Creates an architecture evaluator with a caller-owned cache and checkpoint driver. */
 	createArchitectureGraphEvaluator,
 	/** Runs an architecture graph through the shared core driver. */
-	evaluateArchitectureGraph
+	readArchitectureGraph
 } from './pipeline';
 
 export type {

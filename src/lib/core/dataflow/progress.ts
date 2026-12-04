@@ -33,39 +33,55 @@ function restoreActive(saved: ActiveNode, node: RunNode | undefined): LiveNode {
 	};
 }
 
-export function restore(run: Run, saved: GraphContinuation | undefined): Progress {
-	const progress: Progress = { completed: new Map(), stepsUsed: initialSteps, cursor: firstNode };
-	if (saved === undefined) return progress;
+function checkCheckpoint(run: Run, saved: GraphContinuation) {
 	if (
 		!record(saved) ||
 		saved.format !== continuationFormat ||
 		saved.fingerprint !== run.fingerprint ||
 		saved.seed !== run.seed ||
 		!list(saved.completed) ||
-		!stepCount(saved.stepsUsed) ||
-		!stepCount(saved.cursor) ||
-		saved.cursor !== saved.completed.length ||
-		saved.cursor >= run.order.length ||
+		!validCursor(saved, run.order.length) ||
 		!verifyChecksum(saved)
 	)
 		throw new TypeError('Checkpoint does not match the graph run');
-	for (const { stepsUsed, output } of saved.completed) {
-		const node = run.order[progress.cursor];
-		if (
-			!stepCount(stepsUsed, node.op.advance ? initialSteps : atomicSteps) ||
-			(!node.op.advance && stepsUsed !== atomicSteps)
-		)
-			throw new TypeError('Invalid completed node step count');
-		const data = unpack(output);
-		const input = nodeInput(run, progress.completed, node);
-		const value = node.op.checkpoint
-			? node.op.checkpoint.restore(data, input, node.node.params)
-			: data;
-		checkOutput(node, value);
-		progress.completed.set(node.node.id, { output: value, stepsUsed });
-		progress.cursor++;
-		progress.stepsUsed += stepsUsed;
-	}
+}
+
+function validCursor(saved: GraphContinuation, nodeCount: number) {
+	return (
+		stepCount(saved.stepsUsed) &&
+		stepCount(saved.cursor) &&
+		saved.cursor === saved.completed.length &&
+		saved.cursor < nodeCount
+	);
+}
+
+function restoreCompleted(
+	run: Run,
+	progress: Progress,
+	{ stepsUsed, output }: GraphContinuation['completed'][number]
+) {
+	const node = run.order[progress.cursor];
+	if (
+		!stepCount(stepsUsed, node.op.advance ? initialSteps : atomicSteps) ||
+		(!node.op.advance && stepsUsed !== atomicSteps)
+	)
+		throw new TypeError('Invalid completed node step count');
+	const data = unpack(output);
+	const input = nodeInput(run, progress.completed, node);
+	const value = node.op.checkpoint
+		? node.op.checkpoint.restore(data, input, node.node.params)
+		: data;
+	checkOutput(node, value);
+	progress.completed.set(node.node.id, { output: value, stepsUsed });
+	progress.cursor++;
+	progress.stepsUsed += stepsUsed;
+}
+
+export function restore(run: Run, saved: GraphContinuation | undefined): Progress {
+	const progress: Progress = { completed: new Map(), stepsUsed: initialSteps, cursor: firstNode };
+	if (saved === undefined) return progress;
+	checkCheckpoint(run, saved);
+	for (const completed of saved.completed) restoreCompleted(run, progress, completed);
 	if (saved.active !== undefined) {
 		progress.active = restoreActive(saved.active, run.order[progress.cursor]);
 		progress.stepsUsed += progress.active.stepsUsed;

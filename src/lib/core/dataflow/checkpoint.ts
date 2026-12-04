@@ -22,18 +22,22 @@ export function pack(value: unknown, ancestors = new Set<object>()): unknown {
 		throw new TypeError('Expected acyclic checkpoint data');
 	ancestors.add(value);
 	try {
-		const encode = (entry: unknown) => pack(entry, ancestors);
-		if (Array.isArray(value)) return ['list', denseValues(value).map(encode)];
-		if (value instanceof Map)
-			return ['map', [...value].map(([key, entry]) => [encode(key), encode(entry)])];
-		if (record(value)) {
-			const tag = Object.getPrototypeOf(value) === null ? 'null-record' : 'record';
-			return [tag, dataEntries(value).map(([key, entry]) => [key, encode(entry)])];
-		}
-		throw new TypeError('Operation needs a checkpoint codec for this value');
+		return packObject(value, ancestors);
 	} finally {
 		ancestors.delete(value);
 	}
+}
+
+function packObject(value: object, ancestors: Set<object>): unknown {
+	const encode = (entry: unknown) => pack(entry, ancestors);
+	if (Array.isArray(value)) return ['list', denseValues(value).map(encode)];
+	if (value instanceof Map)
+		return ['map', [...value].map(([key, entry]) => [encode(key), encode(entry)])];
+	if (record(value)) {
+		const tag = Object.getPrototypeOf(value) === null ? 'null-record' : 'record';
+		return [tag, dataEntries(value).map(([key, entry]) => [key, encode(entry)])];
+	}
+	throw new TypeError('Operation needs a checkpoint codec for this value');
 }
 
 export function unpack(value: unknown): unknown {
@@ -42,17 +46,29 @@ export function unpack(value: unknown): unknown {
 		throw new TypeError('Invalid checkpoint value');
 	}
 	const [tag, data] = value;
-	if (value.length === 1 && tag === 'undefined') return undefined;
-	if (value.length === 1 && tag === 'negative-zero') return negativeZero;
-	if (value.length !== 2 || !list(data)) throw new TypeError('Invalid checkpoint payload');
-	if (tag === 'list') return data.map(unpack);
-	if (tag === 'record' || tag === 'null-record') {
-		const value = Object.fromEntries(data.map((pair) => readPair(pair, fieldName)));
-		if (tag === 'null-record') Object.setPrototypeOf(value, null);
-		return value;
+	if (value.length === 1) {
+		if (tag === 'undefined') return undefined;
+		if (tag === 'negative-zero') return negativeZero;
 	}
-	if (tag === 'map') return new Map(data.map((pair) => readPair(pair, unpack)));
-	throw new TypeError('Unknown checkpoint tag');
+	if (value.length !== 2 || !list(data)) throw new TypeError('Invalid checkpoint payload');
+	return unpackCollection(tag, data);
+}
+
+function unpackCollection(tag: unknown, data: readonly unknown[]): unknown {
+	switch (tag) {
+		case 'list':
+			return data.map(unpack);
+		case 'record':
+		case 'null-record': {
+			const value = Object.fromEntries(data.map((pair) => readPair(pair, fieldName)));
+			if (tag === 'null-record') Object.setPrototypeOf(value, null);
+			return value;
+		}
+		case 'map':
+			return new Map(data.map((pair) => readPair(pair, unpack)));
+		default:
+			throw new TypeError('Unknown checkpoint tag');
+	}
 }
 
 function fieldName(value: unknown): string {

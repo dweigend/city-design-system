@@ -3,7 +3,7 @@ import type { PlanInput } from '../architecture-site';
 import {
 	architectureGraph,
 	createArchitecturePipelineDoc,
-	evaluateArchitectureGraph,
+	readArchitectureGraph,
 	type AddressSpaceParameters
 } from './index';
 
@@ -56,5 +56,5 @@ export function pipelineExample() {
 			placed: { revision: 'empty-placements', value: [] }
 		}
 	};
-	return { doc, options, evaluation: evaluateArchitectureGraph(doc, options) };
+	return { doc, options, evaluation: readArchitectureGraph(doc, options) };
 }
