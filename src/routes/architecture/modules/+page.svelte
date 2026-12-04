@@ -10,6 +10,7 @@
 	import { structuralSystems } from '$lib/world/architecture-structure';
 	import {
 		latticeChoices,
+		parcelSubdivisionChoices,
 		planGridChoices,
 		type ParcelSubdivision
 	} from '$lib/world/architecture-site';
@@ -26,7 +27,7 @@
 		values.map((value) => ({ value, label: labels[value] }));
 	const choiceLabel = (id: string) => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
 	const gridItems = planGridChoices.map(({ id }) => ({ value: id, label: choiceLabel(id) }));
-	const subdivisions = ['none', 'corner-quad', 'frontage-strip'] as const;
+	const subdivisions = ['none', ...parcelSubdivisionChoices] as const;
 	const subdivisionItems = subdivisions.map((id) => ({ value: id, label: choiceLabel(id) }));
 	const latticeItems = latticeChoices.map((id) => ({ value: id, label: choiceLabel(id) }));
 	const systemItems = items(structuralSystems.ids, { frame: 'Frame', stack: 'Stack' });

@@ -104,7 +104,9 @@ test('bear and gravity execute the same stack pipeline as the direct library ent
 	const bear = architectureGraph.get('bear');
 	const gravity = architectureGraph.get('gravity');
 	if (!bear || !gravity) throw new Error('Missing structural operations');
-	const bearings = bear.run({ site: fixture, connections: [] }, { system: 'stack' }).value;
+	const bearing = bear.run({ site: fixture, connections: [] }, { system: 'stack' });
+	if (!bearing.ok) throw new Error(bearing.message);
+	const bearings = bearing.value;
 	const result = gravity.run(bearings).value;
 	expect(bearings.layout.cellJoints.size).toBe(fixture.occupancy.size);
 	expect(result.reactedKN).toBe(result.appliedKN);
@@ -217,10 +219,9 @@ test('nested carrier rights, a collar and a gangway feed frame and stack gravity
 	).value;
 	expect(placed.placement?.kind).toBe('collar');
 	for (const system of ['frame', 'stack']) {
-		const bearings = bear.run(
-			{ site: connectionSite, connections: placed.connections },
-			{ system }
-		).value;
+		const bearing = bear.run({ site: connectionSite, connections: placed.connections }, { system });
+		if (!bearing.ok) throw new Error(bearing.message);
+		const bearings = bearing.value;
 		const routed = gravity.run(bearings).value;
 		expect(routed.appliedKN).toBeGreaterThan(0);
 		expect([...readUnsupportedModules(bearings.layout, occupancy, routed)]).toEqual(
@@ -253,4 +254,14 @@ test('nested carrier rights, a collar and a gangway feed frame and stack gravity
 			connections: [{ spec: expect.anything(), fit: expect.objectContaining({ role: 'passage' }) }]
 		})
 	);
+});
+
+test('bear returns a declared result for an unknown structural system', () => {
+	const bear = required(architectureGraph.get('bear'), 'bear operation');
+	expect(
+		bear.run({ site: connectionExample(), connections: [] }, { system: 'absent' })
+	).toMatchObject({
+		ok: false,
+		code: 'unknown-system'
+	});
 });

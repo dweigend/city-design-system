@@ -1,8 +1,10 @@
+import type { Catalog } from '../../core/catalog';
 import {
 	cellSubgridCatalog,
 	createCellSpace,
 	createSubgridSpace,
 	parcelEdgeId,
+	type CellSubgridGenerator,
 	type Parcel
 } from '../cell-space';
 import { createHouseCourt, createHouseObject, houseStyles, type HouseStyle } from './index';
@@ -42,7 +44,7 @@ const mixedStoreyParcel = {
 /** Builds a four-storey plot with the requested subgrid and house style. */
 export function mixedStoreyExample(
 	subgridId = 'corner-quad',
-	catalog = cellSubgridCatalog,
+	catalog: Catalog<CellSubgridGenerator> = cellSubgridCatalog,
 	style: HouseStyle = houseStyles.neutral
 ) {
 	const space = createSubgridSpace(mixedStoreyParcel, subgridId, {}, catalog);

@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { displacement, dotProduct, type Vec3 } from '../../core/geometry';
+import { hasDockAperture } from '../face-dock';
 import { example, fixture } from './example';
 import { collar, connectionTypes, fitConnection, gangway, moduleConnections } from './index';
 
@@ -81,4 +83,48 @@ test('collar clearance and placement reject a tiny opening in either port order'
 		expect(placeConnection(narrow, ...ends)).toBeUndefined();
 	}
 	expect(matchPorts(narrow).map(({ kind }) => kind)).toEqual(['gangway']);
+});
+
+test('a rotated gangway trims both deck ends to their port planes and checks the trimmed opening', () => {
+	const open = fixture();
+	const [spec] = matchPorts(open).filter(({ kind }) => kind === 'gangway');
+	const [source] = open.bodies[0].ports;
+	const targetFrame = {
+		...open.bodies[1].ports[0].frame,
+		normal: [-0.8, 0.6, 0] as Vec3,
+		u: [-0.6, -0.8, 0] as Vec3
+	};
+	const rotate = (halfWidth: number) => {
+		const [left, right, above] = open.bodies;
+		const target = {
+			...right.ports[0],
+			frame: targetFrame,
+			aperture: right.ports[0].aperture.map(([u, v]) => [Math.sign(u) * halfWidth, v] as const)
+		};
+		return { site: { ...open, bodies: [left, { ...right, ports: [target] }, above] }, target };
+	};
+	const { site, target } = rotate(1.65);
+	const fit = fitConnection(spec, site);
+	if (!fit.fits) throw new Error(fit.reason);
+	for (const [port, vertices] of [
+		[source, fit.from],
+		[target, fit.to]
+	] as const) {
+		const local = vertices.map((point) => displacement(port.frame.origin, point));
+		for (const point of local)
+			expect(Math.abs(dotProduct(point, port.frame.normal))).toBeLessThan(1e-9);
+		for (const point of local.slice(0, 2)) {
+			expect(
+				hasDockAperture(port.aperture, [
+					dotProduct(point, port.frame.u),
+					dotProduct(point, port.frame.v)
+				])
+			).toBe(true);
+		}
+	}
+	// Projecting the untrimmed endpoint reads 0.56 m of half-width; the intersection needs 0.875 m.
+	expect(fitConnection(spec, rotate(0.65).site)).toMatchObject({
+		fits: false,
+		reason: 'deck misses an opening'
+	});
 });

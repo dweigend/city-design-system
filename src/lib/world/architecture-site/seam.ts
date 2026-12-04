@@ -5,6 +5,7 @@ import { encodeKey } from '../../core/ref';
 import { createPlanarTopology } from '../../core/topology';
 import type { FineCell, Parcel } from '../../domain/cell-space';
 import type { StructuralColumn } from '../../domain/city-volume';
+import { readGroundSurface } from './ground';
 
 type Corner = Parcel['corners'][number];
 type Point = StructuralColumn['corners'][number];
@@ -130,17 +131,25 @@ export function conformColumns(
 		if (owners.length > 2) throw new ParcelSeamError(`More than two parcels on seam ${key}`);
 		conformCarrierEdge(key, owners, ground, { aliases, inserts });
 	}
-	const rings = parts.map(({ keys, cell, parcel }, i) =>
-		keys
+	const surfaces = new Map<string, ReturnType<typeof readGroundSurface>>();
+	const rings = parts.map(({ keys, cell, parcel }, i) => {
+		let heightAt = surfaces.get(parcel.id);
+		if (!heightAt) {
+			heightAt = readGroundSurface(parcel, ground);
+			surfaces.set(parcel.id, heightAt);
+		}
+		const readHeight = heightAt;
+		return keys
 			.flatMap((id, side): readonly Point[] => {
 				const span = spans[i].get(side);
+				const point = cell.quad[side];
 				return [
-					aliases.get(id) ?? { id, position: [...cell.quad[side], parcel.baseZ] },
+					aliases.get(id) ?? { id, position: [...point, readHeight(point)] },
 					...(span ? (inserts.get(span) ?? []) : [])
 				];
 			})
-			.filter((point, side, ring) => point.id !== ring[(side + 1) % ring.length].id)
-	);
+			.filter((point, side, ring) => point.id !== ring[(side + 1) % ring.length].id);
+	});
 	const { faces } = createPlanarTopology(
 		parts.map(({ cell }, i) => ({
 			id: cell.id,

@@ -1,3 +1,5 @@
+import { required } from '../../core/invariant';
+import { TerrainGrid } from '../../domain/terrain-grid';
 import { parcelEdgeId, type Parcel } from '../../domain/cell-space';
 import { createArchitectureSite, type PlanInput } from './index';
 
@@ -43,4 +45,34 @@ export const plan = { kind: 'subgrid', variant: 'frontage-strip', parcels } sati
 
 export function example() {
 	return createArchitectureSite(plan, 'antiprism', sizing);
+}
+
+/** Carrier fixture with enough frontage and depth to split each grid family into strips. */
+export const nestedCarrier = {
+	...carrier,
+	parameters: { cellSize: 20 },
+	site: { ...carrier.site, length: 100, width: 84 }
+} as const;
+
+/** Two adjoining carrier cells subdivided into strips with a shared holding. */
+export function nestedExample() {
+	const grid = TerrainGrid.create({ ...nestedCarrier, variant: 'square' });
+	const first = grid.cells[0];
+	const next = required(
+		first.neighbors.find((id) => id !== null),
+		'example parcel neighbor'
+	);
+	const parcelIds = [first.id, next];
+	return createArchitectureSite(
+		{
+			kind: 'nested',
+			grid,
+			variant: 'frontage-strip',
+			levels: 2,
+			parcelIds,
+			sharedRights: [parcelIds]
+		},
+		'box',
+		sizing
+	);
 }

@@ -213,14 +213,15 @@ export type CellSubgridGenerator = Readonly<{
 }>;
 
 /** Shared corner-quad and frontage-strip rules, ordered by registration. */
-export const cellSubgridCatalog = createCatalog<CellSubgridGenerator>({
+export const cellSubgridCatalog = createCatalog({
 	rows: [
 		Object.freeze({
-			id: 'corner-quad',
-			create: (parcel, { refinementRounds }) => createCellSpace(parcel, refinementRounds)
+			id: 'corner-quad' as const,
+			create: (parcel: Parcel, { refinementRounds }: CellSubgridOptions) =>
+				createCellSpace(parcel, refinementRounds)
 		}),
-		Object.freeze({ id: 'frontage-strip', create: createStripSpace })
-	]
+		Object.freeze({ id: 'frontage-strip' as const, create: createStripSpace })
+	] satisfies readonly CellSubgridGenerator[]
 });
 
 /** Creates a cell space through a registered subgrid. Unknown IDs throw RangeError. */

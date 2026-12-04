@@ -22,20 +22,24 @@ function deckZ({ site }: ConnectionSite, port: ModulePort) {
 	return Math.min(...loops.map(([, , z]) => z)) + moduleInsetM;
 }
 
-function deckEnd(port: ModulePort, side: Vec3, z: number): Vec3[] {
+function deckEnd(port: ModulePort, along: Vec3, side: Vec3, z: number): Vec3[] {
 	const [x, y] = port.frame.origin;
 	const top: Vec3 = [x, y, z];
 	const low = sum(top, scaled(up, -defaults.gangwayDeckThicknessM));
 	const opposite = scaled(side, /* Exact arithmetic: reverse the deck half-width. */ -1);
-	return [sum(top, side), sum(top, opposite), sum(low, opposite), sum(low, side)];
+	const { origin, normal } = port.frame;
+	const run = dotProduct(along, normal);
+	// Intersect the longitudinal lines of the walking surface and the underside with the port.
+	return [sum(top, side), sum(top, opposite), sum(low, opposite), sum(low, side)].map((point) =>
+		sum(point, scaled(along, dotProduct(displacement(point, origin), normal) / run))
+	);
 }
 
 /** Why two ports do not face each other over a short horizontal span, or undefined. */
-function facingFault(a: ModulePort, b: ModulePort) {
-	const [dx, dy] = displacement(a.frame.origin, b.frame.origin);
-	const span = Math.hypot(dx, dy);
+function facingFault(a: ModulePort, b: ModulePort, along: Vec3) {
+	const span = Math.hypot(...along);
 	if (!(span > 0) || span > defaults.gangwayMaxSpanM) return 'span';
-	const towards: Vec3 = [dx / span, dy / span, /* Exact arithmetic: horizontal direction. */ 0];
+	const towards = scaled(along, 1 / span);
 	const facing =
 		dotProduct(towards, a.frame.normal) >= defaults.facingMinCosine &&
 		dotProduct(
@@ -48,15 +52,20 @@ function facingFault(a: ModulePort, b: ModulePort) {
 /** The deck of a gangway over one gap cell on the same level, or a span rejection. */
 export function buildGangwayDeck([a, b]: PortPair, context: ConnectionSite) {
 	if (a.role.facing !== 'side' || b.role.facing !== 'side') return 'not a side';
-	const fault = facingFault(a, b);
+	const [dx, dy] = displacement(a.frame.origin, b.frame.origin);
+	const along: Vec3 = [dx, dy, /* Exact arithmetic: the deck is horizontal. */ 0];
+	const fault = facingFault(a, b, along);
 	if (fault) return fault;
 	const { space } = context.site;
 	if (space.cell(a.role.cell)?.level !== space.cell(b.role.cell)?.level) return 'not level';
 	if (a.role.across === null || a.role.across !== b.role.across) return 'no shared empty gap';
-	const along = displacement(a.frame.origin, b.frame.origin);
 	const side = scaled(unitVector(crossProduct(along, up)), defaults.gangwayWidthM / 2);
 	const z = deckZ(context, a);
-	return { from: deckEnd(a, side, z), to: deckEnd(b, side, z) };
+	const from = deckEnd(a, along, side, z);
+	const to = deckEnd(b, along, side, z);
+	if (!from.every((point, i) => dotProduct(displacement(point, to[i]), along) > 0))
+		return 'deck ends cross or collapse';
+	return { from, to };
 }
 
 export function readGangwayClearance(

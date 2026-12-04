@@ -123,13 +123,19 @@ export const bearOp = Object.freeze({
 		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers'])
 	}),
 	run: ({ site, connections }, { system }) => {
+		if (!structuralSystems.has(system))
+			return {
+				ok: false as const,
+				code: 'unknown-system' as const,
+				message: `Unknown structural system "${system}"`
+			};
 		const layout = structuralSystems.layoutBearings(system, site);
 		return {
 			ok: true,
 			value: { layout, ...structuralSystems.resolveStructure(system, layout, connections, site) }
 		};
 	}
-} satisfies Op<BearInput, BearResult, { system: string }>);
+} satisfies Op<BearInput, BearResult, { system: string }, 'unknown-system'>);
 
 /** Routes loads on a member graph, honoring explicit transfers if supplied. */
 export const gravityOp = Object.freeze({

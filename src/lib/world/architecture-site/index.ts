@@ -11,6 +11,7 @@ import {
 } from '../../domain/address-space';
 import { cellSubgridCatalog, type CellSubgridOptions, type Parcel } from '../../domain/cell-space';
 import {
+	cityVolumeConfig,
 	createCityLattice,
 	createStructuralColumns,
 	latticeVariants,
@@ -25,8 +26,12 @@ import { readNestedPlan, type NestedPlan } from './nested';
 import { ParcelSeamError } from './seam';
 import { readSubgridColumns } from './subgrid';
 
-/** Subdivision choices for the parcels of a terrain carrier. */
-export type { ParcelSubdivision } from './nested';
+export {
+	/** Subdivision choices for the parcels of a terrain carrier. */
+	parcelSubdivisionChoices,
+	/** An ID from the registered nested parcel subdivisions. */
+	type ParcelSubdivision
+} from './nested';
 
 /** All direct plan choices, retaining their registry origin and display order. */
 export const planGridChoices = Object.freeze([
@@ -108,6 +113,13 @@ function readPlan(
 	input: PlanInput,
 	{ maxLevels, levelHeightM }: ArchitectureSizing
 ): Pick<ArchitectureSite, 'columns' | 'parcelsByPlanCell' | 'parcels' | 'rights'> {
+	if (input.kind === 'carrier' || input.kind === 'nested') {
+		const cap = maxLevels ?? cityVolumeConfig.maximumColumnLevels;
+		if (!Number.isSafeInteger(cap) || cap < 1)
+			throw new RangeError('Expected a positive whole city level cap');
+		if (!Number.isInteger(input.levels) || input.levels < 1 || input.levels > cap)
+			throw new RangeError(`City columns require 1–${cap} whole levels`);
+	}
 	switch (input.kind) {
 		case 'subgrid':
 			return readSubgridColumns(input.parcels, input.variant, input.options);

@@ -10,8 +10,11 @@ import type { BuildingRights } from '../../domain/module-body';
 import type { TerrainGrid, TerrainGridCell, TerrainGridOptions } from '../../domain/terrain-grid';
 import { readSubgridColumns } from './subgrid';
 
-/** Parcel subdivisions supported on a terrain carrier. */
-export type ParcelSubdivision = 'corner-quad' | 'frontage-strip';
+/** Parcel subdivisions supported on a terrain carrier, in catalog order. */
+export const parcelSubdivisionChoices = cellSubgridCatalog.ids;
+
+/** An ID from the registered nested parcel subdivisions. */
+export type ParcelSubdivision = (typeof parcelSubdivisionChoices)[number];
 
 /** Subdivides dry carrier parcels and records the explicit holdings for occupancy. */
 export type NestedPlan = Readonly<{
@@ -70,12 +73,16 @@ export function readNestedPlan(grid: TerrainGrid, input: NestedPlan, levelHeight
 		({ groundKind }) => groundKind === undefined || groundKind === 'dry'
 	);
 	const selected = input.parcelIds && new Set(input.parcelIds);
+	if (selected && selected.size !== input.parcelIds?.length)
+		throw new RangeError('Nested plan parcel selection must be unique');
 	const cells = selected ? available.filter(({ id }) => selected.has(id)) : available;
 	if (selected && cells.length !== selected.size)
 		throw new RangeError('Nested plan parcel selection must name dry carrier cells');
 	const ids = new Set(cells.map(({ id }) => id));
 	const rights = Object.freeze(
 		(input.sharedRights ?? []).map((holding) => {
+			if (!holding.length || new Set(holding).size !== holding.length)
+				throw new RangeError('Nested plan holdings must contain unique parcel IDs');
 			if (holding.some((id) => !ids.has(id)))
 				throw new RangeError('Nested plan holdings must name selected carrier parcels');
 			return Object.freeze([...holding]);

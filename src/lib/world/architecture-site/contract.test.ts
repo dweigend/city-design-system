@@ -1,10 +1,19 @@
 import { describe, expect, test } from 'bun:test';
+import { encodeKey } from '../../core/ref';
 import { createPlanarTopology } from '../../core/topology';
 import { readBayCells, readNeighbors } from '../../domain/address-space';
+import { moduleOccupancy, readGrowthCells } from '../../domain/module-body';
+import { createSubgridSpace } from '../../domain/cell-space';
 import { solidEdgeFaults } from '../../domain/city-volume';
 import { planVariants, TerrainGrid } from '../../domain/terrain-grid';
-import { carrier, parcels, plan, sizing } from './example';
-import { createArchitectureSite, latticeChoices, planGridChoices, type PlanInput } from './index';
+import { carrier, nestedCarrier, nestedExample, parcels, plan, sizing } from './example';
+import {
+	createArchitectureSite,
+	latticeChoices,
+	parcelSubdivisionChoices,
+	planGridChoices,
+	type PlanInput
+} from './index';
 
 const triangleKeys = (triangles: readonly (readonly string[])[]) =>
 	triangles.map((triangle) => JSON.stringify(triangle.toSorted())).sort();
@@ -148,10 +157,11 @@ test('distorted shared edges retain both parcel addresses without merging coinci
 });
 
 describe.each(planVariants)('%s nested carrier', (variant) => {
-	const grid = TerrainGrid.create({ ...carrier, variant });
+	const grid = TerrainGrid.create({ ...nestedCarrier, variant });
+	const carrierCorners = new Set(grid.vertices.map(({ id }) => encodeKey(['parcel-corner', id])));
 	const carrierIds = new Set(grid.cells.map(({ id }) => id));
 	const carrierNeighbors = new Map(grid.cells.map(({ id, neighbors }) => [id, neighbors]));
-	for (const subdivision of ['corner-quad', 'frontage-strip'] as const) {
+	for (const subdivision of parcelSubdivisionChoices) {
 		test.each(latticeChoices)(
 			`${subdivision} / %s has closed solids across carrier seams`,
 			(lattice) => {
@@ -168,6 +178,16 @@ describe.each(planVariants)('%s nested carrier', (variant) => {
 				);
 				if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
 				const { columns, space, lattice: frame, parcelsByPlanCell } = result.value;
+				expect(columns.length).toBeGreaterThan(carrierIds.size);
+				const hasSharedCut = columns.some(({ corners, neighbors, planCellId }) =>
+					neighbors.some(
+						(neighbor, i) =>
+							neighbor !== null &&
+							parcelsByPlanCell.get(neighbor)?.[0] !== parcelsByPlanCell.get(planCellId)?.[0] &&
+							!carrierCorners.has(corners[i].id)
+					)
+				);
+				expect(hasSharedCut).toBe(true);
 				expect(new Set(columns.map(({ planCellId }) => planCellId)).size).toBe(columns.length);
 				expect(new Set([...parcelsByPlanCell.values()].flat())).toEqual(carrierIds);
 				for (const ids of parcelsByPlanCell.values()) expect(ids).toHaveLength(1);
@@ -240,7 +260,18 @@ test('unequal strip cuts stitch using shared carrier IDs and interpolated ground
 	const input = { kind: 'nested', grid, variant: 'frontage-strip', levels: 3 } as const;
 	const result = createArchitectureSite(input, 'box', sizing);
 	if (!result.ok) throw new Error(result.message);
-	const { columns, parcelsByPlanCell } = result.value;
+	const { columns, parcelsByPlanCell, parcels: carrierParcels } = result.value;
+	if (!carrierParcels) throw new Error('Expected the carrier parcels');
+	const originalRings = new Map(
+		carrierParcels.flatMap((parcel) =>
+			createSubgridSpace(parcel, 'frontage-strip').cells.map(({ id, quad }) => [id, quad.length])
+		)
+	);
+	expect(
+		columns.some(
+			({ planCellId, corners }) => corners.length > (originalRings.get(planCellId) ?? Infinity)
+		)
+	).toBe(true);
 	let inserted = false;
 	const byId = new Map(columns.map((column) => [column.planCellId, column]));
 	for (const column of columns) {
@@ -313,4 +344,106 @@ test('selection preserves carrier order and rejects unavailable parcels and righ
 		ok: false,
 		code: 'invalid-plan'
 	});
+});
+
+test.each(['square', 'hex', 'voronoi'] as const)(
+	'refined %s floors follow the sloping carrier plane',
+	(variant) => {
+		const heightAt = (x: number, y: number) => 4 + 0.15 * x + 0.06 * y;
+		const result = createArchitectureSite(
+			{
+				kind: 'nested',
+				grid: { ...carrier, variant, site: { ...carrier.site, length: 28, width: 24 }, heightAt },
+				variant: 'corner-quad',
+				levels: 2,
+				options: { refinementRounds: 1 }
+			},
+			'box',
+			{ ...sizing, datumZ: -3 }
+		);
+		if (!result.ok) throw new Error(result.message);
+		const { columns, space } = result.value;
+		expect(columns.length).toBeGreaterThan(0);
+		const error = columns.flatMap(({ corners }) =>
+			corners.map(({ position: [x, y, z] }) => Math.abs(z - heightAt(x, y)))
+		);
+		const byColumn = Map.groupBy(space.cells, ({ planCells }) => planCells[0]);
+		const floors = [...byColumn.values()].flatMap((bays) => {
+			const first = Math.min(...bays.map(({ level }) => level));
+			return bays
+				.filter(({ level }) => level === first)
+				.flatMap(({ faces }) => faces.filter(({ normal }) => normal[2] < -0.5));
+		});
+		expect(floors.length).toBeGreaterThan(0);
+		expect(floors.filter(({ dockable }) => !dockable)).toHaveLength(0);
+		expect(Math.max(...error)).toBeLessThan(1e-9);
+	}
+);
+
+test('an empty elevated nested site offers ground-contact cells for the first module', () => {
+	const result = createArchitectureSite(
+		{
+			kind: 'nested',
+			grid: { ...carrier, variant: 'square', heightAt: () => 9 },
+			variant: 'corner-quad',
+			levels: 2,
+			options: { refinementRounds: 0 }
+		},
+		'box',
+		sizing
+	);
+	if (!result.ok) throw new Error(result.message);
+	const site = { ...result.value, rights: [] };
+	const start = readGrowthCells(site, new Map());
+	const ground = site.space.cells.filter(({ groundJoints }) => groundJoints.length > 0);
+	expect(ground.length).toBeGreaterThan(0);
+	expect(ground.every(({ level }) => level === 3)).toBe(true);
+	expect(start).toEqual(ground.map(({ id }) => id));
+	expect(moduleOccupancy.addCell(site, new Map(), start[0], 1).occupancy.get(start[0])).toBe('m1');
+});
+
+test('the nested example addresses two subdivided parcels within one holding', () => {
+	const result = nestedExample();
+	if (!result.ok) throw new Error(result.message);
+	const { parcels, columns, rights } = result.value;
+	if (!parcels) throw new Error('Expected the carrier parcels');
+	expect(parcels).toHaveLength(2);
+	expect(columns.length).toBeGreaterThan(2);
+	expect(rights).toEqual([parcels.map(({ id }) => id)]);
+});
+
+test('direct carriers and nested plans reject levels outside the same cap', () => {
+	for (const levels of [0, 1.5, 3]) {
+		const grid = { ...carrier, variant: 'square' } as const;
+		const layout = { ...sizing, maxLevels: 2 };
+		expect(createArchitectureSite({ kind: 'carrier', grid, levels }, 'box', layout)).toMatchObject({
+			ok: false,
+			code: 'invalid-plan'
+		});
+		expect(
+			createArchitectureSite(
+				{ kind: 'nested', grid, variant: 'corner-quad', levels },
+				'box',
+				layout
+			)
+		).toMatchObject({
+			ok: false,
+			code: 'invalid-plan'
+		});
+	}
+});
+
+test('nested plans reject empty holdings and duplicate parcel IDs', () => {
+	const grid = TerrainGrid.create({ ...carrier, variant: 'square' });
+	const [{ id }] = grid.cells;
+	const plan = { kind: 'nested', grid, variant: 'corner-quad', levels: 1 } as const;
+	for (const selection of [
+		{ parcelIds: [id, id] },
+		{ sharedRights: [[]] },
+		{ sharedRights: [[id, id]] }
+	])
+		expect(createArchitectureSite({ ...plan, ...selection }, 'box', sizing)).toMatchObject({
+			ok: false,
+			code: 'invalid-plan'
+		});
 });

@@ -191,9 +191,13 @@ function readPart(
 export function readGrowthCells(site: ModuleSite, occupancy: Occupancy): readonly CellRef[] {
 	const { space } = site;
 	const permitted = space.cells.filter(({ parcels }) => rightsPermit(site, new Set(parcels)));
-	if (!occupancy.size) return permitted.flatMap(({ id, level }) => (level === 0 ? [id] : []));
+	const capsByFoot = readFoundationCaps(site);
+	if (!occupancy.size)
+		return permitted.flatMap(({ id, groundJoints }) =>
+			groundJoints.length > 0 && !capsByFoot.has(id) ? [id] : []
+		);
 	const offered = new Set([...occupancy.keys()].flatMap((cell) => readNeighbors(space, cell)));
-	for (const [upper, caps] of readFoundationCaps(site))
+	for (const [upper, caps] of capsByFoot)
 		if (caps.some((cap) => occupancy.has(cap))) offered.add(upper);
 	return permitted.flatMap(({ id }) => (offered.has(id) && !occupancy.has(id) ? [id] : []));
 }

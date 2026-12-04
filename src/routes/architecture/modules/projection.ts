@@ -45,7 +45,9 @@ export function readStudy(site: Site, state: StudyState, view: StudyView) {
 		{ site: connectionSite, placed: state.placed },
 		view.suggestions
 	);
-	const bearings = bear.run({ site: connectionSite, connections }, { system: view.system }).value;
+	const bearing = bear.run({ site: connectionSite, connections }, { system: view.system });
+	if (!bearing.ok) throw new RangeError(bearing.message);
+	const bearings = bearing.value;
 	const gravity = routeGravity.run(bearings).value;
 	const loadPath = {
 		system: view.system,
