@@ -104,10 +104,30 @@ export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOp
 			.sort(([a], [b]) => compareText(a, b))
 			.map(([id, value]) => [id, value.revision])
 	]);
+	const rawEntries = Object.entries(inputs).sort(([a], [b]) => compareText(a, b));
 	const externalObjects = new WeakSet<object>(
-		reachableObjects(Object.values(inputs).map(({ value }) => value))
+		reachableObjects(rawEntries.map(([, { value }]) => value))
 	);
-	const value: Run = { ...prepared.value, seed, inputs, externalObjects, fingerprint, order };
+	// Isolate pure-data external inputs once in a shared graph-preserving pass so ops and
+	// published outputs can never mutate or freeze caller-owned containers.
+	const detachedValues = detachOutputs(
+		rawEntries.map(([, { value }]) => value),
+		externalObjects
+	);
+	const isolatedInputs: GraphInputs = Object.fromEntries(
+		rawEntries.map(([id, entry], index) => [
+			id,
+			{ revision: entry.revision, value: detachedValues[index] }
+		])
+	);
+	const value: Run = {
+		...prepared.value,
+		seed,
+		inputs: isolatedInputs,
+		externalObjects,
+		fingerprint,
+		order
+	};
 	return { ok: true, value } as const;
 }
 

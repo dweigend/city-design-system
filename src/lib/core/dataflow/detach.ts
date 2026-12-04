@@ -1,5 +1,5 @@
 import { record } from './document';
-import { isReference, objectChildren, reachableObjects } from './value-graph';
+import { isReference, reachableObjects } from './value-graph';
 
 type DetachOptions = {
 	external?: WeakSet<object>;
@@ -38,53 +38,17 @@ function ownClosureBearing(value: object): boolean {
 	return false;
 }
 
-function ancestorsOfContainers(
-	all: readonly object[],
-	targets: readonly object[],
-	protectedSet: WeakSet<object>
-) {
-	const cloneSet = new WeakSet<object>(targets);
-	if (!targets.length) return cloneSet;
-	const parents = new Map<object, object[]>();
-	for (const parent of all) {
-		for (const child of objectChildren(parent)) {
-			if (!isReference(child)) continue;
-			let list = parents.get(child);
-			if (!list) {
-				list = [];
-				parents.set(child, list);
-			}
-			list.push(parent);
-		}
-	}
-	const queue = [...targets];
-	while (queue.length) {
-		const current = queue.pop() as object;
-		for (const parent of parents.get(current) ?? []) {
-			if (protectedSet.has(parent) || cloneSet.has(parent)) continue;
-			cloneSet.add(parent);
-			queue.push(parent);
-		}
-	}
-	return cloneSet;
-}
-
-function classifyClosureGraph(root: unknown, external?: WeakSet<object>) {
+function classifyClosureGraph(root: unknown) {
 	const all = reachableObjects([root]);
-	const closureRoots = all.filter(ownClosureBearing);
-	if (!closureRoots.length)
+	if (!all.some(ownClosureBearing))
 		return { hasClosure: false, unfreezableClosure: false, intact: [] as object[] };
-	const directClosure = reachableObjects(closureRoots);
-	const directSet = new WeakSet<object>(directClosure);
-	const unfreezableClosure = directClosure.some(
-		(entry) => !external?.has(entry) && isMutableContainer(entry)
-	);
-	const siblingContainers = all.filter(
-		(entry) => !directSet.has(entry) && !external?.has(entry) && isMutableContainer(entry)
-	);
-	const toClone = ancestorsOfContainers(all, siblingContainers, directSet);
-	const intact = all.filter((entry) => !toClone.has(entry));
-	return { hasClosure: true, unfreezableClosure, intact };
+	// Any function in the output may lexically close over any sibling object or container.
+	// Keep the whole graph intact; if it contains any mutable container, skip caching it.
+	return {
+		hasClosure: true,
+		unfreezableClosure: all.some(isMutableContainer),
+		intact: all
+	};
 }
 
 function copyView(source: ArrayBufferView, buffer: ArrayBufferLike) {
@@ -179,26 +143,24 @@ export function detachOutput<T>(value: T, options: DetachOptions = {}): Detached
 	if (!isReference(value)) return { value, hasClosure: false, unfreezableClosure: false };
 	const reused = options.reuse?.(value);
 	if (reused) return { value: reused as T, hasClosure: false, unfreezableClosure: false };
-	const {
-		hasClosure,
-		unfreezableClosure,
-		intact: intactList
-	} = classifyClosureGraph(value, options.external);
-	freezeClosure(intactList, options.external);
-	const intact = new WeakSet<object>(intactList);
-	for (const entry of intactList) options.copied?.(entry, entry);
-	const clone = createDataCloner({
-		reuse: (source) => options.reuse?.(source) ?? (intact.has(source) ? source : undefined),
-		copied: options.copied
-	});
-	return { value: clone(value) as T, hasClosure, unfreezableClosure };
+	const { hasClosure, unfreezableClosure, intact: intactList } = classifyClosureGraph(value);
+	if (hasClosure) {
+		freezeClosure(intactList, options.external);
+		for (const entry of intactList) options.copied?.(entry, entry);
+		return { value, hasClosure: true, unfreezableClosure };
+	}
+	return {
+		value: createDataCloner(options)(value) as T,
+		hasClosure: false,
+		unfreezableClosure: false
+	};
 }
 
 export function detachOutputs(values: readonly unknown[], external?: WeakSet<object>): unknown[] {
 	const intact = new WeakSet<object>();
 	for (const value of values) {
 		if (!isReference(value)) continue;
-		const { intact: intactList } = classifyClosureGraph(value, external);
+		const { intact: intactList } = classifyClosureGraph(value);
 		if (!intactList.length) continue;
 		freezeClosure(intactList, external);
 		for (const entry of intactList) intact.add(entry);

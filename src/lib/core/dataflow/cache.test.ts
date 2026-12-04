@@ -212,10 +212,57 @@ test('a closure holding only a captured input recomputes when a different input 
 		outputs: { view: { node: 'h', port: 'view' } }
 	};
 	const x1 = { n: 1 };
-	const x2 = { n: 1 };
+	const x2 = { n: 2 };
 	const first = evaluator.evaluateGraph(doc, { inputs: { x: { revision: 'r1', value: x1 } } });
 	const second = evaluator.evaluateGraph(doc, { inputs: { x: { revision: 'r1', value: x2 } } });
 	if (!first.ok || !second.ok) throw new Error('Expected evaluations to succeed');
-	expect((first.value.outputs.view as { get: () => { n: number } }).get()).toBe(x1);
-	expect((second.value.outputs.view as { get: () => { n: number } }).get()).toBe(x2);
+	const firstValue = (first.value.outputs.view as { get: () => { n: number } }).get();
+	const secondValue = (second.value.outputs.view as { get: () => { n: number } }).get();
+	expect(firstValue).toEqual(x1);
+	expect(secondValue).toEqual(x2);
+	expect(secondValue).not.toBe(firstValue);
+});
+
+test('a nested closure over a sibling record containing a Map keeps identity and never corrupts the cache', () => {
+	const { evaluate } = graphFixture(() => {
+		const row = { map: new Map([['a', 1]]) };
+		return { row, view: { get: () => row } };
+	});
+	const first = evaluate();
+	expect(first.row).toBe(first.view.get());
+	first.view.get().map.clear();
+	const second = evaluate();
+	expect(second.row).toBe(second.view.get());
+	expect(second.row.map.size).toBe(1);
+	expect(second.view.get().map.size).toBe(1);
+});
+
+test('a published sibling Map beside a closure cannot mutate the caller external input', () => {
+	const op = {
+		id: 'pass',
+		ports: { inputs: ['x'], outputs: ['out'] },
+		run: (x: Map<string, number>) => ({
+			ok: true as const,
+			value: { map: x, view: { get: () => 42 } }
+		})
+	} satisfies Op<
+		Map<string, number>,
+		{ map: Map<string, number>; view: { get: () => number } },
+		undefined
+	>;
+	const evaluator = createGraphEvaluator(createOpRegistry([op]));
+	const doc: GraphDoc = {
+		format: 'dataflow/1',
+		inputs: [{ id: 'x', to: { node: 'p', port: 'x' } }],
+		nodes: [{ id: 'p', op: 'pass' }],
+		edges: [],
+		outputs: { out: { node: 'p', port: 'out' } }
+	};
+	const x = new Map([['a', 1]]);
+	const result = evaluator.evaluateGraph(doc, { inputs: { x: { revision: 'r1', value: x } } });
+	if (!result.ok) throw new Error(result.message);
+	const out = result.value.outputs.out as { map: Map<string, number>; view: { get: () => number } };
+	expect(out.map).not.toBe(x);
+	out.map.clear();
+	expect(x.size).toBe(1);
 });
