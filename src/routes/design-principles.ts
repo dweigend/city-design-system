@@ -336,9 +336,9 @@ const forms: DesignPrinciple[] = [
 	{
 		id: 'FORM-14',
 		page: 'forms',
-		title: 'Foundations follow the ground',
-		rule: 'A foundation takes its form from the load it receives and the layer that bears it: wide and shallow on firm ground, deep where firm ground lies low.',
-		reason: 'The same building can need a different foundation on a different site.',
+		title: 'Every building has a foundation',
+		rule: 'Every building has a foundation, including buildings already in the city’s stock.',
+		reason: 'The foundation carries the building’s load into the ground (FORM-8).',
 		decided: '2026-12-04'
 	}
 ];
@@ -427,7 +427,7 @@ const grid: DesignPrinciple[] = [
 		id: 'GRID-9',
 		page: 'grid',
 		title: 'The grid continues below ground',
-		rule: 'The 3D grid continues 50 m below the terrain on the same plan cells and level planes, and each unit there holds soil until it is excavated, built on or hollowed out.',
+		rule: 'The 3D address grid continues 50 m below the terrain on the same plan cells and level planes.',
 		reason: 'The same address space ties a building to the ground beneath it.',
 		decided: '2026-12-04'
 	}
@@ -474,8 +474,8 @@ const growth: DesignPrinciple[] = [
 	{
 		id: 'GROW-6',
 		page: 'growth',
-		title: 'The city stands on its own layers',
-		rule: 'The city stands on its own cultural layers from the start: a unit that falls out of use for good is buried with its date and origin, and what follows is founded in it.',
+		title: 'Cultural layers from the start',
+		rule: 'From the start, the city contains cultural layers of dated, buried built stock.',
 		reason: 'The ground already holds part of the city’s history when play begins.',
 		decided: '2026-12-04'
 	},
