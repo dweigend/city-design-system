@@ -23,6 +23,10 @@ export type {
 	CellRef,
 	/** Source plan cells and parcels of each solid. */
 	SolidProvenance,
+	/** A child address derived from the parent and stable split side (PT-4). */
+	ChildAddressEntry,
+	/** Split children keyed by parent, with retired addresses never reissued. */
+	ChildAddressMap,
 	/** One cyclic outward face and its triangles. */
 	FacePatch,
 	/** One unit with its grouping ID, provenance and ground joints. */
@@ -32,6 +36,13 @@ export type {
 	/** Address space or a declared validation failure. */
 	AddressSpaceResult
 } from './types';
+
+export {
+	/** Reads signed volume from the validated Float64 boundary. Returns undefined for a missing
+	 * address. Rounds to the nearest liter with half liters rounded up (PN-4). Results range
+	 * from zero to Number.MAX_SAFE_INTEGER. Values outside that range throw RangeError. */
+	readCellVolume
+} from './volume';
 
 /** Addresses the solids supplied by a lattice and verifies their closed, outward faces. */
 export function createAddressSpace(
@@ -46,6 +57,26 @@ export function readNeighbors(space: AddressSpace, cellId: CellRef): readonly Ce
 	return [
 		...new Set(space.boundary(cellId).flatMap(({ across }) => (across === null ? [] : [across])))
 	];
+}
+
+/** Detached face-connected components of matching cells, regardless of bay, level or parcel.
+ * Cells are sorted by UTF-16 address, and components are ordered by their smallest address (PD-7). */
+export function readClusters(
+	space: AddressSpace,
+	predicate: (cell: AddressCell) => boolean
+): readonly (readonly CellRef[])[] {
+	const matching = space.cells.filter(predicate).map(({ id }) => id);
+	const remaining = new Set(matching);
+	const clusters: CellRef[][] = [];
+	for (const start of matching.sort()) {
+		if (!remaining.delete(start)) continue;
+		const cluster = [start];
+		for (const cell of cluster)
+			for (const neighbor of readNeighbors(space, cell))
+				if (remaining.delete(neighbor)) cluster.push(neighbor);
+		clusters.push(cluster.sort());
+	}
+	return clusters;
 }
 
 /** Units owned by a bay or parent, in address-space order. */

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readBayCells, readNeighbors } from '../../domain/address-space';
+import { createAddressSpace, readBayCells, readNeighbors } from '../../domain/address-space';
 import { architectureConnections } from '../architecture-connections';
 import { antiprismSite, example, squareSite, structureSite } from './example';
 import { readLoadPath, structuralSystems } from './index';
@@ -13,6 +13,33 @@ test('frame and stack route the same isolated upper cell differently', () => {
 	expect([...stack.unsupported]).toEqual(['upper']);
 	expect(stack.gravity.unreactedKN).toBe(stack.gravity.appliedKN);
 	expect(stack.gravity.appliedKN).toBe(frame.gravity.appliedKN);
+});
+
+test('frame distinguishes occupied levels -2 and -1 from unoccupied columns', () => {
+	const site = squareSite('box');
+	const lattice = {
+		...site.lattice,
+		cells: site.lattice.cells.map((bay) => ({ ...bay, level: bay.level - 2 }))
+	};
+	const addressed = createAddressSpace(
+		lattice,
+		new Map(site.space.cells.map((cell) => [cell.id, cell]))
+	);
+	if (!addressed.ok) throw new Error(addressed.message);
+	const lowered = { ...site, lattice, space: addressed.value };
+	const column = lowered.space.cells[0].planCells[0];
+	const readLayout = (source: typeof site, cell: string) =>
+		structuralSystems.layoutBearings('frame', structureSite(source, new Map([[cell, 'body']])));
+
+	for (const level of [-2, -1]) {
+		const cell = lowered.space.cells.find(
+			(cell) => cell.level === level && cell.planCells[0] === column
+		);
+		if (!cell) throw new Error(`Missing occupied level ${level}`);
+		const baseline = readLayout(site, cell.id);
+		expect(baseline.members.length).toBeGreaterThan(0);
+		expect(readLayout(lowered, cell.id)).toEqual(baseline);
+	}
 });
 
 test('the tree foot bears through an occupied foundation cap', () => {

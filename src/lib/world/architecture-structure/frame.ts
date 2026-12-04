@@ -41,16 +41,17 @@ export const frame: StructuralSystem = {
 		for (const id of occupancy.keys()) {
 			const cell = space.cell(id);
 			if (!cell) continue;
-			for (const plan of cell.planCells) top.set(plan, Math.max(top.get(plan) ?? -1, cell.level));
+			for (const plan of cell.planCells)
+				top.set(plan, Math.max(top.get(plan) ?? -Infinity, cell.level));
 		}
 		const memberIds = new Set<string>();
 		for (const { id, planCellId, level } of lattice.cells) {
-			if (level > (top.get(planCellId) ?? -1)) continue;
+			if (level > (top.get(planCellId) ?? -Infinity)) continue;
 			const bayCells = readBayCells(space, id);
 			const retainedJoints = new Set<string>();
 			const excludedJoints = new Set<string>();
 			for (const cell of bayCells) {
-				const retained = cell.planCells.every((plan) => cell.level <= (top.get(plan) ?? -1));
+				const retained = cell.planCells.every((plan) => cell.level <= (top.get(plan) ?? -Infinity));
 				for (const joint of cell.joints) (retained ? retainedJoints : excludedJoints).add(joint);
 			}
 			for (const member of readLatticeBay(lattice, id).members) {

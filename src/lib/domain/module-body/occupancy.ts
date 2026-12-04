@@ -1,10 +1,26 @@
-import { readNeighbors, type CellRef } from '../address-space';
+import { required } from '../../core/invariant';
+import { readClusters, readNeighbors, type CellRef } from '../address-space';
 import { readFoundationCaps } from './foundation';
 import type { ModuleSite } from './site';
 
 /** Which module reserves each occupied cell. Several cells may name one module ID: a module ID
  * is one body (GRID-7, FORM-12). */
 export type Occupancy = ReadonlyMap<CellRef, string>;
+
+/** An address that stays occupied but changes module ID. */
+export type OccupancyMove = Readonly<{ cell: CellRef; from: string; to: string }>;
+
+const noMoves: readonly OccupancyMove[] = Object.freeze([]);
+
+/** Reassignments from input to final occupancy, in UTF-16 cell order. */
+function readMoves(before: Occupancy, after: Occupancy): readonly OccupancyMove[] {
+	const moves: OccupancyMove[] = [];
+	for (const [cell, from] of before) {
+		const to = after.get(cell);
+		if (to !== undefined && to !== from) moves.push({ cell, from, to });
+	}
+	return moves.sort((a, b) => (a.cell < b.cell ? -1 : a.cell > b.cell ? 1 : 0));
+}
 
 /** The cells of every module, modules in ID order, cells in address order. */
 export function readModuleCells(site: ModuleSite, occupancy: Occupancy) {
@@ -81,7 +97,7 @@ function canJoin(site: ModuleSite, occupancy: Occupancy, module: string, cell: C
 
 /** Adds an empty cell: it joins `into` when allowed, otherwise it starts a new module with the
  * first available ID from the supplied counter. Returns the occupancy, the cell's module
- * and the next counter. Unknown or occupied cells throw. */
+ * and the next counter, with no moves for an add. Unknown or occupied cells throw. */
 function addCell(
 	site: ModuleSite,
 	occupancy: Occupancy,
@@ -96,13 +112,19 @@ function addCell(
 	if (!rightsPermit(site, new Set(address.parcels)))
 		throw new RangeError(`Missing building rights for ${cell}`);
 	if (into !== undefined && canJoin(site, occupancy, into, cell))
-		return { occupancy: new Map(occupancy).set(cell, into) as Occupancy, module: into, counter };
+		return {
+			occupancy: new Map(occupancy).set(cell, into) as Occupancy,
+			module: into,
+			counter,
+			moves: noMoves
+		};
 	const ids = createModuleIds(occupancy, counter);
 	const module = ids.take();
 	return {
 		occupancy: new Map(occupancy).set(cell, module) as Occupancy,
 		module,
-		counter: ids.readCounter()
+		counter: ids.readCounter(),
+		moves: noMoves
 	};
 }
 
@@ -111,11 +133,17 @@ function addCell(
 function removeCell(site: ModuleSite, occupancy: Occupancy, cell: CellRef, counter: number) {
 	validateCounter(counter);
 	const module = occupancy.get(cell);
-	if (module === undefined) return { occupancy, counter };
+	if (module === undefined) return { occupancy, counter, moves: noMoves };
 	const remaining = new Map(occupancy);
 	remaining.delete(cell);
 	const rest = site.space.cells.flatMap(({ id }) => (remaining.get(id) === module ? [id] : []));
-	return relabelComponents(site, remaining, [[module, rest]], createModuleIds(occupancy, counter));
+	const result = relabelComponents(
+		site,
+		remaining,
+		[[module, rest]],
+		createModuleIds(occupancy, counter)
+	);
+	return { ...result, moves: readMoves(occupancy, result.occupancy) };
 }
 
 /** Applies a preset fill, discarding cells without rights and splitting disconnected bodies.
@@ -143,7 +171,8 @@ function applyOccupancy(site: ModuleSite, planned: Occupancy, counter?: number) 
 			permitted.set(cell, group.id);
 		}
 	}
-	return relabelComponents(site, permitted, readModuleCells(site, permitted), ids);
+	const result = relabelComponents(site, permitted, readModuleCells(site, permitted), ids);
+	return { ...result, moves: readMoves(planned, result.occupancy) };
 }
 
 /** Applies presets and edits to module occupancy, with an explicit ID counter. */
@@ -157,33 +186,25 @@ function relabelComponents(
 ) {
 	const updated = new Map(occupancy);
 	for (const [module, cells] of modules) {
-		const seen = new Set<CellRef>();
+		// Traverse only this module's cells, using the original boundaries.
+		const space = site.space;
+		const members = cells.map((id) => required(space.cell(id), 'occupied cell'));
+		const clusters = readClusters({ ...space, cells: members }, () => true);
+		const byCell = new Map(
+			clusters.flatMap((cluster) => cluster.map((id) => [id, cluster] as const))
+		);
 		for (const [index, start] of cells.entries()) {
-			if (seen.has(start)) continue;
+			const cluster = byCell.get(start);
+			if (!cluster) continue;
+			// Identity and counter allocation follow site address order.
 			const id = index === 0 ? module : ids.take();
-			for (const part of readPart(site, occupancy, module, start, seen)) updated.set(part, id);
+			for (const cell of cluster) {
+				updated.set(cell, id);
+				byCell.delete(cell);
+			}
 		}
 	}
 	return { occupancy: updated as Occupancy, counter: ids.readCounter() };
-}
-
-/** The face-connected cells of one module reached from a start cell, marked as seen. */
-function readPart(
-	site: ModuleSite,
-	occupancy: Occupancy,
-	module: string,
-	start: CellRef,
-	seen: Set<CellRef>
-) {
-	const queue = [start];
-	seen.add(start);
-	for (const current of queue)
-		for (const neighbor of readNeighbors(site.space, current))
-			if (occupancy.get(neighbor) === module && !seen.has(neighbor)) {
-				seen.add(neighbor);
-				queue.push(neighbor);
-			}
-	return queue;
 }
 
 /** Empty face neighbors and units standing on an occupied cap, in address order.

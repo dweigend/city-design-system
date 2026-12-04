@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
 import { example, fixture } from './example';
-import { modulePorts, moduleOccupancy, readGrowthCells, readModuleCells, readPorts } from './index';
+import {
+	modulePorts,
+	moduleOccupancy,
+	readGrowthCells,
+	readModuleCells,
+	readPorts,
+	type ModuleSite
+} from './index';
 
 const { addCell, applyOccupancy, removeCell } = moduleOccupancy;
 
@@ -14,12 +21,18 @@ test('one multi-parcel address requires all of its rights on add and reset', () 
 	]);
 	expect(() => addCell(separate, new Map(), 'seam', 1)).toThrow('Missing building rights');
 	const left = addCell(shared, new Map(), 'west', 1);
-	expect(addCell(shared, left.occupancy, 'seam', left.counter, 'm1').module).toBe('m1');
-	expect([...applyOccupancy(separate, preset).occupancy]).toEqual([
+	expect(left.moves).toEqual([]);
+	expect(addCell(shared, left.occupancy, 'seam', left.counter, 'm1')).toMatchObject({
+		module: 'm1',
+		moves: []
+	});
+	const applied = applyOccupancy(separate, preset);
+	expect([...applied.occupancy]).toEqual([
 		['west', 'm1'],
 		['east', 'm2']
 	]);
-	expect([...applyOccupancy(shared, preset).occupancy]).toEqual([...preset]);
+	expect(applied.moves).toEqual([{ cell: 'east', from: 'm1', to: 'm2' }]);
+	expect(applyOccupancy(shared, preset)).toMatchObject({ occupancy: preset, moves: [] });
 });
 
 test('a split keeps the first addressed component and allocates from the running counter', () => {
@@ -35,8 +48,41 @@ test('a split keeps the first addressed component and allocates from the running
 		['m1', ['west']],
 		['m7', ['east']]
 	]);
+	expect(split.moves).toEqual([{ cell: 'east', from: 'm1', to: 'm7' }]);
 	const removed = removeCell(site, split.occupancy, 'east', split.counter);
+	expect(removed.moves).toEqual([]);
 	expect(addCell(site, removed.occupancy, 'east', removed.counter).module).toBe('m8');
+});
+
+test('a preset reports only final reassignments, ordered by cell regardless of fill order', () => {
+	const site = fixture();
+	const planned = new Map([
+		['west', 'm1'],
+		['upper', 'm1'],
+		['east', 'm1']
+	]);
+	const result = applyOccupancy(site, planned);
+	expect([...result.occupancy]).toEqual([
+		['west', 'm1'],
+		['upper', 'm3'],
+		['east', 'm2']
+	]);
+	expect(result.moves).toEqual([
+		{ cell: 'east', from: 'm1', to: 'm2' },
+		{ cell: 'upper', from: 'm1', to: 'm3' }
+	]);
+	expect(removeCell(site, result.occupancy, 'seam', result.counter).moves).toEqual([]);
+});
+
+test('a module site can carry an opaque passport beside the address space', () => {
+	const site = fixture();
+	const passport = Object.freeze({ owner: 'site' });
+	const carrying: ModuleSite = { ...site, passport };
+	const empty = new Map();
+	expect(addCell(carrying, empty, 'west', 1)).toEqual(addCell(site, empty, 'west', 1));
+	expect(carrying.passport).toBe(passport);
+	expect(carrying.space).toBe(site.space);
+	expect(carrying.space).not.toHaveProperty('passport');
 });
 
 test('a marked foundation foot offers a new body only while its cap is occupied', () => {

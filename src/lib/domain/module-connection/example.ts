@@ -32,6 +32,7 @@ function floor(id: string, x: number, level: number): AddressCell {
 		id,
 		bay: id,
 		level,
+		depth: 0,
 		planCells: [id],
 		parcels: [id],
 		joints: [],

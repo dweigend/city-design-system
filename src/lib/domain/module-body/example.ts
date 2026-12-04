@@ -31,6 +31,7 @@ function box(
 		planCells: [id],
 		parcels,
 		level: 0,
+		depth: 0,
 		joints,
 		groundJoints: joints.slice(0, 4),
 		faces: faces.map(([indices, normal, across]): FacePatch => {

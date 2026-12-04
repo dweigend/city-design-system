@@ -4,6 +4,12 @@ import type { Vec3 } from '../../core/geometry';
 /** A stable address for one spatial unit. The lattice adapter uses the solid ID. */
 export type CellRef = string;
 
+/** A split child uses a stable address derived from its parent and side (PT-4). */
+export type ChildAddressEntry = Readonly<{ parent: CellRef; side: string; child: CellRef }>;
+
+/** Split provenance keyed by parent. A split records its children and never reissues retired IDs. */
+export type ChildAddressMap = ReadonlyMap<CellRef, readonly ChildAddressEntry[]>;
+
 /** Source plan cells and parcels touched by each lattice solid, keyed by its address. */
 export type SolidProvenance = ReadonlyMap<
 	CellRef,
@@ -31,6 +37,8 @@ export type AddressCell = Readonly<{
 	planCells: readonly string[];
 	parcels: readonly string[];
 	level: number;
+	/** Number of bands below natural ground. Above-ground units have depth zero. */
+	depth: number;
 	groundJoints: readonly string[];
 	joints: readonly string[];
 	faces: readonly FacePatch[];

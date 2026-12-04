@@ -37,18 +37,20 @@ export {
 	readFoundationCaps
 } from './foundation';
 export {
-	/** Applies a preset or edits a single cell, enforcing parcel rights and stable body identity. */
+	/** Applies a preset or edits a cell, returning occupancy and sorted module reassignments. */
 	moduleOccupancy,
 	/** Reads address-ordered cells for each module in ID order. */
 	readModuleCells,
 	/** Reads eligible growth cells from ground, faces and supported tree feet. */
 	readGrowthCells,
 	/** Maps each occupied address to its module ID. */
-	type Occupancy
+	type Occupancy,
+	/** One cell's reassignment between module IDs. */
+	type OccupancyMove
 } from './occupancy';
 export type {
 	/** Groups of parcels with shared building rights. */
 	BuildingRights,
-	/** Address space, building rights and optional lattice foundation marks. */
+	/** Address space, rights, optional foundation marks and an opaque passport slot. */
 	ModuleSite
 } from './site';

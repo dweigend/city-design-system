@@ -1,16 +1,11 @@
 import type { Result } from '../../core/dataflow';
-import {
-	crossProduct,
-	displacement,
-	dotProduct,
-	isFiniteVector,
-	type Vec3
-} from '../../core/geometry';
+import { isFiniteVector, type Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import type { CityLattice, LatticeSolid } from '../city-volume';
 import type { AddressCell, AddressSpaceResult, CellRef, FacePatch, SolidProvenance } from './types';
 import { readFaceGeometry } from './loop';
 import { readShellFault } from './shell';
+import { sumVolumeDeterminants } from './volume';
 
 type Face = Omit<FacePatch, 'across'>;
 type PendingCell = Omit<AddressCell, 'faces'> & { faces: readonly Face[] };
@@ -26,16 +21,6 @@ const uniqueIds = (ids: readonly string[]) =>
 function opposite(a: readonly string[], b: readonly string[]) {
 	const start = b.indexOf(a[0]);
 	return a.every((vertex, i) => vertex === b[(start - i + b.length) % b.length]);
-}
-
-function signedVolume(faces: readonly Face[], position: (id: string) => Vec3) {
-	const origin = faces[0].loop[0];
-	const relative = (id: string) => displacement(origin, position(id));
-	let volume = 0;
-	for (const { triangles } of faces)
-		for (const [a, b, c] of triangles)
-			volume += dotProduct(relative(a), crossProduct(relative(b), relative(c)));
-	return volume;
 }
 
 function readFace(vertices: readonly string[], joints: Joints): Face | undefined {
@@ -65,11 +50,11 @@ function readPatches(solid: LatticeSolid, joints: Joints): Result<readonly Face[
 		if (!face) return fail('invalid-face', `Invalid loop on solid ${id}`);
 		patches.push(face);
 	}
-	const volume = signedVolume(
+	const determinantSum = sumVolumeDeterminants(
 		patches,
 		(key) => required(joints.get(key), 'known face joint').position
 	);
-	if (!Number.isFinite(volume) || volume <= 0)
+	if (!Number.isFinite(determinantSum) || determinantSum <= 0)
 		return fail('face-winding', `Solid ${id} must have positive outward volume`);
 	return { ok: true, value: patches };
 }
@@ -110,6 +95,7 @@ function readCells(
 			id,
 			bay,
 			level: owner.level,
+			depth: /* Exact arithmetic: above-ground cells have zero bands below ground. */ 0,
 			faces: patches.value,
 			joints: ids,
 			planCells: Object.freeze([...source.planCells]),

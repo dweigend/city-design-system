@@ -1,14 +1,23 @@
 import { expect, test } from 'bun:test';
 import { crossProduct, displacement, dotProduct, type Vec3 } from '../../core/geometry';
+import { required } from '../../core/invariant';
 import * as addressSpace from './index';
 import { example, fixture } from './example';
-import { createAddressSpace, readBayCells, readLoopCenter, readNeighbors } from './index';
+import {
+	createAddressSpace,
+	readBayCells,
+	readCellVolume,
+	readClusters,
+	readLoopCenter,
+	readNeighbors
+} from './index';
 
 test('one lattice solid occupies one address and its face loops retain their winding', () => {
 	const result = example();
 	if (!result.ok) throw new Error(result.message);
 	const { value: space } = result;
 	const [west] = space.cells;
+	expect(space.cells.map(({ depth }) => depth)).toEqual([0, 0, 0, 0]);
 	expect(readBayCells(space, west.bay)).toEqual([west]);
 	expect(readNeighbors(space, west.id)).toEqual(['west/level/1', 'east/level/0']);
 	const centre = readLoopCenter(west.faces.flatMap(({ loop }) => loop));
@@ -22,6 +31,146 @@ test('one lattice solid occupies one address and its face loops retain their win
 			).toBeGreaterThan(0);
 		}
 	}
+});
+
+test('clusters follow lateral and vertical faces across bays and parcels', () => {
+	const { lattice, provenance } = fixture();
+	const ids = new Map([
+		['west/level/0', 'z'],
+		['west/level/1', 'a'],
+		['east/level/0', 'Z'],
+		['east/level/1', 'A']
+	]);
+	const renamed = (id: string) => required(ids.get(id), 'fixture cell address');
+	const result = createAddressSpace(
+		{ ...lattice, solids: lattice.solids.map((solid) => ({ ...solid, id: renamed(solid.id) })) },
+		new Map([...provenance].map(([id, source]) => [renamed(id), source]))
+	);
+	if (!result.ok) throw new Error(result.message);
+	const { value: space } = result;
+	const modules = new Map([
+		['z', 'west-body'],
+		['a', 'upper-body'],
+		['Z', 'east-body']
+	]);
+	expect(readClusters(space, ({ id }) => modules.has(id))).toEqual([['Z', 'a', 'z']]);
+	expect(readClusters(space, ({ id }) => id === 'Z' || id === 'a')).toEqual([['Z'], ['a']]);
+	expect(readClusters(space, () => false)).toEqual([]);
+});
+
+test('closed box volumes are unchanged by a large XYZ translation', () => {
+	const { lattice, provenance } = fixture();
+	const nodes = lattice.nodes.map((node) => {
+		const [x, y, z] = node.position;
+		return { ...node, position: [x + 1e12, y - 1e12, z - 1e12] as Vec3 };
+	});
+	for (const source of [lattice, { ...lattice, nodes }]) {
+		const result = createAddressSpace(source, provenance);
+		if (!result.ok) throw new Error(result.message);
+		const space = result.value;
+		expect(space.cells.map(({ id }) => readCellVolume(space, id))).toEqual([
+			48_000, 48_000, 48_000, 48_000
+		]);
+		expect(readCellVolume(space, 'missing')).toBeUndefined();
+	}
+});
+
+function measureSolid(points: readonly Vec3[], faces: readonly (readonly number[])[]) {
+	const { lattice, provenance } = fixture();
+	const [solid] = lattice.solids;
+	const source = provenance.get(solid.id);
+	if (!source) throw new Error('Missing fixture provenance');
+	const nodes = points.map((position, i) => ({ id: String(i), position }));
+	const result = createAddressSpace(
+		{ ...lattice, nodes, solids: [{ ...solid, faces: faces.map((face) => face.map(String)) }] },
+		new Map([[solid.id, source]])
+	);
+	if (!result.ok) throw new Error(result.message);
+	return readCellVolume(result.value, solid.id);
+}
+
+test('closed triangle prisms and tetrahedra report their solid volume in liters', () => {
+	expect(
+		measureSolid(
+			[
+				[0, 0, 0],
+				[3, 0, 0],
+				[0, 4, 0],
+				[0, 0, 2],
+				[3, 0, 2],
+				[0, 4, 2]
+			],
+			[
+				[2, 1, 0],
+				[3, 4, 5],
+				[0, 1, 4, 3],
+				[1, 2, 5, 4],
+				[2, 0, 3, 5]
+			]
+		)
+	).toBe(12_000);
+	expect(
+		measureSolid(
+			[
+				[0, 0, 0],
+				[3, 0, 0],
+				[0, 4, 0],
+				[0, 0, 2]
+			],
+			[
+				[2, 1, 0],
+				[0, 1, 3],
+				[1, 2, 3],
+				[2, 0, 3]
+			]
+		)
+	).toBe(4_000);
+});
+
+test('volume rounds half liters up and throws on overflow', () => {
+	const measureTetrahedron = (height: number) =>
+		measureSolid(
+			[
+				[0, 0, 0],
+				[1, 0, 0],
+				[0, 1, 0],
+				[0, 0, height]
+			],
+			[
+				[2, 1, 0],
+				[0, 1, 3],
+				[1, 2, 3],
+				[2, 0, 3]
+			]
+		);
+	expect(measureTetrahedron(0.002999)).toBe(0);
+	expect(measureTetrahedron(0.003)).toBe(1);
+	expect(() => measureTetrahedron(1e14)).toThrow(RangeError);
+});
+
+test('a triangular antiprism integrates all eight outward faces', () => {
+	expect(
+		measureSolid(
+			[
+				[3, 0, 0],
+				[0, 3, 0],
+				[-3, 0, 0],
+				[0, -3, 0],
+				[0, 0, 3],
+				[0, 0, -3]
+			],
+			[
+				[0, 1, 4],
+				[1, 2, 4],
+				[2, 3, 4],
+				[3, 0, 4],
+				[1, 0, 5],
+				[2, 1, 5],
+				[3, 2, 5],
+				[0, 3, 5]
+			]
+		)
+	).toBe(36_000);
 });
 
 test('a warped ground patch keeps its cyclic boundary and triangulation but cannot dock', () => {
