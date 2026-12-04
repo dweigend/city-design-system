@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readBayCells } from '../../domain/address-space';
+import { readBayCells, readNeighbors } from '../../domain/address-space';
 import { architectureConnections } from '../architecture-connections';
 import { antiprismSite, example, squareSite, structureSite } from './example';
 import { readLoadPath, structuralSystems } from './index';
@@ -86,4 +86,40 @@ test('a passage gangway adds no gravity member while a load collar carries the u
 		fitted.loads.find(({ joint }) => joint === 'body/top')?.forceKN
 	);
 	expect(fitted.gravity.reactedKN).toBe(baseline.gravity.appliedKN);
+});
+
+test('stack routes mutually bearing bodies to ground regardless of module naming', () => {
+	const site = squareSite('box', 3);
+	const groundA = site.space.cells.find(({ level }) => level === 0);
+	if (!groundA) throw new Error('Missing level-0 cell');
+	const groundB = readNeighbors(site.space, groundA.id)
+		.map((id) => site.space.cell(id))
+		.find((cell) => cell && cell.level === 0);
+	if (!groundB) throw new Error('Missing adjacent level-0 cell');
+	const [colA, colB] = [groundA.planCells[0], groundB.planCells[0]];
+	const cellAt = (plan: string, level: number) => {
+		const found = site.space.cells.find(
+			(cell) => cell.planCells[0] === plan && cell.level === level
+		);
+		if (!found) throw new Error(`Missing ${plan} level ${level}`);
+		return found.id;
+	};
+	const outerCells = [
+		cellAt(colA, 0),
+		cellAt(colA, 1),
+		cellAt(colA, 2),
+		cellAt(colB, 0),
+		cellAt(colB, 2)
+	];
+	const innerCell = cellAt(colB, 1);
+	for (const [outer, inner] of [
+		['m1', 'm2'],
+		['m2', 'm1']
+	] as const) {
+		const occupancy = new Map<string, string>(outerCells.map((id) => [id, outer]));
+		occupancy.set(innerCell, inner);
+		const loadPath = readLoadPath('stack', structureSite(site, occupancy), []);
+		expect([...loadPath.unsupported]).toEqual([]);
+		expect(loadPath.gravity.reactedKN).toBeCloseTo(loadPath.gravity.appliedKN);
+	}
 });

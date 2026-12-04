@@ -16,16 +16,16 @@ import type { ConnectionGeometry, ConnectionSite, PortPair } from './types';
 
 const up: Vec3 = /* Exact arithmetic: world Z basis. */ [0, 0, 1];
 
-/** Deck height meets the inset floor of the cell at the start of the span. */
-function deckZ({ site }: ConnectionSite, port: ModulePort) {
+/** Inset floor height of the cell owning a port. */
+function floorZ({ site }: ConnectionSite, port: ModulePort) {
 	const loops = site.space.boundary(port.role.cell).flatMap(({ loop }) => loop);
 	return Math.min(...loops.map(([, , z]) => z)) + moduleInsetM;
 }
 
-function deckEnd(port: ModulePort, along: Vec3, side: Vec3, z: number): Vec3[] {
+function deckEnd(port: ModulePort, along: Vec3, side: Vec3, lowZ: number): Vec3[] {
 	const [x, y] = port.frame.origin;
-	const top: Vec3 = [x, y, z];
-	const low = sum(top, scaled(up, -defaults.gangwayDeckThicknessM));
+	const low: Vec3 = [x, y, lowZ];
+	const top = sum(low, scaled(up, defaults.gangwayDeckThicknessM));
 	const opposite = scaled(side, /* Exact arithmetic: reverse the deck half-width. */ -1);
 	const { origin, normal } = port.frame;
 	const run = dotProduct(along, normal);
@@ -60,9 +60,9 @@ export function buildGangwayDeck([a, b]: PortPair, context: ConnectionSite) {
 	if (space.cell(a.role.cell)?.level !== space.cell(b.role.cell)?.level) return 'not level';
 	if (a.role.across === null || a.role.across !== b.role.across) return 'no shared empty gap';
 	const side = scaled(unitVector(crossProduct(along, up)), defaults.gangwayWidthM / 2);
-	const z = deckZ(context, a);
-	const from = deckEnd(a, along, side, z);
-	const to = deckEnd(b, along, side, z);
+	const lowZ = Math.max(floorZ(context, a), floorZ(context, b));
+	const from = deckEnd(a, along, side, lowZ);
+	const to = deckEnd(b, along, side, lowZ);
 	if (!from.every((point, i) => dotProduct(displacement(point, to[i]), along) > 0))
 		return 'deck ends cross or collapse';
 	return { from, to };
@@ -79,10 +79,9 @@ export function readGangwayClearance(
 		const reserved = bounds(site.space.boundary(gap).flatMap(({ loop }) => loop));
 		if (!deck || !reserved || !hasDockClearance(deck, [reserved])) return 'no shared empty gap';
 	}
-	// The first two vertices are the top edge of the deck at each end.
 	if (
-		!hasPortOpening(a, from.slice(0, 2), defaults.apertureToleranceM) ||
-		!hasPortOpening(b, to.slice(0, 2), defaults.apertureToleranceM)
+		!hasPortOpening(a, from, defaults.apertureToleranceM) ||
+		!hasPortOpening(b, to, defaults.apertureToleranceM)
 	)
 		return 'deck misses an opening';
 	return undefined;

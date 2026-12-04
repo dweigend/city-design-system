@@ -20,10 +20,10 @@ test('catalog order, contact and free-span connections expose distinct roles and
 			fits: true,
 			role: 'passage',
 			from: [
-				[3.65, 1.3, 0.35],
+				[3.65, 1.3, 0.6],
+				[3.65, 2.7, 0.6],
 				[3.65, 2.7, 0.35],
-				[3.65, 2.7, 0.09999999999999998],
-				[3.65, 1.3, 0.09999999999999998]
+				[3.65, 1.3, 0.35]
 			]
 		}
 	]);
@@ -111,9 +111,8 @@ test('a rotated gangway trims both deck ends to their port planes and checks the
 		[target, fit.to]
 	] as const) {
 		const local = vertices.map((point) => displacement(port.frame.origin, point));
-		for (const point of local)
+		for (const point of local) {
 			expect(Math.abs(dotProduct(point, port.frame.normal))).toBeLessThan(1e-9);
-		for (const point of local.slice(0, 2)) {
 			expect(
 				hasDockAperture(port.aperture, [
 					dotProduct(point, port.frame.u),
@@ -127,4 +126,59 @@ test('a rotated gangway trims both deck ends to their port planes and checks the
 		fits: false,
 		reason: 'deck misses an opening'
 	});
+});
+
+test('gangway deck height and placement are symmetric across port order on offset floors', () => {
+	const open = fixture();
+	const [spec] = matchPorts(open).filter(({ kind }) => kind === 'gangway');
+	const [a, b] = spec.ends;
+	const raised = {
+		...open,
+		site: {
+			...open.site,
+			space: {
+				...open.site.space,
+				boundary: (id: string) =>
+					open.site.space.boundary(id).map((patch) =>
+						id === 'right'
+							? {
+									...patch,
+									loop: patch.loop.map(([x, y, z]) => [x, y, z + 0.4] as Vec3)
+								}
+							: patch
+					)
+			}
+		},
+		bodies: open.bodies.map((body) =>
+			body.id === 'm2'
+				? {
+						...body,
+						ports: body.ports.map((port) => ({
+							...port,
+							frame: {
+								...port.frame,
+								origin: [
+									port.frame.origin[0],
+									port.frame.origin[1],
+									port.frame.origin[2] + 0.4
+								] as Vec3
+							}
+						}))
+					}
+				: body
+		)
+	};
+	const ab = placeConnection(raised, a, b);
+	const ba = placeConnection(raised, b, a);
+	expect(Boolean(ab)).toBe(Boolean(ba));
+	if (!ab || !ba) throw new Error('Expected symmetric gangway placement');
+	expect(ab.kind).toBe('gangway');
+	const fitAB = fitConnection(ab, raised);
+	const fitBA = fitConnection(ba, raised);
+	expect(fitAB.fits).toBe(true);
+	expect(fitBA.fits).toBe(true);
+	if (fitAB.fits && fitBA.fits) {
+		expect(fitAB.from[0][2]).toBeCloseTo(fitBA.to[0][2]);
+		expect(fitAB.from[2][2]).toBeCloseTo(0.75);
+	}
 });

@@ -4,7 +4,7 @@ import { readModuleBodies, type Occupancy } from '../../domain/module-body';
 import { createArchitectureSite } from '../architecture-site';
 import { readLoadPath } from './index';
 
-export function squareSite(lattice: LatticeVariant) {
+export function squareSite(lattice: LatticeVariant, levels = 2) {
 	const built = createArchitectureSite(
 		{
 			kind: 'carrier',
@@ -15,7 +15,7 @@ export function squareSite(lattice: LatticeVariant) {
 				site: { origin: [0, 0], bearing: 0, length: 20, width: 20 },
 				heightAt: () => 0
 			},
-			levels: 2
+			levels
 		},
 		lattice,
 		{ datumZ: 0, levelHeightM: 3 }

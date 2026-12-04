@@ -40,9 +40,58 @@ function readBearings(site: StructureSite['site'], occupancy: Occupancy) {
 	return { rests: [...rests].map((pair) => JSON.parse(pair) as [string, string]), grounded };
 }
 
-/** Depth of every body in the chain of bodies it rests on; a cycle counts from where it closes. */
-function readRanks(bodies: readonly string[], rests: readonly (readonly [string, string])[]) {
-	const below = Map.groupBy(rests, ([upper]) => upper);
+/** Shortest bearing hops from grounded bodies, independent of body order or naming. */
+function readGroundDistance(
+	rests: readonly (readonly [string, string])[],
+	grounded: ReadonlySet<string>
+) {
+	const above = Map.groupBy(rests, ([, lower]) => lower);
+	const distance = new Map<string, number>();
+	const queue = [...grounded];
+	for (const body of queue)
+		distance.set(body, /* Exact arithmetic: grounded bodies start at zero hops. */ 0);
+	for (const lower of queue) {
+		const next = (distance.get(lower) as number) + 1;
+		for (const [upper] of above.get(lower) ?? []) {
+			if (distance.has(upper)) continue;
+			distance.set(upper, next);
+			queue.push(upper);
+		}
+	}
+	return distance;
+}
+
+function canReach(
+	below: ReadonlyMap<string, readonly (readonly [string, string])[]>,
+	start: string,
+	target: string
+) {
+	const seen = new Set([start]);
+	const queue = [start];
+	for (const current of queue) {
+		for (const [, next] of below.get(current) ?? []) {
+			if (next === target) return true;
+			if (seen.has(next)) continue;
+			seen.add(next);
+			queue.push(next);
+		}
+	}
+	return false;
+}
+
+/** Depth of every body in the chain of bodies it rests on; mutual cycles orient toward ground. */
+function readRanks(
+	bodies: readonly string[],
+	rests: readonly (readonly [string, string])[],
+	grounded: ReadonlySet<string>
+) {
+	const allBelow = Map.groupBy(rests, ([upper]) => upper);
+	const distance = readGroundDistance(rests, grounded);
+	const dagRests = rests.filter(([upper, lower]) => {
+		if (!canReach(allBelow, lower, upper)) return true;
+		return (distance.get(lower) ?? Infinity) < (distance.get(upper) ?? Infinity);
+	});
+	const below = Map.groupBy(dagRests, ([upper]) => upper);
 	const ranks = new Map<string, number>();
 	const visiting = new Set<string>();
 	const rank = (body: string): number => {
@@ -93,12 +142,16 @@ export const stack: StructuralSystem = {
 			return [bearing(bodyJoint(upper.owner), bodyJoint(lower.owner), `link/${spec.id}`)];
 		});
 		const members = [...layout.members, ...links];
+		const grounded = new Set(
+			members.flatMap(({ from, to }) => (to.startsWith('ground/') ? [from] : []))
+		);
 		const rests = members.flatMap(({ from, to }) =>
 			to.startsWith('body/') ? [[from, to] as const] : []
 		);
 		const ranks = readRanks(
 			layout.joints.map(({ id }) => id),
-			rests
+			rests,
+			grounded
 		);
 		const joints = layout.joints.map((joint) => {
 			if (joint.support !== 'free') return joint;
