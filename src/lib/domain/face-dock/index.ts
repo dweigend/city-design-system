@@ -19,6 +19,10 @@ export {
 	fitDockedModule,
 	/** Checks for opposing coincident faces with a fitting aperture and no solid overlap. */
 	hasDockContact,
+	/** Checks a point against a convex counterclockwise aperture in local meters. */
+	hasDockAperture,
+	/** Checks positive-volume overlap against occupied solids using the docking tolerance. */
+	hasDockClearance,
 	/** The placed object and collision bounds, or the reason the candidate was rejected. */
 	type DockFit,
 	/** Dimensions in socket-local meters for a rectangular module. */

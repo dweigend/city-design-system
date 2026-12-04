@@ -6,9 +6,13 @@ import {
 } from '../../../lib/domain/structure';
 import { defaults } from '../../../config/module-study';
 import { readLoopCenter } from '../../../lib/domain/address-space';
-import { readFoundationCaps } from './foundation';
-import { readFacing, refKey, toRef } from './modules';
-import type { Occupancy } from './occupancy';
+import {
+	readFoundationCaps,
+	readFacing,
+	readPortKey,
+	readPortIndex,
+	type Occupancy
+} from '../../../lib/domain/module-body';
 import type { Site } from './study-site';
 import { cellLoads, pairKey, type StructuralSystem } from './systems';
 
@@ -81,12 +85,10 @@ export const stack: StructuralSystem = {
 		};
 	},
 	resolve(layout, connections, { bodies }) {
-		const ports = new Map(
-			bodies.flatMap(({ ports: own }) => own.map((port) => [refKey(toRef(port)), port]))
-		);
+		const ports = readPortIndex(bodies);
 		const links = connections.flatMap(({ spec, fit }) => {
-			if (fit.function !== 'load') return [];
-			const [a, b] = spec.ends.map((end) => ports.get(refKey(end)));
+			if (fit.role !== 'load') return [];
+			const [a, b] = spec.ends.map((end) => ports.get(readPortKey(end)));
 			if (!a || !b) return [];
 			const [upper, lower] = a.role.facing === 'floor' ? [a, b] : [b, a];
 			return [bearing(bodyJoint(upper.owner), bodyJoint(lower.owner), `link/${spec.id}`)];

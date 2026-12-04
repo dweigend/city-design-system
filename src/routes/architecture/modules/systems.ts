@@ -6,9 +6,9 @@ import type {
 } from '../../../lib/domain/structure';
 import { defaults } from '../../../config/module-study';
 import type { CellRef } from '../../../lib/domain/address-space';
-import type { FittedConnection } from './connections';
-import type { ModuleBody } from './modules';
-import type { Occupancy } from './occupancy';
+import type { FittedConnection } from '../../../lib/domain/module-connection';
+import type { ModuleBody } from '../../../lib/domain/module-body';
+import type { Occupancy } from '../../../lib/domain/module-body';
 import type { Site } from './study-site';
 
 /** The members a structural system lays out for the modules, before connections join in, and

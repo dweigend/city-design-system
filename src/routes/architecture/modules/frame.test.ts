@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readBayCells } from '../../../lib/domain/address-space';
 import { readLatticeBay } from '../../../lib/domain/city-volume';
-import { readModuleBodies } from './modules';
+import { readModuleBodies } from '../../../lib/domain/module-body';
 import { createSite } from './study-site';
 import { readLoadPath } from './structure';
 

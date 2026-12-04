@@ -1,0 +1,61 @@
+/** Module: Resolves placed and suggested connections with the shared connection catalog. */
+
+import {
+	fitConnection,
+	moduleConnections,
+	readConnectionKey,
+	type ConnectionSite,
+	type ConnectionSpec,
+	type FittedConnection
+} from '../../domain/module-connection';
+import type { PortRef } from '../../domain/module-body';
+
+/** Existing placements and an optional ordered pair for an explicit placement. */
+export type ConnectionInput = Readonly<{
+	site: ConnectionSite;
+	placed: readonly ConnectionSpec[];
+	ends?: readonly [PortRef, PortRef];
+}>;
+
+/** Persistent placements after pruning, with the fitted connections for the current view. */
+export type ConnectionLayout = Readonly<{
+	placed: readonly ConnectionSpec[];
+	connections: readonly FittedConnection[];
+	placement?: ConnectionSpec;
+}>;
+
+function connect(
+	{ site, placed, ends }: ConnectionInput,
+	{ suggestions }: Readonly<{ suggestions: boolean }>
+): ConnectionLayout {
+	const fit = (spec: ConnectionSpec): readonly FittedConnection[] => {
+		const result = fitConnection(spec, site);
+		return result.fits ? [{ spec, fit: result }] : [];
+	};
+	const kept = placed.flatMap(fit);
+	const taken = new Set(kept.map(({ spec }) => readConnectionKey(spec.ends)));
+	const placement =
+		ends && !taken.has(readConnectionKey(ends))
+			? moduleConnections.placeConnection(site, ...ends)
+			: undefined;
+	if (placement) {
+		kept.push(...fit(placement));
+		taken.add(readConnectionKey(placement.ends));
+	}
+	const matches = suggestions
+		? moduleConnections.matchPorts(site).filter(({ ends }) => {
+				const key = readConnectionKey(ends);
+				if (taken.has(key)) return false;
+				taken.add(key);
+				return true;
+			})
+		: [];
+	return {
+		placed: kept.map(({ spec }) => spec),
+		connections: [...kept, ...matches.flatMap(fit)],
+		placement
+	};
+}
+
+/** Fits placements and optional suggestions. Persist `placed` after changing occupancy. */
+export const architectureConnections = Object.freeze({ connect });

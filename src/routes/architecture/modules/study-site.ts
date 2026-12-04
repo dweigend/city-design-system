@@ -1,6 +1,7 @@
 import { required } from '../../../lib/core/invariant';
 import { parcelEdgeId, type Parcel } from '../../../lib/domain/cell-space';
 import type { LatticeVariant } from '../../../lib/domain/city-volume';
+import type { BuildingRights, ModuleSite } from '../../../lib/domain/module-body';
 import { architectureGraph } from '../../../lib/world/architecture-graph';
 import {
 	planGridChoices,
@@ -54,15 +55,12 @@ const carrierPlinth: Parcel = {
 	storeyHeightM: levelHeightM
 };
 
-/** Parcel groups with shared building rights in the sandbox. */
-export type BuildingRights = readonly (readonly string[])[];
-
 /** The shared architecture site and the sandbox's display and building-rights inputs. */
 export type Site = ArchitectureSite &
+	ModuleSite &
 	Readonly<{
 		kind: PlanInput['kind'];
 		parcels: readonly Parcel[];
-		rights: BuildingRights;
 	}>;
 
 export function createSite(grid: string, lattice: LatticeVariant, rights?: BuildingRights): Site {

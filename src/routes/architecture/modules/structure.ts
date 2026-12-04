@@ -1,6 +1,6 @@
 import { createCatalog } from '../../../lib/core/catalog';
 import { runGravity } from '../../../lib/domain/structure';
-import type { FittedConnection } from './connections';
+import type { FittedConnection } from '../../../lib/domain/module-connection';
 import { frame } from './frame';
 import { stack } from './stack';
 import type { StructuralSystem, StructureSite } from './systems';

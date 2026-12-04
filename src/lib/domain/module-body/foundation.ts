@@ -1,17 +1,15 @@
-import type { AddressCell, AddressSpace, CellRef } from '../../../lib/domain/address-space';
-import type { Site } from './study-site';
+import type { AddressCell, CellRef } from '../address-space';
+import type { ModuleSite } from './site';
 
-const bySpace = new WeakMap<AddressSpace, ReadonlyMap<CellRef, readonly CellRef[]>>();
+const bySite = new WeakMap<ModuleSite, ReadonlyMap<CellRef, readonly CellRef[]>>();
 
 /** Indexes the cap units immediately under a marked tree foot by the unit that stands on it. */
-export function readFoundationCaps({
-	lattice,
-	space
-}: Site): ReadonlyMap<CellRef, readonly CellRef[]> {
-	const cached = bySpace.get(space);
+export function readFoundationCaps(site: ModuleSite): ReadonlyMap<CellRef, readonly CellRef[]> {
+	const cached = bySite.get(site);
+	const { lattice, space } = site;
 	if (cached) return cached;
 	const byFoot = new Map(
-		lattice.nodes.flatMap(({ id, foundationFoot }) =>
+		lattice?.nodes.flatMap(({ id, foundationFoot }) =>
 			foundationFoot ? [[id, [] as AddressCell[]] as const] : []
 		)
 	);
@@ -26,6 +24,6 @@ export function readFoundationCaps({
 			if (below) caps.set(id, [...(caps.get(id) ?? []), ...below.map((cell) => cell.id)]);
 		}
 	}
-	bySpace.set(space, caps);
+	bySite.set(site, caps);
 	return caps;
 }

@@ -1,7 +1,6 @@
 import { defineSettings, settingValues } from '../setting';
 
-/** Tunables of the module study: two parcels, an address space, module bodies, connections and
- * structural systems. */
+/** Site, structural system and presentation defaults of the module study. */
 export const settings = defineSettings({
 	parcelWidthM: {
 		value: 12,
@@ -57,72 +56,11 @@ export const settings = defineSettings({
 		meaning: 'Seed for the carrier study',
 		rationale: 'Fixes the example across study sessions.'
 	},
-	moduleInsetM: {
-		value: 0.35,
-		unit: 'm',
-		meaning: 'Gap between a module body and the faces of its cells',
-		principle: 'FORM-5',
-		rationale: 'Leaves room for the visible connector between two bodies.'
-	},
-	pointKeyDecimals: {
-		value: 6,
-		unit: 'count',
-		meaning: 'Decimals of a 3D point key that joins the corners of neighbouring faces',
-		rationale: 'Micrometre keys join corners that two faces compute from the same joints.'
-	},
-	normalMergeCosine: {
-		value: 0.999,
-		unit: 'ratio',
-		meaning: 'Least cosine of two face normals that count as one direction at a body corner',
-		rationale: 'Coplanar faces of neighbouring cells of one body inset together.'
-	},
-	insetRegularization: {
-		value: 1e-6,
-		unit: 'ratio',
-		meaning: 'Damping of the corner inset solve where fewer than three directions meet',
-		rationale: 'Keeps the solve defined on a flat or edge corner, far below a millimetre.'
-	},
-	collarScaleRatio: {
-		value: 0.5,
-		unit: 'ratio',
-		meaning: 'Collar outline as a share of the shared face',
-		principle: 'FORM-5'
-	},
-	gangwayWidthM: {
-		value: 1.4,
-		unit: 'm',
-		meaning: 'Width of a gangway deck',
-		rationale: 'Reads as a walkway, not as a floor.'
-	},
-	gangwayDeckThicknessM: {
-		value: 0.25,
-		unit: 'm',
-		meaning: 'Thickness of a gangway deck',
-		principle: 'FORM-6'
-	},
-	gangwayMaxSpanM: {
-		value: 9,
-		unit: 'm',
-		meaning: 'Longest horizontal span between the two ports of a gangway',
-		rationale: 'About one and a half plan cells: a gangway crosses one empty cell, not a block.'
-	},
 	levelToleranceM: {
 		value: 0.05,
 		unit: 'm',
 		meaning: 'Largest offset at which two joint heights still count as level',
 		rationale: 'Allows the frame to spread a load among near-level floor joints.'
-	},
-	sideNormalMaxZ: {
-		value: 0.35,
-		unit: 'ratio',
-		meaning: 'Largest vertical share of a face normal that still counts as a side',
-		rationale: 'Accepts the leaning sides of antiprism cells, rejects floors and roofs.'
-	},
-	facingMinCosine: {
-		value: 0.8,
-		unit: 'ratio',
-		meaning: 'Least cosine between a port normal and the direction to the port it faces',
-		rationale: 'Two gangway ports must look at each other, not past each other.'
 	},
 	cellLoadKN: {
 		value: 60,
@@ -176,35 +114,6 @@ export const settings = defineSettings({
 });
 
 export const defaults = settingValues(settings);
-
-/** Interpretations the principles leave open, each a named choice. */
-export const interpretations: Readonly<{
-	body: 'rigid';
-	growth: 'face-neighbours';
-	merge: 'selected-neighbour';
-	frame: 'columns-under-modules';
-	bearing: 'ground-or-module-below';
-	collarFunction: 'load-on-caps';
-	rights: 'shared-groups';
-}> = {
-	/** Body: a module is one rigid body; one bearing carries all its cells (FORM-12). */
-	body: 'rigid',
-	/** Growth: empty cells across a face of a module are offered; with no module, every ground
-	 * cell. */
-	growth: 'face-neighbours',
-	/** Merge: a clicked empty cell joins the selected module when they share a face and the
-	 * building rights permit; otherwise it starts a new module. */
-	merge: 'selected-neighbour',
-	/** Frame: the frame system keeps the lattice members of every plan column holding a module,
-	 * from the ground up to its highest module (FORM-8). */
-	frame: 'columns-under-modules',
-	/** Stack: a body bears on the ground or on another body directly below it. */
-	bearing: 'ground-or-module-below',
-	/** A collar on a floor or roof face transfers load, a collar on a side is a passage. */
-	collarFunction: 'load-on-caps',
-	/** Rights: a module may span parcels listed together in one shared building-rights group. */
-	rights: 'shared-groups'
-};
 
 export const defaultPlanGrid = 'frontage-strip';
 export const defaultLattice = 'box';

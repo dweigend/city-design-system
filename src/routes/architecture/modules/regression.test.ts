@@ -5,11 +5,11 @@ import {
 	latticeChoices as allLattices,
 	planGridChoices as allGrids
 } from '../../../lib/world/architecture-site';
-import { readConnections } from './connections';
+import { readStudyConnections } from './study-connections';
 import { createExample } from './example';
 import { clickModule, type StudySession } from './interaction';
-import { readModuleBodies } from './modules';
-import { readGrowthCells, readModuleCells, type Occupancy } from './occupancy';
+import { readModuleBodies } from '../../../lib/domain/module-body';
+import { readGrowthCells, readModuleCells, type Occupancy } from '../../../lib/domain/module-body';
 import { createSite, type Site } from './study-site';
 import { readLoadPath } from './structure';
 
@@ -80,11 +80,10 @@ test('a gangway filled by a grown module does not come back when the cell is rem
 	expect(session.state.occupancy.get(gap)).toBe(gangway.ends[0].module);
 	session = clickModule(site, session, moduleHit(gangway.ends[0].module, gap));
 	const bodies = readModuleBodies(site, session.state.occupancy);
-	const placed = readConnections(
-		{ site, occupancy: session.state.occupancy, bodies },
-		session.state.placed,
-		false
-	);
+	const { connections: placed } = readStudyConnections({
+		site: { site, occupancy: session.state.occupancy, bodies },
+		placed: session.state.placed
+	});
 	expect(placed.map(({ spec }) => spec.kind)).toEqual([]);
 });
 

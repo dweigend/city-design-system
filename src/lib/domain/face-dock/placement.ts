@@ -39,12 +39,16 @@ export type DockFit =
 	| Readonly<{ status: 'rejected'; reason: 'invalid-mount' | 'outside-socket' }>
 	| Readonly<{ status: 'rejected'; reason: 'occupied-overlap'; occupiedIndex: number }>;
 
-function containsPoint(ring: readonly Vec2[], [x, y]: Vec3) {
+export function hasDockAperture(
+	ring: readonly Vec2[],
+	[x, y]: Vec2,
+	toleranceM: number = contactToleranceM
+) {
 	return ring.every(([ax, ay], index) => {
 		const [bx, by] = ring[(index + 1) % ring.length];
 		const dx = bx - ax;
 		const dy = by - ay;
-		return dx * (y - ay) - dy * (x - ax) >= -contactToleranceM * Math.hypot(dx, dy);
+		return dx * (y - ay) - dy * (x - ax) >= -toleranceM * Math.hypot(dx, dy);
 	});
 }
 
@@ -56,6 +60,23 @@ function validateBounds(occupied: Bounds3) {
 		min.some((value, axis) => value > max[axis])
 	)
 		throw new RangeError('Expected finite ordered occupancy bounds');
+}
+
+/** Checks world-space solid bounds using the docking overlap test. Bounds returned by
+ * docking retain their oriented shapes; other bounds are treated as axis-aligned. */
+export function hasDockClearance(candidate: Bounds3, occupied: readonly Bounds3[]): boolean {
+	validateBounds(candidate);
+	occupied.forEach(validateBounds);
+	const candidateBoxes = occupiedShapes.get(candidate) ?? [aabbToOrientedBox(candidate)];
+	return firstOccupiedOverlap(candidate, candidateBoxes, occupied) < 0;
+}
+
+function firstOccupiedOverlap(
+	extent: Bounds3,
+	candidateBoxes: readonly OrientedBox[],
+	occupied: readonly Bounds3[]
+) {
+	return occupied.findIndex((obstacle) => collides(extent, candidateBoxes, obstacle));
 }
 
 function collides(
@@ -150,7 +171,7 @@ export function fitDockedModule(
 		return { status: 'rejected', reason: 'invalid-mount' };
 
 	const ring = socketRing(socket);
-	if (points.some((point) => point[2] === 0 && !containsPoint(ring, point)))
+	if (points.some((point) => point[2] === 0 && !hasDockAperture(ring, [point[0], point[1]])))
 		return { status: 'rejected', reason: 'outside-socket' };
 
 	const collar = ring.map(([x, y]): Vec2 => [
@@ -184,9 +205,7 @@ export function fitDockedModule(
 		min: Object.freeze([...rawExtent.min] as Vec3),
 		max: Object.freeze([...rawExtent.max] as Vec3)
 	});
-	const occupiedIndex = occupiedBounds.findIndex((occupied) =>
-		collides(extent, candidateBoxes, occupied)
-	);
+	const occupiedIndex = firstOccupiedOverlap(extent, candidateBoxes, occupiedBounds);
 	if (occupiedIndex >= 0) return { status: 'rejected', reason: 'occupied-overlap', occupiedIndex };
 	occupiedShapes.set(extent, Object.freeze(candidateBoxes));
 	return { status: 'docked', object, bounds: extent };
@@ -257,17 +276,14 @@ export function hasDockContact(
 			const depth = dotProduct(delta, a.normal);
 			return (
 				Math.abs(depth) <= contactToleranceM &&
-				containsPoint(aperture, [
-					dotProduct(delta, a.tangent),
-					dotProduct(delta, a.bitangent),
-					depth
-				])
+				hasDockAperture(aperture, [dotProduct(delta, a.tangent), dotProduct(delta, a.bitangent)])
 			);
 		})
 	)
 		return false;
 	for (const box of [...hostSolids, ...guestSolids]) validateBounds(box);
-	return !hostSolids.some((a) =>
-		guestSolids.some((b) => collides(a, occupiedShapes.get(a) ?? [aabbToOrientedBox(a)], b))
-	);
+	return hostSolids.every((solid) => {
+		const boxes = occupiedShapes.get(solid) ?? [aabbToOrientedBox(solid)];
+		return firstOccupiedOverlap(solid, boxes, guestSolids) < 0;
+	});
 }

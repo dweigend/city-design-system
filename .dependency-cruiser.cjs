@@ -8,6 +8,8 @@ const layers = {
 };
 const configOwners = {
 	'lib/domain/address-space': 'address-space',
+	'lib/domain/module-body': 'module-body',
+	'lib/domain/module-connection': 'module-connection',
 	'lib/world/architecture-site': 'architecture-site',
 	'lib/domain/sandbox-document': 'sandbox-document',
 	'lib/core/geometry': 'geometry',

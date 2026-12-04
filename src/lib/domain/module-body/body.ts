@@ -6,23 +6,23 @@ import {
 	unitVector,
 	type Vec2,
 	type Vec3
-} from '../../../lib/core/geometry';
-import { createObjectPort, objectPortVersion, type ObjectPort } from '../../../lib/core/object';
-import { defaults } from '../../../config/module-study';
-import {
-	readLoopCenter,
-	readLoopNormal,
-	type CellRef,
-	type FacePatch
-} from '../../../lib/domain/address-space';
+} from '../../core/geometry';
+import { createObjectPort, objectPortVersion, type ObjectPort } from '../../core/object';
+import { defaults } from '../../../config/module-body';
+import { readLoopCenter, readLoopNormal, type CellRef, type FacePatch } from '../address-space';
 import { readModuleCells, type Occupancy } from './occupancy';
-import type { Site } from './study-site';
+import type { ModuleSite } from './site';
 
 /** Where a port faces: a side, the floor or the roof of its body. */
 export type PortFacing = 'side' | 'floor' | 'roof';
 
 /** What a module port opens onto: the cell across its face and its facing. */
 export type PortRole = Readonly<{ cell: CellRef; across: CellRef | null; facing: PortFacing }>;
+
+export type ModulePort = ObjectPort<PortRole>;
+
+/** Default inset from an address face to its module body, in meters. */
+export const moduleInsetM: number = defaults.moduleInsetM;
 
 /** An outer face of a module body: the cell face and the inset loop the body shows. */
 export type BodyPatch = FacePatch & Readonly<{ cell: CellRef; inset: readonly Vec3[] }>;
@@ -33,10 +33,12 @@ export type ModuleBody = Readonly<{
 	id: string;
 	cells: readonly CellRef[];
 	patches: readonly BodyPatch[];
-	ports: readonly ObjectPort<PortRole>[];
+	ports: readonly ModulePort[];
 }>;
 
-const pointKey = (point: Vec3) =>
+const dimensions = /* Exact arithmetic: matrix axes in three dimensions. */ [0, 1, 2] as const;
+
+const pointKey = (point: Vec2) =>
 	point.map((value) => value.toFixed(defaults.pointKeyDecimals)).join(',');
 
 export function readFacing([, , z]: Vec3): PortFacing {
@@ -56,27 +58,26 @@ function distinct(normals: readonly Vec3[]) {
 /** Solves Σ n nᵀ d = −inset Σ n for the corner shift d, so every face meeting at the corner
  * moves inward by the inset. Damped where fewer than three directions meet. */
 function cornerShift(normals: readonly Vec3[]): Vec3 {
-	const a = [0, 1, 2].map((row) =>
-		[0, 1, 2].map(
+	const a = dimensions.map((row) =>
+		dimensions.map(
 			(column) =>
 				normals.reduce((total, n) => total + n[row] * n[column], 0) +
 				(row === column ? defaults.insetRegularization : 0)
 		)
 	);
-	const b = [0, 1, 2].map((row) =>
-		normals.reduce((total, n) => total - defaults.moduleInsetM * n[row], 0)
-	);
+	const b = dimensions.map((row) => normals.reduce((total, n) => total - moduleInsetM * n[row], 0));
 	const det = ([r0, r1, r2]: number[][]) =>
 		dotProduct([r0[0], r0[1], r0[2]], crossProduct([r1[0], r1[1], r1[2]], [r2[0], r2[1], r2[2]]));
 	const whole = det(a);
 	const column = (index: number) =>
 		det(a.map((row, r) => row.map((value, c) => (c === index ? b[r] : value))));
-	return [column(0) / whole, column(1) / whole, column(2) / whole];
+	const [x, y, z] = dimensions.map((axis) => column(axis) / whole);
+	return [x, y, z];
 }
 
 /** The outer faces of a set of cells, each inset by `moduleInsetM` along the normals of all
  * outer faces meeting at its corners. */
-export function readBodyPatches(site: Site, cells: readonly CellRef[]): BodyPatch[] {
+export function readBodyPatches(site: ModuleSite, cells: readonly CellRef[]): BodyPatch[] {
 	const inside = new Set(cells);
 	const outer = cells.flatMap((cell) =>
 		site.space
@@ -99,21 +100,24 @@ export function readBodyPatches(site: Site, cells: readonly CellRef[]): BodyPatc
 /** A right-handed frame on a face: u along its first edge, normal out of the body. */
 function faceFrame(loop: readonly Vec3[], normal: Vec3) {
 	const origin = readLoopCenter(loop);
-	const edge = sum(loop[1], scaled(loop[0], -1));
+	const edge = sum(loop[1], scaled(loop[0], /* Exact arithmetic: subtract the first vertex. */ -1));
 	const u = unitVector(sum(edge, scaled(normal, -dotProduct(edge, normal))));
 	return { origin, u, v: crossProduct(normal, u), normal };
 }
 
-function readPort(module: string, patch: BodyPatch): ObjectPort<PortRole> | undefined {
+function createPort(module: string, patch: BodyPatch): ModulePort | undefined {
 	if (!patch.dockable) return undefined;
-	const frame = faceFrame(patch.inset, patch.normal);
-	const aperture = patch.inset
-		.map((point): Vec2 => {
-			const local = sum(point, scaled(frame.origin, -1));
-			return [dotProduct(local, frame.u), dotProduct(local, frame.v)];
-		})
-		.filter((point, i, all) => i === 0 || pointKey([...point, 0]) !== pointKey([...all[i - 1], 0]));
 	try {
+		const frame = faceFrame(patch.inset, patch.normal);
+		const aperture = patch.inset
+			.map((point): Vec2 => {
+				const local = sum(
+					point,
+					scaled(frame.origin, /* Exact arithmetic: subtract the frame origin. */ -1)
+				);
+				return [dotProduct(local, frame.u), dotProduct(local, frame.v)];
+			})
+			.filter((point, i, all) => i === 0 || pointKey(point) !== pointKey(all[i - 1]));
 		return createObjectPort({
 			version: objectPortVersion,
 			owner: module,
@@ -136,28 +140,40 @@ function hasArea(loop: readonly Vec3[]) {
 }
 
 /** Every module body of the occupancy, in module ID order. */
-export function readModuleBodies(site: Site, occupancy: Occupancy): readonly ModuleBody[] {
+export function readModuleBodies(site: ModuleSite, occupancy: Occupancy): readonly ModuleBody[] {
 	return [...readModuleCells(site, occupancy)].map(([id, cells]) => {
 		const patches = readBodyPatches(site, cells).filter(({ inset }) => hasArea(inset));
-		const ports = patches.flatMap((patch) => readPort(id, patch) ?? []);
+		const ports = readPorts({ id, patches });
 		return { id, cells, patches, ports };
 	});
 }
 
+type PortOwner = Pick<ModuleBody, 'id' | 'patches'>;
+
+/** Defines a port only on an exposed dockable socket of the supplied body. */
+function definePort(body: PortOwner, socket: string): ModulePort | undefined {
+	const patch = body.patches.find(({ id }) => id === socket);
+	return patch && hasArea(patch.inset) ? createPort(body.id, patch) : undefined;
+}
+
+/** Defines an owner-bound aperture on an exposed body patch. */
+export const modulePorts = Object.freeze({ definePort });
+
+/** Defines the ports of exposed body faces in patch order. */
+export function readPorts({ id, patches }: PortOwner): readonly ModulePort[] {
+	return patches.flatMap((patch) => createPort(id, patch) ?? []);
+}
+
 /** Port lookup by module ID and socket. */
-export function indexPorts(bodies: readonly ModuleBody[]) {
-	const ports = new Map<string, ObjectPort<PortRole>>();
-	for (const body of bodies) for (const port of body.ports) ports.set(portKey(port), port);
+export function readPortIndex(bodies: readonly ModuleBody[]) {
+	const ports = new Map<string, ModulePort>();
+	for (const body of bodies)
+		for (const port of body.ports) ports.set(readPortKey(readPortRef(port)), port);
 	return ports;
 }
 
 /** A port address: its module ID and its socket, the face key. */
 export type PortRef = Readonly<{ module: string; socket: string }>;
 
-export const portKey = ({ owner, socket }: Pick<ObjectPort<unknown>, 'owner' | 'socket'>) =>
-	JSON.stringify([owner, socket]);
-export const refKey = ({ module, socket }: PortRef) => JSON.stringify([module, socket]);
-export const toRef = ({ owner, socket }: ObjectPort<unknown>): PortRef => ({
-	module: owner,
-	socket
-});
+export const readPortKey = ({ module, socket }: PortRef) => JSON.stringify([module, socket]);
+export const readPortRef = ({ owner, socket }: ModulePort): PortRef => ({ module: owner, socket });

@@ -1,6 +1,6 @@
 import { crossProduct, displacement, dotProduct, type Vec3 } from '../../../lib/core/geometry';
 import type { CellRef } from '../../../lib/domain/address-space';
-import type { BodyPatch, ModuleBody } from './modules';
+import type { BodyPatch, ModuleBody } from '../../../lib/domain/module-body';
 
 type Ray = Readonly<{ origin: Vec3; direction: Vec3 }>;
 

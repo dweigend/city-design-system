@@ -15,8 +15,8 @@ import {
 import type { Parcel } from '../../../lib/domain/cell-space';
 import { defaults } from '../../../config/module-study';
 import { readLoopCenter } from '../../../lib/domain/address-space';
-import type { FittedConnection } from './connections';
-import type { BodyPatch, ModuleBody, PortRole } from './modules';
+import type { FittedConnection } from '../../../lib/domain/module-connection';
+import type { BodyPatch, ModuleBody, PortRole } from '../../../lib/domain/module-body';
 
 /** Geometry slots of the study; scene-side surfaces assign color and material. */
 export const moduleSlots = [

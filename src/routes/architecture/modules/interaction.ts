@@ -1,9 +1,13 @@
-import { placeConnection } from './connections';
+import { readConnectionKey } from '../../../lib/domain/module-connection';
 import type { StudyState } from './example';
-import { readModuleBodies, refKey, type PortRef } from './modules';
-import { addCell, removeCell } from './occupancy';
+import {
+	moduleOccupancy,
+	readModuleBodies,
+	readPortKey,
+	type PortRef
+} from '../../../lib/domain/module-body';
 import type { StudyHit } from './pick';
-import { prunePlaced } from './projection';
+import { readStudyConnections } from './study-connections';
 import type { Site } from './study-site';
 
 /** The built state and the transient picks of the page. */
@@ -21,11 +25,17 @@ export function clickModule(site: Site, session: StudySession, hit?: StudyHit): 
 	const { state } = session;
 	if (!hit) return { state };
 	if (hit.kind === 'growth') {
-		const added = addCell(site, state.occupancy, hit.cell, state.counter, session.selected);
+		const added = moduleOccupancy.addCell(
+			site,
+			state.occupancy,
+			hit.cell,
+			state.counter,
+			session.selected
+		);
 		return { state: settle(site, state, added), selected: added.module };
 	}
 	if (hit.module !== session.selected) return { state, selected: hit.module };
-	const removed = removeCell(site, state.occupancy, hit.cell, state.counter);
+	const removed = moduleOccupancy.removeCell(site, state.occupancy, hit.cell, state.counter);
 	const stays = [...removed.occupancy.values()].includes(hit.module);
 	return { state: settle(site, state, removed), selected: stays ? hit.module : undefined };
 }
@@ -37,8 +47,12 @@ function settle(
 	state: StudyState,
 	{ occupancy, counter }: Pick<StudyState, 'occupancy' | 'counter'>
 ): StudyState {
-	const next = { occupancy, counter, placed: state.placed };
-	return { ...next, placed: prunePlaced(site, next) };
+	const bodies = readModuleBodies(site, occupancy);
+	const { placed } = readStudyConnections({
+		site: { site, occupancy, bodies },
+		placed: state.placed
+	});
+	return { occupancy, counter, placed };
 }
 
 /** Connection tool: the first port click picks end A; the second places the first catalog type
@@ -49,13 +63,20 @@ export function clickConnection(site: Site, session: StudySession, hit?: StudyHi
 	if (hit?.kind !== 'module') return { state };
 	const port = { module: hit.module, socket: hit.socket };
 	const first = session.picked;
-	if (!first || refKey(first) === refKey(port)) return { state, picked: first ? undefined : port };
-	const ends = [first, port].map(refKey).sort().join('|');
-	const existing = state.placed.find((placed) => placed.ends.map(refKey).sort().join('|') === ends);
+	if (!first || readPortKey(first) === readPortKey(port))
+		return { state, picked: first ? undefined : port };
+	const ends = [first, port] as const;
+	const existing = state.placed.find(
+		(placed) => readConnectionKey(placed.ends) === readConnectionKey(ends)
+	);
 	if (existing)
 		return { state: { ...state, placed: state.placed.filter((placed) => placed !== existing) } };
 	const bodies = readModuleBodies(site, state.occupancy);
-	const placed = placeConnection({ site, occupancy: state.occupancy, bodies }, first, port);
-	if (!placed) return { state, rejected: port };
-	return { state: { ...state, placed: [...state.placed, placed] } };
+	const { placed, placement } = readStudyConnections({
+		site: { site, occupancy: state.occupancy, bodies },
+		placed: state.placed,
+		ends
+	});
+	if (!placement) return { state, rejected: port };
+	return { state: { ...state, placed } };
 }

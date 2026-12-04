@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import { readLoopCenter } from '../../../lib/domain/address-space';
-import { readConnections } from './connections';
+import { readStudyConnections } from './study-connections';
 import { createExample } from './example';
 import { clickConnection, clickModule } from './interaction';
-import { readModuleBodies, toRef } from './modules';
-import { addCell, readModuleCells, removeCell } from './occupancy';
+import { readModuleBodies, readPortRef } from '../../../lib/domain/module-body';
+import { moduleOccupancy, readModuleCells } from '../../../lib/domain/module-body';
 import { pickStudy } from './pick';
 import { projectStudy, readStudy } from './projection';
 import { createSite, type Site } from './study-site';
@@ -88,8 +88,14 @@ describe.each(planGridChoices)('building rights on the %s grid (FORM-12)', (grid
 			const pair = seamPair(site);
 			expect(pair).toBeDefined();
 			const { west, east } = pair as NonNullable<typeof pair>;
-			const start = addCell(site, new Map(), west, 1);
-			const joined = addCell(site, start.occupancy, east, start.counter, start.module);
+			const start = moduleOccupancy.addCell(site, new Map(), west, 1);
+			const joined = moduleOccupancy.addCell(
+				site,
+				start.occupancy,
+				east,
+				start.counter,
+				start.module
+			);
 			expect(joined.module === start.module).toBe(site === shared);
 		}
 	});
@@ -104,16 +110,18 @@ test('two cells of one module make one body and no connector; removal splits it'
 	const c = site.space
 		.boundary(b)
 		.find(({ across }) => across && across !== a && ground.includes(across))?.across as string;
-	const first = addCell(site, new Map(), a, 1);
-	let occupancy = addCell(site, first.occupancy, b, first.counter, 'm1').occupancy;
-	occupancy = addCell(site, occupancy, c, first.counter, 'm1').occupancy;
+	const first = moduleOccupancy.addCell(site, new Map(), a, 1);
+	let occupancy = moduleOccupancy.addCell(site, first.occupancy, b, first.counter, 'm1').occupancy;
+	occupancy = moduleOccupancy.addCell(site, occupancy, c, first.counter, 'm1').occupancy;
 	expect([...readModuleCells(site, occupancy).keys()]).toEqual(['m1']);
 	const bodies = readModuleBodies(site, occupancy);
-	expect(readConnections({ site, occupancy, bodies }, [], true)).toEqual([]);
-	const split = removeCell(site, occupancy, b, first.counter);
+	expect(
+		readStudyConnections({ site: { site, occupancy, bodies }, placed: [] }, true).connections
+	).toEqual([]);
+	const split = moduleOccupancy.removeCell(site, occupancy, b, first.counter);
 	expect([...readModuleCells(site, split.occupancy).keys()]).toEqual(['m1', 'm2']);
 	expect(split.counter).toBe(3);
-	expect(() => addCell(site, new Map(), 'nowhere', 1)).toThrow(RangeError);
+	expect(() => moduleOccupancy.addCell(site, new Map(), 'nowhere', 1)).toThrow(RangeError);
 });
 
 test('a port click pair places a fitting connection and rejects one that does not fit', () => {
@@ -129,7 +137,7 @@ test('a port click pair places a fitting connection and rejects one that does no
 		ports.filter(({ role }) => role.facing === 'roof')
 	);
 	const [r1, r2] = [roofs[0], roofs.find(({ owner }) => owner !== roofs[0].owner)].map((port) =>
-		toRef(port as (typeof roofs)[number])
+		readPortRef(port as (typeof roofs)[number])
 	);
 	session = clickConnection(site, { state: session.state }, hit(r1));
 	session = clickConnection(site, session, hit(r2));
@@ -141,7 +149,10 @@ test('a port click pair places a fitting connection and rejects one that does no
 test('suggestions switch off to the placed connections alone', () => {
 	const { site, state, study } = example();
 	const connectionSite = { site, occupancy: state.occupancy, bodies: study.bodies };
-	const placed = readConnections(connectionSite, state.placed, false);
+	const { connections: placed } = readStudyConnections({
+		site: connectionSite,
+		placed: state.placed
+	});
 	expect(placed.map(({ spec }) => spec.source)).toEqual(['placed']);
 	expect(study.connections.length).toBeGreaterThan(placed.length);
 });
@@ -182,6 +193,10 @@ test('a cross-seam edge tetrahedron is one occupiable address and requires both 
 		({ id, parcels }) => id.startsWith('edge/') && parcels.length === 2
 	);
 	if (!edge) throw new Error('Expected the fixed antiprism seam tetrahedron');
-	expect([...addCell(shared, new Map(), edge.id, 1).occupancy.keys()]).toEqual([edge.id]);
-	expect(() => addCell(own, new Map(), edge.id, 1)).toThrow('Missing building rights');
+	expect([...moduleOccupancy.addCell(shared, new Map(), edge.id, 1).occupancy.keys()]).toEqual([
+		edge.id
+	]);
+	expect(() => moduleOccupancy.addCell(own, new Map(), edge.id, 1)).toThrow(
+		'Missing building rights'
+	);
 });

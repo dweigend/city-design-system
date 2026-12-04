@@ -1,0 +1,54 @@
+/** Module: Owns occupied addresses, face-connected module bodies and their oriented ports. */
+
+export {
+	/** Module body inset in meters, shared with geometry that meets the body. */
+	moduleInsetM,
+	/** Defines an owner-bound aperture on a dockable outer patch, if a valid aperture fits. */
+	modulePorts,
+	/** Reads body patches in cell and boundary order, suppressing faces inside the union. */
+	readBodyPatches,
+	/** Classifies a face normal as a side, floor or roof. */
+	readFacing,
+	/** Reads face-connected module bodies and their ports in module ID order. */
+	readModuleBodies,
+	/** Reads the port index keyed by module and socket. */
+	readPortIndex,
+	/** Creates the lookup key for a port address. */
+	readPortKey,
+	/** Reads a module-and-socket address from a port. */
+	readPortRef,
+	/** Reads the dockable ports of a body in patch order. */
+	readPorts,
+	/** A module's exposed face and its inset loop. */
+	type BodyPatch,
+	/** An occupied body, its cell addresses, patches and ports. */
+	type ModuleBody,
+	/** An owner-bound aperture with an outward right-handed frame. */
+	type ModulePort,
+	/** A port's orientation on its body. */
+	type PortFacing,
+	/** The stable pair of module ID and socket address. */
+	type PortRef,
+	/** The source and adjacent cell addresses and facing of a port. */
+	type PortRole
+} from './body';
+export {
+	/** Sites on an occupied cap can start a new body through a marked tree foundation foot. */
+	readFoundationCaps
+} from './foundation';
+export {
+	/** Applies a preset or edits a single cell, enforcing parcel rights and stable body identity. */
+	moduleOccupancy,
+	/** Reads address-ordered cells for each module in ID order. */
+	readModuleCells,
+	/** Reads eligible growth cells from ground, faces and supported tree feet. */
+	readGrowthCells,
+	/** Maps each occupied address to its module ID. */
+	type Occupancy
+} from './occupancy';
+export type {
+	/** Groups of parcels with shared building rights. */
+	BuildingRights,
+	/** Address space, building rights and optional lattice foundation marks. */
+	ModuleSite
+} from './site';
