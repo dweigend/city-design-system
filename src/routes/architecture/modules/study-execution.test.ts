@@ -15,6 +15,41 @@ const parameters = {
 };
 const plan = { revision: defaultPlanGrid, value: createStudyPlan(defaultPlanGrid) };
 
+test('the canonical addressing shortcut preserves the evaluated spatial site and cell order', () => {
+	const input = { revision: 'hex', value: createStudyPlan('hex') };
+	const doc = createStudyDoc({ ...parameters, lattice: 'hex-prism' });
+	const direct = createStudyRunner().readSite(doc, input, doc);
+	const evaluated = createStudyRunner().readSite(doc, input);
+	if (!direct.ok || !evaluated.ok) throw new Error('Expected addressed sites');
+	expect(direct.value.lattice).toStrictEqual(evaluated.value.lattice);
+	expect(direct.value.space.cells).toStrictEqual(evaluated.value.space.cells);
+});
+
+test('a Frame result cannot change the reused occupancy or geometry of the next Stack run', () => {
+	const runner = createStudyRunner();
+	const site = runner.readSite(createStudyDoc({ ...parameters, lattice: 'box' }), plan);
+	if (!site.ok) throw new Error(site.message);
+	const [firstCell, secondCell] = site.value.space.cells;
+	const seed = new Map([
+		[firstCell.id, 'first'],
+		[secondCell.id, 'second']
+	]);
+	const occupied = readCanonicalOccupied(site.value, seed, new Map(), parameters.steps);
+	if (!occupied) throw new Error('Expected canonical occupancy');
+	const first = runOccupiedStudy(occupied, [], { system: 'frame', suggestions: false });
+	expect(first.occupancy.size).toBe(2);
+	expect(first.bodies).toHaveLength(2);
+	first.occupancy.clear();
+	const patch = first.bodies[0].patches[0];
+	expect(Reflect.deleteProperty(first.bodies, 0)).toBe(false);
+	expect(Reflect.set(patch.inset[0], 0, 0)).toBe(false);
+
+	const second = runOccupiedStudy(occupied, [], { system: 'stack', suggestions: false });
+	expect(second.occupancy).toEqual(seed);
+	expect(second.bodies).toHaveLength(2);
+	expect(second.bodies).toBe(first.bodies);
+});
+
 test.each([
 	{ ...parameters, lattice: 'box', suggestions: false, system: 'frame' },
 	{ ...parameters, lattice: 'box', steps: 4 },
@@ -44,7 +79,7 @@ test.each([
 		const geometry = readStudyGeometry(site, fitted.occupancy, fitted.bodies);
 		const evaluated = runner.readRun(doc, bindings);
 		if (!evaluated.ok) throw new Error(evaluated.message);
-		expect(fitted.occupancy).toEqual(evaluated.value.occupancy);
+		expect([...fitted.occupancy]).toEqual([...evaluated.value.occupancy]);
 		expect(fitted.placed).toEqual(evaluated.value.placed);
 		expect(
 			projectStudy(site, { ...state, occupancy: fitted.occupancy }, view, fitted, geometry)

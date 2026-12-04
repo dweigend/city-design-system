@@ -1,6 +1,5 @@
-import { displacement, dotProduct, length } from '../../core/geometry';
+import { length, readLoopAreaVector } from '../../core/geometry';
 import { defaults } from '../../../config/address-space';
-import { faceNormal } from './spatial-polyhedron';
 import { liesOnBoundary, type SpatialJoint } from './spatial-joints';
 import { cleanFaces, closeSolid, type LatticeSolid } from './solid';
 
@@ -31,8 +30,10 @@ function contraction(a: SpatialJoint, b: SpatialJoint): JointPair | undefined {
 }
 
 function distanceSquared(a: SpatialJoint, b: SpatialJoint) {
-	const delta = displacement(a.position, b.position);
-	return dotProduct(delta, delta);
+	const x = b.position[0] - a.position[0];
+	const y = b.position[1] - a.position[1];
+	const z = b.position[2] - a.position[2];
+	return x * x + y * y + z * z;
 }
 
 function shortestContraction(loop: readonly SpatialJoint[]) {
@@ -78,7 +79,8 @@ function readContractions(pieces: readonly SpatialPiece[]) {
 		const [loop] = cleanFaces([face.map(root)]);
 		if (
 			!loop ||
-			length(faceNormal(loop.map(({ position }) => position))) > defaults.faceTurnToleranceM2
+			length(readLoopAreaVector(loop.map(({ position }) => position))) >
+				defaults.faceTurnToleranceM2
 		)
 			return false;
 		const pair = shortestContraction(loop);

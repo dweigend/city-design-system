@@ -1,5 +1,5 @@
 import { defaults } from '../../../config/module-study';
-import type { Occupancy } from '../../../lib/domain/module-body';
+import type { ModuleBody, Occupancy } from '../../../lib/domain/module-body';
 import type { ConnectionSpec } from '../../../lib/domain/module-connection';
 import {
 	createOccupiedSite,
@@ -8,6 +8,24 @@ import {
 } from '../../../lib/world/architecture-graph';
 import type { ArchitectureSite } from '../../../lib/world/architecture-site';
 import { runStudy, type StudyView } from './projection';
+
+const bodySnapshots = new WeakMap<readonly ModuleBody[], readonly ModuleBody[]>();
+
+function freezeBodyData(value: unknown) {
+	if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return;
+	Object.freeze(value);
+	for (const child of Object.values(value)) freezeBodyData(child);
+}
+
+function readBodySnapshot(bodies: readonly ModuleBody[]) {
+	const prior = bodySnapshots.get(bodies);
+	if (prior) return prior;
+	// Body patches can borrow arrays from the address space. Freeze a detached copy once.
+	const snapshot = structuredClone(bodies);
+	freezeBodyData(snapshot);
+	bodySnapshots.set(bodies, snapshot);
+	return snapshot;
+}
 
 /** Runs the canonical growth node and shares its occupied bodies with the projection. */
 export function readCanonicalOccupied(
@@ -29,5 +47,10 @@ export function runOccupiedStudy(
 	placed: readonly ConnectionSpec[],
 	view: Pick<StudyView, 'system' | 'suggestions'>
 ) {
-	return { ...runStudy(structureSite, { placed }, view), occupancy, bodies: structureSite.bodies };
+	const bodies = readBodySnapshot(structureSite.bodies);
+	return {
+		...runStudy({ ...structureSite, bodies }, { placed: structuredClone(placed) }, view),
+		occupancy: new Map(occupancy),
+		bodies
+	};
 }

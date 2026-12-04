@@ -4,9 +4,12 @@ import {
 	dotProduct,
 	interpolation,
 	length,
+	measureOffsetDot,
+	readLoopAreaVector,
 	scaled,
 	sum,
 	unitVector,
+	type Bounds3,
 	type Vec3
 } from '../../core/geometry';
 import { spatialLatticeConfig } from '../../../config/spatial-lattice';
@@ -17,23 +20,6 @@ export type Plane = Readonly<{ origin: Vec3; normal: Vec3 }>;
 
 const { intersectionTolerance: tolerance } = spatialLatticeConfig;
 const samePoint = (a: Vec3, b: Vec3) => length(displacement(a, b)) <= tolerance;
-
-export function faceNormal(loop: readonly Vec3[]): Vec3 {
-	const origin = loop[0];
-	let x = 0;
-	let y = 0;
-	let z = 0;
-	for (let i = 0; i < loop.length; i++) {
-		const normal = crossProduct(
-			displacement(origin, loop[i]),
-			displacement(origin, loop[(i + 1) % loop.length])
-		);
-		x += normal[0];
-		y += normal[1];
-		z += normal[2];
-	}
-	return [x, y, z];
-}
 
 export function boxPolyhedron([x, y, z]: Vec3, [u, v, w]: Vec3): Polyhedron {
 	return prismFaces<Vec3>(
@@ -100,26 +86,55 @@ function hasArea(loop: readonly Vec3[]) {
 	if (loop.length < 3) return false;
 	let extent = 0;
 	for (const point of loop) extent = Math.max(extent, length(displacement(loop[0], point)));
-	return length(faceNormal(loop)) > tolerance * extent;
+	return length(readLoopAreaVector(loop)) > tolerance * extent;
 }
 
-/** Intersects an outward-wound convex shell with the inner half-space of an outward plane. */
-export function clipPolyhedron(faces: Polyhedron, { origin, normal }: Plane): Polyhedron {
-	const values = new Map<Vec3, number>();
+function readSide(faces: Polyhedron, { origin, normal }: Plane) {
 	let inside = false;
 	let outside = false;
 	for (const loop of faces)
 		for (const point of loop) {
-			if (values.has(point)) continue;
-			const d = dotProduct(normal, displacement(origin, point));
-			const value = Math.abs(d) <= tolerance ? 0 : d;
-			values.set(point, value);
-			if (value < 0) inside = true;
-			if (value > 0) outside = true;
+			const d = measureOffsetDot(normal, origin, point);
+			inside ||= d < -tolerance;
+			outside ||= d > tolerance;
+			if (inside && outside) return 'crossing';
 		}
-	if (!outside) return faces;
-	if (!inside) return [];
-	const distance = (point: Vec3) => values.get(point) ?? 0;
+	return outside ? 'outside' : 'inside';
+}
+
+function readBoundsSide({ min, max }: Bounds3, { origin, normal }: Plane) {
+	const [x, y, z] = normal;
+	const upper =
+		x * ((x < 0 ? min[0] : max[0]) - origin[0]) +
+		y * ((y < 0 ? min[1] : max[1]) - origin[1]) +
+		z * ((z < 0 ? min[2] : max[2]) - origin[2]);
+	if (upper <= tolerance) return 'inside';
+	const lower =
+		x * ((x < 0 ? max[0] : min[0]) - origin[0]) +
+		y * ((y < 0 ? max[1] : min[1]) - origin[1]) +
+		z * ((z < 0 ? max[2] : min[2]) - origin[2]);
+	if (lower > tolerance) return 'outside';
+}
+
+function readDistances(faces: Polyhedron, { origin, normal }: Plane) {
+	const values = new Map<Vec3, number>();
+	for (const loop of faces)
+		for (const point of loop) {
+			if (values.has(point)) continue;
+			const d = measureOffsetDot(normal, origin, point);
+			values.set(point, Math.abs(d) <= tolerance ? 0 : d);
+		}
+	return (point: Vec3) => values.get(point) ?? 0;
+}
+
+/** Intersects an outward-wound convex shell with the inner half-space of an outward plane. */
+export function clipPolyhedron(faces: Polyhedron, plane: Plane, extent?: Bounds3): Polyhedron {
+	if (!faces.length) return faces;
+	// An extent encloses the input and remains conservative after earlier cuts.
+	const side = (extent && readBoundsSide(extent, plane)) ?? readSide(faces, plane);
+	if (side === 'inside') return faces;
+	if (side === 'outside') return [];
+	const distance = readDistances(faces, plane);
 	const cap: Vec3[] = [];
 	const cut = faces.flatMap((loop) => {
 		const kept = clipLoop(loop, distance);
@@ -129,7 +144,7 @@ export function clipPolyhedron(faces: Polyhedron, { origin, normal }: Plane): Po
 			if (distance(point) === 0 && !cap.some((other) => samePoint(point, other))) cap.push(point);
 		return [kept];
 	});
-	if (cap.length >= 3) cut.push(orderFace(cap, normal));
+	if (cap.length >= 3) cut.push(orderFace(cap, plane.normal));
 	return cut;
 }
 

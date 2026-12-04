@@ -17,8 +17,12 @@ export {
 	scaled,
 	/** Returns the scalar dot product of two meter vectors in m². No mutation or input validation. */
 	dotProduct,
+	/** Returns the dot product of a vector with the displacement from one point to another. */
+	measureOffsetDot,
 	/** Returns the detached, right-handed cross product of two meter vectors in m². No mutation or validation. */
 	crossProduct,
+	/** Returns the sum of the oriented triangle cross products about the first vertex. */
+	readLoopAreaVector,
 	/** Returns a vector's Euclidean length in meters. No mutation or input validation. */
 	length,
 	/** Returns the Euclidean distance in meters between like-dimensional points. Does not mutate or validate. */

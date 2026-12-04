@@ -84,11 +84,11 @@ export class ModuleStudy {
 		revision: `${this.grid}/${this.#planSubdivision ?? 'none'}`,
 		value: createStudyPlan(this.grid, undefined, this.#planSubdivision)
 	});
-	readonly #liveSite = $derived(this.#runner.readSite(this.doc, this.#plan));
+	readonly #liveSite = $derived(this.#runner.readSite(this.doc, this.#plan, this.canonicalDoc));
 	readonly #rawSite = $derived.by(() => {
 		const addressed = this.#liveSite.ok
 			? this.#liveSite
-			: this.#runner.readSite(this.canonicalDoc, this.#plan);
+			: this.#runner.readSite(this.canonicalDoc, this.#plan, this.canonicalDoc);
 		if (!addressed.ok) throw new RangeError(addressed.message);
 		return addressed.value;
 	});
@@ -103,7 +103,8 @@ export class ModuleStudy {
 		if (this.#mode === 'grown') return undefined;
 		// Preset ownership is allocated at its design height, even when the view is clipped.
 		const doc = setStudyParameter(this.doc, 'storeys', defaults.defaultStoreys);
-		const addressed = this.#runner.readSite(doc, this.#plan);
+		const canonical = setStudyParameter(this.canonicalDoc, 'storeys', defaults.defaultStoreys);
+		const addressed = this.#runner.readSite(doc, this.#plan, canonical);
 		return addressed.ok ? addressed.value : this.#rawSite;
 	});
 	readonly #preset = $derived.by(() => {

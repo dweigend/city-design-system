@@ -27,8 +27,35 @@ export function dotProduct(a: Vec3, b: Vec3): number {
 	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
+export function measureOffsetDot(vector: Vec3, from: Vec3, to: Vec3): number {
+	return (
+		vector[0] * (to[0] - from[0]) + vector[1] * (to[1] - from[1]) + vector[2] * (to[2] - from[2])
+	);
+}
+
 export function crossProduct(a: Vec3, b: Vec3): Vec3 {
 	return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
+
+export function readLoopAreaVector(loop: readonly Vec3[]): Vec3 {
+	let x = 0;
+	let y = 0;
+	let z = 0;
+	const origin = loop[0];
+	for (let i = 0; i < loop.length; i++) {
+		const a = loop[i];
+		const b = loop[(i + 1) % loop.length];
+		const ax = a[0] - origin[0],
+			ay = a[1] - origin[1],
+			az = a[2] - origin[2];
+		const bx = b[0] - origin[0],
+			by = b[1] - origin[1],
+			bz = b[2] - origin[2];
+		x += ay * bz - az * by;
+		y += az * bx - ax * bz;
+		z += ax * by - ay * bx;
+	}
+	return [x, y, z];
 }
 
 export function length(vector: Vec3): number {

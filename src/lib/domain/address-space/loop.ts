@@ -1,9 +1,8 @@
 import {
-	crossProduct,
-	displacement,
-	dotProduct,
 	isSimpleRing,
 	length,
+	measureOffsetDot,
+	readLoopAreaVector,
 	scaled,
 	sum,
 	unitVector,
@@ -15,21 +14,9 @@ import { defaults } from '../../../config/address-space';
 const originVector: Vec3 = /* Exact arithmetic: the vector sum identity. */ [0, 0, 0];
 const turnStep = /* Exact arithmetic: the third corner of a turn. */ 2;
 
-function areaVector(loop: readonly Vec3[]): Vec3 {
-	const origin = loop[0];
-	return loop.reduce<Vec3>(
-		(total, point, i) =>
-			sum(
-				total,
-				crossProduct(displacement(origin, point), displacement(origin, loop[(i + 1) % loop.length]))
-			),
-		originVector
-	);
-}
-
 /** Newell unit normal of a loop, in its given winding. A degenerate loop throws. */
 export function readLoopNormal(loop: readonly Vec3[]): Vec3 {
-	return unitVector(areaVector(loop));
+	return unitVector(readLoopAreaVector(loop));
 }
 
 /** Vertex mean of a loop in meters. */
@@ -53,9 +40,19 @@ function anchor(loop: readonly Vec3[], vertices: readonly string[]) {
 }
 
 function triangleTurn(loop: readonly Vec3[], normal: Vec3, a: number, b: number, c: number) {
-	return dotProduct(
-		normal,
-		crossProduct(displacement(loop[a], loop[b]), displacement(loop[a], loop[c]))
+	const origin = loop[a];
+	const u = loop[b];
+	const v = loop[c];
+	const ux = u[0] - origin[0],
+		uy = u[1] - origin[1],
+		uz = u[2] - origin[2];
+	const vx = v[0] - origin[0],
+		vy = v[1] - origin[1],
+		vz = v[2] - origin[2];
+	return (
+		normal[0] * (uy * vz - uz * vy) +
+		normal[1] * (uz * vx - ux * vz) +
+		normal[2] * (ux * vy - uy * vx)
 	);
 }
 
@@ -74,6 +71,19 @@ function triangulate(
 		triangleTurn(loop, normal, a, b, c) > defaults.faceTurnToleranceM2;
 	if (convex && fan.every(([a, b, c]) => positive(a, b, c)))
 		return fan.map(([a, b, c]) => triangle(a, b, c));
+	const isEar = (a: number, b: number, c: number) =>
+		positive(a, b, c) &&
+		!order.some(
+			(p) =>
+				p !== a &&
+				p !== b &&
+				p !== c &&
+				[
+					[a, b],
+					[b, c],
+					[c, a]
+				].every(([u, v]) => triangleTurn(loop, normal, u, v, p) >= -defaults.faceTurnToleranceM2)
+		);
 
 	// Clip the same ear from either orientation, including faces with split straight edges.
 	const triangles: Triangle[] = [];
@@ -82,24 +92,8 @@ function triangulate(
 		for (const [i, b] of order.entries()) {
 			const a = order.at(i - 1) as number;
 			const c = order[(i + 1) % order.length];
-			if (!positive(a, b, c) || (ear >= 0 && vertices[b] > vertices[order[ear]])) continue;
-			if (
-				order.some(
-					(p) =>
-						p !== a &&
-						p !== b &&
-						p !== c &&
-						[
-							[a, b],
-							[b, c],
-							[c, a]
-						].every(
-							([u, v]) => triangleTurn(loop, normal, u, v, p) >= -defaults.faceTurnToleranceM2
-						)
-				)
-			)
-				continue;
-			ear = i;
+			if (ear >= 0 && vertices[b] > vertices[order[ear]]) continue;
+			if (isEar(a, b, c)) ear = i;
 		}
 		if (ear < 0) return undefined;
 		triangles.push(
@@ -126,7 +120,7 @@ function simpleProjection(loop: readonly Vec3[], [nx, ny, nz]: Vec3) {
 
 /** Reads the geometry of a cyclic face with a shared triangulation. */
 export function readFaceGeometry(vertices: readonly string[], loop: readonly Vec3[]) {
-	const area = areaVector(loop);
+	const area = readLoopAreaVector(loop);
 	if (length(area) <= defaults.faceTurnToleranceM2) return undefined;
 	const normal = unitVector(area);
 	if (!simpleProjection(loop, normal)) return undefined;
@@ -137,7 +131,7 @@ export function readFaceGeometry(vertices: readonly string[], loop: readonly Vec
 	);
 	const planar = loop.every(
 		(point) =>
-			Math.abs(dotProduct(normal, displacement(loop[0], point))) <= defaults.facePlanarityToleranceM
+			Math.abs(measureOffsetDot(normal, loop[0], point)) <= defaults.facePlanarityToleranceM
 	);
 	const triangles = triangulate(vertices, loop, normal, convex);
 	if (!triangles) return undefined;

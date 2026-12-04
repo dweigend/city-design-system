@@ -1,6 +1,5 @@
 import {
-	displacement,
-	dotProduct,
+	measureOffsetDot,
 	measurePointSegmentDistance,
 	type Vec2,
 	type Vec3
@@ -28,7 +27,7 @@ export type SpatialJoint = LatticePoint &
 
 /** Tests a normalized joint against a bay boundary before interning or contracting it. */
 export function liesOnBoundary(point: Vec3, { origin, normal }: Plane) {
-	return Math.abs(dotProduct(normal, displacement(origin, point))) <= tolerance;
+	return Math.abs(measureOffsetDot(normal, origin, point)) <= tolerance;
 }
 
 function addBoundaries(joint: SpatialJoint, point: Vec3, planes: readonly Plane[]) {

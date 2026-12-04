@@ -62,7 +62,11 @@
 
 	function toggleGraph() {
 		panel = panel === 'graph' ? undefined : 'graph';
-		if (panel === 'graph') graphPanel ??= import('./GraphPanel.svelte');
+		if (panel !== 'graph' || graphPanel) return;
+		graphPanel = import('./GraphPanel.svelte').catch((error: unknown) => {
+			graphPanel = undefined;
+			throw error;
+		});
 	}
 
 	function pick({ event, ray }: GroundPointer) {
@@ -131,6 +135,8 @@
 				{:catch}
 					{@render graphStatus('Could not load the graph editor.')}
 				{/await}
+			{:else if panel === 'graph'}
+				{@render graphStatus('Could not load the graph editor.')}
 			{/if}
 		</div>
 	{/snippet}
@@ -154,17 +160,9 @@
 				}
 			/>
 			<Button label="Reset" onclick={() => study.reset()} />
-<<<<<<< HEAD
 			<span class="quick-bar-twin">
 				<IconButton icon="workflow" label={graphLabel} onclick={toggleGraph} />
 			</span>
-=======
-			<IconButton
-				icon="workflow"
-				label={graphOpen ? 'Hide graph' : 'Show graph'}
-				onclick={toggleGraph}
-			/>
->>>>>>> 52940791 (Speed up module study startup, changes and orbit)
 		</div>
 	{/snippet}
 	{#snippet sections(portalTo)}

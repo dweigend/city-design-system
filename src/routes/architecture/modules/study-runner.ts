@@ -1,12 +1,14 @@
 import type { GraphDoc, GraphFailure, GraphInputs } from '../../../lib/core/dataflow';
 import { defaults } from '../../../config/module-study';
 import {
+	addressSpaceOp,
 	architecturePipelineRegistry,
-	createArchitectureGraphEvaluator
+	createArchitectureGraphEvaluator,
+	type AddressSpaceParameters
 } from '../../../lib/world/architecture-graph';
 import type { ModuleBody, Occupancy } from '../../../lib/domain/module-body';
 import type { ConnectionSpec } from '../../../lib/domain/module-connection';
-import type { ArchitectureSite } from '../../../lib/world/architecture-site';
+import type { ArchitectureSite, PlanInput } from '../../../lib/world/architecture-site';
 import type { StudyRun } from './projection';
 
 /** An external value and the revision that changes whenever the value does. */
@@ -79,6 +81,19 @@ function bound(doc: GraphDoc, bindings: Readonly<Record<string, StudyBinding>>):
 	return Object.fromEntries(
 		(doc.inputs ?? []).flatMap(({ id }) => (bindings[id] ? [[id, bindings[id]]] : []))
 	);
+}
+
+function readCanonicalSite(upstream: GraphDoc, canonical: GraphDoc, plan: StudyBinding) {
+	const expected = readUpstreamDoc(canonical, 'site');
+	if (expected?.nodes.length !== 1 || readExecutionKey(upstream) !== readExecutionKey(expected))
+		return;
+	const [address] = expected.nodes;
+	if (address.op !== addressSpaceOp.id) return;
+	const result = addressSpaceOp.run(
+		plan.value as PlanInput,
+		address.params as AddressSpaceParameters
+	);
+	if (result.ok) return result;
 }
 
 function invalid(message: string): GraphFailure<string> {
@@ -176,12 +191,15 @@ export function createStudyRunner() {
 			return { revision, value };
 		},
 		/** Evaluates only what feeds the site output, so the site is known before any occupancy. */
-		readSite(doc: GraphDoc, plan: StudyBinding): Outcome<ArchitectureSite> {
+		readSite(doc: GraphDoc, plan: StudyBinding, canonical?: GraphDoc): Outcome<ArchitectureSite> {
 			const upstream = readUpstreamDoc(doc, 'site');
 			if (!upstream) return invalid('Expected a site output');
 			const mismatch = checkOutputKinds(upstream, ['site']);
 			if (mismatch) return mismatch;
 			return sites(readKey(upstream, { plan }), () => {
+				// The page owns its canonical site, so it can keep the freshly built geometry.
+				const direct = canonical && readCanonicalSite(upstream, canonical, plan);
+				if (direct) return direct;
 				const outcome = evaluate(upstream, { plan });
 				return outcome.ok ? { ok: true, value: outcome.value.site as ArchitectureSite } : outcome;
 			});

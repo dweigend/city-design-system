@@ -139,11 +139,18 @@
 				if (!opened) return;
 				if (!mounted) return opened.delete();
 				openedStage = opened;
-				resize = new ResizeObserver(([entry]) => {
-					const { width, height } = entry.contentRect;
+				let initial = flushOnShow ? target.getBoundingClientRect() : undefined;
+				const resizeStage = ({ width, height }: DOMRectReadOnly) => {
 					opened.resize(width, height);
 					// Size the drawing buffer before publishing its first render.
 					stage = opened;
+				};
+				if (initial?.width && initial.height) resizeStage(initial);
+				else initial = undefined;
+				resize = new ResizeObserver(([{ contentRect }]) => {
+					if (initial?.width !== contentRect.width || initial.height !== contentRect.height)
+						resizeStage(contentRect);
+					initial = undefined;
 				});
 				resize.observe(target);
 			},

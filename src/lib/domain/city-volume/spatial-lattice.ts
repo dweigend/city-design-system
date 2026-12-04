@@ -1,4 +1,12 @@
-import { bounds, displacement, scaled, sum, unitVector, type Vec3 } from '../../core/geometry';
+import {
+	bounds,
+	displacement,
+	readLoopAreaVector,
+	scaled,
+	sum,
+	unitVector,
+	type Vec3
+} from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { encodePair } from '../../core/ref';
 import { bayAddresses, type BayRings } from './bay-addresses';
@@ -9,7 +17,7 @@ import { cleanFaces, prismFaces, type LatticeSolid } from './solid';
 import { readPlanRings } from './spatial-plan';
 import { liesOnBoundary, readJointScope, spatialJoints } from './spatial-joints';
 import { spatialCells, spatialSources, type SpatialLatticeVariant } from './spatial-source';
-import { clipPolyhedron, faceNormal, type Plane } from './spatial-polyhedron';
+import { clipPolyhedron, type Plane } from './spatial-polyhedron';
 import { joinSmallFragments } from './spatial-fragments';
 import { closeSpatialPieces, type SpatialPiece } from './spatial-collapse';
 
@@ -25,7 +33,7 @@ function bayPieces({ bottom, top }: BayRings, rings: readonly (readonly number[]
 
 function readPlane(loop: readonly LatticePoint[], normalize: (p: Vec3) => Vec3): Plane {
 	const points = loop.map(({ position }) => normalize(position));
-	return { origin: points[0], normal: unitVector(faceNormal(points)) };
+	return { origin: points[0], normal: unitVector(readLoopAreaVector(points)) };
 }
 
 export function createSpatialLattice(
@@ -71,8 +79,11 @@ export function createSpatialLattice(
 					bounds([...bottom, ...top].map(({ position }) => normalize(position))),
 					'bay bounds'
 				);
-				for (const { id, faces } of candidates(extent)) {
-					const clipped = planes.reduce((shell, plane) => clipPolyhedron(shell, plane), faces);
+				for (const cell of candidates(extent)) {
+					const clipped = planes.reduce(
+						(shell, plane) => clipPolyhedron(shell, plane, cell.extent),
+						cell.faces
+					);
 					if (!clipped.length) continue;
 					const loops = cleanFaces(
 						clipped.map((loop) =>
@@ -86,7 +97,7 @@ export function createSpatialLattice(
 							)
 						)
 					);
-					pieces.push({ id: `${bay.id}/${variant}/${part}/${id}`, bay: bay.id, faces: loops });
+					pieces.push({ id: `${bay.id}/${variant}/${part}/${cell.id}`, bay: bay.id, faces: loops });
 				}
 			}
 		}
