@@ -54,6 +54,13 @@ const projectionSettings = defineSettings({
 		meaning: 'Share of the frame given back per unit of relief, so Auto can raise ground and roofs',
 		rationale: 'Makes room for raised ground and roofs as relief increases.'
 	},
+	cityGrowthFrameShare: {
+		value: 0.5,
+		unit: 'ratio',
+		bounds: { exclusiveMin: 0, max: 1 },
+		meaning: 'Default growth frame width as a share of the city carrier',
+		rationale: 'Keeps low-rise stock legible while the settlement adds lanes along the river.'
+	},
 	cityCameraMinimumWidthM: {
 		value: 120,
 		unit: 'm',
@@ -327,6 +334,7 @@ export const {
 	cityFrameFillFlat,
 	cityFrameFillPerRelief,
 	cityCameraMinimumWidthM,
+	cityGrowthFrameShare,
 	quarterElevationDeg,
 	cityElevationFlatDeg,
 	cityElevationPerReliefDeg,

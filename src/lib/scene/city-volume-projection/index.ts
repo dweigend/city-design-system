@@ -37,6 +37,8 @@ export {
 	cityCameraBearingRad,
 	/** Minimum requested city camera frame width in meters. */
 	cityCameraMinimumWidthM,
+	/** Share of the carrier width used for the default growth frame. */
+	cityGrowthFrameShare,
 	/** Fraction of the initial city frame occupied by the flat-ground fit. */
 	cityFrameFillFlat,
 	/** Fraction removed from the default city fit per unit of relief. */
@@ -342,3 +344,6 @@ export {
 	/** Input field selecting the city carrier above the plan. */
 	cityLatticeInput
 } from './preset';
+
+/** Projects recorded settlement growth with the City's terrain, stock and district surfaces. */
+export { createCityGrowthProjection } from './growth';

@@ -6,6 +6,7 @@ import {
 } from '../../lib/world/city-growth';
 import { readGeometryMatch } from '../../lib/scene/stage';
 import { buildCivicEnvelope, buildCivicFrame, surveyObstructions, surveyRoofs } from './civic';
+import { geologicalEpochs, readEpochValley, valleyTimeline } from './epochs';
 import { createStoryDrawing } from './drawing';
 import {
 	defaultSeed,
@@ -245,3 +246,16 @@ test('coalesces coincident lane taps on square seed 1203 and resolves hex civic 
 		Math.max(fit.subject?.halfWidth ?? Infinity, fit.subject?.halfHeight ?? Infinity);
 	expect(span(settled)).toBeLessThan(span(organicDrawing.fit));
 }, 30_000);
+
+test('geological revisions preserve the settlement seed and change the bed and channel', () => {
+	const { site } = start;
+	const current = site.valley;
+	const [oldest, middle, late] = geologicalEpochs.map(({ timeS }) =>
+		readEpochValley(defaultSeed, timeS, current)
+	);
+	expect(oldest.course.xy).not.toEqual(middle.course.xy);
+	expect(middle.course.xy).not.toEqual(late.course.xy);
+	expect(oldest.parameters.relief).toBeGreaterThan(late.parameters.relief);
+	expect(oldest.course.wetWidth).toBeLessThan(late.course.wetWidth);
+	expect(readEpochValley(defaultSeed, valleyTimeline.durationS, current)).toBe(current);
+});

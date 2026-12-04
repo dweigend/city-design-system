@@ -3,6 +3,7 @@ import {
 	readCitySnapshot,
 	type CityGrowthRun
 } from '../../lib/world/city-growth';
+import { geologicalEpochs, readEpochValley } from './epochs';
 import { createStoryDrawing } from './drawing';
 import { foundStory, milestones, readStoryHandover, scheduleStoryStock } from './growth';
 import {
@@ -25,7 +26,7 @@ function stream({ requestId, setup }: StoryRequest) {
 	function send(
 		payload: Pick<
 			Partial<Extract<StoryReply, { kind: 'batch' }>>,
-			'checkpoint' | 'fit' | 'handover'
+			'checkpoint' | 'fit' | 'valleyFit' | 'handover'
 		> = {}
 	) {
 		const reply: StoryReply = {
@@ -50,7 +51,12 @@ function stream({ requestId, setup }: StoryRequest) {
 	const initialSnapshot = readCitySnapshot(initial);
 	const first = drawing.draw(initialSnapshot);
 	projectEvents(initial);
-	send({ checkpoint: first, fit: drawing.fitSettled(initialSnapshot) });
+	send({ checkpoint: first, fit: drawing.fitSettled(initialSnapshot), valleyFit: drawing.fit });
+
+	for (const { year, timeS } of geologicalEpochs) {
+		const valley = readEpochValley(initial.seed, timeS, site.valley);
+		send({ checkpoint: drawing.drawEpoch(year, valley) });
+	}
 
 	let run = scheduleStoryStock(story, setup.preset);
 	for (const { year } of milestones.slice(1)) {

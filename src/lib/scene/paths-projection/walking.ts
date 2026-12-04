@@ -3,6 +3,7 @@ import {
 	createStairObject,
 	createWalkwayObject,
 	type AccessEdge,
+	type MovementEdge,
 	type MovementNetwork,
 	type MovementRoute
 } from '../../domain/movement-network';
@@ -16,7 +17,9 @@ function localSupports(frame: PathsFrame, supports: AccessEdge['supports'] = [])
 }
 
 export function paths<K extends string>(
-	network: MovementNetwork<K>,
+	network: Pick<MovementNetwork<K>, 'nodes'> & {
+		edges: readonly Pick<MovementEdge<K>, 'id' | 'kind' | 'points' | 'supports'>[];
+	},
 	kinds: Readonly<Record<K, MovementDrawing>>,
 	frame: PathsFrame
 ) {

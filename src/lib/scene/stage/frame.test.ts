@@ -8,6 +8,7 @@ import {
 	type OrthographicCamera,
 	type Scene
 } from 'three/webgpu';
+import { createStreamPlayback } from '../../core/stream-playback';
 import type { Drawable } from '../surface';
 import { Stage, stageNavigation, type ViewFit } from './index';
 import { fitCamera } from './camera';
@@ -18,7 +19,8 @@ async function withHeadlessStage(
 	run: (
 		stage: Awaited<ReturnType<typeof Stage.create>>,
 		canvas: HTMLCanvasElement,
-		draw: () => void
+		draw: () => void,
+		readPending: () => number
 	) => void,
 	render: (scene: Scene, camera: OrthographicCamera) => void = () => {}
 ) {
@@ -64,12 +66,17 @@ async function withHeadlessStage(
 	try {
 		stage = await Stage.create({ canvas, landscape: true });
 		stage.resize(1000, 1000);
-		run(stage, canvas, () => {
-			if (!pending) throw new Error('No scheduled frame');
-			const callback = pending;
-			pending = undefined;
-			callback(0);
-		});
+		run(
+			stage,
+			canvas,
+			() => {
+				if (!pending) throw new Error('No scheduled frame');
+				const callback = pending;
+				pending = undefined;
+				callback(0);
+			},
+			() => Number(pending !== undefined)
+		);
 	} finally {
 		await stage?.delete();
 		for (const key of Object.keys(host)) {
@@ -322,4 +329,28 @@ test('clips a stroke-only 5 km presentation warp on the first draw', async () =>
 		},
 		(_scene, camera) => (far = camera.far)
 	);
+});
+
+test('streamed playback re-arms Stage work after a batch and leaves no pending frame request', async () => {
+	await withHeadlessStage((stage, _canvas, draw, readPending) => {
+		const playback = createStreamPlayback(0.25);
+		const arm = () =>
+			stage.setWork(playback.read().needsFrame ? () => playback.advance(0.25) : undefined);
+		draw(); // Initial resize.
+		playback.play();
+		playback.setAvailable(2);
+		arm();
+		draw();
+		expect(playback.read()).toMatchObject({ index: 1, playing: true, needsFrame: false });
+		expect(readPending()).toBe(0);
+
+		// The next worker message arrives after a period with no frame scheduled.
+		playback.setAvailable(4, true);
+		arm();
+		expect(readPending()).toBe(1);
+		draw();
+		draw();
+		expect(playback.read()).toMatchObject({ index: 3, ended: true, playing: false });
+		expect(readPending()).toBe(0);
+	});
 });

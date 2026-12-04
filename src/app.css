@@ -506,10 +506,14 @@
 		.explainer-visual > .frame { aspect-ratio: 3 / 2; }
 		.explainer-modules > div { grid-template-columns: minmax(0, 1fr); }
 	}
+	.city-parameters { table-layout: fixed; }
+	.city-parameters :is(th, td) { overflow-wrap: anywhere; vertical-align: top; }
+	.city-parameters th:first-child { inline-size: 24%; }
+	.city-parameters th:nth-child(2) { inline-size: 32%; }
+	.city-example { max-inline-size: 100%; overflow: auto; margin: 0; padding: var(--space-3); background: var(--paper-2); }
+	.city-example pre { margin: 0; }
 	.story-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
 	.story-seed { color: var(--ink-2); }
-	.story-adoption { display: grid; gap: var(--space-2); }
-	.story-adoption dd { margin: 0; overflow-wrap: anywhere; }
 	/* The wrapper only marks the stage for the motion player; the frame keeps its own box. */
 	.supply-stage { display: contents; }
 

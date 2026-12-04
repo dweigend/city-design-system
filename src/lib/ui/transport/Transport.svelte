@@ -17,6 +17,14 @@
 		timeS: number;
 		/** Length of the timeline in seconds. */
 		durationS: number;
+		/** Seconds between scrub positions. Defaults to the shared transport step. */
+		stepS?: number;
+		/** Accessible name of the scrubber when the timeline uses domain labels. */
+		scrubLabel?: string;
+		/** Optional domain label for the shown time. */
+		formatTime?: (timeS: number) => string;
+		/** Disables play when the scene cannot advance. Scrubbing remains available. */
+		disabled?: boolean;
 		/** Tracks to draw under the scrubber, top to bottom. */
 		lanes?: readonly Lane[];
 		/** A short status line, for example why the timeline rests. */
@@ -34,6 +42,10 @@
 		playing,
 		timeS,
 		durationS,
+		stepS = defaults.transportStepS,
+		scrubLabel = 'Seconds',
+		formatTime,
+		disabled = false,
 		lanes = [],
 		note,
 		onPlay,
@@ -43,11 +55,7 @@
 
 	const start = /* Exact arithmetic: a timeline starts at zero. */ 0;
 	const stride = /* Exact arithmetic: scrub positions are whole indices. */ 1;
-	const {
-		transportStepS: stepS,
-		transportLaneWidth: width,
-		transportLaneHeight: height
-	} = defaults;
+	const { transportLaneWidth: width, transportLaneHeight: height } = defaults;
 	const seconds = new Intl.NumberFormat('en', {
 		minimumFractionDigits: defaults.transportTimeFractionDigits,
 		maximumFractionDigits: defaults.transportTimeFractionDigits
@@ -56,7 +64,8 @@
 	// follows the exact time.
 	const last = $derived(readLastPosition(durationS, stepS));
 	const shown = $derived(readPosition(timeS, durationS, stepS));
-	const shownText = $derived(`${seconds.format(readPositionTime(shown, durationS, stepS))} s`);
+	const shownTime = $derived(readPositionTime(shown, durationS, stepS));
+	const shownText = $derived(formatTime?.(shownTime) ?? `${seconds.format(shownTime)} s`);
 	const cursor = $derived((timeS / durationS) * width);
 
 	/** Forwards a scrub by the reader. A slider that only re-reads the shown position stays
@@ -84,11 +93,12 @@
 		<IconButton
 			label={playing ? 'Pause' : 'Play'}
 			icon={playing ? 'pause' : 'play'}
+			{disabled}
 			onclick={playing ? onPause : onPlay}
 		/>
 	</div>
 	<Slider
-		label="Seconds"
+		label={scrubLabel}
 		min={start}
 		max={last}
 		step={stride}

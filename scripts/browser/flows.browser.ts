@@ -3,6 +3,7 @@
 // Production code must have a user-facing purpose independent of these tests.
 import { expect, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { required } from '../../src/lib/core/invariant';
 import { distinctPixels, journeys, open, readyStages } from './fixtures';
 
 // SwiftShader can take more than 15 seconds to present the whole town after stage startup.
@@ -107,13 +108,38 @@ const storyReviewDir =
 	new URL('../../_lokal/story-review/', import.meta.url).pathname;
 
 async function storyShot(page: Page, name: string) {
-	if (storyReview)
-		await page.screenshot({ path: storyReviewDir + '/' + name + '.png', fullPage: true });
+	if (!storyReview) return;
+	await page.mouse.move(0, 0);
+	await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+	await page.screenshot({ path: storyReviewDir + '/' + name + '.png', fullPage: true });
 }
 
 async function chooseStoryOption(page: Page, label: string, choice: string) {
 	await page.getByRole('combobox', { name: label }).click();
 	await page.getByRole('option', { name: choice, exact: true }).click();
+}
+
+async function measureStoryOpening(page: Page) {
+	await page.addInitScript(() => {
+		const observer = new MutationObserver((changes) => {
+			for (const { target } of changes) {
+				if (
+					!(target instanceof HTMLCanvasElement) ||
+					!target.getAttribute('aria-label')?.includes('1955') ||
+					!document.querySelector('[aria-label="Valley playback"]')
+				)
+					continue;
+				document.documentElement.dataset.storyFirstPlayableMs = performance.now().toFixed(1);
+				observer.disconnect();
+				break;
+			}
+		});
+		observer.observe(document, {
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['data-stage-frames']
+		});
+	});
 }
 
 async function waitForStoryFrame(canvas: Locator, previous: string | null) {
@@ -130,6 +156,7 @@ for (const viewport of [
 			async ({ page }) => {
 				await page.setViewportSize(viewport);
 				await page.emulateMedia({ colorScheme });
+				await measureStoryOpening(page);
 				await open(page, '/story');
 				const canvas = (await readyStages(page, 1)).first();
 				await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
@@ -153,6 +180,12 @@ for (const viewport of [
 						`story-2030-${viewport.width === 1440 ? 'desktop' : 'mobile'}-${colorScheme}`
 					);
 				}
+				const firstMs = Number(
+					await page.locator('html').getAttribute('data-story-first-playable-ms')
+				);
+				expect(firstMs).toBeGreaterThan(0);
+				const cpuMs: number[] = [];
+
 				let previousCount = 0;
 				for (const [year, milestone] of [
 					['1955', 'First settlement'],
@@ -164,6 +197,7 @@ for (const viewport of [
 					const before = await canvas.getAttribute('data-stage-frames');
 					await radio.click();
 					await waitForStoryFrame(canvas, before);
+					cpuMs.push(Number(await canvas.getAttribute('data-stage-frame-cpu-ms')));
 					const count = Number(await canvas.getAttribute('data-stage-drawables'));
 					expect(count).toBeGreaterThan(previousCount);
 					previousCount = count;
@@ -188,21 +222,40 @@ for (const viewport of [
 				expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(
 					true
 				);
-				const citation = page.getByRole('region', {
-					name: 'Transformation of Tour Bois-le-Prêtre'
-				});
-				await expect(citation.getByRole('link')).toHaveCount(4);
-				await expect(
-					citation.getByRole('link', { name: '2021 Pritzker Architecture Prize' })
-				).toBeVisible();
-				await expect(citation).toContainText('Lacaton & Vassal with Frédéric Druot');
-				const ids = citation.locator('code');
-				await expect(ids).toHaveCount(2);
-				await expect(ids.nth(0)).toContainText('"storey"');
-				await expect(ids.nth(1)).toContainText('"storey"');
-				expect(await ids.nth(0).textContent()).not.toBe(await ids.nth(1).textContent());
-				await expect(citation.locator('dd').nth(0)).toContainText('· 1955');
-				await expect(citation.locator('dd').nth(1)).toContainText('· 2030');
+				await expect(page.getByText('Transformation of Tour Bois-le-Prêtre')).toHaveCount(0);
+				const handoverImage = await canvas.screenshot();
+				let earlierImage: Buffer | undefined;
+				for (const [year, epoch] of [
+					['6200 BCE', 'Upland valley'],
+					['2800 BCE', 'Widening channel'],
+					['750', 'Floodplain']
+				]) {
+					const prior = await canvas.getAttribute('data-stage-frames');
+					await chooseStoryOption(page, 'Geological epoch', `${year} · ${epoch}`);
+					await expect(date).toHaveText(`${year} ${epoch}`);
+					await expect(years.getByRole('radio', { checked: true })).toHaveCount(0);
+					await waitForStoryFrame(canvas, prior);
+					cpuMs.push(Number(await canvas.getAttribute('data-stage-frame-cpu-ms')));
+					const current = await canvas.screenshot();
+					expect(current.equals(handoverImage)).toBe(false);
+					if (earlierImage) expect(current.equals(earlierImage)).toBe(false);
+					earlierImage = current;
+					expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+						viewport.width
+					);
+					if (epoch === 'Widening channel')
+						await storyShot(page, `story-epoch-${viewport.width}-${colorScheme}`);
+				}
+				console.log(
+					'Story valley timings (ms)',
+					JSON.stringify({
+						width: viewport.width,
+						colorScheme,
+						adapter: await canvas.getAttribute('data-stage-adapter'),
+						firstMs,
+						cpuMs
+					})
+				);
 				await years.getByRole('radio', { name: '2030' }).press('Home');
 				await expect(years.getByRole('radio', { name: '1955' })).toBeFocused();
 				await expect(date).toContainText('First settlement');
@@ -267,11 +320,11 @@ journeys('plays and dissects the generative story on one canvas', async ({ page 
 	await expect(hero.locator('.story-date')).toHaveText('2030 Handover');
 	expect((await canvas.screenshot()).equals(before)).toBe(true);
 	await slider.press('Home');
-	await expect(slider).toHaveAttribute('aria-valuenow', '1');
+	await expect(slider).toHaveAttribute('aria-valuenow', '0');
 	await hero.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect
 		.poll(async () => Number(await slider.getAttribute('aria-valuenow')))
-		.toBeGreaterThan(1);
+		.toBeGreaterThan(0);
 	await hero.getByRole('button', { name: 'Pause', exact: true }).click();
 	const paused = await slider.getAttribute('aria-valuenow');
 	const observeIdle = () =>
@@ -401,7 +454,7 @@ journeys('streams the first playable story frame at every scale', async ({ page 
 			await expect(slider).toHaveAttribute('aria-valuenow', String(max - 1));
 			await slider.press('Home');
 			reverseMs.push(await timing('reverse'));
-			await expect(slider).toHaveAttribute('aria-valuenow', '1');
+			await expect(slider).toHaveAttribute('aria-valuenow', '0');
 		}
 		console.log(
 			'Story timings (ms)',
@@ -529,6 +582,172 @@ async function renderedChange(canvas: Locator, change: () => Promise<void>) {
 	await expect
 		.poll(async () => (await canvas.screenshot(unobstructedCanvas)).equals(before))
 		.toBe(false);
+}
+
+for (const width of [390, 1440]) {
+	journeys(`streams and restarts City growth at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+		await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' });
+		await page.addInitScript(() => {
+			const root = () => document.documentElement;
+			const pending = new Set<number>();
+			const request = window.requestAnimationFrame.bind(window);
+			const cancel = window.cancelAnimationFrame.bind(window);
+			window.requestAnimationFrame = (callback) => {
+				const id = request((time) => {
+					pending.delete(id);
+					if (root()) root().dataset.growthPending = String(pending.size);
+					callback(time);
+				});
+				pending.add(id);
+				if (root()) root().dataset.growthPending = String(pending.size);
+				return id;
+			};
+			window.cancelAnimationFrame = (id) => {
+				pending.delete(id);
+				if (root()) root().dataset.growthPending = String(pending.size);
+				cancel(id);
+			};
+			// Hold the first run's expansion batches after the founding frame.
+			const NativeWorker = window.Worker;
+			let delayFirstRun = true;
+			window.Worker = class extends NativeWorker {
+				constructor(url: string | URL, options?: WorkerOptions) {
+					super(url, options);
+					if (!delayFirstRun || !String(url).includes('growth.worker')) return;
+					delayFirstRun = false;
+					let founding = true;
+					const buffered: unknown[] = [];
+					const hold = (event: MessageEvent) => {
+						if (founding) {
+							founding = false;
+							return;
+						}
+						event.stopImmediatePropagation();
+						buffered.push(event.data);
+						root().dataset.growthBuffered = 'true';
+					};
+					this.addEventListener('message', hold);
+					window.addEventListener(
+						'release-city-growth',
+						() => {
+							this.removeEventListener('message', hold);
+							for (const data of buffered)
+								this.dispatchEvent(new MessageEvent('message', { data }));
+						},
+						{ once: true }
+					);
+				}
+			};
+
+			let clicked: number | undefined;
+			document.addEventListener(
+				'click',
+				(event) => {
+					const button = event.target instanceof Element && event.target.closest('button');
+					if (
+						!button ||
+						!['Grow city', 'Restart', 'Run growth example'].includes(
+							button.textContent?.trim() ?? ''
+						)
+					)
+						return;
+					clicked = performance.now();
+					delete root().dataset.growthFirstMs;
+				},
+				true
+			);
+			new MutationObserver((mutations) => {
+				for (const { target } of mutations) {
+					if (
+						clicked === undefined ||
+						!(target instanceof HTMLCanvasElement) ||
+						!target.getAttribute('aria-label')?.startsWith('City growth in ')
+					)
+						continue;
+					root().dataset.growthFirstMs = (performance.now() - clicked).toFixed(1);
+					clicked = undefined;
+				}
+			}).observe(document, {
+				subtree: true,
+				attributes: true,
+				attributeFilter: ['data-stage-frames']
+			});
+		});
+
+		await open(page, '/city');
+		const root = page.locator('html');
+		const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
+		const canvas = (await readyStages(page, 1)).first();
+		const original = await canvas.elementHandle();
+		const timing = async () => {
+			await expect(root).toHaveAttribute('data-growth-first-ms', /^\d/);
+			return Number(await root.getAttribute('data-growth-first-ms'));
+		};
+		const samples: number[] = [];
+		const status = hero.getByRole('status').filter({ hasText: /holdings.*events/ });
+		await hero.getByRole('button', { name: 'Grow city', exact: true }).click();
+		await timing();
+		await expect(root).toHaveAttribute('data-growth-buffered', 'true');
+		await expect(root).toHaveAttribute('data-growth-pending', '0');
+		const founding = await status.textContent();
+		await page.evaluate(() => window.dispatchEvent(new Event('release-city-growth')));
+		await expect(status).not.toHaveText(founding ?? '');
+
+		for (let attempt = 0; attempt < 6; attempt++) {
+			await hero.getByRole('button', { name: 'Restart', exact: true }).click();
+			const elapsed = await timing();
+			if (attempt > 0) samples.push(elapsed);
+		}
+		await hero.getByRole('button', { name: 'Pause', exact: true }).click();
+		await expect(hero.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
+		const paused = await status.textContent();
+		await expect(root).toHaveAttribute('data-growth-pending', '0');
+		await expect(status).toHaveText(paused ?? '');
+		await hero.getByRole('button', { name: 'Resume', exact: true }).click();
+		const cpuMs: number[] = [];
+		for (let sample = 0; sample < 5; sample++) {
+			const prior = await canvas.getAttribute('data-stage-frames');
+			await waitForStoryFrame(canvas, prior);
+			cpuMs.push(Number(await canvas.getAttribute('data-stage-frame-cpu-ms')));
+		}
+		await expect(status).toContainText('Complete', { timeout: 35_000 });
+		await expect(root).toHaveAttribute('data-growth-pending', '0');
+		await expect
+			.poll(() => page.workers().filter((worker) => worker.url().includes('growth')).length)
+			.toBe(0);
+		expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
+		await expect.poll(() => distinctPixels(canvas)).toBe(true);
+		console.log(
+			'City growth timings (ms)',
+			JSON.stringify({
+				width,
+				adapter: await canvas.getAttribute('data-stage-adapter'),
+				samples,
+				cpuMs
+			})
+		);
+		await storyShot(page, `city-growth-${width}`);
+
+		const table = page.getByRole('table').filter({ hasText: 'City size' });
+		await expect(table.getByRole('row')).toHaveCount(14);
+		await expect(table.getByRole('rowheader', { name: /sinuosity/ })).toBeVisible();
+		const source = page.getByRole('region', { name: 'City growth TypeScript example' });
+		await source.scrollIntoViewIfNeeded();
+		await expect(source).toContainText('advanceCityGrowth');
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+		if (storyReview)
+			await page.getByRole('region', { name: 'City parameters' }).screenshot({
+				path: storyReviewDir + '/city-reference-' + width + '.png',
+				style: '.site-header { visibility: hidden; }'
+			});
+		await page.getByRole('button', { name: 'Run growth example' }).click();
+		await timing();
+		await hero.getByRole('button', { name: 'Show study' }).click();
+		await expect(canvas).not.toHaveAttribute('aria-label', /^City growth in /);
+		await expect(hero.getByRole('button', { name: 'Grow city', exact: true })).toBeFocused();
+		await storyShot(page, `city-study-${width}`);
+	});
 }
 
 for (const viewport of [
@@ -663,9 +882,18 @@ for (const width of [1440, 390]) {
 		// Layer changes keep the same clock, camera and meshes.
 		await expect(play).toBeVisible();
 		await renderedChange(canvas, () => systems.getByRole('radio', { name: 'Both' }).click());
-		await expect(scrubber).toHaveAttribute('aria-valuetext', pausedTime!);
-		await expect(canvas).toHaveAttribute('data-stage-drawable-builds', builds!);
-		await expect(canvas).toHaveAttribute('data-stage-center', center!);
+		await expect(scrubber).toHaveAttribute(
+			'aria-valuetext',
+			required(pausedTime, 'paused supply time')
+		);
+		await expect(canvas).toHaveAttribute(
+			'data-stage-drawable-builds',
+			required(builds, 'supply geometry builds')
+		);
+		await expect(canvas).toHaveAttribute(
+			'data-stage-center',
+			required(center, 'supply stage center')
+		);
 		const houses = hero.getByRole('radiogroup', { name: 'Houses' });
 		await renderedChange(canvas, () => houses.getByRole('radio', { name: 'Solid' }).click());
 		await hero.screenshot({ path: journeys.info().outputPath(`supply-${width}-solid.png`) });
@@ -755,9 +983,9 @@ journeys(
 		await expect(page).toHaveURL(/\/supply\?seed=\d+$/);
 		await expect(day.getByRole('button', { name: 'Pause' })).toBeVisible();
 		await expectStageRests(page, canvas);
-		await expect(scrubber).toHaveAttribute('aria-valuetext', time!);
+		await expect(scrubber).toHaveAttribute('aria-valuetext', required(time, 'supply time'));
 		await canvas.scrollIntoViewIfNeeded();
-		await expect(scrubber).not.toHaveAttribute('aria-valuetext', time!);
+		await expect(scrubber).not.toHaveAttribute('aria-valuetext', required(time, 'supply time'));
 	}
 );
 

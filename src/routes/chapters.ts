@@ -68,7 +68,7 @@ export const chapters = [
 		slug: '/story',
 		label: 'Story',
 		title: 'Story line',
-		lead: 'Follow one river valley from its first buildings to the 2030 handover.'
+		lead: 'Follow the river valley from its early channel to the 2030 sandbox handover.'
 	}
 ] as const;
 

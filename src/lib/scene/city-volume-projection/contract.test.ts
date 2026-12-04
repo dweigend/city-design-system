@@ -12,6 +12,12 @@ import {
 	readCityGrid,
 	readCityParcels
 } from '../../world/city-site';
+import {
+	advanceCityGrowth,
+	createCityGrowth,
+	defaultCityGrowthRecipe,
+	readCitySnapshot
+} from '../../world/city-growth';
 import { createParcelPlan } from '../../domain/parcels';
 import { TerrainGrid } from '../../domain/terrain-grid';
 import type { CityDrawable, FocusChoice } from './index';
@@ -23,6 +29,7 @@ import {
 	cityElevation,
 	cityPresentation,
 	cityProfile,
+	createCityGrowthProjection,
 	projectCityDistricts,
 	projectCityLattice,
 	projectCityTerrain,
@@ -651,4 +658,29 @@ test('draws each storey chord on the canonical planes and roofs the last one', (
 	);
 	expect(guides.stroke?.width ?? 0).toBeGreaterThan(chords.stroke?.width ?? 0);
 	expect(projectStoreyLattice(createCityLattice([], 0))).toEqual([]);
+});
+
+test('projects dated city stock on a shared terrain and preserves built geometry across events', () => {
+	const seed = 1201;
+	const site = createCitySite(undefined, { seed });
+	const recipe = { ...defaultCityGrowthRecipe, development: {} };
+	const run = createCityGrowth(site, recipe, seed);
+	const draw = createCityGrowthProjection(site, run);
+	const founded = readCitySnapshot(run);
+	const before = draw(founded);
+	const after = draw(readCitySnapshot(advanceCityGrowth(run, recipe.endYear)));
+	expect(after.length).toBeGreaterThan(before.length);
+	expect(after.find(({ id }) => id === 'ground')).toBe(before.find(({ id }) => id === 'ground'));
+	const partId = founded.buildings[0].parts[0].id;
+	const added = required(
+		before.find(({ id }) => id === partId),
+		partId
+	);
+	const retained = required(
+		after.find(({ id }) => id === partId),
+		partId
+	);
+	expect(retained.shape).toBe(added.shape);
+	expect(retained.color).not.toBe(added.color);
+	expect(new Set(after.map(({ id }) => id)).size).toBe(after.length);
 });

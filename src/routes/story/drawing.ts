@@ -29,6 +29,7 @@ import {
 	type Drawable,
 	type Surface
 } from '../../lib/scene/surface';
+import type { Valley } from '$lib/domain/valley';
 import { projectValleyWindow } from '../../lib/scene/valley-projection';
 import type { CityGrowthRun, CityGrowthSnapshot } from '../../lib/world/city-growth';
 import { cityWindow, readCityGrid, type CitySite } from '../../lib/world/city-site';
@@ -158,7 +159,7 @@ export function createStoryDrawing(site: CitySite, run: CityGrowthRun, adoptedId
 	}
 
 	function movement(snapshot: CityGrowthSnapshot) {
-		const lanes = snapshot.lanes.flatMap(({ id, points, nodeIds, lengthM }) =>
+		const lanes = snapshot.lanes.flatMap(({ id, points }) =>
 			cache(
 				'lane/' + id,
 				() =>
@@ -169,15 +170,9 @@ export function createStoryDrawing(site: CitySite, run: CityGrowthRun, adoptedId
 								{
 									id,
 									kind: 'lane',
-									nodeIds,
-									cost: lengthM,
-									lengthM,
 									points: points.map(([x, y]): Vec3 => [x, y, ground([x, y])])
 								}
-							],
-							readNode: () => undefined,
-							readRoute: () => undefined,
-							readComponents: () => new Map()
+							]
 						},
 						{ lane: 'trace' },
 						frame
@@ -203,10 +198,7 @@ export function createStoryDrawing(site: CitySite, run: CityGrowthRun, adoptedId
 							edges: dock.map((edge) => ({
 								...edge,
 								kind: edge.kind === 'stair' ? ('stair' as const) : ('walk' as const)
-							})),
-							readNode: () => undefined,
-							readRoute: () => undefined,
-							readComponents: () => new Map()
+							}))
 						},
 						{ stair: 'stairs', walk: 'deck' },
 						frame
@@ -381,6 +373,16 @@ export function createStoryDrawing(site: CitySite, run: CityGrowthRun, adoptedId
 
 	return {
 		fit: terrainFit,
+		drawEpoch(year: number, valley: Valley): StoryFrame {
+			const historical = projectValleyWindow(valley, window, 1);
+			return {
+				year,
+				eventCount: 0,
+				indices: historical.drawables.map((part) => index(part)),
+				epoch: true
+			};
+		},
+
 		fitSettled,
 		drain() {
 			const parts = pending;

@@ -10,6 +10,7 @@ export type StoryPart = Readonly<{
 }>;
 export type StoryFrame = Readonly<{
 	year: number;
+	epoch?: true;
 	eventCount: number;
 	indices: readonly number[];
 	subject?: string;
@@ -28,6 +29,7 @@ export type StoryBatch = Readonly<{
 	requestId: number;
 	kind: 'batch';
 	fit?: ViewFit;
+	valleyFit?: ViewFit;
 	parts: readonly WirePart[];
 	shapes: readonly Shape[];
 	events: readonly StoryFrame[];

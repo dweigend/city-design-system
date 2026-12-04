@@ -4,7 +4,8 @@
 	import type { Drawable } from '../../lib/scene/surface';
 	import { Button } from '../../lib/ui/button';
 	import { Select } from '../../lib/ui/select';
-	import { Slider } from '../../lib/ui/slider';
+	import { Transport } from '$lib/ui/transport';
+	import { createStagePlayback } from '../_inspector/stage-playback.svelte';
 	import { ToggleGroup } from '../../lib/ui/toggle-group';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
@@ -29,7 +30,7 @@
 		type StoryReply,
 		type StoryRequest
 	} from './timeline';
-	import { storyPrecedent } from './precedent';
+	import { formatStoryYear, geologicalEpochs, valleyTimeline } from './epochs';
 
 	const chapter = chapterAt('/story');
 	const presetItems = Object.entries(presets).map(([value, { label }]) => ({ value, label }));
@@ -44,7 +45,8 @@
 		{ value: 'section', label: 'Section' },
 		{ value: 'transparency', label: 'Transparency' }
 	];
-	const eventDelayMs = 180;
+	const eventIntervalS = 0.18;
+	const preludeLength = geologicalEpochs.length;
 	const empty: readonly Drawable[] = [];
 
 	let setup = $state.raw<StorySetup>({
@@ -56,28 +58,43 @@
 	let requestId = 0;
 	let worker: Worker | undefined;
 	let autoHandover = true;
-	let stageUnavailable = false;
+	let stageUnavailable = $state(false);
 	let firstDrawn = false;
 	let shown = $state.raw<StoryFrame>();
+	let valleyFit = $state.raw<ViewFit>();
 	let fit = $state.raw<ViewFit>();
 	let limit = $state(0);
 	let readyYears = $state.raw<readonly number[]>([]);
 	let handover = $state.raw<ReturnType<typeof readStoryHandover>>();
-	let complete = $state(false);
 	let failed = $state(false);
-	let playing = $state(false);
 	let dissection = $state<Dissection>('assembled');
 	let view = $state<View>('iso');
 
-	const adoption = $derived(handover?.adoption);
+	const playback = createStagePlayback(
+		eventIntervalS,
+		(index) => {
+			shown = readFrame(index) ?? shown;
+		},
+		(index) => {
+			const marks = valleyTimeline.marks;
+			return index < preludeLength
+				? eventIntervalS / (marks[index + 1].timeS - marks[index].timeS)
+				: 1;
+		}
+	);
+
 	const year = $derived(shown?.year ?? foundingYear);
-	const count = $derived(shown?.eventCount ?? 0);
+	const dateLabel = $derived(formatStoryYear(year));
+	const epoch = $derived(geologicalEpochs.find((mark) => mark.year === year));
+	const position = $derived(playback.snapshot.index);
+	const availablePositions = $derived(preludeLength + Math.max(1, limit));
+	const lastPosition = $derived(availablePositions - 1);
 	const settledMilestone = $derived(
 		shown && readyYears.length
 			? milestones.find(({ year: target }) => timeline.checkpoints.get(target) === shown)
 			: undefined
 	);
-	const milestone = $derived(settledMilestone?.label);
+	const milestone = $derived(epoch?.label ?? settledMilestone?.label);
 	const handoverSettled = $derived(
 		Boolean(handover && shown && timeline.checkpoints.get(handoverYear) === shown)
 	);
@@ -88,22 +105,31 @@
 			disabled: !readyYears.includes(year)
 		}))
 	);
+	const geologicalDates = $derived(
+		geologicalEpochs.map(({ year, label }) => ({
+			value: String(year),
+			label: `${formatStoryYear(year)} · ${label}`,
+			disabled: !readyYears.includes(year)
+		}))
+	);
 	const drawables = $derived(shown ? showStoryFrame(shown, timeline.parts, dissection) : empty);
 	const stageProps: ComponentProps<typeof StageViewer> = $derived({
 		drawables,
-		fit:
-			dissection === 'transparency'
+		fit: shown?.epoch
+			? valleyFit
+			: dissection === 'transparency'
 				? (shown?.serviceFit ?? fit)
 				: dissection === 'assembled'
 					? fit
 					: (shown?.detailFit ?? fit),
-		display: dissection === 'transparency' ? 'transparency' : 'normal',
+		display: !shown?.epoch && dissection === 'transparency' ? 'transparency' : 'normal',
 		view,
 		landscape: true,
 		interactive: true,
 		onRender,
 		onUnavailable: markUnavailable,
-		label: `River valley in ${year}${milestone ? ' · ' + milestone : ''}`
+		frameWork: playback.work,
+		label: `River valley in ${dateLabel}${milestone ? ' · ' + milestone : ''}`
 	});
 
 	function closeWorker() {
@@ -115,7 +141,7 @@
 		const final = timeline.checkpoints.get(handoverYear);
 		if (autoHandover && firstDrawn && final) {
 			autoHandover = false;
-			shown = final;
+			seek(final);
 		}
 	}
 
@@ -126,6 +152,7 @@
 
 	function markUnavailable() {
 		stageUnavailable = true;
+		playback.pause();
 		allowHandover();
 	}
 
@@ -135,14 +162,27 @@
 	}
 
 	function frameAt(targetCount: number) {
-		if (complete && targetCount === limit) {
+		if (handover && targetCount >= limit) {
 			const final = timeline.checkpoints.get(handoverYear);
 			if (final) return final;
 		}
 		for (const checkpoint of timeline.checkpoints.values()) {
 			if (checkpoint.eventCount === targetCount) return checkpoint;
 		}
-		return timeline.events[targetCount - 1];
+		return (
+			timeline.events[targetCount - 1] ??
+			(limit === 0 ? timeline.checkpoints.get(foundingYear) : undefined)
+		);
+	}
+
+	function readFrame(index: number) {
+		const early = geologicalEpochs[index];
+		return early ? timeline.checkpoints.get(early.year) : frameAt(index - preludeLength + 1);
+	}
+
+	function framePosition(frame: StoryFrame) {
+		if (frame.epoch) return geologicalEpochs.findIndex(({ year }) => year === frame.year);
+		return preludeLength + Math.max(0, frame.eventCount - 1);
 	}
 
 	function start(next: StorySetup, autoSelect = false) {
@@ -150,13 +190,14 @@
 		setup = next;
 		autoHandover = autoSelect;
 		firstDrawn = stageUnavailable;
-		playing = false;
+		playback.reset(false);
 		failed = false;
-		complete = false;
 		limit = 0;
 		handover = undefined;
 		readyYears = [];
 		shown = undefined;
+		fit = undefined;
+		valleyFit = undefined;
 		timeline = createStoryTimeline(++requestId);
 		let active: Worker;
 		try {
@@ -171,7 +212,7 @@
 		function fail() {
 			if (worker !== active) return;
 			failed = true;
-			playing = false;
+			playback.pause();
 			closeWorker();
 		}
 
@@ -181,14 +222,17 @@
 			timeline.append(data);
 			limit = timeline.events.length;
 			if (data.fit) fit = data.fit;
+			if (data.valleyFit) valleyFit = data.valleyFit;
+			if (data.handover) handover = data.handover;
+			playback.setAvailable(availablePositions, Boolean(data.handover));
 			if (data.checkpoint) {
 				readyYears = [...timeline.checkpoints.keys()];
-				shown ??= data.checkpoint;
+				if (!shown && !data.checkpoint.epoch) seek(data.checkpoint, true);
 				selectHandover();
 			}
 			if (data.handover) {
-				handover = data.handover;
-				complete = true;
+				if (playback.snapshot.ended && shown?.eventCount === limit) shown = frameAt(limit);
+				selectHandover();
 				closeWorker();
 			}
 		};
@@ -202,32 +246,27 @@
 		return closeWorker;
 	});
 
-	function seek(frame?: StoryFrame) {
+	function seek(frame?: StoryFrame, keepAuto = false) {
 		if (!frame) return;
-		autoHandover = false;
-		playing = false;
+		if (!keepAuto) autoHandover = false;
+		playback.seek(framePosition(frame));
 		shown = frame;
 	}
 
-	function togglePlayback() {
+	function play() {
 		autoHandover = false;
-		if (!playing && complete && count === limit) {
-			shown = timeline.checkpoints.get(foundingYear) ?? timeline.events[0];
-		}
-		playing = !playing;
+		playback.play();
 	}
 
-	$effect(() => {
-		if (!playing) return;
-		if (count >= limit) {
-			if (complete) playing = false;
-			return;
-		}
-		const tick = setTimeout(() => {
-			shown = frameAt(count + 1);
-		}, eventDelayMs);
-		return () => clearTimeout(tick);
-	});
+	function showAt(timeS: number) {
+		const next = Math.round(timeS / eventIntervalS);
+		seek(readFrame(next));
+	}
+
+	function readScrubYear(timeS: number) {
+		const sample = readFrame(Math.round(timeS / eventIntervalS));
+		return sample ? formatStoryYear(sample.year) : dateLabel;
+	}
 </script>
 
 <svelte:head>
@@ -236,11 +275,7 @@
 
 <ChapterHeader number={chapter.number} title={chapter.title} lead={chapter.lead} />
 
-<DemoShell
-	heroLabel="Valley through time"
-	bind:view
-	openSections={['timeline', 'setup']}
->
+<DemoShell heroLabel="Valley through time" bind:view openSections={['timeline', 'setup']}>
 	{#snippet primary(portalTo)}
 		<div class="sidebar-field">
 			<Select
@@ -249,7 +284,7 @@
 				bind:value={() => dissection, (value) => (dissection = value as Dissection)}
 				{portalTo}
 			/>
-			{#if dissection === 'transparency' && shown?.serviceFit}
+			{#if !shown?.epoch && dissection === 'transparency' && shown?.serviceFit}
 				<p class="small">Water service visible</p>
 			{/if}
 		</div>
@@ -259,9 +294,9 @@
 	{/snippet}
 	{#snippet sections(portalTo)}
 		<SidebarSection value="timeline" label="Timeline">
-			<p class="story-date" role="status">
+			<p class="story-date" role="status" aria-live={playback.snapshot.playing ? 'off' : 'polite'}>
 				{#if shown}
-					<strong><time datetime={String(year)}>{year}</time></strong>
+					<strong>{dateLabel}</strong>
 					{milestone ?? ''}
 				{:else if failed}
 					Select New City to retry.
@@ -273,37 +308,47 @@
 				label="Valley year"
 				items={dates}
 				bind:value={
-					() => (milestone ? String(year) : ''),
+					() => (settledMilestone ? String(year) : ''),
 					(value) => seek(timeline.checkpoints.get(Number(value)))
 				}
 			/>
-			<div class="cluster sidebar-row">
-				<Button
-					label={playing ? 'Pause' : 'Play'}
-					disabled={!shown || failed}
-					onclick={togglePlayback}
+			<Select
+				label="Geological epoch"
+				items={geologicalDates}
+				bind:value={
+					() => (epoch ? String(epoch.year) : ''),
+					(value) => seek(timeline.checkpoints.get(Number(value)))
+				}
+				{portalTo}
+			/>
+			{#if shown && lastPosition > 0}
+				<Transport
+					label="Valley playback"
+					scrubLabel="Scrub events"
+					playing={playback.snapshot.playing}
+					disabled={stageUnavailable || failed}
+					timeS={position * eventIntervalS}
+					durationS={lastPosition * eventIntervalS}
+					stepS={eventIntervalS}
+					formatTime={readScrubYear}
+					onPlay={play}
+					onPause={() => playback.pause()}
+					onSeek={showAt}
 				/>
-				<Button
-					label="Back"
-					ariaLabel="Step backward"
-					disabled={count <= 1}
-					onclick={() => seek(frameAt(count - 1))}
-				/>
-				<Button
-					label="Next"
-					ariaLabel="Step forward"
-					disabled={count >= limit}
-					onclick={() => seek(frameAt(count + 1))}
-				/>
-			</div>
-			{#if limit > 1}
-				<Slider
-					label="Scrub events"
-					min={1}
-					max={limit}
-					step={1}
-					bind:value={() => count, (value: number) => seek(frameAt(value))}
-				/>
+				<div class="cluster sidebar-row">
+					<Button
+						label="Back"
+						ariaLabel="Step backward"
+						disabled={position === 0}
+						onclick={() => seek(readFrame(position - 1))}
+					/>
+					<Button
+						label="Next"
+						ariaLabel="Step forward"
+						disabled={position >= lastPosition}
+						onclick={() => seek(readFrame(position + 1))}
+					/>
+				</div>
 			{/if}
 			{#if handoverSettled && handover}
 				<p class="small">
@@ -351,38 +396,3 @@
 		</SidebarSection>
 	{/snippet}
 </DemoShell>
-
-<div class="chapter-notes">
-	<section class="stack" aria-labelledby="story-precedent">
-		<h2 id="story-precedent">{storyPrecedent.project}</h2>
-		<p class="small">
-			{storyPrecedent.architects} retained the original housing tower, built in 1959–62, and added winter
-			gardens and balconies in {storyPrecedent.location} in {storyPrecedent.year}.
-			<a rel="external" href={storyPrecedent.historyUrl}>Paris Habitat</a> ·
-			<a rel="external" href={storyPrecedent.projectUrl}>Project record</a> ·
-			<a rel="external" href={storyPrecedent.prizeUrl}
-				>{storyPrecedent.prizeYear} Pritzker Architecture Prize</a
-			>
-		</p>
-		<p class="small">
-			<q cite={storyPrecedent.principleUrl}>{storyPrecedent.principle}</q>
-			<a rel="external" href={storyPrecedent.principleUrl}>Cooper Union lecture</a>
-		</p>
-		{#if adoption}
-			<p class="small">
-				The founding building gains an upper storey in 2030. The pale lower storey stays in place as
-				the colored addition rises above it.
-			</p>
-			<dl class="story-adoption small">
-				<div>
-					<dt>Retained lower storey</dt>
-					<dd><code translate="no">{adoption.retained.id}</code> · {adoption.retained.year}</dd>
-				</div>
-				<div>
-					<dt>First added storey</dt>
-					<dd><code translate="no">{adoption.added.id}</code> · {adoption.added.year}</dd>
-				</div>
-			</dl>
-		{/if}
-	</section>
-</div>
