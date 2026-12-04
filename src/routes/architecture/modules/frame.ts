@@ -3,7 +3,7 @@ import { readLatticeBay, type CityLattice } from '../../../lib/domain/city-volum
 import { createMemberGraph } from '../../../lib/domain/structure';
 import { createCityStructure } from '../../../lib/world/city-structure';
 import { defaults } from '../../../config/module-study';
-import type { CellRef } from '../../../lib/domain/address-space';
+import { readBayCells, type CellRef } from '../../../lib/domain/address-space';
 import type { Site } from './study-site';
 import { cellLoads, pairKey, type StructuralSystem } from './systems';
 
@@ -43,7 +43,19 @@ export const frame: StructuralSystem = {
 		const memberIds = new Set<string>();
 		for (const { id, planCellId, level } of lattice.cells) {
 			if (level > (top.get(planCellId) ?? -1)) continue;
-			for (const member of readLatticeBay(lattice, id).members) memberIds.add(member.id);
+			const bayCells = readBayCells(space, id);
+			const retainedJoints = new Set<string>();
+			const excludedJoints = new Set<string>();
+			for (const cell of bayCells) {
+				const retained = cell.planCells.every((plan) => cell.level <= (top.get(plan) ?? -1));
+				for (const joint of cell.joints) (retained ? retainedJoints : excludedJoints).add(joint);
+			}
+			for (const member of readLatticeBay(lattice, id).members) {
+				const crossesExcluded =
+					(excludedJoints.has(member.from) && !retainedJoints.has(member.from)) ||
+					(excludedJoints.has(member.to) && !retainedJoints.has(member.to));
+				if (!crossesExcluded) memberIds.add(member.id);
+			}
 		}
 		const rims = new Set(
 			bodies.flatMap(({ patches }) =>

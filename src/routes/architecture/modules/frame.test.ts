@@ -21,8 +21,17 @@ test.each([
 	);
 	const bodies = readModuleBodies(site, occupancy);
 	const { graph } = readLoadPath('frame', { site, occupancy, bodies }, []);
-	if (lattice === 'antiprism') expect(expected.size).toBe(27);
-	else {
+	if (lattice === 'antiprism') {
+		const columnJoints = new Set(
+			[0, 1, 2].flatMap((level) =>
+				readBayCells(site.space, `${plan}/level/${level}`)
+					.filter(({ planCells }) => planCells.every((id) => id === plan))
+					.flatMap(({ joints }) => joints)
+			)
+		);
+		expect(graph.joints.every(({ id }) => columnJoints.has(id))).toBe(true);
+		expect(graph.members.length).toBe(24);
+	} else {
 		const solidEdges = new Set(
 			[0, 1, 2].flatMap((level) =>
 				readBayCells(site.space, `${plan}/level/${level}`).flatMap(({ faces }) =>
@@ -35,6 +44,6 @@ test.each([
 			)
 		);
 		expect([...expected].some((id) => !solidEdges.has(id))).toBe(true);
+		expect(graph.members.map(({ id }) => id).sort()).toEqual([...expected].sort());
 	}
-	expect(graph.members.map(({ id }) => id).sort()).toEqual([...expected].sort());
 });

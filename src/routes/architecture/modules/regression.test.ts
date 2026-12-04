@@ -201,4 +201,19 @@ test('the antiprism preset requires shared rights for both multi-parcel units an
 	expect([...allowed.occupancy.keys()].some((cell) => cellParcels(shared, cell).length > 1)).toBe(
 		true
 	);
+	const westHalf = span.find((cell) => {
+		const parcels = cellParcels(shared, cell);
+		return parcels.length === 1 && parcels[0] === 'west';
+	});
+	const eastHalf = span.find((cell) => {
+		const parcels = cellParcels(shared, cell);
+		return parcels.length === 1 && parcels[0] === 'east';
+	});
+	expect(westHalf).toBeDefined();
+	expect(eastHalf).toBeDefined();
+	expect(preset.occupancy.get(westHalf as string)).toBeDefined();
+	expect(preset.occupancy.get(eastHalf as string)).toBeDefined();
+	expect(preset.occupancy.get(westHalf as string)).not.toBe(
+		preset.occupancy.get(eastHalf as string)
+	);
 });
