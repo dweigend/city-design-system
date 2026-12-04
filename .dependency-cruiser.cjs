@@ -19,7 +19,7 @@ const configOwners = {
 	'lib/core/object': 'object',
 	'lib/core/mesh': 'mesh',
 	'lib/domain/movement-network': 'movement-network',
-	'lib/domain/city-volume': 'city-volume',
+	'lib/domain/city-volume': 'city-volume|spatial-lattice',
 	'lib/domain/face-dock': 'face-dock',
 	'lib/domain/terrain-grid': 'terrain-grid',
 	'lib/domain/cell-space': 'cell-space',

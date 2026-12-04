@@ -2,29 +2,25 @@
 
 import type { Result } from '../../core/dataflow';
 import { required } from '../../core/invariant';
-import { readEdgeIncidence } from '../../core/topology';
 import {
 	createAddressSpace,
 	type AddressSpace,
 	type AddressSpaceResult,
 	type SolidProvenance
 } from '../../domain/address-space';
-import { cellSubgridCatalog, type CellSubgridOptions, type Parcel } from '../../domain/cell-space';
+import { cellSubgridCatalog, type Parcel } from '../../domain/cell-space';
 import {
-	cityVolumeConfig,
 	createCityLattice,
 	createStructuralColumns,
-	latticeVariants,
-	readCityColumns,
+	addressLatticeVariants,
 	type CityLattice,
-	type LatticeVariant,
+	type AddressLatticeVariant,
 	type StructuralColumn
 } from '../../domain/city-volume';
-import { planVariants, TerrainGrid, type TerrainGridOptions } from '../../domain/terrain-grid';
+import { planVariants } from '../../domain/terrain-grid';
 import type { BuildingRights } from '../../domain/module-body';
-import { readNestedPlan, type NestedPlan } from './nested';
+import { readPlan, type ArchitecturePlan, type ArchitectureSizing, type PlanInput } from './plan';
 import { ParcelSeamError } from './seam';
-import { readSubgridColumns } from './subgrid';
 
 export {
 	/** Subdivision choices for the parcels of a terrain carrier. */
@@ -40,32 +36,14 @@ export const planGridChoices = Object.freeze([
 ]);
 
 /** All direct 3D choices in city lattice registry order. */
-export const latticeChoices = latticeVariants;
+export const latticeChoices = addressLatticeVariants;
 
-/** Supplies a terrain carrier, keyed parcel outlines or a carrier subdivided into parcel cells. */
-export type PlanInput =
-	| Readonly<{
-			kind: 'carrier';
-			grid: TerrainGrid | TerrainGridOptions;
-			/** Nominal levels of every carrier column. */
-			levels: number;
-			/** Parcel provenance by plan cell. By default each plan cell is its own parcel. */
-			parcelsByPlanCell?: ReadonlyMap<string, readonly string[]>;
-	  }>
-	| Readonly<{
-			kind: 'subgrid';
-			variant: string;
-			parcels: readonly Parcel[];
-			options?: CellSubgridOptions;
-	  }>
-	| NestedPlan;
-
-/** Uniform vertical lattice spacing and the elevation of its datum, in meters. */
-export type ArchitectureSizing = Readonly<{
-	datumZ: number;
-	levelHeightM: number;
-	maxLevels?: number;
-}>;
+export type {
+	/** Uniform vertical lattice spacing and the elevation of its datum, in meters. */
+	ArchitectureSizing,
+	/** Supplies a terrain carrier, keyed parcel outlines or a carrier subdivided into parcel cells. */
+	PlanInput
+} from './plan';
 
 /** Ordered columns and the lattice and address space built over them. */
 export type ArchitectureSite = Readonly<{
@@ -88,66 +66,6 @@ export type ArchitectureSiteResult = Result<
 	| 'invalid-lattice'
 	| Extract<AddressSpaceResult, { ok: false }>['code']
 >;
-
-function validateCarrierGrid(grid: TerrainGrid) {
-	const cells = new Map(grid.cells.map((cell) => [cell.id, cell]));
-	const vertices = new Set(grid.vertices.map(({ id }) => id));
-	if (cells.size !== grid.cells.length || vertices.size !== grid.vertices.length)
-		throw new RangeError('Expected unique carrier addresses');
-	for (const { vertexIds, neighbors } of grid.cells)
-		if (vertexIds.length !== neighbors.length || vertexIds.some((id) => !vertices.has(id)))
-			throw new RangeError('Carrier cell names an invalid ring');
-	for (const { faceId, side, opposite } of readEdgeIncidence(grid.cells)) {
-		const next = required(cells.get(faceId), 'incident plan cell').neighbors[side];
-		if (next !== (opposite?.id ?? null))
-			throw new RangeError('Carrier neighbor does not match the addressed edge');
-		if (
-			opposite &&
-			(!opposite.reversed || cells.get(opposite.id)?.neighbors[opposite.side] !== faceId)
-		)
-			throw new RangeError('Carrier edge must have reciprocal neighbors and opposite winding');
-	}
-}
-
-function readPlan(
-	input: PlanInput,
-	{ maxLevels, levelHeightM }: ArchitectureSizing
-): Pick<ArchitectureSite, 'columns' | 'parcelsByPlanCell' | 'parcels' | 'rights'> {
-	if (input.kind === 'carrier' || input.kind === 'nested') {
-		const cap = maxLevels ?? cityVolumeConfig.maximumColumnLevels;
-		if (!Number.isSafeInteger(cap) || cap < 1)
-			throw new RangeError('Expected a positive whole city level cap');
-		if (!Number.isInteger(input.levels) || input.levels < 1 || input.levels > cap)
-			throw new RangeError(`City columns require 1–${cap} whole levels`);
-	}
-	switch (input.kind) {
-		case 'subgrid':
-			return readSubgridColumns(input.parcels, input.variant, input.options);
-		case 'nested': {
-			const grid = 'identity' in input.grid ? input.grid : TerrainGrid.create(input.grid);
-			if ('identity' in input.grid) validateCarrierGrid(grid);
-			return readNestedPlan(grid, input, levelHeightM);
-		}
-		case 'carrier': {
-			const grid = 'identity' in input.grid ? input.grid : TerrainGrid.create(input.grid);
-			if ('identity' in input.grid) validateCarrierGrid(grid);
-			const columns = readCityColumns(
-				grid,
-				() => ({ levels: input.levels, kind: 'detached' }),
-				maxLevels
-			);
-			const parcelsByPlanCell = new Map(
-				grid.cells.map(({ id }) => [
-					id,
-					input.parcelsByPlanCell ? (input.parcelsByPlanCell.get(id) ?? []) : [id]
-				])
-			);
-			return { columns, parcelsByPlanCell };
-		}
-		default:
-			throw new RangeError('Unknown architecture plan kind');
-	}
-}
 
 function readProvenance(
 	lattice: CityLattice,
@@ -176,10 +94,10 @@ function readProvenance(
  * Parcel seams join by shared corner IDs and matching oriented intervals. */
 export function createArchitectureSite(
 	input: PlanInput,
-	variant: LatticeVariant,
+	variant: AddressLatticeVariant,
 	sizing: ArchitectureSizing
 ): ArchitectureSiteResult {
-	let plan: ReturnType<typeof readPlan>;
+	let plan: ArchitecturePlan;
 	try {
 		plan = readPlan(input, sizing);
 	} catch (error) {

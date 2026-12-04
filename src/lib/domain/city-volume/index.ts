@@ -1,14 +1,10 @@
 /** Module: Ranks plan cells, sets district heights and builds structural lattices. */
 import { required } from '../../core/invariant';
 import { createBlockInputs, defineParams, resolveParams } from '../../core/params';
-import {
-	cityVolumeConfig as coarseSettings,
-	cityVolumeInputs as inputs,
-	cityscapeConfig
-} from '../../../config/city-volume';
+import { cityVolumeInputs as inputs, cityscapeConfig } from '../../../config/city-volume';
 import type { TerrainGrid } from '../terrain-grid';
-import { columnPlanes, levelHeight, requireLevelSpacing } from './foundation';
-import { createStructuralColumns, validateColumns, type StructuralColumn } from './columns';
+import { levelHeight, requireLevelSpacing } from './foundation';
+import { requireBuildableGrid } from './columns';
 import {
 	seedCityscape,
 	seedDistricts,
@@ -19,8 +15,6 @@ import {
 import type { CityCore } from './rank';
 import { districtLevels, peakLaw } from './settlement';
 import type { CityLattice } from './frame';
-import { createLattice, type LatticeVariant } from './lattices';
-
 /** Coarse level, density and foundation settings. */
 export { cityVolumeConfig } from '../../../config/city-volume';
 
@@ -130,9 +124,18 @@ export {
 	type LatticeSolid
 } from './solid';
 
-/** All structural lattice models, in display order. */
-export { latticeVariants } from './lattices';
-
+export {
+	/** The city frame variants followed by the space-filling variants of the architecture study. */
+	addressLatticeVariants,
+	/** Builds the selected lattice within the envelope of structural columns in world meters. */
+	createCityLattice,
+	/** All structural lattice models, in display order. */
+	latticeVariants,
+	/** Any frame or space-filling variant supported by the addressed architecture site. */
+	type AddressLatticeVariant,
+	/** Registered city frame variant. */
+	type LatticeVariant
+} from './lattices';
 /** Stable district identity, current density region and height of a plan cell, and the ranked growth data. */
 export type {
 	/** Density class of a district cell from detached housing to the high-rise center. */
@@ -164,27 +167,21 @@ export {
 
 /** Lattice model name, and the resulting canonical bays, faces, joints, members and solids. */
 export type {
-	/** Registered lattice construction variant. */
-	LatticeVariant,
 	/** Canonical bays, faces, joints, members, and solids of a lattice in world meters. */
 	CityLattice
 };
-
-/** One column per plan cell, with its plan scope, district and terrain corners in world meters. */
-export type CityColumn = StructuralColumn & DistrictCell & Readonly<{ planScope: string }>;
 
 /** Validates and detaches columns from caller-owned topology. */
 export {
 	/** Returns validated columns in input order with immutable structural data. */
 	createStructuralColumns,
+	/** Returns immutable columns in buildable plan order from a supplied cell assignment. */
+	readCityColumns,
+	/** One column per plan cell, with its plan scope, district and terrain corners in world meters. */
+	type CityColumn,
 	/** One plan cell's keyed terrain ring, neighboring cells and nominal level count. */
 	type StructuralColumn
 } from './columns';
-
-function requireBuildableGrid(plan: TerrainGrid) {
-	if (plan.cells.some(({ groundKind }) => groundKind !== undefined && groundKind !== 'dry'))
-		throw new RangeError('Expected the clipped buildable grid');
-}
 
 /** Derives the city height profile of one plan from its built-up area, a uint32 seed and the
  * core frame. A village below 1 km² holds detached houses only, a town adds six-storey
@@ -266,72 +263,6 @@ function readDistrictProfile(profile: DistrictPlan, levelHeightM: number) {
 
 /** Immutable district assignment of one plan. */
 export type CityDistricts = ReturnType<typeof createCityDistricts>;
-
-type ColumnAssignment = Pick<DistrictCell, 'levels' | 'kind'> & Partial<DistrictCell>;
-type AssignmentReader<A> = ((id: string) => A) | Readonly<{ cell(id: string): A }>;
-type AddressedColumn<A> = StructuralColumn & A & Readonly<{ planScope: string }>;
-
-/** Returns immutable columns in buildable grid order using the caller's cell assignments.
- * A district profile can supply the assignments through its cell reader. A grid containing
- * water throws. Each column retains its source scope, sampled corners and hub elevation. */
-export function readCityColumns(
-	plan: TerrainGrid,
-	assignment: AssignmentReader<DistrictCell>,
-	maxLevels?: number
-): readonly CityColumn[];
-export function readCityColumns(
-	plan: TerrainGrid,
-	assignment: AssignmentReader<ColumnAssignment>,
-	maxLevels?: number
-): readonly AddressedColumn<ColumnAssignment>[];
-export function readCityColumns(
-	plan: TerrainGrid,
-	assignment: AssignmentReader<ColumnAssignment>,
-	maxLevels?: number
-): readonly AddressedColumn<ColumnAssignment>[] {
-	requireBuildableGrid(plan);
-	const vertices = new Map(plan.vertices.map((vertex) => [vertex.id, vertex]));
-	return createStructuralColumns(
-		plan.cells.map(({ id, vertexIds, neighbors, centerHeight }) => {
-			const { districtId, densityRegionId, kind, levels } =
-				typeof assignment === 'function' ? assignment(id) : assignment.cell(id);
-			return {
-				planCellId: id,
-				planScope: plan.identity.scope,
-				corners: vertexIds.map((key) => required(vertices.get(key), 'plan corner')),
-				neighbors,
-				groundAtHub: centerHeight,
-				...(districtId === undefined ? {} : { districtId }),
-				...(densityRegionId === undefined ? {} : { densityRegionId }),
-				kind,
-				levels
-			};
-		}),
-		maxLevels
-	);
-}
-
-/** Builds a frame from structural columns in plan order. Its base follows the terrain and
- * upper planes use the supplied spacing above datumZ, in meters. The level cap counts levels
- * above each foundation. Shared faces, joints and members are emitted once. */
-export function createCityLattice(
-	columns: readonly StructuralColumn[],
-	datumZ: number,
-	variant: LatticeVariant = 'box',
-	{
-		levelHeightM = levelHeight,
-		maxLevels = coarseSettings.maximumColumnLevels
-	}: Readonly<{
-		levelHeightM?: number;
-		maxLevels?: number;
-	}> = {}
-): CityLattice {
-	if (!Number.isFinite(datumZ)) throw new RangeError('Expected a finite city datum');
-	requireLevelSpacing(levelHeightM);
-	validateColumns(columns, maxLevels);
-	for (const column of columns) columnPlanes(column, datumZ, levelHeightM);
-	return createLattice(columns, datumZ, variant, levelHeightM);
-}
 
 /** Reads or builds one addressed bay using its canonical solid faces and members. */
 export {

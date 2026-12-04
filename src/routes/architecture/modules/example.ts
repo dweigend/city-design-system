@@ -1,6 +1,6 @@
 import { examplePreset } from '../../../config/module-study';
 import { readBayCells, readLoopCenter, type CellRef } from '../../../lib/domain/address-space';
-import type { ConnectionSpec } from '../../../lib/domain/module-connection';
+import { gangway, type ConnectionSpec } from '../../../lib/domain/module-connection';
 import {
 	moduleOccupancy,
 	readModuleBodies,
@@ -115,15 +115,21 @@ function placeExampleGangway(site: Site, occupancy: Occupancy): readonly Connect
 	const span = `m${ids.indexOf('span') + 1}`;
 	const tower = `m${ids.indexOf('tower') + 1}`;
 	const bodies = readModuleBodies(site, occupancy);
-	const portsOf = (id: string) => bodies.find((body) => body.id === id)?.ports ?? [];
-	for (const a of portsOf(span))
-		for (const b of portsOf(tower)) {
+	const connectionSite = { site, occupancy, bodies };
+	const from = bodies.find(({ id }) => id === span);
+	const to = bodies.find(({ id }) => id === tower);
+	if (!from || !to) return [];
+	const byStart = Map.groupBy(gangway.pairs({ ...connectionSite, bodies: [from, to] }), ([a]) => a);
+	for (const a of from.ports) {
+		for (const [, b] of byStart.get(a) ?? []) {
+			if (b.owner !== tower) continue;
 			const { placement } = readStudyConnections({
-				site: { site, occupancy, bodies },
+				site: connectionSite,
 				placed: [],
 				ends: [readPortRef(a), readPortRef(b)]
 			});
 			if (placement?.kind === 'gangway') return [placement];
 		}
+	}
 	return [];
 }

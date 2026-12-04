@@ -25,7 +25,11 @@
 	const choiceLabel = (id: string) => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
 	const gridItems = planGridChoices.map(({ id }) => ({ value: id, label: choiceLabel(id) }));
 	const subdivisionItems = subdivisions.map((id) => ({ value: id, label: choiceLabel(id) }));
-	const latticeItems = latticeChoices.map((id) => ({ value: id, label: choiceLabel(id) }));
+	const latticeLabels = { bcc: 'BCC', fcc: 'FCC', 'voronoi-3d': 'Voronoi 3D' } as const;
+	const latticeItems = latticeChoices.map((id) => ({
+		value: id,
+		label: id === 'bcc' || id === 'fcc' || id === 'voronoi-3d' ? latticeLabels[id] : choiceLabel(id)
+	}));
 	const systemItems = items(structuralSystems.ids, { frame: 'Frame', stack: 'Stack' });
 	const toolItems = items(['module', 'connection'], { module: 'Module', connection: 'Connect' });
 	const fit = {

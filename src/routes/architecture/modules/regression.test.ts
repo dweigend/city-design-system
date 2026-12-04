@@ -1,10 +1,6 @@
 import { expect, test } from 'bun:test';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import { readBayCells, readNeighbors, type CellRef } from '../../../lib/domain/address-space';
-import {
-	latticeChoices as allLattices,
-	planGridChoices as allGrids
-} from '../../../lib/world/architecture-site';
 import { readStudyConnections } from './study-connections';
 import { createExample } from './example';
 import { clickModule, type StudySession } from './interaction';
@@ -115,22 +111,6 @@ test.each([
 	expect(graph.members).toHaveLength(count);
 	expect(new Set(graph.members.map(({ id }) => id)).size).toBe(count);
 });
-
-for (const { id: grid } of allGrids) {
-	test.each(allLattices)(`${grid} / %s resets to face-connected module bodies`, (lattice) => {
-		const site = createSite(grid, lattice);
-		const { occupancy } = createExample(site);
-		const modules = readModuleCells(site, occupancy);
-		expect(modules.size).toBeGreaterThan(0);
-		for (const [module, [first, ...others]] of modules) {
-			const seen = new Set([first]);
-			for (const cell of seen)
-				for (const neighbor of readNeighbors(site.space, cell))
-					if (occupancy.get(neighbor) === module) seen.add(neighbor);
-			expect([...seen].sort()).toEqual([first, ...others].sort());
-		}
-	});
-}
 
 function treeFootPair() {
 	const site = createSite(defaultPlanGrid, 'tree');

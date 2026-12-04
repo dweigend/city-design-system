@@ -1,6 +1,6 @@
 import type { Op } from '../../core/dataflow';
 import { createAddressSpace, type SolidProvenance } from '../../domain/address-space';
-import type { LatticeVariant } from '../../domain/city-volume';
+import type { AddressLatticeVariant } from '../../domain/city-volume';
 import {
 	createArchitectureSite,
 	type ArchitectureSite,
@@ -11,7 +11,7 @@ import {
 
 /** Lattice choice and dimensional parameters of the address-space node. */
 export type AddressSpaceParameters = Readonly<{
-	lattice: LatticeVariant;
+	lattice: AddressLatticeVariant;
 	sizing: ArchitectureSizing;
 }>;
 

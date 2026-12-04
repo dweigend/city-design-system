@@ -1,3 +1,6 @@
+import { required } from '../../core/invariant';
+import type { TerrainGrid } from '../terrain-grid';
+import type { DistrictCell } from './districts';
 import { cityVolumeConfig } from '../../../config/city-volume';
 import type { Vec3 } from '../../core/geometry';
 import type { LatticePoint } from './foundation';
@@ -70,5 +73,57 @@ export function createStructuralColumns<C extends StructuralColumn>(
 				neighbors: Object.freeze([...column.neighbors])
 			})
 		)
+	);
+}
+
+/** One column per plan cell, with its plan scope, district and terrain corners in world meters. */
+export type CityColumn = StructuralColumn & DistrictCell & Readonly<{ planScope: string }>;
+
+export function requireBuildableGrid(plan: TerrainGrid) {
+	if (plan.cells.some(({ groundKind }) => groundKind !== undefined && groundKind !== 'dry'))
+		throw new RangeError('Expected the clipped buildable grid');
+}
+
+type ColumnAssignment = Pick<DistrictCell, 'levels' | 'kind'> & Partial<DistrictCell>;
+type AssignmentReader<A> = ((id: string) => A) | Readonly<{ cell(id: string): A }>;
+type AddressedColumn<A> = StructuralColumn & A & Readonly<{ planScope: string }>;
+
+/** Returns immutable columns in buildable grid order using the caller's cell assignments.
+ * A district profile can supply the assignments through its cell reader. A grid containing
+ * water throws. Each column retains its source scope, sampled corners and hub elevation. */
+export function readCityColumns(
+	plan: TerrainGrid,
+	assignment: AssignmentReader<DistrictCell>,
+	maxLevels?: number
+): readonly CityColumn[];
+export function readCityColumns(
+	plan: TerrainGrid,
+	assignment: AssignmentReader<ColumnAssignment>,
+	maxLevels?: number
+): readonly AddressedColumn<ColumnAssignment>[];
+export function readCityColumns(
+	plan: TerrainGrid,
+	assignment: AssignmentReader<ColumnAssignment>,
+	maxLevels?: number
+): readonly AddressedColumn<ColumnAssignment>[] {
+	requireBuildableGrid(plan);
+	const vertices = new Map(plan.vertices.map((vertex) => [vertex.id, vertex]));
+	return createStructuralColumns(
+		plan.cells.map(({ id, vertexIds, neighbors, centerHeight }) => {
+			const { districtId, densityRegionId, kind, levels } =
+				typeof assignment === 'function' ? assignment(id) : assignment.cell(id);
+			return {
+				planCellId: id,
+				planScope: plan.identity.scope,
+				corners: vertexIds.map((key) => required(vertices.get(key), 'plan corner')),
+				neighbors,
+				groundAtHub: centerHeight,
+				...(districtId === undefined ? {} : { districtId }),
+				...(densityRegionId === undefined ? {} : { densityRegionId }),
+				kind,
+				levels
+			};
+		}),
+		maxLevels
 	);
 }

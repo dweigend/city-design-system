@@ -42,3 +42,20 @@ lowers an existing column. The area-based settlement used for saved worlds uses
 `createCityDistricts`.
 
 The example builds a braced hex lattice and resolves the floor and child addresses of its first bay.
+
+## Spatial lattices
+
+The architecture site adds Freudenthal, octet, BCC, FCC, 3D Voronoi, octree and hexagonal
+prism choices. Their tessellations use a common world XY origin and the supplied Z datum.
+Tile spacing is derived from the structural level height. Voronoi sites and octree
+refinement use independent streams keyed by tile coordinates and the spatial seed.
+
+Each tessellation is cut at the canonical bay boundary so a fragment retains its level,
+plan cell and parcel ownership (FORM-9, FORM-12, GRID-2, GRID-7). Convex warped bays use
+the foundation fan. A bay with a concave outline or collinear seam corners is split into
+triangles that preserve every boundary edge. Each column keeps its plan split at every
+level. Matching cuts share joint IDs within the component joined by addressed plan corners.
+
+A fragment below one liter is absorbed into a neighbor in its bay when their combined
+boundary remains closed. A fragment that would round to zero liters and has no such
+neighbor fails the lattice build.

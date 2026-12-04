@@ -1,7 +1,7 @@
 import { readVertexMean } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
 import { parcelEdgeId, type Parcel } from '../../../lib/domain/cell-space';
-import type { LatticeVariant } from '../../../lib/domain/city-volume';
+import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
 import type { BuildingRights, ModuleSite } from '../../../lib/domain/module-body';
 import { TerrainGrid, type TerrainGridOptions } from '../../../lib/domain/terrain-grid';
 import { architectureGraph } from '../../../lib/world/architecture-graph';
@@ -159,7 +159,7 @@ export function readStudySite(
 
 export function createSite(
 	grid: string,
-	lattice: LatticeVariant,
+	lattice: AddressLatticeVariant,
 	rights?: BuildingRights,
 	subdivision?: ParcelSubdivision
 ): Site {

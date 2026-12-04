@@ -1,0 +1,114 @@
+import { bounds, scaled, type Bounds3, type Vec3 } from '../../core/geometry';
+import { required } from '../../core/invariant';
+import { spatialLatticeConfig } from '../../../config/spatial-lattice';
+import { bcc, fcc, freudenthal, octet } from './spatial-crystals';
+import {
+	hexColumnStep,
+	hexPrism,
+	hexRadius,
+	octreeField,
+	tiles,
+	voronoiCoverage,
+	voronoiField
+} from './spatial-fields';
+import type { Polyhedron } from './spatial-polyhedron';
+
+const { intersectionTolerance: tolerance } = spatialLatticeConfig;
+const tileMin: Vec3 = /* Exact arithmetic: minimum corner of one unit tile. */ [0, 0, 0];
+const tileMax: Vec3 = /* Exact arithmetic: maximum corner of one unit tile. */ [1, 1, 1];
+const crystalMin: Vec3 =
+	/* Exact arithmetic: minimum corner of a crystal with axial radius one. */ [-1, -1, -1];
+const halfTileMin: Vec3 = /* Exact arithmetic: BCC axial radius is half a tile. */ [
+	-0.5, -0.5, -0.5
+];
+const voronoiMin = scaled(tileMax, spatialLatticeConfig.voronoiSiteInset - voronoiCoverage);
+const voronoiMax = scaled(tileMax, 1 - spatialLatticeConfig.voronoiSiteInset + voronoiCoverage);
+const unitTile = { min: tileMin, max: tileMax };
+const wideCrystal = { min: crystalMin, max: tileMax };
+const { spatialPitchLevels: pitch, wideCrystalPitchLevels: crystalPitch } = spatialLatticeConfig;
+
+type TileSource = {
+	field: (seed: number) => (tile: Vec3) => Polyhedron[];
+	extent: Bounds3;
+	pitchLevels: number;
+	stepX?: number;
+};
+
+export const spatialSources = {
+	freudenthal: { field: () => freudenthal, extent: unitTile, pitchLevels: pitch },
+	octet: { field: () => octet, extent: wideCrystal, pitchLevels: crystalPitch },
+	bcc: { field: () => bcc, extent: { min: halfTileMin, max: tileMax }, pitchLevels: pitch },
+	fcc: { field: () => fcc, extent: wideCrystal, pitchLevels: crystalPitch },
+	'voronoi-3d': {
+		field: voronoiField,
+		extent: { min: voronoiMin, max: voronoiMax },
+		pitchLevels: pitch
+	},
+	octree: { field: octreeField, extent: unitTile, pitchLevels: pitch },
+	'hex-prism': {
+		field: () => hexPrism,
+		extent: {
+			min: /* Exact arithmetic: hex radius, half-row, and lower storey plane. */ [
+				-hexRadius,
+				-0.5,
+				0
+			],
+			max: /* Exact arithmetic: hex radius, outer staggered row, and upper storey plane. */ [
+				hexRadius,
+				1,
+				1
+			]
+		},
+		pitchLevels: pitch,
+		stepX: hexColumnStep
+	}
+} satisfies Record<string, TileSource>;
+
+/** A space-filling crystal or spatial field clipped to the addressed build envelope. */
+export type SpatialLatticeVariant = keyof typeof spatialSources;
+
+/** IDs of the space-filling lattice variants, in display order. */
+export const spatialLatticeVariants = Object.freeze(
+	Object.keys(spatialSources) as SpatialLatticeVariant[]
+);
+
+function overlaps(a: Bounds3, b: Bounds3) {
+	return a.min.every((value, i) => value < b.max[i] - tolerance && b.min[i] < a.max[i] - tolerance);
+}
+
+export function spatialCells(
+	{ field, extent: sourceExtent, stepX = /* Exact arithmetic: unit tile step. */ 1 }: TileSource,
+	seed: number
+) {
+	const build = field(seed);
+	const cache = new Map<string, { id: string; faces: Polyhedron; extent: Bounds3 }[]>();
+	function read(tile: Vec3) {
+		const key = tile.join(',');
+		const known = cache.get(key);
+		if (known) return known;
+		const cells = build(tile).map((faces, part) => ({
+			id: `${key}/${part}`,
+			faces,
+			extent: required(bounds(faces.flat()), 'spatial cell bounds')
+		}));
+		cache.set(key, cells);
+		return cells;
+	}
+	return function* (extent: Bounds3) {
+		const { min: low, max: high } = sourceExtent;
+		const min: Vec3 = [
+			Math.floor((extent.min[0] - high[0] + tolerance) / stepX) + 1,
+			Math.floor(extent.min[1] - high[1] + tolerance) + 1,
+			Math.floor(extent.min[2] - high[2] + tolerance) + 1
+		];
+		const max: Vec3 = [
+			Math.ceil((extent.max[0] - low[0] - tolerance) / stepX) - 1,
+			Math.ceil(extent.max[1] - low[1] - tolerance) - 1,
+			Math.ceil(extent.max[2] - low[2] - tolerance) - 1
+		];
+		if (![...min, ...max].every(Number.isSafeInteger))
+			throw new RangeError('Spatial tiles lie outside the safe address range');
+		for (const tile of tiles(min, max))
+			for (const cell of read(tile)) if (overlaps(extent, cell.extent)) yield cell;
+	};
+}
