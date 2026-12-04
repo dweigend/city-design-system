@@ -1,4 +1,3 @@
-import { required } from '../../core/invariant';
 import { readClusters, readNeighbors, type CellRef } from '../address-space';
 import { readFoundationCaps } from './foundation';
 import type { ModuleSite } from './site';
@@ -147,11 +146,18 @@ function removeCell(site: ModuleSite, occupancy: Occupancy, cell: CellRef, count
 }
 
 /** Applies a preset fill, discarding cells without rights and splitting disconnected bodies.
- * Groups within each planned body are allocated in fill order, then split in address order. */
-function applyOccupancy(site: ModuleSite, planned: Occupancy, counter?: number) {
+ * Groups within each planned body are allocated in fill order, then split in address order.
+ * When supplied, previous occupancy is the move baseline and its IDs bound new allocations.
+ * The counter carries forward IDs retired before the previous occupancy. */
+function applyOccupancy(
+	site: ModuleSite,
+	planned: Occupancy,
+	counter?: number,
+	previous?: Occupancy
+) {
 	if (counter !== undefined) validateCounter(counter);
 	const permitted = new Map<CellRef, string>();
-	const first = readFirstCounter(planned);
+	const first = Math.max(readFirstCounter(planned), previous ? readFirstCounter(previous) : 0);
 	const ids = createModuleIds(planned, Math.max(counter ?? first, first));
 	for (const [module, fills] of Map.groupBy(planned, ([, id]) => id)) {
 		const groups = [{ id: module, parcels: new Set<string>() }];
@@ -172,7 +178,7 @@ function applyOccupancy(site: ModuleSite, planned: Occupancy, counter?: number) 
 		}
 	}
 	const result = relabelComponents(site, permitted, readModuleCells(site, permitted), ids);
-	return { ...result, moves: readMoves(planned, result.occupancy) };
+	return { ...result, moves: readMoves(previous ?? planned, result.occupancy) };
 }
 
 /** Applies presets and edits to module occupancy, with an explicit ID counter. */
@@ -186,10 +192,8 @@ function relabelComponents(
 ) {
 	const updated = new Map(occupancy);
 	for (const [module, cells] of modules) {
-		// Traverse only this module's cells, using the original boundaries.
-		const space = site.space;
-		const members = cells.map((id) => required(space.cell(id), 'occupied cell'));
-		const clusters = readClusters({ ...space, cells: members }, () => true);
+		const members = new Set(cells);
+		const clusters = readClusters(site.space, ({ id }) => members.has(id));
 		const byCell = new Map(
 			clusters.flatMap((cluster) => cluster.map((id) => [id, cluster] as const))
 		);

@@ -145,6 +145,9 @@ test('volume rounds half liters up and throws on overflow', () => {
 		);
 	expect(measureTetrahedron(0.002999)).toBe(0);
 	expect(measureTetrahedron(0.003)).toBe(1);
+	expect(measureTetrahedron(0.026999999999999996)).toBe(4);
+	expect(measureTetrahedron(0.027000000000000003)).toBe(5);
+	expect(measureTetrahedron(0.375)).toBe(63);
 	expect(() => measureTetrahedron(1e14)).toThrow(RangeError);
 });
 

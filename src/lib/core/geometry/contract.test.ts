@@ -11,6 +11,7 @@ import {
 	length,
 	measurePointSegmentDistance,
 	measurePolygon,
+	readDyadicIntegers,
 	readVertexMean,
 	scaled,
 	size,
@@ -19,6 +20,13 @@ import {
 	type Vec2,
 	type Vec3
 } from './index';
+
+test('preserves signed normal and subnormal Float64 values in shared dyadic units', () => {
+	expect(readDyadicIntegers([Number.MIN_VALUE, -2 * Number.MIN_VALUE, 0, 1])).toEqual({
+		exponent: -1074,
+		integers: [1n, -2n, 0n, 1n << 1074n]
+	});
+});
 
 test('computes detached metric vector results', () => {
 	const from = Object.freeze([1, 2, 3] as const);

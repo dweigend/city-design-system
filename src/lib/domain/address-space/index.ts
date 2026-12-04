@@ -38,7 +38,7 @@ export type {
 } from './types';
 
 export {
-	/** Reads signed volume from the validated Float64 boundary. Returns undefined for a missing
+	/** Computes exact signed volume from the validated Float64 boundary. Returns undefined for a missing
 	 * address. Rounds to the nearest liter with half liters rounded up (PN-4). Results range
 	 * from zero to Number.MAX_SAFE_INTEGER. Values outside that range throw RangeError. */
 	readCellVolume

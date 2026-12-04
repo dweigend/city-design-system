@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { AddressSpace, CellRef } from '../address-space';
 import { example, fixture } from './example';
 import {
 	modulePorts,
@@ -83,6 +84,63 @@ test('a module site can carry an opaque passport beside the address space', () =
 	expect(carrying.passport).toBe(passport);
 	expect(carrying.space).toBe(site.space);
 	expect(carrying.space).not.toHaveProperty('passport');
+});
+
+test('applying a merge reports moves from previous occupancy and advances past retired IDs', () => {
+	const site = fixture();
+	const previous = new Map([
+		['west', 'm1'],
+		['seam', 'm2']
+	]);
+	const planned = new Map([
+		['west', 'm1'],
+		['seam', 'm1']
+	]);
+	const merged = applyOccupancy(site, planned, undefined, previous);
+	expect(merged.moves).toEqual([{ cell: 'seam', from: 'm2', to: 'm1' }]);
+	expect(merged.occupancy).toEqual(planned);
+	expect(merged.counter).toBe(3);
+
+	const disconnected = new Map(planned).set('upper', 'm1');
+	const split = applyOccupancy(site, disconnected, 2, previous);
+	expect(split.occupancy.get('upper')).toBe('m3');
+	expect(split.counter).toBe(4);
+	expect(split.moves).toEqual(merged.moves);
+});
+
+test('occupancy splitting reads prototype methods on a class-based address space', () => {
+	class PrototypeSpace implements AddressSpace {
+		constructor(private readonly source: AddressSpace) {}
+
+		get cells() {
+			return this.source.cells;
+		}
+
+		cell(id: CellRef) {
+			return this.source.cell(id);
+		}
+
+		boundary(id: CellRef) {
+			return this.source.boundary(id);
+		}
+
+		bayCells(bay: string) {
+			return this.source.bayCells(bay);
+		}
+	}
+
+	const original = fixture();
+	const site = { ...original, space: new PrototypeSpace(original.space) };
+	const preset = new Map([
+		['west', 'm1'],
+		['seam', 'm1'],
+		['east', 'm1']
+	]);
+	const applied = applyOccupancy(site, preset);
+	expect(applied.occupancy).toEqual(preset);
+	expect(removeCell(site, applied.occupancy, 'seam', applied.counter).moves).toEqual([
+		{ cell: 'east', from: 'm1', to: 'm2' }
+	]);
 });
 
 test('a marked foundation foot offers a new body only while its cap is occupied', () => {

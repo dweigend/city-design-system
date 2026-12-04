@@ -232,15 +232,28 @@ function readDyadic(value: number): readonly [mantissa: bigint, exponent: number
 	return [negative ? -mantissa : mantissa, exponent];
 }
 
-function exactTurn(a: Vec2, b: Vec2, c: Vec2): number {
-	const parts = [a[0], a[1], b[0], b[1], c[0], c[1]].map(readDyadic);
+/** Represents finite Float64 values as detached integers in input order with one shared
+ * power-of-two scale. Each original value is exactly its integer times 2 to the exponent. */
+export function readDyadicIntegers(values: readonly number[]): {
+	integers: readonly bigint[];
+	exponent: number;
+} {
+	const parts = values.map(readDyadic);
 	let minExponent = Infinity;
 	for (const [mantissa, exponent] of parts)
 		if (mantissa !== 0n && exponent < minExponent) minExponent = exponent;
-	if (!Number.isFinite(minExponent)) return 0;
-	const [ax, ay, bx, by, cx, cy] = parts.map(([mantissa, exponent]) =>
-		mantissa === 0n ? 0n : mantissa << BigInt(exponent - minExponent)
-	);
+	return {
+		exponent: Number.isFinite(minExponent) ? minExponent : 0,
+		integers: parts.map(([mantissa, exponent]) =>
+			mantissa === 0n ? 0n : mantissa << BigInt(exponent - minExponent)
+		)
+	};
+}
+
+function exactTurn(a: Vec2, b: Vec2, c: Vec2): number {
+	const {
+		integers: [ax, ay, bx, by, cx, cy]
+	} = readDyadicIntegers([a[0], a[1], b[0], b[1], c[0], c[1]]);
 	const determinant = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
 	return determinant > 0n ? 1 : determinant < 0n ? -1 : 0;
 }
