@@ -46,6 +46,12 @@ export const settings = defineSettings({
 		principle: 'FORM-5',
 		rationale: 'Leaves room for the visible connector between two bodies.'
 	},
+	pointKeyDecimals: {
+		value: 6,
+		unit: 'count',
+		meaning: 'Decimals of a 3D point key that joins the corners of neighbouring faces',
+		rationale: 'Micrometre keys join corners that two faces compute from the same joints.'
+	},
 	normalMergeCosine: {
 		value: 0.999,
 		unit: 'ratio',
@@ -123,24 +129,6 @@ export const settings = defineSettings({
 		unit: 'm',
 		meaning: 'Depth of the parcel plinth below the ground',
 		principle: 'FORM-8'
-	},
-	ghostOpacity: {
-		value: 0.12,
-		unit: 'ratio',
-		meaning: 'Fill opacity of an empty cell offered for a module',
-		rationale: 'Visible enough to aim at, faint enough to keep the modules legible.'
-	},
-	guideOpacity: {
-		value: 0.22,
-		unit: 'ratio',
-		meaning: 'Line opacity of the grid guide',
-		principle: 'GRID-8'
-	},
-	guideStrokePx: {
-		value: 1,
-		unit: 'px',
-		meaning: 'Line width of the grid guide',
-		principle: 'GRID-8'
 	},
 	clickSlopPx: {
 		value: 6,

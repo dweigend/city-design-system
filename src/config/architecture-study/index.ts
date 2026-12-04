@@ -229,6 +229,31 @@ export const settings = defineSettings({
 		meaning: 'Membrane side light offset',
 		rationale: 'Retains a quiet membrane color.'
 	},
+	moduleGhostOpacity: {
+		value: 0.12,
+		unit: 'ratio',
+		meaning: 'Fill opacity of an empty cell the module study offers for growth',
+		rationale: 'Visible enough to aim at, faint enough to keep the modules legible.'
+	},
+	moduleGuideOpacity: {
+		value: 0.22,
+		unit: 'ratio',
+		meaning: 'Line opacity of the module study grid guide',
+		principle: 'GRID-8'
+	},
+	moduleGuideHiddenOpacity: {
+		value: 0,
+		unit: 'ratio',
+		meaning: 'Share of the guide line opacity kept behind a module body',
+		principle: 'GRID-8',
+		rationale: 'The guide stays an aid: lines behind bodies are left out.'
+	},
+	moduleGuideStrokePx: {
+		value: 1,
+		unit: 'px',
+		meaning: 'Line width of the module study grid guide',
+		principle: 'GRID-8'
+	},
 	tubeJointIndex: {
 		value: 2,
 		unit: 'index',

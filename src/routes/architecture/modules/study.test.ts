@@ -58,22 +58,35 @@ describe.each(
 	});
 });
 
-test('a cell joins the selected module only where the building rights permit', () => {
-	const shared = createSite(planGridChoices[0], latticeChoices[0]);
-	const own = createSite(planGridChoices[0], latticeChoices[0], [['west'], ['east']]);
-	for (const site of [shared, own]) {
-		const west = site.space.cells.find(
-			(cell) => site.parcelOf(cell) === 'west' && site.space.levelOf(cell) === 0
-		) as string;
-		const start = addCell(site, new Map(), west);
-		const across = site.space
-			.boundary(west)
-			.map(({ across }) => across)
-			.find((cell) => cell !== null && site.parcelOf(cell) === 'east');
-		if (!across) continue;
-		const joined = addCell(site, start.occupancy, across, start.module);
-		expect(joined.module === start.module).toBe(site === shared);
-	}
+/** A west and an east ground cell that name each other across one shared face. */
+function seamPair(site: Site) {
+	const ground = (parcel: string) =>
+		site.space.cells.filter(
+			(cell) => site.parcelOf(cell) === parcel && site.space.levelOf(cell) === 0
+		);
+	for (const west of ground('west'))
+		for (const face of site.space.boundary(west)) {
+			const east = face.across;
+			if (east === null || site.parcelOf(east) !== 'east') continue;
+			const back = site.space.boundary(east).find(({ across }) => across === west);
+			if (back?.id === face.id) return { west, east };
+		}
+	return undefined;
+}
+
+describe.each(planGridChoices)('building rights on the %s grid (FORM-12)', (grid) => {
+	test('a seam cell joins across the parcels with shared rights and not without', () => {
+		const shared = createSite(grid, latticeChoices[0]);
+		const own = createSite(grid, latticeChoices[0], [['west'], ['east']]);
+		for (const site of [shared, own]) {
+			const pair = seamPair(site);
+			expect(pair).toBeDefined();
+			const { west, east } = pair as NonNullable<typeof pair>;
+			const start = addCell(site, new Map(), west, 1);
+			const joined = addCell(site, start.occupancy, east, start.counter, start.module);
+			expect(joined.module === start.module).toBe(site === shared);
+		}
+	});
 });
 
 test('two cells of one module make one body and no connector; removal splits it', () => {
@@ -85,15 +98,16 @@ test('two cells of one module make one body and no connector; removal splits it'
 	const c = site.space
 		.boundary(b)
 		.find(({ across }) => across && across !== a && ground.includes(across))?.across as string;
-	let occupancy = addCell(site, new Map(), a).occupancy;
-	occupancy = addCell(site, occupancy, b, 'm1').occupancy;
-	occupancy = addCell(site, occupancy, c, 'm1').occupancy;
+	const first = addCell(site, new Map(), a, 1);
+	let occupancy = addCell(site, first.occupancy, b, first.counter, 'm1').occupancy;
+	occupancy = addCell(site, occupancy, c, first.counter, 'm1').occupancy;
 	expect([...readModuleCells(site, occupancy).keys()]).toEqual(['m1']);
 	const bodies = readModuleBodies(site, occupancy);
 	expect(readConnections({ site, occupancy, bodies }, [], true)).toEqual([]);
-	const split = removeCell(site, occupancy, b);
-	expect([...readModuleCells(site, split).keys()]).toEqual(['m1', 'm2']);
-	expect(() => addCell(site, new Map(), 'nowhere')).toThrow(RangeError);
+	const split = removeCell(site, occupancy, b, first.counter);
+	expect([...readModuleCells(site, split.occupancy).keys()]).toEqual(['m1', 'm2']);
+	expect(split.counter).toBe(3);
+	expect(() => addCell(site, new Map(), 'nowhere', 1)).toThrow(RangeError);
 });
 
 test('a port click pair places a fitting connection and rejects one that does not fit', () => {

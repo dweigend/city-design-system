@@ -399,9 +399,9 @@ const grid: DesignPrinciple[] = [
 		id: 'GRID-7',
 		page: 'grid',
 		title: 'Every cell is a spanned space',
-		rule: 'Every cell of the 3D city grid is a spanned space, a polyhedron such as a tetrahedron, hexahedron, octahedron, pyramid, dodecahedron or icosahedron, holding exactly one filling: empty, a bridge or connection, or a house.',
+		rule: 'Every cell of the 3D city grid is a spanned space, a polyhedron such as a tetrahedron, hexahedron, octahedron, pyramid, dodecahedron or icosahedron, that stays free or is reserved for exactly one module, while a connection such as a gangway only crosses a free cell.',
 		reason:
-			'The spanned space appears already when the city is generated, not as a special object. Paths, bridges and houses are fillings of the same cells, so the principle returns wherever the city builds. Several occupied cells may name the same module ID: each still holds one filling, and together they are one body without joints inside.',
+			'The spanned space appears already when the city is generated, not as a special object. Modules hold cells exclusively, and several cells may name the same module ID, which makes them one body without joints inside. Paths, bridges and gangways do not reserve a cell; they pass through free cells between the bodies they join.',
 		decided: '2026-12-04',
 		demo: { route: '/architecture/modules', label: 'Grow one module over several cells' }
 	},

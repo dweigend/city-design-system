@@ -2,11 +2,16 @@ import { defaults, examplePreset } from '../../../config/module-study';
 import type { CellRef } from './address';
 import { placeConnection, type ConnectionSpec } from './connections';
 import { readModuleBodies, toRef } from './modules';
-import type { Occupancy } from './occupancy';
+import { readFirstCounter, type Occupancy } from './occupancy';
 import type { Site } from './site';
 
-/** What the designer has built: the occupancy and the connections placed directly. */
-export type StudyState = Readonly<{ occupancy: Occupancy; placed: readonly ConnectionSpec[] }>;
+/** What the designer has built: the occupancy, the connections placed directly and the module
+ * counter that names the next new body. */
+export type StudyState = Readonly<{
+	occupancy: Occupancy;
+	placed: readonly ConnectionSpec[];
+	counter: number;
+}>;
 
 /** Plan cells along the shared seam on one side, ordered from the street. Plan corners are
  * keyed by their rounded position, so the seam is read from the keys. */
@@ -44,7 +49,11 @@ export function createExample(site: Site): StudyState {
 				if (bays.has(cell)) occupancy.set(cell, `m${index + 1}`);
 			}
 	}
-	return { occupancy, placed: placeExampleGangway(site, occupancy) };
+	return {
+		occupancy,
+		placed: placeExampleGangway(site, occupancy),
+		counter: readFirstCounter(occupancy)
+	};
 }
 
 /** The first pair of span and tower ports a gangway fits. */

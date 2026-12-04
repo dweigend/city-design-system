@@ -21,17 +21,24 @@ export function clickModule(site: Site, session: StudySession, hit?: StudyHit): 
 	const { state } = session;
 	if (!hit) return { state };
 	if (hit.kind === 'growth') {
-		const added = addCell(site, state.occupancy, hit.cell, session.selected);
-		return { state: { ...state, occupancy: added.occupancy }, selected: added.module };
+		const added = addCell(site, state.occupancy, hit.cell, state.counter, session.selected);
+		return { state: settle(site, state, added), selected: added.module };
 	}
 	if (hit.module !== session.selected) return { state, selected: hit.module };
-	const occupancy = removeCell(site, state.occupancy, hit.cell);
-	const next = { occupancy, placed: state.placed };
-	const stays = [...occupancy.values()].includes(hit.module);
-	return {
-		state: { occupancy, placed: prunePlaced(site, next) },
-		selected: stays ? hit.module : undefined
-	};
+	const removed = removeCell(site, state.occupancy, hit.cell, state.counter);
+	const stays = [...removed.occupancy.values()].includes(hit.module);
+	return { state: settle(site, state, removed), selected: stays ? hit.module : undefined };
+}
+
+/** The state after an occupancy change: placed connections that no longer fit are dropped at
+ * once, so a later change never brings them back. */
+function settle(
+	site: Site,
+	state: StudyState,
+	{ occupancy, counter }: Pick<StudyState, 'occupancy' | 'counter'>
+): StudyState {
+	const next = { occupancy, counter, placed: state.placed };
+	return { ...next, placed: prunePlaced(site, next) };
 }
 
 /** Connection tool: the first port click picks end A; the second places the first catalog type

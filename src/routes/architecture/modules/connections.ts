@@ -1,16 +1,9 @@
 import { createCatalog } from '../../../lib/core/catalog';
-import {
-	crossProduct,
-	displacement,
-	dotProduct,
-	scaled,
-	sum,
-	unitVector,
-	type Vec3
-} from '../../../lib/core/geometry';
+import { displacement, scaled, sum, type Vec3 } from '../../../lib/core/geometry';
 import { readPortPoint, type ObjectPort } from '../../../lib/core/object';
 import { defaults, interpretations } from '../../../config/module-study';
 import { readLoopCentre } from './address';
+import { readGangwayDeck } from './gangway-deck';
 import { indexPorts, refKey, toRef, type ModuleBody, type PortRef, type PortRole } from './modules';
 import type { Occupancy } from './occupancy';
 import type { Site } from './site';
@@ -107,50 +100,11 @@ const collar: ConnectionType = {
 	}
 };
 
-/** Deck height at a port: the floor of its cell plus the body inset, where a body standing on
- * that storey begins. */
-function deckZ(site: Site, port: Port) {
-	const loops = site.space.boundary(port.role.cell).flatMap(({ loop }) => loop);
-	return Math.min(...loops.map(([, , z]) => z)) + defaults.moduleInsetM;
-}
-
-function deckEnd(port: Port, side: Vec3, z: number): Vec3[] {
-	const [x, y] = port.frame.origin;
-	const top: Vec3 = [x, y, z];
-	const low = sum(top, [0, 0, -defaults.gangwayDeckThicknessM]);
-	return [sum(top, side), sum(top, scaled(side, -1)), sum(low, scaled(side, -1)), sum(low, side)];
-}
-
-/** Why two ports do not face each other over a short horizontal span, or undefined. */
-function facingFault(a: Port, b: Port) {
-	const [dx, dy] = displacement(a.frame.origin, b.frame.origin);
-	const span = Math.hypot(dx, dy);
-	if (!(span > 0) || span > defaults.gangwayMaxSpanM) return 'span';
-	const towards: Vec3 = [dx / span, dy / span, 0];
-	const facing =
-		dotProduct(towards, a.frame.normal) >= defaults.facingMinCosine &&
-		dotProduct(scaled(towards, -1), b.frame.normal) >= defaults.facingMinCosine;
-	return facing ? undefined : 'not facing';
-}
-
-/** Why two side ports cannot hold a gangway over the gap between them, or undefined. */
-function gangwayFault(a: Port, b: Port, { site, occupancy }: ConnectionSite) {
-	if (a.role.facing !== 'side' || b.role.facing !== 'side') return 'not a side';
-	if (a.socket === b.socket) return 'touching';
-	const fault = facingFault(a, b);
-	if (fault) return fault;
-	if (site.space.levelOf(a.role.cell) !== site.space.levelOf(b.role.cell)) return 'not level';
-	for (const { across } of [a.role, b.role])
-		if (across === null || occupancy.has(across)) return 'gap not empty';
-	return undefined;
-}
-
 /** A gangway decks the empty gap between two side ports that face each other on one level. */
 const gangway: ConnectionType = {
 	id: 'gangway',
 	suggest(site) {
-		const { bodies } = site;
-		const sides = bodies.flatMap(({ ports }) =>
+		const sides = site.bodies.flatMap(({ ports }) =>
 			ports.filter(({ role }) => role.facing === 'side' && role.across !== null)
 		);
 		const byGap = Map.groupBy(sides, ({ role }) => role.across as string);
@@ -158,7 +112,7 @@ const gangway: ConnectionType = {
 			ports.flatMap((a, i) =>
 				ports
 					.slice(i + 1)
-					.filter((b) => a.owner !== b.owner && !gangwayFault(a, b, site))
+					.filter((b) => typeof readGangwayDeck(a, b, site.site, site.occupancy) !== 'string')
 					.map((b) => spec('gangway', toRef(a), toRef(b), 'suggested'))
 			)
 		);
@@ -166,13 +120,9 @@ const gangway: ConnectionType = {
 	fit(connection, site) {
 		const ends = readEnds(connection, site);
 		if (typeof ends === 'string') return reject(ends);
-		const [a, b] = ends;
-		const fault = gangwayFault(a, b, site);
-		if (fault) return reject(fault);
-		const along = displacement(a.frame.origin, b.frame.origin);
-		const side = scaled(unitVector(crossProduct(along, [0, 0, 1])), defaults.gangwayWidthM / 2);
-		const z = deckZ(site.site, a);
-		return { fits: true, function: 'passage', from: deckEnd(a, side, z), to: deckEnd(b, side, z) };
+		const deck = readGangwayDeck(...ends, site.site, site.occupancy);
+		if (typeof deck === 'string') return reject(deck);
+		return { fits: true, function: 'passage', ...deck };
 	}
 };
 

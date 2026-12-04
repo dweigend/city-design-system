@@ -18,9 +18,13 @@ export function readModuleCells(site: Site, occupancy: Occupancy) {
 const idNumber = (id: string) => Number(id.slice(1));
 const compareIds = (a: string, b: string) => idNumber(a) - idNumber(b) || (a < b ? -1 : +(a > b));
 
-/** The next free module ID, `m` and a counter. */
-function nextModuleId(occupancy: Occupancy) {
-	return `m${Math.max(0, ...[...occupancy.values()].map(idNumber)) + 1}`;
+/** Module ID of a counter value: `m` and the number. */
+const moduleId = (counter: number) => `m${counter}`;
+
+/** The first counter value above every module ID in the occupancy. A study keeps its counter
+ * from then on, so a deleted ID is never handed out again. */
+export function readFirstCounter(occupancy: Occupancy) {
+	return Math.max(0, ...[...occupancy.values()].map(idNumber)) + 1;
 }
 
 /** Whether the building rights let one body cover all these parcels. */
@@ -40,40 +44,63 @@ export function canJoin(site: Site, occupancy: Occupancy, module: string, cell: 
 	return rightsPermit(site, parcels);
 }
 
-/** Adds an empty cell: it joins `into` when allowed, otherwise it starts a new module. Returns
- * the occupancy and the module the cell now belongs to. Unknown or occupied cells throw. */
-export function addCell(site: Site, occupancy: Occupancy, cell: CellRef, into?: string) {
+/** Adds an empty cell: it joins `into` when allowed, otherwise it starts a new module with the
+ * ID of `counter`. Returns the occupancy, the module the cell now belongs to and the next
+ * counter. Unknown or occupied cells throw. */
+export function addCell(
+	site: Site,
+	occupancy: Occupancy,
+	cell: CellRef,
+	counter: number,
+	into?: string
+) {
 	if (!site.space.cells.includes(cell)) throw new RangeError(`Unknown study cell ${cell}`);
 	if (occupancy.has(cell)) throw new RangeError(`Occupied study cell ${cell}`);
-	const module =
-		into !== undefined && canJoin(site, occupancy, into, cell) ? into : nextModuleId(occupancy);
-	return { occupancy: new Map(occupancy).set(cell, module) as Occupancy, module };
+	const joins = into !== undefined && canJoin(site, occupancy, into, cell);
+	const module = joins ? into : moduleId(counter);
+	return {
+		occupancy: new Map(occupancy).set(cell, module) as Occupancy,
+		module,
+		counter: joins ? counter : counter + 1
+	};
 }
 
 /** Removes a cell. A module split into several face-connected parts keeps its ID on the part
- * holding its first cell; every other part takes a new ID. */
-export function removeCell(site: Site, occupancy: Occupancy, cell: CellRef): Occupancy {
+ * holding its first cell; every other part takes the next counter ID. */
+export function removeCell(site: Site, occupancy: Occupancy, cell: CellRef, counter: number) {
 	const module = occupancy.get(cell);
-	if (module === undefined) return occupancy;
-	const next = new Map(occupancy);
-	next.delete(cell);
-	const rest = site.space.cells.filter((other) => next.get(other) === module);
+	if (module === undefined) return { occupancy, counter };
+	let next = counter;
+	const remaining = new Map(occupancy);
+	remaining.delete(cell);
+	const updated = new Map(remaining);
+	const rest = site.space.cells.filter((other) => remaining.get(other) === module);
 	const seen = new Set<CellRef>();
 	for (const [index, start] of rest.entries()) {
 		if (seen.has(start)) continue;
-		const id = index === 0 ? module : nextModuleId(next);
-		const queue = [start];
-		seen.add(start);
-		for (const current of queue) {
-			next.set(current, id);
-			for (const neighbour of readNeighbours(site.space, current))
-				if (next.get(neighbour) === module && !seen.has(neighbour)) {
-					seen.add(neighbour);
-					queue.push(neighbour);
-				}
-		}
+		const id = index === 0 ? module : moduleId(next++);
+		for (const part of readPart(site, remaining, module, start, seen)) updated.set(part, id);
 	}
-	return next;
+	return { occupancy: updated as Occupancy, counter: next };
+}
+
+/** The face-connected cells of one module reached from a start cell, marked as seen. */
+function readPart(
+	site: Site,
+	occupancy: Occupancy,
+	module: string,
+	start: CellRef,
+	seen: Set<CellRef>
+) {
+	const queue = [start];
+	seen.add(start);
+	for (const current of queue)
+		for (const neighbour of readNeighbours(site.space, current))
+			if (occupancy.get(neighbour) === module && !seen.has(neighbour)) {
+				seen.add(neighbour);
+				queue.push(neighbour);
+			}
+	return queue;
 }
 
 /** Empty cells offered for a module: every cell across a face of a module, or every ground cell

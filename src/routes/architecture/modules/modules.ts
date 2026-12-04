@@ -31,7 +31,8 @@ export type ModuleBody = Readonly<{
 	ports: readonly ObjectPort<PortRole>[];
 }>;
 
-const pointKey = (point: Vec3) => point.map((value) => value.toFixed(6)).join(',');
+const pointKey = (point: Vec3) =>
+	point.map((value) => value.toFixed(defaults.pointKeyDecimals)).join(',');
 
 export function readFacing([, , z]: Vec3): PortFacing {
 	if (Math.abs(z) <= defaults.sideNormalMaxZ) return 'side';

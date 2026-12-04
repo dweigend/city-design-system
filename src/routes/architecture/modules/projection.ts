@@ -1,8 +1,10 @@
 import type { Vec3 } from '../../../lib/core/geometry';
 import { projectStructure } from '../../../lib/scene/structure-projection';
-import { moduleStudySurfaces } from '../../../lib/scene/architecture-projection';
-import { resolveSurfaces, type Drawable } from '../../../lib/scene/surface';
-import { defaults } from '../../../config/module-study';
+import {
+	projectModuleGuide,
+	projectModuleStudyParts
+} from '../../../lib/scene/architecture-projection';
+import type { Drawable } from '../../../lib/scene/surface';
 import { readConnections, type ConnectionSpec } from './connections';
 import type { StudyState } from './example';
 import { indexPorts, readBodyPatches, readModuleBodies, refKey, type PortRef } from './modules';
@@ -33,23 +35,13 @@ export function readStudy(site: Site, state: StudyState, view: StudyView) {
 	return { bodies, growth, connections, connectionSite, loadPath };
 }
 
-/** The lattice edges as faint lines: the construction guide (GRID-8). */
-function projectGuide(site: Site): Drawable {
+/** The lattice edges as endpoint pairs for the construction guide (GRID-8). */
+function readGuideSegments(site: Site) {
 	const positions = new Map(site.lattice.nodes.map(({ id, position }) => [id, position]));
-	const strokeSegments = site.lattice.edges.flatMap(({ from, to }) => [
+	return site.lattice.edges.flatMap(({ from, to }) => [
 		...(positions.get(from) as Vec3),
 		...(positions.get(to) as Vec3)
 	]);
-	const color = '--blueprint';
-	return {
-		id: 'module-study-guide',
-		shape: { kind: 'mesh', positions: [], indices: [] },
-		color,
-		finish: 'line',
-		fillVisible: false,
-		strokeSegments,
-		stroke: { color, width: defaults.guideStrokePx, opacity: defaults.guideOpacity, hidden: 0 }
-	};
 }
 
 /** Frame members (frame system only), plinths, bodies, growth cells, connections, port
@@ -68,14 +60,12 @@ export function projectStudy(site: Site, state: StudyState, view: StudyView): Dr
 		picked: port(view.picked),
 		rejected: port(view.rejected)
 	});
-	const parts = resolveSurfaces(object, moduleStudySurfaces).map((part) =>
-		part.id.startsWith('ghost/') ? { ...part, fillAlpha: defaults.ghostOpacity } : part
-	);
+	const parts = projectModuleStudyParts(object);
 	const frame =
 		view.system === 'frame'
 			? projectStructure(study.loadPath.graph, { supportPlacement: 'above-ground' })
 			: [];
-	return [...frame, ...parts, ...(view.guide ? [projectGuide(site)] : [])];
+	return [...frame, ...parts, ...(view.guide ? [projectModuleGuide(readGuideSegments(site))] : [])];
 }
 
 /** Placed connections that still fit the current state. */

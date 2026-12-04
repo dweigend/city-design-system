@@ -64,8 +64,14 @@ export {
 	/** Cut plane through the face-docking specimen. */
 	dockingSection
 } from './docking';
-/** Color and finish of the plinth, module, collar, deck and gangway slots of the module study. */
-export { moduleStudySurfaces } from './module-surfaces';
+export {
+	/** Color and finish of the module-study slots. */
+	moduleStudySurfaces,
+	/** Paints the module-study object, with growth cells kept faint. */
+	projectModuleStudyParts,
+	/** Draws the module-study grid guide as faint lines. */
+	projectModuleGuide
+} from './module-surfaces';
 export {
 	/** Formats the occupancy and dimensions of a court house. */
 	readHouseReadings,
