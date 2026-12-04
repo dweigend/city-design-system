@@ -19,6 +19,7 @@
 	import { projectStudy, readStudy } from './projection';
 	import GraphPanel from './GraphPanel.svelte';
 	import { ModuleStudy, studyInputs, subdivisions } from './study-model.svelte';
+	import { studyNumberControls } from './study-graph';
 
 	const items = (values: readonly string[], labels: Record<string, string>) =>
 		values.map((value) => ({ value, label: labels[value] }));
@@ -82,6 +83,22 @@
 				onChange: (value: string | number) => study.setLattice(value)
 			},
 			{
+				...studyNumberControls.storeys,
+				value: study.parameters.storeys,
+				commit: 'release',
+				onChange: (value: number) => study.setParameter('storeys', value)
+			},
+			...(study.doc.nodes.some(({ op }) => op === 'grow-along-axis')
+				? [
+						{
+							...studyNumberControls.steps,
+							value: study.parameters.steps,
+							commit: 'release' as const,
+							onChange: (value: number) => study.setParameter('steps', value)
+						}
+					]
+				: []),
+			{
 				id: 'guide',
 				label: 'Grid guide',
 				kind: 'boolean',
@@ -102,6 +119,7 @@
 	const studyView = $derived({
 		system: study.system,
 		suggestions: study.suggestions,
+		generated: study.parameters.steps > 0,
 		guide,
 		selected: study.current.selected,
 		picked: study.current.picked,

@@ -9,6 +9,7 @@
 
 	function shown(parameter: NonNullable<GraphEditorNodeView['parameters']>[number]) {
 		if (parameter.kind === 'boolean') return parameter.value ? 'on' : 'off';
+		if (parameter.kind === 'number') return String(parameter.value);
 		return (
 			parameter.options.find(({ value }) => value === parameter.value)?.label ?? parameter.value
 		);

@@ -8,7 +8,13 @@ import { createStudyDoc, type StudyParameters } from './study-graph';
 import { createStudyRunner } from './study-runner';
 import { createStudyPlan, readStudySite } from './study-site';
 
-const parameters: StudyParameters = { lattice: defaultLattice, suggestions: true, system: 'stack' };
+const parameters: StudyParameters = {
+	lattice: defaultLattice,
+	storeys: 4,
+	steps: 0,
+	suggestions: true,
+	system: 'stack'
+};
 const canonical = createStudyDoc(parameters);
 const plan = { revision: defaultPlanGrid, value: createStudyPlan(defaultPlanGrid) };
 
@@ -26,6 +32,7 @@ function readStudy(doc: GraphDoc) {
 	const state = createExample(site);
 	const bindings = {
 		plan,
+		edits: { revision: 'no-edits', value: new Map() },
 		occupancy: { revision: runner.readRevision(state.occupancy), value: state.occupancy },
 		placed: { revision: runner.readRevision(state.placed), value: state.placed }
 	};

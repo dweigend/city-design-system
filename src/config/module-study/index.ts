@@ -14,11 +14,35 @@ export const settings = defineSettings({
 		meaning: 'Depth of both study parcels from the street',
 		rationale: 'Three strip rows deep, so a module can run along the shared seam.'
 	},
-	storeys: {
+	defaultStoreys: {
 		value: 4,
 		unit: 'storeys',
-		meaning: 'Storeys of the address space above the parcels',
+		meaning: 'Initial storeys of the address space above the parcels',
 		principle: 'GRID-8'
+	},
+	minStoreys: {
+		value: 1,
+		unit: 'storeys',
+		meaning: 'Smallest address space above the parcels',
+		principle: 'GRID-8'
+	},
+	maxStoreys: {
+		value: 32,
+		unit: 'storeys',
+		meaning: 'Tallest address space above the parcels',
+		principle: 'GRID-8'
+	},
+	defaultGrowthSteps: {
+		value: 0,
+		unit: 'count',
+		meaning: 'Initial growth steps along the vertical core',
+		rationale: 'The study opens on the editable manual preset.'
+	},
+	growthBranchStoreys: {
+		value: 5,
+		unit: 'storeys',
+		meaning: 'Maximum height of the tallest lateral branch',
+		rationale: 'Lower grounded neighbors form a base as the core grows above them.'
 	},
 	studyStoreyHeightM: {
 		value: 3,

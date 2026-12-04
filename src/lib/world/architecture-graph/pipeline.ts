@@ -11,9 +11,14 @@ import type { ArchitectureSite } from '../architecture-site';
 import type { StructureSite } from '../architecture-structure';
 import type { AddressSpaceParameters } from './address-space';
 import { operations } from './operations';
+import { growAlongAxisOp, type GrowthParameters } from './grow-along-axis';
 
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
-type OccupiedSite = Readonly<{ connectionSite: ConnectionSite; structureSite: StructureSite }>;
+type OccupiedSite = Readonly<{
+	connectionSite: ConnectionSite;
+	structureSite: StructureSite;
+	occupancy: Occupancy;
+}>;
 
 /** Builds the shared connection and structure views of an occupied architecture site. */
 export function createOccupiedSite(
@@ -26,15 +31,18 @@ export function createOccupiedSite(
 		occupancy,
 		bodies: bodies ?? readModuleBodies(moduleSite, occupancy)
 	};
-	return { connectionSite: occupied, structureSite: occupied };
+	return { connectionSite: occupied, structureSite: occupied, occupancy };
 }
 
 // The pipeline composes existing addressed cells and occupancy before the connector and bearing ops.
 /** Derives occupied module bodies once for connection and bearing operations. */
 export const occupiedSiteOp = Object.freeze({
 	id: 'occupied-site' as const,
-	ports: { inputs: ['site', 'occupancy'], outputs: ['connectionSite', 'structureSite'] },
-	version: '1',
+	ports: {
+		inputs: ['site', 'occupancy'],
+		outputs: ['connectionSite', 'structureSite', 'occupancy']
+	},
+	version: '2',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'site' },
@@ -42,7 +50,8 @@ export const occupiedSiteOp = Object.freeze({
 		],
 		outputs: [
 			{ name: 'connectionSite', kind: 'connection-site' },
-			{ name: 'structureSite', kind: 'structure-site' }
+			{ name: 'structureSite', kind: 'structure-site' },
+			{ name: 'occupancy', kind: 'occupancy' }
 		]
 	},
 	run: (input) => ({ ok: true, value: createOccupiedSite(input) }),
@@ -53,11 +62,16 @@ export const occupiedSiteOp = Object.freeze({
 } satisfies Op<OccupiedSiteInput, OccupiedSite, undefined>);
 
 /** Registry for the architecture pipeline, including its occupancy adapter. */
-export const architecturePipelineRegistry = createOpRegistry([...operations, occupiedSiteOp]);
+export const architecturePipelineRegistry = createOpRegistry([
+	...operations,
+	growAlongAxisOp,
+	occupiedSiteOp
+]);
 
 /** Settings for the plan, connection, and bearing stages in the shared pipeline. */
 export type ArchitecturePipelineParameters = Readonly<{
 	addressSpace: AddressSpaceParameters;
+	growth?: GrowthParameters;
 	suggestions: boolean;
 	system: string;
 }>;
@@ -65,6 +79,7 @@ export type ArchitecturePipelineParameters = Readonly<{
 /** Wires the plan, occupancy and placements through addressing, connections, bearings and gravity. */
 export function createArchitecturePipelineDoc({
 	addressSpace,
+	growth,
 	suggestions,
 	system
 }: ArchitecturePipelineParameters): GraphDoc {
@@ -72,6 +87,7 @@ export function createArchitecturePipelineDoc({
 		format: 'dataflow/1',
 		nodes: [
 			{ id: 'address-space', op: 'address-space', params: addressSpace },
+			...(growth ? [{ id: 'grow-along-axis', op: 'grow-along-axis', params: growth }] : []),
 			{ id: 'occupied-site', op: 'occupied-site' },
 			{ id: 'connect', op: 'connect', params: { suggestions } },
 			{ id: 'bear', op: 'bear', params: { system } },
@@ -79,10 +95,31 @@ export function createArchitecturePipelineDoc({
 		],
 		inputs: [
 			{ id: 'plan', kind: 'plan', to: { node: 'address-space', port: 'plan' } },
-			{ id: 'occupancy', kind: 'occupancy', to: { node: 'occupied-site', port: 'occupancy' } },
+			{
+				id: 'occupancy',
+				kind: 'occupancy',
+				to: { node: growth ? 'grow-along-axis' : 'occupied-site', port: 'occupancy' }
+			},
+			...(growth
+				? [{ id: 'edits', kind: 'occupancy-edits', to: { node: 'grow-along-axis', port: 'edits' } }]
+				: []),
 			{ id: 'placed', kind: 'connection-specs', to: { node: 'connect', port: 'placed' } }
 		],
 		edges: [
+			...(growth
+				? [
+						{
+							id: 'growth-site',
+							from: { node: 'address-space', port: 'site' },
+							to: { node: 'grow-along-axis', port: 'site' }
+						},
+						{
+							id: 'grown-occupancy',
+							from: { node: 'grow-along-axis', port: 'occupancy' },
+							to: { node: 'occupied-site', port: 'occupancy' }
+						}
+					]
+				: []),
 			{
 				id: 'addressed-site',
 				from: { node: 'address-space', port: 'site' },
@@ -121,6 +158,7 @@ export function createArchitecturePipelineDoc({
 		],
 		outputs: {
 			site: { node: 'address-space', port: 'site' },
+			...(growth && { occupancy: { node: 'occupied-site', port: 'occupancy' } }),
 			placed: { node: 'connect', port: 'placed' },
 			connections: { node: 'connect', port: 'connections' },
 			placement: { node: 'connect', port: 'placement' },

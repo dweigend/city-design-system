@@ -12,6 +12,7 @@ export type GraphEditorPort = Readonly<{
 export type GraphEditorParameter = Readonly<{ id: string; label: string }> &
 	(
 		| Readonly<{ kind: 'boolean'; value: boolean }>
+		| Readonly<{ kind: 'number'; value: number; min: number; max: number; step: number }>
 		| Readonly<{
 				kind: 'choice';
 				value: string;
@@ -61,7 +62,7 @@ export type GraphEditorChange =
 			kind: 'parameter';
 			nodeId: string;
 			parameterId: string;
-			value: string | boolean;
+			value: string | boolean | number;
 	  }>;
 
 /** A node placed for display, with its diagnostics and the names of ports that carry one. */

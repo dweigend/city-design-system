@@ -66,10 +66,12 @@
 	});
 
 	function control(nodeId: string, parameter: GraphEditorParameter): InspectorControl {
-		const change = (value: string | boolean) =>
+		const change = (value: string | boolean | number) =>
 			onChange({ kind: 'parameter', nodeId, parameterId: parameter.id, value });
 		if (parameter.kind === 'boolean')
 			return { ...parameter, default: parameter.value, onChange: change };
+		if (parameter.kind === 'number')
+			return { ...parameter, default: parameter.value, commit: 'release', onChange: change };
 		return {
 			...parameter,
 			default: parameter.value,

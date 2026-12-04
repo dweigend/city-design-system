@@ -1400,6 +1400,8 @@
 		white-space: normal;
 	}
 
+	/* Keep the study controls visible as the address controls grow beyond the stage height. */
+	.demo-shell:not(:fullscreen):has(> .demo-stage > .module-graph-split) > .sidebar { max-block-size: none; }
 	/* Module study: the graph panel sits beside the stage and stacks under it on narrow screens. */
 	.module-graph-split[data-graph-open] {
 		display: grid;

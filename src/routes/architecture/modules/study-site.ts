@@ -17,7 +17,7 @@ const {
 	parcelWidthM: width,
 	parcelDepthM: depth,
 	studyStoreyHeightM: levelHeightM,
-	storeys
+	defaultStoreys: storeys
 } = defaults;
 const carrierSizing = { length: defaults.carrierLengthM, width: defaults.carrierWidthM };
 
@@ -139,7 +139,11 @@ export function createStudyPlan(
 }
 
 /** Uniform lattice sizing of the study. */
-export const studySizing = Object.freeze({ datumZ: 0, levelHeightM });
+export const studySizing = Object.freeze({
+	datumZ: 0,
+	levelHeightM,
+	maxLevels: defaults.maxStoreys
+});
 
 /** Adds the display parcels and building rights of the study to an addressed site. */
 export function readStudySite(

@@ -47,15 +47,23 @@
 	function toParameter(control: InspectorControl): GraphEditorParameter[] {
 		const { id, label } = control;
 		if (control.kind === 'boolean') return [{ id, label, kind: 'boolean', value: control.value }];
-		if (control.kind === 'number') return [];
+		if (control.kind === 'number') {
+			const { value, min, max, step } = control;
+			return [{ id, label, kind: 'number', value, min, max, step }];
+		}
 		const options = control.options.map((option) => ({ ...option, value: String(option.value) }));
 		return [{ id, label, kind: 'choice', value: String(control.value), options }];
 	}
 
 	/** Input nodes stand for sidebar settings, so their parameters go to the sidebar control. */
-	function setInputParameter(inputId: string, parameterId: string, value: string | boolean) {
+	function setInputParameter(
+		inputId: string,
+		parameterId: string,
+		value: string | boolean | number
+	) {
 		const control = readOwnRecord(inputControls, inputId)?.find(({ id }) => id === parameterId);
 		if (control?.kind === 'boolean') control.onChange(value === true);
+		else if (control?.kind === 'number' && typeof value === 'number') control.onChange(value);
 		else if (control?.kind === 'choice') {
 			const option = control.options.find((choice) => String(choice.value) === value);
 			if (option) control.onChange(option.value);

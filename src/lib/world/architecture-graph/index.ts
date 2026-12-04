@@ -11,6 +11,17 @@ export type {
 } from './address-space';
 
 export {
+	/** Adds grounded branches along a vertical core without replacing occupied cells. */
+	growAlongAxisOp,
+	/** Clips a fill to the current address space and applies explicit edits. */
+	readEditedOccupancy,
+	/** Replacements and removals keyed by address. */
+	type OccupancyEdits,
+	/** Growth steps, branch height and optional anchor column. */
+	type GrowthParameters
+} from './grow-along-axis';
+
+export {
 	/** Defines an oriented port on a module face. */
 	definePortOp,
 	/** Finds compatible port pairs in catalog order. */

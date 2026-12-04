@@ -19,7 +19,13 @@ import {
 	type StudyParameters
 } from './study-graph';
 
-const parameters: StudyParameters = { lattice: defaultLattice, suggestions: true, system: 'stack' };
+const parameters: StudyParameters = {
+	lattice: defaultLattice,
+	storeys: 4,
+	steps: 0,
+	suggestions: true,
+	system: 'stack'
+};
 const kinds = new Map([
 	['plan', 'plan'],
 	['occupancy', 'occupancy'],
@@ -129,7 +135,7 @@ for (const [node, edge] of [
 			kinds
 		);
 		expect(unbound.edges).toEqual(doc.edges);
-		expect(unbound.inputs?.map(({ id }) => id)).toEqual(['plan', 'occupancy']);
+		expect(unbound.inputs?.map(({ id }) => id)).toEqual(['plan', 'occupancy', 'edits']);
 
 		const moved = applyStudyChange(
 			doc,

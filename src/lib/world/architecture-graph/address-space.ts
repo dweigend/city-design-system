@@ -13,6 +13,8 @@ import {
 export type AddressSpaceParameters = Readonly<{
 	lattice: AddressLatticeVariant;
 	sizing: ArchitectureSizing;
+	/** Whole storeys above the plan, overriding its nominal height. */
+	storeys?: number;
 }>;
 
 type AddressCheckpoint = Omit<ArchitectureSite, 'space'> & { provenance: SolidProvenance };
@@ -38,13 +40,14 @@ const addressCheckpoint = {
 export const addressSpaceOp = Object.freeze({
 	id: 'address-space' as const,
 	ports: Object.freeze({ inputs: Object.freeze(['plan']), outputs: Object.freeze(['site']) }),
-	version: '1',
+	version: '2',
 	portSpecs: {
 		inputs: [{ name: 'plan', kind: 'plan' }],
 		outputs: [{ name: 'site', kind: 'site' }]
 	},
 	checkpoint: addressCheckpoint,
-	run: (input, { lattice, sizing }) => createArchitectureSite(input, lattice, sizing)
+	run: (input, { lattice, sizing, storeys }) =>
+		createArchitectureSite(input, lattice, { ...sizing, storeys: storeys ?? sizing.storeys })
 } satisfies Op<
 	PlanInput,
 	ArchitectureSite,

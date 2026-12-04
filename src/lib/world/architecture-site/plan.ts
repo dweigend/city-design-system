@@ -29,6 +29,9 @@ export type PlanInput =
 export type ArchitectureSizing = Readonly<{
 	datumZ: number;
 	levelHeightM: number;
+	/** Overrides plan heights without changing their horizontal addresses. */
+	storeys?: number;
+	/** Overrides the city column cap for this site. */
 	maxLevels?: number;
 	/** Unsigned seed of the spatial fields. */
 	spatialSeed?: number;
@@ -68,15 +71,19 @@ function validateCarrierGrid(grid: TerrainGrid) {
 	validateCarrierEdges(grid, cells);
 }
 
-function readCarrierGrid(
-	{ grid, levels }: Extract<PlanInput, { kind: 'carrier' | 'nested' }>,
-	maxLevels?: number
-) {
+function validateLevels(levels: number, maxLevels?: number) {
 	const cap = maxLevels ?? cityVolumeConfig.maximumColumnLevels;
 	if (!Number.isSafeInteger(cap) || cap < 1)
 		throw new RangeError('Expected a positive whole city level cap');
 	if (!Number.isInteger(levels) || levels < 1 || levels > cap)
 		throw new RangeError(`City columns require 1–${cap} whole levels`);
+}
+
+function readCarrierGrid(
+	{ grid, levels }: Extract<PlanInput, { kind: 'carrier' | 'nested' }>,
+	maxLevels?: number
+) {
+	validateLevels(levels, maxLevels);
 	if (!('identity' in grid)) return TerrainGrid.create(grid);
 	validateCarrierGrid(grid);
 	return grid;
@@ -100,15 +107,24 @@ function readCarrierPlan(input: Extract<PlanInput, { kind: 'carrier' }>, maxLeve
 
 export function readPlan(
 	input: PlanInput,
-	{ maxLevels, levelHeightM }: ArchitectureSizing
+	{ maxLevels, levelHeightM, storeys }: ArchitectureSizing
 ): ArchitecturePlan {
 	switch (input.kind) {
 		case 'subgrid':
-			return readSubgridColumns(input.parcels, input.variant, input.options);
-		case 'nested':
-			return readNestedPlan(readCarrierGrid(input, maxLevels), input, levelHeightM);
+			if (storeys === undefined)
+				return readSubgridColumns(input.parcels, input.variant, input.options);
+			validateLevels(storeys, maxLevels);
+			return readSubgridColumns(
+				input.parcels.map((parcel) => ({ ...parcel, storeyCount: storeys })),
+				input.variant,
+				input.options
+			);
+		case 'nested': {
+			const nested = { ...input, levels: storeys ?? input.levels };
+			return readNestedPlan(readCarrierGrid(nested, maxLevels), nested, levelHeightM);
+		}
 		case 'carrier':
-			return readCarrierPlan(input, maxLevels);
+			return readCarrierPlan({ ...input, levels: storeys ?? input.levels }, maxLevels);
 		default:
 			throw new RangeError('Unknown architecture plan kind');
 	}

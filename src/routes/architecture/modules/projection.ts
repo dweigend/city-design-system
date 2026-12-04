@@ -39,6 +39,7 @@ export type StudyView = Readonly<{
 	system: string;
 	suggestions: boolean;
 	guide: boolean;
+	generated?: boolean;
 	selected?: string;
 	picked?: PortRef;
 	rejected?: PortRef;
@@ -132,10 +133,7 @@ function readSpatialGuideSegments(site: Site) {
 	);
 }
 
-function readSpatialGrowthSegments(
-	growth: readonly (readonly BodyPatch[])[],
-	occupancy: Occupancy
-) {
+function readGrowthOutline(growth: readonly (readonly BodyPatch[])[], occupancy: Occupancy) {
 	const patches = growth.flat();
 	const offered = new Set(patches.map(({ cell }) => cell));
 	const visible = patches.filter(
@@ -165,6 +163,7 @@ export function projectStudy(
 ): Drawable[] {
 	const study = readStudy(site, state, view, run);
 	const spatial = spatialLattice(site);
+	const outlineGrowth = spatial || view.generated;
 	const ports = readPortIndex(study.bodies);
 	const port = (ref?: PortRef) => (ref ? ports.get(readPortKey(ref)) : undefined);
 	const object = createStudyObject({
@@ -172,15 +171,15 @@ export function projectStudy(
 		bodies: study.bodies,
 		selected: view.selected,
 		unsupported: study.loadPath.unsupported,
-		growth: spatial ? [] : study.growth,
+		growth: outlineGrowth ? [] : study.growth,
 		connections: study.connections,
 		picked: port(view.picked),
 		rejected: port(view.rejected)
 	});
 	const detail = spatial ? 'spatial' : undefined;
 	const parts = [...projectStudyFrame(study, view, detail), ...projectModuleStudyParts(object)];
-	if (spatial) {
-		const growth = readSpatialGrowthSegments(study.growth, state.occupancy);
+	if (outlineGrowth) {
+		const growth = readGrowthOutline(study.growth, state.occupancy);
 		if (growth.length) parts.push(projectSpatialModuleGrowth(growth));
 	}
 	if (!view.guide) return parts;

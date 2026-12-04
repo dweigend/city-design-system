@@ -3,6 +3,8 @@ import {
 	architecturePipelineRegistry,
 	createArchitectureGraphEvaluator
 } from '../../../lib/world/architecture-graph';
+import type { Occupancy } from '../../../lib/domain/module-body';
+import type { ConnectionSpec } from '../../../lib/domain/module-connection';
 import type { ArchitectureSite } from '../../../lib/world/architecture-site';
 import type { StudyRun } from './projection';
 
@@ -15,6 +17,7 @@ type Outcome<T> = Readonly<{ ok: true; value: T }> | GraphFailure<string>;
  * with a value of another shape. */
 const outputKinds = Object.freeze({
 	site: 'site',
+	occupancy: 'occupancy',
 	connections: 'connections',
 	layout: 'bearing-layout',
 	graph: 'member-graph',
@@ -111,7 +114,10 @@ export function createStudyRunner() {
 	const revisions = new WeakMap<object, string>();
 	let revisionCount = 0;
 	const sites = createRecent<Outcome<ArchitectureSite>>(2);
-	const runs = createRecent<Outcome<StudyRun>>(2);
+	const runs =
+		createRecent<Outcome<StudyRun & { occupancy: Occupancy; placed: readonly ConnectionSpec[] }>>(
+			2
+		);
 
 	function evaluate(doc: GraphDoc, bindings: Readonly<Record<string, StudyBinding>>) {
 		const result = evaluator.evaluateGraph(doc, { inputs: bound(doc, bindings) });
@@ -137,15 +143,24 @@ export function createStudyRunner() {
 			});
 		},
 		/** Evaluates the whole pipeline over the plan, occupancy and placements. */
-		readRun(doc: GraphDoc, bindings: Readonly<Record<string, StudyBinding>>): Outcome<StudyRun> {
-			const mismatch = checkOutputKinds(doc, ['site', ...studyOutputs]);
+		readRun(doc: GraphDoc, bindings: Readonly<Record<string, StudyBinding>>) {
+			const mismatch =
+				checkOutputKinds(doc, ['site', ...studyOutputs]) ??
+				(doc.outputs.occupancy && checkOutputKinds(doc, ['occupancy']));
 			if (mismatch) return mismatch;
 			return runs(readKey(doc, bindings), () => {
 				const outcome = evaluate(doc, bindings);
 				if (!outcome.ok) return outcome;
 				const missing = studyOutputs.filter((name) => !(name in outcome.value));
 				if (missing.length) return invalid(`Expected the outputs ${missing.join(', ')}`);
-				return { ok: true, value: outcome.value as unknown as StudyRun };
+				return {
+					ok: true,
+					value: {
+						...(outcome.value as unknown as StudyRun),
+						occupancy: (outcome.value.occupancy ?? bindings.occupancy.value) as Occupancy,
+						placed: (outcome.value.placed ?? bindings.placed.value) as readonly ConnectionSpec[]
+					}
+				};
 			});
 		}
 	};

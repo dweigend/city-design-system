@@ -21,7 +21,13 @@ import {
 import { createStudyRunner } from './study-runner';
 import { createSite, createStudyPlan, readStudySite } from './study-site';
 
-const parameters: StudyParameters = { lattice: defaultLattice, suggestions: true, system: 'stack' };
+const parameters: StudyParameters = {
+	lattice: defaultLattice,
+	storeys: 4,
+	steps: 0,
+	suggestions: true,
+	system: 'stack'
+};
 const choices = { lattices: [defaultLattice, 'braced'], systems: ['frame', 'stack'] };
 const kinds = new Map([
 	['plan', 'plan'],
@@ -38,6 +44,7 @@ function setup(doc: GraphDoc = createStudyDoc(parameters)) {
 	const state = createExample(site);
 	const bindings = {
 		plan,
+		edits: { revision: 'no-edits', value: new Map() },
 		occupancy: { revision: runner.readRevision(state.occupancy), value: state.occupancy },
 		placed: { revision: runner.readRevision(state.placed), value: state.placed }
 	};

@@ -2,11 +2,14 @@ import type { GraphDoc, GraphNode } from '../../../lib/core/dataflow';
 import type { GraphEditorParameter } from '../../../lib/ui/graph-editor';
 import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
 import { createArchitecturePipelineDoc } from '../../../lib/world/architecture-graph';
+import { defaults } from '../../../config/module-study';
 import { studySizing } from './study-site';
 
 /** The node settings the sidebar shares with the graph. */
 export type StudyParameters = Readonly<{
 	lattice: AddressLatticeVariant;
+	storeys: number;
+	steps: number;
 	suggestions: boolean;
 	system: string;
 }>;
@@ -14,14 +17,23 @@ export type StudyParameters = Readonly<{
 /** Operation that owns each shared setting. */
 export const parameterOps = Object.freeze({
 	lattice: 'address-space',
+	storeys: 'address-space',
+	steps: 'grow-along-axis',
 	suggestions: 'connect',
 	system: 'bear'
 } as const);
 
 /** The canonical study pipeline with the given sidebar settings. */
-export function createStudyDoc({ lattice, suggestions, system }: StudyParameters): GraphDoc {
+export function createStudyDoc({
+	lattice,
+	storeys,
+	steps,
+	suggestions,
+	system
+}: StudyParameters): GraphDoc {
 	return createArchitecturePipelineDoc({
-		addressSpace: { lattice, sizing: studySizing },
+		addressSpace: { lattice, sizing: studySizing, storeys },
+		growth: { steps, branchStoreys: defaults.growthBranchStoreys },
 		suggestions,
 		system
 	});
@@ -34,6 +46,8 @@ function record(value: unknown): Readonly<Record<string, unknown>> {
 /** Study output that each shared setting shapes. */
 const parameterOutputs = Object.freeze({
 	lattice: 'site',
+	storeys: 'site',
+	steps: 'occupancy',
 	suggestions: 'connections',
 	system: 'layout'
 } as const);
@@ -43,7 +57,11 @@ const parameterOutputs = Object.freeze({
 export function readPrimaryNode(doc: GraphDoc, key: keyof StudyParameters) {
 	const op = parameterOps[key];
 	const fed = doc.outputs[parameterOutputs[key]]?.node;
-	const feeding = doc.nodes.find((node) => node.id === fed && node.op === op);
+	const source =
+		key === 'steps' && doc.nodes.find(({ id }) => id === fed)?.op === 'occupied-site'
+			? doc.edges.find(({ to }) => to.node === fed && to.port === 'occupancy')?.from.node
+			: fed;
+	const feeding = doc.nodes.find((node) => node.id === source && node.op === op);
 	return feeding ?? doc.nodes.find((node) => node.op === op);
 }
 
@@ -62,6 +80,8 @@ export function readStudyParameters(
 	const suggestions = readSetting(doc, 'suggestions');
 	const system = readSetting(doc, 'system');
 	return {
+		storeys: readNumber('storeys', readSetting(doc, 'storeys'), fallback.storeys),
+		steps: readNumber('steps', readSetting(doc, 'steps'), fallback.steps),
 		lattice: choices.lattices.includes(lattice as string)
 			? (lattice as AddressLatticeVariant)
 			: fallback.lattice,
@@ -87,6 +107,35 @@ export type ParameterChoices = Readonly<
 
 const parameterLabels = { lattice: 'Lattice', suggestions: 'Suggestions', system: 'Structure' };
 
+/** Shared slider ranges for the sidebar and the graph node inspector. */
+export const studyNumberControls = {
+	storeys: {
+		kind: 'number',
+		label: 'Storeys',
+		id: 'storeys',
+		default: defaults.defaultStoreys,
+		min: defaults.minStoreys,
+		max: defaults.maxStoreys,
+		step: 1
+	},
+	steps: {
+		kind: 'number',
+		label: 'Growth steps',
+		id: 'steps',
+		default: defaults.defaultGrowthSteps,
+		min: 0,
+		max: defaults.maxStoreys,
+		step: 1
+	}
+} as const;
+
+function readNumber(key: keyof typeof studyNumberControls, value: unknown, fallback: number) {
+	const { min, max } = studyNumberControls[key];
+	return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+		? value
+		: fallback;
+}
+
 /** The editable parameters of one document node, read from that node's own parameters. */
 export function readNodeParameters(
 	node: GraphNode,
@@ -96,6 +145,10 @@ export function readNodeParameters(
 	return (Object.keys(parameterOps) as (keyof StudyParameters)[]).flatMap(
 		(key): GraphEditorParameter[] => {
 			if (parameterOps[key] !== node.op) return [];
+			if (key === 'storeys' || key === 'steps') {
+				const control = studyNumberControls[key];
+				return [{ ...control, value: readNumber(key, params[key], control.default) }];
+			}
 			const label = parameterLabels[key];
 			if (key === 'suggestions')
 				return [{ id: key, label, kind: 'boolean', value: params[key] === true }];
