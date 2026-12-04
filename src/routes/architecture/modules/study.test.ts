@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { cellCenter, type FineCell } from '../../../lib/domain/cell-space';
 import { readMemberPrimary } from '../../../lib/domain/structure';
 import { parcelShapes } from '../../../lib/scene/architecture-projection';
 import { defaults, parcelChoices } from '../../../config/module-study';
 import { createModuleObject } from './parts';
+import { pickBay } from './projection';
 import { createModuleFrame } from './frame';
 import { readCellLine, readSketchOccupancy } from './sketch';
 import {
@@ -92,4 +94,14 @@ test('connectors follow the occupancy: removing the middle stack drops the gangw
 	const { grid, occupied, line } = sketch();
 	const without = toggleModule(grid, occupied, { cellId: line[2], storey: 2 });
 	expect(kinds(readConnectors(grid, without), 'gangway')).toHaveLength(0);
+});
+
+test('a click ray from above picks the top growth bay of the middle stack', () => {
+	const { grid, occupied, line } = sketch();
+	const [x, y] = cellCenter(grid.cells.get(line[2]) as FineCell);
+	const ray = { origin: [x, y, 100], direction: [0, 0, -1] } as const;
+	const bay = pickBay(grid, occupied, ray);
+	expect(bay).toEqual({ cellId: line[2], storey: defaults.frameStoreys });
+	const grown = toggleModule(grid, occupied, bay as NonNullable<typeof bay>);
+	expect(grown.size).toBe(occupied.size + 1);
 });
