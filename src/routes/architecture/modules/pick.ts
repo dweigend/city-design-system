@@ -1,52 +1,59 @@
-import type { Vec2, Vec3 } from '../../../lib/core/geometry';
-import { readModulePrism } from './parts';
-import { readGrowthBays, readModules, type Bay, type ModuleGrid } from './study';
+import { crossProduct, displacement, dotProduct, type Vec3 } from '../../../lib/core/geometry';
+import type { CellRef } from './address';
+import type { BodyPatch, ModuleBody } from './modules';
 
 type Ray = Readonly<{ origin: Vec3; direction: Vec3 }>;
-type Prism = Readonly<{ polygon: readonly Vec2[]; base: number; top: number }>;
 
-/** Clips the ray parameter range [near, far] by one half-space `(p - point) · normal >= 0`. */
-function clip(range: [number, number], ray: Ray, point: Vec3, normal: Vec3) {
-	const along = ray.direction.reduce((sum, value, i) => sum + value * normal[i], 0);
-	const offset = ray.origin.reduce((sum, value, i) => sum + (value - point[i]) * normal[i], 0);
-	if (along === 0) {
-		if (offset < 0) range[0] = Infinity;
-		return;
-	}
-	const t = -offset / along;
-	if (along > 0) range[0] = Math.max(range[0], t);
-	else range[1] = Math.min(range[1], t);
+/** Distance along the ray to a triangle, or Infinity for a miss (Möller–Trumbore). */
+function triangleDistance({ origin, direction }: Ray, a: Vec3, b: Vec3, c: Vec3) {
+	const ab = displacement(a, b);
+	const ac = displacement(a, c);
+	const p = crossProduct(direction, ac);
+	const det = dotProduct(ab, p);
+	if (det === 0) return Infinity;
+	const s = displacement(a, origin);
+	const u = dotProduct(s, p) / det;
+	if (u < 0 || u > 1) return Infinity;
+	const q = crossProduct(s, ab);
+	const v = dotProduct(direction, q) / det;
+	if (v < 0 || u + v > 1) return Infinity;
+	const t = dotProduct(ac, q) / det;
+	return t > 0 ? t : Infinity;
 }
 
-/** Distance along the ray to a convex counterclockwise prism, or Infinity for a miss. */
-export function readPrismDistance(ray: Ray, { polygon, base, top }: Prism) {
-	const range: [number, number] = [0, Infinity];
-	clip(range, ray, [0, 0, base], [0, 0, 1]);
-	clip(range, ray, [0, 0, top], [0, 0, -1]);
-	for (const [i, [x, y]] of polygon.entries()) {
-		const [u, v] = polygon[(i + 1) % polygon.length];
-		clip(range, ray, [x, y, 0], [-(v - y), u - x, 0]);
-	}
-	return range[0] <= range[1] ? range[0] : Infinity;
-}
-
-/** The nearest module or growth bay along a camera ray, tested on the displayed module bodies. */
-export function pickBay(
-	grid: ModuleGrid,
-	occupied: ReadonlySet<string>,
-	ray: Ray
-): Bay | undefined {
+/** Distance along the ray to a convex patch loop, or Infinity. */
+export function readPatchDistance(ray: Ray, loop: readonly Vec3[]) {
 	let nearest = Infinity;
-	let found: Bay | undefined;
-	for (const { cellId, storey } of [
-		...readModules(grid, occupied),
-		...readGrowthBays(grid, occupied)
-	]) {
-		const distance = readPrismDistance(ray, readModulePrism(grid, { cellId, storey }));
+	for (let i = 1; i + 1 < loop.length; i++)
+		nearest = Math.min(nearest, triangleDistance(ray, loop[0], loop[i], loop[i + 1]));
+	return nearest;
+}
+
+/** What a click hits: a face of a module body, with its cell and port socket, or an empty cell
+ * offered for growth. */
+export type StudyHit =
+	| Readonly<{ kind: 'module'; module: string; cell: CellRef; socket: string }>
+	| Readonly<{ kind: 'growth'; cell: CellRef }>;
+
+/** The nearest body face or growth cell along a camera ray, tested on the displayed faces. */
+export function pickStudy(
+	ray: Ray,
+	bodies: readonly ModuleBody[],
+	growth: readonly (readonly BodyPatch[])[]
+): StudyHit | undefined {
+	let nearest = Infinity;
+	let hit: StudyHit | undefined;
+	const test = (patch: BodyPatch, found: () => StudyHit) => {
+		const distance = readPatchDistance(ray, patch.inset);
 		if (distance < nearest) {
 			nearest = distance;
-			found = { cellId, storey };
+			hit = found();
 		}
-	}
-	return found;
+	};
+	for (const body of bodies)
+		for (const patch of body.patches)
+			test(patch, () => ({ kind: 'module', module: body.id, cell: patch.cell, socket: patch.id }));
+	for (const patches of growth)
+		for (const patch of patches) test(patch, () => ({ kind: 'growth', cell: patch.cell }));
+	return hit;
 }

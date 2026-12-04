@@ -12,6 +12,7 @@ export type PrinciplePage =
 /** Routes a principle may point to as its live demo. */
 type DemoRoute =
 	| '/architecture'
+	| '/architecture/modules'
 	| '/architecture/structure'
 	| '/city'
 	| '/interface'
@@ -206,11 +207,11 @@ const forms: DesignPrinciple[] = [
 		id: 'FORM-1',
 		page: 'forms',
 		title: 'Solid and void',
-		rule: 'A house takes shape through the interplay of occupied cells and spaces left open or cut out of the same 3D grid.',
+		rule: 'The bodies of placed modules and the spaces left open between them give a building its form.',
 		reason:
-			'Occupied regions form the body while open regions form courts, passages and openings. A house with a boundary tagged for shared court access opens along that boundary and shares the public court. Each small town house sets one eaves height for its frontage within the permitted storey count. A large merged parcel takes one building whose roof is the main figure.',
-		decided: '2026-11-24',
-		demo: { route: '/architecture', label: 'Read the house and its court' }
+			'Module bodies form the mass while open regions form courts, passages and openings. A house with a boundary tagged for shared court access opens along that boundary and shares the public court. Each small town house sets one eaves height for its frontage within the permitted storey count. A large merged parcel takes one building whose roof is the main figure.',
+		decided: '2026-12-04',
+		demo: { route: '/architecture/modules', label: 'Place module bodies on two parcels' }
 	},
 	{
 		id: 'FORM-2',
@@ -246,10 +247,11 @@ const forms: DesignPrinciple[] = [
 		id: 'FORM-5',
 		page: 'forms',
 		title: 'Everything is joined',
-		rule: 'At every contact of two parts sits a visible connector (collar, node, flange or web); the in-between is as important as the elements.',
+		rule: 'Every built joint has a visible connector that the designer can place directly or accept from a contact suggestion.',
 		reason:
-			'Parts that only lie next to or on top of each other look placed, not built. Connectors are derived from the contact graph, never modeled by hand, and take the color of the flow that runs through them.',
-		decided: '2026-11-19'
+			'Parts that only lie next to or on top of each other look placed, not built. A connector binds two ports, so it can join bodies that touch or bridge a gap between them, and the suggestions from contact can be switched off. Connectors take the color of the flow that runs through them; the in-between is as important as the elements.',
+		decided: '2026-12-04',
+		demo: { route: '/architecture/modules', label: 'Join two module ports' }
 	},
 	{
 		id: 'FORM-6',
@@ -283,11 +285,14 @@ const forms: DesignPrinciple[] = [
 		id: 'FORM-9',
 		page: 'forms',
 		title: 'The same house rule across cells',
-		rule: 'A house rule takes its geometry from the shared 3D grid and fits orthogonal, corner, irregular and distorted cells alike.',
+		rule: 'The same module placement rules use addressed volumes and ports across every plan grid and spatial lattice.',
 		reason:
-			'The shared cell space stacks storeys over the parcel cells. Corner grids use quads, while town frontage strips keep the convex polygons produced along the parcel boundary (GRID-1).',
-		decided: '2026-11-21',
-		demo: { route: '/architecture', label: 'Try one house rule on several parcel shapes' }
+			'A plan grid with its storeys or a 3D lattice yields addressed cells with bounding faces, and module bodies, ports and connectors read only those. Corner grids use quads, town frontage strips keep the convex polygons produced along the parcel boundary (GRID-1), and box or antiprism lattices shape the cells above them.',
+		decided: '2026-12-04',
+		demo: {
+			route: '/architecture/modules',
+			label: 'Switch plan grid and lattice under the same modules'
+		}
 	},
 	{
 		id: 'FORM-10',
@@ -307,6 +312,26 @@ const forms: DesignPrinciple[] = [
 		reason:
 			'Assets drift away from the design language when they are built from a prompt alone. Every asset group is built from a named reference image.',
 		decided: '2026-11-19'
+	},
+	{
+		id: 'FORM-12',
+		page: 'forms',
+		title: 'One module, many cells',
+		rule: 'One module can occupy several connected cells across storeys and parcel boundaries wherever ownership and access permit.',
+		reason:
+			'A body is defined by its module ID, not by the cell it happens to sit in, so a hall or a bridge house can cross a seam without inner joints. Parcels that share building rights let one body span them; without shared rights the seam stays a boundary.',
+		decided: '2026-12-04',
+		demo: { route: '/architecture/modules', label: 'Span one body across two parcels' }
+	},
+	{
+		id: 'FORM-13',
+		page: 'forms',
+		title: 'Joints and load paths are systems',
+		rule: 'Connection types define how ports meet, and structural systems define how module loads reach the ground.',
+		reason:
+			'A collar or a gangway is a registered type that checks whether two ports fit and declares whether it carries load or only passage. A frame or a stack lays out the bearings for the same modules, so one placement can be read under either system and a body without a bearing shows at once.',
+		decided: '2026-12-04',
+		demo: { route: '/architecture/modules', label: 'Compare frame and stack on the same modules' }
 	}
 ];
 
@@ -376,8 +401,19 @@ const grid: DesignPrinciple[] = [
 		title: 'Every cell is a spanned space',
 		rule: 'Every cell of the 3D city grid is a spanned space, a polyhedron such as a tetrahedron, hexahedron, octahedron, pyramid, dodecahedron or icosahedron, holding exactly one filling: empty, a bridge or connection, or a house.',
 		reason:
-			'The spanned space appears already when the city is generated, not as a special object. Paths, bridges and houses are fillings of the same cells, so the principle returns wherever the city builds.',
-		decided: '2026-11-21'
+			'The spanned space appears already when the city is generated, not as a special object. Paths, bridges and houses are fillings of the same cells, so the principle returns wherever the city builds. Several occupied cells may name the same module ID: each still holds one filling, and together they are one body without joints inside.',
+		decided: '2026-12-04',
+		demo: { route: '/architecture/modules', label: 'Grow one module over several cells' }
+	},
+	{
+		id: 'GRID-8',
+		page: 'grid',
+		title: 'The grid is a reference, not a part',
+		rule: 'The grid provides internal addresses and spatial limits and appears on request as a construction guide.',
+		reason:
+			'Modules, connectors and structures take their positions from the grid but never draw it as their own frame. The guide is off by default and shows faint lines when switched on.',
+		decided: '2026-12-04',
+		demo: { route: '/architecture/modules', label: 'Switch on the grid guide' }
 	}
 ];
 

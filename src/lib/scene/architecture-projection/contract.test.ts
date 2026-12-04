@@ -14,11 +14,13 @@ test('the module study paints every slot with a model material token', () => {
 	expect(slots.map(([slot]) => slot)).toEqual([
 		'plinth',
 		'module',
+		'selected',
 		'unsupported',
 		'ghost',
 		'collar',
-		'slab',
-		'gangway'
+		'gangway',
+		'port',
+		'rejected'
 	]);
 	expect(slots.every(([, { color }]) => color.startsWith('--model-'))).toBe(true);
 });

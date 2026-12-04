@@ -1,107 +1,156 @@
 import { describe, expect, test } from 'bun:test';
-import { cellCenter, type FineCell } from '../../../lib/domain/cell-space';
-import { readMemberPrimary } from '../../../lib/domain/structure';
-import { parcelShapes } from '../../../lib/scene/architecture-projection';
-import { defaults, parcelChoices } from '../../../config/module-study';
-import { createModuleObject } from './parts';
-import { pickBay } from './pick';
-import { createModuleFrame } from './frame';
-import { readCellLine, readSketchOccupancy } from './sketch';
-import {
-	bayKey,
-	createModuleGrid,
-	readConnectors,
-	readGrowthBays,
-	readModules,
-	toggleModule,
-	type Connector
-} from './study';
+import { latticeChoices, planGridChoices } from '../../../config/module-study';
+import { readLoopCentre } from './address';
+import { readConnections } from './connections';
+import { createExample } from './example';
+import { clickConnection, clickModule } from './interaction';
+import { readModuleBodies, toRef } from './modules';
+import { addCell, readModuleCells, removeCell } from './occupancy';
+import { pickStudy } from './pick';
+import { projectStudy, readStudy } from './projection';
+import { createSite, type LatticeChoice, type PlanGrid, type Site } from './site';
+import { readLoadPath } from './structure';
 
-const kinds = (connectors: readonly Connector[], kind: Connector['kind']) =>
-	connectors.filter((connector) => connector.kind === kind);
+const view = { system: 'frame', suggestions: true, guide: false };
 
-function sketch(shape: (typeof parcelChoices)[number] = 'rectangle') {
-	const { parcel } = parcelShapes[shape];
-	const grid = createModuleGrid(parcel, defaults.frameStoreys);
-	const occupied = readSketchOccupancy(grid);
-	const line = readCellLine(grid.space);
-	return { parcel, grid, occupied, line };
+function example(grid: PlanGrid = planGridChoices[0], lattice: LatticeChoice = latticeChoices[0]) {
+	const site = createSite(grid, lattice);
+	const state = createExample(site);
+	return { site, state, study: readStudy(site, state, view) };
 }
 
-test('the starting state reproduces the sketch: two columns, one gangway, one run', () => {
-	const { grid, occupied, line } = sketch();
-	const modules = readModules(grid, occupied);
-	const columns = Map.groupBy(modules, ({ cellId }) => cellId);
-	expect([...columns.values()].filter((stack) => stack.length >= 2)).toHaveLength(2);
-	const connectors = readConnectors(grid, occupied);
-	expect(kinds(connectors, 'gangway')).toEqual([
-		{ kind: 'gangway', cellId: line[1], storey: 2, sides: expect.any(Array) }
-	]);
-	const run = kinds(connectors, 'collar');
-	expect(run.every(({ storey }) => storey === 1)).toBe(true);
-	expect(run).toHaveLength(2);
-	expect(modules.every(({ supported }) => supported)).toBe(true);
+const parcelsOf = (site: Site, cells: readonly string[]) =>
+	new Set(cells.map((cell) => site.parcelOf(cell)));
+
+test('the fixed example spans one body over several cells of both parcels', () => {
+	const { site, state, study } = example();
+	const span = study.bodies.find(({ cells }) => parcelsOf(site, cells).size === 2);
+	expect(span?.cells.length).toBeGreaterThan(2);
+	expect(site.rights).toEqual([['west', 'east']]);
+	const inside = new Set(span?.cells);
+	const inner = span?.patches.filter(({ across }) => across !== null && inside.has(across));
+	expect(inner).toEqual([]);
+	const own = study.connections.filter(({ spec }) =>
+		spec.ends.every(({ module }) => module === span?.id)
+	);
+	expect(own).toEqual([]);
+	expect(state.placed.map(({ kind }) => kind)).toEqual(['gangway']);
 });
 
-describe.each(parcelChoices)('the same rule on the %s parcel (FORM-9)', (shape) => {
-	test('derives connectors and a frame from the occupancy alone', () => {
-		const { grid, occupied } = sketch(shape);
-		expect(occupied.size).toBeGreaterThan(0);
-		const connectors = readConnectors(grid, occupied);
-		const slabs = kinds(connectors, 'slab');
-		expect(slabs).toHaveLength(occupied.size);
-		const frame = createModuleFrame(grid, occupied);
-		const feet = frame.joints.filter(({ support }) => support === 'pinned');
-		expect(feet.every(({ position }) => position[2] === grid.space.baseZ)).toBe(true);
-		const beams = frame.members.filter(({ role }) => role === 'beam');
-		const primary = beams.filter((member) => readMemberPrimary(frame, member));
-		expect(primary.length).toBeGreaterThan(0);
-		expect(primary.length).toBeLessThan(beams.length);
-		const object = createModuleObject(grid, {
-			parcel: parcelShapes[shape].parcel,
-			modules: readModules(grid, occupied),
-			growth: readGrowthBays(grid, occupied),
-			connectors
-		});
-		expect(object.parts.filter(({ slot }) => slot === 'module')).toHaveLength(occupied.size);
+describe.each(
+	planGridChoices.flatMap((grid) => latticeChoices.map((lattice) => [grid, lattice] as const))
+)('the %s grid in the %s lattice (FORM-9)', (grid, lattice) => {
+	test('loads its own example: the frame carries every body, the stack drops the float', () => {
+		const { site, state, study } = example(grid, lattice);
+		expect(study.bodies.length).toBe(5);
+		expect(study.bodies.every(({ ports }) => ports.length > 0)).toBe(true);
+		expect(study.connections.some(({ spec }) => spec.kind === 'collar')).toBe(true);
+		expect(study.connections.some(({ spec }) => spec.kind === 'gangway')).toBe(true);
+		const connectionSite = { site, occupancy: state.occupancy, bodies: study.bodies };
+		const frame = readLoadPath('frame', connectionSite, study.connections);
+		expect(frame.gravity.status).toBe('routed');
+		expect(frame.unsupported.size).toBe(0);
+		const feet = frame.graph.joints.filter(({ support }) => support !== 'free');
+		expect(feet.every(({ position }) => position[2] === 0)).toBe(true);
+		const stack = readLoadPath('stack', connectionSite, study.connections);
+		expect([...stack.unsupported]).toEqual(['m4']);
+		expect(projectStudy(site, state, { ...view, system: 'stack' }).length).toBeGreaterThan(0);
 	});
 });
 
-test('growth offers the neighbouring bay on the storey and the bay above', () => {
-	const { grid, line } = sketch();
-	const start = new Set([bayKey({ cellId: line[2], storey: 0 })]);
-	const growth = readGrowthBays(grid, start).map(bayKey);
-	expect(growth).toContain(bayKey({ cellId: line[3], storey: 0 }));
-	expect(growth).toContain(bayKey({ cellId: line[2], storey: 1 }));
-	const grown = toggleModule(grid, start, { cellId: line[3], storey: 0 });
-	expect(kinds(readConnectors(grid, grown), 'collar')).toHaveLength(1);
+test('a cell joins the selected module only where the building rights permit', () => {
+	const shared = createSite(planGridChoices[0], latticeChoices[0]);
+	const own = createSite(planGridChoices[0], latticeChoices[0], [['west'], ['east']]);
+	for (const site of [shared, own]) {
+		const west = site.space.cells.find(
+			(cell) => site.parcelOf(cell) === 'west' && site.space.levelOf(cell) === 0
+		) as string;
+		const start = addCell(site, new Map(), west);
+		const across = site.space
+			.boundary(west)
+			.map(({ across }) => across)
+			.find((cell) => cell !== null && site.parcelOf(cell) === 'east');
+		if (!across) continue;
+		const joined = addCell(site, start.occupancy, across, start.module);
+		expect(joined.module === start.module).toBe(site === shared);
+	}
 });
 
-test('above the frame a module needs a module below it', () => {
-	const { grid, occupied, line } = sketch();
-	const top = { cellId: line[0], storey: defaults.frameStoreys };
-	const below = { cellId: line[0], storey: defaults.frameStoreys - 1 };
-	expect(occupied.has(bayKey(top))).toBe(true);
-	const removed = toggleModule(grid, occupied, below);
-	const flagged = readModules(grid, removed).filter(({ supported }) => !supported);
-	expect(flagged.map(({ key }) => key)).toEqual([bayKey(top)]);
-	const loose = { cellId: line[1], storey: defaults.frameStoreys };
-	expect(toggleModule(grid, occupied, loose)).toEqual(occupied);
-	expect(readGrowthBays(grid, occupied).map(bayKey)).not.toContain(bayKey(loose));
+test('two cells of one module make one body and no connector; removal splits it', () => {
+	const site = createSite(planGridChoices[0], latticeChoices[0]);
+	const ground = site.space.cells.filter((cell) => site.space.levelOf(cell) === 0);
+	const [a] = ground;
+	const b = site.space.boundary(a).find(({ across }) => across && ground.includes(across))
+		?.across as string;
+	const c = site.space
+		.boundary(b)
+		.find(({ across }) => across && across !== a && ground.includes(across))?.across as string;
+	let occupancy = addCell(site, new Map(), a).occupancy;
+	occupancy = addCell(site, occupancy, b, 'm1').occupancy;
+	occupancy = addCell(site, occupancy, c, 'm1').occupancy;
+	expect([...readModuleCells(site, occupancy).keys()]).toEqual(['m1']);
+	const bodies = readModuleBodies(site, occupancy);
+	expect(readConnections({ site, occupancy, bodies }, [], true)).toEqual([]);
+	const split = removeCell(site, occupancy, b);
+	expect([...readModuleCells(site, split).keys()]).toEqual(['m1', 'm2']);
+	expect(() => addCell(site, new Map(), 'nowhere')).toThrow(RangeError);
 });
 
-test('connectors follow the occupancy: removing the middle stack drops the gangway', () => {
-	const { grid, occupied, line } = sketch();
-	const without = toggleModule(grid, occupied, { cellId: line[2], storey: 2 });
-	expect(kinds(readConnectors(grid, without), 'gangway')).toHaveLength(0);
+test('a port click pair places a fitting connection and rejects one that does not fit', () => {
+	const { site, state, study } = example();
+	const [first, second] = study.connections.filter(({ spec }) => spec.kind === 'collar');
+	const [a, b] = first.spec.ends;
+	const hit = (end: typeof a) => ({ kind: 'module' as const, cell: '', ...end });
+	let session = clickConnection(site, { state }, hit(a));
+	expect(session.picked).toEqual(a);
+	session = clickConnection(site, session, hit(b));
+	expect(session.state.placed.map(({ kind }) => kind)).toEqual(['gangway', 'collar']);
+	const roofs = study.bodies.flatMap(({ ports }) =>
+		ports.filter(({ role }) => role.facing === 'roof')
+	);
+	const [r1, r2] = [roofs[0], roofs.find(({ owner }) => owner !== roofs[0].owner)].map((port) =>
+		toRef(port as (typeof roofs)[number])
+	);
+	session = clickConnection(site, { state: session.state }, hit(r1));
+	session = clickConnection(site, session, hit(r2));
+	expect(session.rejected).toEqual(r2);
+	expect(session.state.placed).toHaveLength(2);
+	expect(second).toBeDefined();
 });
 
-test('a click ray from above picks the top growth bay of the middle stack', () => {
-	const { grid, occupied, line } = sketch();
-	const [x, y] = cellCenter(grid.cells.get(line[2]) as FineCell);
+test('suggestions switch off to the placed connections alone', () => {
+	const { site, state, study } = example();
+	const connectionSite = { site, occupancy: state.occupancy, bodies: study.bodies };
+	const placed = readConnections(connectionSite, state.placed, false);
+	expect(placed.map(({ spec }) => spec.source)).toEqual(['placed']);
+	expect(study.connections.length).toBeGreaterThan(placed.length);
+});
+
+test('a click from above picks the cell over a body; on the body it selects, then grows it', () => {
+	const { site, state, study } = example();
+	const span = study.bodies.find(({ id }) => id === 'm3');
+	const roof = span?.patches.find(({ normal }) => normal[2] > 0.5);
+	const [x, y] = readLoopCentre(roof?.inset ?? []);
 	const ray = { origin: [x, y, 100], direction: [0, 0, -1] } as const;
-	const bay = pickBay(grid, occupied, ray);
-	expect(bay).toEqual({ cellId: line[2], storey: defaults.frameStoreys });
-	const grown = toggleModule(grid, occupied, bay as NonNullable<typeof bay>);
-	expect(grown.size).toBe(occupied.size + 1);
+	expect(pickStudy(ray, study.bodies, study.growth)).toMatchObject({ kind: 'growth' });
+	const hit = pickStudy(ray, study.bodies, []);
+	expect(hit).toMatchObject({ kind: 'module', module: 'm3' });
+	const selected = clickModule(site, { state }, hit);
+	expect(selected.selected).toBe('m3');
+	const grown = clickModule(site, selected, pickStudy(ray, [], study.growth));
+	expect(grown.selected).toBe('m3');
+	expect(readModuleCells(site, grown.state.occupancy).get('m3')?.length).toBe(
+		(span?.cells.length ?? 0) + 1
+	);
+});
+
+test('a ray through the gap between a body and its cell edge picks nothing', () => {
+	const { study } = example();
+	const tower = study.bodies.find(({ id }) => id === 'm5');
+	const roof = tower?.patches.find(({ normal }) => normal[2] > 0.5);
+	const [x, y] = readLoopCentre(roof?.loop ?? []);
+	const [cx, cy] = roof?.loop[0] ?? [0, 0];
+	const near = [x + (cx - x) * 0.99, y + (cy - y) * 0.99];
+	const ray = { origin: [near[0], near[1], 100], direction: [0, 0, -1] } as const;
+	expect(pickStudy(ray, study.bodies, [])).toBeUndefined();
 });

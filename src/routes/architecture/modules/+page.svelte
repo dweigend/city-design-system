@@ -1,24 +1,34 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import type { View } from '$lib/scene/stage';
 	import type { GroundPointer } from '$lib/scene/stage-view';
-	import { parcelShapes } from '$lib/scene/architecture-projection';
 	import { Button } from '$lib/ui/button';
-	import { Select } from '$lib/ui/select';
-	import { Slider } from '$lib/ui/slider';
-	import { defaults, parcelChoices, settings } from '../../../config/module-study';
+	import { Switch } from '$lib/ui/switch';
+	import { ToggleGroup } from '$lib/ui/toggle-group';
+	import {
+		defaults,
+		latticeChoices,
+		planGridChoices,
+		systemChoices
+	} from '../../../config/module-study';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
-	import ChapterHeader from '../../ChapterHeader.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { createClickTracker } from '../../click-tracker';
-	import { pickBay } from './pick';
-	import { projectModuleStudy } from './projection';
-	import { readSketchOccupancy } from './sketch';
-	import { createModuleGrid, fitOccupancy, toggleModule } from './study';
+	import { createExample } from './example';
+	import { clickConnection, clickModule, type StudySession } from './interaction';
+	import { pickStudy } from './pick';
+	import { projectStudy, readStudy } from './projection';
+	import { createSite, type LatticeChoice, type PlanGrid } from './site';
 
-	const shapes = parcelChoices.map((value) => ({ value, label: parcelShapes[value].label }));
-	const storeyBounds = settings.frameStoreys.bounds;
+	const items = (values: readonly string[], labels: Record<string, string>) =>
+		values.map((value) => ({ value, label: labels[value] }));
+	const gridItems = items(planGridChoices, {
+		'frontage-strip': 'Strips',
+		'corner-quad': 'Corner quads'
+	});
+	const latticeItems = items(latticeChoices, { box: 'Box', antiprism: 'Antiprism' });
+	const systemItems = items(systemChoices, { frame: 'Frame', stack: 'Stack' });
+	const toolItems = items(['module', 'connection'], { module: 'Module', connection: 'Connect' });
 	const fit = {
 		bearing: defaults.cameraBearingRad,
 		elevation: defaults.cameraElevationRad,
@@ -26,35 +36,48 @@
 	};
 	const click = createClickTracker(defaults.clickSlopPx);
 
-	type Shape = (typeof parcelChoices)[number];
-	const sketchOn = (shape: Shape, storeys: number) =>
-		readSketchOccupancy(createModuleGrid(parcelShapes[shape].parcel, storeys));
-
-	let shape = $state<Shape>(parcelChoices[0]);
-	let storeys = $state<number>(defaults.frameStoreys);
-	let dragStoreys = $derived(storeys);
+	let grid = $state<PlanGrid>(planGridChoices[0]);
+	let lattice = $state<LatticeChoice>(latticeChoices[0]);
+	let system = $state<string>(systemChoices[0]);
+	let tool = $state('module');
+	let suggestions = $state(true);
+	let guide = $state(false);
 	let view = $state<View>('iso');
-	const parcel = $derived(parcelShapes[shape].parcel);
-	const grid = $derived(createModuleGrid(parcel, storeys));
-	let occupied = $state<ReadonlySet<string>>(sketchOn(parcelChoices[0], defaults.frameStoreys));
+	const site = $derived(createSite(grid, lattice));
+	let session = $state<StudySession>({
+		state: createExample(createSite(planGridChoices[0], latticeChoices[0]))
+	});
 
-	function setShape(value: string) {
-		const next = parcelChoices.find((choice) => choice === value);
-		if (!next || next === shape) return;
-		shape = next;
-		occupied = readSketchOccupancy(grid);
+	function setGrid(value: string) {
+		const next = planGridChoices.find((choice) => choice === value);
+		if (!next || next === grid) return;
+		grid = next;
+		session = { state: createExample(site) };
 	}
 
-	function setStoreys(value: number) {
-		storeys = value;
-		occupied = fitOccupancy(grid, occupied);
+	function setLattice(value: string) {
+		const next = latticeChoices.find((choice) => choice === value);
+		if (!next || next === lattice) return;
+		lattice = next;
+		session = { state: createExample(site) };
 	}
-	const drawables = $derived(projectModuleStudy(grid, parcel, occupied));
+
+	const studyView = $derived({
+		system,
+		suggestions,
+		guide,
+		selected: session.selected,
+		picked: session.picked,
+		rejected: session.rejected
+	});
+	const drawables = $derived(projectStudy(site, session.state, studyView));
 
 	function pick({ event, ray }: GroundPointer) {
 		if (!click.read(event) || !ray) return;
-		const bay = pickBay(grid, occupied, ray);
-		if (bay) occupied = toggleModule(grid, occupied, bay);
+		const { bodies, growth } = readStudy(site, session.state, studyView);
+		const hit = pickStudy(ray, bodies, tool === 'module' ? growth : []);
+		session =
+			tool === 'module' ? clickModule(site, session, hit) : clickConnection(site, session, hit);
 	}
 </script>
 
@@ -62,9 +85,7 @@
 	<title>Modules · City Design System</title>
 </svelte:head>
 
-<ChapterHeader title="Modules" />
-
-<DemoShell heroLabel="Modular house study" bind:view openSections={['modules']}>
+<DemoShell heroLabel="Module study" bind:view openSections={['modules']}>
 	{#snippet stage()}
 		<StageViewer
 			{drawables}
@@ -73,30 +94,23 @@
 			{fit}
 			dragSlopPx={defaults.clickSlopPx}
 			onGroundPointer={pick}
-			label="One parcel with a frame, plug-in modules and their connectors"
+			label="Two parcels with module bodies, their connections and the structure that carries them"
 		/>
 	{/snippet}
-	{#snippet sections(portalTo)}
-		<SidebarSection value="modules" label="Parcel">
-			<Select
-				label="Parcel"
-				{portalTo}
-				items={shapes}
-				bind:value={() => shape, (value: string) => setShape(value)}
+	{#snippet sections()}
+		<SidebarSection value="modules" label="Modules">
+			<ToggleGroup label="Plan grid" showLabel items={gridItems} bind:value={() => grid, setGrid} />
+			<ToggleGroup
+				label="Lattice"
+				showLabel
+				items={latticeItems}
+				bind:value={() => lattice, setLattice}
 			/>
-			<Slider
-				label="Storeys"
-				min={storeyBounds.min}
-				max={storeyBounds.max}
-				step={1}
-				bind:value={dragStoreys}
-				onCommit={setStoreys}
-			/>
-			<Button label="Reset" onclick={() => (occupied = readSketchOccupancy(grid))} />
+			<ToggleGroup label="Structure" showLabel items={systemItems} bind:value={system} />
+			<ToggleGroup label="Tool" showLabel items={toolItems} bind:value={tool} />
+			<Switch label="Suggestions" bind:checked={suggestions} />
+			<Switch label="Grid guide" bind:checked={guide} />
+			<Button label="Reset" onclick={() => (session = { state: createExample(site) })} />
 		</SidebarSection>
 	{/snippet}
 </DemoShell>
-
-<div class="chapter-notes">
-	<a class="small" href={resolve('/architecture')}>Architecture</a>
-</div>
