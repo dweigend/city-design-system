@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
-import { readBayCells, type CellRef } from '../../../lib/domain/address-space';
+import { readBayCells, readNeighbors, type CellRef } from '../../../lib/domain/address-space';
+import {
+	latticeChoices as allLattices,
+	planGridChoices as allGrids
+} from '../../../lib/world/architecture-site';
 import { readConnections } from './connections';
 import { createExample } from './example';
 import { clickModule, type StudySession } from './interaction';
 import { readModuleBodies } from './modules';
-import type { Occupancy } from './occupancy';
+import { readGrowthCells, readModuleCells, type Occupancy } from './occupancy';
 import { createSite, type Site } from './study-site';
 import { readLoadPath } from './structure';
 
@@ -98,4 +102,80 @@ test('a new body never reuses the ID of a deleted body', () => {
 	)?.id as CellRef;
 	const grown = clickModule(site, { state: session.state }, growthHit(free));
 	expect(grown.selected).not.toBe(last);
+});
+
+test.each([
+	['braced', 359],
+	['centered', 619],
+	['tetrahedral', 467]
+] as const)('the %s frame retains all %i members of the occupied columns', (lattice, count) => {
+	const site = createSite(defaultPlanGrid, lattice);
+	const occupancy = new Map(site.space.cells.map(({ id }) => [id, 'm1']));
+	const bodies = readModuleBodies(site, occupancy);
+	const { graph } = readLoadPath('frame', { site, occupancy, bodies }, []);
+	expect(graph.members).toHaveLength(count);
+	expect(new Set(graph.members.map(({ id }) => id)).size).toBe(count);
+});
+
+for (const { id: grid } of allGrids) {
+	test.each(allLattices)(`${grid} / %s resets to face-connected module bodies`, (lattice) => {
+		const site = createSite(grid, lattice);
+		const { occupancy } = createExample(site);
+		const modules = readModuleCells(site, occupancy);
+		expect(modules.size).toBeGreaterThan(0);
+		for (const [module, [first, ...others]] of modules) {
+			const seen = new Set([first]);
+			for (const cell of seen)
+				for (const neighbor of readNeighbors(site.space, cell))
+					if (occupancy.get(neighbor) === module) seen.add(neighbor);
+			expect([...seen].sort()).toEqual([first, ...others].sort());
+		}
+	});
+}
+
+function treeFootPair() {
+	const site = createSite(defaultPlanGrid, 'tree');
+	const foot = site.lattice.nodes.find(({ foundationFoot }) => foundationFoot);
+	if (!foot) throw new Error('Missing tree foot in the study fixture');
+	const [cap, upper] = site.space.cells.filter(({ joints }) => joints.includes(foot.id));
+	return { site, cap, upper };
+}
+
+test('a tree foot becomes a new body site when its foundation cap is built', () => {
+	const { site, cap, upper } = treeFootPair();
+	const state = { occupancy: new Map<CellRef, string>(), placed: [], counter: 1 };
+	expect(readNeighbors(site.space, cap.id)).not.toContain(upper.id);
+	expect(readGrowthCells(site, state.occupancy)).not.toContain(upper.id);
+	const founded = clickModule(site, { state }, growthHit(cap.id));
+	const offered = readGrowthCells(site, founded.state.occupancy);
+	expect(offered).toContain(upper.id);
+	const placed = clickModule(site, founded, growthHit(upper.id));
+	expect([...placed.state.occupancy]).toEqual([
+		[cap.id, 'm1'],
+		[upper.id, 'm2']
+	]);
+	const removed = clickModule(site, founded, moduleHit('m1', cap.id));
+	expect(readGrowthCells(site, removed.state.occupancy)).not.toContain(upper.id);
+});
+
+test('a tree foot transfers stack load through an occupied cap only', () => {
+	const { site, cap, upper } = treeFootPair();
+	const readStack = (occupancy: Occupancy) =>
+		readLoadPath('stack', { site, occupancy, bodies: readModuleBodies(site, occupancy) }, []);
+	const grounded = readStack(
+		new Map([
+			[cap.id, 'm1'],
+			[upper.id, 'm2']
+		])
+	);
+	const floating = readStack(new Map([[upper.id, 'm2']]));
+	expect(floating.graph.members).toEqual([]);
+	expect([...floating.unsupported]).toEqual(['m2']);
+	expect(grounded.graph.members).toContainEqual(
+		expect.objectContaining({ from: 'body/m1', to: 'body/m2' })
+	);
+	const height = (id: string) =>
+		grounded.graph.joints.find((joint) => joint.id === id)?.position[2] ?? 0;
+	expect(height('body/m2')).toBeGreaterThan(height('body/m1'));
+	expect([...grounded.unsupported]).toEqual([]);
 });

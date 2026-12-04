@@ -1,4 +1,5 @@
-import { readNeighbours, type CellRef } from '../../../lib/domain/address-space';
+import { readNeighbors, type CellRef } from '../../../lib/domain/address-space';
+import { readFoundationCaps } from './foundation';
 import type { Site } from './study-site';
 
 /** Which module reserves each occupied cell. Several cells may name one module ID: a module ID
@@ -37,8 +38,7 @@ export function rightsPermit(site: Site, parcels: ReadonlySet<string>) {
  * rights cover the parcels of the module and the cell. */
 export function canJoin(site: Site, occupancy: Occupancy, module: string, cell: CellRef) {
 	if (occupancy.has(cell)) return false;
-	if (!readNeighbours(site.space, cell).some((next) => occupancy.get(next) === module))
-		return false;
+	if (!readNeighbors(site.space, cell).some((next) => occupancy.get(next) === module)) return false;
 	const parcels = new Set(site.space.cell(cell)?.parcels);
 	for (const [other, id] of occupancy)
 		if (id === module)
@@ -75,16 +75,32 @@ export function addCell(
 export function removeCell(site: Site, occupancy: Occupancy, cell: CellRef, counter: number) {
 	const module = occupancy.get(cell);
 	if (module === undefined) return { occupancy, counter };
-	let next = counter;
 	const remaining = new Map(occupancy);
 	remaining.delete(cell);
-	const updated = new Map(remaining);
 	const rest = site.space.cells.flatMap(({ id }) => (remaining.get(id) === module ? [id] : []));
-	const seen = new Set<CellRef>();
-	for (const [index, start] of rest.entries()) {
-		if (seen.has(start)) continue;
-		const id = index === 0 ? module : moduleId(next++);
-		for (const part of readPart(site, remaining, module, start, seen)) updated.set(part, id);
+	return relabelComponents(site, remaining, [[module, rest]], counter);
+}
+
+/** Keeps the original ID on the first component and assigns fresh IDs to the others. */
+export function splitDisconnectedModules(site: Site, occupancy: Occupancy, counter: number) {
+	return relabelComponents(site, occupancy, readModuleCells(site, occupancy), counter);
+}
+
+function relabelComponents(
+	site: Site,
+	occupancy: Occupancy,
+	modules: Iterable<readonly [string, readonly CellRef[]]>,
+	counter: number
+) {
+	let next = counter;
+	const updated = new Map(occupancy);
+	for (const [module, cells] of modules) {
+		const seen = new Set<CellRef>();
+		for (const [index, start] of cells.entries()) {
+			if (seen.has(start)) continue;
+			const id = index === 0 ? module : moduleId(next++);
+			for (const part of readPart(site, occupancy, module, start, seen)) updated.set(part, id);
+		}
 	}
 	return { occupancy: updated as Occupancy, counter: next };
 }
@@ -100,20 +116,22 @@ function readPart(
 	const queue = [start];
 	seen.add(start);
 	for (const current of queue)
-		for (const neighbour of readNeighbours(site.space, current))
-			if (occupancy.get(neighbour) === module && !seen.has(neighbour)) {
-				seen.add(neighbour);
-				queue.push(neighbour);
+		for (const neighbor of readNeighbors(site.space, current))
+			if (occupancy.get(neighbor) === module && !seen.has(neighbor)) {
+				seen.add(neighbor);
+				queue.push(neighbor);
 			}
 	return queue;
 }
 
-/** Empty cells offered for a module: every cell across a face of a module, or every ground cell
- * when nothing is built (interpretation `growth`). In address order. */
+/** Empty face neighbors and units standing on an occupied cap, in address order.
+ * An empty site offers ground cells. A point bearing permits a new body without joining one. */
 export function readGrowthCells(site: Site, occupancy: Occupancy): readonly CellRef[] {
 	const { space } = site;
 	const permitted = space.cells.filter(({ parcels }) => rightsPermit(site, new Set(parcels)));
 	if (!occupancy.size) return permitted.flatMap(({ id, level }) => (level === 0 ? [id] : []));
-	const offered = new Set([...occupancy.keys()].flatMap((cell) => readNeighbours(space, cell)));
+	const offered = new Set([...occupancy.keys()].flatMap((cell) => readNeighbors(space, cell)));
+	for (const [upper, caps] of readFoundationCaps(site))
+		if (caps.some((cap) => occupancy.has(cap))) offered.add(upper);
 	return permitted.flatMap(({ id }) => (offered.has(id) && !occupancy.has(id) ? [id] : []));
 }

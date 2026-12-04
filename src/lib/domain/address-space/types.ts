@@ -1,10 +1,10 @@
 import type { Result } from '../../core/dataflow';
 import type { Vec3 } from '../../core/geometry';
 
-/** A stable atomic address, equal to a lattice solid ID. */
+/** A stable address for one spatial unit. The lattice adapter uses the solid ID. */
 export type CellRef = string;
 
-/** Source plan cells and parcels touched by each solid, keyed by atomic address. */
+/** Source plan cells and parcels touched by each lattice solid, keyed by its address. */
 export type SolidProvenance = ReadonlyMap<
 	CellRef,
 	Readonly<{
@@ -24,7 +24,7 @@ export type FacePatch = Readonly<{
 	dockable: boolean;
 }>;
 
-/** The smallest occupiable cell, with its bay, source columns and marked terrain contacts or foundation feet. */
+/** An addressable spatial unit with a bay or parent group, source columns, parcels and ground joints. */
 export type AddressCell = Readonly<{
 	id: CellRef;
 	bay: string;
@@ -36,7 +36,7 @@ export type AddressCell = Readonly<{
 	faces: readonly FacePatch[];
 }>;
 
-/** Atomic cells in lattice solid order, with address and bay lookups. */
+/** An ordered set of addressable spatial units, with address and group lookups. */
 export type AddressSpace = Readonly<{
 	cells: readonly AddressCell[];
 	cell(id: CellRef): AddressCell | undefined;
@@ -51,6 +51,7 @@ export type AddressSpaceResult = Result<
 	| 'invalid-provenance'
 	| 'invalid-face'
 	| 'open-solid'
+	| 'disconnected-shell'
 	| 'non-manifold-face'
 	| 'face-winding'
 >;

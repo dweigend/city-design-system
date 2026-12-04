@@ -1,4 +1,4 @@
-/** Module: Builds an atomic address space from a terrain carrier or parcel subgrid. */
+/** Module: Builds an address space from a terrain carrier or parcel subgrid. */
 
 import type { Result } from '../../core/dataflow';
 import { required } from '../../core/invariant';

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readBayCells, readNeighbours } from '../../domain/address-space';
+import { readBayCells, readNeighbors } from '../../domain/address-space';
 import { solidEdgeFaults } from '../../domain/city-volume';
 import { carrier, parcels, plan, sizing } from './example';
 import { createArchitectureSite, latticeChoices, planGridChoices, type PlanInput } from './index';
@@ -58,9 +58,9 @@ describe.each(planGridChoices.map((choice) => [choice.id, choice] as const))(
 					});
 					expect(cell.groundJoints).toEqual(cell.joints.filter((joint) => ground.has(joint)));
 					hasSingleFoot ||= cell.groundJoints.length === 1;
-					for (const next of readNeighbours(space, cell.id)) {
+					for (const next of readNeighbors(space, cell.id)) {
 						adjacent++;
-						expect(readNeighbours(space, next)).toContain(cell.id);
+						expect(readNeighbors(space, next)).toContain(cell.id);
 					}
 					for (const face of cell.faces) {
 						expect(face.triangles.length).toBe(face.vertices.length - 2);

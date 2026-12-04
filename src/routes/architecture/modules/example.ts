@@ -1,8 +1,8 @@
 import { examplePreset } from '../../../config/module-study';
-import { readBayCells, readLoopCentre, type CellRef } from '../../../lib/domain/address-space';
+import { readBayCells, readLoopCenter, type CellRef } from '../../../lib/domain/address-space';
 import { placeConnection, type ConnectionSpec } from './connections';
 import { readModuleBodies, toRef } from './modules';
-import { readFirstCounter, type Occupancy } from './occupancy';
+import { readFirstCounter, splitDisconnectedModules, type Occupancy } from './occupancy';
 import type { Site } from './study-site';
 
 /** What the designer has built: the occupancy, the connections placed directly and the module
@@ -46,8 +46,8 @@ function occupyBay(
 function carrierExample(site: Site, occupancy: Map<CellRef, string>) {
 	const ordered = site.columns.toSorted(
 		(a, b) =>
-			Math.hypot(...readLoopCentre(a.corners.map(({ position }) => position))) -
-			Math.hypot(...readLoopCentre(b.corners.map(({ position }) => position)))
+			Math.hypot(...readLoopCenter(a.corners.map(({ position }) => position))) -
+			Math.hypot(...readLoopCenter(b.corners.map(({ position }) => position)))
 	);
 	const start = ordered[0];
 	const next = start.neighbors.find((id) => id !== null);
@@ -69,10 +69,10 @@ export function createExample(site: Site): StudyState {
 					if (plan) occupyBay(site, occupancy, plan, storey, `m${index + 1}`);
 		}
 	}
+	const connected = splitDisconnectedModules(site, occupancy, readFirstCounter(occupancy));
 	return {
-		occupancy,
-		placed: site.kind === 'subgrid' ? placeExampleGangway(site, occupancy) : [],
-		counter: readFirstCounter(occupancy)
+		...connected,
+		placed: site.kind === 'subgrid' ? placeExampleGangway(site, connected.occupancy) : []
 	};
 }
 

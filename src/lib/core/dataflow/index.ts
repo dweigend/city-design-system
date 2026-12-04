@@ -10,7 +10,7 @@ export type Endpoint = Readonly<{ node: string; port: string }>;
 /** Names of the input and output ports of an operation. */
 export type Ports = Readonly<{ inputs: readonly string[]; outputs: readonly string[] }>;
 
-/** A pure operation whose caller supplies the input and parameters. */
+/** A pure operation over caller-defined inputs and parameters, including procedural generation and subdivision. */
 export type Op<I, O, P, Code extends string = string> = Readonly<{
 	id: string;
 	ports: Ports;

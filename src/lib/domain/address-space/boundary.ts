@@ -7,9 +7,10 @@ import {
 	type Vec3
 } from '../../core/geometry';
 import { required } from '../../core/invariant';
-import { solidEdgeFaults, type CityLattice, type LatticeSolid } from '../city-volume';
+import type { CityLattice, LatticeSolid } from '../city-volume';
 import type { AddressCell, AddressSpaceResult, CellRef, FacePatch, SolidProvenance } from './types';
 import { readFaceGeometry } from './loop';
+import { readShellFault } from './shell';
 
 type Face = Omit<FacePatch, 'across'>;
 type PendingCell = Omit<AddressCell, 'faces'> & { faces: readonly Face[] };
@@ -54,9 +55,10 @@ function readFace(vertices: readonly string[], joints: Joints): Face | undefined
 
 function readPatches(solid: LatticeSolid, joints: Joints): Result<readonly Face[], Fault> {
 	const { id, faces } = solid;
-	const faults = solidEdgeFaults(faces);
-	if (!faces.length || faults.open || faults.nonManifold)
-		return fail('open-solid', `Solid ${id} does not have a closed boundary`);
+	const fault = readShellFault(faces);
+	if (fault === 'open-solid') return fail(fault, `Solid ${id} does not have a closed boundary`);
+	if (fault === 'disconnected-shell')
+		return fail(fault, `Solid ${id} has more than one boundary shell`);
 	const patches: Face[] = [];
 	for (const vertices of faces) {
 		const face = readFace(vertices, joints);

@@ -16,7 +16,7 @@ export type AddressSpaceParameters = Readonly<{
 	sizing: ArchitectureSizing;
 }>;
 
-/** Builds columns, lattice and atomic solid addresses from a plan. */
+/** Builds columns, lattice and addresses for the supplied lattice solids from a plan. */
 export const addressSpaceOp = Object.freeze({
 	id: 'address-space',
 	ports: Object.freeze({ inputs: Object.freeze(['plan']), outputs: Object.freeze(['site']) }),

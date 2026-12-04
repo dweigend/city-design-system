@@ -5,7 +5,8 @@ import {
 	type StructuralMember
 } from '../../../lib/domain/structure';
 import { defaults } from '../../../config/module-study';
-import { readLoopCentre } from '../../../lib/domain/address-space';
+import { readLoopCenter } from '../../../lib/domain/address-space';
+import { readFoundationCaps } from './foundation';
 import { readFacing, refKey, toRef } from './modules';
 import type { Occupancy } from './occupancy';
 import type { Site } from './study-site';
@@ -13,22 +14,25 @@ import { cellLoads, pairKey, type StructuralSystem } from './systems';
 
 const bodyJoint = (module: string) => `body/${module}`;
 
-/** The body each body rests on through its floor faces, and its direct terrain contacts. */
+/** Bearings through floor faces or tree feet, and direct terrain contacts. */
 function readBearings(site: Site, occupancy: Occupancy) {
 	const rests = new Set<string>();
 	const grounded = new Set<string>();
 	const terrain = new Set(
 		site.lattice.nodes.flatMap(({ id, groundContact }) => (groundContact ? [id] : []))
 	);
+	const caps = readFoundationCaps(site);
+	const restOn = (module: string, cell: string) => {
+		const below = occupancy.get(cell);
+		if (below !== undefined && below !== module) rests.add(JSON.stringify([module, below]));
+	};
 	for (const [cell, module] of occupancy) {
 		const address = site.space.cell(cell);
 		if (!address) continue;
 		if (address.groundJoints.some((joint) => terrain.has(joint))) grounded.add(module);
-		for (const { across, normal } of address.faces) {
-			if (across === null || readFacing(normal) !== 'floor') continue;
-			const below = occupancy.get(across);
-			if (below !== undefined && below !== module) rests.add(JSON.stringify([module, below]));
-		}
+		for (const { across, normal } of address.faces)
+			if (across !== null && readFacing(normal) === 'floor') restOn(module, across);
+		for (const cap of caps.get(cell) ?? []) restOn(module, cap);
 	}
 	return { rests: [...rests].map((pair) => JSON.parse(pair) as [string, string]), grounded };
 }
@@ -61,7 +65,7 @@ export const stack: StructuralSystem = {
 	layout({ site, occupancy, bodies }) {
 		const { rests, grounded } = readBearings(site, occupancy);
 		const joints = bodies.flatMap(({ id, patches }): StructuralJoint[] => {
-			const [x, y] = readLoopCentre(patches.flatMap(({ loop }) => loop));
+			const [x, y] = readLoopCenter(patches.flatMap(({ loop }) => loop));
 			const body = { id: bodyJoint(id), position: [x, y, 0] as Vec3, support: 'free' as const };
 			if (!grounded.has(id)) return [body];
 			return [body, { id: `ground/${id}`, position: [x, y, 0], support: 'pinned' }];

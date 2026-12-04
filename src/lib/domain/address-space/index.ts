@@ -1,4 +1,4 @@
-/** Module: Addresses each lattice solid and its oriented boundary patches. */
+/** Module: Addresses spatial units and their oriented boundary patches. */
 
 import type { CityLattice } from '../city-volume';
 import { readAddressSpace } from './boundary';
@@ -10,22 +10,22 @@ import type {
 	SolidProvenance
 } from './types';
 
-/** Normal and centre readers for loops in world meters. */
+/** Normal and center readers for loops in world meters. */
 export {
 	/** Returns the outward unit normal of a wound loop. */
 	readLoopNormal,
 	/** Returns the vertex mean of a loop. */
-	readLoopCentre
+	readLoopCenter
 } from './loop';
 
 export type {
-	/** Atomic address, equal to a lattice solid ID. */
+	/** Stable address of one spatial unit. */
 	CellRef,
 	/** Source plan cells and parcels of each solid. */
 	SolidProvenance,
 	/** One cyclic outward face and its triangles. */
 	FacePatch,
-	/** One atomic cell with its bay, source columns and ground joints. */
+	/** One unit with its grouping ID, provenance and ground joints. */
 	AddressCell,
 	/** Ordered cells and their address and bay lookups. */
 	AddressSpace,
@@ -33,7 +33,7 @@ export type {
 	AddressSpaceResult
 } from './types';
 
-/** Builds atomic solid addresses and verifies closed, outward, consistently paired faces. */
+/** Addresses the solids supplied by a lattice and verifies their closed, outward faces. */
 export function createAddressSpace(
 	lattice: CityLattice,
 	provenance: SolidProvenance
@@ -41,14 +41,14 @@ export function createAddressSpace(
 	return readAddressSpace(lattice, provenance);
 }
 
-/** Distinct atomic cells across the faces of a cell, in inherited face order. */
-export function readNeighbours(space: AddressSpace, cellId: CellRef): readonly CellRef[] {
+/** Distinct units across the faces of a cell, in inherited face order. */
+export function readNeighbors(space: AddressSpace, cellId: CellRef): readonly CellRef[] {
 	return [
 		...new Set(space.boundary(cellId).flatMap(({ across }) => (across === null ? [] : [across])))
 	];
 }
 
-/** Atomic cells owned by a bay, in lattice solid order. */
+/** Units owned by a bay or parent, in address-space order. */
 export function readBayCells(space: AddressSpace, bayId: string): readonly AddressCell[] {
 	return space.bayCells(bayId);
 }

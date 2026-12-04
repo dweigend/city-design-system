@@ -14,7 +14,7 @@ import {
 } from '../../../lib/core/object';
 import type { Parcel } from '../../../lib/domain/cell-space';
 import { defaults } from '../../../config/module-study';
-import { readLoopCentre } from '../../../lib/domain/address-space';
+import { readLoopCenter } from '../../../lib/domain/address-space';
 import type { FittedConnection } from './connections';
 import type { BodyPatch, ModuleBody, PortRole } from './modules';
 
@@ -57,7 +57,7 @@ export function bodyMesh(
 
 /** A closed solid between two loops with matching corners, faces turned away from its centre. */
 export function loftMesh(from: readonly Vec3[], to: readonly Vec3[]): Mesh {
-	const centre = readLoopCentre([...from, ...to]);
+	const centre = readLoopCenter([...from, ...to]);
 	const faces = [
 		from,
 		to,
@@ -70,7 +70,7 @@ export function loftMesh(from: readonly Vec3[], to: readonly Vec3[]): Mesh {
 	for (const face of faces) {
 		const [a, b, c] = face;
 		const normal = crossProduct(displacement(a, b), displacement(a, c));
-		const outward = dotProduct(normal, displacement(centre, readLoopCentre(face))) >= 0;
+		const outward = dotProduct(normal, displacement(centre, readLoopCenter(face))) >= 0;
 		addFan(mesh, outward ? face : face.toReversed());
 	}
 	return mesh;

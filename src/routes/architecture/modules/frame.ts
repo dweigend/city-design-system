@@ -1,5 +1,5 @@
 import type { Vec3 } from '../../../lib/core/geometry';
-import type { CityLattice } from '../../../lib/domain/city-volume';
+import { readLatticeBay, type CityLattice } from '../../../lib/domain/city-volume';
 import { createMemberGraph } from '../../../lib/domain/structure';
 import { createCityStructure } from '../../../lib/world/city-structure';
 import { defaults } from '../../../config/module-study';
@@ -40,15 +40,14 @@ export const frame: StructuralSystem = {
 			if (!cell) continue;
 			for (const plan of cell.planCells) top.set(plan, Math.max(top.get(plan) ?? -1, cell.level));
 		}
-		const kept = lattice.solids.filter(({ id }) => {
-			const cell = space.cell(id);
-			return cell?.planCells.some((plan) => cell.level <= (top.get(plan) ?? -1));
-		});
-		const pairs = new Set(
-			kept.flatMap(({ faces }) =>
-				faces.flatMap((face) => face.map((a, i) => pairKey(a, face[(i + 1) % face.length])))
+		const keptBays = new Set(
+			space.cells.flatMap(({ bay, level, planCells }) =>
+				planCells.some((plan) => level <= (top.get(plan) ?? -1)) ? [bay] : []
 			)
 		);
+		const memberIds = new Set<string>();
+		for (const bay of keptBays)
+			for (const { id } of readLatticeBay(lattice, bay).members) memberIds.add(id);
 		const rims = new Set(
 			bodies.flatMap(({ patches }) =>
 				patches.flatMap(({ vertices }) =>
@@ -58,7 +57,7 @@ export const frame: StructuralSystem = {
 		);
 		const { graph } = readCityStructure(lattice);
 		const members = graph.members
-			.filter(({ from, to }) => pairs.has(pairKey(from, to)))
+			.filter(({ id }) => memberIds.has(id))
 			.map((member) => {
 				const rim = rims.has(pairKey(member.from, member.to));
 				const primary = member.role === 'column' || rim;

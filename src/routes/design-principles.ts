@@ -317,9 +317,9 @@ const forms: DesignPrinciple[] = [
 		id: 'FORM-12',
 		page: 'forms',
 		title: 'One module, many cells',
-		rule: 'One module can occupy connected atomic solids across storeys and parcel boundaries wherever building rights and access permit.',
+		rule: 'One module can occupy several connected spatial units across storeys and parcel boundaries wherever ownership and access permit.',
 		reason:
-			'A bay groups solids, and a module ID joins occupied solids into one body without internal joints. A solid that crosses a boundary, such as an antiprism edge tetrahedron, records every parcel it touches so building rights apply to all of them.',
+			'A bay or parent unit groups related units, and a shared module ID joins occupied units into one body. Every unit records all the parcels it touches so the building rights of each parcel apply.',
 		decided: '2026-12-04',
 		demo: { route: '/architecture/modules', label: 'Span one body across two parcels' }
 	},
@@ -399,9 +399,9 @@ const grid: DesignPrinciple[] = [
 		id: 'GRID-7',
 		page: 'grid',
 		title: 'Every cell is a spanned space',
-		rule: 'An atomic lattice solid is the smallest occupiable cell, and it stays free or is reserved for one module only.',
+		rule: 'Each cell of the 3D grid is an addressable, spanned spatial unit that stays free or holds one fill such as a body, a volume or a structure.',
 		reason:
-			'The lattice gives every solid its own address when the city is generated. Paths, bridges and gangways pass through free cells between the bodies they join. Thin structural frames and outer shells can host modules alongside this exclusive cell occupancy.',
+			'A separate subdivision operation can create finer units within a cell. Connections cross free units between the bodies they join. Thin structural frames and outer shells act as hosts beside occupied units.',
 		decided: '2026-12-04',
 		demo: { route: '/architecture/modules', label: 'Grow one module over several cells' }
 	},

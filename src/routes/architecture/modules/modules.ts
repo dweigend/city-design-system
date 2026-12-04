@@ -10,7 +10,7 @@ import {
 import { createObjectPort, objectPortVersion, type ObjectPort } from '../../../lib/core/object';
 import { defaults } from '../../../config/module-study';
 import {
-	readLoopCentre,
+	readLoopCenter,
 	readLoopNormal,
 	type CellRef,
 	type FacePatch
@@ -98,7 +98,7 @@ export function readBodyPatches(site: Site, cells: readonly CellRef[]): BodyPatc
 
 /** A right-handed frame on a face: u along its first edge, normal out of the body. */
 function faceFrame(loop: readonly Vec3[], normal: Vec3) {
-	const origin = readLoopCentre(loop);
+	const origin = readLoopCenter(loop);
 	const edge = sum(loop[1], scaled(loop[0], -1));
 	const u = unitVector(sum(edge, scaled(normal, -dotProduct(edge, normal))));
 	return { origin, u, v: crossProduct(normal, u), normal };

@@ -2,7 +2,7 @@ import { createCatalog } from '../../../lib/core/catalog';
 import { displacement, scaled, sum, type Vec3 } from '../../../lib/core/geometry';
 import { readPortPoint, type ObjectPort } from '../../../lib/core/object';
 import { defaults, interpretations } from '../../../config/module-study';
-import { readLoopCentre } from '../../../lib/domain/address-space';
+import { readLoopCenter } from '../../../lib/domain/address-space';
 import { readGangwayDeck } from './gangway-deck';
 import { indexPorts, refKey, toRef, type ModuleBody, type PortRef, type PortRole } from './modules';
 import type { Occupancy } from './occupancy';
@@ -85,7 +85,7 @@ const collar: ConnectionType = {
 		const [a, b] = ends;
 		if (a.socket !== b.socket) return reject('no shared face');
 		const loop = apertureLoop(a);
-		const centre = readLoopCentre(loop);
+		const centre = readLoopCenter(loop);
 		const from = loop.map((point) =>
 			sum(centre, scaled(displacement(centre, point), defaults.collarScaleRatio))
 		);

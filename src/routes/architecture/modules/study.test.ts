@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
-import { readLoopCentre } from '../../../lib/domain/address-space';
+import { readLoopCenter } from '../../../lib/domain/address-space';
 import { readConnections } from './connections';
 import { createExample } from './example';
 import { clickConnection, clickModule } from './interaction';
@@ -150,7 +150,7 @@ test('a click from above picks the cell over a body; on the body it selects, the
 	const { site, state, study } = example();
 	const span = study.bodies.find(({ id }) => id === 'm3');
 	const roof = span?.patches.find(({ normal }) => normal[2] > 0.5);
-	const [x, y] = readLoopCentre(roof?.inset ?? []);
+	const [x, y] = readLoopCenter(roof?.inset ?? []);
 	const ray = { origin: [x, y, 100], direction: [0, 0, -1] } as const;
 	expect(pickStudy(ray, study.bodies, study.growth)).toMatchObject({ kind: 'growth' });
 	const hit = pickStudy(ray, study.bodies, []);
@@ -168,7 +168,7 @@ test('a ray through the gap between a body and its cell edge picks nothing', () 
 	const { study } = example();
 	const tower = study.bodies.find(({ id }) => id === 'm5');
 	const roof = tower?.patches.find(({ normal }) => normal[2] > 0.5);
-	const [x, y] = readLoopCentre(roof?.loop ?? []);
+	const [x, y] = readLoopCenter(roof?.loop ?? []);
 	const [cx, cy] = roof?.loop[0] ?? [0, 0];
 	const near = [x + (cx - x) * 0.99, y + (cy - y) * 0.99];
 	const ray = { origin: [near[0], near[1], 100], direction: [0, 0, -1] } as const;

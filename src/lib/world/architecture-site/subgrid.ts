@@ -120,7 +120,7 @@ function bindEdge(
 	}
 }
 
-function readNeighbours(parts: readonly Part[], aliases: ReadonlyMap<string, string>) {
+function readNeighbors(parts: readonly Part[], aliases: ReadonlyMap<string, string>) {
 	const keys = parts.map(({ keys }) => keys.map((id) => aliases.get(id) ?? id));
 	const owners = new Map<string, string[]>();
 	const edges = keys.map((ring) =>
@@ -158,7 +158,7 @@ export function readSubgridColumns(
 		if (owners.length > 2) throw new ParcelSeamError(`More than two parcels on seam ${key}`);
 		if (owners.length === 2) bindEdge(key, owners[0], owners[1], aliases, positions);
 	}
-	const { keys, edges: cellEdges, owners } = readNeighbours(parts, aliases);
+	const { keys, edges: cellEdges, owners } = readNeighbors(parts, aliases);
 	const columns = parts.map(({ cell, parcel }, i): StructuralColumn => ({
 		planCellId: cell.id,
 		corners: keys[i].map((id, k) => {

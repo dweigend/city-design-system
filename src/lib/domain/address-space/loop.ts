@@ -33,7 +33,7 @@ export function readLoopNormal(loop: readonly Vec3[]): Vec3 {
 }
 
 /** Vertex mean of a loop in meters. */
-export function readLoopCentre(loop: readonly Vec3[]): Vec3 {
+export function readLoopCenter(loop: readonly Vec3[]): Vec3 {
 	return scaled(
 		loop.reduce<Vec3>((total, point) => sum(total, point), originVector),
 		1 / loop.length
