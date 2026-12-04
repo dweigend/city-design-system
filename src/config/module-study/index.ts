@@ -1,6 +1,6 @@
 import { defineSettings, settingValues } from '../setting';
 
-/** Site, structural system and presentation defaults of the module study. */
+/** Site and presentation defaults of the module study. */
 export const settings = defineSettings({
 	parcelWidthM: {
 		value: 12,
@@ -56,18 +56,6 @@ export const settings = defineSettings({
 		meaning: 'Seed for the carrier study',
 		rationale: 'Fixes the example across study sessions.'
 	},
-	levelToleranceM: {
-		value: 0.05,
-		unit: 'm',
-		meaning: 'Largest offset at which two joint heights still count as level',
-		rationale: 'Allows the frame to spread a load among near-level floor joints.'
-	},
-	cellLoadKN: {
-		value: 60,
-		unit: 'kN',
-		meaning: 'Nominal gravity load of one occupied cell',
-		rationale: 'Order of a furnished storey cell; only the load path matters here.'
-	},
 	portMarkerRatio: {
 		value: 0.3,
 		unit: 'ratio',
@@ -117,9 +105,6 @@ export const defaults = settingValues(settings);
 
 export const defaultPlanGrid = 'frontage-strip';
 export const defaultLattice = 'box';
-
-/** Structural systems of the study. */
-export const systemChoices = ['frame', 'stack'] as const;
 
 /** The fixed example as plan positions along the shared seam, counted from the street, and
  * storeys. `span` crosses the seam over two storeys of both parcels with shared rights; `float`

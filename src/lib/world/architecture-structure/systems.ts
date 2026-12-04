@@ -2,14 +2,14 @@ import type {
 	JointLoad,
 	MemberGraph,
 	StructuralJoint,
-	StructuralMember
-} from '../../../lib/domain/structure';
-import { defaults } from '../../../config/module-study';
-import type { CellRef } from '../../../lib/domain/address-space';
-import type { FittedConnection } from '../../../lib/domain/module-connection';
-import type { ModuleBody } from '../../../lib/domain/module-body';
-import type { Occupancy } from '../../../lib/domain/module-body';
-import type { Site } from './study-site';
+	StructuralMember,
+	LoadTransfer
+} from '../../domain/structure';
+import { defaults } from '../../../config/architecture-structure';
+import type { CellRef } from '../../domain/address-space';
+import type { CityLattice } from '../../domain/city-volume';
+import type { FittedConnection } from '../../domain/module-connection';
+import type { ModuleBody, ModuleSite, Occupancy } from '../../domain/module-body';
 
 /** The members a structural system lays out for the modules, before connections join in, and
  * the joint that carries the load of each occupied cell. */
@@ -22,9 +22,16 @@ export type BearingLayout = Readonly<{
 
 /** Module input of a structural system. */
 export type StructureSite = Readonly<{
-	site: Site;
+	site: Pick<ModuleSite, 'space' | 'rights'> & Readonly<{ lattice: CityLattice }>;
 	occupancy: Occupancy;
 	bodies: readonly ModuleBody[];
+}>;
+
+/** Resolved graph and its vertical load case, including any directed transfers. */
+export type StructuralLoadCase = Readonly<{
+	graph: MemberGraph;
+	loads: readonly JointLoad[];
+	transfers?: readonly LoadTransfer[];
 }>;
 
 /** A registered way module loads reach the ground (FORM-13). */
@@ -33,9 +40,9 @@ export type StructuralSystem = Readonly<{
 	layout(site: StructureSite): BearingLayout;
 	resolve(
 		layout: BearingLayout,
-		joints: readonly FittedConnection[],
+		connections: readonly FittedConnection[],
 		site: StructureSite
-	): Readonly<{ graph: MemberGraph; loads: readonly JointLoad[] }>;
+	): StructuralLoadCase;
 }>;
 
 export const pairKey = (a: string, b: string) => JSON.stringify([a, b].sort());

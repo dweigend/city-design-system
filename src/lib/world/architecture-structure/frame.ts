@@ -1,11 +1,10 @@
-import type { Vec3 } from '../../../lib/core/geometry';
-import { readLatticeBay, type CityLattice } from '../../../lib/domain/city-volume';
-import { createMemberGraph } from '../../../lib/domain/structure';
-import { createCityStructure } from '../../../lib/world/city-structure';
-import { defaults } from '../../../config/module-study';
-import { readBayCells, type CellRef } from '../../../lib/domain/address-space';
-import type { Site } from './study-site';
-import { cellLoads, pairKey, type StructuralSystem } from './systems';
+import type { Vec3 } from '../../core/geometry';
+import { readLatticeBay, type CityLattice } from '../../domain/city-volume';
+import { createMemberGraph } from '../../domain/structure';
+import { createCityStructure } from '../city-structure';
+import { defaults } from '../../../config/architecture-structure';
+import { readBayCells, type CellRef } from '../../domain/address-space';
+import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
 
 const cityStructures = new WeakMap<CityLattice, ReturnType<typeof createCityStructure>>();
 
@@ -19,7 +18,11 @@ function readCityStructure(lattice: CityLattice) {
 }
 
 /** Lowest lattice joints of a cell: where its module rests on the frame. */
-function floorJoints(site: Site, positions: ReadonlyMap<string, Vec3>, cell: CellRef) {
+function floorJoints(
+	site: StructureSite['site'],
+	positions: ReadonlyMap<string, Vec3>,
+	cell: CellRef
+) {
 	const joints = site.space.cell(cell)?.joints ?? [];
 	const low = Math.min(...joints.map((joint) => (positions.get(joint) as Vec3)[2]));
 	return joints.filter(

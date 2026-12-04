@@ -26,8 +26,8 @@ nominal reference stress. Level members can transfer vertical load, with axial d
 utilization left undefined. The result uses `null` for unavailable estimates, including on
 unused members and when the demand exceeds the representable range. Subnormal shares round
 in member order while conserving the applied force. This is a
-vertical routing model. It omits stiffness, horizontal equilibrium, moments, buckling, joint
-behavior and the distinction between pinned and fixed restraints. A routed result certifies
+vertical routing model. It omits stiffness, horizontal equilibrium, buckling, joint behavior
+and the distinction between pinned and fixed restraints. A routed result certifies
 reachability and vertical accounting only.
 
 ## Supported frame
@@ -63,3 +63,27 @@ crown. Each support takes half the load. The graph records their shared vertical
 determines the bottom tie's tension. The axial result stores magnitudes, and the example
 identifies the single tensile member by ID. The tie carries no vertical transfer. City
 gravity analysis retains its descending load-routing rules.
+
+## Directed gravity transfers
+
+A third argument to `runGravity` declares ordered directed paths independently of the
+ordinary gravity routes. Each free load joint can name one transfer with a unique ID.
+The member IDs form a continuous simple path from the load joint to the target joint.
+A compression target is at or below the source. A tie target is higher. A moment transfer
+sends the vertical force to its clamp and reports the product of that force and the
+supplied positive finite lever arm in kN·m. The clamp may continue through other members
+to ground. The lever arm is supplied in physical meters.
+
+The named member paths are reserved for explicit transfers. For other members, the
+reverse support walk finds the fewest explicit transfers needed to reach ground. It
+keeps the normal downward and level area splits among routes that do not increase that
+count. Every transfer uses the entire force accumulated at its load joint. Intermediate
+path joints do not collect or redistribute that force. Rejected declarations leave the
+affected free joint without an exit. Explicit cycles are rejected. A route without any
+continuation to ground leaves its applied load unrouted.
+
+The result includes rejected transfer IDs and reasons, moment demands, and positive
+unrouted forces by joint. Moments follow input transfer order, cycles are reported in
+input traversal order, and unrouted forces follow graph joint order. An unrepresentable
+moment is reported as `null`. Omitting the third argument preserves the original
+result shape and routing.

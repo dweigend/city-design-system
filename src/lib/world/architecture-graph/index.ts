@@ -1,6 +1,14 @@
 /** Module: Registers the shared operations of the architecture graph. */
 
 import { createOpRegistry, type Op } from '../../core/dataflow';
+import { runGravity, type GravityResult } from '../../domain/structure';
+import {
+	structuralSystems,
+	type BearingLayout,
+	type StructuralLoadCase,
+	type StructureSite
+} from '../architecture-structure';
+import type { FittedConnection } from '../../domain/module-connection';
 import type { LatticeVariant } from '../../domain/city-volume';
 import { modulePorts, type ModuleBody, type ModulePort } from '../../domain/module-body';
 import {
@@ -98,11 +106,48 @@ export const connectOp = Object.freeze({
 	})
 } satisfies Op<ConnectionInput, ConnectionLayout, { suggestions: boolean }>);
 
-/** Ordered operations from addressed site construction through connection fitting. */
+/** Addressed occupancy and fitted connections for bearing layout. */
+export type BearInput = Readonly<{
+	site: StructureSite;
+	connections: readonly FittedConnection[];
+}>;
+
+/** The layout and graph to which the system assigns the occupied-cell loads. */
+export type BearResult = StructuralLoadCase & Readonly<{ layout: BearingLayout }>;
+
+/** Lays out the selected bearings and resolves the graph and its load case. */
+export const bearOp = Object.freeze({
+	id: 'bear' as const,
+	ports: Object.freeze({
+		inputs: Object.freeze(['site', 'connections']),
+		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers'])
+	}),
+	run: ({ site, connections }, { system }) => {
+		const layout = structuralSystems.layoutBearings(system, site);
+		return {
+			ok: true,
+			value: { layout, ...structuralSystems.resolveStructure(system, layout, connections, site) }
+		};
+	}
+} satisfies Op<BearInput, BearResult, { system: string }>);
+
+/** Routes loads on a member graph, honoring explicit transfers if supplied. */
+export const gravityOp = Object.freeze({
+	id: 'gravity' as const,
+	ports: Object.freeze({
+		inputs: Object.freeze(['graph', 'loads', 'transfers']),
+		outputs: Object.freeze(['gravity'])
+	}),
+	run: ({ graph, loads, transfers }) => ({ ok: true, value: runGravity(graph, loads, transfers) })
+} satisfies Op<StructuralLoadCase, GravityResult, undefined>);
+
+/** Ordered operations from addressed site construction through gravity analysis. */
 export const architectureGraph = createOpRegistry([
 	addressSpaceOp,
 	definePortOp,
 	matchPortsOp,
 	checkClearanceOp,
-	connectOp
+	connectOp,
+	bearOp,
+	gravityOp
 ]);

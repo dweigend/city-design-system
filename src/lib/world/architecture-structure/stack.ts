@@ -1,25 +1,24 @@
-import type { Vec3 } from '../../../lib/core/geometry';
+import type { Vec3 } from '../../core/geometry';
 import {
 	createMemberGraph,
 	type StructuralJoint,
 	type StructuralMember
-} from '../../../lib/domain/structure';
-import { defaults } from '../../../config/module-study';
-import { readLoopCenter } from '../../../lib/domain/address-space';
+} from '../../domain/structure';
+import { readLoopCenter } from '../../domain/address-space';
 import {
 	readFoundationCaps,
 	readFacing,
 	readPortKey,
 	readPortIndex,
 	type Occupancy
-} from '../../../lib/domain/module-body';
-import type { Site } from './study-site';
-import { cellLoads, pairKey, type StructuralSystem } from './systems';
+} from '../../domain/module-body';
+import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
 
+const baseZ = /* Exact arithmetic: origin of the schematic stack. */ 0;
 const bodyJoint = (module: string) => `body/${module}`;
 
 /** Bearings through floor faces or tree feet, and direct terrain contacts. */
-function readBearings(site: Site, occupancy: Occupancy) {
+function readBearings(site: StructureSite['site'], occupancy: Occupancy) {
 	const rests = new Set<string>();
 	const grounded = new Set<string>();
 	const terrain = new Set(
@@ -70,9 +69,9 @@ export const stack: StructuralSystem = {
 		const { rests, grounded } = readBearings(site, occupancy);
 		const joints = bodies.flatMap(({ id, patches }): StructuralJoint[] => {
 			const [x, y] = readLoopCenter(patches.flatMap(({ loop }) => loop));
-			const body = { id: bodyJoint(id), position: [x, y, 0] as Vec3, support: 'free' as const };
+			const body = { id: bodyJoint(id), position: [x, y, baseZ] as Vec3, support: 'free' as const };
 			if (!grounded.has(id)) return [body];
-			return [body, { id: `ground/${id}`, position: [x, y, 0], support: 'pinned' }];
+			return [body, { id: `ground/${id}`, position: [x, y, baseZ], support: 'pinned' }];
 		});
 		const members = [
 			...[...grounded].map((id) => bearing(bodyJoint(id), `ground/${id}`)),
@@ -84,7 +83,7 @@ export const stack: StructuralSystem = {
 			cellJoints: new Map([...occupancy].map(([cell, module]) => [cell, [bodyJoint(module)]]))
 		};
 	},
-	resolve(layout, connections, { bodies }) {
+	resolve(layout, connections, { site, bodies }) {
 		const ports = readPortIndex(bodies);
 		const links = connections.flatMap(({ spec, fit }) => {
 			if (fit.role !== 'load') return [];
@@ -104,7 +103,7 @@ export const stack: StructuralSystem = {
 		const joints = layout.joints.map((joint) => {
 			if (joint.support !== 'free') return joint;
 			const [x, y] = joint.position;
-			const z = ((ranks.get(joint.id) ?? 0) + 1) * defaults.studyStoreyHeightM;
+			const z = ((ranks.get(joint.id) ?? 0) + 1) * site.lattice.levelHeightM;
 			return { ...joint, position: [x, y, z] as Vec3 };
 		});
 		const graph = createMemberGraph({ joints, members: uniqueMembers(members) });

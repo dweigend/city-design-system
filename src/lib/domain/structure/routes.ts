@@ -28,19 +28,50 @@ function adjacency(graph: MemberGraph, indexById: ReadonlyMap<string, number>) {
 	return neighbors;
 }
 
-/** Reverse breadth-first walk from supports across level or uphill members. */
-function supportDistance(graph: MemberGraph, neighbors: Neighbor[][]) {
+type DirectedRoutes = Readonly<{
+	directed: ReadonlyMap<number, { target: number }>;
+	claimed: ReadonlySet<number>;
+	members: ReadonlySet<number>;
+}>;
+
+/** Reverse walks start at supports and cross directed edges one layer at a time. */
+function supportDistance(
+	graph: MemberGraph,
+	neighbors: Neighbor[][],
+	constraints?: DirectedRoutes
+) {
 	const hops = graph.joints.map(({ support }) => (support === 'free' ? Infinity : 0));
 	const queue = hops.flatMap((distance, index) => (distance === 0 ? [index] : []));
-	for (let i = 0; i < queue.length; i++) {
-		const index = queue[i];
-		for (const { joint, riseM } of neighbors[index]) {
-			if (riseM > 0 || hops[joint] !== Infinity) continue;
-			hops[joint] = hops[index] + 1;
-			queue.push(joint);
+	const layers = hops.slice();
+	const incoming = Map.groupBy(constraints?.directed ?? [], ([, { target }]) => target);
+	let start = 0;
+	for (let layer = 0; start < queue.length; layer++) {
+		for (let i = start; i < queue.length; i++) {
+			const index = queue[i];
+			for (const { joint, riseM, member } of neighbors[index]) {
+				if (
+					riseM > 0 ||
+					hops[joint] !== Infinity ||
+					constraints?.claimed.has(joint) ||
+					constraints?.members.has(member)
+				)
+					continue;
+				hops[joint] = hops[index] + 1;
+				layers[joint] = layer;
+				queue.push(joint);
+			}
 		}
+		const end = queue.length;
+		for (let i = start; i < end; i++) {
+			for (const [source] of incoming.get(queue[i]) ?? []) {
+				hops[source] = 0;
+				layers[source] = layer + 1;
+				queue.push(source);
+			}
+		}
+		start = end;
 	}
-	return { hops, reachable: queue };
+	return { hops, layers, reachable: queue };
 }
 
 function weighted(links: readonly Neighbor[]) {
@@ -63,20 +94,33 @@ function weighted(links: readonly Neighbor[]) {
 	}));
 }
 
-/** Visits reachable joints in descending elevation and then descending support distance. */
-export function gravityRoutes(graph: MemberGraph) {
+/** Visits highest transfer layers first, then descending elevation and support distance. */
+export function gravityRoutes(graph: MemberGraph, constraints?: DirectedRoutes) {
 	const jointIndices = new Map(graph.joints.map(({ id }, index) => [id, index]));
 	const neighbors = adjacency(graph, jointIndices);
-	const { hops, reachable } = supportDistance(graph, neighbors);
+	const { hops, layers, reachable } = supportDistance(graph, neighbors, constraints);
 	const order = reachable.sort(
 		(a, b) =>
-			graph.joints[b].position[2] - graph.joints[a].position[2] || hops[b] - hops[a] || a - b
+			layers[b] - layers[a] ||
+			graph.joints[b].position[2] - graph.joints[a].position[2] ||
+			hops[b] - hops[a] ||
+			a - b
 	);
 	const exits = neighbors.map((list, index) => {
 		if (hops[index] === 0 || hops[index] === Infinity) return [];
-		const lower = list.filter(({ riseM, joint }) => riseM > 0 && hops[joint] < Infinity);
+		const available = constraints
+			? list.filter(
+					({ joint, member }) => layers[joint] <= layers[index] && !constraints.members.has(member)
+				)
+			: list;
+		const lower = available.filter(({ riseM, joint }) => riseM > 0 && hops[joint] < Infinity);
 		if (lower.length) return weighted(lower);
-		return weighted(list.filter(({ riseM, joint }) => riseM === 0 && hops[joint] < hops[index]));
+		return weighted(
+			available.filter(
+				({ riseM, joint }) =>
+					riseM === 0 && (layers[joint] < layers[index] || hops[joint] < hops[index])
+			)
+		);
 	});
 	return { hops, order, exits, jointIndices };
 }

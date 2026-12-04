@@ -6,12 +6,8 @@
 	import { Switch } from '$lib/ui/switch';
 	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
-	import {
-		defaultLattice,
-		defaultPlanGrid,
-		defaults,
-		systemChoices
-	} from '../../../config/module-study';
+	import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
+	import { structuralSystems } from '$lib/world/architecture-structure';
 	import { latticeChoices, planGridChoices } from '$lib/world/architecture-site';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
@@ -27,7 +23,7 @@
 	const choiceLabel = (id: string) => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
 	const gridItems = planGridChoices.map(({ id }) => ({ value: id, label: choiceLabel(id) }));
 	const latticeItems = latticeChoices.map((id) => ({ value: id, label: choiceLabel(id) }));
-	const systemItems = items(systemChoices, { frame: 'Frame', stack: 'Stack' });
+	const systemItems = items(structuralSystems.ids, { frame: 'Frame', stack: 'Stack' });
 	const toolItems = items(['module', 'connection'], { module: 'Module', connection: 'Connect' });
 	const fit = {
 		bearing: defaults.cameraBearingRad,
@@ -39,7 +35,7 @@
 
 	let grid = $state<string>(defaultPlanGrid);
 	let lattice = $state<(typeof latticeChoices)[number]>(defaultLattice);
-	let system = $state<string>(systemChoices[0]);
+	let system = $state<string>(structuralSystems.ids[0]);
 	let tool = $state('module');
 	let suggestions = $state(true);
 	let guide = $state(false);

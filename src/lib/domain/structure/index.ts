@@ -39,6 +39,9 @@ export type {
 	JointLoad
 } from './gravity';
 
+/** An explicit path from a loaded joint to its support, with an optional metric lever arm. */
+export type { LoadTransfer } from './transfers';
+
 /** A standalone three-bay portal and its roof loads. */
 export { portalExample } from './portal-example';
 /** A tied truss with an analytically balanced central load. */

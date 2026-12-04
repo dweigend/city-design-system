@@ -3,7 +3,7 @@ import { readBayCells } from '../../../lib/domain/address-space';
 import { readLatticeBay } from '../../../lib/domain/city-volume';
 import { readModuleBodies } from '../../../lib/domain/module-body';
 import { createSite } from './study-site';
-import { readLoadPath } from './structure';
+import { readLoadPath } from '../../../lib/world/architecture-structure';
 
 test.each([
 	['antiprism', '/cell'],

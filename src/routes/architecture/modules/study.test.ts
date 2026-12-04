@@ -9,7 +9,7 @@ import { moduleOccupancy, readModuleCells } from '../../../lib/domain/module-bod
 import { pickStudy } from './pick';
 import { projectStudy, readStudy } from './projection';
 import { createSite, type Site } from './study-site';
-import { readLoadPath } from './structure';
+import { readLoadPath } from '../../../lib/world/architecture-structure';
 
 const planGridChoices = [defaultPlanGrid, 'corner-quad'] as const;
 const latticeChoices = [defaultLattice, 'antiprism'] as const;

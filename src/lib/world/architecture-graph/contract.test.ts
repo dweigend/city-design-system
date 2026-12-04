@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { readLoadPath } from '../architecture-structure';
 import { connectionExample, example } from './example';
 import { addressSpaceOp, architectureGraph } from './index';
 
@@ -28,7 +29,9 @@ test('the registered port, matching, clearance and connection operations share o
 		'define-port',
 		'match-ports',
 		'check-clearance',
-		'connect'
+		'connect',
+		'bear',
+		'gravity'
 	]);
 	const site = connectionExample();
 	const [body] = site.bodies;
@@ -90,4 +93,17 @@ test('the registered port, matching, clearance and connection operations share o
 		ok: true,
 		value: { placed: [], connections: [], placement: undefined }
 	});
+});
+
+test('bear and gravity execute the same stack pipeline as the direct library entry', () => {
+	const fixture = connectionExample();
+	const bear = architectureGraph.get('bear');
+	const gravity = architectureGraph.get('gravity');
+	if (!bear || !gravity) throw new Error('Missing structural operations');
+	const bearings = bear.run({ site: fixture, connections: [] }, { system: 'stack' }).value;
+	const result = gravity.run(bearings).value;
+	expect(bearings.layout.cellJoints.size).toBe(fixture.occupancy.size);
+	expect(result.reactedKN).toBe(result.appliedKN);
+	expect(result.reactedKN).toBeGreaterThan(0);
+	expect(result).toEqual(readLoadPath('stack', fixture, []).gravity);
 });

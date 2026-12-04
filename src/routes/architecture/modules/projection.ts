@@ -17,7 +17,12 @@ import {
 import { readStudyConnections } from './study-connections';
 import { createStudyObject } from './parts';
 import type { Site } from './study-site';
-import { readLoadPath } from './structure';
+import { required } from '../../../lib/core/invariant';
+import { architectureGraph } from '../../../lib/world/architecture-graph';
+import { readUnsupportedModules } from '../../../lib/world/architecture-structure';
+
+const bear = required(architectureGraph.get('bear'), 'bear operation');
+const routeGravity = required(architectureGraph.get('gravity'), 'gravity operation');
 
 /** Display choices of the study. */
 export type StudyView = Readonly<{
@@ -40,7 +45,15 @@ export function readStudy(site: Site, state: StudyState, view: StudyView) {
 		{ site: connectionSite, placed: state.placed },
 		view.suggestions
 	);
-	const loadPath = readLoadPath(view.system, connectionSite, connections);
+	const bearings = bear.run({ site: connectionSite, connections }, { system: view.system }).value;
+	const gravity = routeGravity.run(bearings).value;
+	const loadPath = {
+		system: view.system,
+		graph: bearings.graph,
+		loads: bearings.loads,
+		gravity,
+		unsupported: readUnsupportedModules(bearings.layout, occupancy, gravity)
+	};
 	return { bodies, growth, connections, connectionSite, loadPath };
 }
 

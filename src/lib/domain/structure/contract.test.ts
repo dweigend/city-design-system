@@ -11,6 +11,7 @@ import {
 	portalExample,
 	readMemberSection,
 	runGravity,
+	type LoadTransfer,
 	type StructuralJoint,
 	type StructuralMember,
 	buildTiedTrussExample
@@ -456,4 +457,160 @@ test('the symmetric tied truss balances the crown load and both horizontal rafte
 		{ id: 'west-rafter', axialKN: 1000, verticalKN: 800 }
 	]);
 	expect(result.balanced).toBe(true);
+});
+
+describe('explicit gravity transfers', () => {
+	const graph = createMemberGraph({
+		joints: [
+			{ id: 'ground', position: [0, 0, 0], support: 'fixed' },
+			{ id: 'head', position: [0, 0, 7], support: 'free' },
+			{ id: 'anchor', position: [0, 0, 4], support: 'free' },
+			{ id: 'hanger', position: [2, 0, 2], support: 'free' },
+			{ id: 'tip', position: [4, 0, 2], support: 'free' },
+			{ id: 'loose', position: [6, 0, 3], support: 'free' }
+		],
+		members: [
+			{ id: 'column', from: 'anchor', to: 'ground', role: 'column', section: 'heavy' },
+			{ id: 'post', from: 'head', to: 'anchor', role: 'column', section: 'heavy' },
+			{ id: 'cable', from: 'hanger', to: 'anchor', role: 'tie', section: 'light' },
+			{ id: 'arm', from: 'tip', to: 'hanger', role: 'beam', section: 'heavy' }
+		]
+	});
+	const tie: LoadTransfer = {
+		id: 'hang',
+		loadJoint: 'hanger',
+		supportJoint: 'anchor',
+		mode: 'tie',
+		memberIds: ['cable']
+	};
+
+	test('a tie climbs to its anchor, which continues down the ordinary column', () => {
+		const loads = [{ joint: 'hanger', forceKN: 10 }];
+		const implicit = runGravity(graph, loads);
+		expect(implicit).toMatchObject({ reactedKN: 0, unreactedKN: 10 });
+		expect(implicit).not.toHaveProperty('momentDemands');
+		expect(runGravity(graph, loads, [tie])).toMatchObject({
+			appliedKN: 10,
+			reactedKN: 10,
+			unreactedKN: 0,
+			balanced: true,
+			reactions: [{ joint: 'ground', forceKN: 10 }],
+			members: [
+				{ id: 'arm', verticalKN: 0 },
+				{ id: 'cable', verticalKN: 10 },
+				{ id: 'column', verticalKN: 10 },
+				{ id: 'post', verticalKN: 0 }
+			],
+			rejectedTransfers: [],
+			unroutedLoads: []
+		});
+	});
+
+	test('compression follows the ordered member path and records each loaded member', () => {
+		const result = runGravity(
+			graph,
+			[{ joint: 'head', forceKN: 15 }],
+			[
+				{
+					...tie,
+					id: 'bearing',
+					loadJoint: 'head',
+					supportJoint: 'ground',
+					mode: 'compression',
+					memberIds: ['post', 'column']
+				}
+			]
+		);
+		expect(result.reactedKN).toBe(15);
+		expect(
+			result.members
+				.filter(({ verticalKN }) => verticalKN > 0)
+				.map(({ id, verticalKN }) => ({ id, verticalKN }))
+		).toEqual([
+			{ id: 'column', verticalKN: 15 },
+			{ id: 'post', verticalKN: 15 }
+		]);
+		expect(result.rejectedTransfers).toEqual([]);
+	});
+
+	test('a moment transfer uses the supplied metric arm and sends accumulated force onward', () => {
+		const result = runGravity(
+			graph,
+			[
+				{ joint: 'tip', forceKN: 12 },
+				{ joint: 'hanger', forceKN: 5 }
+			],
+			[
+				tie,
+				{
+					id: 'clamp',
+					mode: 'moment',
+					loadJoint: 'tip',
+					supportJoint: 'hanger',
+					memberIds: ['arm'],
+					leverArmM: 2.5
+				}
+			]
+		);
+		expect(result.momentDemands).toEqual([
+			{ id: 'clamp', supportJoint: 'hanger', forceKN: 12, momentKNm: 30 }
+		]);
+		expect(result.reactions).toEqual([{ joint: 'ground', forceKN: 17 }]);
+		expect(result.balanceErrorKN).toBe(0);
+	});
+
+	test('rejects a directed cycle and balances the remaining supported and unrouted loads', () => {
+		const result = runGravity(
+			graph,
+			[
+				{ joint: 'hanger', forceKN: 20 },
+				{ joint: 'ground', forceKN: 7 },
+				{ joint: 'loose', forceKN: 3 }
+			],
+			[
+				tie,
+				{ ...tie, id: 'return', loadJoint: 'anchor', supportJoint: 'hanger', mode: 'compression' }
+			]
+		);
+		expect(result).toMatchObject({
+			status: 'unrouted',
+			appliedKN: 30,
+			reactedKN: 7,
+			unreactedKN: 23,
+			balanceErrorKN: 0,
+			rejectedTransfers: [
+				{ id: 'hang', reason: 'cycle' },
+				{ id: 'return', reason: 'cycle' }
+			],
+			unroutedLoads: [
+				{ joint: 'hanger', forceKN: 20 },
+				{ joint: 'loose', forceKN: 3 }
+			]
+		});
+	});
+
+	test.each([
+		[{ supportJoint: 'missing' }, 'invalid-joint'],
+		[{ memberIds: [] }, 'invalid-path'],
+		[{ memberIds: ['missing'] }, 'invalid-path'],
+		[{ memberIds: ['column', 'cable'] }, 'invalid-path'],
+		[{ mode: 'compression' }, 'invalid-direction'],
+		[{ mode: 'moment', leverArmM: -1 }, 'invalid-lever-arm'],
+		[{ mode: 'moment', leverArmM: 0 }, 'invalid-lever-arm'],
+		[{ mode: 'moment', leverArmM: Infinity }, 'invalid-lever-arm']
+	] satisfies readonly (readonly [Partial<LoadTransfer>, string])[])(
+		'rejects an invalid transfer (%j)',
+		(patch, reason) => {
+			const loads = [{ joint: 'hanger', forceKN: 10 }];
+			const result = runGravity(graph, loads, [{ ...tie, ...patch }]);
+			expect(result).toMatchObject({
+				reactedKN: 0,
+				unreactedKN: 10,
+				balanced: true,
+				rejectedTransfers: [{ id: 'hang', reason }],
+				unroutedLoads: loads,
+				momentDemands: []
+			});
+		}
+	);
 });

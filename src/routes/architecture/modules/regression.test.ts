@@ -11,7 +11,7 @@ import { clickModule, type StudySession } from './interaction';
 import { readModuleBodies } from '../../../lib/domain/module-body';
 import { readGrowthCells, readModuleCells, type Occupancy } from '../../../lib/domain/module-body';
 import { createSite, type Site } from './study-site';
-import { readLoadPath } from './structure';
+import { readLoadPath } from '../../../lib/world/architecture-structure';
 
 const planGridChoices = [defaultPlanGrid, 'corner-quad'] as const;
 const latticeChoices = [defaultLattice, 'antiprism'] as const;

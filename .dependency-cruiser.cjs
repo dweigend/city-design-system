@@ -11,6 +11,7 @@ const configOwners = {
 	'lib/domain/module-body': 'module-body',
 	'lib/domain/module-connection': 'module-connection',
 	'lib/world/architecture-site': 'architecture-site',
+	'lib/world/architecture-structure': 'architecture-structure',
 	'lib/domain/sandbox-document': 'sandbox-document',
 	'lib/core/geometry': 'geometry',
 	'lib/core/random': 'random',
