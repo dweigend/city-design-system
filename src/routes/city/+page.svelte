@@ -30,6 +30,7 @@
 	import { readGroups } from '../_inspector/groups';
 	import type { Input } from '../_inspector/types';
 	import ChapterHeader from '../ChapterHeader.svelte';
+	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import { chapterAt } from '../chapters';
 	import { readCityFit, readCityStepFocus, readCitySubject } from './city';
@@ -428,3 +429,9 @@
 <ChapterExplainers {...explainers} />
 
 <CityReference onRun={runExample} disabled={stageUnavailable} />
+
+<PrincipleNotes
+	title="Planned tunnels and renewal"
+	ids={['CITY-4', 'GROW-2', 'GROW-6', 'GROW-7', 'GROW-8']}
+	reasonIds={['GROW-2']}
+/>

@@ -17,6 +17,7 @@
 	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import ChapterHeader from '../ChapterHeader.svelte';
+	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import ModuleCatalogue from './ModuleCatalogue.svelte';
 	import { chapterAt } from '../chapters';
@@ -208,6 +209,8 @@
 			lays the pattern of each family on the walls and roofs, and the windows cut through it.
 		</p>
 	</section>
+
+	<PrincipleNotes title="Planned block section" ids={['COLOR-9', 'COLOR-10']} />
 
 	<ModuleCatalogue rows={data.catalogue} />
 </div>

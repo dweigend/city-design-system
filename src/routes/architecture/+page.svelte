@@ -6,6 +6,7 @@
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { ParameterTable } from '$lib/ui/inspector';
 	import ChapterHeader from '../ChapterHeader.svelte';
+	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import type { DemoTiming } from '../_inspector/demo-wire';
@@ -95,3 +96,5 @@
 	<h2>API parameter reference</h2>
 	<ParameterTable label="Architecture API parameters" {parameters} />
 </div>
+
+<PrincipleNotes title="Planned foundations" ids={['FORM-8', 'FORM-14']} />

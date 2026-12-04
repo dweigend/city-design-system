@@ -7,6 +7,7 @@
 	import { ParameterTable } from '$lib/ui/inspector';
 	import ChapterExplainers from '../_explainers/ChapterExplainers.svelte';
 	import ChapterHeader from '../ChapterHeader.svelte';
+	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { toStage } from '../_inspector/session';
 	import { chapterAt } from '../chapters';
@@ -80,3 +81,5 @@
 	</p>
 	<ParameterTable label="Landscape API parameters" {parameters} />
 </div>
+
+<PrincipleNotes title="Planned ground model and vegetation" ids={['GRID-9', 'GROW-9']} />

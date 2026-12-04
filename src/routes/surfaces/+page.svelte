@@ -7,6 +7,7 @@
 	import type { PageProps } from './$types';
 	import { ParameterTable } from '$lib/ui/inspector';
 	import ChapterHeader from '../ChapterHeader.svelte';
+	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import { toStage } from '../_inspector/session';
@@ -80,3 +81,5 @@
 	<h2>API parameter reference</h2>
 	<ParameterTable label="Surfaces API parameters" {parameters} />
 </div>
+
+<PrincipleNotes title="Planned cut-face materials" ids={['MAT-16']} />

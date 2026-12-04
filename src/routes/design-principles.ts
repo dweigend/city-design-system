@@ -1,6 +1,6 @@
 /**
  * Design principles register: the one place where a design rule of the city is written down.
- * Each entry belongs to one bible page, states the rule in one sentence and the reason behind it.
+ * Each entry belongs to one bible page and states the rule and the reason behind it.
  * Pages render their block from here; a brief cites entries by id. An id is never reused or
  * renumbered: a changed rule keeps its id, a dropped rule leaves a gap.
  */
@@ -27,7 +27,7 @@ export type DesignPrinciple = {
 	page: PrinciplePage;
 	/** Short name of the rule. */
 	title: string;
-	/** The rule in one sentence. */
+	/** The approved wording of the rule. */
 	rule: string;
 	/** Why the rule exists and how to read it. */
 	reason: string;
@@ -71,10 +71,10 @@ const city: DesignPrinciple[] = [
 		id: 'CITY-4',
 		page: 'city',
 		title: 'Grid-led paths and deliberate cuts',
-		rule: 'Routes share one movement graph, land lanes follow grid edges, and a bridge may span straight between its plan-grid bank nodes when its addressed edge chain falls short of the straightness threshold.',
+		rule: 'Routes share one movement graph, land lanes follow grid edges, and a crossing may span straight between its plan-grid bank nodes, over the water as a bridge or under it as a tunnel, when its addressed edge chain falls short of the straightness threshold.',
 		reason:
 			'The pedestrian plan reserves width for shore promenades, main lanes, local lanes and stairs, with public squares at block scale. Typed ports connect walkways, stairs, ramps and rails. A deliberate path can open a passage or gate through occupied space or remove a small building.',
-		decided: '2026-11-21',
+		decided: '2026-12-04',
 		demo: { route: '/city', label: 'Follow lanes and bridge landings in Parcels' }
 	},
 	{
@@ -276,10 +276,10 @@ const forms: DesignPrinciple[] = [
 		id: 'FORM-8',
 		page: 'forms',
 		title: 'Nestled into the land',
-		rule: 'Architecture nestles into the landscape: no trays on stilts.',
+		rule: 'Architecture takes root in the landscape: every body has a foundation whose load path continues below the terrain into a bearing layer. Cores, piers and frames that visibly carry load may lift a body; thin legs under a closed body — trays on stilts — stay excluded.',
 		reason:
-			'A building takes its levels from the terrain it stands on; plinths and frame feet reach the ground.',
-		decided: '2026-11-20'
+			'A raised building still reads as anchored when its visible supports carry the load into the ground.',
+		decided: '2026-12-04'
 	},
 	{
 		id: 'FORM-9',
@@ -332,6 +332,14 @@ const forms: DesignPrinciple[] = [
 			'A collar or a gangway is a registered type that checks whether two ports fit and declares whether it carries load or only passage. A frame or a stack lays out the bearings for the same modules, so one placement can be read under either system and a body without a bearing shows at once.',
 		decided: '2026-12-04',
 		demo: { route: '/architecture/modules', label: 'Compare frame and stack on the same modules' }
+	},
+	{
+		id: 'FORM-14',
+		page: 'forms',
+		title: 'Foundations follow the ground',
+		rule: 'A foundation takes its form from the load it receives and the layer that bears it: wide and shallow on firm ground, deep where firm ground lies low.',
+		reason: 'The same building can need a different foundation on a different site.',
+		decided: '2026-12-04'
 	}
 ];
 
@@ -414,6 +422,14 @@ const grid: DesignPrinciple[] = [
 			'Modules, connectors and structures take their positions from the grid but never draw it as their own frame. The guide is off by default and shows faint lines when switched on.',
 		decided: '2026-12-04',
 		demo: { route: '/architecture/modules', label: 'Switch on the grid guide' }
+	},
+	{
+		id: 'GRID-9',
+		page: 'grid',
+		title: 'The grid continues below ground',
+		rule: 'The 3D grid continues 50 m below the terrain on the same plan cells and level planes, and each unit there holds soil until it is excavated, built on or hollowed out.',
+		reason: 'The same address space ties a building to the ground beneath it.',
+		decided: '2026-12-04'
 	}
 ];
 
@@ -432,10 +448,9 @@ const growth: DesignPrinciple[] = [
 		id: 'GROW-2',
 		page: 'growth',
 		title: 'What is built stays',
-		rule: 'In ordinary time steps, existing buildings stay standing and new work connects to them.',
-		reason:
-			'The same view and seed show continuity across time steps. A future goal such as the sponge city changes subsequent construction. A deliberate path intervention follows CITY-4.',
-		decided: '2026-11-21',
+		rule: 'In ordinary time steps every built unit stays in the city: it is used, renovated, merged with its neighbours or buried as a dated layer under what follows, and new work connects to it.',
+		reason: 'Demolition without remains requires a deliberate intervention (CITY-4, GRID-3).',
+		decided: '2026-12-04',
 		demo: { route: '/city', label: 'Grow the city and follow its parcels' }
 	},
 	{
@@ -455,6 +470,38 @@ const growth: DesignPrinciple[] = [
 		reason:
 			'The player is architect and planner on one large canvas. The story line plays the time-lapse before it, from the first settlement in the valley to the game start in 2030.',
 		decided: '2026-11-21'
+	},
+	{
+		id: 'GROW-6',
+		page: 'growth',
+		title: 'The city stands on its own layers',
+		rule: 'The city stands on its own cultural layers from the start: a unit that falls out of use for good is buried with its date and origin, and what follows is founded in it.',
+		reason: 'The ground already holds part of the city’s history when play begins.',
+		decided: '2026-12-04'
+	},
+	{
+		id: 'GROW-7',
+		page: 'growth',
+		title: 'A passport for every built unit',
+		rule: 'Every built unit carries a passport with its use, wear, age, material and layer, keyed by its address above and below ground.',
+		reason: 'The address keeps a unit’s history readable after it changes use or is buried.',
+		decided: '2026-12-04'
+	},
+	{
+		id: 'GROW-8',
+		page: 'growth',
+		title: 'Renewal follows volumes',
+		rule: 'Renewal follows volumes: vacant or ruined units that share a face form one body across storeys, buildings and parcels wherever ownership and access permit.',
+		reason: 'A connected space can take a new use across old boundaries.',
+		decided: '2026-12-04'
+	},
+	{
+		id: 'GROW-9',
+		page: 'growth',
+		title: 'One branching grammar for vegetation',
+		rule: 'Trees, shrubs and their roots grow from one branching grammar above and below ground.',
+		reason: 'A plant’s crown and roots belong to one growth model.',
+		decided: '2026-12-04'
 	}
 ];
 
@@ -533,6 +580,22 @@ const color: DesignPrinciple[] = [
 		reason:
 			'Infrastructure is hidden in the normal view, so the city may wear a freer color world there, always from one curated, stylized palette. Use colors carry their meaning on the infrastructure that the transparency mode reveals.',
 		decided: '2026-11-21'
+	},
+	{
+		id: 'COLOR-9',
+		page: 'color',
+		title: 'Model above, drawing below',
+		rule: 'Above the terrain the city is a model, and below it a line drawing seen through the ground.',
+		reason: 'The change in representation lets the terrain read as the boundary.',
+		decided: '2026-12-04'
+	},
+	{
+		id: 'COLOR-10',
+		page: 'color',
+		title: 'Two faces and one depth scale',
+		rule: 'The default subsurface view is a block section with two vertical cut faces and a linear depth scale in metres.',
+		reason: 'Equal distances on the scale show equal changes in depth.',
+		decided: '2026-12-04'
 	}
 ];
 
@@ -682,6 +745,14 @@ const material: DesignPrinciple[] = [
 			'Most elements read best as a box; some facades and selected buildings make the picture work. Drawing was the whole cost of the editor, so the default must be cheap and already look calm and homogeneous as a town.',
 		decided: '2026-11-24',
 		demo: { route: '/surfaces', label: 'Model materials' }
+	},
+	{
+		id: 'MAT-16',
+		page: 'material',
+		title: 'Flat warm strata',
+		rule: 'A cut face shows each stratum as one flat step of the warm-neutral ladder.',
+		reason: 'A flat tone makes each stratum readable at block scale.',
+		decided: '2026-12-04'
 	}
 ];
 
