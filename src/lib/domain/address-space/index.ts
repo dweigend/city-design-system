@@ -60,12 +60,21 @@ export function readNeighbors(space: AddressSpace, cellId: CellRef): readonly Ce
 }
 
 /** Detached face-connected components of matching cells, regardless of bay, level or parcel.
+ * When `candidates` is supplied, only those addresses are tested without scanning the whole space.
  * Cells are sorted by UTF-16 address, and components are ordered by their smallest address (PD-7). */
 export function readClusters(
 	space: AddressSpace,
-	predicate: (cell: AddressCell) => boolean
+	predicate: (cell: AddressCell) => boolean,
+	candidates?: Iterable<CellRef>
 ): readonly (readonly CellRef[])[] {
-	const matching = space.cells.filter(predicate).map(({ id }) => id);
+	const source =
+		candidates === undefined
+			? space.cells
+			: [...new Set(candidates)].flatMap((id) => {
+					const cell = space.cell(id);
+					return cell ? [cell] : [];
+				});
+	const matching = source.filter(predicate).map(({ id }) => id);
 	const remaining = new Set(matching);
 	const clusters: CellRef[][] = [];
 	for (const start of matching.sort()) {

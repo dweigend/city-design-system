@@ -207,3 +207,26 @@ test('occupancy operations reject invalid explicit counters before editing', () 
 		expect(() => removeCell(site, occupancy, 'west', counter)).toThrow(RangeError);
 	}
 });
+
+test('applyOccupancy relabels distinct modules without rescanning all site cells per module', () => {
+	const base = fixture();
+	let cellReads = 0;
+	const countedCells = new Proxy(base.space.cells, {
+		get(target, property, receiver) {
+			if (typeof property === 'string' && /^\d+$/.test(property)) cellReads += 1;
+			return Reflect.get(target, property, receiver);
+		}
+	});
+	const site: ModuleSite = {
+		...base,
+		space: {
+			cells: countedCells,
+			cell: (id) => base.space.cell(id),
+			boundary: (id) => base.space.boundary(id),
+			bayCells: (id) => base.space.bayCells(id)
+		}
+	};
+	const planned = new Map(base.space.cells.map(({ id }, index) => [id, `m${index + 1}`]));
+	applyOccupancy(site, planned);
+	expect(cellReads).toBeLessThanOrEqual(base.space.cells.length);
+});

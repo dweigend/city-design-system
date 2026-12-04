@@ -192,8 +192,7 @@ function relabelComponents(
 ) {
 	const updated = new Map(occupancy);
 	for (const [module, cells] of modules) {
-		const members = new Set(cells);
-		const clusters = readClusters(site.space, ({ id }) => members.has(id));
+		const clusters = readClusters(site.space, () => true, cells);
 		const byCell = new Map(
 			clusters.flatMap((cluster) => cluster.map((id) => [id, cluster] as const))
 		);
