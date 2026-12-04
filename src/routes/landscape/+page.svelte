@@ -46,13 +46,7 @@
 
 <ChapterHeader title={chapter.title} />
 
-<DemoShell
-	{session}
-	{groups}
-	{timing}
-	modulePreset
-	heroLabel="River valley"
->
+<DemoShell {session} {groups} {timing} modulePreset heroLabel="River valley">
 	{#snippet primary()}
 		{#if typeof session.snapshot.input.seed === 'number'}
 			<div class="cluster sidebar-row">

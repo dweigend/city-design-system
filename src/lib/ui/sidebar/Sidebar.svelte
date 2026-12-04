@@ -17,14 +17,7 @@
 		children: Snippet;
 	}
 
-	let {
-		label,
-		open = $bindable([]),
-		collapsed = false,
-		actions,
-		lead,
-		children
-	}: Props = $props();
+	let { label, open = $bindable([]), collapsed = false, actions, lead, children }: Props = $props();
 </script>
 
 <aside class="sidebar" aria-label={label} data-collapsed={collapsed}>

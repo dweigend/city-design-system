@@ -44,8 +44,7 @@
 			showLabel
 			items={eastDoors}
 			bind:value={
-				() => entrance,
-				(value) => (entrance = value === 'east-north' ? 'east-north' : 'east-south')
+				() => entrance, (value) => (entrance = value === 'east-north' ? 'east-north' : 'east-south')
 			}
 		/>
 	{/snippet}
