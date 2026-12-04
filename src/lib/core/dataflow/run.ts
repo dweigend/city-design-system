@@ -23,6 +23,7 @@ export type Run = Prepared & {
 	seed: number;
 	inputs: GraphInputs;
 	externalObjects: WeakSet<object>;
+	rawInputOf: WeakMap<object, object>;
 	fingerprint: string;
 };
 
@@ -108,11 +109,13 @@ export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOp
 	const externalObjects = new WeakSet<object>(
 		reachableObjects(rawEntries.map(([, { value }]) => value))
 	);
+	const rawInputOf = new WeakMap<object, object>();
 	// Isolate pure-data external inputs once in a shared graph-preserving pass so ops and
 	// published outputs can never mutate or freeze caller-owned containers.
 	const detachedValues = detachOutputs(
 		rawEntries.map(([, { value }]) => value),
-		externalObjects
+		externalObjects,
+		(source, copy) => rawInputOf.set(copy, source)
 	);
 	const isolatedInputs: GraphInputs = Object.fromEntries(
 		rawEntries.map(([id, entry], index) => [
@@ -125,6 +128,7 @@ export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOp
 		seed,
 		inputs: isolatedInputs,
 		externalObjects,
+		rawInputOf,
 		fingerprint,
 		order
 	};

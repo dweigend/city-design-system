@@ -82,10 +82,10 @@ function resolveCompletion(
 	}
 	if (progress.active) {
 		const completed = compute();
-		memoForNode(node, input, () => completed, run.externalObjects);
+		memoForNode(node, input, () => completed, run.externalObjects, run.rawInputOf);
 		return completed;
 	}
-	const completed = memoForNode(node, input, compute, run.externalObjects);
+	const completed = memoForNode(node, input, compute, run.externalObjects, run.rawInputOf);
 	return completed.stepsUsed <= budget.sliceSteps ? completed : compute();
 }
 

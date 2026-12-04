@@ -51,6 +51,10 @@ function classifyClosureGraph(root: unknown) {
 	};
 }
 
+function isDetachedBuffer(value: ArrayBufferLike): boolean {
+	return value instanceof ArrayBuffer && value.detached;
+}
+
 function copyView(source: ArrayBufferView, buffer: ArrayBufferLike) {
 	if (source instanceof DataView) return new DataView(buffer, source.byteOffset, source.byteLength);
 	const array = source as ArrayBufferView & { length: number };
@@ -82,10 +86,12 @@ function emptyContainer(source: object): object | undefined {
 function populate(source: object, target: object, clone: (value: unknown) => unknown) {
 	if (source instanceof Map && target instanceof Map) {
 		for (const [key, value] of source) target.set(clone(key), clone(value));
+		copyProperties(source, target, clone);
 		return;
 	}
 	if (source instanceof Set && target instanceof Set) {
 		for (const value of source) target.add(clone(value));
+		copyProperties(source, target, clone);
 		return;
 	}
 	copyProperties(source, target, clone);
@@ -102,14 +108,16 @@ function createDataCloner(options: DetachOptions) {
 	}
 
 	function bufferCopy(source: ArrayBufferLike) {
+		if (isDetachedBuffer(source)) return source;
 		const existing = copies.get(source) ?? options.reuse?.(source);
 		if (existing) return existing as ArrayBufferLike;
 		return remember(source, source.slice(0)) as ArrayBufferLike;
 	}
 
 	function allocate(source: object) {
-		if (isBuffer(source)) return source.slice(0);
-		if (ArrayBuffer.isView(source)) return copyView(source, bufferCopy(source.buffer));
+		if (isBuffer(source)) return isDetachedBuffer(source) ? source : source.slice(0);
+		if (ArrayBuffer.isView(source))
+			return isDetachedBuffer(source.buffer) ? source : copyView(source, bufferCopy(source.buffer));
 		const target = emptyContainer(source);
 		if (!target) return source;
 		pending.push({ source, target });
@@ -156,7 +164,11 @@ export function detachOutput<T>(value: T, options: DetachOptions = {}): Detached
 	};
 }
 
-export function detachOutputs(values: readonly unknown[], external?: WeakSet<object>): unknown[] {
+export function detachOutputs(
+	values: readonly unknown[],
+	external?: WeakSet<object>,
+	copied?: (source: object, copy: object) => void
+): unknown[] {
 	const intact = new WeakSet<object>();
 	for (const value of values) {
 		if (!isReference(value)) continue;
@@ -165,6 +177,9 @@ export function detachOutputs(values: readonly unknown[], external?: WeakSet<obj
 		freezeClosure(intactList, external);
 		for (const entry of intactList) intact.add(entry);
 	}
-	const clone = createDataCloner({ reuse: (value) => (intact.has(value) ? value : undefined) });
+	const clone = createDataCloner({
+		reuse: (value) => (intact.has(value) ? value : undefined),
+		copied
+	});
 	return values.map(clone);
 }

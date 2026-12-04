@@ -266,3 +266,72 @@ test('a published sibling Map beside a closure cannot mutate the caller external
 	out.map.clear();
 	expect(x.size).toBe(1);
 });
+
+test('external Map own properties, detached ArrayBuffers and identical closure inputs work cleanly', () => {
+	let closureCalls = 0;
+	const readUnit = {
+		id: 'unit',
+		ports: { inputs: ['x'], outputs: ['unit'] },
+		run: (x: Map<string, number> & { unit?: string }) => ({ ok: true as const, value: x.unit })
+	} satisfies Op<Map<string, number> & { unit?: string }, string | undefined, undefined>;
+	const readBytes = {
+		id: 'bytes',
+		ports: { inputs: ['buf'], outputs: ['len'] },
+		run: (buf: ArrayBuffer) => ({ ok: true as const, value: buf.byteLength })
+	} satisfies Op<ArrayBuffer, number, undefined>;
+	const wrap = {
+		id: 'wrap',
+		ports: { inputs: ['x'], outputs: ['view'] },
+		run: (x: { n: number }) => {
+			closureCalls += 1;
+			return { ok: true as const, value: { get: () => x.n } };
+		}
+	} satisfies Op<{ n: number }, { get: () => number }, undefined>;
+	const evaluator = createGraphEvaluator(createOpRegistry([readUnit, readBytes, wrap]));
+
+	const mapWithProp = Object.assign(new Map([['a', 1]]), { unit: 'm' });
+	const unitResult = evaluator.evaluateGraph(
+		{
+			format: 'dataflow/1',
+			inputs: [{ id: 'x', to: { node: 'u', port: 'x' } }],
+			nodes: [{ id: 'u', op: 'unit' }],
+			edges: [],
+			outputs: { unit: { node: 'u', port: 'unit' } }
+		},
+		{ inputs: { x: { revision: 'r1', value: mapWithProp } } }
+	);
+	expect(unitResult).toMatchObject({ ok: true, value: { outputs: { unit: 'm' } } });
+
+	const buffer = new ArrayBuffer(8);
+	structuredClone(buffer, { transfer: [buffer] });
+	const byteResult = evaluator.evaluateGraph(
+		{
+			format: 'dataflow/1',
+			inputs: [{ id: 'buf', to: { node: 'b', port: 'buf' } }],
+			nodes: [{ id: 'b', op: 'bytes' }],
+			edges: [],
+			outputs: { len: { node: 'b', port: 'len' } }
+		},
+		{ inputs: { buf: { revision: 'r1', value: buffer } } }
+	);
+	expect(byteResult).toMatchObject({ ok: true, value: { outputs: { len: 0 } } });
+
+	const shared = { n: 1 };
+	const closureDoc: GraphDoc = {
+		format: 'dataflow/1',
+		inputs: [{ id: 'x', to: { node: 'w', port: 'x' } }],
+		nodes: [{ id: 'w', op: 'wrap' }],
+		edges: [],
+		outputs: { view: { node: 'w', port: 'view' } }
+	};
+	const first = evaluator.evaluateGraph(closureDoc, {
+		inputs: { x: { revision: 'r1', value: shared } }
+	});
+	const second = evaluator.evaluateGraph(closureDoc, {
+		inputs: { x: { revision: 'r1', value: shared } }
+	});
+	if (!first.ok || !second.ok) throw new Error('Expected closure runs to succeed');
+	expect((first.value.outputs.view as { get: () => number }).get()).toBe(1);
+	expect((second.value.outputs.view as { get: () => number }).get()).toBe(1);
+	expect(closureCalls).toBe(1);
+});
