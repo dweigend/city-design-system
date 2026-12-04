@@ -1,17 +1,25 @@
+import type { FacePatch } from '../../../lib/domain/address-space';
+import { encodePair } from '../../../lib/core/ref';
+import { latticeVariants } from '../../../lib/domain/city-volume';
 import type { Vec3 } from '../../../lib/core/geometry';
 import { projectStructure } from '../../../lib/scene/structure-projection';
 import {
 	projectModuleGuide,
-	projectModuleStudyParts
+	projectModuleStudyParts,
+	projectSpatialModuleFrame,
+	projectSpatialModuleGrowth
 } from '../../../lib/scene/architecture-projection';
 import type { Drawable } from '../../../lib/scene/surface';
 import type { StudyState } from './example';
 import {
 	readBodyPatches,
+	readFacing,
 	readGrowthCells,
 	readPortIndex,
 	readModuleBodies,
 	readPortKey,
+	type BodyPatch,
+	type Occupancy,
 	type PortRef
 } from '../../../lib/domain/module-body';
 import { readStudyConnections } from './study-connections';
@@ -45,6 +53,18 @@ export type StudyRun = Readonly<{
 	gravity: GravityResult;
 }>;
 
+function spatialLattice(site: Site) {
+	return !latticeVariants.some((id) => id === site.latticeVariant);
+}
+
+function readStudyGrowth(site: Site, occupancy: Occupancy) {
+	const offered = readGrowthCells(site, occupancy);
+	if (!spatialLattice(site)) return offered.map((cell) => readBodyPatches(site, [cell]));
+	return offered.map((cell) =>
+		site.space.boundary(cell).map((patch) => ({ ...patch, cell, inset: patch.loop }))
+	);
+}
+
 /** Runs the connect, bear and gravity operations directly, for callers without a graph run. */
 function runStudy(
 	connectionSite: Parameters<typeof bear.run>[0]['site'],
@@ -66,7 +86,7 @@ function runStudy(
 export function readStudy(site: Site, state: StudyState, view: StudyView, run?: StudyRun) {
 	const { occupancy } = state;
 	const bodies = readModuleBodies(site, occupancy);
-	const growth = readGrowthCells(site, occupancy).map((cell) => readBodyPatches(site, [cell]));
+	const growth = readStudyGrowth(site, occupancy);
 	const connectionSite = { site, occupancy, bodies };
 	const { connections, layout, graph, loads, gravity } =
 		run ?? runStudy(connectionSite, state, view);
@@ -89,6 +109,52 @@ function readGuideSegments(site: Site) {
 	]);
 }
 
+function readPatchSegments(faces: readonly FacePatch[]) {
+	const segments: number[] = [];
+	const seen = new Set<string>();
+	for (const { vertices, loop } of faces)
+		for (const [i, a] of vertices.entries()) {
+			const j = (i + 1) % vertices.length;
+			const key = encodePair(a, vertices[j]);
+			if (seen.has(key)) continue;
+			seen.add(key);
+			segments.push(...loop[i], ...loop[j]);
+		}
+	return segments;
+}
+
+/** One exterior layer is enough to read the shape of the spatial address space. */
+function readSpatialGuideSegments(site: Site) {
+	return readPatchSegments(
+		site.space.cells.flatMap(({ faces }) =>
+			faces.filter(({ across, normal }) => across === null && readFacing(normal) !== 'floor')
+		)
+	);
+}
+
+function readSpatialGrowthSegments(
+	growth: readonly (readonly BodyPatch[])[],
+	occupancy: Occupancy
+) {
+	const patches = growth.flat();
+	const offered = new Set(patches.map(({ cell }) => cell));
+	const visible = patches.filter(
+		({ across }) => across === null || (!offered.has(across) && !occupancy.has(across))
+	);
+	return readPatchSegments(visible);
+}
+
+function projectStudyFrame(
+	study: ReturnType<typeof readStudy>,
+	view: StudyView,
+	detail?: 'spatial'
+) {
+	if (view.system !== 'frame') return [];
+	return detail === 'spatial'
+		? projectSpatialModuleFrame(study.loadPath.graph, study.bodies)
+		: projectStructure(study.loadPath.graph, { supportPlacement: 'above-ground' });
+}
+
 /** Frame members (frame system only), plinths, bodies, growth cells, connections, port
  * markers and, when switched on, the grid guide. */
 export function projectStudy(
@@ -98,6 +164,7 @@ export function projectStudy(
 	run?: StudyRun
 ): Drawable[] {
 	const study = readStudy(site, state, view, run);
+	const spatial = spatialLattice(site);
 	const ports = readPortIndex(study.bodies);
 	const port = (ref?: PortRef) => (ref ? ports.get(readPortKey(ref)) : undefined);
 	const object = createStudyObject({
@@ -105,15 +172,18 @@ export function projectStudy(
 		bodies: study.bodies,
 		selected: view.selected,
 		unsupported: study.loadPath.unsupported,
-		growth: study.growth,
+		growth: spatial ? [] : study.growth,
 		connections: study.connections,
 		picked: port(view.picked),
 		rejected: port(view.rejected)
 	});
-	const parts = projectModuleStudyParts(object);
-	const frame =
-		view.system === 'frame'
-			? projectStructure(study.loadPath.graph, { supportPlacement: 'above-ground' })
-			: [];
-	return [...frame, ...parts, ...(view.guide ? [projectModuleGuide(readGuideSegments(site))] : [])];
+	const detail = spatial ? 'spatial' : undefined;
+	const parts = [...projectStudyFrame(study, view, detail), ...projectModuleStudyParts(object)];
+	if (spatial) {
+		const growth = readSpatialGrowthSegments(study.growth, state.occupancy);
+		if (growth.length) parts.push(projectSpatialModuleGrowth(growth));
+	}
+	if (!view.guide) return parts;
+	const segments = spatial ? readSpatialGuideSegments(site) : readGuideSegments(site);
+	return [...parts, projectModuleGuide(segments, detail)];
 }

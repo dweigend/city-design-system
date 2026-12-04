@@ -69,6 +69,8 @@ export {
 	moduleStudySurfaces,
 	/** Paints the module-study object, with growth cells kept faint. */
 	projectModuleStudyParts,
+	/** Draws the boundary of adjacent empty spatial cells as a faint hairline. */
+	projectSpatialModuleGrowth,
 	/** Draws the module-study grid guide as faint lines. */
 	projectModuleGuide
 } from './module-surfaces';
@@ -78,3 +80,6 @@ export {
 	/** Formats the house count, cladding and dimensions of a town sheet. */
 	readTownReadings
 } from './readings';
+
+/** Draws the spatial module frame as depth-tested strokes. */
+export { projectSpatialModuleFrame } from './module-frame';

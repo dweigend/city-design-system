@@ -71,11 +71,15 @@ export function orderFace(points: readonly Vec3[], normal: Vec3): Vec3[] {
 	);
 	const u = unitVector(displacement(center, points[0]));
 	const v = crossProduct(normal, u);
-	const angle = (point: Vec3) => {
+	const basis = points.map((point) => {
 		const radial = displacement(center, point);
-		return Math.atan2(dotProduct(radial, v), dotProduct(radial, u));
-	};
-	return points.toSorted((a, b) => angle(a) - angle(b));
+		const x = dotProduct(radial, u);
+		const y = dotProduct(radial, v);
+		const half = y < 0 || (y === 0 && x > 0) ? 0 : 1;
+		return { point, x, y, half };
+	});
+	// Compare half-planes and the signed turn within each half-plane.
+	return basis.sort((a, b) => a.half - b.half || b.x * a.y - b.y * a.x).map(({ point }) => point);
 }
 
 function clipLoop(loop: readonly Vec3[], distance: (point: Vec3) => number) {

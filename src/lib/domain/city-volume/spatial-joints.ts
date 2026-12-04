@@ -1,48 +1,61 @@
-import { displacement, type Vec3 } from '../../core/geometry';
+import {
+	displacement,
+	measurePointSegmentDistance,
+	type Vec2,
+	type Vec3
+} from '../../core/geometry';
+import { encodeKey } from '../../core/ref';
+import { planEdgeId } from '../terrain-grid';
 import { spatialLatticeConfig } from '../../../config/spatial-lattice';
 import type { StructuralColumn } from './columns';
 import { tiles } from './spatial-fields';
 import type { LatticePoint } from './foundation';
 
 const { intersectionTolerance: tolerance } = spatialLatticeConfig;
+// Exact arithmetic: preserve the more constrained plan feature when contracting a cut.
+const [interiorRank, edgeRank, cornerRank] = /* Exact arithmetic: ordered plan feature ranks. */ [
+	0, 1, 2
+];
 
-/** Shares joints within each component of the addressed plan. Coincident parcels with
- * independent corner addresses remain independent even at an identical world position. */
-export function planScopes(columns: readonly StructuralColumn[]) {
-	const byCorner = Map.groupBy(
-		columns.flatMap((column) => column.corners.map(({ id }) => ({ id, column }))),
-		({ id }) => id
-	);
-	const scopes = new Map<string, number>();
-	const visitedCorners = new Set<string>();
-	for (const [scope, root] of columns.entries()) {
-		if (scopes.has(root.planCellId)) continue;
-		const queue = [root];
-		scopes.set(root.planCellId, scope);
-		for (const column of queue)
-			for (const { id } of column.corners) {
-				if (visitedCorners.has(id)) continue;
-				visitedCorners.add(id);
-				for (const { column: next } of byCorner.get(id) ?? []) {
-					if (scopes.has(next.planCellId)) continue;
-					scopes.set(next.planCellId, scope);
-					queue.push(next);
-				}
-			}
-	}
-	return scopes;
+export type SpatialJoint = LatticePoint & Readonly<{ planRank: number; onLevel: boolean }>;
+
+type JointScope = Readonly<{ id: string; rank: number }>;
+
+/** Resolves points on the column's addressed plan corners and edges before interning coordinates. */
+export function readJointScope(column: StructuralColumn, normalize: (p: Vec3) => Vec3) {
+	const corners = column.corners.map(({ id, position }) => {
+		const [x, y] = normalize(position);
+		return { position: [x, y] as Vec2, scope: { id: encodeKey(['corner', id]), rank: cornerRank } };
+	});
+	const sides = column.corners.map(({ id }, i) => {
+		const j = (i + 1) % corners.length;
+		return {
+			from: corners[i].position,
+			to: corners[j].position,
+			scope: { id: encodeKey(['edge', planEdgeId(id, column.corners[j].id)]), rank: edgeRank }
+		};
+	});
+	const interior = { id: encodeKey(['column', column.planCellId]), rank: interiorRank };
+	return ([x, y]: Vec3): JointScope => {
+		const corner = corners.find(({ position: [u, v] }) => Math.hypot(x - u, y - v) <= tolerance);
+		if (corner) return corner.scope;
+		const side = sides.find(
+			({ from, to }) => measurePointSegmentDistance([x, y], from, to) <= tolerance
+		);
+		return side?.scope ?? interior;
+	};
 }
 
-export function spatialJoints(denormalize: (p: Vec3) => Vec3) {
-	const buckets = new Map<string, { point: Vec3; joint: LatticePoint }[]>();
-	const nodes = new Map<string, LatticePoint>();
+export function spatialJoints(denormalize: (p: Vec3) => Vec3, levelPitch: number) {
+	const buckets = new Map<string, { point: Vec3; joint: SpatialJoint }[]>();
+	const nodes = new Map<string, SpatialJoint>();
 	return {
 		nodes,
-		intern(point: Vec3, grounded: boolean, scope: number) {
+		intern(point: Vec3, grounded: boolean, scope: JointScope) {
 			const [x, y, z] = point.map((value) => Math.round(value / tolerance));
 			if (![x, y, z].every((index) => Number.isSafeInteger(Math.abs(index) + 1)))
 				throw new RangeError('Spatial joints lie outside the safe address range');
-			const key = `${scope}/${[x, y, z].join(',')}`;
+			const key = `${scope.id}/${[x, y, z].join(',')}`;
 			const match = (key: string) =>
 				buckets
 					.get(key)
@@ -52,7 +65,7 @@ export function spatialJoints(denormalize: (p: Vec3) => Vec3) {
 			let entry = match(key);
 			if (!entry)
 				for (const tile of tiles([x - 1, y - 1, z - 1], [x + 1, y + 1, z + 1])) {
-					entry = match(`${scope}/${tile.join(',')}`);
+					entry = match(`${scope.id}/${tile.join(',')}`);
 					if (entry) break;
 				}
 			if (entry) {
@@ -66,6 +79,8 @@ export function spatialJoints(denormalize: (p: Vec3) => Vec3) {
 			const joint = Object.freeze({
 				id,
 				position: Object.freeze(denormalize(point)),
+				planRank: scope.rank,
+				onLevel: Math.abs(point[2] - Math.round(point[2] * levelPitch) / levelPitch) <= tolerance,
 				...(grounded && { groundContact: true as const })
 			});
 			const bucket = buckets.get(key) ?? [];

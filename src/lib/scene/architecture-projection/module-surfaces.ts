@@ -1,4 +1,5 @@
 import type { PlaceableObject } from '../../core/object';
+import { defaults as spatialDefaults } from '../../../config/spatial-module-presentation';
 import { defaults } from '../../../config/architecture-study';
 import { resolveSurfaces, type Drawable, type SurfaceAssignment } from '../surface';
 
@@ -26,11 +27,33 @@ export function projectModuleStudyParts(object: PlaceableObject): Drawable[] {
 	);
 }
 
+/** Draws the exposed boundary of adjacent empty spatial cells as a faint hairline. */
+export function projectSpatialModuleGrowth(strokeSegments: readonly number[]): Drawable {
+	const color = '--ink-3';
+	return {
+		id: 'module-study-growth',
+		shape: { kind: 'mesh', positions: [], indices: [] },
+		color,
+		finish: 'line',
+		fillVisible: false,
+		strokeSegments,
+		stroke: {
+			color,
+			width: spatialDefaults.memberStrokePx,
+			opacity: spatialDefaults.ghostStrokeOpacity,
+			hidden: /* Exact arithmetic: no strokes behind a body. */ 0
+		}
+	};
+}
+
 const guideColor = '--blueprint';
 
 /** The grid guide of the module study as faint lines (GRID-8): packed XYZ endpoint pairs in
  * meters, drawn without fill and without the lines hidden behind bodies. */
-export function projectModuleGuide(strokeSegments: readonly number[]): Drawable {
+export function projectModuleGuide(
+	strokeSegments: readonly number[],
+	detail?: 'spatial'
+): Drawable {
 	return {
 		id: 'module-study-guide',
 		shape: { kind: 'mesh', positions: [], indices: [] },
@@ -40,8 +63,8 @@ export function projectModuleGuide(strokeSegments: readonly number[]): Drawable 
 		strokeSegments,
 		stroke: {
 			color: guideColor,
-			width: defaults.moduleGuideStrokePx,
-			opacity: defaults.moduleGuideOpacity,
+			width: detail === 'spatial' ? spatialDefaults.guideStrokePx : defaults.moduleGuideStrokePx,
+			opacity: detail === 'spatial' ? spatialDefaults.guideOpacity : defaults.moduleGuideOpacity,
 			hidden: defaults.moduleGuideHiddenOpacity
 		}
 	};

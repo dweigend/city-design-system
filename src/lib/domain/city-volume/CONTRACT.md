@@ -54,7 +54,13 @@ Each tessellation is cut at the canonical bay boundary so a fragment retains its
 plan cell and parcel ownership (FORM-9, FORM-12, GRID-2, GRID-7). Convex warped bays use
 the foundation fan. A bay with a concave outline or collinear seam corners is split into
 triangles that preserve every boundary edge. Each column keeps its plan split at every
-level. Matching cuts share joint IDs within the component joined by addressed plan corners.
+level. Coincident cuts share coordinates within an addressed corner, edge or column interior.
+Shared faces require the same addressed plan edge. A corner shared in isolation cannot
+join faces across otherwise independent parcel boundaries.
+
+Cuts below the metric edge resolution implied by the face area tolerance contract at
+every incident face. A contraction keeps the joint anchored to the most specific plan
+feature and prefers ground or level contacts within that feature rank.
 
 A fragment below one liter is absorbed into a neighbor in its bay when their combined
 boundary remains closed. A fragment that would round to zero liters and has no such

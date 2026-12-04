@@ -63,6 +63,7 @@ export type Site = ArchitectureSite &
 	ModuleSite &
 	Readonly<{
 		kind: PlanInput['kind'];
+		latticeVariant: AddressLatticeVariant;
 		parcels: readonly Parcel[];
 	}>;
 
@@ -149,6 +150,7 @@ export function readStudySite(
 	return {
 		...site,
 		kind: input.kind,
+		latticeVariant: lattice,
 		parcels: site.parcels ?? (input.kind === 'subgrid' ? studyParcels : [carrierPlinth]),
 		rights:
 			site.rights ??

@@ -14,12 +14,13 @@ import { bayAddresses, type BayRings } from './bay-addresses';
 import type { StructuralColumn } from './columns';
 import { cornerReader, type LatticePoint } from './foundation';
 import type { CityLattice } from './frame';
-import { cleanFaces, closeSolid, prismFaces, type LatticeSolid } from './solid';
+import { cleanFaces, prismFaces, type LatticeSolid } from './solid';
 import { readPlanRings } from './spatial-plan';
-import { planScopes, spatialJoints } from './spatial-joints';
+import { readJointScope, spatialJoints } from './spatial-joints';
 import { spatialCells, spatialSources, type SpatialLatticeVariant } from './spatial-source';
 import { clipPolyhedron, faceNormal, type Plane } from './spatial-polyhedron';
 import { joinSmallFragments } from './spatial-fragments';
+import { closeSpatialPieces, type SpatialPiece } from './spatial-collapse';
 
 const { intersectionTolerance: tolerance } = spatialLatticeConfig;
 
@@ -53,12 +54,13 @@ export function createSpatialLattice(
 	const pitch = levelHeightM * source.pitchLevels;
 	const datum: Vec3 = /* Exact arithmetic: world XY origin and Z datum. */ [0, 0, datumZ];
 	const normalize = (point: Vec3) => scaled(displacement(datum, point), 1 / pitch);
-	const joints = spatialJoints((point) => sum(datum, scaled(point, pitch)));
+	const joints = spatialJoints((point) => sum(datum, scaled(point, pitch)), 1 / source.pitchLevels);
 	const candidates = spatialCells(source, seed);
-	const scopes = planScopes(columns);
-	const solids: LatticeSolid[] = [];
+	const byPlan = new Map(columns.map((column) => [column.planCellId, column]));
+	const pieces: SpatialPiece[] = [];
 	let rings: readonly (readonly number[])[] = [];
 	let groundPlanes: readonly Plane[] = [];
+	let jointScope: ReturnType<typeof readJointScope>;
 	const addresses = bayAddresses(
 		columns,
 		datumZ,
@@ -66,6 +68,8 @@ export function createSpatialLattice(
 		levelHeightM,
 		(bay, first) => {
 			if (first) {
+				const plan = bay.id.slice(0, bay.id.lastIndexOf('/level/'));
+				jointScope = readJointScope(required(byPlan.get(plan), 'spatial column'), normalize);
 				rings = readPlanRings(bay, normalize);
 				groundPlanes = rings.map((indices) =>
 					readPlane(
@@ -74,9 +78,6 @@ export function createSpatialLattice(
 					)
 				);
 			}
-			const plan = bay.id.slice(0, bay.id.lastIndexOf('/level/'));
-			const scope = required(scopes.get(plan), 'spatial plan scope');
-			const baySolids: LatticeSolid[] = [];
 			for (const { part, bottom, top } of bayPieces(bay, rings)) {
 				const planes = cleanFaces(prismFaces(bottom, top)).map((loop) =>
 					readPlane(loop, normalize)
@@ -90,19 +91,19 @@ export function createSpatialLattice(
 					if (!clipped.length) continue;
 					const loops = cleanFaces(
 						clipped.map((loop) =>
-							loop.map((point) => joints.intern(point, isGround(point, groundPlanes[part]), scope))
+							loop.map((point) =>
+								joints.intern(point, isGround(point, groundPlanes[part]), jointScope(point))
+							)
 						)
 					);
-					baySolids.push(closeSolid(`${bay.id}/${variant}/${part}/${id}`, bay.id, loops));
+					pieces.push({ id: `${bay.id}/${variant}/${part}/${id}`, bay: bay.id, faces: loops });
 				}
 			}
-			solids.push(
-				...joinSmallFragments(
-					baySolids,
-					(id) => required(joints.nodes.get(id), 'spatial joint').position
-				)
-			);
 		}
+	);
+	const solids = [...Map.groupBy(closeSpatialPieces(pieces), ({ bay }) => bay).values()].flatMap(
+		(bay) =>
+			joinSmallFragments(bay, (id) => required(joints.nodes.get(id), 'spatial joint').position)
 	);
 	const usedJoints = new Set(solids.flatMap(({ faces }) => faces.flat()));
 	return Object.freeze({
@@ -110,7 +111,13 @@ export function createSpatialLattice(
 		datumZ,
 		levelHeightM,
 		solids: Object.freeze(solids),
-		nodes: Object.freeze([...joints.nodes.values()].filter(({ id }) => usedJoints.has(id))),
+		nodes: Object.freeze(
+			[...joints.nodes.values()].flatMap(({ id, position, groundContact }) =>
+				usedJoints.has(id)
+					? [Object.freeze({ id, position, ...(groundContact && { groundContact }) })]
+					: []
+			)
+		),
 		edges: Object.freeze(readEdges(solids))
 	});
 }
