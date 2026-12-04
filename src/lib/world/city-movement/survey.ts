@@ -1,6 +1,6 @@
 import { defaults } from '../../../config/city-movement';
-import type { Vec2 } from '../../core/geometry';
-import type { CityGrid, CitySite } from '../city-site';
+import { distance, type Vec2 } from '../../core/geometry';
+import { cityWindow, type CityGrid, type CitySite } from '../city-site';
 import { readRailGround, type CityRailOptions } from './rail';
 
 export function readCityCrossingHeads(layout: CityGrid): readonly string[] {
@@ -43,6 +43,35 @@ export function createCityRailSurvey(
 				Math.max(surface(a), surface(b), surface(midpoint)) +
 				nearestProbeM * defaults.railTerrainSlopeBoundRatio
 			);
+		}
+	};
+}
+
+export function createLocalCityRailSurvey(site: CitySite, layout: CityGrid): CityRailOptions {
+	const { origin } = cityWindow(site, layout.grid);
+	return {
+		local: true,
+		center: origin,
+		catchments: [{ id: 'city', center: origin }],
+		readSpanUpperM(a, b, halfWidthM = /* Exact arithmetic: centerline-only bound. */ 0) {
+			const length = distance(a, b);
+			const step = defaults.groundTraceStepM;
+			const rows = Math.max(1, Math.ceil(length / step));
+			const columns = Math.max(1, Math.ceil((2 * halfWidthM) / step));
+			const radius = Math.hypot(length / rows / 2, halfWidthM / columns);
+			const nx = length ? -(b[1] - a[1]) / length : 0;
+			const ny = length ? (b[0] - a[0]) / length : 0;
+			let upper = -Infinity;
+			for (let i = 0; i < rows; i++) {
+				const t = (i + 0.5) / rows;
+				const x = a[0] + (b[0] - a[0]) * t;
+				const y = a[1] + (b[1] - a[1]) * t;
+				for (let j = 0; j < columns; j++) {
+					const offset = halfWidthM * ((2 * (j + 0.5)) / columns - 1);
+					upper = Math.max(upper, readRailGround(site, x + nx * offset, y + ny * offset).heightM);
+				}
+			}
+			return upper + radius * defaults.railTerrainSlopeBoundRatio;
 		}
 	};
 }

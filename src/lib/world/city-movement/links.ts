@@ -6,7 +6,7 @@ import type { MovementLink, MovementNode } from '../../domain/movement-network';
 import { defaults } from '../../../config/city-movement';
 
 /** The movement roles supplied by the city adapter. */
-export type CityMovementKind = 'lane' | 'bridge' | 'stair' | 'station-dock';
+export type CityMovementKind = 'lane' | 'bridge-approach' | 'bridge' | 'stair' | 'station-dock';
 export type Link = MovementLink<CityMovementKind>;
 
 export function link(

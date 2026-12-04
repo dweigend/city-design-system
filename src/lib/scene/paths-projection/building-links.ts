@@ -3,8 +3,8 @@ import { createSweptTube } from '../../core/mesh';
 import type { Drawable } from '../surface';
 import type { VerticalSpan } from '../../world/vertical-city';
 import { defaults } from '../../../config/paths-projection';
-import { accessSurfaces } from './surfaces';
-import { local } from './assembly';
+import { accessSurfaces, pathSurfaces } from './surfaces';
+import { local, trace } from './assembly';
 import { serviceColors } from './tubes';
 import type { PathsFrame } from './types';
 
@@ -37,6 +37,12 @@ function walk(span: VerticalSpan, frame: PathsFrame) {
 	const ceiling = plane(section.heightM);
 	const roof = plane(section.heightM + section.wallM);
 	const base = span.id;
+	const roofTrace: number[] = [];
+	trace(
+		roofTrace,
+		[a, b].map(([x, y, z]) => local(frame, [x, y, z + section.heightM + section.wallM])),
+		defaults.lineLiftM
+	);
 	const sides = sweep.outline.map((_, i) => {
 		const j = (i + 1) % sweep.outline.length;
 		return face(base + '/slab/' + i, [deck[i], soffit[i], soffit[j], deck[j]]);
@@ -45,7 +51,7 @@ function walk(span: VerticalSpan, frame: PathsFrame) {
 		face(base + '/deck', deck),
 		face(base + '/soffit', soffit.toReversed()),
 		...sides,
-		face(base + '/roof', roof),
+		{ ...face(base + '/roof', roof), stroke: pathSurfaces.route.stroke, strokeSegments: roofTrace },
 		face(base + '/ceiling', ceiling.toReversed()),
 		.../* Exact arithmetic: the two long sides join the docking planes. */ [
 			[0, 1],

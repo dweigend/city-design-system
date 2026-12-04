@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { transitExample } from './example';
+import { localViaductExample, transitExample } from './example';
 import {
 	createStraightLevelTransitLine,
 	railConstraints,
@@ -173,4 +173,25 @@ test('rejects a one-pier line with an excessive overhang and a line with an exce
 			})
 		).toBeUndefined();
 	}
+});
+
+test('fits a local guideway between towers without raising it to pass a roof', () => {
+	const line = localViaductExample();
+	expect(line?.points).toEqual([
+		[0, 12, 8],
+		[120, 12, 8]
+	]);
+	expect(line?.piers.every(({ base, top }) => base[0] === top[0] && base[1] === top[1])).toBe(true);
+});
+
+test('rejects a local guideway above the maximum permitted rise even without buildings', () => {
+	expect(
+		createStraightLevelTransitLine({
+			corridors: [span],
+			readGround: () => ({ heightM: 0, dryClearanceM: 20 }),
+			readSpanUpperM: () => 18,
+			constraints: { maximumViaductRiseM: 20 },
+			dockReachM: 0
+		})
+	).toBeUndefined();
 });

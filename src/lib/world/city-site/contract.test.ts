@@ -30,6 +30,7 @@ import {
 	readCityscapeDistricts,
 	readCityGrid,
 	readCityParcels,
+	readCityPublicCrossing,
 	riverCityRecipe
 } from './index';
 
@@ -654,4 +655,18 @@ test('reserves local frontage on six cells and leaves the merged seam open', () 
 		expect(portal.frontageM).toBeGreaterThan(0);
 		expect(lanesById.get(portal.laneId)?.hierarchy).toEqual(['local']);
 	}
+});
+
+test('surveys an addressed public crossing without growing new holdings', () => {
+	const layout = readStudy(cityParcelBudget.default);
+	const holdings = readCityParcels(study, layout);
+	const bridge = required(readCityPublicCrossing(study, layout), 'compact-city river crossing');
+	const laneNodes = new Set(holdings.lanes.flatMap(({ nodeIds }) => nodeIds));
+	expect(layout.selectedCrossings).toHaveLength(0);
+	expect(bridge.approaches.some((path) => laneNodes.has(path.at(-1)?.id ?? ''))).toBe(true);
+	for (const {
+		position: [x, y]
+	} of [bridge.deck[0], required(bridge.deck.at(-1), 'other bank')])
+		expect(study.sampleGround(x, y).waterKind).toBeNull();
+	expect(readCityParcels(study, layout)).toBe(holdings);
 });

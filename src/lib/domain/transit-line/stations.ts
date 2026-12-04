@@ -1,17 +1,33 @@
 import { defaults } from '../../../config/transit-line';
-import type { Frame } from './corridor';
+import { touchesObstacle, type Frame } from './corridor';
 import type { RailBearing } from './piers';
 import type { RailStation, LevelRailSurvey } from './types';
 
 export function railStations(
 	axis: Frame,
 	piers: readonly RailBearing[],
-	survey: LevelRailSurvey
+	survey: LevelRailSurvey,
+	localViaduct: boolean
 ): RailStation[] {
-	const bearings = piers.filter(
-		({ stationM }) =>
-			stationM >= defaults.stationMarginM && stationM <= axis.lengthM - defaults.stationMarginM
-	);
+	const bearings = piers.filter(({ stationM, pier }) => {
+		if (stationM < defaults.stationMarginM || stationM > axis.lengthM - defaults.stationMarginM)
+			return false;
+		if (!localViaduct) return true;
+		const [x, y, z] = pier.top;
+		const [u, v] = axis.at(stationM, /* Exact arithmetic: unit transverse vector. */ 1);
+		const half = defaults.platformLengthM / 2;
+		const a = [x - (v - y) * half, y + (u - x) * half] as const;
+		const b = [x + (v - y) * half, y - (u - x) * half] as const;
+		return (
+			survey.readSpanUpperM(a, b, defaults.platformWidthM / 2) + defaults.platformSlabThicknessM <
+				z &&
+			!(survey.obstacles ?? []).some(
+				(obstacle) =>
+					obstacle.topM + defaults.platformSlabThicknessM >= z &&
+					touchesObstacle(a, b, obstacle, defaults.platformWidthM / 2 + defaults.railSideClearanceM)
+			)
+		);
+	});
 	return (survey.catchments ?? []).flatMap(({ id, approaches }) => {
 		const pairs = approaches.flatMap((approach) => {
 			const [stationM, offsetM] = axis.locate(approach.point);

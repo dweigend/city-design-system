@@ -167,9 +167,15 @@ export function readCityStock(
 	const readSnapshot = () =>
 		(snapshot ??= readVerticalCity(site, layout, columns, stock.readBuildings()));
 
-	function* readDetails(): Generator<void, CityStockDetail> {
-		if (detail) return detail;
-		const selected = readVisibleVerticalLinks(readSnapshot(), visible, urbanDetailedHouseCap);
+	function* readDetails(
+		connectionSnapshot?: ReturnType<typeof readVerticalCity>
+	): Generator<void, CityStockDetail> {
+		if (!connectionSnapshot && detail) return detail;
+		const selected = readVisibleVerticalLinks(
+			connectionSnapshot ?? readSnapshot(),
+			visible,
+			urbanDetailedHouseCap
+		);
 		yield;
 		const placement = {
 			translation: /* Exact arithmetic: z stays at the terrain origin. */ [
@@ -216,7 +222,7 @@ export function readCityStock(
 				...links
 			]);
 		const triangles = Math.max(baseline, connected);
-		detail =
+		const projectedDetail =
 			triangles > urbanFrameTriangleBudget
 				? { drawables, links: [], triangles: baseline }
 				: {
@@ -237,7 +243,8 @@ export function readCityStock(
 						links,
 						triangles
 					};
-		return detail;
+		if (!connectionSnapshot) detail = projectedDetail;
+		return projectedDetail;
 	}
 	return {
 		drawables,

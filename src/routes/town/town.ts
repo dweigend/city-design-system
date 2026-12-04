@@ -82,6 +82,7 @@ type Subsystem = keyof typeof policy;
 const movementDrawing: Record<CityMovementKind | 'interior' | 'skywalk', MovementDrawing> = {
 	lane: 'ground',
 	bridge: 'bridge',
+	'bridge-approach': 'trace',
 	stair: 'stairs',
 	'station-dock': 'deck',
 	interior: 'interior',

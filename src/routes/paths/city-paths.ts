@@ -8,6 +8,7 @@ import {
 	type MovementDrawing,
 	type PathsFocusChoice
 } from '../../lib/scene/paths-projection';
+import { readCitySkywalks } from '../../lib/world/vertical-city';
 import type { View } from '../../lib/scene/stage';
 import type { BaseCity } from '../_base-city/base-city';
 import { readBaseCityNetwork } from '../_base-city/network';
@@ -16,6 +17,7 @@ import { readBaseCityNetwork } from '../_base-city/network';
 const drawing: Record<CityMovementKind, MovementDrawing> = {
 	lane: 'ground',
 	bridge: 'bridge',
+	'bridge-approach': 'trace',
 	stair: 'stairs',
 	'station-dock': 'deck'
 };
@@ -44,25 +46,42 @@ function stationWalk(base: BaseCity, movement: Movement, rail: CityNetwork['rail
 }
 
 /**
- * Surveys the movement layer of the base city: its lanes and crossings, the elevated rail that
- * clears every house, the stairs and docks of its stations, and the longest walk from a house door
- * to its nearest station. Coordinates are world meters; the drawables use the city's local frame.
+ * Builds the movement layer and finds the longest walk from a house door to its nearest station.
+ * Coordinates are world meters. The drawables use the city's local frame.
  */
 export function readCityPaths(base: BaseCity) {
 	const { terrain } = base;
 	const { movement, rail } = readBaseCityNetwork(base);
+	const skywalks = readCitySkywalks(
+		base.site,
+		base.layout.plan.identity.scope,
+		base.readBuildings(),
+		movement,
+		rail
+	);
+	const details = skywalks.spans.length ? base.readConnectionDetails(skywalks) : undefined;
 	const transit = projectTransitLine(rail, terrain);
 	const route = stationWalk(base, movement, rail);
-	const counts = { lane: 0, bridge: 0, stair: 0, 'station-dock': 0 };
+	const counts = { lane: 0, bridge: 0, 'bridge-approach': 0, stair: 0, 'station-dock': 0 };
 	for (const { kind } of movement.network.edges) counts[kind]++;
 	return {
 		movement,
 		rail,
-		landmarks: transit.landmarks,
+		landmarks: [
+			...transit.landmarks,
+			...movement.network.edges
+				.filter(({ kind }) => kind === 'bridge')
+				.flatMap(({ points }) => points.map(base.toLocal))
+		],
+		skywalks,
+		tiles: details?.drawables ?? base.tiles,
 		route,
 		/** Number of links of each kind, and of stations on the line. */
-		counts: { ...counts, station: rail?.stations.length ?? 0 },
-		walkways: projectMovement(movement.network, drawing, terrain).drawables,
+		counts: { ...counts, station: rail?.stations.length ?? 0, skywalk: skywalks.spans.length },
+		walkways: [
+			...projectMovement(movement.network, drawing, terrain).drawables,
+			...(details?.links ?? [])
+		],
 		transit: transit.drawables,
 		highlight: route
 			? projectMovementRoute(movement.network, route, drawing, terrain).drawables
@@ -102,9 +121,9 @@ export function presentCityPaths(
 	const highlight = showRoute ? paths.highlight : [];
 	return {
 		focus,
-		drawables: [...base.drawables, ...paths.walkways, ...paths.transit, ...highlight],
+		drawables: [...base.ground, ...paths.tiles, ...paths.walkways, ...paths.transit, ...highlight],
 		presentation: pathsPresentation(
-			base.present(focus.readLevel),
+			base.present(focus.readLevel, paths.tiles),
 			paths.walkways,
 			paths.transit,
 			highlight,

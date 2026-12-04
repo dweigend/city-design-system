@@ -75,6 +75,7 @@
 	const mode: Record<CityMovementKind, MovementDrawing> = {
 		lane: 'ground',
 		bridge: 'bridge',
+		'bridge-approach': 'trace',
 		stair: 'stairs',
 		'station-dock': 'deck'
 	};

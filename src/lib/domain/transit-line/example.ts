@@ -31,3 +31,43 @@ export function example() {
 		station: createStationPlatformObject('station', [2, 0, 8], [3, 4])
 	};
 }
+
+/** A pair of towers makes the first parallel alignment unusable at viaduct height. */
+export function localViaductExample() {
+	return createStraightLevelTransitLine({
+		corridors: [
+			[
+				[0, 0],
+				[120, 0]
+			],
+			[
+				[0, 12],
+				[120, 12]
+			]
+		],
+		readGround: () => ({ heightM: 0, dryClearanceM: 20 }),
+		readSpanUpperM: () => 1,
+		obstacles: [
+			{
+				outline: [
+					[30, 2],
+					[40, 2],
+					[40, 8],
+					[30, 8]
+				],
+				topM: 120
+			},
+			{
+				outline: [
+					[70, 18],
+					[85, 18],
+					[85, 26],
+					[70, 26]
+				],
+				topM: 210
+			}
+		],
+		constraints: { maximumViaductRiseM: 20 },
+		dockReachM: 0
+	});
+}

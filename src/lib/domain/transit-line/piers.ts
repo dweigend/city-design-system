@@ -1,6 +1,6 @@
 import { defaults } from '../../../config/transit-line';
 import type { Vec2 } from '../../core/geometry';
-import type { Frame } from './corridor';
+import { touchesObstacle, type Frame } from './corridor';
 import type { RailConstraints, RailPier, LevelRailSurvey } from './types';
 
 export type RailBearing = { stationM: number; pier: RailPier };
@@ -9,7 +9,7 @@ export function railPiers(
 	axis: Frame,
 	survey: LevelRailSurvey,
 	heightM: number,
-	{ maximumUnsupportedSpanM, maximumEndOverhangM }: RailConstraints
+	{ maximumUnsupportedSpanM, maximumEndOverhangM, maximumViaductRiseM }: RailConstraints
 ): RailBearing[] | undefined {
 	const { pierIntervalM, pierDryClearanceM, pierSearchM, surveyStepM } = defaults;
 	const intervals = Math.ceil(axis.lengthM / pierIntervalM);
@@ -21,6 +21,11 @@ export function railPiers(
 			? []
 			: [{ id, point, station, offset, ground }];
 	});
+	const clearsBuilding = (base: Vec2, top: Vec2) =>
+		maximumViaductRiseM === undefined ||
+		!(survey.obstacles ?? []).some((obstacle) =>
+			touchesObstacle(base, top, obstacle, defaults.railPierRadiusM + defaults.railSideClearanceM)
+		);
 	const used = new Set<string>();
 	const bearings: RailBearing[] = [];
 	for (let i = 0; i <= intervals; i++) {
@@ -28,7 +33,10 @@ export function railPiers(
 		const point = axis.at(station);
 		const existing = anchors
 			.filter(
-				(anchor) => !used.has(anchor.id) && Math.abs(anchor.station - station) <= pierIntervalM / 2
+				(anchor) =>
+					!used.has(anchor.id) &&
+					Math.abs(anchor.station - station) <= pierIntervalM / 2 &&
+					clearsBuilding(anchor.point, axis.at(anchor.station))
 			)
 			.sort(
 				(a, b) =>
@@ -47,10 +55,14 @@ export function railPiers(
 			});
 		} else {
 			const candidates: Vec2[] = [point];
-			for (let offset = surveyStepM; offset <= pierSearchM; offset += surveyStepM)
+			for (
+				let offset = surveyStepM;
+				maximumViaductRiseM === undefined && offset <= pierSearchM;
+				offset += surveyStepM
+			)
 				candidates.push(axis.at(station, offset), axis.at(station, -offset));
 			for (const base of candidates) {
-				if (survey.requiresAnchor?.(base)) continue;
+				if (survey.requiresAnchor?.(base) || !clearsBuilding(base, point)) continue;
 				const ground = survey.readGround(...base);
 				if (ground.dryClearanceM < pierDryClearanceM || ground.heightM >= heightM) continue;
 				bearings.push({

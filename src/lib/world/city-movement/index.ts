@@ -8,7 +8,7 @@ import {
 	type MovementLink,
 	type MovementNetwork
 } from '../../domain/movement-network';
-import { riverCityRecipe, type CityGrid, type CitySite } from '../city-site';
+import { riverCityRecipe, type CityGrid, type CitySite, type PublicCrossing } from '../city-site';
 import { defaults } from '../../../config/city-movement';
 import { columnClearance, occupiedClearance } from './clearance';
 import { groundLanes, groundSurvey } from './ground';
@@ -20,7 +20,9 @@ export {
 	/** Returns the first selected crossing's ordered head IDs, or an empty list without a crossing. */
 	readCityCrossingHeads,
 	/** Sets up two along-valley catchments and a terrain envelope around the first supplied head. */
-	createCityRailSurvey
+	createCityRailSurvey,
+	/** Surveys the city window for a low through line using local clearances and one catchment. */
+	createLocalCityRailSurvey
 } from './survey';
 
 /** City adapter kinds. Chapter views may attach their own presentation to them. */
@@ -60,10 +62,11 @@ export function readCityMovement(
 	layout: CityGrid,
 	columns: readonly CityColumn[],
 	rail?: ReturnType<typeof readCityRail>,
-	occupied?: readonly RailObstacle[]
+	occupied?: readonly RailObstacle[],
+	publicCrossing?: PublicCrossing
 ) {
 	const { levelHeightM } = site.recipe ?? riverCityRecipe;
-	const ground = groundLanes(site, layout);
+	const ground = groundLanes(site, layout, publicCrossing);
 	const clearColumns = occupied
 		? occupiedClearance(() => occupied)
 		: columnClearance(columns, layout.datumZ, levelHeightM);

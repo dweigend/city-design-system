@@ -52,6 +52,9 @@ export type RailConstraints = Readonly<{
 	railClearanceM: number;
 	maximumUnsupportedSpanM: number;
 	maximumEndOverhangM: number;
+	/** Optional rise limit above the lowest surveyed ground point. In this mode buildings
+	 * disqualify an intersecting alignment instead of raising the guideway to their roofs. */
+	maximumViaductRiseM?: number;
 }>;
 
 /** Survey inputs and preferences. Ordered corridor ties retain the caller's preference order.
@@ -60,8 +63,8 @@ export type StraightLevelRailSurvey = Readonly<{
 	corridors: readonly RailCorridor[];
 	readGround: (x: number, y: number) => RailGround;
 	/** Conservative upper bound on terrain and water over the entire closed centerline span.
-	 * Supply a bound from the terrain model, since point samples cannot rule out a hidden crest. */
-	readSpanUpperM: (start: Vec2, end: Vec2) => number;
+	 * Supply a bound from the terrain model, since point samples cannot rule out a hidden crest. Local surveys request a swept width. */
+	readSpanUpperM: (start: Vec2, end: Vec2, halfWidthM?: number) => number;
 	/** Optional caller test for a usable connection to the actual elevated platform. */
 	acceptsApproach?: (approach: RailAnchor, platform: Vec3) => boolean;
 	obstacles?: readonly RailObstacle[];

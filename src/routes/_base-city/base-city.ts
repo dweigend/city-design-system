@@ -134,6 +134,13 @@ export function readBaseCity(seedText?: number | string | null) {
 
 	return {
 		seed,
+		readBuildings: stock.readBuildings,
+		readConnectionDetails(snapshot: Parameters<typeof stock.readDetails>[0]) {
+			const iterator = stock.readDetails(snapshot);
+			let next = iterator.next();
+			while (!next.done) next = iterator.next();
+			return next.value;
+		},
 		site,
 		layout,
 		holdings,
@@ -158,10 +165,10 @@ export function readBaseCity(seedText?: number | string | null) {
 			return readCityFit(relief, readCitySubject(view, relief, points()), undefined, [0, 0]);
 		},
 		/** Styles ground and houses at true scale. `readLevel` names how each subsystem is drawn. */
-		present(readLevel: (part: string) => DisplayLevel) {
+		present(readLevel: (part: string) => DisplayLevel, envelope = tiles) {
 			return cityPresentation({
 				terrain: ground,
-				envelope: tiles,
+				envelope,
 				members: [],
 				focus: { readLevel },
 				peak: stock.peakHeightM,

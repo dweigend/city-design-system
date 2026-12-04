@@ -53,7 +53,7 @@
 
 <ChapterHeader
 	title={chapter.title}
-	lead="The city of the last chapter keeps its houses and shows what joins them: lanes on the ground, stairs up to a station and a rail line that clears every roof."
+	lead="Lanes and bridges join the city at ground level. A rail viaduct runs between the buildings, and skywalks connect occupied floors."
 />
 
 <DemoShell heroLabel="Lanes, stairs and rail in the city" bind:view>
@@ -92,13 +92,12 @@
 <div class="chapter-notes stack">
 	<p class="lead">
 		These are the {base.houses.length} houses of the
-		<a href={resolve(`/city?seed=${base.seed}`)}>City</a> chapter, on the same ground and the same plan.
-		Nothing was rebuilt for this page. It adds one layer: how people move.
+		<a href={resolve(`/city?seed=${base.seed}`)}>City</a> chapter, on the same ground and plan.
 	</p>
 	<p>
 		The pale lanes are ground kept free for walking; every house opens onto one. There are no roads
-		(CITY-2). Where the valley is crossed, a bridge carries the lane. The rail runs level above the
-		roofs, and each station lands on a lane by a stair and a dock.
+		(CITY-2). Where a lane reaches the river, a bridge can carry it to the other bank. Stairs and
+		docks connect the viaduct station to the lanes.
 		<strong>Station walk</strong> draws the shortest way from one front door to a platform.
 	</p>
 	<p>

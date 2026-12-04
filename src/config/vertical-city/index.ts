@@ -25,6 +25,24 @@ export const settings = defineSettings({
 		meaning: 'Minimum alignment of the run with both docking planes',
 		rationale: 'Keep the landing and pipe penetration within their apertures.'
 	},
+	skywalkMinNormalDot: {
+		value: 0.5,
+		unit: 'ratio',
+		meaning: 'Minimum entrance alignment for a pedestrian span',
+		rationale: 'Allow approaches up to 60 degrees oblique when the full section fits both openings'
+	},
+	skywalkMinimumHeightM: {
+		value: 28,
+		unit: 'm',
+		meaning: 'Lowest pedestrian span above the building base in a compact city',
+		rationale: 'Place inter-tower links above the public ground and low podiums'
+	},
+	skywalkSurveyHeightM: {
+		value: 56,
+		unit: 'm',
+		meaning: 'Highest band above the base offered by a compact-city skywalk survey',
+		rationale: 'Find walkable transfers in the lower part of the towers'
+	},
 	neighborLimit: {
 		value: 32,
 		unit: 'ports',

@@ -55,6 +55,12 @@ const carrier = defineSettings({
 		meaning: 'Maximum sample intervals along either window axis',
 		rationale: 'Keeps the established city site and crossing defaults.'
 	},
+	publicBridgeApproachM: {
+		value: 350,
+		unit: 'm',
+		meaning: 'Longest public bank approach outside the occupied plan',
+		rationale: 'Keep compact-city crossings within walking distance of reserved lanes'
+	},
 	crossingMaxLengthM: {
 		value: 320,
 		unit: 'm',

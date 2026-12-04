@@ -1,4 +1,5 @@
 /** Module: Matches addressed occupied building ports and assembles their public and service graphs. */
+import { defaults } from '../../../config/vertical-city';
 import type { PortFrame } from '../../core/object';
 import { createPolygonIndex } from '../../core/polygon-index';
 import type { Vec3 } from '../../core/geometry';
@@ -106,7 +107,8 @@ function composeVerticalCity(
 	ground: ReturnType<typeof readCityMovement>,
 	terrainUpperM: VerticalMatchInput['terrainUpperM'],
 	readApproach: (from: Vec3, to: PortFrame) => EntranceApproach | undefined,
-	rail: ReturnType<typeof readCityRail>
+	rail: ReturnType<typeof readCityRail>,
+	peopleOnly = false
 ) {
 	const publicNodes = new Set(
 		ground.network.edges.filter(({ kind }) => kind === 'lane').flatMap(({ nodeIds }) => nodeIds)
@@ -130,7 +132,11 @@ function composeVerticalCity(
 			const { building } = entry;
 			const id = ground.portalNodeIds.get(building.portal.id);
 			const node = id && publicNodes.has(id) ? ground.network.readNode(id) : undefined;
-			return readTerminalStock(entry, node ? { ground: node, readApproach: clear } : undefined);
+			return readTerminalStock(
+				entry,
+				node ? { ground: node, readApproach: clear } : undefined,
+				peopleOnly
+			);
 		});
 	const entranceStairs = stock.flatMap(({ owner, entranceStair }) => {
 		const volume = entranceStair && approachVolume(...entranceStair);
@@ -138,6 +144,8 @@ function composeVerticalCity(
 	});
 	const result = createVerticalMatches({
 		owners: new Set(stock.map(({ owner }) => owner)),
+		oneSpanPerPair: peopleOnly,
+		...(peopleOnly && { minimumPeopleNormalDot: defaults.skywalkMinNormalDot }),
 		ports: stock.flatMap(({ ports }) => ports),
 		obstacles: [...obstructions, ...entranceStairs],
 		terrainUpperM
@@ -158,3 +166,22 @@ function composeVerticalCity(
 
 /** Selects whole spans for the study window and detail limit, in canonical match order. */
 export { readVisibleVerticalLinks } from './display';
+
+/** Connects occupied faces in the lower cityscape with one reachable skywalk per building pair.
+ * Uses the existing public network, including its access and viaduct obstructions. */
+export function readCitySkywalks(
+	site: Survey[0],
+	planId: string,
+	buildings: readonly PlacedParcelHouse[],
+	ground: ReturnType<typeof readCityMovement>,
+	rail?: ReturnType<typeof readCityRail>
+) {
+	return composeVerticalCity(
+		buildings.map((building) => readOccupiedBuilding(planId, building)),
+		ground,
+		(footprint) => terrainUpper(site, footprint),
+		(a, b) => readEntranceApproach(site, a, b),
+		rail,
+		true
+	);
+}

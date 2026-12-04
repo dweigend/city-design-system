@@ -41,9 +41,13 @@ export function paths<K extends string>(
 				trace(lane.stroke, points, defaults.groundOverlayLiftM);
 				break;
 			case 'bridge':
-				appendParts(createWalkwayObject({ id: edge.id, points }, bridgeDeckWidthM), {
-					deck: bridge.body
-				});
+				appendParts(
+					createWalkwayObject(
+						{ id: edge.id, points, supports: localSupports(frame, edge.supports) },
+						bridgeDeckWidthM
+					),
+					{ deck: bridge.body, bearing: supports.body }
+				);
 				trace(bridge.stroke, points, defaults.lineLiftM);
 				break;
 			case 'deck': {

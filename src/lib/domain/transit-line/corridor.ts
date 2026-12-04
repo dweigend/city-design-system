@@ -1,4 +1,11 @@
-import { distance, isFiniteVector, type Vec2 } from '../../core/geometry';
+import {
+	distance,
+	isFiniteVector,
+	isPointInsideSimpleRing,
+	isSegmentIntersection,
+	measurePointSegmentDistance,
+	type Vec2
+} from '../../core/geometry';
 import { defaults } from '../../../config/transit-line';
 import type { LevelRailSurvey, RailAlignment, RailCorridor, RailObstacle } from './types';
 
@@ -87,6 +94,22 @@ function near({ outline }: RailObstacle, frame: Frame, reachM: number) {
 	);
 }
 
+// A closed capsule around the centerline covers the slab, piers and lateral clearance.
+export function touchesObstacle(a: Vec2, b: Vec2, { outline }: RailObstacle, radius: number) {
+	return (
+		isPointInsideSimpleRing(a, outline) ||
+		outline.some((c, i) => {
+			const d = outline[(i + 1) % outline.length];
+			return (
+				isSegmentIntersection(a, b, c, d) ||
+				measurePointSegmentDistance(c, a, b) <= radius ||
+				measurePointSegmentDistance(a, c, d) <= radius ||
+				measurePointSegmentDistance(b, c, d) <= radius
+			);
+		})
+	);
+}
+
 export function surveyAlignment(
 	points: RailAlignment,
 	survey: Omit<LevelRailSurvey, 'alignments'>,
@@ -105,9 +128,11 @@ export function surveyAlignment(
 	let wetRuns = 0;
 	let wet = false;
 	let heightM = -Infinity;
+	let lowM = Infinity;
 	const sample = (point: Vec2) => {
 		const ground = survey.readGround(...point);
 		heightM = Math.max(heightM, ground.heightM);
+		lowM = Math.min(lowM, ground.heightM);
 		const nextWet = ground.dryClearanceM <= 0;
 		if (nextWet && !wet) wetRuns++;
 		wet = nextWet;
@@ -119,7 +144,11 @@ export function surveyAlignment(
 		const count = Math.ceil(lengthM / defaults.surveyStepM);
 		for (let i = 1; i <= count; i++) {
 			const point = i === count ? points[index + 1] : segment.at((i * lengthM) / count);
-			const upperM = survey.readSpanUpperM(previous, point);
+			const upperM = survey.readSpanUpperM(
+				previous,
+				point,
+				survey.constraints?.maximumViaductRiseM === undefined ? undefined : defaults.railWidthM / 2
+			);
 			if (!Number.isFinite(upperM)) throw new RangeError('Expected a finite terrain span bound');
 			heightM = Math.max(heightM, upperM);
 			previous = point;
@@ -129,8 +158,11 @@ export function surveyAlignment(
 	for (const obstacle of survey.obstacles ?? []) {
 		if (!Number.isFinite(obstacle.topM))
 			throw new RangeError('Expected a finite rail obstacle top');
-		if (segments.some((segment) => near(obstacle, segment, survey.dockReachM)))
+		if (
+			survey.constraints?.maximumViaductRiseM === undefined &&
+			segments.some((segment) => near(obstacle, segment, survey.dockReachM))
+		)
 			heightM = Math.max(heightM, obstacle.topM);
 	}
-	return { axis, heightM, wetRuns, radiusM };
+	return { axis, heightM, lowM, wetRuns, radiusM };
 }

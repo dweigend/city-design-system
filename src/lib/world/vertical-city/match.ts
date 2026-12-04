@@ -10,6 +10,10 @@ import type { BuildingPort, PortOpening, VerticalRole, VerticalSolid, VerticalSp
  * a conservative terrain and water upper bound over the supplied convex footprint in meters. */
 export type VerticalMatchInput = Readonly<{
 	owners: ReadonlySet<string>;
+	/** Accept only the first clear span per building pair, preferring the lower deck on ties. */
+	oneSpanPerPair?: boolean;
+	/** Optional minimum normal dot product at both pedestrian landings. */
+	minimumPeopleNormalDot?: number;
 	ports: readonly BuildingPort[];
 	obstacles: readonly VerticalSolid[];
 	terrainUpperM: (footprint: readonly Vec2[]) => number;
@@ -45,7 +49,11 @@ export function obstructs(a: VerticalSolid, b: VerticalSolid) {
 	return measurePolygon(common).area > toleranceM ** 2;
 }
 
-function proposals(ports: readonly BuildingPort[]) {
+function proposals(
+	ports: readonly BuildingPort[],
+	preferLowerDeck: boolean,
+	minimumPeopleNormalDot?: number
+) {
 	const { maxSpanM, neighborLimit } = defaults;
 	const index = createPolygonIndex(
 		ports.map((port) => {
@@ -73,7 +81,11 @@ function proposals(ports: readonly BuildingPort[]) {
 			])
 			.flatMap(({ port: other }) => {
 				const [a, b] = port.id < other.id ? [port, other] : [other, port];
-				const pair = facingPair(a, b);
+				const pair = facingPair(
+					a,
+					b,
+					a.object.role === 'people' ? minimumPeopleNormalDot : undefined
+				);
 				return pair ? [{ other, pair }] : [];
 			})
 			.sort((a, b) => a.pair.rank - b.pair.rank || order(a.other.id, b.other.id))
@@ -89,6 +101,7 @@ function proposals(ports: readonly BuildingPort[]) {
 		(a, b) =>
 			priority.indexOf(a.span.role) - priority.indexOf(b.span.role) ||
 			a.rank - b.rank ||
+			(preferLowerDeck ? a.span.sweep.bottom - b.span.sweep.bottom : 0) ||
 			order(a.span.id, b.span.id)
 	);
 }
@@ -123,8 +136,17 @@ export function createVerticalMatches({
 	owners,
 	ports,
 	obstacles,
-	terrainUpperM
+	terrainUpperM,
+	oneSpanPerPair = false,
+	minimumPeopleNormalDot
 }: VerticalMatchInput) {
+	if (
+		minimumPeopleNormalDot !== undefined &&
+		(!Number.isFinite(minimumPeopleNormalDot) ||
+			minimumPeopleNormalDot <= 0 ||
+			minimumPeopleNormalDot > 1)
+	)
+		throw new RangeError('Expected a positive pedestrian facing threshold up to 1');
 	const solidIndex = createPolygonIndex(obstacles);
 	const reserved = new Set<string>();
 	const coreFaces = new Map<string, number>();
@@ -132,7 +154,12 @@ export function createVerticalMatches({
 	const spans: VerticalSpan[] = [];
 	const openings: PortOpening[] = [];
 	const live = ports.filter((port) => port.state === 'exposed' && owners.has(port.object.owner));
-	for (const { span, openings: pair } of proposals(live)) {
+	const connected = new Set<string>();
+	for (const { span, openings: pair } of proposals(live, oneSpanPerPair, minimumPeopleNormalDot)) {
+		const pairId = oneSpanPerPair
+			? encodeKey(span.ports.map(({ object }) => object.owner).sort())
+			: undefined;
+		if (pairId !== undefined && connected.has(pairId)) continue;
 		if (
 			span.ports.some(
 				(port) =>
@@ -149,6 +176,7 @@ export function createVerticalMatches({
 			reserved.add(port.id);
 			coreFaces.set(core(port), port.side);
 		}
+		if (pairId !== undefined) connected.add(pairId);
 		openings.push(...pair);
 		spans.push(span);
 	}

@@ -101,7 +101,11 @@ function compatible(a: BuildingPort, b: BuildingPort) {
 	);
 }
 
-export function facingPair(a: BuildingPort, b: BuildingPort) {
+export function facingPair(
+	a: BuildingPort,
+	b: BuildingPort,
+	minDot: number = defaults.minNormalDot
+) {
 	if (!compatible(a, b)) return;
 	if (a.access.kind === 'service' && a.access.direction === 'in') [a, b] = [b, a];
 	const start = a.object.frame.origin;
@@ -118,8 +122,8 @@ export function facingPair(a: BuildingPort, b: BuildingPort) {
 		0
 	];
 	if (
-		dotProduct(a.object.frame.normal, run) < defaults.minNormalDot ||
-		dotProduct(b.object.frame.normal, run) > -defaults.minNormalDot
+		dotProduct(a.object.frame.normal, run) < minDot ||
+		dotProduct(b.object.frame.normal, run) > -minDot
 	)
 		return;
 	if (

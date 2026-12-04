@@ -1,7 +1,7 @@
 /** Module: Builds a level transit line with bearings and stations. */
 import { defaults } from '../../../config/transit-line';
 import type { Vec3 } from '../../core/geometry';
-import { surveyAlignment } from './corridor';
+import { surveyAlignment, touchesObstacle } from './corridor';
 import { railPiers } from './piers';
 import { railStations } from './stations';
 import type {
@@ -70,6 +70,7 @@ export function createLevelTransitLine(survey: LevelRailSurvey): TransitLine | u
 		limits.railClearanceM <= 0 ||
 		limits.maximumUnsupportedSpanM <= 0 ||
 		limits.maximumEndOverhangM < 0 ||
+		(limits.maximumViaductRiseM !== undefined && limits.maximumViaductRiseM <= 0) ||
 		!Number.isFinite(survey.dockReachM) ||
 		survey.dockReachM < 0
 	)
@@ -91,20 +92,42 @@ export function createLevelTransitLine(survey: LevelRailSurvey): TransitLine | u
 		.flatMap((points): TransitLine[] => {
 			const surveyed = surveyAlignment(points, checked, limits.minimumRadiusM);
 			if (!surveyed) return [];
-			const { axis, wetRuns, heightM, radiusM } = surveyed;
+			const { axis, wetRuns, heightM, lowM, radiusM } = surveyed;
 			const clearM = heightM + limits.railClearanceM;
 			const z = levels
 				? levels.datumM + Math.ceil((clearM - levels.datumM) / levels.spacingM) * levels.spacingM
 				: clearM;
 			if (!Number.isFinite(z)) throw new RangeError('Expected a finite guideway elevation');
+			const localViaduct = limits.maximumViaductRiseM !== undefined;
+			const obstacles = checked.obstacles ?? [];
+			if (
+				limits.maximumViaductRiseM !== undefined &&
+				(z - lowM > limits.maximumViaductRiseM ||
+					points
+						.slice(1)
+						.some((end, i) =>
+							obstacles.some(
+								(obstacle) =>
+									obstacle.topM + defaults.railDeckThicknessM >= z &&
+									touchesObstacle(
+										points[i],
+										end,
+										obstacle,
+										defaults.railWidthM / 2 + defaults.railSideClearanceM
+									)
+							)
+						))
+			)
+				return [];
 			const bearings = railPiers(axis, checked, z, limits);
+
 			if (!bearings) return [];
 			const [first, second, ...rest] = points;
 			return [
 				{
 					points: [[...first, z], [...second, z], ...rest.map((point): Vec3 => [...point, z])],
 					piers: bearings.map(({ pier }) => pier),
-					stations: railStations(axis, bearings, checked),
+					stations: railStations(axis, bearings, checked, localViaduct),
 					wetRuns,
 					lengthM: axis.lengthM,
 					gradeRatio: /* Exact arithmetic: a level centerline has zero grade. */ 0,

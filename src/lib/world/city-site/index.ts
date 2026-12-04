@@ -14,6 +14,10 @@ import { TerrainGrid, type TerrainGrid as Grid } from '../../domain/terrain-grid
 import { Valley, type ValleySettings } from '../../domain/valley';
 import type { CityPlanVariant } from './presets';
 import { preparePlanSelection } from './plan-selection';
+import { surveyPublicCrossing } from './public-crossing';
+
+/** A selected public crossing with its addressed deck trace and dry approach lanes. */
+export type { PublicCrossing } from './public-crossing';
 import { growthPrefix, prepareCarrier } from './carrier';
 import { citySiteConfig, citySiteDimensions as dimensions } from '../../../config/city-site';
 import type { CityTerrainSampler } from './sampling';
@@ -515,3 +519,29 @@ export function readCityscapeDistricts(
 
 /** Samples the mesh geometry for an alternate terrain source in the city window. */
 export { sampleCityWindow } from './sample-window';
+
+/** Finds an in-window public bridge when a compact growth prefix has no selected crossing.
+ * Reuses the carrier's bank-to-bank candidates and approaches from active lane nodes.
+ * A landing may serve public ground without adding parcels or changing the seeded stock. */
+export function readCityPublicCrossing(city: CitySite, layout: CityGrid) {
+	if (layout.selectedCrossings.length) return undefined;
+	const { candidates, plan, crossings } = carrier(city, layout.variant, layout.seed);
+	const {
+		origin: [x, y],
+		bearing,
+		length,
+		width
+	} = cityWindow(city, layout.plan);
+	const u = Math.cos(bearing);
+	const v = Math.sin(bearing);
+	return surveyPublicCrossing(
+		candidates,
+		plan,
+		crossings,
+		new Set(layout.growth.rankedCellIds),
+		new Set(readCityParcels(city, layout).lanes.flatMap(({ nodeIds }) => [...nodeIds])),
+		([a, b]) =>
+			Math.abs((a - x) * u + (b - y) * v) <= length / 2 &&
+			Math.abs((b - y) * u - (a - x) * v) <= width / 2
+	);
+}

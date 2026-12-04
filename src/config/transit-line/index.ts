@@ -7,6 +7,12 @@ export const settings = defineSettings({
 		meaning: 'Vertical railway loading and clearance gauge above the guideway',
 		rationale: 'Reserve vehicle height and running clearance beneath any crossing building span.'
 	},
+	railSideClearanceM: {
+		value: 0.75,
+		unit: 'm',
+		meaning: 'Lateral separation of a local viaduct and its supports from obstructions',
+		principle: 'CITY-4'
+	},
 	railWidthM: {
 		value: 5.2,
 		unit: 'm',

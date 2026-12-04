@@ -86,7 +86,8 @@ function terminalStock(
 	side: number,
 	path: readonly Vec3[],
 	ground: MovementNode,
-	out: boolean
+	out: boolean,
+	peopleOnly: boolean
 ) {
 	const ports: BuildingPort[] = [];
 	const runs: Run[] = [];
@@ -96,8 +97,10 @@ function terminalStock(
 	const pipeHalf = defaults.pipeDiameterM / 2 + defaults.pipeClearanceM;
 	const apertureHalf = walkingWidthM / 2 + wallM + wallM;
 	let via = [...path];
+	const roles: readonly VerticalRole[] = peopleOnly ? ['people'] : ['people', 'water', 'energy'];
 	for (let band = 0; built(building, cell.id, band); band++) {
 		const bottom = stack[band];
+		if (peopleOnly && bottom - stack[0] > defaults.skywalkSurveyHeightM) break;
 		const height = stack[band + 1] - bottom;
 		if (height < headroomM + Math.max(accessDeckThicknessM, deckM + wallM)) break;
 		const { frame, length } = face(cell, side, bottom);
@@ -107,7 +110,11 @@ function terminalStock(
 		const from = core.point(centerline, core.start);
 		const to = core.point(centerline, core.end, height);
 		const neighbour = cell.sides[side].neighbour;
-		if (band > 0 && (!neighbour || !built(building, neighbour, band))) {
+		if (
+			band > 0 &&
+			(!peopleOnly || bottom - stack[0] >= defaults.skywalkMinimumHeightM) &&
+			(!neighbour || !built(building, neighbour, band))
+		) {
 			const datumIndex = building.space.datumIndex + band;
 			const landing = [...via, hallNear, core.point(centerline, core.start)];
 			const address = [
@@ -117,13 +124,20 @@ function terminalStock(
 				cell.cornerIds[(side + 1) % cell.quad.length],
 				datumIndex
 			];
-			for (const role of ['people', 'water', 'energy'] as const) {
+			for (const role of roles) {
 				const people = role === 'people';
 				const offset = people ? 0 : (role === 'water') === out ? -pipeOffsetM : pipeOffsetM;
 				const z = people ? 0 : pipeHeightM;
 				const origin = readPortPoint(frame, [offset, z]);
 				const socket = encodeKey([...address.slice(1), role, 'main']);
-				const half = people ? apertureHalf : pipeHalf + wallM;
+				const half = people
+					? peopleOnly
+						? Math.min(
+								length / 2 - wallM,
+								(walkingWidthM / 2 + wallM) / defaults.skywalkMinNormalDot
+							)
+						: apertureHalf
+					: pipeHalf + wallM;
 				const aperture = rectangle(
 					-half,
 					half,
@@ -181,7 +195,8 @@ function terminalStock(
 
 export function readTerminalStock(
 	{ building, owner, solids }: ReturnType<typeof readOccupiedBuilding>,
-	access: GroundAccess | undefined
+	access: GroundAccess | undefined,
+	peopleOnly = false
 ): TerminalStock {
 	const { house, space } = building;
 	const stock = { building, owner, solids, ports: [] as BuildingPort[], runs: [] as Run[] };
@@ -217,7 +232,8 @@ export function readTerminalStock(
 				side,
 				[...approach.via, ...path],
 				access.ground,
-				out
+				out,
+				peopleOnly
 			);
 			if (!terminals.ports.length) continue;
 			stock.ports.push(...terminals.ports);

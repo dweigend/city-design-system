@@ -7,6 +7,24 @@ export const settings = defineSettings({
 		meaning: 'Width of the crossing near grade',
 		principle: 'CITY-5'
 	},
+	bridgeRampLengthM: {
+		value: 9,
+		unit: 'm',
+		meaning: 'Length of each bank transition on the public river bridge',
+		rationale: 'Rise gently from shore to the raised water span'
+	},
+	bridgeFreeboardM: {
+		value: 0.35,
+		unit: 'm',
+		meaning: 'Clearance from the normal water surface to the underside of the deck',
+		rationale: 'Keep the pedestrian slab out of the surveyed channel'
+	},
+	bridgePierIntervalM: {
+		value: 26,
+		unit: 'm',
+		meaning: 'Nominal span between bridge bearings',
+		principle: 'CITY-5'
+	},
 	groundTraceStepM: {
 		value: 8,
 		unit: 'm',
@@ -61,6 +79,48 @@ export const settings = defineSettings({
 		unit: 'm/m',
 		meaning: 'Grade allowance used by the valley rail demo terrain envelope',
 		rationale: 'Reserve clearance between the span probes on the regional terrain'
+	},
+	localRailMaximumRiseM: {
+		value: 32,
+		unit: 'm',
+		meaning: 'Tallest permitted local guideway above surveyed ground',
+		rationale: 'Limit switchback climb and keep the line at urban viaduct height'
+	},
+	localRailMaximumSpanM: {
+		value: 120,
+		unit: 'm',
+		meaning: 'Longest unsupported local rail span',
+		rationale: 'Limit skipped viaduct bearings to one nominal interval'
+	},
+	localRailHeadingCount: {
+		value: 12,
+		unit: 'directions',
+		meaning: 'Undirected headings for the compact city rail survey',
+		rationale: 'Look for through gaps in multiple plan directions'
+	},
+	localRailCorridorStepM: {
+		value: 4,
+		unit: 'm',
+		meaning: 'Distance between parallel candidates in the local rail survey',
+		rationale: 'Resolve openings between buildings'
+	},
+	localRailWindowShare: {
+		value: 0.5,
+		unit: 'ratio',
+		meaning: 'Share of the smaller city window dimension surveyed by the local line',
+		rationale: 'Run through the city and keep both ends in the staged terrain'
+	},
+	localRailShortWindowShare: {
+		value: 0.3,
+		unit: 'ratio',
+		meaning: 'Share of the city window for shorter local rail candidates',
+		rationale: 'Fit tight central corridors where the longer survey reaches an obstruction'
+	},
+	localRailDockReachM: {
+		value: 30,
+		unit: 'm',
+		meaning: 'Maximum horizontal walk from a station stair to a local platform',
+		principle: 'CITY-4'
 	},
 	railHalfLengthM: {
 		value: 4000,
