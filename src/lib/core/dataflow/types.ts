@@ -139,7 +139,8 @@ export type GraphInputs = Readonly<Record<string, Readonly<{ revision: string; v
 /** Bindings and optional signed or unsigned 32-bit seed for a graph run. */
 export type GraphOptions = Readonly<{ inputs?: GraphInputs; seed?: number }>;
 
-/** Named graph outputs and the full operation result of each completed node. */
+/** Named graph outputs and complete node results. Data containers are detached.
+ * Results with closures keep their reference identity and freeze reachable plain records and lists. */
 export type GraphEvaluation = Readonly<{
 	outputs: Readonly<Record<string, unknown>>;
 	nodes: Readonly<Record<string, unknown>>;
@@ -155,14 +156,16 @@ export type ActiveNode = Readonly<{
 }>;
 
 /** JSON checkpoint bound to a graph, operation versions, input revisions and normalized seed.
- * Restore it with the original input bindings. A checksum detects accidental edits to the data. */
+ * Restore it with the original input bindings to rebind references into their object graphs.
+ * A checksum detects accidental edits to the data. */
 export type GraphContinuation = Readonly<{
-	format: 'dataflow-continuation/2';
+	format: 'dataflow-continuation/3';
 	fingerprint: string;
 	seed: number;
 	cursor: number;
 	stepsUsed: number;
 	completed: readonly CompletedNode[];
+	externalCount: number;
 	objects: readonly unknown[];
 	active?: ActiveNode;
 	checksum: string;

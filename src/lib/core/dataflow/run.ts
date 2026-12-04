@@ -1,4 +1,5 @@
 import { Random } from '../random';
+import { detachOutputs } from './detach';
 import { canonicalJson, compareText, record, encodeGraphDoc } from './document';
 import { prepareGraph, type PlannedNode } from './plan';
 import { sha256 } from './sha256';
@@ -103,7 +104,7 @@ export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOp
 
 function portValue(
 	run: Run,
-	completed: ReadonlyMap<string, Completion>,
+	completed: ReadonlyMap<string, Pick<Completion, 'output'>>,
 	{ node, port }: Endpoint
 ): unknown {
 	const output = completed.get(node)?.output;
@@ -144,14 +145,17 @@ export function readEvaluation(
 	run: Run,
 	completed: ReadonlyMap<string, Completion>
 ): GraphEvaluation {
+	const ids = [...completed.keys()];
+	const detached = detachOutputs([...completed.values()].map(({ output }) => output));
+	const values = new Map(ids.map((id, index) => [id, { output: detached[index] }]));
 	return {
 		outputs: Object.fromEntries(
 			Object.entries(run.doc.outputs).map(([name, endpoint]) => [
 				name,
-				portValue(run, completed, endpoint)
+				portValue(run, values, endpoint)
 			])
 		),
-		nodes: Object.fromEntries([...completed].map(([id, { output }]) => [id, output])),
+		nodes: Object.fromEntries(ids.map((id, index) => [id, detached[index]])),
 		order: run.order.map(({ node }) => node.id)
 	};
 }

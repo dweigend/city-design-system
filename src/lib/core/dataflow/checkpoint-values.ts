@@ -1,4 +1,5 @@
 import { dataEntries, denseValues, list, record } from './document';
+import { isReference } from './value-graph';
 
 const negativeZero = /* Exact arithmetic: preserve the sign in a snapshot. */ -0;
 
@@ -29,22 +30,37 @@ function packObject(value: object, pack: (value: unknown) => Encoded): Entry {
 	throw new TypeError('Operation needs a checkpoint codec for this value');
 }
 
-export function createCheckpointWriter() {
+export function createCheckpointWriter(external: readonly object[]) {
 	const objects: Entry[] = [];
-	const references = new WeakMap<object, number>();
-	function pack(value: unknown): Encoded {
+	const references = new WeakMap(external.map((value, id) => [value, id] as const));
+	const pending: { value: object; index: number }[] = [];
+
+	function reference(value: object): Encoded {
+		const existing = references.get(value);
+		if (existing !== undefined) return { $ref: existing };
+		const index = objects.length;
+		const id = external.length + index;
+		references.set(value, id);
+		objects.push(['list', []]);
+		pending.push({ value, index });
+		return { $ref: id };
+	}
+
+	function encode(value: unknown): Encoded {
 		if (value === undefined) return ['undefined'];
 		if (Object.is(value, negativeZero)) return ['negative-zero'];
 		if (scalar(value)) return value;
-		if (typeof value !== 'object') throw new TypeError('Expected checkpoint data');
-		const existing = references.get(value);
-		if (existing !== undefined) return { $ref: existing };
-		const id = objects.length;
-		references.set(value, id);
-		// Reserve the index before traversing children, which may refer back to it.
-		objects.push(['list', []]);
-		objects[id] = packObject(value, pack);
-		return { $ref: id };
+		if (!isReference(value)) throw new TypeError('Expected checkpoint data');
+		return reference(value);
+	}
+
+	function pack(root: unknown): Encoded {
+		const encoded = encode(root);
+		while (pending.length) {
+			const { value, index } = pending.pop() as (typeof pending)[number];
+			objects[index] = packObject(value, encode);
+		}
+		return encoded;
 	}
 	return { objects, pack };
 }
@@ -105,7 +121,7 @@ function hydrate(
 	}
 }
 
-function readReference(value: unknown, containers: readonly Container[]) {
+function readReference(value: unknown, containers: readonly object[]) {
 	if (!record(value) || Object.keys(value).length !== 1)
 		throw new TypeError('Invalid checkpoint reference');
 	const id = value.$ref;
@@ -114,16 +130,17 @@ function readReference(value: unknown, containers: readonly Container[]) {
 	return containers[id];
 }
 
-export function createCheckpointReader(objects: readonly unknown[]) {
+export function createCheckpointReader(objects: readonly unknown[], external: readonly object[]) {
 	const entries = objects.map(readPair);
 	const containers = entries.map(([tag]) => allocate(tag));
+	const references = [...external, ...containers];
 	function unpack(value: unknown): unknown {
 		if (scalar(value)) return value;
 		if (list(value) && value.length === 1) {
 			if (value[0] === 'undefined') return undefined;
 			if (value[0] === 'negative-zero') return negativeZero;
 		}
-		return readReference(value, containers);
+		return readReference(value, references);
 	}
 	for (const [index, [, data]] of entries.entries()) {
 		if (!list(data)) throw new TypeError('Invalid checkpoint object data');

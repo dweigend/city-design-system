@@ -1,12 +1,13 @@
 import { createContext, seal, verifyChecksum } from './checkpoint';
 import { createCheckpointReader, createCheckpointWriter } from './checkpoint-values';
-import { list, record } from './document';
+import { compareText, list, record } from './document';
 import { checkOutput, nodeInput, type Completion, type Run, type RunNode } from './run';
 import type { ActiveNode, GraphContinuation } from './types';
+import { reachableObjects } from './value-graph';
 
 export const atomicSteps = /* Exact arithmetic: one atomic operation is one step. */ 1;
 const firstNode = /* Exact arithmetic: the cursor is a zero-based index. */ 0;
-const continuationFormat = 'dataflow-continuation/2';
+const continuationFormat = 'dataflow-continuation/3';
 export const initialSteps = /* Exact arithmetic: no steps before the first operation. */ 0;
 export type Progress = {
 	completed: Map<string, Completion>;
@@ -84,11 +85,21 @@ function restoreCompleted(
 	progress.stepsUsed += stepsUsed;
 }
 
+function externalObjects(run: Run) {
+	const bindings = [...(run.doc.inputs ?? [])].sort(
+		(a, b) => compareText(a.to.node, b.to.node) || compareText(a.to.port, b.to.port)
+	);
+	return reachableObjects(bindings.map(({ id }) => run.inputs[id].value));
+}
+
 export function restore(run: Run, saved: GraphContinuation | undefined): Progress {
 	const progress: Progress = { completed: new Map(), stepsUsed: initialSteps, cursor: firstNode };
 	if (saved === undefined) return progress;
 	checkCheckpoint(run, saved);
-	const unpack = createCheckpointReader(saved.objects);
+	const external = externalObjects(run);
+	if (external.length !== saved.externalCount)
+		throw new TypeError('Checkpoint external references do not match the bound inputs');
+	const unpack = createCheckpointReader(saved.objects, external);
 	for (const completed of saved.completed) restoreCompleted(run, progress, completed, unpack);
 	if (saved.active !== undefined) {
 		progress.active = restoreActive(saved.active, run.order[progress.cursor], unpack);
@@ -101,13 +112,15 @@ export function restore(run: Run, saved: GraphContinuation | undefined): Progres
 
 export function snapshot(run: Run, progress: Progress): GraphContinuation {
 	const { cursor, stepsUsed, active } = progress;
-	const { pack, objects } = createCheckpointWriter();
+	const external = externalObjects(run);
+	const { pack, objects } = createCheckpointWriter(external);
 	return seal({
 		format: continuationFormat,
 		fingerprint: run.fingerprint,
 		seed: run.seed,
 		cursor,
 		stepsUsed,
+		externalCount: external.length,
 		objects,
 		completed: run.order.slice(0, cursor).map(({ node, op }) => {
 			const completed = progress.completed.get(node.id) as Completion;

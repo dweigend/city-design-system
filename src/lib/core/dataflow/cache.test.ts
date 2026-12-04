@@ -73,3 +73,39 @@ test('a failed revision leaves the last successful revision cached', () => {
 	expect(evaluate('A')).toEqual(first);
 	expect(calls).toEqual(['A', 'B']);
 });
+
+test('producer mutations after evaluation cannot change the cache', () => {
+	const value = {
+		list: [1],
+		map: new Map([['k', 2]]),
+		set: new Set([3]),
+		bytes: new Uint8Array([4])
+	};
+	const { evaluate } = graphFixture(() => value);
+	evaluate();
+	value.list[0] = 9;
+	value.map.set('k', 9);
+	value.set.add(9);
+	value.bytes[0] = 9;
+	expect(evaluate()).toEqual({
+		list: [1],
+		map: new Map([['k', 2]]),
+		set: new Set([3]),
+		bytes: new Uint8Array([4])
+	});
+});
+
+test('closure-backed rows remain identical and frozen through cache reads', () => {
+	const { evaluate } = graphFixture(() => {
+		const rows = [{ n: 1 }];
+		return { rows, get: () => rows[0] };
+	});
+	const value = evaluate();
+	expect(value.get()).toBe(value.rows[0]);
+	expect(() => {
+		value.get().n = 5;
+	}).toThrow(TypeError);
+	const hit = evaluate();
+	expect(hit.get()).toBe(hit.rows[0]);
+	expect(hit.get().n).toBe(1);
+});

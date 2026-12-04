@@ -43,20 +43,61 @@ export function denseValues(value: readonly unknown[]): unknown[] {
 	});
 }
 
-export function canonicalJson(value: unknown, ancestors = new Set<object>()): string {
-	if (atom(value)) return JSON.stringify(value);
-	if (typeof value !== 'object' || value === null || ancestors.has(value))
-		throw new TypeError('Expected acyclic JSON data');
-	ancestors.add(value);
-	try {
-		const encode = (entry: unknown) => canonicalJson(entry, ancestors);
-		if (Array.isArray(value)) return `[${denseValues(value).map(encode).join(',')}]`;
-		if (!record(value)) throw new TypeError('Expected a plain JSON object');
-		const entries = dataEntries(value).sort(([a], [b]) => compareText(a, b));
-		return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${encode(entry)}`).join(',')}}`;
-	} finally {
-		ancestors.delete(value);
+type JsonTask = { value: unknown } | { text: string; source?: object };
+
+function pushFields(
+	pending: JsonTask[],
+	fields: readonly (readonly [string | undefined, unknown])[]
+) {
+	for (let i = fields.length - 1; i >= 0; i--) {
+		const [key, value] = fields[i];
+		pending.push({ value });
+		if (key !== undefined) pending.push({ text: JSON.stringify(key) + ':' });
+		if (i > 0) pending.push({ text: ',' });
 	}
+}
+
+function pushContainer(value: object, pending: JsonTask[], text: string[]) {
+	if (list(value)) {
+		text.push('[');
+		pending.push({ text: ']', source: value });
+		pushFields(
+			pending,
+			denseValues(value).map((child) => [undefined, child] as const)
+		);
+		return;
+	}
+	if (!record(value)) throw new TypeError('Expected a plain JSON object');
+	text.push('{');
+	pending.push({ text: '}', source: value });
+	pushFields(
+		pending,
+		dataEntries(value).sort(([a], [b]) => compareText(a, b))
+	);
+}
+
+export function canonicalJson(value: unknown): string {
+	const ancestors = new Set<object>();
+	const pending: JsonTask[] = [{ value }];
+	const text: string[] = [];
+	while (pending.length) {
+		const task = pending.pop() as JsonTask;
+		if ('text' in task) {
+			text.push(task.text);
+			if (task.source) ancestors.delete(task.source);
+			continue;
+		}
+		const entry = task.value;
+		if (atom(entry)) {
+			text.push(JSON.stringify(entry));
+			continue;
+		}
+		if (typeof entry !== 'object' || entry === null || ancestors.has(entry))
+			throw new TypeError('Expected acyclic JSON data');
+		ancestors.add(entry);
+		pushContainer(entry, pending, text);
+	}
+	return text.join('');
 }
 
 function id(value: unknown): value is string {

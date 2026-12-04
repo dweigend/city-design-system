@@ -1,5 +1,5 @@
+import type { MemoForNode } from './cache';
 import { createContext } from './checkpoint';
-import { detachOutput } from './detach';
 import { atomicSteps, initialSteps, snapshot, stepCount, type Progress } from './progress';
 import {
 	checkOutput,
@@ -11,11 +11,9 @@ import {
 } from './run';
 import type { GraphAdvanceResult, StepBudget } from './types';
 
-export type MemoForNode = (node: RunNode, compute: () => Completion) => Completion;
-
 function advanceOperation(
 	advance: NonNullable<RunNode['op']['advance']>,
-	run: Run,
+	input: unknown,
 	progress: Progress,
 	node: RunNode,
 	budget: StepBudget
@@ -24,7 +22,7 @@ function advanceOperation(
 	const random = active ? active.random : createContext(node.runKey);
 	const result = advance.call(
 		node.op,
-		nodeInput(run, progress.completed, node),
+		input,
 		node.node.params,
 		active?.state,
 		budget,
@@ -45,13 +43,12 @@ function advanceOperation(
 	};
 }
 
-function runOperation(run: Run, progress: Progress, node: RunNode, budget: StepBudget) {
+function runOperation(input: unknown, progress: Progress, node: RunNode, budget: StepBudget) {
 	const {
 		op,
 		node: { params }
 	} = node;
-	if (op.advance) return advanceOperation(op.advance, run, progress, node, budget);
-	const input = nodeInput(run, progress.completed, node);
+	if (op.advance) return advanceOperation(op.advance, input, progress, node, budget);
 	const result = op.runWithContext
 		? op.runWithContext(input, params, createContext(node.runKey).context)
 		: op.run(input, params);
@@ -76,18 +73,19 @@ function resolveCompletion(
 	memoForNode: MemoForNode
 ): Completion {
 	const activeSteps = progress.active?.stepsUsed ?? initialSteps;
+	const input = nodeInput(run, progress.completed, node);
 	function compute() {
-		const result = runOperation(run, progress, node, budget);
+		const result = runOperation(input, progress, node, budget);
 		if (result.status !== 'complete') throw new NodeStopped(result);
 		checkOutput(node, result.output);
 		return { output: result.output, stepsUsed: activeSteps + result.stepsUsed };
 	}
 	if (progress.active) {
 		const completed = compute();
-		memoForNode(node, () => completed);
+		memoForNode(node, input, () => completed);
 		return completed;
 	}
-	const completed = memoForNode(node, compute);
+	const completed = memoForNode(node, input, compute);
 	return completed.stepsUsed <= budget.sliceSteps ? completed : compute();
 }
 
@@ -130,7 +128,7 @@ function readSlice(
 		// Detach at publication so every caller gets a private view of the cached graph.
 		return {
 			status: 'complete',
-			output: detachOutput(readEvaluation(run, progress.completed)),
+			output: readEvaluation(run, progress.completed),
 			stepsUsed
 		};
 	try {

@@ -1,7 +1,7 @@
-import { createDeriveCache } from '../derive';
-import { executeSlice, type MemoForNode } from './execute';
+import { createNodeMemo } from './cache';
+import { executeSlice } from './execute';
 import { atomicSteps, restore, stepCount, type Progress } from './progress';
-import { failure, prepareRun, type Completion } from './run';
+import { failure, prepareRun } from './run';
 import type {
 	GraphAdvanceResult,
 	GraphContinuation,
@@ -25,10 +25,7 @@ function validBudget(budget: StepBudget) {
 }
 
 export function createGraphEvaluator(registry: OpRegistry) {
-	const memo = createDeriveCache<object, Completion>();
-	const scope = {};
-	const memoForNode: MemoForNode = ({ runKey }, compute) =>
-		memo(scope, [runKey.nodeId], runKey.inputRevision, compute);
+	const memoForNode = createNodeMemo();
 	function drive(
 		doc: GraphDoc,
 		budget: StepBudget,
@@ -66,7 +63,12 @@ export function createGraphEvaluator(registry: OpRegistry) {
 				message: 'Step limit precedes the checkpoint'
 			};
 		// The restored outputs belong to the checkpoint's object graph. Do not mix in cached references from another run.
-		return executeSlice(run, progress, budget, saved ? (_node, compute) => compute() : memoForNode);
+		return executeSlice(
+			run,
+			progress,
+			budget,
+			saved ? (_node, _input, compute) => compute() : memoForNode
+		);
 	}
 
 	return Object.freeze({

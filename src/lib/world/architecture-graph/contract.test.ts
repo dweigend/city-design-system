@@ -128,7 +128,10 @@ function expectMatchingSite(actual: ArchitectureSite, expected: ArchitectureSite
 	const { space: expectedSpace, ...expectedSite } = expected;
 	expect(site).toStrictEqual(expectedSite);
 	expect(space.cells).toStrictEqual(expectedSpace.cells);
-	for (const { id, bay } of expectedSpace.cells) {
+	for (const cell of space.cells) {
+		const { id, bay } = cell;
+		expect(space.cell(id)).toBe(cell);
+		expect(space.boundary(id)).toBe(cell.faces);
 		expect(space.cell(id)).toStrictEqual(expectedSpace.cell(id));
 		expect(space.boundary(id)).toStrictEqual(expectedSpace.boundary(id));
 		expect(space.bayCells(bay)).toStrictEqual(expectedSpace.bayCells(bay));
