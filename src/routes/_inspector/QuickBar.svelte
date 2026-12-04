@@ -43,12 +43,15 @@
 	let bar = $state<HTMLElement>();
 
 	// The chapter owns its panels, so the bar watches every action that reports an open panel.
+	// A hidden bar, as on a desktop, leaves the page where it is.
 	$effect(() => {
-		if (!bar) return;
+		const shown = bar;
+		if (!shown) return;
 		const observer = new MutationObserver((changes) => {
-			if (changes.some(({ target }) => (target as Element).ariaExpanded === 'true')) onPanelOpen();
+			const opened = changes.some(({ target }) => (target as Element).ariaExpanded === 'true');
+			if (opened && shown.checkVisibility()) onPanelOpen();
 		});
-		observer.observe(bar, { subtree: true, attributeFilter: ['aria-expanded'] });
+		observer.observe(shown, { subtree: true, attributeFilter: ['aria-expanded'] });
 		return () => observer.disconnect();
 	});
 </script>

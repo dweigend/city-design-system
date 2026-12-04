@@ -255,6 +255,8 @@
 	--ctl-m: 40px;
 	--ctl-touch: 44px;
 	--hit-fine: 24px;
+	--stage-min: 7rem;
+	--sheet-min: 9rem;
 	--site-bar: 44px;
 	--bar: 8px;
 	--hair: 1px;
@@ -1148,22 +1150,32 @@
 			padding-block-start: var(--space-2);
 		}
 		.demo-quick-group { display: flex; gap: var(--space-2); }
+		/* The view and the bar fit under the site bar; an open panel keeps at least the sheet minimum,
+		   so a short landscape phone still shows both the view and a scrollable sheet. */
+		.chapter-hero.demo-shell[data-quick] {
+			--quick-room: calc(100svh - var(--site-bar) - var(--space-2) - var(--ctl-touch) - var(--space-3));
+			--landscape-frame-height: clamp(var(--stage-min), min(40svh, var(--quick-room) - var(--sheet-min)), 23rem);
+		}
 		/* With every panel closed the view takes most of the screen; an open panel gets the room back. */
-		.chapter-hero.demo-shell[data-quick]:not(:has(.demo-quick-bar [aria-expanded='true'])) { --landscape-frame-height: clamp(17rem, 62svh, 36rem); }
+		.chapter-hero.demo-shell[data-quick]:not(:has(.demo-quick-bar [aria-expanded='true'])) { --landscape-frame-height: clamp(var(--stage-min), min(62svh, var(--quick-room)), 36rem); }
 		.demo-quick-bar .control,
 		.demo-shell[data-quick] > .sidebar .control:not(.control-switch) { --control-size: var(--ctl-touch); }
 		.demo-shell[data-quick]:not(:fullscreen) > .sidebar {
 			max-block-size: calc(
-				100svh - var(--site-bar) - var(--landscape-frame-height) - var(--space-2) - var(--ctl-touch)
-					- var(--space-3) - env(safe-area-inset-bottom, 0px)
+				var(--quick-room) - var(--landscape-frame-height) - env(safe-area-inset-bottom, 0px)
 			);
 		}
 		.demo-shell[data-quick] > .sidebar .control-switch-field { min-block-size: var(--ctl-touch); }
 		.demo-shell[data-quick] > .sidebar .control-slider { block-size: var(--ctl-touch); }
 		.demo-shell[data-quick] > .sidebar .control-slider-thumb { inset-block-start: calc((var(--ctl-touch) - var(--space-3)) / 2); }
 		/* Fullscreen: the view shrinks to make room for the bar and, when open, the sheet below it. */
-		.demo-shell[data-quick]:fullscreen > .demo-stage > * { display: flex; flex-direction: column; block-size: 100%; }
-		.demo-shell[data-quick]:fullscreen > .demo-stage .frame { flex: 1 1 0; min-block-size: 0; block-size: auto; }
+		.demo-shell[data-quick]:fullscreen > .demo-stage > * { display: flex; flex-direction: column; align-items: stretch; block-size: 100%; }
+		.demo-shell[data-quick]:fullscreen > .demo-stage .frame { flex: 1 1 0; min-block-size: var(--stage-min); block-size: auto; }
+		/* A chapter panel under the bar, such as the graph, takes full width and the remaining height. */
+		.demo-shell[data-quick]:fullscreen .demo-quick-bar ~ * { flex: 1 1 0; min-block-size: 0; overflow: hidden; }
+		.demo-shell[data-quick]:fullscreen .module-graph-panel { grid-template-rows: minmax(0, 1fr) auto; }
+		.demo-shell[data-quick]:fullscreen .module-graph-panel .graph-editor { min-block-size: 0; }
+		.demo-shell[data-quick]:fullscreen .module-graph-panel .graph-editor-canvas { min-block-size: 0; }
 		.demo-shell[data-quick]:fullscreen .demo-quick-bar { padding: var(--space-2) var(--space-3); }
 		.demo-shell[data-quick]:fullscreen:not([data-settings-open]) .demo-quick-bar { padding-block-end: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); }
 	}

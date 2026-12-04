@@ -149,7 +149,14 @@
 		{supported}
 		toggleFullscreen={() => void toggleFullscreen()}
 		bind:fullscreenButton={quickFullscreenButton}
-		bind:settingsOpen
+		bind:settingsOpen={
+			() => settingsOpen,
+			(open: boolean) => {
+				settingsOpen = open;
+				// The phone sheet is the sidebar, so it never opens collapsed by "Hide controls".
+				if (open) hidden = false;
+			}
+		}
 		actions={quick}
 		{portalTo}
 		onPanelOpen={() => !fullscreen && root?.scrollIntoView({ block: 'start' })}
