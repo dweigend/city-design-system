@@ -1,7 +1,8 @@
 import { Random } from '../random';
 import { clonePlainData } from './detach';
-import { canonicalJson, compareText, record, encodeValidatedDoc } from './document';
+import { canonicalJson, compareText, record } from './document';
 import { prepareGraph, type PlannedNode } from './plan';
+import { runFingerprint } from './run-fingerprint';
 import { sha256 } from './sha256';
 import type {
 	Endpoint,
@@ -47,9 +48,20 @@ function readInputs(doc: GraphDoc, inputs: GraphInputs): GraphFailure | undefine
 				port: to.port
 			});
 	}
-	for (const inputId of Object.keys(inputs))
-		if (!declared.has(inputId))
-			return failure('invalid-input', 'Unknown external input binding', { inputId });
+	return checkInputKeys(inputs, declared);
+}
+
+function checkInputKeys(inputs: GraphInputs, declared: ReadonlySet<string>) {
+	for (const key of Reflect.ownKeys(inputs)) {
+		if (typeof key !== 'string')
+			return failure('invalid-input', 'External input bindings require string keys');
+		if (!Object.getOwnPropertyDescriptor(inputs, key)?.enumerable)
+			return failure('invalid-input', 'External input bindings must be enumerable', {
+				inputId: key
+			});
+		if (!declared.has(key))
+			return failure('invalid-input', 'Unknown external input binding', { inputId: key });
+	}
 }
 
 function readOrder(order: readonly PlannedNode[], inputs: GraphInputs, seed: number): RunNode[] {
@@ -102,14 +114,12 @@ export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOp
 	if (invalid) return invalid;
 	if (!isPlainData(inputs)) return failure('invalid-input', 'Expected plain input bindings');
 	const order = readOrder(prepared.value.order, inputs, seed);
-	const fingerprint = canonicalJson([
-		encodeValidatedDoc(prepared.value.doc),
+	const fingerprint = runFingerprint(
+		prepared.value.doc,
 		seed,
 		order.map(({ runKey }) => runKey.generatorVersion),
-		Object.entries(inputs)
-			.sort(([a], [b]) => compareText(a, b))
-			.map(([id, value]) => [id, value.revision])
-	]);
+		inputs
+	);
 	const value: Run = {
 		...prepared.value,
 		seed,
@@ -120,6 +130,16 @@ export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOp
 	return { ok: true, value } as const;
 }
 
+export class PortReadError extends Error {
+	constructor(
+		readonly nodeId: string,
+		readonly port: string,
+		cause: unknown
+	) {
+		super(cause instanceof Error ? cause.message : String(cause), { cause });
+	}
+}
+
 function portValue(
 	run: Run,
 	completed: ReadonlyMap<string, Pick<Completion, 'output'>>,
@@ -127,9 +147,13 @@ function portValue(
 ): unknown {
 	const output = completed.get(node)?.output;
 	if (run.nodes.get(node)?.ports.outputs.length === 1) return output;
-	return Object.hasOwn(output as object, port)
-		? (output as Record<string, unknown>)[port]
-		: undefined;
+	try {
+		return Object.hasOwn(output as object, port)
+			? (output as Record<string, unknown>)[port]
+			: undefined;
+	} catch (error) {
+		throw new PortReadError(node, port, error);
+	}
 }
 
 export function nodeInput(

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { createGraphEvaluator, createOpRegistry } from '../../core/dataflow';
 import type { ArchitectureSite } from '../architecture-site';
 import { pipelineExample } from './example';
-import { architecturePipelineRegistry, readArchitectureGraph } from './index';
+import { architecturePipelineRegistry, occupiedSiteOp, readArchitectureGraph } from './index';
 
 test('identical architecture runs reuse every op and a bearing change only invalidates bearings and gravity', () => {
 	const { doc, options } = pipelineExample();
@@ -43,4 +43,10 @@ test('identical architecture runs reuse every op and a bearing change only inval
 	expect(ids.map((id) => calls.get(id))).toEqual([1, 1, 1, 2, 2]);
 	if (!incremental.ok || !cold.ok) throw new Error('Expected bearing results');
 	expect(incremental.value.outputs.gravity).toEqual(cold.value.outputs.gravity);
+});
+
+test('the occupied site operation is frozen and retains its literal registry ID', () => {
+	const id: 'occupied-site' = occupiedSiteOp.id;
+	expect(Object.isFrozen(occupiedSiteOp)).toBe(true);
+	expect(architecturePipelineRegistry.get(id)).toBe(occupiedSiteOp);
 });

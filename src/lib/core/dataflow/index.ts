@@ -35,6 +35,12 @@ export type {
 	GraphDocErrorCode,
 	/** Declared runtime errors from the graph evaluator. */
 	GraphRunErrorCode,
+	/** Declared graph failure with its diagnostic address when available. */
+	GraphFailure,
+	/** Node, edge, port, or binding associated with a graph diagnostic. */
+	GraphAddress,
+	/** Saved state of the operation currently running in a continuation. */
+	ActiveNode,
 	/** Revisioned values bound by graph input ID. */
 	GraphInputs,
 	/** Runtime inputs and seed. */

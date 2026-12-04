@@ -2,15 +2,21 @@ import { allocate, allocateView, hydrate, packContainer, readEntry } from './che
 import { list, record } from './document';
 import { isPlainData, isReference } from './value-graph';
 
+type NodeReference = readonly [completedIndex: number, objectIndex: number];
+
 const negativeZero = /* Exact arithmetic: preserve the sign in a snapshot. */ -0;
 
 export function createCheckpointWriter(prefix: readonly object[]) {
 	const objects: unknown[] = [];
 	const references = new WeakMap(prefix.map((value, id) => [value, id] as const));
 	const pending: { value: object; index: number }[] = [];
+	const nodeReferences = new WeakMap<object, NodeReference>();
 
 	function reference(value: object) {
 		const existing = references.get(value);
+		if (existing !== undefined && existing < prefix.length) return { $ref: existing };
+		const owned = nodeReferences.get(value);
+		if (owned) return { $nodeRef: owned };
 		if (existing !== undefined) return { $ref: existing };
 		const index = objects.length;
 		const id = prefix.length + index;
@@ -38,18 +44,17 @@ export function createCheckpointWriter(prefix: readonly object[]) {
 		}
 		return encoded;
 	}
-	return { objects, pack };
+	function registerNode(index: number, values: readonly object[]) {
+		for (const [objectIndex, value] of values.entries())
+			if (!nodeReferences.has(value)) nodeReferences.set(value, [index, objectIndex]);
+	}
+	return { objects, pack, registerNode };
 }
 
-function readReference(value: unknown, containers: readonly (object | undefined)[]) {
-	if (!record(value) || Object.keys(value).length !== 1)
-		throw new TypeError('Invalid checkpoint reference');
-	const id = value.$ref;
-	if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0 || id >= containers.length)
-		throw new TypeError('Invalid checkpoint object ID');
-	const result = containers[id];
-	if (!result) throw new TypeError('Unallocated checkpoint reference');
-	return result;
+function referenceIndex(value: unknown, length: number): number {
+	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value >= length)
+		throw new TypeError('Invalid checkpoint reference index');
+	return value;
 }
 
 const specialNumbers = new Set<unknown>(['Infinity', '-Infinity', 'NaN']);
@@ -65,16 +70,64 @@ function readScalar(value: readonly unknown[]) {
 
 export function createCheckpointReader(objects: readonly unknown[], prefix: readonly object[]) {
 	const entries = objects.map(readEntry);
-	const references = [...prefix, ...entries.map(allocate)];
-	function unpack(value: unknown): unknown {
+	const references: (object | undefined)[] = entries.map(() => undefined);
+	const codecNodes = new Map<number, readonly object[]>();
+	const pending: number[] = [];
+	let currentNodeIndex = 0;
+
+	function nodeReference(value: unknown) {
+		if (!list(value) || value.length !== 2)
+			throw new TypeError('Invalid checkpoint node reference');
+		const node = referenceIndex(value[0], currentNodeIndex);
+		const values = codecNodes.get(node);
+		if (!values) throw new TypeError('Unknown checkpoint codec node');
+		return values[referenceIndex(value[1], values.length)];
+	}
+
+	function reference(value: object, readView: (index: number) => object): object {
+		if (!record(value) || Object.keys(value).length !== 1)
+			throw new TypeError('Invalid checkpoint reference');
+		if (Object.hasOwn(value, '$nodeRef')) return nodeReference(value.$nodeRef);
+		const index = referenceIndex(value.$ref, prefix.length + entries.length);
+		if (index < prefix.length) return prefix[index];
+		const local = index - prefix.length;
+		return references[local] ?? remember(local, allocate(entries[local]) ?? readView(local));
+	}
+
+	function remember(index: number, value: object) {
+		// Once allocated, the shell is visible to cycles and is queued for hydration only once.
+		references[index] = value;
+		pending.push(index);
+		return value;
+	}
+
+	function buffer(value: unknown) {
+		if (!isReference(value)) throw new TypeError('Expected checkpoint view buffer reference');
+		return reference(value, () => {
+			throw new TypeError('A checkpoint view requires a buffer');
+		});
+	}
+
+	function decode(value: unknown): unknown {
 		if (list(value)) return readScalar(value);
-		if (isReference(value)) return readReference(value, references);
+		if (isReference(value))
+			return reference(value, (index) => allocateView(entries[index].data, buffer));
 		if (isPlainData(value)) return value;
 		throw new TypeError('Invalid checkpoint value');
 	}
-	for (const [i, entry] of entries.entries())
-		if (entry.kind === 'view') references[prefix.length + i] = allocateView(entry.data, unpack);
-	for (const [i, entry] of entries.entries())
-		hydrate(references[prefix.length + i] as object, entry, unpack);
-	return unpack;
+
+	function unpack(value: unknown, index: number): unknown {
+		currentNodeIndex = index;
+		const result = decode(value);
+		while (pending.length) {
+			const next = pending.pop() as number;
+			hydrate(references[next] as object, entries[next], decode);
+		}
+		return result;
+	}
+
+	return {
+		unpack,
+		registerNode: (index: number, values: readonly object[]) => codecNodes.set(index, values)
+	};
 }

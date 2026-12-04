@@ -31,8 +31,8 @@ export function createOccupiedSite(
 
 // The pipeline composes existing addressed cells and occupancy before the connector and bearing ops.
 /** Derives occupied module bodies once for connection and bearing operations. */
-export const occupiedSiteOp = {
-	id: 'occupied-site',
+export const occupiedSiteOp = Object.freeze({
+	id: 'occupied-site' as const,
 	ports: { inputs: ['site', 'occupancy'], outputs: ['connectionSite', 'structureSite'] },
 	version: '1',
 	portSpecs: {
@@ -50,7 +50,7 @@ export const occupiedSiteOp = {
 		save: ({ structureSite }) => structureSite.bodies,
 		restore: (snapshot, input) => createOccupiedSite(input, snapshot as StructureSite['bodies'])
 	}
-} satisfies Op<OccupiedSiteInput, OccupiedSite, undefined>;
+} satisfies Op<OccupiedSiteInput, OccupiedSite, undefined>);
 
 /** Registry for the architecture pipeline, including its occupancy adapter. */
 export const architecturePipelineRegistry = createOpRegistry([...operations, occupiedSiteOp]);

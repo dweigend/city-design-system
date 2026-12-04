@@ -28,13 +28,14 @@ export function stepCount(value: number, min = initialSteps) {
 function restoreActive(
 	saved: ActiveNode,
 	node: RunNode | undefined,
-	unpack: ReturnType<typeof createCheckpointReader>
+	reader: ReturnType<typeof createCheckpointReader>,
+	index: number
 ): LiveNode {
 	if (!node?.op.advance || !stepCount(saved.stepsUsed) || !list(saved.random))
 		throw new TypeError('Invalid active node');
 	return {
 		stepsUsed: saved.stepsUsed,
-		state: unpack(saved.state),
+		state: reader.unpack(saved.state, index),
 		random: createContext(node.runKey, saved.random)
 	};
 }
@@ -66,7 +67,7 @@ function restoreCompleted(
 	run: Run,
 	progress: Progress,
 	{ stepsUsed, output }: GraphContinuation['completed'][number],
-	unpack: ReturnType<typeof createCheckpointReader>
+	reader: ReturnType<typeof createCheckpointReader>
 ) {
 	const node = run.order[progress.cursor];
 	if (
@@ -74,12 +75,13 @@ function restoreCompleted(
 		(!node.op.advance && stepsUsed !== atomicSteps)
 	)
 		throw new TypeError('Invalid completed node step count');
-	const data = unpack(output);
-	const input = nodeInput(run, progress.completed, node);
-	const value = node.op.checkpoint
-		? node.op.checkpoint.restore(data, input, node.node.params)
+	const data = reader.unpack(output, progress.cursor);
+	const codec = node.op.checkpoint;
+	const value = codec
+		? codec.restore(data, nodeInput(run, progress.completed, node), node.node.params)
 		: data;
 	checkOutput(node, value);
+	if (codec) reader.registerNode(progress.cursor, reachableObjects([value]));
 	progress.completed.set(node.node.id, { output: value, stepsUsed });
 	progress.cursor++;
 	progress.stepsUsed += stepsUsed;
@@ -102,10 +104,15 @@ export function restore(run: Run, saved: GraphContinuation | undefined): Progres
 	const external = externalObjects(run);
 	if (external.length !== saved.externalCount)
 		throw new TypeError('Checkpoint external references do not match the bound inputs');
-	const unpack = createCheckpointReader(saved.objects, external);
-	for (const completed of saved.completed) restoreCompleted(run, progress, completed, unpack);
+	const reader = createCheckpointReader(saved.objects, external);
+	for (const completed of saved.completed) restoreCompleted(run, progress, completed, reader);
 	if (saved.active !== undefined) {
-		progress.active = restoreActive(saved.active, run.order[progress.cursor], unpack);
+		progress.active = restoreActive(
+			saved.active,
+			run.order[progress.cursor],
+			reader,
+			progress.cursor
+		);
 		progress.stepsUsed += progress.active.stepsUsed;
 	}
 	if (progress.stepsUsed !== saved.stepsUsed || !stepCount(progress.stepsUsed))
@@ -116,7 +123,7 @@ export function restore(run: Run, saved: GraphContinuation | undefined): Progres
 export function snapshot(run: Run, progress: Progress): GraphContinuation {
 	const { cursor, stepsUsed, active } = progress;
 	const external = externalObjects(run);
-	const { pack, objects } = createCheckpointWriter(external);
+	const { pack, objects, registerNode } = createCheckpointWriter(external);
 	return seal({
 		format: continuationFormat,
 		fingerprint: run.fingerprint,
@@ -125,12 +132,12 @@ export function snapshot(run: Run, progress: Progress): GraphContinuation {
 		stepsUsed,
 		externalCount: external.length,
 		objects,
-		completed: run.order.slice(0, cursor).map(({ node, op }) => {
+		completed: run.order.slice(0, cursor).map(({ node, op }, index) => {
 			const completed = progress.completed.get(node.id) as Completion;
-			return {
-				stepsUsed: completed.stepsUsed,
-				output: pack(op.checkpoint ? op.checkpoint.save(completed.output) : completed.output)
-			};
+			const codec = op.checkpoint;
+			const output = pack(codec ? codec.save(completed.output) : completed.output);
+			if (codec) registerNode(index, reachableObjects([completed.output]));
+			return { stepsUsed: completed.stepsUsed, output };
 		}),
 		...(active && {
 			active: {

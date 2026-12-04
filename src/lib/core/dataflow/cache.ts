@@ -44,24 +44,40 @@ function materialize({ op, node }: RunNode, input: unknown, cached: Cached): Com
 	};
 }
 
-export type MemoForNode = (node: RunNode, input: unknown, compute: () => Completion) => Completion;
+type Compute = () => Completion;
+export type NodeMemo = ReturnType<typeof createNodeMemo>;
 
-export function createNodeMemo(): MemoForNode {
+export function createNodeMemo() {
 	const cache = createDeriveCache<object, Cached>();
 	const scope = {};
-	return (node, input, compute) => {
+	function lookup(node: RunNode, create: () => Cached) {
 		const { runKey } = node;
-		try {
-			let fresh: Completion | undefined;
-			const cached = cache(scope, [runKey.nodeId], runKey.inputRevision, () => {
-				const stored = store(node, input, compute());
-				fresh = materialize(node, input, stored);
-				return stored;
-			});
-			return fresh ?? materialize(node, input, cached);
-		} catch (error) {
-			if (error instanceof Uncached) return error.completion;
-			throw error;
+		return cache(scope, [runKey.nodeId], runKey.inputRevision, create);
+	}
+	return {
+		run(node: RunNode, input: unknown, sliceSteps: number, compute: Compute) {
+			try {
+				let fresh: Completion | undefined;
+				const cached = lookup(node, () => {
+					const stored = store(node, input, compute());
+					fresh = materialize(node, input, stored);
+					return stored;
+				});
+				if (fresh) return fresh;
+				if (cached.completion.stepsUsed > sliceSteps) return compute();
+				return materialize(node, input, cached);
+			} catch (error) {
+				if (error instanceof Uncached) return error.completion;
+				throw error;
+			}
+		},
+		remember(node: RunNode, input: unknown, completion: Completion) {
+			try {
+				// A sliced completion can populate a miss without replacing or using an older result.
+				lookup(node, () => store(node, input, completion));
+			} catch (error) {
+				if (!(error instanceof Uncached)) throw error;
+			}
 		}
 	};
 }

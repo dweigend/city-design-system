@@ -1,10 +1,11 @@
-import type { MemoForNode } from './cache';
+import type { NodeMemo } from './cache';
 import { createContext } from './checkpoint';
 import { atomicSteps, initialSteps, snapshot, stepCount, type Progress } from './progress';
 import {
 	checkOutput,
 	nodeInput,
 	readEvaluation,
+	PortReadError,
 	type Completion,
 	type Run,
 	type RunNode
@@ -70,7 +71,7 @@ function resolveCompletion(
 	progress: Progress,
 	node: RunNode,
 	budget: StepBudget,
-	memoForNode: MemoForNode
+	memo: NodeMemo
 ): Completion {
 	const activeSteps = progress.active?.stepsUsed ?? initialSteps;
 	const input = nodeInput(run, progress.completed, node);
@@ -80,11 +81,10 @@ function resolveCompletion(
 		checkOutput(node, result.output);
 		return { output: result.output, stepsUsed: activeSteps + result.stepsUsed };
 	}
-	if (progress.active) {
-		return memoForNode(node, input, compute);
-	}
-	const completed = memoForNode(node, input, compute);
-	return completed.stepsUsed <= budget.sliceSteps ? completed : compute();
+	if (!progress.active) return memo.run(node, input, budget.sliceSteps, compute);
+	const completed = compute();
+	memo.remember(node, input, completed);
+	return completed;
 }
 
 function suspendNode(progress: Progress, node: RunNode, result: StoppedSlice) {
@@ -99,12 +99,12 @@ function executeNode(
 	progress: Progress,
 	node: RunNode,
 	budget: StepBudget,
-	memoForNode: MemoForNode
+	memo: NodeMemo
 ) {
 	const activeSteps = progress.active?.stepsUsed ?? initialSteps;
 	let completed;
 	try {
-		completed = resolveCompletion(run, progress, node, budget, memoForNode);
+		completed = resolveCompletion(run, progress, node, budget, memo);
 	} catch (error) {
 		if (error instanceof NodeStopped) return suspendNode(progress, node, error.slice);
 		throw error;
@@ -116,19 +116,30 @@ function executeNode(
 	return 'complete' as const;
 }
 
+function operationError(error: unknown, nodeId?: string): GraphAdvanceResult {
+	const address =
+		error instanceof PortReadError ? { nodeId: error.nodeId, port: error.port } : { nodeId };
+	return {
+		status: 'error',
+		code: 'operation-error',
+		message: error instanceof Error ? error.message : String(error),
+		...address
+	};
+}
+
 function readSlice(
 	run: Run,
 	progress: Progress,
 	stepsUsed: number,
 	exhausted: boolean
 ): GraphAdvanceResult {
-	if (progress.cursor === run.order.length)
-		// Detach at publication so every caller gets a private view of the cached graph.
-		return {
-			status: 'complete',
-			output: readEvaluation(run, progress.completed),
-			stepsUsed
-		};
+	if (progress.cursor === run.order.length) {
+		try {
+			return { status: 'complete', output: readEvaluation(run, progress.completed), stepsUsed };
+		} catch (error) {
+			return operationError(error);
+		}
+	}
 	try {
 		return {
 			status: exhausted ? 'budget-exhausted' : 'paused',
@@ -149,7 +160,7 @@ export function executeSlice(
 	run: Run,
 	progress: Progress,
 	budget: StepBudget,
-	memoForNode: MemoForNode
+	memo: NodeMemo
 ): GraphAdvanceResult {
 	const start = progress.stepsUsed;
 	const limit = start + Math.min(budget.stepLimit - start, budget.sliceSteps);
@@ -165,18 +176,13 @@ export function executeSlice(
 						budget.stepLimit - progress.stepsUsed + (progress.active?.stepsUsed ?? initialSteps),
 					sliceSteps: limit - progress.stepsUsed
 				},
-				memoForNode
+				memo
 			);
 			if (typeof result === 'object') return result;
 			if (result === 'budget-exhausted')
 				return readSlice(run, progress, progress.stepsUsed - start, true);
 		} catch (error) {
-			return {
-				status: 'error',
-				code: 'operation-error',
-				message: error instanceof Error ? error.message : String(error),
-				nodeId: node.node.id
-			};
+			return operationError(error, node.node.id);
 		}
 	}
 	return readSlice(

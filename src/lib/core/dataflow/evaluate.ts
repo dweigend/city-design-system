@@ -62,8 +62,7 @@ export function createGraphEvaluator(registry: OpRegistry) {
 				code: 'invalid-budget',
 				message: 'Step limit precedes the checkpoint'
 			};
-		// The restored outputs belong to the checkpoint's object graph. Do not mix in cached references from another run.
-		return executeSlice(run, progress, budget, saved ? createNodeMemo() : memoForNode);
+		return executeSlice(run, progress, budget, memoForNode);
 	}
 
 	return Object.freeze({
