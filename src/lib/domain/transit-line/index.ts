@@ -1,7 +1,8 @@
 /** Module: Builds a level transit line with bearings and stations. */
 import { defaults } from '../../../config/transit-line';
 import type { Vec3 } from '../../core/geometry';
-import { surveyAlignment, touchesObstacle } from './corridor';
+import { surveyAlignment } from './corridor';
+import { createObstacleCheck } from './obstacles';
 import { railPiers } from './piers';
 import { railStations } from './stations';
 import type {
@@ -88,6 +89,7 @@ export function createLevelTransitLine(survey: LevelRailSurvey): TransitLine | u
 		return ground;
 	};
 	const checked = { ...survey, readGround };
+	const obstructs = createObstacleCheck(checked.obstacles);
 	return survey.alignments
 		.flatMap((points): TransitLine[] => {
 			const surveyed = surveyAlignment(points, checked, limits.minimumRadiusM);
@@ -99,27 +101,22 @@ export function createLevelTransitLine(survey: LevelRailSurvey): TransitLine | u
 				: clearM;
 			if (!Number.isFinite(z)) throw new RangeError('Expected a finite guideway elevation');
 			const localViaduct = limits.maximumViaductRiseM !== undefined;
-			const obstacles = checked.obstacles ?? [];
 			if (
 				limits.maximumViaductRiseM !== undefined &&
 				(z - lowM > limits.maximumViaductRiseM ||
 					points
 						.slice(1)
 						.some((end, i) =>
-							obstacles.some(
-								(obstacle) =>
-									obstacle.topM + defaults.railDeckThicknessM >= z &&
-									touchesObstacle(
-										points[i],
-										end,
-										obstacle,
-										defaults.railWidthM / 2 + defaults.railSideClearanceM
-									)
+							obstructs(
+								points[i],
+								end,
+								defaults.railWidthM / 2 + defaults.railSideClearanceM,
+								(obstacle) => obstacle.topM + defaults.railDeckThicknessM >= z
 							)
 						))
 			)
 				return [];
-			const bearings = railPiers(axis, checked, z, limits);
+			const bearings = railPiers(axis, checked, z, limits, obstructs);
 
 			if (!bearings) return [];
 			const [first, second, ...rest] = points;
@@ -127,7 +124,7 @@ export function createLevelTransitLine(survey: LevelRailSurvey): TransitLine | u
 				{
 					points: [[...first, z], [...second, z], ...rest.map((point): Vec3 => [...point, z])],
 					piers: bearings.map(({ pier }) => pier),
-					stations: railStations(axis, bearings, checked, localViaduct),
+					stations: railStations(axis, bearings, checked, localViaduct, obstructs),
 					wetRuns,
 					lengthM: axis.lengthM,
 					gradeRatio: /* Exact arithmetic: a level centerline has zero grade. */ 0,

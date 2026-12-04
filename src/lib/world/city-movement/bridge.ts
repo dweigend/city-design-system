@@ -160,6 +160,20 @@ function bridgeBearings(
 	return supports;
 }
 
+function shareCenterProbe(sample: CityTerrainSampler): CityTerrainSampler {
+	let lastX = NaN;
+	let lastY = NaN;
+	let reading: ReturnType<CityTerrainSampler>;
+	return (x, y) => {
+		if (x !== lastX || y !== lastY) {
+			reading = sample(x, y);
+			lastX = x;
+			lastY = y;
+		}
+		return reading;
+	};
+}
+
 /** Profiles a bridge between fixed landing nodes. Returns undefined if the full deck and
  * its abutments cannot be certified against the surface bound within the maximum grade. */
 export function createCityBridge(
@@ -169,9 +183,14 @@ export function createCityBridge(
 	via: readonly Vec3[],
 	site: Pick<CitySite, 'sampleGround' | 'readSurfaceUpperM' | 'valley'>
 ) {
-	const surfaceUpperM = readSurfaceBound(site);
+	// A refined patch often uses its dry-bank probe as its only span probe too.
+	const ground =
+		site.valley && !site.readSurfaceUpperM
+			? { valley: site.valley, sampleGround: shareCenterProbe(site.sampleGround) }
+			: site;
+	const { sampleGround } = ground;
+	const surfaceUpperM = readSurfaceBound(ground);
 	if (!surfaceUpperM) return undefined;
-	const { sampleGround } = site;
 	const deck = clearBridge([from.position, ...via, to.position], sampleGround, surfaceUpperM);
 	if (!deck) return undefined;
 	return link(

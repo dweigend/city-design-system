@@ -8,9 +8,11 @@ import type { TerrainSurfaceBound } from './terrain-bound';
 type DeckPoint = { point: Vec3; at: number };
 type Patch = readonly [DeckPoint, DeckPoint, DeckPoint];
 
+function run(p: DeckPoint, q: DeckPoint) {
+	return Math.hypot(p.point[0] - q.point[0], p.point[1] - q.point[1]);
+}
+
 function longestEdge([a, b, c]: Patch): Patch {
-	const run = (p: DeckPoint, q: DeckPoint) =>
-		Math.hypot(p.point[0] - q.point[0], p.point[1] - q.point[1]);
 	const ab = run(a, b);
 	const bc = run(b, c);
 	const ca = run(c, a);
@@ -18,11 +20,11 @@ function longestEdge([a, b, c]: Patch): Patch {
 	return bc >= ca ? [b, c, a] : [c, a, b];
 }
 
-function enclosingStrip(points: readonly Vec3[]) {
-	const xs = points.map(([x]) => x);
-	const ys = points.map(([, y]) => y);
-	const [minX, maxX] = [Math.min(...xs), Math.max(...xs)];
-	const [minY, maxY] = [Math.min(...ys), Math.max(...ys)];
+function enclosingStrip([ax, ay]: Vec3, [bx, by]: Vec3, [cx, cy]: Vec3) {
+	const minX = Math.min(ax, bx, cx);
+	const maxX = Math.max(ax, bx, cx);
+	const minY = Math.min(ay, by, cy);
+	const maxY = Math.max(ay, by, cy);
 	const width = maxX - minX;
 	const depth = maxY - minY;
 	const center: Vec2 = [(minX + maxX) / 2, (minY + maxY) / 2];
@@ -50,14 +52,17 @@ export function bridgeClears(
 ) {
 	const { bridgeAbutmentLengthM, bridgeSeatToleranceM, bridgeClearanceResolutionM } = defaults;
 	function certify(patch: Patch): boolean {
-		const points = patch.map(({ point }) => point);
-		const { start, end, center, halfWidth, radius, size } = enclosingStrip(points);
-		const low = Math.min(...points.map(([, , z]) => z));
-		const at = patch.map((point) => point.at);
+		const [first, second, third] = patch;
+		const { start, end, center, halfWidth, radius, size } = enclosingStrip(
+			first.point,
+			second.point,
+			third.point
+		);
+		const low = Math.min(first.point[2], second.point[2], third.point[2]);
 		const seat = Math.min(
 			1,
-			Math.max(...at) / bridgeAbutmentLengthM,
-			(length - Math.min(...at)) / bridgeAbutmentLengthM,
+			Math.max(first.at, second.at, third.at) / bridgeAbutmentLengthM,
+			(length - Math.min(first.at, second.at, third.at)) / bridgeAbutmentLengthM,
 			length / (2 * bridgeAbutmentLengthM)
 		);
 		const dry = sampleGround(...center).waterClearance > radius;

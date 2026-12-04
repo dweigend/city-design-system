@@ -1,5 +1,6 @@
 import { defaults } from '../../../config/transit-line';
-import { touchesObstacle, type Frame } from './corridor';
+import type { Frame } from './corridor';
+import type { ObstacleCheck } from './obstacles';
 import type { RailBearing } from './piers';
 import type { RailStation, LevelRailSurvey } from './types';
 
@@ -7,7 +8,8 @@ export function railStations(
 	axis: Frame,
 	piers: readonly RailBearing[],
 	survey: LevelRailSurvey,
-	localViaduct: boolean
+	localViaduct: boolean,
+	obstructs: ObstacleCheck
 ): RailStation[] {
 	const bearings = piers.filter(({ stationM, pier }) => {
 		if (stationM < defaults.stationMarginM || stationM > axis.lengthM - defaults.stationMarginM)
@@ -21,10 +23,11 @@ export function railStations(
 		return (
 			survey.readSpanUpperM(a, b, defaults.platformWidthM / 2) + defaults.platformSlabThicknessM <
 				z &&
-			!(survey.obstacles ?? []).some(
-				(obstacle) =>
-					obstacle.topM + defaults.platformSlabThicknessM >= z &&
-					touchesObstacle(a, b, obstacle, defaults.platformWidthM / 2 + defaults.railSideClearanceM)
+			!obstructs(
+				a,
+				b,
+				defaults.platformWidthM / 2 + defaults.railSideClearanceM,
+				(obstacle) => obstacle.topM + defaults.platformSlabThicknessM >= z
 			)
 		);
 	});

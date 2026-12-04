@@ -1,6 +1,7 @@
 import { defaults } from '../../../config/transit-line';
 import type { Vec2 } from '../../core/geometry';
-import { touchesObstacle, type Frame } from './corridor';
+import type { Frame } from './corridor';
+import type { ObstacleCheck } from './obstacles';
 import type { RailConstraints, RailPier, LevelRailSurvey } from './types';
 
 export type RailBearing = { stationM: number; pier: RailPier };
@@ -9,7 +10,8 @@ export function railPiers(
 	axis: Frame,
 	survey: LevelRailSurvey,
 	heightM: number,
-	{ maximumUnsupportedSpanM, maximumEndOverhangM, maximumViaductRiseM }: RailConstraints
+	{ maximumUnsupportedSpanM, maximumEndOverhangM, maximumViaductRiseM }: RailConstraints,
+	obstructs: ObstacleCheck
 ): RailBearing[] | undefined {
 	const { pierIntervalM, pierDryClearanceM, pierSearchM, surveyStepM } = defaults;
 	const intervals = Math.ceil(axis.lengthM / pierIntervalM);
@@ -23,9 +25,7 @@ export function railPiers(
 	});
 	const clearsBuilding = (base: Vec2, top: Vec2) =>
 		maximumViaductRiseM === undefined ||
-		!(survey.obstacles ?? []).some((obstacle) =>
-			touchesObstacle(base, top, obstacle, defaults.railPierRadiusM + defaults.railSideClearanceM)
-		);
+		!obstructs(base, top, defaults.railPierRadiusM + defaults.railSideClearanceM);
 	const used = new Set<string>();
 	const bearings: RailBearing[] = [];
 	for (let i = 0; i <= intervals; i++) {
