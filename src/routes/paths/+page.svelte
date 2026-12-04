@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -9,6 +10,7 @@
 	import { Button } from '../../lib/ui/button';
 	import { Select } from '../../lib/ui/select';
 	import { ToggleGroup } from '../../lib/ui/toggle-group';
+	import { readCitySeed } from '../../lib/world/city-site';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import StageViewer from '../StageViewer.svelte';
@@ -25,22 +27,36 @@
 	const query = $derived(page.url.searchParams);
 
 	const seedText = $derived((page.shallow?.url ?? page.url).searchParams.get('seed'));
+	const seed = $derived(readCitySeed(seedText));
 	let view = $derived<View>(query.get('view') === 'plan' ? 'plan' : 'iso');
 	let routeMode = $derived(query.get('route') === 'on' ? 'on' : 'off');
 	let requestedFocus = $derived<PathsFocusChoice | undefined>(
 		focusChoices.find((value) => value === query.get('focus'))
 	);
 
-	const base = $derived(readBaseCity(seedText));
-	const paths = $derived(readCityPaths(base));
-	const showRoute = $derived(routeMode === 'on' && paths.route !== undefined);
-	const shown = $derived(presentCityPaths(base, paths, requestedFocus, view, showRoute));
-	const fit = $derived(base.readFit(view, paths.landmarks));
+	let mounted = $state(false);
+	onMount(() => {
+		mounted = true;
+	});
+
+	const base = $derived(mounted ? readBaseCity(seed) : undefined);
+	const paths = $derived(base && readCityPaths(base));
+	const showRoute = $derived(routeMode === 'on' && paths?.route !== undefined);
+	const shown = $derived(
+		base && paths ? presentCityPaths(base, paths, requestedFocus, view, showRoute) : undefined
+	);
+	const fit = $derived(base && paths ? base.readFit(view, paths.landmarks) : undefined);
+	const focus = $derived(
+		shown?.focus ??
+			pathsFocusPreset.selectFocus(
+				pathsFocusPreset.subsystems,
+				requestedFocus,
+				view === 'plan' ? 'plan' : 'paths'
+			)
+	);
 
 	function drawSeed() {
-		const next = Math.floor(
-			Random.create({ seed: base.seed }).derive('new-city').number() * 2 ** 32
-		);
+		const next = Math.floor(Random.create({ seed }).derive('new-city').number() * 2 ** 32);
 		const params = new SvelteURLSearchParams((page.shallow?.url ?? page.url).search);
 		params.set('seed', String(next));
 		void goto(resolve(`/paths?${params}`), { shallow: true, reset: false, replace: true });
@@ -61,38 +77,42 @@
 		<ToggleGroup label="Show" items={routeChoices} bind:value={routeMode} />
 		<Select
 			label="Focus"
-			items={shown.focus.items}
+			items={focus.items}
 			{portalTo}
 			bind:value={
-				() => shown.focus.active,
+				() => focus.active,
 				(value) => (requestedFocus = focusChoices.find((choice) => choice === value))
 			}
 		/>
 		<Button label="New city" onclick={drawSeed} />
-		{#if routeMode === 'on' && !paths.route}
+		{#if routeMode === 'on' && paths && !paths.route}
 			<p class="small" role="status">No house in this city reaches a station on foot.</p>
 		{/if}
 	{/snippet}
 	{#snippet stage()}
-		<StageViewer
-			drawables={shown.drawables}
-			{view}
-			display="normal"
-			label={showRoute
-				? `Walk from a house door to the station through a city of ${base.houses.length} houses`
-				: `Lanes, station stairs and an elevated rail line in a city of ${base.houses.length} houses`}
-			landscape
-			interactive
-			presentation={shown.presentation}
-			{fit}
-		/>
+		{#if base && shown}
+			<StageViewer
+				drawables={shown.drawables}
+				{view}
+				display="normal"
+				label={showRoute
+					? `Walk from a house door to the station through a city of ${base.houses.length} houses`
+					: `Lanes, station stairs and an elevated rail line in a city of ${base.houses.length} houses`}
+				landscape
+				interactive
+				presentation={shown.presentation}
+				{fit}
+			/>
+		{:else}
+			<div class="frame" aria-hidden="true"></div>
+		{/if}
 	{/snippet}
 </DemoShell>
 
 <div class="chapter-notes stack">
 	<p class="lead">
-		These are the {base.houses.length} houses of the
-		<a href={resolve(`/city?seed=${base.seed}`)}>City</a> chapter, on the same ground and plan.
+		These are the {base ? `${base.houses.length} ` : ''}houses of the
+		<a href={resolve(`/city?seed=${seed}`)}>City</a> chapter, on the same ground and plan.
 	</p>
 	<p>
 		The pale lanes are ground kept free for walking; every house opens onto one. There are no roads

@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { defaults } from '../../config/supply-loop';
 	import { Random } from '../../lib/core/random';
-	import { readScore, readScoreLane, type ScoreObservation } from '../../lib/domain/motion-score';
+	import { readScore, type ScoreObservation } from '../../lib/domain/motion-score';
 	import { cityFocusPreset } from '../../lib/scene/city-volume-projection';
 	import {
 		createMotionPlayer,
@@ -17,13 +18,15 @@
 	import { Button } from '../../lib/ui/button';
 	import { ToggleGroup } from '../../lib/ui/toggle-group';
 	import { Transport } from '../../lib/ui/transport';
+	import { readCitySeed } from '../../lib/world/city-site';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import { readBaseCity } from '../_base-city/base-city';
 	import { chapterAt } from '../chapters';
-	import { buildSupplyLoop, type SupplyLayer } from './day-loop';
+	import { buildSupplyLoop, type SupplyLayer, type SupplyLoop } from './day-loop';
 	import { layerPresentation } from './layered';
+	import { readSupplyTimeline, supplySchedule } from './timeline';
 
 	const chapter = chapterAt('/supply');
 	const layers = [
@@ -39,29 +42,26 @@
 	const query = $derived(page.url.searchParams);
 
 	const seedText = $derived((page.shallow?.url ?? page.url).searchParams.get('seed'));
+	const seed = $derived(readCitySeed(seedText));
 	let view = $derived<View>(query.get('view') === 'plan' ? 'plan' : 'iso');
 	let layer = $derived<SupplyLayer>(
 		layers.find(({ value }) => value === query.get('layer'))?.value ?? 'all'
 	);
 	let houseLook = $derived(query.get('houses') === 'solid' ? 'solid' : 'glass');
 
-	const base = $derived(readBaseCity(seedText));
-	const loop = $derived(buildSupplyLoop(base));
-	const plan = $derived(planMotion(loop.score, loop.drawables, loop.bindings));
-	const timeline = $derived(
-		loop.lanes.map(({ id, tone, kind }) => ({
-			kind,
-			id,
-			tone,
-			label: loop.score.tracks.find((track) => track.id === id)?.label ?? id,
-			values: readScoreLane(loop.score, id, defaults.supplyLaneSamples)
-		}))
-	);
+	let mounted = $state(false);
+	onMount(() => {
+		mounted = true;
+	});
 
-	// The player reports readings of the loop it was made for. Until it does, and on the server,
-	// the picture rests on the loop's still.
-	let reading = $state.raw<{ loop: typeof loop; observation: ScoreObservation }>();
-	let transport = $state.raw<{ loop: typeof loop; state: MotionPlayerState }>();
+	const base = $derived(mounted ? readBaseCity(seed) : undefined);
+	const loop = $derived(base && buildSupplyLoop(base));
+	const plan = $derived(loop && planMotion(loop.score, loop.drawables, loop.bindings));
+	const timeline = $derived(loop ? readSupplyTimeline(loop.score, loop.lanes) : supplySchedule);
+
+	// The player reports readings of the loop it was made for. Until then the picture uses its still.
+	let reading = $state.raw<{ loop: SupplyLoop; observation: ScoreObservation }>();
+	let transport = $state.raw<{ loop: SupplyLoop; state: MotionPlayerState }>();
 	let player: MotionPlayer | undefined;
 	let frame = $state<HTMLElement>();
 	let resume: { timeS: number; playing: boolean } | undefined;
@@ -69,26 +69,29 @@
 	let stageVisible = false;
 
 	const observation = $derived(
-		reading?.loop === loop
+		reading && reading.loop === loop
 			? reading.observation
-			: readScore(loop.score, loop.score.stillShare * loop.score.durationS)
+			: loop && readScore(loop.score, loop.score.stillShare * loop.score.durationS)
 	);
-	const status = $derived(transport?.loop === loop ? transport.state : undefined);
-	const moving = $derived(loop.presentParts(plan.project(observation), layer));
-	const drawables = $derived([...base.drawables, ...loop.drawables]);
+	const status = $derived(transport && transport.loop === loop ? transport.state : undefined);
+	const moving = $derived(
+		loop && plan && observation && loop.presentParts(plan.project(observation), layer)
+	);
+	const drawables = $derived(base && loop && [...base.drawables, ...loop.drawables]);
 	// Solid houses are the City chapter's own picture; glass shows the conduits behind them.
 	const city = $derived(
-		base.present((part) =>
+		base?.present((part) =>
 			houseLook === 'glass' && houseKinds.has(part)
 				? 'transparent'
 				: cityFocusPreset.readFocusLevel('all', part)
 		)
 	);
-	const presentation = $derived(layerPresentation(city, moving));
-	const fit = $derived(base.readFit(view, loop.landmarks));
+	const presentation = $derived(city && moving && layerPresentation(city, moving));
+	const fit = $derived(base && loop && base.readFit(view, loop.landmarks));
 
 	$effect(() => {
 		const current = loop;
+		if (!current) return;
 		const created = createMotionPlayer({
 			score: current.score,
 			onObservation: (next) => (reading = { loop: current, observation: next }),
@@ -96,11 +99,9 @@
 		});
 		// A replacement city keeps the shown moment and viewport state.
 		created.setVisible(stageVisible);
-		if (resume) {
-			created.setTime(resume.timeS);
-			if (playRequested) created.play();
-			else if (!resume.playing) created.pause();
-		}
+		if (resume) created.setTime(resume.timeS);
+		if (playRequested) created.play();
+		else if (resume && !resume.playing) created.pause();
 		player = created;
 		transport = { loop: current, state: created.read() };
 		reading = { loop: current, observation: created.readObservation() };
@@ -113,7 +114,7 @@
 	});
 
 	$effect(() => {
-		if (!frame) return;
+		if (!frame || !loop) return;
 		// A stage scrolled out of view requests no frames.
 		const watch = new IntersectionObserver((entries) => {
 			stageVisible = entries.at(-1)?.isIntersecting ?? false;
@@ -131,9 +132,7 @@
 	);
 
 	function drawSeed() {
-		const next = Math.floor(
-			Random.create({ seed: base.seed }).derive('new-city').number() * 2 ** 32
-		);
+		const next = Math.floor(Random.create({ seed }).derive('new-city').number() * 2 ** 32);
 		const params = new SvelteURLSearchParams((page.shallow?.url ?? page.url).search);
 		params.set('seed', String(next));
 		void goto(resolve(`/supply?${params}`), { shallow: true, reset: false, replace: true });
@@ -155,8 +154,8 @@
 		<Transport
 			label="Day of supply"
 			playing={status?.playing ?? false}
-			timeS={observation.timeS}
-			durationS={loop.score.durationS}
+			timeS={observation?.timeS ?? defaults.supplyStillShare * defaults.supplyDayS}
+			durationS={defaults.supplyDayS}
 			lanes={timeline.filter(({ kind }) => layer === 'all' || layer === kind)}
 			{note}
 			onPlay={() => {
@@ -175,28 +174,32 @@
 	{/snippet}
 	{#snippet stage()}
 		<div class="supply-stage" bind:this={frame}>
-			<StageViewer
-				{drawables}
-				{view}
-				display="normal"
-				label={`A city of ${base.houses.length} houses over one day: rain soaks planted roofs and runs along the lanes into a basin and a cistern, and solar roofs charge a battery that feeds the houses at night`}
-				landscape
-				interactive
-				{presentation}
-				{fit}
-				frameWork={status?.work}
-			/>
+			{#if base && drawables}
+				<StageViewer
+					{drawables}
+					{view}
+					display="normal"
+					label={`A city of ${base.houses.length} houses over one day: rain soaks planted roofs and runs along the lanes into a basin and a cistern, and solar roofs charge a battery that feeds the houses at night`}
+					landscape
+					interactive
+					{presentation}
+					{fit}
+					frameWork={status?.work}
+				/>
+			{:else}
+				<div class="frame" aria-hidden="true"></div>
+			{/if}
 		</div>
 	{/snippet}
 </DemoShell>
 
 <div class="chapter-notes stack">
 	<p class="lead">
-		These are the {base.houses.length} houses of
-		<a href={resolve(`/city?seed=${base.seed}`)}>City</a>
+		These are the {base ? `${base.houses.length} ` : ''}houses of
+		<a href={resolve(`/city?seed=${seed}`)}>City</a>
 		and the lanes of
-		<a href={resolve(`/paths?seed=${base.seed}`)}>Paths</a>. Supply adds no new ground. It follows
-		the lanes, climbs the houses and ends in three stores at the edge of town.
+		<a href={resolve(`/paths?seed=${seed}`)}>Paths</a>. Supply adds no new ground. It follows the
+		lanes, climbs the houses and ends in three stores at the edge of town.
 	</p>
 	<h2>Water is held before it is used</h2>
 	<p>

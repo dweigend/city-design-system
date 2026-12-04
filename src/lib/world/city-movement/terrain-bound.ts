@@ -1,31 +1,44 @@
 import { defaults } from '../../../config/city-movement';
 import { distance, type Vec2 } from '../../core/geometry';
 import type { StraightLevelRailSurvey } from '../../domain/transit-line';
-import type { CitySite } from '../city-site';
+import type { CitySite, CityTerrainSampler } from '../city-site';
 
 export type TerrainSurfaceBound = StraightLevelRailSurvey['readSpanUpperM'];
+type Ground = ReturnType<CityTerrainSampler>;
+type SiteSurface = Pick<CitySite, 'sampleGround' | 'readSurfaceUpperM' | 'valley'>;
 
-export function readRailGround(site: Pick<CitySite, 'sampleGround'>, x: number, y: number) {
-	const sample = site.sampleGround(x, y);
+function dryClearance(sample: Ground) {
 	// City terrain uses positive infinity on dry ground to mean there is no nearby water.
-	const dryClearanceM =
-		sample.waterKind === null && sample.waterClearance === Infinity
-			? Number.MAX_VALUE
-			: sample.waterClearance;
+	return sample.waterKind === null && sample.waterClearance === Infinity
+		? Number.MAX_VALUE
+		: sample.waterClearance;
+}
+
+function surfaceHeight(sample: Ground, dryClearanceM: number, x: number, y: number) {
 	if (
 		!Number.isFinite(sample.height) ||
 		!Number.isFinite(dryClearanceM) ||
 		(sample.waterKind !== null && !Number.isFinite(sample.waterHeight))
 	)
 		throw new RangeError(`Expected finite rail terrain at (${x}, ${y})`);
-	return {
-		heightM:
-			sample.waterKind === null ? sample.height : Math.max(sample.height, sample.waterHeight),
-		dryClearanceM
-	};
+	return sample.waterKind === null ? sample.height : Math.max(sample.height, sample.waterHeight);
+}
+
+export function readRailGround(site: Pick<CitySite, 'sampleGround'>, x: number, y: number) {
+	const sample = site.sampleGround(x, y);
+	const dryClearanceM = dryClearance(sample);
+	return { heightM: surfaceHeight(sample, dryClearanceM, x, y), dryClearanceM };
 }
 
 const centerlineHalfWidthM = /* Exact arithmetic: centerline-only bound. */ 0;
+
+function valleyUpper(height: number, radius: number) {
+	return (
+		height +
+		radius * defaults.railTerrainSlopeBoundRatio +
+		/* Exact arithmetic: one unit of valley surface rounding. */ 0.001
+	);
+}
 
 function valleyBound(site: Pick<CitySite, 'sampleGround'>, a: Vec2, b: Vec2, halfWidthM: number) {
 	const length = distance(a, b);
@@ -45,16 +58,10 @@ function valleyBound(site: Pick<CitySite, 'sampleGround'>, a: Vec2, b: Vec2, hal
 			upper = Math.max(upper, readRailGround(site, x + nx * offset, y + ny * offset).heightM);
 		}
 	}
-	return (
-		upper +
-		radius * defaults.railTerrainSlopeBoundRatio +
-		/* Exact arithmetic: one unit of valley surface rounding. */ 0.001
-	);
+	return valleyUpper(upper, radius);
 }
 
-export function readSurfaceBound(
-	site: Pick<CitySite, 'sampleGround' | 'readSurfaceUpperM' | 'valley'>
-): TerrainSurfaceBound | undefined {
+export function readSurfaceBound(site: SiteSurface): TerrainSurfaceBound | undefined {
 	const alternateBound = site.readSurfaceUpperM;
 	if (!alternateBound && site.valley === null) return undefined;
 	return (a, b, halfWidthM = centerlineHalfWidthM) => {
@@ -65,3 +72,66 @@ export function readSurfaceBound(
 		return upper;
 	};
 }
+
+function dryBox(bank: number, dx: number, dy: number) {
+	const extent = Math.max(Math.abs(dx), Math.abs(dy));
+	// The larger half-extent and twice that extent bracket the corner distance.
+	return (
+		bank > extent &&
+		(bank > extent * 2 || bank > Math.hypot(dx, dy, /* Exact arithmetic: ground-plane offset. */ 0))
+	);
+}
+
+function readCellHeight(
+	read: CityTerrainSampler,
+	center: Ground,
+	x: number,
+	y: number,
+	probeX: number,
+	probeY: number
+) {
+	const probe = probeX === x && probeY === y ? center : read(probeX, probeY);
+	return surfaceHeight(probe, dryClearance(probe), probeX, probeY);
+}
+
+function valleyCellClears(height: number, size: number, halfWidth: number, clearance: number) {
+	// The valley margin increases with probe radius. These bounds decide cases away from equality.
+	const halfRun = size / 2;
+	if (valleyUpper(height, size) <= clearance) return true;
+	if (valleyUpper(height, halfRun) > clearance) return false;
+	const upper = valleyUpper(height, Math.hypot(halfRun, halfWidth));
+	if (!Number.isFinite(upper)) throw new RangeError('Expected a finite terrain span bound');
+	return upper <= clearance;
+}
+
+/** Evaluates the same swept strip as the general bound, using one terrain reading for the dry
+ * test and valley bound when the one-cell strip's probe is exactly the box center. */
+export function createBridgePatchCheck(site: SiteSurface) {
+	const readBound = readSurfaceBound(site);
+	if (!readBound) return undefined;
+	const valley = site.valley !== null && !site.readSurfaceUpperM;
+	const { sampleGround } = site;
+	return (minX: number, minY: number, maxX: number, maxY: number, dryM: number, wetM: number) => {
+		const width = maxX - minX;
+		const depth = maxY - minY;
+		const alongX = width >= depth;
+		const half = Math.min(width, depth) / 2;
+		const x = (minX + maxX) / 2;
+		const y = (minY + maxY) / 2;
+		const center = sampleGround(x, y);
+		const dry = dryBox(center.waterClearance, maxX - x, maxY - y);
+		const clearance = dry ? dryM : wetM;
+		const size = Math.max(width, depth);
+		if (!valley || size > defaults.groundTraceStepM)
+			return (
+				readBound(alongX ? [minX, y] : [x, minY], alongX ? [maxX, y] : [x, maxY], half) <= clearance
+			);
+		// Match the generic strip's start + half-span probe arithmetic before reusing the center.
+		const probeX = alongX ? minX + width / 2 : x;
+		const probeY = alongX ? y : minY + depth / 2;
+		const height = readCellHeight(sampleGround, center, x, y, probeX, probeY);
+		return valleyCellClears(height, size, half, clearance);
+	};
+}
+
+export type BridgePatchCheck = NonNullable<ReturnType<typeof createBridgePatchCheck>>;

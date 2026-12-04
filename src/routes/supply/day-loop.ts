@@ -7,20 +7,12 @@ import {
 import { projectFlowRun, type MotionBinding } from '../../lib/scene/motion-projection';
 import type { Drawable } from '../../lib/scene/surface';
 import type { BaseCity } from '../_base-city/base-city';
-import { dayCurves } from './day-curves';
 import type { SupplyKind, SupplySystem } from './network';
-import { battery, rainfall, roofPlates, soakGroups, tones, waterworks } from './parts';
+import { battery, rainfall, roofPlates, tones, waterworks } from './parts';
 import { conduit, readSystems, train, type SupplyLayer } from './systems';
+import { readSupplyLanes, supplyCycles } from './timeline';
 
 export type { SupplyLayer };
-
-const cycle = (id: keyof typeof dayCurves, label: string, laps?: number): CycleTrackSpec => ({
-	id,
-	kind: 'cycle',
-	label,
-	curve: dayCurves[id],
-	...(laps === undefined ? {} : { laps })
-});
 
 /** Everything the chosen systems put on the city, before it is scored, drawn and bound. */
 function readParts(base: BaseCity, systems: readonly SupplySystem[]) {
@@ -48,13 +40,6 @@ function readParts(base: BaseCity, systems: readonly SupplySystem[]) {
 type Parts = ReturnType<typeof readParts>;
 
 function readTracks({ works, conduits, rain }: Parts): (CycleTrackSpec | FlowTrackSpec)[] {
-	const soak = Array.from({ length: soakGroups }, (_, group): CycleTrackSpec => ({
-		id: `soak/${group}`,
-		kind: 'cycle',
-		label: 'Planted roofs',
-		curve: dayCurves.soak,
-		offset: -group * defaults.supplySoakStaggerShare
-	}));
 	const drain: FlowTrackSpec[] = works
 		? [
 				{
@@ -68,22 +53,7 @@ function readTracks({ works, conduits, rain }: Parts): (CycleTrackSpec | FlowTra
 				}
 			]
 		: [];
-	return [
-		cycle('rain', 'Rain'),
-		...soak,
-		cycle('runoff', 'Runoff'),
-		cycle('basin', 'Basin'),
-		cycle('valve', 'Valve'),
-		cycle('cistern', 'Cistern'),
-		cycle('demand', 'Water use'),
-		cycle('sun', 'Sun'),
-		cycle('charge', 'Battery'),
-		cycle('night', 'Night use'),
-		cycle('breath', 'Breath', defaults.supplyBreathLaps),
-		...drain,
-		...conduits.flatMap(({ tracks }) => tracks),
-		...rain.tracks
-	];
+	return [...supplyCycles, ...drain, ...conduits.flatMap(({ tracks }) => tracks), ...rain.tracks];
 }
 
 function readDrawables(
@@ -159,22 +129,6 @@ function readBindings(parts: Parts): MotionBinding[] {
 	];
 }
 
-type Lane = Readonly<{ id: string; tone: `--${string}` }>;
-
-/** The tracks shown as lanes of the timeline, in the order the water and the power travel. */
-const lanesOf: Record<SupplyKind, readonly Lane[]> = {
-	water: [
-		{ id: 'rain', tone: tones.water.store },
-		{ id: 'soak/0', tone: '--cat-nature-3' },
-		{ id: 'basin', tone: tones.water.store },
-		{ id: 'cistern', tone: tones.water.store }
-	],
-	power: [
-		{ id: 'sun', tone: tones.power.store },
-		{ id: 'charge', tone: tones.power.store }
-	]
-};
-
 /**
  * Lays a day of water and power over the base city as one looping score. Rain soaks the planted
  * roofs and runs down risers and along the lanes into a basin; a valve drains the basin into the
@@ -202,7 +156,7 @@ export function buildSupplyLoop(base: BaseCity) {
 		score,
 		drawables,
 		bindings: readBindings(parts),
-		lanes: systems.flatMap(({ kind }) => lanesOf[kind].map((lane) => ({ ...lane, kind }))),
+		lanes: readSupplyLanes(systems.map(({ kind }) => kind)),
 		systems,
 		landmarks,
 		/** Styles the projected parts while retaining the complete score and stage geometry. */

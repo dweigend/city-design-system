@@ -1038,6 +1038,36 @@ journeys('rests the /supply day on its still under reduced motion', async ({ pag
 	await expectStageRests(page, canvas);
 });
 
+journeys.describe('before scene hydration', () => {
+	journeys.use({ javaScriptEnabled: false });
+
+	journeys('serves the seeded Paths and Supply chapter controls', async ({ page }) => {
+		const origin = required(process.env.CITY_BROWSER_URL, 'preview URL');
+		const paths = await page.goto(new URL('/paths?seed=42&view=plan', origin).href);
+		expect(paths?.status()).toBe(200);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Paths and transport');
+		await expect(page.getByRole('combobox', { name: 'Focus' })).toHaveText('Plan and crossings');
+		await expect(
+			page.locator('.chapter-notes').getByRole('link', { name: 'City', exact: true })
+		).toHaveAttribute('href', /\/city\?seed=42$/);
+		await expect(page.locator('.demo-stage .frame')).toHaveAttribute('aria-hidden', 'true');
+
+		const supply = await page.goto(new URL('/supply?seed=42', origin).href);
+		expect(supply?.status()).toBe(200);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Supply');
+		const day = page.getByRole('group', { name: 'Day of supply' });
+		await expect(day.getByRole('slider', { name: 'Seconds' })).toHaveAttribute(
+			'aria-valuetext',
+			'5.75 s'
+		);
+		await expect(day.getByText('Planted roofs')).toBeVisible();
+		await expect(
+			page.locator('.chapter-notes').getByRole('link', { name: 'Paths', exact: true })
+		).toHaveAttribute('href', /\/paths\?seed=42$/);
+		await expect(page.locator('.demo-stage .frame')).toHaveAttribute('aria-hidden', 'true');
+	});
+});
+
 journeys('carries a selected city seed through Supply, Paths and City', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await open(page, '/supply?seed=42');

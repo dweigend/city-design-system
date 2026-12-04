@@ -1,44 +1,13 @@
-import { distance, interpolation, type Vec2, type Vec3 } from '../../core/geometry';
+import { interpolation, type Vec3 } from '../../core/geometry';
 import { readRibbonRim } from '../../core/mesh';
 import { accessDeckThicknessM } from '../../domain/movement-network';
-import type { CityTerrainSampler } from '../city-site';
 import { defaults } from '../../../config/city-movement';
-import type { TerrainSurfaceBound } from './terrain-bound';
+import type { BridgePatchCheck } from './terrain-bound';
 
 type DeckPoint = { point: Vec3; at: number };
-type Patch = readonly [DeckPoint, DeckPoint, DeckPoint];
 
-function run(p: DeckPoint, q: DeckPoint) {
-	return Math.hypot(p.point[0] - q.point[0], p.point[1] - q.point[1]);
-}
-
-function longestEdge([a, b, c]: Patch): Patch {
-	const ab = run(a, b);
-	const bc = run(b, c);
-	const ca = run(c, a);
-	if (ab >= bc && ab >= ca) return [a, b, c];
-	return bc >= ca ? [b, c, a] : [c, a, b];
-}
-
-function enclosingStrip([ax, ay]: Vec3, [bx, by]: Vec3, [cx, cy]: Vec3) {
-	const minX = Math.min(ax, bx, cx);
-	const maxX = Math.max(ax, bx, cx);
-	const minY = Math.min(ay, by, cy);
-	const maxY = Math.max(ay, by, cy);
-	const width = maxX - minX;
-	const depth = maxY - minY;
-	const center: Vec2 = [(minX + maxX) / 2, (minY + maxY) / 2];
-	const [x, y] = center;
-	const start: Vec2 = width >= depth ? [minX, y] : [x, minY];
-	const end: Vec2 = width >= depth ? [maxX, y] : [x, maxY];
-	return {
-		start,
-		end,
-		center,
-		halfWidth: Math.min(width, depth) / 2,
-		radius: distance(center, [maxX, maxY]),
-		size: Math.max(width, depth)
-	};
+function run(a: Vec3, b: Vec3) {
+	return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 
 /** Certifies both triangles of every ribbon strip. Refines uncertain patches with a smaller
@@ -47,40 +16,37 @@ function enclosingStrip([ax, ay]: Vec3, [bx, by]: Vec3, [cx, cy]: Vec3) {
 export function bridgeClears(
 	profile: readonly DeckPoint[],
 	length: number,
-	sampleGround: CityTerrainSampler,
-	surfaceUpperM: TerrainSurfaceBound
+	patchFits: BridgePatchCheck
 ) {
 	const { bridgeAbutmentLengthM, bridgeSeatToleranceM, bridgeClearanceResolutionM } = defaults;
-	function certify(patch: Patch): boolean {
-		const [first, second, third] = patch;
-		const { start, end, center, halfWidth, radius, size } = enclosingStrip(
-			first.point,
-			second.point,
-			third.point
-		);
-		const low = Math.min(first.point[2], second.point[2], third.point[2]);
+	const halfSpanSeat = length / (2 * bridgeAbutmentLengthM);
+
+	function split(a: Vec3, b: Vec3, c: Vec3, atA: number, atB: number, atC: number) {
+		const middle = interpolation(a, b, /* Exact arithmetic: midpoint of the split edge. */ 0.5);
+		const at = (atA + atB) / 2;
+		return certify(a, middle, c, atA, at, atC) && certify(middle, b, c, at, atB, atC);
+	}
+
+	function certify(a: Vec3, b: Vec3, c: Vec3, atA: number, atB: number, atC: number): boolean {
+		const minX = Math.min(a[0], b[0], c[0]);
+		const maxX = Math.max(a[0], b[0], c[0]);
+		const minY = Math.min(a[1], b[1], c[1]);
+		const maxY = Math.max(a[1], b[1], c[1]);
+		const low = Math.min(a[2], b[2], c[2]);
 		const seat = Math.min(
 			1,
-			Math.max(first.at, second.at, third.at) / bridgeAbutmentLengthM,
-			(length - Math.min(first.at, second.at, third.at)) / bridgeAbutmentLengthM,
-			length / (2 * bridgeAbutmentLengthM)
+			Math.max(atA, atB, atC) / bridgeAbutmentLengthM,
+			(length - Math.min(atA, atB, atC)) / bridgeAbutmentLengthM,
+			halfSpanSeat
 		);
-		const dry = sampleGround(...center).waterClearance > radius;
-		const clearance = dry
-			? low - accessDeckThicknessM * seat + bridgeSeatToleranceM * (1 - seat)
-			: low - accessDeckThicknessM;
-		if (surfaceUpperM(start, end, halfWidth) <= clearance) return true;
-		if (size <= bridgeClearanceResolutionM) return false;
-		const [a, b, c] = longestEdge(patch);
-		const middle = {
-			point: interpolation(
-				a.point,
-				b.point,
-				/* Exact arithmetic: midpoint of the split edge. */ 0.5
-			),
-			at: (a.at + b.at) / 2
-		};
-		return certify([a, middle, c]) && certify([middle, b, c]);
+		const dryM = low - accessDeckThicknessM * seat + bridgeSeatToleranceM * (1 - seat);
+		if (patchFits(minX, minY, maxX, maxY, dryM, low - accessDeckThicknessM)) return true;
+		if (Math.max(maxX - minX, maxY - minY) <= bridgeClearanceResolutionM) return false;
+		const ab = run(a, b);
+		const bc = run(b, c);
+		const ca = run(c, a);
+		if (ab >= bc && ab >= ca) return split(a, b, c, atA, atB, atC);
+		return bc >= ca ? split(b, c, a, atB, atC, atA) : split(c, a, b, atC, atA, atB);
 	}
 
 	const deck = profile.map(({ point }) => point);
@@ -90,11 +56,10 @@ export function bridgeClears(
 		const [left, right] = rims[i];
 		const start = profile[i].at;
 		const end = profile[i + 1].at;
-		const a = { point: left, at: start };
-		const b = { point: right, at: start };
-		const c = { point: nextRight, at: end };
-		const d = { point: nextLeft, at: end };
 		// The underside ribbon face runs right to left around each ring.
-		return certify([b, a, d]) && certify([b, d, c]);
+		return (
+			certify(right, left, nextLeft, start, start, end) &&
+			certify(right, nextLeft, nextRight, start, end, end)
+		);
 	});
 }

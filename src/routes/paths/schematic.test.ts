@@ -46,7 +46,7 @@ const cases = [
 
 describe('Paths teaching schematic', () => {
 	test('the page and its graph have no city or valley dependency', async () => {
-		for (const file of ['./schematic.ts', './+page.svelte']) {
+		for (const file of ['./schematic.ts', './schematic/+page.svelte']) {
 			const source = await Bun.file(new URL(file, import.meta.url)).text();
 			expect(source).not.toMatch(
 				/\b(?:CitySite|CityGrid|CityColumns?|ValleyDemo|createCitySite|readCityGrid|readCityColumns)\b|(?:world\/(?:city-site|city-movement)|domain\/(?:city-volume|valley)|scene\/(?:city-volume-projection|valley-projection))/

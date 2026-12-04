@@ -6,7 +6,7 @@ import { createCitySite, readCityGrid, type CityTerrainSampler } from '../city-s
 import { createLocalCityRailSurvey, createCityBridge } from './index';
 import { occupiedClearance } from './clearance';
 import { stationDockClear } from './links';
-import { readSurfaceBound } from './terrain-bound';
+import { createBridgePatchCheck, readSurfaceBound } from './terrain-bound';
 
 function rectangle([x, y]: Vec2, [u, v]: Vec2, halfWidth: number) {
 	const run = Math.hypot(u - x, v - y);
@@ -141,4 +141,30 @@ test('requires a conservative alternate terrain bound and clears a crest between
 	expect(heightAt(4)).toBe(0);
 	expect(survey.readSpanUpperM([0, 0], [8, 0], 3)).toBe(crestM);
 	expect((line?.points[0][2] ?? 0) - railDeckThicknessM).toBeGreaterThan(crestM);
+});
+
+test('bridge patch fast path keeps the valley strip bound and closed clearance threshold', () => {
+	const site = createCitySite();
+	const fits = createBridgePatchCheck(site);
+	const readBound = readSurfaceBound(site);
+	if (!fits || !readBound) throw new Error('Expected the valley terrain bound');
+	const boxes = [
+		[52.126, 192.162, 53.75, 192.25],
+		[122.1, 232.61, 123.11, 237.8],
+		[52, 192, 60, 200],
+		[52, 192, 61, 200],
+		[52, 192, 52, 192]
+	] as const;
+	for (const [minX, minY, maxX, maxY] of boxes) {
+		const x = (minX + maxX) / 2;
+		const y = (minY + maxY) / 2;
+		const width = maxX - minX;
+		const depth = maxY - minY;
+		const bound =
+			width >= depth
+				? readBound([minX, y], [maxX, y], depth / 2)
+				: readBound([x, minY], [x, maxY], width / 2);
+		expect(fits(minX, minY, maxX, maxY, bound, bound)).toBe(true);
+		expect(fits(minX, minY, maxX, maxY, bound - 0.000001, bound - 0.000001)).toBe(false);
+	}
 });

@@ -5,7 +5,7 @@ import { accessDeckThicknessM, type MovementNode } from '../../domain/movement-n
 import type { CitySite, CityTerrainSampler } from '../city-site';
 import { defaults } from '../../../config/city-movement';
 import { link, type Link } from './links';
-import { readSurfaceBound, type TerrainSurfaceBound } from './terrain-bound';
+import { createBridgePatchCheck, type BridgePatchCheck } from './terrain-bound';
 import { bridgeClears } from './bridge-clearance';
 
 function run(a: Vec3, b: Vec3) {
@@ -121,14 +121,13 @@ function gradeFits(deck: readonly Vec3[]) {
 function clearBridge(
 	path: readonly Vec3[],
 	sampleGround: CityTerrainSampler,
-	surfaceUpperM: TerrainSurfaceBound
+	patchFits: BridgePatchCheck
 ) {
 	const survey = raisedBridgeProfiles(path, sampleGround);
 	if (!survey) return undefined;
 	for (const profile of survey.profiles) {
 		const deck = profile.map(({ point }) => point);
-		if (gradeFits(deck) && bridgeClears(profile, survey.length, sampleGround, surfaceUpperM))
-			return deck;
+		if (gradeFits(deck) && bridgeClears(profile, survey.length, patchFits)) return deck;
 	}
 	return undefined;
 }
@@ -160,20 +159,6 @@ function bridgeBearings(
 	return supports;
 }
 
-function shareCenterProbe(sample: CityTerrainSampler): CityTerrainSampler {
-	let lastX = NaN;
-	let lastY = NaN;
-	let reading: ReturnType<CityTerrainSampler>;
-	return (x, y) => {
-		if (x !== lastX || y !== lastY) {
-			reading = sample(x, y);
-			lastX = x;
-			lastY = y;
-		}
-		return reading;
-	};
-}
-
 /** Profiles a bridge between fixed landing nodes. Returns undefined if the full deck and
  * its abutments cannot be certified against the surface bound within the maximum grade. */
 export function createCityBridge(
@@ -183,15 +168,10 @@ export function createCityBridge(
 	via: readonly Vec3[],
 	site: Pick<CitySite, 'sampleGround' | 'readSurfaceUpperM' | 'valley'>
 ) {
-	// A refined patch often uses its dry-bank probe as its only span probe too.
-	const ground =
-		site.valley && !site.readSurfaceUpperM
-			? { valley: site.valley, sampleGround: shareCenterProbe(site.sampleGround) }
-			: site;
-	const { sampleGround } = ground;
-	const surfaceUpperM = readSurfaceBound(ground);
-	if (!surfaceUpperM) return undefined;
-	const deck = clearBridge([from.position, ...via, to.position], sampleGround, surfaceUpperM);
+	const patchFits = createBridgePatchCheck(site);
+	if (!patchFits) return undefined;
+	const { sampleGround } = site;
+	const deck = clearBridge([from.position, ...via, to.position], sampleGround, patchFits);
 	if (!deck) return undefined;
 	return link(
 		'bridge/' + id,
