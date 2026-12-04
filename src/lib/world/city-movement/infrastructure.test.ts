@@ -85,6 +85,18 @@ test('the bridge area bound catches a crest between one-meter probes', () => {
 	expect(createCityBridge('unbounded', from, to, [], createCitySite(ground))).toBeUndefined();
 });
 
+test('a rising right-angle bridge clears terrain against the underside diagonal', () => {
+	const from: MovementNode = { id: 'west', position: [0, 0, 9.708], level: 'ground' };
+	const bend = [16, 0, 11.628] as const;
+	const to: MovementNode = { id: 'south', position: [16, -16, 13.548], level: 'ground' };
+	const { site } = spikeTerrain([14.5, 0], 10.9);
+	const flat = spikeTerrain([14.5, 0], 0).site;
+	// At the spike, the mesh underside sits at 10.798 m. The top face's diagonal
+	// would place the underside higher, leaving the hidden collision undetected.
+	expect(createCityBridge('clear-bend', from, to, [bend], flat)).toBeDefined();
+	expect(createCityBridge('blocked-bend', from, to, [bend], site)).toBeUndefined();
+});
+
 test('the full dock width catches a crest between its centerline and edge', () => {
 	const top: MovementNode = { id: 'stair', position: [0, 0, 10], level: 2 };
 	const platform: MovementNode = { id: 'platform', position: [10, 0, 10], level: 2 };

@@ -89,6 +89,7 @@ export function bridgeClears(
 		const b = { point: right, at: start };
 		const c = { point: nextRight, at: end };
 		const d = { point: nextLeft, at: end };
-		return certify([a, b, c]) && certify([a, c, d]);
+		// The underside ribbon face runs right to left around each ring.
+		return certify([b, a, d]) && certify([b, d, c]);
 	});
 }
