@@ -9,8 +9,9 @@ import {
 	unitVector,
 	type Vec3
 } from '../../core/geometry';
-import { hasDockAperture, hasDockClearance } from '../face-dock';
+import { hasDockClearance } from '../face-dock';
 import { moduleInsetM, type ModulePort } from '../module-body';
+import { hasPortOpening } from './opening';
 import type { ConnectionGeometry, ConnectionSite, PortPair } from './types';
 
 const up: Vec3 = /* Exact arithmetic: world Z basis. */ [0, 0, 1];
@@ -58,18 +59,6 @@ export function buildGangwayDeck([a, b]: PortPair, context: ConnectionSite) {
 	return { from: deckEnd(a, side, z), to: deckEnd(b, side, z) };
 }
 
-function meetsOpening(port: ModulePort, end: readonly Vec3[]) {
-	// Exact geometry: the first two vertices are the top edge of the deck.
-	return end.slice(0, 2).every((point) => {
-		const local = displacement(port.frame.origin, point);
-		return hasDockAperture(
-			port.aperture,
-			[dotProduct(local, port.frame.u), dotProduct(local, port.frame.v)],
-			defaults.apertureToleranceM
-		);
-	});
-}
-
 export function readGangwayClearance(
 	[a, b]: PortPair,
 	{ from, to }: ConnectionGeometry,
@@ -81,6 +70,11 @@ export function readGangwayClearance(
 		const reserved = bounds(site.space.boundary(gap).flatMap(({ loop }) => loop));
 		if (!deck || !reserved || !hasDockClearance(deck, [reserved])) return 'no shared empty gap';
 	}
-	if (!meetsOpening(a, from) || !meetsOpening(b, to)) return 'deck misses an opening';
+	// The first two vertices are the top edge of the deck at each end.
+	if (
+		!hasPortOpening(a, from.slice(0, 2), defaults.apertureToleranceM) ||
+		!hasPortOpening(b, to.slice(0, 2), defaults.apertureToleranceM)
+	)
+		return 'deck misses an opening';
 	return undefined;
 }

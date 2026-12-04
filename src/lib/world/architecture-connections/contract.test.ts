@@ -57,3 +57,15 @@ test('the placement list returned after blocking a span can never revive that pl
 	expect(reopened.placed).toEqual([]);
 	expect(reopened.connections.map(({ spec }) => spec.source)).toEqual(['suggested', 'suggested']);
 });
+
+test('a suggested spec supplied as a placement does not persist or render with suggestions off', () => {
+	const { open } = fixture();
+	const [suggested] = example().connections;
+	expect(suggested.spec.source).toBe('suggested');
+	const layout = architectureConnections.connect(
+		{ site: open, placed: [suggested.spec] },
+		{ suggestions: false }
+	);
+	expect(layout.placed).toEqual([]);
+	expect(layout.connections).toEqual([]);
+});

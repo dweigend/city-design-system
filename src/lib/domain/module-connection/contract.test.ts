@@ -56,3 +56,29 @@ test('a narrow aperture or a reserved gap rejects the same gangway for placement
 	withoutLeft.delete('left');
 	expect(pruneConnections({ ...open, occupancy: withoutLeft }, [placed])).toEqual([]);
 });
+
+test('collar clearance and placement reject a tiny opening in either port order', () => {
+	const open = fixture();
+	const spec = matchPorts(open).find(({ kind }) => kind === 'collar');
+	if (!spec) throw new Error('Expected the shared cap collar');
+	const [a, b] = spec.ends;
+	const narrow = {
+		...open,
+		bodies: open.bodies.map((body) => ({
+			...body,
+			ports: body.ports.map((port) =>
+				port.owner === b.module && port.socket === b.socket
+					? { ...port, aperture: port.aperture.map(([u, v]) => [u / 100, v / 100] as const) }
+					: port
+			)
+		}))
+	};
+	for (const ends of [
+		[a, b],
+		[b, a]
+	] as const) {
+		expect(checkClearance({ ...spec, ends }, narrow).clear).toBe(false);
+		expect(placeConnection(narrow, ...ends)).toBeUndefined();
+	}
+	expect(matchPorts(narrow).map(({ kind }) => kind)).toEqual(['gangway']);
+});

@@ -16,21 +16,49 @@ export function readModuleCells(site: ModuleSite, occupancy: Occupancy) {
 	return new Map([...modules].sort(([a], [b]) => compareIds(a, b)));
 }
 
-const idNumber = (id: string) => Number(id.slice(1));
-const compareIds = (a: string, b: string) => idNumber(a) - idNumber(b) || (a < b ? -1 : +(a > b));
+function readIdNumber(id: string) {
+	if (!/^m[1-9]\d*$/.test(id)) return undefined;
+	const value = Number(id.slice(1));
+	return Number.isSafeInteger(value) ? value : undefined;
+}
 
-/** Module ID of a counter value: `m` and the number. */
-const moduleId = (counter: number) => `m${counter}`;
+function compareIds(a: string, b: string) {
+	const first = readIdNumber(a) ?? Infinity;
+	const second = readIdNumber(b) ?? Infinity;
+	if (first === second) return a < b ? -1 : +(a > b);
+	return first < second ? -1 : 1;
+}
 
-/** The first counter value above every module ID in the occupancy. A study keeps its counter
- * from then on, so a deleted ID is never handed out again. */
+function validateCounter(counter: number) {
+	if (!Number.isSafeInteger(counter) || counter < 0)
+		throw new RangeError('Expected a safe non-negative module counter');
+}
+
+/** The first counter value above the generated IDs in the occupancy. */
 function readFirstCounter(occupancy: Occupancy) {
-	return (
-		[...occupancy.values()].reduce(
-			(highest, id) => Math.max(highest, idNumber(id)),
-			/* Exact arithmetic: m1 is the first module ID. */ 0
-		) + 1
-	);
+	let highest = 0;
+	for (const id of occupancy.values()) highest = Math.max(highest, readIdNumber(id) ?? 0);
+	return highest + 1;
+}
+
+/** Reserves existing IDs and advances the same counter through every allocation in an edit. */
+function createModuleIds(occupancy: Occupancy, counter: number) {
+	validateCounter(counter);
+	const reserved = new Set(occupancy.values());
+	let cursor = Math.max(counter, /* Exact arithmetic: generated IDs start at m1. */ 1);
+	return {
+		take() {
+			while (reserved.has(`m${cursor}`)) {
+				cursor++;
+				validateCounter(cursor);
+			}
+			const id = `m${cursor}`;
+			cursor++;
+			validateCounter(cursor);
+			return id;
+		},
+		readCounter: () => cursor
+	};
 }
 
 /** Whether the building rights let one body cover all these parcels. */
@@ -52,8 +80,8 @@ function canJoin(site: ModuleSite, occupancy: Occupancy, module: string, cell: C
 }
 
 /** Adds an empty cell: it joins `into` when allowed, otherwise it starts a new module with the
- * ID of `counter`. Returns the occupancy, the module the cell now belongs to and the next
- * counter. Unknown or occupied cells throw. */
+ * first available ID from the supplied counter. Returns the occupancy, the cell's module
+ * and the next counter. Unknown or occupied cells throw. */
 function addCell(
 	site: ModuleSite,
 	occupancy: Occupancy,
@@ -61,37 +89,42 @@ function addCell(
 	counter: number,
 	into?: string
 ) {
+	validateCounter(counter);
 	const address = site.space.cell(cell);
 	if (!address) throw new RangeError(`Unknown cell ${cell}`);
 	if (occupancy.has(cell)) throw new RangeError(`Occupied cell ${cell}`);
 	if (!rightsPermit(site, new Set(address.parcels)))
 		throw new RangeError(`Missing building rights for ${cell}`);
-	const joins = into !== undefined && canJoin(site, occupancy, into, cell);
-	const module = joins ? into : moduleId(counter);
+	if (into !== undefined && canJoin(site, occupancy, into, cell))
+		return { occupancy: new Map(occupancy).set(cell, into) as Occupancy, module: into, counter };
+	const ids = createModuleIds(occupancy, counter);
+	const module = ids.take();
 	return {
 		occupancy: new Map(occupancy).set(cell, module) as Occupancy,
 		module,
-		counter: joins ? counter : counter + 1
+		counter: ids.readCounter()
 	};
 }
 
 /** Removes a cell. A module split into several face-connected parts keeps its ID on the part
  * holding its first cell; every other part takes the next counter ID. */
 function removeCell(site: ModuleSite, occupancy: Occupancy, cell: CellRef, counter: number) {
+	validateCounter(counter);
 	const module = occupancy.get(cell);
 	if (module === undefined) return { occupancy, counter };
 	const remaining = new Map(occupancy);
 	remaining.delete(cell);
 	const rest = site.space.cells.flatMap(({ id }) => (remaining.get(id) === module ? [id] : []));
-	return relabelComponents(site, remaining, [[module, rest]], counter);
+	return relabelComponents(site, remaining, [[module, rest]], createModuleIds(occupancy, counter));
 }
 
 /** Applies a preset fill, discarding cells without rights and splitting disconnected bodies.
  * Groups within each planned body are allocated in fill order, then split in address order. */
 function applyOccupancy(site: ModuleSite, planned: Occupancy, counter?: number) {
+	if (counter !== undefined) validateCounter(counter);
 	const permitted = new Map<CellRef, string>();
 	const first = readFirstCounter(planned);
-	let cursor = Math.max(counter ?? first, first);
+	const ids = createModuleIds(planned, Math.max(counter ?? first, first));
 	for (const [module, fills] of Map.groupBy(planned, ([, id]) => id)) {
 		const groups = [{ id: module, parcels: new Set<string>() }];
 		for (const [cell] of fills) {
@@ -103,14 +136,14 @@ function applyOccupancy(site: ModuleSite, planned: Occupancy, counter?: number) 
 				rightsPermit(site, new Set([...candidate.parcels, ...parcels]))
 			);
 			if (!group) {
-				group = { id: moduleId(cursor++), parcels: new Set<string>() };
+				group = { id: ids.take(), parcels: new Set<string>() };
 				groups.push(group);
 			}
 			for (const parcel of parcels) group.parcels.add(parcel);
 			permitted.set(cell, group.id);
 		}
 	}
-	return relabelComponents(site, permitted, readModuleCells(site, permitted), cursor);
+	return relabelComponents(site, permitted, readModuleCells(site, permitted), ids);
 }
 
 /** Applies presets and edits to module occupancy, with an explicit ID counter. */
@@ -120,19 +153,18 @@ function relabelComponents(
 	site: ModuleSite,
 	occupancy: Occupancy,
 	modules: Iterable<readonly [string, readonly CellRef[]]>,
-	counter: number
+	ids: ReturnType<typeof createModuleIds>
 ) {
-	let next = counter;
 	const updated = new Map(occupancy);
 	for (const [module, cells] of modules) {
 		const seen = new Set<CellRef>();
 		for (const [index, start] of cells.entries()) {
 			if (seen.has(start)) continue;
-			const id = index === 0 ? module : moduleId(next++);
+			const id = index === 0 ? module : ids.take();
 			for (const part of readPart(site, occupancy, module, start, seen)) updated.set(part, id);
 		}
 	}
-	return { occupancy: updated as Occupancy, counter: next };
+	return { occupancy: updated as Occupancy, counter: ids.readCounter() };
 }
 
 /** The face-connected cells of one module reached from a start cell, marked as seen. */

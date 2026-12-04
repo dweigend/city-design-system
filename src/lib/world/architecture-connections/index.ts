@@ -10,7 +10,7 @@ import {
 } from '../../domain/module-connection';
 import type { PortRef } from '../../domain/module-body';
 
-/** Existing placements and an optional ordered pair for an explicit placement. */
+/** Existing placements and an optional ordered pair for an explicit placement. Suggestions are discarded from the placement input. */
 export type ConnectionInput = Readonly<{
 	site: ConnectionSite;
 	placed: readonly ConnectionSpec[];
@@ -32,7 +32,7 @@ function connect(
 		const result = fitConnection(spec, site);
 		return result.fits ? [{ spec, fit: result }] : [];
 	};
-	const kept = placed.flatMap(fit);
+	const kept = placed.flatMap((spec) => (spec.source === 'placed' ? fit(spec) : []));
 	const taken = new Set(kept.map(({ spec }) => readConnectionKey(spec.ends)));
 	const placement =
 		ends && !taken.has(readConnectionKey(ends))

@@ -70,3 +70,36 @@ test('a rigid union exposes oriented owner-bound ports only on its outer dockabl
 		modulePorts.definePort({ ...body, patches: [{ ...roof, dockable: false }] }, roof.id)
 	).toBeUndefined();
 });
+
+test('custom occupancy IDs keep a valid counter and generated IDs skip occupied ones', () => {
+	const site = fixture();
+	const state = applyOccupancy(site, new Map([['west', 'house']]));
+	expect(state.counter).toBe(1);
+	const east = addCell(site, state.occupancy, 'east', state.counter);
+	expect(east.module).toBe('m1');
+	const seam = addCell(site, east.occupancy, 'seam', state.counter);
+	expect(seam.module).toBe('m2');
+	const upper = addCell(site, seam.occupancy, 'upper', seam.counter);
+	expect(upper.module).toBe('m3');
+	expect([...readModuleCells(site, upper.occupancy)]).toEqual([
+		['m1', ['east']],
+		['m2', ['seam']],
+		['m3', ['upper']],
+		['house', ['west']]
+	]);
+	const imported = new Map([
+		['west', 'm01'],
+		['east', 'm9007199254740992']
+	]);
+	expect(applyOccupancy(site, imported).counter).toBe(1);
+});
+
+test('occupancy operations reject invalid explicit counters before editing', () => {
+	const site = fixture();
+	const occupancy = new Map([['west', 'house']]);
+	for (const counter of [NaN, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+		expect(() => applyOccupancy(site, occupancy, counter)).toThrow(RangeError);
+		expect(() => addCell(site, occupancy, 'east', counter)).toThrow(RangeError);
+		expect(() => removeCell(site, occupancy, 'west', counter)).toThrow(RangeError);
+	}
+});

@@ -74,7 +74,7 @@ function placeConnection(site: ConnectionSite, a: PortRef, b: PortRef): Connecti
 
 /** Removes blocked or orphaned placements. Persist the returned list after an occupancy edit. */
 function pruneConnections(site: ConnectionSite, placed: readonly ConnectionSpec[]) {
-	return placed.filter((spec) => fitConnection(spec, site).fits);
+	return placed.filter((spec) => spec.source === 'placed' && fitConnection(spec, site).fits);
 }
 
 /** Matches and checks ports, creates placed specs and prunes them after occupancy changes. */
