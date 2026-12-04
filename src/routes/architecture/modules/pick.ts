@@ -1,5 +1,5 @@
 import { crossProduct, displacement, dotProduct, type Vec3 } from '../../../lib/core/geometry';
-import type { CellRef } from './address';
+import type { CellRef } from '../../../lib/domain/address-space';
 import type { BodyPatch, ModuleBody } from './modules';
 
 type Ray = Readonly<{ origin: Vec3; direction: Vec3 }>;
@@ -21,14 +21,6 @@ function triangleDistance({ origin, direction }: Ray, a: Vec3, b: Vec3, c: Vec3)
 	return t > 0 ? t : Infinity;
 }
 
-/** Distance along the ray to a convex patch loop, or Infinity. */
-export function readPatchDistance(ray: Ray, loop: readonly Vec3[]) {
-	let nearest = Infinity;
-	for (let i = 1; i + 1 < loop.length; i++)
-		nearest = Math.min(nearest, triangleDistance(ray, loop[0], loop[i], loop[i + 1]));
-	return nearest;
-}
-
 /** What a click hits: a face of a module body, with its cell and port socket, or an empty cell
  * offered for growth. */
 export type StudyHit =
@@ -39,12 +31,22 @@ export type StudyHit =
 export function pickStudy(
 	ray: Ray,
 	bodies: readonly ModuleBody[],
-	growth: readonly (readonly BodyPatch[])[]
+	growth: readonly (readonly BodyPatch[])[],
+	portsOnly = false
 ): StudyHit | undefined {
 	let nearest = Infinity;
 	let hit: StudyHit | undefined;
-	const test = (patch: BodyPatch, found: () => StudyHit) => {
-		const distance = readPatchDistance(ray, patch.inset);
+	const test = (patch: BodyPatch, found: () => StudyHit | undefined) => {
+		const distance = Math.min(
+			...patch.triangles.map(([a, b, c]) =>
+				triangleDistance(
+					ray,
+					patch.inset[patch.vertices.indexOf(a)],
+					patch.inset[patch.vertices.indexOf(b)],
+					patch.inset[patch.vertices.indexOf(c)]
+				)
+			)
+		);
 		if (distance < nearest) {
 			nearest = distance;
 			hit = found();
@@ -52,7 +54,10 @@ export function pickStudy(
 	};
 	for (const body of bodies)
 		for (const patch of body.patches)
-			test(patch, () => ({ kind: 'module', module: body.id, cell: patch.cell, socket: patch.id }));
+			test(patch, () => {
+				if (portsOnly && !body.ports.some(({ socket }) => socket === patch.id)) return undefined;
+				return { kind: 'module', module: body.id, cell: patch.cell, socket: patch.id };
+			});
 	for (const patches of growth)
 		for (const patch of patches) test(patch, () => ({ kind: 'growth', cell: patch.cell }));
 	return hit;

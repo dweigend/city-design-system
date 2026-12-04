@@ -7,8 +7,13 @@ export const storeysPerLevel = cityVolumeConfig.storeysPerLevel;
 /** Default spacing of common upper level planes, in meters. */
 export const levelHeight: number = cityVolumeConfig.levelHeightM;
 
-/** Lattice address in world meters. Ground contact marks a joint clamped to sampled terrain. */
-export type LatticePoint = Readonly<{ id: string; position: Vec3; groundContact?: true }>;
+/** Lattice address in world meters. Ground contact marks a terrain-clamped joint. A foundation foot stands on a structural cap. */
+export type LatticePoint = Readonly<{
+	id: string;
+	position: Vec3;
+	groundContact?: true;
+	foundationFoot?: true;
+}>;
 /** The index of a point on the common level grid. */
 export function planeIndex(datumZ: number, z: number, levelHeightM = levelHeight) {
 	const index = (z - datumZ) / levelHeightM;

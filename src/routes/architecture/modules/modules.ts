@@ -9,9 +9,14 @@ import {
 } from '../../../lib/core/geometry';
 import { createObjectPort, objectPortVersion, type ObjectPort } from '../../../lib/core/object';
 import { defaults } from '../../../config/module-study';
-import { readLoopCentre, readLoopNormal, type CellRef, type FacePatch } from './address';
+import {
+	readLoopCentre,
+	readLoopNormal,
+	type CellRef,
+	type FacePatch
+} from '../../../lib/domain/address-space';
 import { readModuleCells, type Occupancy } from './occupancy';
-import type { Site } from './site';
+import type { Site } from './study-site';
 
 /** Where a port faces: a side, the floor or the roof of its body. */
 export type PortFacing = 'side' | 'floor' | 'roof';
@@ -80,15 +85,14 @@ export function readBodyPatches(site: Site, cells: readonly CellRef[]): BodyPatc
 			.map((patch) => ({ ...patch, cell }))
 	);
 	const normals = new Map<string, Vec3[]>();
-	for (const { loop, normal } of outer)
-		for (const point of loop)
-			normals.set(pointKey(point), [...(normals.get(pointKey(point)) ?? []), normal]);
+	for (const { vertices, normal } of outer)
+		for (const vertex of vertices) normals.set(vertex, [...(normals.get(vertex) ?? []), normal]);
 	const shifts = new Map(
 		[...normals].map(([key, found]) => [key, cornerShift(distinct(found))] as const)
 	);
 	return outer.map((patch) => ({
 		...patch,
-		inset: patch.loop.map((point) => sum(point, shifts.get(pointKey(point)) as Vec3))
+		inset: patch.loop.map((point, i) => sum(point, shifts.get(patch.vertices[i]) as Vec3))
 	}));
 }
 
@@ -101,6 +105,7 @@ function faceFrame(loop: readonly Vec3[], normal: Vec3) {
 }
 
 function readPort(module: string, patch: BodyPatch): ObjectPort<PortRole> | undefined {
+	if (!patch.dockable) return undefined;
 	const frame = faceFrame(patch.inset, patch.normal);
 	const aperture = patch.inset
 		.map((point): Vec2 => {

@@ -1,5 +1,5 @@
-import { readNeighbours, type CellRef } from './address';
-import type { Site } from './site';
+import { readNeighbours, type CellRef } from '../../../lib/domain/address-space';
+import type { Site } from './study-site';
 
 /** Which module reserves each occupied cell. Several cells may name one module ID: a module ID
  * is one body (GRID-7, FORM-12). */
@@ -8,7 +8,7 @@ export type Occupancy = ReadonlyMap<CellRef, string>;
 /** The cells of every module, modules in ID order, cells in address order. */
 export function readModuleCells(site: Site, occupancy: Occupancy) {
 	const modules = new Map<string, CellRef[]>();
-	for (const cell of site.space.cells) {
+	for (const { id: cell } of site.space.cells) {
 		const id = occupancy.get(cell);
 		if (id !== undefined) modules.set(id, [...(modules.get(id) ?? []), cell]);
 	}
@@ -39,8 +39,10 @@ export function canJoin(site: Site, occupancy: Occupancy, module: string, cell: 
 	if (occupancy.has(cell)) return false;
 	if (!readNeighbours(site.space, cell).some((next) => occupancy.get(next) === module))
 		return false;
-	const parcels = new Set([site.parcelOf(cell)]);
-	for (const [other, id] of occupancy) if (id === module) parcels.add(site.parcelOf(other));
+	const parcels = new Set(site.space.cell(cell)?.parcels);
+	for (const [other, id] of occupancy)
+		if (id === module)
+			for (const parcel of site.space.cell(other)?.parcels ?? []) parcels.add(parcel);
 	return rightsPermit(site, parcels);
 }
 
@@ -54,8 +56,11 @@ export function addCell(
 	counter: number,
 	into?: string
 ) {
-	if (!site.space.cells.includes(cell)) throw new RangeError(`Unknown study cell ${cell}`);
+	const address = site.space.cell(cell);
+	if (!address) throw new RangeError(`Unknown study cell ${cell}`);
 	if (occupancy.has(cell)) throw new RangeError(`Occupied study cell ${cell}`);
+	if (!rightsPermit(site, new Set(address.parcels)))
+		throw new RangeError(`Missing building rights for ${cell}`);
 	const joins = into !== undefined && canJoin(site, occupancy, into, cell);
 	const module = joins ? into : moduleId(counter);
 	return {
@@ -74,7 +79,7 @@ export function removeCell(site: Site, occupancy: Occupancy, cell: CellRef, coun
 	const remaining = new Map(occupancy);
 	remaining.delete(cell);
 	const updated = new Map(remaining);
-	const rest = site.space.cells.filter((other) => remaining.get(other) === module);
+	const rest = site.space.cells.flatMap(({ id }) => (remaining.get(id) === module ? [id] : []));
 	const seen = new Set<CellRef>();
 	for (const [index, start] of rest.entries()) {
 		if (seen.has(start)) continue;
@@ -107,7 +112,8 @@ function readPart(
  * when nothing is built (interpretation `growth`). In address order. */
 export function readGrowthCells(site: Site, occupancy: Occupancy): readonly CellRef[] {
 	const { space } = site;
-	if (!occupancy.size) return space.cells.filter((cell) => space.levelOf(cell) === 0);
+	const permitted = space.cells.filter(({ parcels }) => rightsPermit(site, new Set(parcels)));
+	if (!occupancy.size) return permitted.flatMap(({ id, level }) => (level === 0 ? [id] : []));
 	const offered = new Set([...occupancy.keys()].flatMap((cell) => readNeighbours(space, cell)));
-	return space.cells.filter((cell) => offered.has(cell) && !occupancy.has(cell));
+	return permitted.flatMap(({ id }) => (offered.has(id) && !occupancy.has(id) ? [id] : []));
 }

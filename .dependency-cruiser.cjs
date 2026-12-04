@@ -7,6 +7,8 @@ const layers = {
 	domain: ['domain', 'core']
 };
 const configOwners = {
+	'lib/domain/address-space': 'address-space',
+	'lib/world/architecture-site': 'architecture-site',
 	'lib/domain/sandbox-document': 'sandbox-document',
 	'lib/core/geometry': 'geometry',
 	'lib/core/random': 'random',

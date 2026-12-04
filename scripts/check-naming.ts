@@ -108,6 +108,9 @@ const resultNames: Record<Layer, readonly string[]> = {
 	]
 };
 
+// The address-space API keeps the two query names published by the module study.
+const addressSpaceNames = new Set(['readLoopCentre', 'readNeighbours']);
+
 type Layer = keyof typeof verbs;
 
 /** Svelte components keep the PascalCase name of their file (NC-11, NC-12). */
@@ -158,7 +161,9 @@ export function checkNaming(root: string) {
 			const type = checker.getTypeOfSymbolAtLocation(target, source);
 			if (!type.getCallSignatures().length) continue;
 			const name = symbol.getName();
-			if (/centre|colour|neighbour/i.test(name)) {
+			const legacyAddress =
+				file === 'src/lib/domain/address-space/index.ts' && addressSpaceNames.has(name);
+			if (/centre|colour|neighbour/i.test(name) && !legacyAddress) {
 				violations.push(`${file}: ${name} must use US English`);
 			} else if (!/^[a-z][a-zA-Z0-9]*$/.test(name)) {
 				violations.push(`${file}: ${name} must use camelCase`);

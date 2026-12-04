@@ -2,11 +2,11 @@ import { createCatalog } from '../../../lib/core/catalog';
 import { displacement, scaled, sum, type Vec3 } from '../../../lib/core/geometry';
 import { readPortPoint, type ObjectPort } from '../../../lib/core/object';
 import { defaults, interpretations } from '../../../config/module-study';
-import { readLoopCentre } from './address';
+import { readLoopCentre } from '../../../lib/domain/address-space';
 import { readGangwayDeck } from './gangway-deck';
 import { indexPorts, refKey, toRef, type ModuleBody, type PortRef, type PortRole } from './modules';
 import type { Occupancy } from './occupancy';
-import type { Site } from './site';
+import type { Site } from './study-site';
 
 /** A connection between concrete ports, placed by the designer or suggested from contact. */
 export type ConnectionSpec = Readonly<{

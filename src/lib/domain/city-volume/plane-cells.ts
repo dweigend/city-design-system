@@ -149,7 +149,10 @@ const cellSolids: Record<string, (context: Context, column: StructuralColumn) =>
 	[medialPlan]: (c, column) =>
 		frustum(polygon(c, column, c.at('plan')), medial(c, column, c.at('medial'))),
 	[encodePair('foot', 'medial')]: (c, column) =>
-		pyramid(medial(c, column, c.at('medial')), c.joints.centre(column.planCellId, c.at('foot')))
+		pyramid(
+			medial(c, column, c.at('medial')),
+			c.joints.centre(column.planCellId, c.at('foot'), true)
+		)
 };
 
 /** Between plan and dual planes, every inner plan edge spans a tetrahedron to its two centres. */
@@ -164,7 +167,7 @@ function addEdgeTetrahedra(c: Context) {
 			[a, e, d],
 			[b, d, e]
 		];
-		c.add(`edge/${key}/level/${c.level}`, c.bay([...cells].sort()[0]), faces);
+		c.add(`edge/${key}/level/${c.level}`, c.bay([...cells].sort()[0]), faces, cells);
 	}
 }
 
@@ -179,7 +182,8 @@ function addCornerPyramids(c: Context, onCentres: boolean) {
 		c.add(
 			`vertex/${ring.corner.id}/level/${c.level}`,
 			c.bay([...ring.cells].sort()[0]),
-			pyramid(base, apex)
+			pyramid(base, apex),
+			ring.cells
 		);
 	}
 }
@@ -212,7 +216,7 @@ export function addLayer(
 		const column = required(topology.columns.get(id), 'lattice column');
 		if (kinds === planPair) {
 			const at = footLevel(id, level);
-			addPlanBay(c, column, at === undefined ? undefined : joints.centre(id, at));
+			addPlanBay(c, column, at === undefined ? undefined : joints.centre(id, at, true));
 			continue;
 		}
 		if (!cellSolid)
@@ -226,4 +230,9 @@ export function addLayer(
 	if (kinds === centrePlan || kinds === medialPlan) addCornerPyramids(c, kinds === centrePlan);
 }
 
-export type Add = (id: string, bay: string, faces: readonly (readonly Joint[])[]) => void;
+export type Add = (
+	id: string,
+	bay: string,
+	faces: readonly (readonly Joint[])[],
+	planCells?: readonly string[]
+) => void;

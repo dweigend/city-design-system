@@ -4,7 +4,7 @@ import { readModuleBodies, refKey, type PortRef } from './modules';
 import { addCell, removeCell } from './occupancy';
 import type { StudyHit } from './pick';
 import { prunePlaced } from './projection';
-import type { Site } from './site';
+import type { Site } from './study-site';
 
 /** The built state and the transient picks of the page. */
 export type StudySession = Readonly<{

@@ -317,9 +317,9 @@ const forms: DesignPrinciple[] = [
 		id: 'FORM-12',
 		page: 'forms',
 		title: 'One module, many cells',
-		rule: 'One module can occupy several connected cells across storeys and parcel boundaries wherever ownership and access permit.',
+		rule: 'One module can occupy connected atomic solids across storeys and parcel boundaries wherever building rights and access permit.',
 		reason:
-			'A body is defined by its module ID, not by the cell it happens to sit in, so a hall or a bridge house can cross a seam without inner joints. Parcels that share building rights let one body span them; without shared rights the seam stays a boundary.',
+			'A bay groups solids, and a module ID joins occupied solids into one body without internal joints. A solid that crosses a boundary, such as an antiprism edge tetrahedron, records every parcel it touches so building rights apply to all of them.',
 		decided: '2026-12-04',
 		demo: { route: '/architecture/modules', label: 'Span one body across two parcels' }
 	},
@@ -399,9 +399,9 @@ const grid: DesignPrinciple[] = [
 		id: 'GRID-7',
 		page: 'grid',
 		title: 'Every cell is a spanned space',
-		rule: 'Every cell of the 3D city grid is a spanned space, a polyhedron such as a tetrahedron, hexahedron, octahedron, pyramid, dodecahedron or icosahedron, that stays free or is reserved for exactly one module, while a connection such as a gangway only crosses a free cell.',
+		rule: 'An atomic lattice solid is the smallest occupiable cell, and it stays free or is reserved for one module only.',
 		reason:
-			'The spanned space appears already when the city is generated, not as a special object. Modules hold cells exclusively, and several cells may name the same module ID, which makes them one body without joints inside. Paths, bridges and gangways do not reserve a cell; they pass through free cells between the bodies they join.',
+			'The lattice gives every solid its own address when the city is generated. Paths, bridges and gangways pass through free cells between the bodies they join. Thin structural frames and outer shells can host modules alongside this exclusive cell occupancy.',
 		decided: '2026-12-04',
 		demo: { route: '/architecture/modules', label: 'Grow one module over several cells' }
 	},

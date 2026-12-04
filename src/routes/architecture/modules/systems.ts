@@ -1,4 +1,3 @@
-import type { Vec3 } from '../../../lib/core/geometry';
 import type {
 	JointLoad,
 	MemberGraph,
@@ -6,11 +5,11 @@ import type {
 	StructuralMember
 } from '../../../lib/domain/structure';
 import { defaults } from '../../../config/module-study';
-import type { CellRef } from './address';
+import type { CellRef } from '../../../lib/domain/address-space';
 import type { FittedConnection } from './connections';
 import type { ModuleBody } from './modules';
 import type { Occupancy } from './occupancy';
-import type { Site } from './site';
+import type { Site } from './study-site';
 
 /** The members a structural system lays out for the modules, before connections join in, and
  * the joint that carries the load of each occupied cell. */
@@ -40,8 +39,6 @@ export type StructuralSystem = Readonly<{
 }>;
 
 export const pairKey = (a: string, b: string) => JSON.stringify([a, b].sort());
-export const pointKey = (point: Vec3) =>
-	point.map((value) => value.toFixed(defaults.pointKeyDecimals)).join(',');
 
 /** Splits the nominal cell load evenly over the load joints of every occupied cell. */
 export function cellLoads(layout: BearingLayout): JointLoad[] {

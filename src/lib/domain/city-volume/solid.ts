@@ -8,6 +8,8 @@ type Joint = Readonly<{ id: string; position: Vec3 }>;
 export type LatticeSolid = Readonly<{
 	id: string;
 	bay: string;
+	/** Columns touched by a solid that extends across its owner bay. */
+	planCells?: readonly string[];
 	faces: readonly (readonly string[])[];
 }>;
 
@@ -63,13 +65,23 @@ export function cleanFaces<T extends Joint>(faces: readonly (readonly T[])[]) {
 /** Closes a solid from faces that are already wound consistently, each edge traversed once in
  * each direction. Reverses every face when the winding points inward, so it works for warped
  * and non-convex cells alike. */
-export function closeSolid(id: string, bay: string, faces: readonly (readonly Joint[])[]) {
+export function closeSolid(
+	id: string,
+	bay: string,
+	faces: readonly (readonly Joint[])[],
+	planCells?: readonly string[]
+) {
 	const inward = signedVolume(faces, ({ position }) => position) < 0;
 	const wound = faces.map((face) => {
 		const ids = face.map((joint) => joint.id);
 		return Object.freeze(inward ? ids.reverse() : ids);
 	});
-	return Object.freeze<LatticeSolid>({ id, bay, faces: Object.freeze(wound) });
+	return Object.freeze<LatticeSolid>({
+		id,
+		bay,
+		faces: Object.freeze(wound),
+		...(planCells && { planCells: Object.freeze([...planCells]) })
+	});
 }
 
 /** Signed volume in m³ of a closed, outward-wound solid. */

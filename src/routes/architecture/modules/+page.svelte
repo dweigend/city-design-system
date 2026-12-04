@@ -5,12 +5,14 @@
 	import { Button } from '$lib/ui/button';
 	import { Switch } from '$lib/ui/switch';
 	import { ToggleGroup } from '$lib/ui/toggle-group';
+	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
 	import {
+		defaultLattice,
+		defaultPlanGrid,
 		defaults,
-		latticeChoices,
-		planGridChoices,
 		systemChoices
 	} from '../../../config/module-study';
+	import { latticeChoices, planGridChoices } from '$lib/world/architecture-site';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { createClickTracker } from '../../click-tracker';
@@ -18,15 +20,13 @@
 	import { clickConnection, clickModule, type StudySession } from './interaction';
 	import { pickStudy } from './pick';
 	import { projectStudy, readStudy } from './projection';
-	import { createSite, type LatticeChoice, type PlanGrid } from './site';
+	import { createSite } from './study-site';
 
 	const items = (values: readonly string[], labels: Record<string, string>) =>
 		values.map((value) => ({ value, label: labels[value] }));
-	const gridItems = items(planGridChoices, {
-		'frontage-strip': 'Strips',
-		'corner-quad': 'Corner quads'
-	});
-	const latticeItems = items(latticeChoices, { box: 'Box', antiprism: 'Antiprism' });
+	const choiceLabel = (id: string) => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
+	const gridItems = planGridChoices.map(({ id }) => ({ value: id, label: choiceLabel(id) }));
+	const latticeItems = latticeChoices.map((id) => ({ value: id, label: choiceLabel(id) }));
 	const systemItems = items(systemChoices, { frame: 'Frame', stack: 'Stack' });
 	const toolItems = items(['module', 'connection'], { module: 'Module', connection: 'Connect' });
 	const fit = {
@@ -35,32 +35,68 @@
 		fill: defaults.fitFill
 	};
 	const click = createClickTracker(defaults.clickSlopPx);
+	const initialSite = createSite(defaultPlanGrid, defaultLattice);
 
-	let grid = $state<PlanGrid>(planGridChoices[0]);
-	let lattice = $state<LatticeChoice>(latticeChoices[0]);
+	let grid = $state<string>(defaultPlanGrid);
+	let lattice = $state<(typeof latticeChoices)[number]>(defaultLattice);
 	let system = $state<string>(systemChoices[0]);
 	let tool = $state('module');
 	let suggestions = $state(true);
 	let guide = $state(false);
 	let view = $state<View>('iso');
-	const site = $derived(createSite(grid, lattice));
-	let session = $state<StudySession>({
-		state: createExample(createSite(planGridChoices[0], latticeChoices[0]))
-	});
+	const site = $derived(
+		grid === defaultPlanGrid && lattice === defaultLattice ? initialSite : createSite(grid, lattice)
+	);
+	let session = $state<StudySession>({ state: createExample(initialSite) });
 
-	function setGrid(value: string) {
-		const next = planGridChoices.find((choice) => choice === value);
+	function setGrid(value: string | number) {
+		const next = planGridChoices.find((choice) => choice.id === value)?.id;
 		if (!next || next === grid) return;
 		grid = next;
 		session = { state: createExample(site) };
 	}
 
-	function setLattice(value: string) {
+	function setLattice(value: string | number) {
 		const next = latticeChoices.find((choice) => choice === value);
 		if (!next || next === lattice) return;
 		lattice = next;
 		session = { state: createExample(site) };
 	}
+
+	const addressGroup: InspectorGroup = $derived({
+		id: 'grid',
+		label: 'Address space',
+		controls: [
+			{
+				id: 'planGrid',
+				label: 'Plan grid',
+				kind: 'choice',
+				default: defaultPlanGrid,
+				value: grid,
+				options: gridItems,
+				onChange: setGrid
+			},
+			{
+				id: 'lattice',
+				label: 'Lattice',
+				kind: 'choice',
+				default: defaultLattice,
+				value: lattice,
+				options: latticeItems,
+				onChange: setLattice
+			},
+			{
+				id: 'guide',
+				label: 'Grid guide',
+				kind: 'boolean',
+				default: false,
+				value: guide,
+				onChange: (value: boolean) => {
+					guide = value;
+				}
+			}
+		]
+	});
 
 	const studyView = $derived({
 		system,
@@ -75,7 +111,7 @@
 	function pick({ event, ray }: GroundPointer) {
 		if (!click.read(event) || !ray) return;
 		const { bodies, growth } = readStudy(site, session.state, studyView);
-		const hit = pickStudy(ray, bodies, tool === 'module' ? growth : []);
+		const hit = pickStudy(ray, bodies, tool === 'module' ? growth : [], tool === 'connection');
 		session =
 			tool === 'module' ? clickModule(site, session, hit) : clickConnection(site, session, hit);
 	}
@@ -85,7 +121,7 @@
 	<title>Modules · City Design System</title>
 </svelte:head>
 
-<DemoShell heroLabel="Module study" bind:view openSections={['modules']}>
+<DemoShell heroLabel="Module study" bind:view openSections={['grid']}>
 	{#snippet stage()}
 		<StageViewer
 			{drawables}
@@ -94,23 +130,22 @@
 			{fit}
 			dragSlopPx={defaults.clickSlopPx}
 			onGroundPointer={pick}
-			label="Two parcels with module bodies, their connections and the structure that carries them"
+			label="Module bodies, their connections and the structure that carries them"
 		/>
 	{/snippet}
-	{#snippet sections()}
-		<SidebarSection value="modules" label="Modules">
-			<ToggleGroup label="Plan grid" showLabel items={gridItems} bind:value={() => grid, setGrid} />
-			<ToggleGroup
-				label="Lattice"
-				showLabel
-				items={latticeItems}
-				bind:value={() => lattice, setLattice}
-			/>
-			<ToggleGroup label="Structure" showLabel items={systemItems} bind:value={system} />
-			<ToggleGroup label="Tool" showLabel items={toolItems} bind:value={tool} />
+	{#snippet primary()}
+		<div class="cluster sidebar-row">
+			<ToggleGroup label="Tool" items={toolItems} bind:value={tool} />
+			<ToggleGroup label="Structure" items={systemItems} bind:value={system} />
+		</div>
+		<div class="cluster sidebar-row">
 			<Switch label="Suggestions" bind:checked={suggestions} />
-			<Switch label="Grid guide" bind:checked={guide} />
 			<Button label="Reset" onclick={() => (session = { state: createExample(site) })} />
+		</div>
+	{/snippet}
+	{#snippet sections(portalTo)}
+		<SidebarSection value={addressGroup.id} label={addressGroup.label}>
+			<InspectorControls group={addressGroup} {portalTo} />
 		</SidebarSection>
 	{/snippet}
 </DemoShell>

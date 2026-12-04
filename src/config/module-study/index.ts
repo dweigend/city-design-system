@@ -33,11 +33,29 @@ export const settings = defineSettings({
 		meaning: 'Refinement rounds of the corner-quad plan grid',
 		rationale: 'One round gives cells close to the size of the frontage strips.'
 	},
-	cornerKeyDecimals: {
-		value: 3,
-		unit: 'count',
-		meaning: 'Decimals of a plan corner key; corners of both parcels within this rounding merge',
-		rationale: 'Millimetre keys join the seam corners that both parcel grids compute.'
+	carrierLengthM: {
+		value: 60,
+		unit: 'm',
+		meaning: 'Length of the carrier study site',
+		rationale: 'Fits several rings or rows around the datum.'
+	},
+	carrierWidthM: {
+		value: 48,
+		unit: 'm',
+		meaning: 'Width of the carrier study site',
+		rationale: 'Fits several rings or rows around the datum.'
+	},
+	carrierCellSizeM: {
+		value: 5,
+		unit: 'm',
+		meaning: 'Target cell size for the carrier study',
+		principle: 'GRID-8'
+	},
+	carrierSeed: {
+		value: 1201,
+		unit: 'seed',
+		meaning: 'Seed for the carrier study',
+		rationale: 'Fixes the example across study sessions.'
 	},
 	moduleInsetM: {
 		value: 0.35,
@@ -91,8 +109,8 @@ export const settings = defineSettings({
 	levelToleranceM: {
 		value: 0.05,
 		unit: 'm',
-		meaning: 'Largest offset at which two heights or plan lines still count as the same',
-		rationale: 'Joints of one floor and corners on the seam agree up to rounding.'
+		meaning: 'Largest offset at which two joint heights still count as level',
+		rationale: 'Allows the frame to spread a load among near-level floor joints.'
 	},
 	sideNormalMaxZ: {
 		value: 0.35,
@@ -188,11 +206,8 @@ export const interpretations: Readonly<{
 	rights: 'shared-groups'
 };
 
-/** Plan grids of the study: catalog IDs of `cellSubgridCatalog`. */
-export const planGridChoices = ['frontage-strip', 'corner-quad'] as const;
-
-/** Spatial lattices of the study: IDs of the city-volume lattice catalog. */
-export const latticeChoices = ['box', 'antiprism'] as const;
+export const defaultPlanGrid = 'frontage-strip';
+export const defaultLattice = 'box';
 
 /** Structural systems of the study. */
 export const systemChoices = ['frame', 'stack'] as const;

@@ -38,7 +38,8 @@ export function jointsOf(
 		level: number,
 		position: () => Vec3,
 		corner?: Corner,
-		groundContact?: true
+		groundContact?: true,
+		foundationFoot?: true
 	) => {
 		const key = encodeKey(address);
 		let joint = joints.get(key);
@@ -51,6 +52,7 @@ export function jointsOf(
 				plane: Number.isSafeInteger(index) ? index : undefined,
 				corner,
 				...(groundContact && { groundContact }),
+				...(foundationFoot && { foundationFoot }),
 				position: point
 			});
 			joints.set(key, joint);
@@ -70,11 +72,19 @@ export function jointsOf(
 				point.groundContact
 			);
 		},
-		centre(cell: string, level: number) {
-			return at(['cell', cell, level], `cell/${cell}/level/${level}`, level, () => {
-				const [x, y] = required(topology.centres.get(cell), 'cell centre');
-				return [x, y, z(level)];
-			});
+		centre(cell: string, level: number, foundationFoot?: true) {
+			return at(
+				['cell', cell, level],
+				`cell/${cell}/level/${level}`,
+				level,
+				() => {
+					const [x, y] = required(topology.centres.get(cell), 'cell centre');
+					return [x, y, z(level)];
+				},
+				undefined,
+				undefined,
+				foundationFoot
+			);
 		},
 		middle(key: string, level: number) {
 			return at(['edge', key, level], `edge/${key}/level/${level}`, level, () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { latticeChoices, planGridChoices } from '../../../config/module-study';
-import { readLoopCentre } from './address';
+import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
+import { readLoopCentre } from '../../../lib/domain/address-space';
 import { readConnections } from './connections';
 import { createExample } from './example';
 import { clickConnection, clickModule } from './interaction';
@@ -8,19 +8,25 @@ import { readModuleBodies, toRef } from './modules';
 import { addCell, readModuleCells, removeCell } from './occupancy';
 import { pickStudy } from './pick';
 import { projectStudy, readStudy } from './projection';
-import { createSite, type LatticeChoice, type PlanGrid, type Site } from './site';
+import { createSite, type Site } from './study-site';
 import { readLoadPath } from './structure';
+
+const planGridChoices = [defaultPlanGrid, 'corner-quad'] as const;
+const latticeChoices = [defaultLattice, 'antiprism'] as const;
 
 const view = { system: 'frame', suggestions: true, guide: false };
 
-function example(grid: PlanGrid = planGridChoices[0], lattice: LatticeChoice = latticeChoices[0]) {
+function example(
+	grid: string = defaultPlanGrid,
+	lattice: (typeof latticeChoices)[number] = defaultLattice
+) {
 	const site = createSite(grid, lattice);
 	const state = createExample(site);
 	return { site, state, study: readStudy(site, state, view) };
 }
 
 const parcelsOf = (site: Site, cells: readonly string[]) =>
-	new Set(cells.map((cell) => site.parcelOf(cell)));
+	new Set(cells.flatMap((id) => site.space.cell(id)?.parcels ?? []));
 
 test('the fixed example spans one body over several cells of both parcels', () => {
 	const { site, state, study } = example();
@@ -61,13 +67,13 @@ describe.each(
 /** A west and an east ground cell that name each other across one shared face. */
 function seamPair(site: Site) {
 	const ground = (parcel: string) =>
-		site.space.cells.filter(
-			(cell) => site.parcelOf(cell) === parcel && site.space.levelOf(cell) === 0
+		site.space.cells.flatMap(({ id, parcels, level }) =>
+			level === 0 && parcels.includes(parcel) ? [id] : []
 		);
 	for (const west of ground('west'))
 		for (const face of site.space.boundary(west)) {
 			const east = face.across;
-			if (east === null || site.parcelOf(east) !== 'east') continue;
+			if (east === null || !site.space.cell(east)?.parcels.includes('east')) continue;
 			const back = site.space.boundary(east).find(({ across }) => across === west);
 			if (back?.id === face.id) return { west, east };
 		}
@@ -91,7 +97,7 @@ describe.each(planGridChoices)('building rights on the %s grid (FORM-12)', (grid
 
 test('two cells of one module make one body and no connector; removal splits it', () => {
 	const site = createSite(planGridChoices[0], latticeChoices[0]);
-	const ground = site.space.cells.filter((cell) => site.space.levelOf(cell) === 0);
+	const ground = site.space.cells.flatMap(({ id, level }) => (level === 0 ? [id] : []));
 	const [a] = ground;
 	const b = site.space.boundary(a).find(({ across }) => across && ground.includes(across))
 		?.across as string;
@@ -167,4 +173,15 @@ test('a ray through the gap between a body and its cell edge picks nothing', () 
 	const near = [x + (cx - x) * 0.99, y + (cy - y) * 0.99];
 	const ray = { origin: [near[0], near[1], 100], direction: [0, 0, -1] } as const;
 	expect(pickStudy(ray, study.bodies, [])).toBeUndefined();
+});
+
+test('a cross-seam edge tetrahedron is one occupiable address and requires both parcel rights', () => {
+	const shared = createSite(defaultPlanGrid, 'antiprism');
+	const own = createSite(defaultPlanGrid, 'antiprism', [['west'], ['east']]);
+	const edge = shared.space.cells.find(
+		({ id, parcels }) => id.startsWith('edge/') && parcels.length === 2
+	);
+	if (!edge) throw new Error('Expected the fixed antiprism seam tetrahedron');
+	expect([...addCell(shared, new Map(), edge.id, 1).occupancy.keys()]).toEqual([edge.id]);
+	expect(() => addCell(own, new Map(), edge.id, 1)).toThrow('Missing building rights');
 });

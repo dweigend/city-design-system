@@ -88,15 +88,23 @@ export function createPlaneLattice(
 	const solids: LatticeSolid[] = [];
 	const edges = new Map<string, CityLattice['edges'][number]>();
 	const used = new Map<string, CityLattice['nodes'][number]>();
-	const add: Add = (id, bay, raw) => {
+	const add: Add = (id, bay, raw, planCells) => {
 		const loops = cleanFaces(raw.map(splitAtMidpoint));
-		solids.push(closeSolid(id, bay, loops));
+		solids.push(closeSolid(id, bay, loops, planCells));
 		for (const loop of loops) {
 			for (const [i, a] of loop.entries()) {
 				const b = loop[(i + 1) % loop.length];
 				if (!used.has(a.id)) {
-					const { id, position, groundContact } = a;
-					used.set(id, Object.freeze({ id, position, ...(groundContact && { groundContact }) }));
+					const { id, position, groundContact, foundationFoot } = a;
+					used.set(
+						id,
+						Object.freeze({
+							id,
+							position,
+							...(groundContact && { groundContact }),
+							...(foundationFoot && { foundationFoot })
+						})
+					);
 				}
 				const [from, to] = a.id < b.id ? [a, b] : [b, a];
 				const id = encodePair(from.id, to.id);

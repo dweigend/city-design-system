@@ -10,7 +10,7 @@ import type { StudyState } from './example';
 import { indexPorts, readBodyPatches, readModuleBodies, refKey, type PortRef } from './modules';
 import { readGrowthCells } from './occupancy';
 import { createStudyObject } from './parts';
-import type { Site } from './site';
+import type { Site } from './study-site';
 import { readLoadPath } from './structure';
 
 /** Display choices of the study. */

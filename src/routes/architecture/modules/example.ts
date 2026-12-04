@@ -1,9 +1,9 @@
-import { defaults, examplePreset } from '../../../config/module-study';
-import type { CellRef } from './address';
+import { examplePreset } from '../../../config/module-study';
+import { readBayCells, readLoopCentre, type CellRef } from '../../../lib/domain/address-space';
 import { placeConnection, type ConnectionSpec } from './connections';
 import { readModuleBodies, toRef } from './modules';
 import { readFirstCounter, type Occupancy } from './occupancy';
-import type { Site } from './site';
+import type { Site } from './study-site';
 
 /** What the designer has built: the occupancy, the connections placed directly and the module
  * counter that names the next new body. */
@@ -13,45 +13,65 @@ export type StudyState = Readonly<{
 	counter: number;
 }>;
 
-/** Plan cells along the shared seam on one side, ordered from the street. Plan corners are
- * keyed by their rounded position, so the seam is read from the keys. */
+/** Reads paired cells from the shared parcel edge, using edge geometry only to order the preset. */
 function seamCells(site: Site, parcel: string) {
-	const seamX = defaults.parcelWidthM;
-	const plans = new Map(site.lattice.cells.map((bay) => [bay.planCellId, bay.planCorners]));
-	const points = (corners: readonly string[]) => corners.map((key) => key.split(',').map(Number));
-	return [...plans]
-		.filter(([plan]) => site.parcelOf(`${plan}/level/0`) === parcel)
-		.filter(
-			([, corners]) =>
-				points(corners).filter(([x]) => Math.abs(x - seamX) <= defaults.levelToleranceM).length > 1
-		)
-		.map(([plan, corners]) => ({
-			plan,
-			depth: Math.min(...points(corners).map(([, y]) => y))
-		}))
+	return site.columns
+		.flatMap(({ planCellId, corners, neighbors }) => {
+			const own = site.parcelsByPlanCell.get(planCellId);
+			if (!own?.includes(parcel)) return [];
+			return neighbors.flatMap((next, i) => {
+				if (next === null || site.parcelsByPlanCell.get(next)?.includes(parcel)) return [];
+				const depth = Math.min(
+					corners[i].position[1],
+					corners[(i + 1) % corners.length].position[1]
+				);
+				return [{ plan: planCellId, depth }];
+			});
+		})
 		.sort((a, b) => a.depth - b.depth)
 		.map(({ plan }) => plan);
 }
 
-/** The fixed example on any plan grid and lattice: a base on each parcel, one body spanning the
- * seam over two storeys of both parcels, a body beside it with nothing below and a tower; plus
- * one gangway placed directly between the spanning body and the tower. */
+function occupyBay(
+	site: Site,
+	occupancy: Map<CellRef, string>,
+	plan: string,
+	level: number,
+	module: string
+) {
+	for (const { id } of readBayCells(site.space, `${plan}/level/${level}`))
+		occupancy.set(id, module);
+}
+
+function carrierExample(site: Site, occupancy: Map<CellRef, string>) {
+	const ordered = site.columns.toSorted(
+		(a, b) =>
+			Math.hypot(...readLoopCentre(a.corners.map(({ position }) => position))) -
+			Math.hypot(...readLoopCentre(b.corners.map(({ position }) => position)))
+	);
+	const start = ordered[0];
+	const next = start.neighbors.find((id) => id !== null);
+	for (const level of [0, 1, 2]) occupyBay(site, occupancy, start.planCellId, level, 'm1');
+	if (next) occupyBay(site, occupancy, next, 0, 'm2');
+}
+
+/** The parcel preset spans the seam over two storeys and places a gangway to the tower. */
 export function createExample(site: Site): StudyState {
-	const [west, east] = site.parcels.map(({ id }) => seamCells(site, id));
-	const bays = new Set(site.space.cells);
 	const occupancy = new Map<CellRef, string>();
-	for (const [index, { seam, side, storeys }] of Object.values(examplePreset).entries()) {
-		const plans =
-			side === 'both' ? [west[seam], east[seam]] : [side === 'west' ? west[seam] : east[seam]];
-		for (const plan of plans)
-			for (const storey of storeys) {
-				const cell = `${plan}/level/${storey}`;
-				if (bays.has(cell)) occupancy.set(cell, `m${index + 1}`);
-			}
+	if (site.kind === 'carrier') carrierExample(site, occupancy);
+	else {
+		const [west, east] = site.parcels.map(({ id }) => seamCells(site, id));
+		for (const [index, { seam, side, storeys }] of Object.values(examplePreset).entries()) {
+			const plans =
+				side === 'both' ? [west[seam], east[seam]] : [side === 'west' ? west[seam] : east[seam]];
+			for (const plan of plans)
+				for (const storey of storeys)
+					if (plan) occupyBay(site, occupancy, plan, storey, `m${index + 1}`);
+		}
 	}
 	return {
 		occupancy,
-		placed: placeExampleGangway(site, occupancy),
+		placed: site.kind === 'subgrid' ? placeExampleGangway(site, occupancy) : [],
 		counter: readFirstCounter(occupancy)
 	};
 }

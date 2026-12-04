@@ -5,33 +5,31 @@ import {
 	type StructuralMember
 } from '../../../lib/domain/structure';
 import { defaults } from '../../../config/module-study';
-import { readLoopCentre, type CellRef } from './address';
+import { readLoopCentre } from '../../../lib/domain/address-space';
 import { readFacing, refKey, toRef } from './modules';
 import type { Occupancy } from './occupancy';
-import type { Site } from './site';
+import type { Site } from './study-site';
 import { cellLoads, pairKey, type StructuralSystem } from './systems';
 
 const bodyJoint = (module: string) => `body/${module}`;
 
-/** Whether a floor face lies on the foundation level of its parcel: every corner at the parcel
- * base, so it stands on the plinth rather than hanging over the edge of the lattice. */
-function onFoundation(site: Site, cell: CellRef, loop: readonly Vec3[]) {
-	const parcel = site.parcels.find(({ id }) => id === site.parcelOf(cell));
-	const base = parcel?.baseZ ?? 0;
-	return loop.every(([, , z]) => Math.abs(z - base) <= defaults.levelToleranceM);
-}
-
-/** The body each body rests on through its floor faces, and the bodies on the foundation. */
+/** The body each body rests on through its floor faces, and its direct terrain contacts. */
 function readBearings(site: Site, occupancy: Occupancy) {
 	const rests = new Set<string>();
 	const grounded = new Set<string>();
-	for (const [cell, module] of occupancy)
-		for (const { across, loop, normal } of site.space.boundary(cell)) {
-			if (readFacing(normal) !== 'floor') continue;
-			const below = across === null ? undefined : occupancy.get(across);
-			if (across === null && onFoundation(site, cell, loop)) grounded.add(module);
-			else if (below !== undefined && below !== module) rests.add(JSON.stringify([module, below]));
+	const terrain = new Set(
+		site.lattice.nodes.flatMap(({ id, groundContact }) => (groundContact ? [id] : []))
+	);
+	for (const [cell, module] of occupancy) {
+		const address = site.space.cell(cell);
+		if (!address) continue;
+		if (address.groundJoints.some((joint) => terrain.has(joint))) grounded.add(module);
+		for (const { across, normal } of address.faces) {
+			if (across === null || readFacing(normal) !== 'floor') continue;
+			const below = occupancy.get(across);
+			if (below !== undefined && below !== module) rests.add(JSON.stringify([module, below]));
 		}
+	}
 	return { rests: [...rests].map((pair) => JSON.parse(pair) as [string, string]), grounded };
 }
 

@@ -14,7 +14,7 @@ import {
 } from '../../../lib/core/object';
 import type { Parcel } from '../../../lib/domain/cell-space';
 import { defaults } from '../../../config/module-study';
-import { readLoopCentre } from './address';
+import { readLoopCentre } from '../../../lib/domain/address-space';
 import type { FittedConnection } from './connections';
 import type { BodyPatch, ModuleBody, PortRole } from './modules';
 
@@ -42,9 +42,16 @@ function addFan(mesh: Mesh, loop: readonly Vec3[]) {
 }
 
 /** The outward faces of a body as one mesh. */
-export function bodyMesh(patches: readonly Pick<BodyPatch, 'inset'>[]): Mesh {
+export function bodyMesh(
+	patches: readonly Pick<BodyPatch, 'inset' | 'vertices' | 'triangles'>[]
+): Mesh {
 	const mesh: Mesh = { positions: [], indices: [] };
-	for (const { inset } of patches) addFan(mesh, inset);
+	for (const { inset, vertices, triangles } of patches) {
+		const start = mesh.positions.length / 3;
+		for (const point of inset) mesh.positions.push(...point);
+		for (const triangle of triangles)
+			mesh.indices.push(...triangle.map((id) => start + vertices.indexOf(id)));
+	}
 	return mesh;
 }
 

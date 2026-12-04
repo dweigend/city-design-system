@@ -11,7 +11,7 @@ import type { ObjectPort } from '../../../lib/core/object';
 import { defaults } from '../../../config/module-study';
 import type { PortRole } from './modules';
 import type { Occupancy } from './occupancy';
-import type { Site } from './site';
+import type { Site } from './study-site';
 
 type Port = ObjectPort<PortRole>;
 
@@ -55,7 +55,8 @@ function insideOpening(port: Port, point: Vec3) {
 
 /** Why two ports do not open onto one shared, empty gap cell on the same storey. */
 function readGapFault(a: Port, b: Port, site: Site, occupancy: Occupancy) {
-	if (site.space.levelOf(a.role.cell) !== site.space.levelOf(b.role.cell)) return 'not level';
+	if (site.space.cell(a.role.cell)?.level !== site.space.cell(b.role.cell)?.level)
+		return 'not level';
 	const gap = a.role.across;
 	if (gap === null || gap !== b.role.across || occupancy.has(gap)) return 'no shared empty gap';
 	return undefined;
