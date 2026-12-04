@@ -17,10 +17,11 @@
 	{#each chapters as { number, slug, title, label } (slug)}
 		<a
 			class="label"
-			href={resolve(slug) +
-				(seed !== null && slug !== page.route.id && cityChapters.has(slug)
-					? '?' + new URLSearchParams({ seed })
-					: '')}
+			href={resolve(
+				seed !== null && slug !== page.route.id && cityChapters.has(slug)
+					? `${slug}?${new URLSearchParams({ seed })}`
+					: slug
+			)}
 			aria-label={title}
 			aria-current={page.route.id === slug ? 'page' : undefined}
 			onclick={onnavigate}

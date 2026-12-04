@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { defaults } from '../../config/supply-loop';
 	import { Random } from '../../lib/core/random';
 	import { readScore, readScoreLane, type ScoreObservation } from '../../lib/domain/motion-score';
@@ -133,7 +134,7 @@
 		const next = Math.floor(
 			Random.create({ seed: base.seed }).derive('new-city').number() * 2 ** 32
 		);
-		const params = new URLSearchParams((page.shallow?.url ?? page.url).search);
+		const params = new SvelteURLSearchParams((page.shallow?.url ?? page.url).search);
 		params.set('seed', String(next));
 		void goto(resolve(`/supply?${params}`), { shallow: true, reset: false, replace: true });
 	}
@@ -192,10 +193,10 @@
 <div class="chapter-notes stack">
 	<p class="lead">
 		These are the {base.houses.length} houses of
-		<a href={resolve('/city') + '?seed=' + base.seed}>City</a>
+		<a href={resolve(`/city?seed=${base.seed}`)}>City</a>
 		and the lanes of
-		<a href={resolve('/paths') + '?seed=' + base.seed}>Paths</a>. Supply adds no new ground. It
-		follows the lanes, climbs the houses and ends in three stores at the edge of town.
+		<a href={resolve(`/paths?seed=${base.seed}`)}>Paths</a>. Supply adds no new ground. It follows
+		the lanes, climbs the houses and ends in three stores at the edge of town.
 	</p>
 	<h2>Water is held before it is used</h2>
 	<p>
