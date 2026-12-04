@@ -5,36 +5,48 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { required } from '../../src/lib/core/invariant';
 import { distinctPixels, journeys, open, readyStages } from './fixtures';
+import { chapterRoutes } from './routes';
+import { readShotStage } from './shot-stage';
 
 // SwiftShader can take more than 15 seconds to present the whole town after stage startup.
 const townSwiftShaderTimeoutMs = 45_000;
 
-const routes = [
-	['/', 0],
-	['/landscape', 1],
-	['/city', 1],
-	['/paths', 1],
-	['/paths/schematic', 1],
-	['/paths/valley', 1],
-	['/supply', 1],
-	['/supply/reuse', 1],
-	['/architecture', 1],
-	['/architecture?sheet=town', 1],
-	['/architecture/structure', 1],
-	['/architecture/dock-study', 1],
-	['/surfaces', 1],
-	['/interface', 0],
-	['/interface/live', 1],
-	['/blocks', 1],
-	['/content', 0],
-	['/story', 1],
-	['/sandbox', 1],
-	['/town', 1]
-] as const;
+journeys('shot rejects a ready but blank canvas', async ({ page }) => {
+	const software = process.env.CI === 'true';
+	const adapter = software ? 'SwiftShader probe' : 'Radeon probe';
+	await page.setContent(
+		`<div class="stage-view"><canvas width="32" height="32"
+			data-stage-ready="true" data-stage-hardware="${!software}" data-stage-adapter="${adapter}">
+		</canvas></div>`
+	);
+	const stage = page.locator('.stage-view');
+	await expect(readShotStage(stage, software)).rejects.toThrow('Blank WebGPU stage');
+	await stage.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+		const context = canvas.getContext('2d');
+		if (!context) throw Error('Missing 2D context');
+		context.fillRect(0, 0, 16, 16);
+	});
+	await expect(readShotStage(stage, software)).resolves.toBe(adapter);
+});
+
+journeys('renders the module study with the grid guide', async ({ page }, testInfo) => {
+	const study = page.getByRole('region', { name: 'Module study' });
+	await open(page, '/architecture/modules', study);
+	const stage = (await readyStages(page, 1)).first();
+	const guide = study.getByRole('switch', { name: 'Grid guide' });
+	await expect(guide).not.toBeChecked();
+	const before = await stage.screenshot();
+	await guide.click();
+	await expect(guide).toBeChecked();
+	await expect.poll(async () => (await stage.screenshot()).equals(before)).toBe(false);
+	await expect.poll(() => distinctPixels(stage)).toBe(true);
+	const renderer = process.env.CI === 'true' ? 'swiftshader' : 'hardware';
+	await study.screenshot({ path: testInfo.outputPath(`grid-guide-${renderer}.png`) });
+});
 
 // Each chapter must open and each stage must show a frame. This catches missing routes,
 // client startup failures and blank frames that module tests cannot see. No app hooks are added.
-for (const [route, count] of routes) {
+for (const [route, count] of chapterRoutes) {
 	journeys(`opens ${route} and renders its stages`, async ({ page }) => {
 		const townSwiftShader = route === '/town' && process.env.CI === 'true';
 		if (townSwiftShader) page.setDefaultTimeout(townSwiftShaderTimeoutMs);

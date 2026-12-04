@@ -1,13 +1,14 @@
-import { chromium, type Page } from '@playwright/test';
+import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { findIntegration, git, preview, requireSlot } from './experiment-host';
+import { rendererOptions } from './browser/renderer';
+import { chapterRoutes, studyStageRoutes } from './browser/routes';
+import { readShotStage } from './browser/shot-stage';
+import { checkoutPreview, findIntegration, git, preview, requireSlot } from './experiment-host';
 
 requireSlot();
-const integration = findIntegration();
-const shots = resolve(integration, '_lokal/rebuild-shots');
 const { values, positionals } = parseArgs({
 	args: process.argv.slice(2),
 	allowPositionals: true,
@@ -16,14 +17,24 @@ const { values, positionals } = parseArgs({
 		before: { type: 'string' },
 		reference: { type: 'string' },
 		url: { type: 'string' },
-		size: { type: 'string' }
+		size: { type: 'string' },
+		port: { type: 'string' },
+		software: { type: 'boolean', default: false }
 	}
 });
-const revision = values.revision ?? git(integration, 'rev-parse', 'HEAD');
-const origin = preview(integration, revision);
+const port = Number(values.port);
+if (values.port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535))
+	throw Error('Invalid preview port: ' + values.port);
+const checkout = port ? git('.', 'rev-parse', '--show-toplevel') : findIntegration();
+const shots = resolve(checkout, '_lokal/rebuild-shots');
+const revision = values.revision ?? git(checkout, 'rev-parse', 'HEAD');
+const verifyPreview = () =>
+	port ? checkoutPreview(checkout, revision, port) : preview(checkout, revision);
+const origin = verifyPreview();
 const requested = values.url ? new URL(values.url, origin) : undefined;
 if (requested && requested.origin !== origin)
 	throw Error('URL must match the verified preview at ' + origin);
+const defaultRoutes = !positionals.length && !requested && !process.env.SHOT_ROUTE;
 const requestedRoutes = positionals.length
 	? positionals
 	: requested
@@ -41,6 +52,10 @@ const variants: Record<string, readonly string[]> = {
 		'?step=03&complexity=1.0'
 	]
 };
+const stageRoutes = new Set([
+	...studyStageRoutes,
+	...chapterRoutes.filter(([, count]) => count > 0).map(([route]) => route.split('?')[0])
+]);
 const routes = requestedRoutes.flatMap((route) =>
 	values.size ? [route] : [route, ...(variants[route] ?? []).map((query) => route + query)]
 );
@@ -55,14 +70,14 @@ if (values.size && !sizes.some(([size]) => size === values.size))
 const folder = resolve(shots, new Date().toISOString().replaceAll(':', '-'));
 const reference = values.reference ? resolve(values.reference) : undefined;
 
-type Capture = { route: string; size: string; image: string };
+type Capture = { route: string; size: string; image: string; renderer?: string };
 type Manifest = { revision: string; records: Capture[] };
 function readManifest(directory: string): Manifest | undefined {
 	const path = resolve(directory, 'manifest.json');
 	if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-const parent = git(integration, 'rev-parse', revision + '^1');
+const parent = git(checkout, 'rev-parse', revision + '^1');
 function matchesParent(manifest: Manifest | undefined) {
 	return (
 		manifest?.revision === parent &&
@@ -84,34 +99,23 @@ if (before && !matchesParent(previous))
 
 mkdirSync(folder, { recursive: true });
 const records = [];
+const launch = rendererOptions(values.software);
 const browser = await chromium.launch({
-	channel: 'chrome',
-	chromiumSandbox: true,
-	ignoreDefaultArgs: ['--enable-unsafe-swiftshader'],
-	env: { ...process.env, VK_DRIVER_FILES: '/usr/share/vulkan/icd.d/radeon_icd.json' },
-	args: [
-		`--unsafely-treat-insecure-origin-as-secure=${origin}`,
-		'--use-angle=vulkan',
-		'--use-vulkan=native',
-		'--enable-features=Vulkan',
-		'--enable-unsafe-webgpu',
-		'--ignore-gpu-blocklist'
-	]
+	...launch,
+	args: [`--unsafely-treat-insecure-origin-as-secure=${origin}`, ...(launch.args ?? [])]
 });
 try {
 	for (const route of routes) {
 		const url = new URL(route, origin);
 		if (url.origin !== origin) throw Error('Expected a local preview route');
 		const isCity = url.pathname === '/city';
-		const hasStage = isCity || url.pathname === '/blocks' || url.pathname === '/landscape';
 		const isVariant = (isCity || url.pathname === '/landscape') && url.search.length > 0;
 		for (const [size, width, height, theme] of sizes) {
 			if (values.size && values.size !== size) continue;
 			if (!values.size && isVariant && size !== 'desktop') continue;
 			const showChapterMenu = size === 'dark-phone' && url.pathname === '/';
-			const showDarkStage = size === 'dark-desktop' && hasStage;
-			if (theme === 'dark' && url.pathname !== '/interface' && !showChapterMenu && !showDarkStage)
-				continue;
+			const defaultDark = defaultRoutes && !values.size && url.pathname !== '/interface';
+			if (defaultDark && size === 'dark-phone' && !showChapterMenu) continue;
 			const cropStage = isCity && size === 'desktop';
 			const deviceScaleFactor = cropStage ? 2 : 1;
 			const page = await browser.newPage({
@@ -126,17 +130,27 @@ try {
 				await page.evaluate(async () => {
 					await document.fonts.ready;
 				});
+				const stageViews = page.locator('.stage-view:not(.chapter-explainers .stage-view)');
+				if (stageRoutes.has(url.pathname))
+					await stageViews.first().waitFor({ state: 'attached', timeout: 15_000 });
+				const stages = await stageViews.all();
+				const hasStage = stages.length > 0;
+				if (defaultDark && size === 'dark-desktop' && !hasStage) continue;
 				if (showChapterMenu) {
 					await page.getByRole('button', { name: 'Chapters' }).click();
 					await page.getByRole('dialog', { name: 'Chapters' }).waitFor();
 				}
 				const backend = hasStage ? 'webgpu' : 'webgl2';
-				const renderer = hasStage ? await stageAdapter(page) : await page.evaluate(webGlRenderer);
-				if (
-					(!hasStage && !/amd|radeon/i.test(renderer)) ||
-					/swiftshader|llvmpipe|lavapipe|software/i.test(renderer)
-				)
-					throw Error('Hardware proof failed: ' + renderer);
+				const scroll = await page.evaluate(() => ({ left: window.scrollX, top: window.scrollY }));
+				const adapters = new Set<string>();
+				for (const stage of stages) adapters.add(await readShotStage(stage, values.software));
+				await page.evaluate(
+					(position) => window.scrollTo({ ...position, behavior: 'instant' }),
+					scroll
+				);
+				const renderer = hasStage ? [...adapters].join(', ') : await page.evaluate(webGlRenderer);
+				if (!hasStage && !(values.software ? /swiftshader/i : /amd|radeon/i).test(renderer))
+					throw Error('Unexpected WebGL renderer: ' + renderer);
 
 				const key = Buffer.from(route).toString('base64url') + '-' + size;
 				const fullImage = key + '-full.png';
@@ -157,18 +171,20 @@ try {
 
 				const stageImage = cropStage ? key + '-stage-2x.png' : undefined;
 				if (stageImage)
-					await page
-						.locator('.frame')
-						.filter({ has: page.locator('canvas[data-stage-ready]') })
-						.screenshot({
-							path: resolve(folder, stageImage),
-							animations: 'disabled',
-							scale: 'device'
-						});
+					await stages[0].screenshot({
+						path: resolve(folder, stageImage),
+						animations: 'disabled',
+						scale: 'device'
+					});
 
 				const baseline = previous?.records.find((r) => r.route === route && r.size === size);
-				const panels = ['-label', 'After', current];
-				if (baseline && before) panels.unshift('-label', 'Before', resolve(before, baseline.image));
+				const panels = ['-label', 'After · ' + renderer, current];
+				if (baseline && before)
+					panels.unshift(
+						'-label',
+						'Before · ' + (baseline.renderer ?? 'Unknown renderer'),
+						resolve(before, baseline.image)
+					);
 				if (reference && theme === 'light') panels.push('-label', 'Reference', reference);
 				const sheet = panels.length > 3 ? key + '-sheet.png' : undefined;
 				if (sheet) {
@@ -201,7 +217,7 @@ try {
 					backend,
 					renderer
 				});
-				console.log(route, size, backend, renderer);
+				console.log(route, size, backend, renderer, current);
 			} finally {
 				await page.close();
 			}
@@ -210,7 +226,7 @@ try {
 } finally {
 	await browser.close();
 }
-preview(integration, revision);
+verifyPreview();
 const manifest = {
 	revision,
 	origin,
@@ -222,17 +238,6 @@ const manifest = {
 };
 await Bun.write(resolve(folder, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log(folder);
-
-async function stageAdapter(page: Page) {
-	const ready = page.locator('canvas[data-stage-ready="true"]');
-	const unavailable = page.getByRole('status').filter({ hasText: 'WebGPU' });
-	await ready.or(unavailable).waitFor();
-	if (await unavailable.isVisible()) throw Error('The stage could not initialise WebGPU');
-	const { stageHardware, stageAdapter } = await ready.evaluate((canvas) => canvas.dataset);
-	if (stageHardware !== 'true' || !stageAdapter)
-		throw Error('WebGPU hardware proof failed: ' + stageAdapter);
-	return stageAdapter;
-}
 
 function webGlRenderer() {
 	const gl = document.createElement('canvas').getContext('webgl2');

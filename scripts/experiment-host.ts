@@ -43,22 +43,21 @@ export function requireSlot() {
 
 /** Bind the local Vite listener to the clean rebuild worktree and revision. */
 export function preview(integration: string, revision: string) {
-	if (
-		git(integration, 'branch', '--show-current') !== lane ||
-		git(integration, 'rev-parse', 'HEAD') !== revision ||
-		git(integration, 'status', '--porcelain')
-	)
-		throw Error('Preview revision changed or checkout is dirty');
-	return listenerOrigin(integration);
+	if (git(integration, 'branch', '--show-current') !== lane)
+		throw Error('Expected the preview checkout on ' + lane);
+	return checkoutPreview(integration, revision, previewPort);
 }
 
-function listenerOrigin(integration: string) {
-	const listener = execFileSync('ss', ['-Hlnpt', 'sport = :' + previewPort], {
+/** Verify a preview belongs to the selected clean checkout. */
+export function checkoutPreview(checkout: string, revision: string, port: number) {
+	if (git(checkout, 'rev-parse', 'HEAD') !== revision || git(checkout, 'status', '--porcelain'))
+		throw Error('Preview revision changed or checkout is dirty');
+	const listener = execFileSync('ss', ['-Hlnpt', 'sport = :' + port], {
 		encoding: 'utf8'
 	}).trim();
 	const pid = listener.match(/pid=(\d+)/)?.[1];
-	if (!pid || readlinkSync('/proc/' + pid + '/cwd') !== integration)
-		throw Error('Expected the rebuild preview worktree on port ' + previewPort);
+	if (!pid || readlinkSync('/proc/' + pid + '/cwd') !== checkout)
+		throw Error('Expected the preview for ' + checkout + ' on port ' + port);
 	const host = listener.split(/\s+/)[3];
 	return 'http://' + host.replace(/^0\.0\.0\.0:/, '127.0.0.1:');
 }

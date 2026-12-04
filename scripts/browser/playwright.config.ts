@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
+import { rendererOptions } from './renderer';
 
 const ci = process.env.CI === 'true';
 const project = join(import.meta.dirname, '../..');
@@ -12,7 +13,6 @@ if (!ci && !existsSync('/dev/dri/renderD128')) {
 	throw new Error('Local browser tests require the AMD render device /dev/dri/renderD128');
 }
 
-const webGpuArgs = ['--enable-features=Vulkan', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'];
 const reuseBuild =
 	process.env.GITHUB_ACTIONS === 'true' || process.env.CITY_BROWSER_SKIP_BUILD === '1';
 const build = reuseBuild
@@ -34,19 +34,7 @@ export default defineConfig({
 		viewport: { width: 1366, height: 900 },
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure',
-		launchOptions: ci
-			? {
-					// Keep the compositor and Dawn on SwiftShader. Mixing native Vulkan
-					// with SwiftShader can leave the WebGPU canvas texture invalid.
-					args: ['--use-angle=swiftshader', '--use-vulkan=swiftshader', ...webGpuArgs]
-				}
-			: {
-					channel: 'chrome',
-					chromiumSandbox: true,
-					ignoreDefaultArgs: ['--enable-unsafe-swiftshader'],
-					env: { ...process.env, VK_DRIVER_FILES: '/usr/share/vulkan/icd.d/radeon_icd.json' },
-					args: ['--use-angle=vulkan', '--use-vulkan=native', ...webGpuArgs]
-				}
+		launchOptions: rendererOptions(ci)
 	},
 	webServer: {
 		cwd: project,

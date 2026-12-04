@@ -19,7 +19,7 @@ See [Lanes](docs/standards/README.md#lanes) and [Git Workflow](docs/development/
 ## A package
 
 - One goal, one builder, one result. About 90 minutes, at most two corrections.
-- Follow the [rebuild package order](docs/development/rebuild.md#packages). Run the checks and put the hardware-GPU shot beside its reference for David's approval when the package delivers a picture.
+- Follow the [rebuild package order](docs/development/rebuild.md#packages). Follow the [browser and screenshot rules](docs/standards/DESIGN_STANDARDS.md#browser-and-screenshot-sign-off) for every package.
 - Cite design principles by ID. Update the register with any changed design rule and name the IDs in the result. Otherwise report “principles unchanged.”
 
 ## When you do not know
@@ -38,7 +38,7 @@ See [Lanes](docs/standards/README.md#lanes) and [Git Workflow](docs/development/
 
 ## Release lane only
 
-- `bun run verify` must pass. Browser-facing changes and dependency updates also require browser tests and independent sign-off on current screenshots.
+- `bun run verify` must pass.
 - Implementer and reviewers are different agents. The [merge council](docs/standards/README.md#roles-and-review) reports before the merge.
 - Refactors preserve behavior, identity, ordering and RNG continuation. A new public behavior starts with four to five accepted, executable examples.
 - Report executed checks. Run a single test file with `bun test <path>`.

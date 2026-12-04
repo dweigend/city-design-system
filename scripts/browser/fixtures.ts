@@ -23,14 +23,18 @@ export const journeys = test.extend<{ browserErrors: void }>({
 	]
 });
 
-export async function open(page: Page, route: string) {
+export async function open(
+	page: Page,
+	route: string,
+	ready = page.getByRole('heading', { level: 1 }).first()
+) {
 	const origin = process.env.CITY_BROWSER_URL;
 	if (!origin) throw new Error('The preview did not report a loopback address');
 	const url = new URL(route, origin).href;
 	const response = await page.goto(url);
 	expect(response?.status()).toBe(200);
 	await expect(page).toHaveURL(url);
-	await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+	await expect(ready).toBeVisible();
 	// The shared header selects the current theme once hydration has mounted it.
 	const theme = page.getByRole('radiogroup', { name: 'Theme' });
 	await expect(theme.getByRole('radio', { checked: true })).toBeVisible();

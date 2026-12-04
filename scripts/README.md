@@ -42,7 +42,13 @@ heavy-slot --wait 180 -- bun run shot
 
 Shot verifies the preview worktree and revision, then captures `/`, `/landscape`, `/interface` and `/blocks` in Chrome at 390 × 844 and 1366 × 768. Each route gets light viewport and full-page shots at both sizes. Interface also gets dark shots at both sizes, Blocks gets a dark desktop shot, and the contents page gets a dark phone shot with the chapter menu open.
 
-For Blocks, Shot waits for the first frame and checks the stage's WebGPU adapter. Other pages use the browser's WebGL hardware check. Screenshots and the manifest are saved under `_lokal/rebuild-shots/`.
+The [Design Standards](../docs/standards/DESIGN_STANDARDS.md#browser-and-screenshot-sign-off) define the capture requirements. Screenshots and the manifest are saved under `_lokal/rebuild-shots/`. To capture a clean package checkout, start its preview on your own loopback port and pass the same port to Shot.
+
+```sh
+heavy-slot -- bun run dev --host 127.0.0.1 --port 5284 --strictPort
+```
+
+See DS-73 for the software renderer command.
 
 Pass one or more routes to capture specific pages. Use `--size desktop` to capture only that size and put the Blocks view or display in the URL.
 

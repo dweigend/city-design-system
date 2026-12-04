@@ -10,8 +10,8 @@ Report conflicting rules to David. [Research](../research/README.md) provides ev
 
 ## Lanes
 
-- **Build lane, `rebuild`.** Follow the [rebuild brief](../development/rebuild.md) and [Git Workflow](../development/git-workflow.md). The builder runs the checks and captures the picture on the hardware GPU when a package delivers one.
-- **Release lane, `main`.** Deliver a selected change on its own branch from `main`, through a pull request, `bun run verify`, the merge council and David's merge instruction. Browser-facing changes and dependency updates require real browser tests and independent sign-off.
+- **Build lane, `rebuild`.** Follow the [rebuild brief](../development/rebuild.md) and [Git Workflow](../development/git-workflow.md). Follow the [browser and screenshot rules](DESIGN_STANDARDS.md#browser-and-screenshot-sign-off).
+- **Release lane, `main`.** Deliver a selected change on its own branch from `main`, through a pull request, `bun run verify`, the merge council and David's merge instruction. The same [browser and screenshot rules](DESIGN_STANDARDS.md#browser-and-screenshot-sign-off) apply.
 - **Quarry, `experimente`.** Read it to port a selected piece into the rebuild.
 
 ### What to read
@@ -32,13 +32,13 @@ Read the principles for the area and the standard for the work.
 
 ## Roles and Review
 
-These roles apply on the release lane.
+Package review applies on both lanes.
 
 - The implementer and reviewer are different agents.
-- Critical changes to CI, workflows, build configuration or secrets require specialist review.
+- On the release lane, critical changes to CI, workflows, build configuration or secrets require specialist review.
 - Two independent reviews are mandatory for the merge council. David authorizes the merge.
 - Sign-off requires a completed review. Critical or ambiguous decisions go to David.
-- Browser sign-off requires an independent review of current screenshots. Record the candidate SHA, any local diff, route, seed, camera, viewport, theme, browser and renderer as applicable. [Design Standards](DESIGN_STANDARDS.md#browser-and-screenshot-sign-off)
+- For browser sign-off, follow the [Design Standards](DESIGN_STANDARDS.md#browser-and-screenshot-sign-off).
 - Record findings and responses separately from sign-off. Report only real issues.
 
 ## Verification Commands

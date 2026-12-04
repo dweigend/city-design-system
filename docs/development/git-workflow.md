@@ -41,14 +41,14 @@ Build packages on `rebuild`. Deliver releases through `main`. Read [Lanes](../st
 
 ## Delivery and Cleanup
 
-| ID    | Rule                                                                                                                                                     |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GW-40 | On the release lane, run `bun run verify` before delivery and record only executed results. On the build lane, follow the package delivery in GW-17.     |
-| GW-41 | Release lane: "delivered" means committed, pushed and represented by a current pull request with accurate title, description and check log.              |
-| GW-42 | Link every created or pushed pull request with its full URL in T3; report if that fails.                                                                 |
-| GW-43 | Before handoff, check branch, working tree, remote head, PR head and status; name open parallel work and pending checks.                                 |
-| GW-50 | After a verified merge, delete the owned short-lived worktree and local branch. Remote branch deletion is a push and requires authorization under GW-03. |
-| GW-51 | Cleanup never replaces delivery. Unintegrated or foreign work stays intact.                                                                              |
+| ID    | Rule                                                                                                                                                                                                                                                                                                                    |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GW-40 | On the release lane, run `bun run verify` before delivery, and run `bun run test:browser` for browser-facing changes and dependency updates. Record only executed results. On the build lane, follow GW-17. On both lanes, follow [browser sign-off](../standards/DESIGN_STANDARDS.md#browser-and-screenshot-sign-off). |
+| GW-41 | Release lane: "delivered" means committed, pushed and represented by a current pull request with accurate title, description and check log.                                                                                                                                                                             |
+| GW-42 | Link every created or pushed pull request with its full URL in T3; report if that fails.                                                                                                                                                                                                                                |
+| GW-43 | Before handoff, check branch, working tree, remote head, PR head and status; name open parallel work and pending checks.                                                                                                                                                                                                |
+| GW-50 | After a verified merge, delete the owned short-lived worktree and local branch. Remote branch deletion is a push and requires authorization under GW-03.                                                                                                                                                                |
+| GW-51 | Cleanup never replaces delivery. Unintegrated or foreign work stays intact.                                                                                                                                                                                                                                             |
 
 ## Dependency Updates
 
@@ -56,7 +56,7 @@ Build packages on `rebuild`. Deliver releases through `main`. Read [Lanes](../st
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GW-55 | Dependency updates travel on their own `deps/` branch and pull request, never mixed with a feature or refactor. The lockfile changes in the same commit as `package.json`.                                                                  |
 | GW-56 | A new dependency names license, size and benefit before it is added ([DOC-52](../standards/DOCUMENTATION_STANDARDS.md#sources-and-licenses)). Versions are pinned through `bun.lock`; tools that execute in CI or gates are pinned exactly. |
-| GW-57 | Run `bun run verify` and browser tests for an update. An independent agent signs off on current browser screenshots of affected pages. [Design Standards](../standards/DESIGN_STANDARDS.md#browser-and-screenshot-sign-off)                 |
+| GW-57 | Verify and sign off an update per GW-40.                                                                                                                                                                                                    |
 
 ## CI and Branch Protection
 
