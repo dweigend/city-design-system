@@ -128,6 +128,11 @@ function readPorts(doc: GraphDoc, node: GraphNode) {
 	};
 }
 
+/** Reads an own string-keyed entry without falling through to Object.prototype properties. */
+export function readOwnRecord<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
+	return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 /** Editor nodes and wires of a document, all with namespaced IDs. External inputs appear as
  * input nodes, including declared ones that lost their binding, so they can be wired again. */
 export function readEditorGraph(
@@ -149,7 +154,7 @@ export function readEditorGraph(
 			label: id,
 			op: kind ?? 'input',
 			role: 'input',
-			position: inputPositions[id],
+			position: readOwnRecord(inputPositions, id),
 			inputs: [],
 			outputs: [{ name: 'value', kind }],
 			parameters: describe.input(id)

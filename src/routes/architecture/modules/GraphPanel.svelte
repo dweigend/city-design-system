@@ -10,7 +10,7 @@
 	} from '$lib/ui/graph-editor';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { InspectorControl } from '$lib/ui/inspector';
-	import { applyStudyChange, readEditorGraph, readEditorRef } from './study-editor';
+	import { applyStudyChange, readEditorGraph, readEditorRef, readOwnRecord } from './study-editor';
 	import { readNodeParameters, type ParameterChoices } from './study-graph';
 
 	interface Props {
@@ -39,7 +39,7 @@
 	const shown = $derived(issue ? [issue, ...diagnostics] : diagnostics);
 	const graph = $derived(
 		readEditorGraph(doc, inputs, inputPositions, {
-			input: (id) => (inputControls[id] ?? []).flatMap(toParameter),
+			input: (id) => (readOwnRecord(inputControls, id) ?? []).flatMap(toParameter),
 			node: (node) => readNodeParameters(node, choices)
 		})
 	);
@@ -54,7 +54,7 @@
 
 	/** Input nodes stand for sidebar settings, so their parameters go to the sidebar control. */
 	function setInputParameter(inputId: string, parameterId: string, value: string | boolean) {
-		const control = inputControls[inputId]?.find(({ id }) => id === parameterId);
+		const control = readOwnRecord(inputControls, inputId)?.find(({ id }) => id === parameterId);
 		if (control?.kind === 'boolean') control.onChange(value === true);
 		else if (control?.kind === 'choice') {
 			const option = control.options.find((choice) => String(choice.value) === value);

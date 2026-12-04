@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { GraphDoc } from '../../../lib/core/dataflow';
+import { readGraphDoc, type GraphDoc } from '../../../lib/core/dataflow';
 import { defaultLattice } from '../../../config/module-study';
 import {
 	applyStudyChange,
@@ -8,6 +8,7 @@ import {
 	inputNodeId,
 	opNodeId,
 	readEditorGraph,
+	readOwnRecord,
 	readStudyDiagnostic
 } from './study-editor';
 import {
@@ -157,3 +158,37 @@ for (const [node, edge] of [
 			edgeId: bindingId('placed')
 		});
 	});
+
+test('prototype-named input IDs like constructor do not crash or leak inherited properties', () => {
+	const raw = createStudyDoc(parameters);
+	const renamed = {
+		...raw,
+		inputs: (raw.inputs ?? []).map((entry) =>
+			entry.id === 'plan' ? { ...entry, id: 'constructor' } : entry
+		)
+	};
+	const parsed = readGraphDoc(JSON.parse(JSON.stringify(renamed)));
+	expect(parsed.ok).toBe(true);
+	if (!parsed.ok) return;
+
+	const controls: Record<string, readonly string[]> = { plan: ['grid'] };
+	const graph = readEditorGraph(
+		parsed.value,
+		inputs,
+		{},
+		{
+			input: (id) =>
+				(readOwnRecord(controls, id) ?? []).map((entry) => ({
+					id: entry,
+					label: entry,
+					kind: 'boolean' as const,
+					value: true
+				})),
+			node: (node) => readNodeParameters(node, choices)
+		}
+	);
+	const ctorNode = graph.nodes.find((node) => node.id === inputNodeId('constructor'));
+	expect(ctorNode).toBeDefined();
+	expect(ctorNode?.position).toBeUndefined();
+	expect(ctorNode?.parameters).toEqual([]);
+});
