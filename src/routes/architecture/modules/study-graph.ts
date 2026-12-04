@@ -1,7 +1,10 @@
 import type { GraphDoc, GraphNode } from '../../../lib/core/dataflow';
 import type { GraphEditorParameter } from '../../../lib/ui/graph-editor';
 import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
-import { createArchitecturePipelineDoc } from '../../../lib/world/architecture-graph';
+import {
+	createArchitecturePipelineDoc,
+	growthStepRange
+} from '../../../lib/world/architecture-graph';
 import { defaults } from '../../../config/module-study';
 import { studySizing } from './study-site';
 
@@ -41,6 +44,23 @@ export function createStudyDoc({
 
 function record(value: unknown): Readonly<Record<string, unknown>> {
 	return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function withStudyLevelCap(node: GraphNode): GraphNode {
+	if (node.op !== 'address-space') return node;
+	const params = record(node.params);
+	if (!params.sizing || typeof params.sizing !== 'object') return node;
+	const sizing = record(params.sizing);
+	if (sizing.maxLevels !== undefined) return node;
+	return {
+		...node,
+		params: { ...params, sizing: { ...sizing, maxLevels: studySizing.maxLevels } }
+	};
+}
+
+/** Restores the study's height cap on imported addressing nodes that predate it. */
+export function normalizeStudyDoc(doc: GraphDoc): GraphDoc {
+	return { ...doc, nodes: doc.nodes.map(withStudyLevelCap) };
 }
 
 /** Study output that each shared setting shapes. */
@@ -123,8 +143,7 @@ export const studyNumberControls = {
 		label: 'Growth steps',
 		id: 'steps',
 		default: defaults.defaultGrowthSteps,
-		min: 0,
-		max: defaults.maxStoreys,
+		...growthStepRange,
 		step: 1
 	}
 } as const;
@@ -169,7 +188,9 @@ export function setNodeParameter(
 	return {
 		...doc,
 		nodes: doc.nodes.map((node) =>
-			node.id === nodeId ? { ...node, params: { ...record(node.params), [key]: value } } : node
+			node.id === nodeId
+				? withStudyLevelCap({ ...node, params: { ...record(node.params), [key]: value } })
+				: node
 		)
 	};
 }

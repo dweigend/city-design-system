@@ -1,8 +1,12 @@
+import { growthStepRange } from '../../../config/architecture-growth';
 import type { Op } from '../../core/dataflow';
 import { readVertexMean } from '../../core/geometry';
 import type { AddressSpace, CellRef } from '../../domain/address-space';
 import { moduleOccupancy, type Occupancy } from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
+import { splitDisconnectedOwners } from './growth-components';
+
+export { growthStepRange };
 
 /** Growth advances the core by one storey per step. Branches start later and stop earlier. */
 export type GrowthParameters = Readonly<{
@@ -73,15 +77,28 @@ function readGrowth(
 	return moduleOccupancy.applyOccupancy({ ...site, rights: site.rights ?? [] }, planned).occupancy;
 }
 
+function validGrowth(parameters: GrowthParameters) {
+	return (
+		parameters &&
+		Number.isSafeInteger(parameters.steps) &&
+		parameters.steps >= growthStepRange.min &&
+		parameters.steps <= growthStepRange.max &&
+		Number.isSafeInteger(parameters.branchStoreys) &&
+		parameters.branchStoreys >= 0
+	);
+}
+
 /** Grows whole addressed bays from the ground, keeping the input fills and applying optional
- * explicit edits last. Zero steps copies the in-range input. Returned occupancy is detached.
- * Steps and branch height are nonnegative whole storeys, bounded by the available bays.
+ * explicit edits last. Zero steps keeps the in-range input cells. If an overlay divides a
+ * body, its first surviving seed component keeps the original owner. Other components get
+ * address-derived IDs. Steps must be in growthStepRange and branch height must be a nonnegative
+ * whole storey count. The available bays bound the detached result.
  * Center ties follow plan order. Branches follow the core ring's edge order and the
  * generated fills follow bay order. Growth consumes no random draws. */
 export const growAlongAxisOp = Object.freeze({
 	id: 'grow-along-axis' as const,
 	ports: { inputs: ['site', 'occupancy', 'edits'], outputs: ['occupancy'] },
-	version: '1',
+	version: '2',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'site' },
@@ -91,18 +108,12 @@ export const growAlongAxisOp = Object.freeze({
 		outputs: [{ name: 'occupancy', kind: 'occupancy' }]
 	},
 	run: ({ site, occupancy, edits }, parameters) => {
-		if (
-			!parameters ||
-			![parameters.steps, parameters.branchStoreys].every(
-				(value) => Number.isSafeInteger(value) && value >= 0
-			)
-		) {
+		if (!validGrowth(parameters))
 			return {
 				ok: false,
 				code: 'invalid-growth',
-				message: 'Growth needs whole nonnegative steps and branch storeys'
+				message: `Growth needs ${growthStepRange.min}–${growthStepRange.max} whole steps and nonnegative whole branch storeys`
 			};
-		}
 		const { steps, anchor } = parameters;
 		const core =
 			anchor === undefined
@@ -119,6 +130,7 @@ export const growAlongAxisOp = Object.freeze({
 		for (const [cell, module] of grown)
 			result.set(cell, module.startsWith('growth/') ? module : `growth-split/${module}`);
 		for (const [cell, module] of occupancy) result.set(cell, module);
-		return { ok: true, value: readEditedOccupancy(site.space, result, edits) };
+		const filled = readEditedOccupancy(site.space, result, edits);
+		return { ok: true, value: splitDisconnectedOwners(site.space, filled, occupancy) };
 	}
 } satisfies Op<GrowthInput, Occupancy, GrowthParameters, 'invalid-growth'>);

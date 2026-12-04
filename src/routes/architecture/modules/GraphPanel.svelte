@@ -11,7 +11,7 @@
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { InspectorControl } from '$lib/ui/inspector';
 	import { applyStudyChange, readEditorGraph, readEditorRef, readOwnRecord } from './study-editor';
-	import { readNodeParameters, type ParameterChoices } from './study-graph';
+	import { normalizeStudyDoc, readNodeParameters, type ParameterChoices } from './study-graph';
 
 	interface Props {
 		doc: GraphDoc;
@@ -98,7 +98,7 @@
 		}
 		issue = undefined;
 		status = 'Graph imported.';
-		onDoc(read.value);
+		onDoc(normalizeStudyDoc(read.value));
 	}
 
 	async function readFile(file: File) {

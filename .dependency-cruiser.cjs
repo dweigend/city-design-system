@@ -10,6 +10,7 @@ const configOwners = {
 	'lib/domain/address-space': 'address-space',
 	'lib/domain/module-body': 'module-body',
 	'lib/domain/module-connection': 'module-connection',
+	'lib/world/architecture-graph': 'architecture-growth',
 	'lib/world/architecture-site': 'architecture-site',
 	'lib/world/architecture-structure': 'architecture-structure',
 	'lib/domain/sandbox-document': 'sandbox-document',

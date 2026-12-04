@@ -13,6 +13,8 @@ export type {
 export {
 	/** Adds grounded branches along a vertical core without replacing occupied cells. */
 	growAlongAxisOp,
+	/** Inclusive limits of the growth step count. */
+	growthStepRange,
 	/** Clips a fill to the current address space and applies explicit edits. */
 	readEditedOccupancy,
 	/** Replacements and removals keyed by address. */

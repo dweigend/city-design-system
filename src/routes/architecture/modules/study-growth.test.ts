@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { encodeGraphDoc, readGraphDoc } from '../../../lib/core/dataflow';
 import { required } from '../../../lib/core/invariant';
-import type { CellRef } from '../../../lib/domain/address-space';
+import { readClusters, type CellRef } from '../../../lib/domain/address-space';
 import { latticeChoices, planGridChoices } from '../../../lib/world/architecture-site';
 import {
 	addressSpaceOp,
@@ -75,7 +75,13 @@ test.each(latticeChoices)(
 	(lattice) => {
 		const plan = createStudyPlan('frontage-strip');
 		const low = address(plan, lattice, 4);
-		const seed = new Map(low.space.cells.map(({ id }) => [id, 'existing']));
+		// The tree lattice has point bearings. A supported group can still hold separate bodies.
+		const owners = new Map(
+			readClusters(low.space, () => true).flatMap((cells, index) =>
+				cells.map((cell) => [cell, `existing/${index}`] as const)
+			)
+		);
+		const seed = new Map(low.space.cells.map(({ id }) => [id, required(owners.get(id), id)]));
 		for (const height of [8, 30, 2]) {
 			const site = address(plan, lattice, height);
 			const changed = growAlongAxisOp.run(
@@ -83,9 +89,10 @@ test.each(latticeChoices)(
 				{ steps: 0, branchStoreys: 0 }
 			);
 			if (!changed.ok) throw new Error(changed.message);
-			expect([...changed.value]).toEqual(
-				[...seed].filter(([id]) => required(low.space.cell(id), 'seed cell').level < height)
+			expect([...changed.value.keys()]).toEqual(
+				[...seed.keys()].filter((id) => required(low.space.cell(id), 'seed cell').level < height)
 			);
+			if (height >= 4) expect(changed.value).toEqual(seed);
 		}
 	},
 	120_000
@@ -169,4 +176,35 @@ test('a nested plan grows from a named column and keeps a seed owner at the same
 	expect(
 		[...result.value.keys()].map((id) => required(site.space.cell(id), 'grown cell').level)
 	).toEqual(Array.from({ length: 30 }, (_, level) => level));
+});
+
+test('a replaced core cell splits the remaining generated body at its original addresses (FORM-12)', () => {
+	const site = address(createStudyPlan('frontage-strip'), 'box', 4);
+	const anchor = site.columns[0].planCellId;
+	const core = site.space.cells.filter(({ planCells }) => planCells.includes(anchor));
+	const parameters = { steps: 4, branchStoreys: 0, anchor };
+	const occupancy = new Map([[core[1].id, 'existing']]);
+	const first = growAlongAxisOp.run({ site, occupancy }, parameters);
+	if (!first.ok) throw new Error(first.message);
+	expect(first.value.get(core[1].id)).toBe('existing');
+	expect(first.value.get(core[0].id)).not.toBe(first.value.get(core[2].id));
+	expect(first.value.get(core[2].id)).toBe(first.value.get(core[3].id));
+	expect([...first.value.keys()].sort()).toEqual(core.map(({ id }) => id).sort());
+	for (const cells of Map.groupBy([...first.value], ([, owner]) => owner).values()) {
+		expect(
+			readClusters(
+				site.space,
+				() => true,
+				cells.map(([cell]) => cell)
+			)
+		).toHaveLength(1);
+	}
+	expect(growAlongAxisOp.run({ site, occupancy }, parameters)).toEqual(first);
+	const removed = growAlongAxisOp.run(
+		{ site, occupancy: empty, edits: new Map([[core[1].id, null]]) },
+		parameters
+	);
+	if (!removed.ok) throw new Error(removed.message);
+	expect(removed.value.get(core[1].id)).toBeUndefined();
+	expect(removed.value.get(core[0].id)).not.toBe(removed.value.get(core[2].id));
 });

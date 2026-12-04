@@ -18,6 +18,7 @@ type Outcome<T> = Readonly<{ ok: true; value: T }> | GraphFailure<string>;
 const outputKinds = Object.freeze({
 	site: 'site',
 	occupancy: 'occupancy',
+	placed: 'connection-specs',
 	connections: 'connections',
 	layout: 'bearing-layout',
 	graph: 'member-graph',
@@ -75,7 +76,7 @@ export function checkOutputKinds(
 ): GraphFailure<string> | undefined {
 	for (const outputName of names) {
 		const end = doc.outputs[outputName];
-		if (!end) return invalid(`Expected a ${outputName} output`);
+		if (!end) return { ...invalid(`Expected the ${outputName} output`), outputName };
 		const op = doc.nodes.find(({ id }) => id === end.node)?.op;
 		const specs = op === undefined ? undefined : architecturePipelineRegistry.get(op)?.portSpecs;
 		const kind = specs?.outputs.find(({ name }) => name === end.port)?.kind;
@@ -91,6 +92,27 @@ export function checkOutputKinds(
 			};
 	}
 	return undefined;
+}
+
+/** Older graphs may omit the output when the external occupancy directly feeds every adapter. */
+function hasDirectOccupancy(doc: GraphDoc): boolean {
+	const adapters = doc.nodes.filter(({ op }) => op === 'occupied-site');
+	return (
+		adapters.length > 0 &&
+		adapters.every(
+			({ id: node }) =>
+				doc.inputs?.some(
+					({ id, to }) => id === 'occupancy' && to.node === node && to.port === 'occupancy'
+				) && !doc.edges.some(({ to }) => to.node === node && to.port === 'occupancy')
+		)
+	);
+}
+
+function checkStudyRunOutputs(doc: GraphDoc): GraphFailure<string> | undefined {
+	const required: (keyof typeof outputKinds)[] = ['site', ...studyOutputs];
+	if (doc.outputs.occupancy || !hasDirectOccupancy(doc)) required.push('occupancy');
+	if (doc.outputs.placed) required.push('placed');
+	return checkOutputKinds(doc, required);
 }
 
 /** Remembers the most recent results by key; a hit becomes the most recent again. */
@@ -144,9 +166,7 @@ export function createStudyRunner() {
 		},
 		/** Evaluates the whole pipeline over the plan, occupancy and placements. */
 		readRun(doc: GraphDoc, bindings: Readonly<Record<string, StudyBinding>>) {
-			const mismatch =
-				checkOutputKinds(doc, ['site', ...studyOutputs]) ??
-				(doc.outputs.occupancy && checkOutputKinds(doc, ['occupancy']));
+			const mismatch = checkStudyRunOutputs(doc);
 			if (mismatch) return mismatch;
 			return runs(readKey(doc, bindings), () => {
 				const outcome = evaluate(doc, bindings);
