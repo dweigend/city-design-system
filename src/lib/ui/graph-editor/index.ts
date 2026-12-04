@@ -4,7 +4,9 @@ export { default as GraphEditor } from './GraphEditor.svelte';
 
 export {
 	/** Places unpositioned nodes by rank and attaches diagnostics to their node, port or edge. */
-	readGraphEditorView
+	readGraphEditorView,
+	/** Names where a diagnostic sits by node labels and ports, for example `total.b`. */
+	readDiagnosticAddress
 } from './view';
 
 export type {

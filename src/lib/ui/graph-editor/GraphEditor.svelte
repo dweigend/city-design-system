@@ -8,7 +8,7 @@
 		GraphEditorNode,
 		GraphEditorParameter
 	} from './types';
-	import { readGraphEditorView } from './view';
+	import { readDiagnosticAddress, readGraphEditorView } from './view';
 
 	interface Props {
 		/** Accessible name of the graph, such as "Architecture pipeline". */
@@ -101,9 +101,10 @@
 	{#if diagnostics.length}
 		<ul class="graph-editor-diagnostics small" aria-label="Graph diagnostics" aria-live="polite">
 			{#each diagnostics as diagnostic, index (index)}
+				{@const address = readDiagnosticAddress(nodes, edges, diagnostic)}
 				<li>
-					{#if diagnostic.nodeId ?? diagnostic.edgeId}
-						<span class="graph-editor-address">{diagnostic.edgeId ?? diagnostic.nodeId}</span>
+					{#if address}
+						<span class="graph-editor-address">{address}</span>
 					{/if}
 					{diagnostic.message}
 				</li>

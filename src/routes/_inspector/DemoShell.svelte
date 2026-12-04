@@ -14,7 +14,8 @@
 
 	type Props = {
 		view?: View;
-		stage: Snippet;
+		/** Receives the fullscreen root, so floating content of the stage stays visible there. */
+		stage: Snippet<[portalTo: HTMLElement | undefined]>;
 		/** Primary chapter controls, such as a seed or step switch, shown flat beside View. */
 		primary?: Snippet<[portalTo: HTMLElement | undefined]>;
 		/** Chapter sections placed before the parameter groups in the same sidebar. */
@@ -125,7 +126,7 @@
 	data-triangles={timing?.triangles ?? telemetry?.triangles}
 	bind:this={root}
 >
-	<div class="demo-stage" aria-busy={snapshot?.pending}>{@render stage()}</div>
+	<div class="demo-stage" aria-busy={snapshot?.pending}>{@render stage(portalTo)}</div>
 	<Sidebar
 		{label}
 		collapsed={hidden}

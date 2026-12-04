@@ -10,7 +10,8 @@
 	} from '$lib/ui/graph-editor';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { InspectorControl } from '$lib/ui/inspector';
-	import { applyStudyChange, INPUT_PREFIX, readEditorGraph } from './study-editor';
+	import { applyStudyChange, readEditorGraph, readEditorRef } from './study-editor';
+	import { readNodeParameters, type ParameterChoices } from './study-graph';
 
 	interface Props {
 		doc: GraphDoc;
@@ -19,20 +20,29 @@
 		/** External inputs of the study and their kinds. */
 		inputs: readonly Readonly<{ id: string; kind: string }>[];
 		diagnostics: readonly GraphEditorDiagnostic[];
-		/** The sidebar controls the graph shares, keyed to an editor node ID or an operation. */
-		controls: readonly InspectorControl[];
-		owners: Readonly<Record<string, string>>;
+		/** The sidebar controls each external input node shows, keyed by input ID. */
+		inputControls: Readonly<Record<string, readonly InspectorControl[]>>;
+		/** Choices of the node parameters, which each node reads from its own parameters. */
+		choices: ParameterChoices;
+		/** Where floating menus open, such as the fullscreen root of the demo. */
+		portalTo?: HTMLElement;
 		onDoc: (doc: GraphDoc) => void;
 	}
 
-	let { doc, canonical, inputs, diagnostics, controls, owners, onDoc }: Props = $props();
+	let { doc, canonical, inputs, diagnostics, inputControls, choices, portalTo, onDoc }: Props =
+		$props();
 	let issue = $state<GraphEditorDiagnostic>();
 	let status = $state('');
 	let selected = $state<string>();
 	let inputPositions = $state.raw<Record<string, GraphEditorPosition>>({});
 	const kinds = $derived(new Map(inputs.map(({ id, kind }) => [id, kind])));
 	const shown = $derived(issue ? [issue, ...diagnostics] : diagnostics);
-	const graph = $derived(readEditorGraph(doc, inputs, inputPositions, describe));
+	const graph = $derived(
+		readEditorGraph(doc, inputs, inputPositions, {
+			input: (id) => (inputControls[id] ?? []).flatMap(toParameter),
+			node: (node) => readNodeParameters(node, choices)
+		})
+	);
 
 	function toParameter(control: InspectorControl): GraphEditorParameter[] {
 		const { id, label } = control;
@@ -42,14 +52,9 @@
 		return [{ id, label, kind: 'choice', value: String(control.value), options }];
 	}
 
-	function describe({ id, op }: Readonly<{ id: string; op: string }>) {
-		return controls
-			.filter((control) => owners[control.id] === id || owners[control.id] === op)
-			.flatMap(toParameter);
-	}
-
-	function setParameter(parameterId: string, value: string | boolean) {
-		const control = controls.find(({ id }) => id === parameterId);
+	/** Input nodes stand for sidebar settings, so their parameters go to the sidebar control. */
+	function setInputParameter(inputId: string, parameterId: string, value: string | boolean) {
+		const control = inputControls[inputId]?.find(({ id }) => id === parameterId);
 		if (control?.kind === 'boolean') control.onChange(value === true);
 		else if (control?.kind === 'choice') {
 			const option = control.options.find((choice) => String(choice.value) === value);
@@ -59,14 +64,13 @@
 
 	function edit(change: GraphEditorChange) {
 		if (change.kind !== 'select') status = '';
+		const input = 'nodeId' in change && change.nodeId ? readEditorRef(change.nodeId) : undefined;
 		if (change.kind === 'select') selected = change.nodeId;
-		else if (change.kind === 'parameter') setParameter(change.parameterId, change.value);
-		else if (change.kind === 'move' && change.nodeId.startsWith(INPUT_PREFIX))
-			inputPositions = {
-				...inputPositions,
-				[change.nodeId.slice(INPUT_PREFIX.length)]: change.position
-			};
-		else onDoc(applyStudyChange(doc, change, kinds));
+		else if (input?.kind !== 'in') onDoc(applyStudyChange(doc, change, kinds));
+		else if (change.kind === 'parameter')
+			setInputParameter(input.id, change.parameterId, change.value);
+		else if (change.kind === 'move')
+			inputPositions = { ...inputPositions, [input.id]: change.position };
 	}
 
 	function readText(text: string) {
@@ -87,6 +91,19 @@
 		issue = undefined;
 		status = 'Graph imported.';
 		onDoc(read.value);
+	}
+
+	async function readFile(file: File) {
+		let text: string;
+		try {
+			text = await file.text();
+		} catch (error) {
+			status = '';
+			const reason = error instanceof Error ? error.message : String(error);
+			issue = { code: 'file-unreadable', message: `Could not read ${file.name}: ${reason}` };
+			return;
+		}
+		readText(text);
 	}
 
 	async function copy() {
@@ -120,6 +137,7 @@
 		edges={graph.edges}
 		diagnostics={shown}
 		{selected}
+		{portalTo}
 		onChange={edit}
 	>
 		{#snippet actions()}
@@ -129,7 +147,7 @@
 				icon="upload"
 				label="Import graph JSON"
 				accept=".json,application/json"
-				onfile={(file: File) => void file.text().then(readText)}
+				onfile={(file: File) => void readFile(file)}
 			/>
 			<IconButton
 				icon="reset"

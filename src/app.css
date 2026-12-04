@@ -1319,6 +1319,12 @@
 		border-block-end: var(--hair) solid var(--line);
 	}
 	.graph-editor-toolbar .control { --control-size: var(--ctl-c); }
+	/* Flat like the rest of the editor (MAT-10): a disabled tool is muted, not hatched. */
+	.graph-editor-toolbar .control:is(:disabled, [data-disabled]) {
+		background: var(--paper);
+		border-color: var(--line);
+		color: var(--ink-3);
+	}
 	.graph-editor-toolbar-gap { flex: 1 1 auto; }
 	.graph-editor-canvas { position: relative; min-block-size: 16rem; block-size: 100%; }
 	.graph-editor-status { padding: var(--space-3); }

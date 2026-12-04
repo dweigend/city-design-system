@@ -115,3 +115,17 @@ export function readGraphEditorView(
 		)
 	};
 }
+
+/** The readable place of a diagnostic: node labels and port names, never internal IDs. */
+export function readDiagnosticAddress(
+	nodes: readonly GraphEditorNode[],
+	edges: readonly GraphEditorEdge[],
+	{ nodeId, edgeId, port }: GraphEditorDiagnostic
+): string | undefined {
+	const labelOf = (id: string) => nodes.find((node) => node.id === id)?.label ?? id;
+	const edge = edgeId === undefined ? undefined : edges.find(({ id }) => id === edgeId);
+	if (edge)
+		return `${labelOf(edge.from.node)}.${edge.from.port} → ${labelOf(edge.to.node)}.${edge.to.port}`;
+	if (nodeId === undefined) return edgeId;
+	return port === undefined ? labelOf(nodeId) : `${labelOf(nodeId)}.${port}`;
+}

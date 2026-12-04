@@ -18,8 +18,6 @@
 	import { pickStudy } from './pick';
 	import { projectStudy, readStudy } from './projection';
 	import GraphPanel from './GraphPanel.svelte';
-	import { INPUT_PREFIX } from './study-editor';
-	import { parameterOps } from './study-graph';
 	import { ModuleStudy, studyInputs, subdivisions } from './study-model.svelte';
 
 	const items = (values: readonly string[], labels: Record<string, string>) =>
@@ -36,12 +34,7 @@
 		fill: defaults.fitFill
 	};
 	const click = createClickTracker(defaults.clickSlopPx);
-	// Graph nodes that show each shared control: the plan input node or the owning operation.
-	const owners = {
-		planGrid: `${INPUT_PREFIX}plan`,
-		subdivision: `${INPUT_PREFIX}plan`,
-		...parameterOps
-	};
+	const parameterChoices = { lattice: latticeItems, system: systemItems };
 	const study = new ModuleStudy();
 
 	let tool = $state('module');
@@ -97,26 +90,10 @@
 		]
 	});
 
-	const graphControls: InspectorControl[] = $derived([
-		...addressGroup.controls.filter(({ id }) => id !== 'guide'),
-		{
-			id: 'suggestions',
-			label: 'Suggestions',
-			kind: 'boolean',
-			default: true,
-			value: study.suggestions,
-			onChange: (value: boolean) => study.setParameter('suggestions', value)
-		},
-		{
-			id: 'system',
-			label: 'Structure',
-			kind: 'choice',
-			default: structuralSystems.ids[0],
-			value: study.system,
-			options: systemItems,
-			onChange: (value: string | number) => study.setSystem(value)
-		}
-	]);
+	// The plan input node shows the sidebar settings that shape the plan.
+	const inputControls: Record<string, InspectorControl[]> = $derived({
+		plan: addressGroup.controls.filter(({ id }) => id === 'planGrid' || id === 'subdivision')
+	});
 
 	const studyView = $derived({
 		system: study.system,
@@ -144,7 +121,7 @@
 </svelte:head>
 
 <DemoShell heroLabel="Module study" bind:view openSections={['grid']}>
-	{#snippet stage()}
+	{#snippet stage(portalTo)}
 		<div class="module-graph-split" data-graph-open={graphOpen || undefined}>
 			<StageViewer
 				{drawables}
@@ -161,8 +138,9 @@
 					canonical={study.canonicalDoc}
 					inputs={studyInputs}
 					diagnostics={study.diagnostics}
-					controls={graphControls}
-					{owners}
+					{inputControls}
+					choices={parameterChoices}
+					{portalTo}
 					onDoc={(next: GraphDoc) => (study.doc = next)}
 				/>
 			{/if}

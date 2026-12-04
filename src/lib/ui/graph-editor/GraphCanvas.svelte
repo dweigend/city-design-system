@@ -74,6 +74,33 @@
 		for (const { id } of deleted) onChange({ kind: 'disconnect', edgeId: id });
 		return Promise.resolve(false);
 	}
+
+	/** Mouse clicks, Enter on a focused node and pane clicks all change the flow's selection. */
+	function select({ nodes: chosen, edges: wires }: { nodes: Node[]; edges: Edge[] }) {
+		selectedEdge = wires[0]?.id;
+		const nodeId = chosen[0]?.id;
+		if (nodeId !== selected) onChange({ kind: 'select', nodeId });
+	}
+
+	/** Reports every node the flow moved, whether by a mouse drag or by arrow keys. */
+	function reportMoves() {
+		const placed = new Map(view.nodes.map(({ id, position }) => [id, position]));
+		for (const { id, position } of nodes) {
+			const before = placed.get(id);
+			if (before && (before.x !== position.x || before.y !== position.y))
+				onChange({ kind: 'move', nodeId: id, position: { x: position.x, y: position.y } });
+		}
+	}
+
+	let canvas = $state<HTMLElement>();
+	$effect(() => {
+		// Arrow keys move selected nodes inside the flow; the move is final when the key is released.
+		const release = (event: KeyboardEvent) => {
+			if (event.key.startsWith('Arrow')) reportMoves();
+		};
+		canvas?.addEventListener('keyup', release);
+		return () => canvas?.removeEventListener('keyup', release);
+	});
 </script>
 
 <SvelteFlowProvider>
@@ -82,7 +109,7 @@
 		{actions}
 		onDisconnect={(edgeId: string) => onChange({ kind: 'disconnect', edgeId })}
 	/>
-	<div class="graph-editor-canvas" aria-label={label}>
+	<div class="graph-editor-canvas" aria-label={label} bind:this={canvas}>
 		<SvelteFlow
 			bind:nodes
 			bind:edges
@@ -94,15 +121,8 @@
 			proOptions={{ hideAttribution: true }}
 			onbeforeconnect={connect}
 			onbeforedelete={disconnect}
-			onnodeclick={({ node }) => onChange({ kind: 'select', nodeId: node.id })}
-			onnodedragstop={({ targetNode }) =>
-				targetNode &&
-				onChange({ kind: 'move', nodeId: targetNode.id, position: { ...targetNode.position } })}
-			onedgeclick={({ edge }) => (selectedEdge = edge.id)}
-			onpaneclick={() => {
-				selectedEdge = undefined;
-				onChange({ kind: 'select' });
-			}}
+			onselectionchange={select}
+			onnodedragstop={reportMoves}
 		/>
 	</div>
 </SvelteFlowProvider>

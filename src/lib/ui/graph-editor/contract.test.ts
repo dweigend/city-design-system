@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test';
 import { defaults } from '../../../config/graph-editor';
 import { edges, example, nodes } from './example';
-import { readGraphEditorView, type GraphEditorEdge, type GraphEditorNode } from './index';
+import {
+	readDiagnosticAddress,
+	readGraphEditorView,
+	type GraphEditorEdge,
+	type GraphEditorNode
+} from './index';
 
 const { columnGapPx, lineHeightPx, slotGapPx, bandGapPx, wrapColumns } = defaults;
 // A node with one input and one output is four lines tall.
@@ -86,6 +91,18 @@ test('diagnostics attach to their node, port and edge; the rest stay general', (
 	expect(view.nodes.find(({ id }) => id === 'seed')?.status).toBe('ok');
 	expect(view.edges.map(({ status }) => status)).toEqual(['error', 'ok']);
 	expect(view.general.map(({ message }) => message)).toEqual(['stale', 'bad JSON']);
+});
+
+test('a diagnostic address names node labels and ports, not internal IDs', () => {
+	const labelled = nodes.map((node) => ({ ...node, label: node.id.toUpperCase() }));
+	const read = (diagnostic: Parameters<typeof readDiagnosticAddress>[2]) =>
+		readDiagnosticAddress(labelled, edges, diagnostic);
+	expect(read({ message: 'm', nodeId: 'total', port: 'b' })).toBe('TOTAL.b');
+	expect(read({ message: 'm', edgeId: 'seed-double', nodeId: 'double' })).toBe(
+		'SEED.value → DOUBLE.value'
+	);
+	expect(read({ message: 'm', nodeId: 'gone' })).toBe('gone');
+	expect(read({ message: 'm' })).toBeUndefined();
 });
 
 test('cyclic wiring still places every node', () => {

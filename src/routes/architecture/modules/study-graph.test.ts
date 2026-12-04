@@ -5,7 +5,10 @@ import { createExample } from './example';
 import { projectStudy } from './projection';
 import {
 	applyStudyChange,
-	INPUT_PREFIX,
+	bindingId,
+	edgeId,
+	inputNodeId,
+	opNodeId,
 	readEditorGraph,
 	readStudyDiagnostic
 } from './study-editor';
@@ -67,7 +70,7 @@ test('a moved node keeps the run and travels in the JSON', () => {
 	const doc = createStudyDoc(parameters);
 	const moved = applyStudyChange(
 		doc,
-		{ kind: 'move', nodeId: 'bear', position: { x: 12, y: 34 } },
+		{ kind: 'move', nodeId: opNodeId('bear'), position: { x: 12, y: 34 } },
 		kinds
 	);
 	expect(runner.readRun(moved, bindings)).toBe(runner.readRun(doc, bindings));
@@ -81,21 +84,21 @@ test('a moved node keeps the run and travels in the JSON', () => {
 test('a cut wire is a declared missing input on its port, and rewiring restores the run', () => {
 	const { runner, bindings } = setup();
 	const doc = createStudyDoc(parameters);
-	const cut = applyStudyChange(doc, { kind: 'disconnect', edgeId: 'member-graph' }, kinds);
+	const cut = applyStudyChange(doc, { kind: 'disconnect', edgeId: edgeId('member-graph') }, kinds);
 	const failed = runner.readRun(cut, bindings);
 	expect(failed.ok).toBe(false);
 	if (failed.ok) return;
 	expect(readStudyDiagnostic(failed)).toMatchObject({
 		code: 'missing-input',
-		nodeId: 'gravity',
+		nodeId: opNodeId('gravity'),
 		port: 'graph'
 	});
 	const rewired = applyStudyChange(
 		cut,
 		{
 			kind: 'connect',
-			from: { node: 'bear', port: 'graph' },
-			to: { node: 'gravity', port: 'graph' }
+			from: { node: opNodeId('bear'), port: 'graph' },
+			to: { node: opNodeId('gravity'), port: 'graph' }
 		},
 		kinds
 	);
@@ -108,8 +111,8 @@ test('a wire between different kinds is reported on that wire', () => {
 		createStudyDoc(parameters),
 		{
 			kind: 'connect',
-			from: { node: 'bear', port: 'loads' },
-			to: { node: 'gravity', port: 'graph' }
+			from: { node: opNodeId('bear'), port: 'loads' },
+			to: { node: opNodeId('gravity'), port: 'graph' }
 		},
 		kinds
 	);
@@ -118,25 +121,25 @@ test('a wire between different kinds is reported on that wire', () => {
 	);
 	const failed = runner.readRun(doc, bindings);
 	expect(!failed.ok && readStudyDiagnostic(failed)).toMatchObject({ code: 'port-type-mismatch' });
-	expect(!failed.ok && readStudyDiagnostic(failed).edgeId).toBeString();
+	expect(!failed.ok && readStudyDiagnostic(failed).edgeId).toStartWith('edge:');
 });
 
 test('an unbound input stays in the editor and can be wired again', () => {
 	const doc = applyStudyChange(
 		createStudyDoc(parameters),
-		{ kind: 'disconnect', edgeId: `${INPUT_PREFIX}placed` },
+		{ kind: 'disconnect', edgeId: bindingId('placed') },
 		kinds
 	);
 	const inputs = [...kinds].map(([id, kind]) => ({ id, kind }));
-	const graph = readEditorGraph(doc, inputs, {}, () => []);
-	expect(graph.nodes.some(({ id }) => id === `${INPUT_PREFIX}placed`)).toBe(true);
-	expect(graph.edges.some(({ id }) => id === `${INPUT_PREFIX}placed`)).toBe(false);
+	const graph = readEditorGraph(doc, inputs, {}, { input: () => [], node: () => [] });
+	expect(graph.nodes.some(({ id }) => id === inputNodeId('placed'))).toBe(true);
+	expect(graph.edges.some(({ id }) => id === bindingId('placed'))).toBe(false);
 	const bound = applyStudyChange(
 		doc,
 		{
 			kind: 'connect',
-			from: { node: `${INPUT_PREFIX}placed`, port: 'value' },
-			to: { node: 'connect', port: 'placed' }
+			from: { node: inputNodeId('placed'), port: 'value' },
+			to: { node: opNodeId('connect'), port: 'placed' }
 		},
 		kinds
 	);

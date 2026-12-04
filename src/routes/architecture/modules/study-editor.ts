@@ -3,63 +3,108 @@ import type {
 	GraphEditorChange,
 	GraphEditorDiagnostic,
 	GraphEditorEdge,
+	GraphEditorEndpoint,
 	GraphEditorNode,
 	GraphEditorParameter,
 	GraphEditorPort,
 	GraphEditorPosition
 } from '../../../lib/ui/graph-editor';
 import { architecturePipelineRegistry } from '../../../lib/world/architecture-graph';
+import { setNodeParameter } from './study-graph';
 
-/** Prefix of editor nodes and edges that stand for the document's external inputs. */
-export const INPUT_PREFIX = 'input:';
+// Every editor ID carries the namespace of what it stands for, so no document ID can collide
+// with an external input or its binding, and every callback translates back without guessing.
+const OP = 'op:';
+const INPUT = 'in:';
+const EDGE = 'edge:';
+const BINDING = 'bind:';
+
+/** Editor ID of a document node. */
+export const opNodeId = (id: string) => OP + id;
+/** Editor ID of an external input node. */
+export const inputNodeId = (id: string) => INPUT + id;
+/** Editor ID of a document edge. */
+export const edgeId = (id: string) => EDGE + id;
+/** Editor ID of the wire that binds an external input to its port. */
+export const bindingId = (id: string) => BINDING + id;
+
+/** What an editor node or edge ID stands for, or undefined for a foreign ID. */
+export function readEditorRef(editorId: string) {
+	for (const kind of ['op', 'in', 'edge', 'bind'] as const)
+		if (editorId.startsWith(kind + ':')) return { kind, id: editorId.slice(kind.length + 1) };
+	return undefined;
+}
 
 const sameEndpoint = (a: Endpoint, b: Endpoint) => a.node === b.node && a.port === b.port;
 
-function connect(doc: GraphDoc, from: Endpoint, to: Endpoint, kinds: ReadonlyMap<string, string>) {
+function readTarget({ node, port }: GraphEditorEndpoint): Endpoint | undefined {
+	const ref = readEditorRef(node);
+	return ref?.kind === 'op' ? { node: ref.id, port } : undefined;
+}
+
+function connect(
+	doc: GraphDoc,
+	from: GraphEditorEndpoint,
+	target: GraphEditorEndpoint,
+	kinds: ReadonlyMap<string, string>
+): GraphDoc {
+	const source = readEditorRef(from.node);
+	const to = readTarget(target);
+	if (!source || !to || (source.kind !== 'op' && source.kind !== 'in')) return doc;
 	const edges = doc.edges.filter((edge) => !sameEndpoint(edge.to, to));
 	const inputs = (doc.inputs ?? []).filter((input) => !sameEndpoint(input.to, to));
-	if (from.node.startsWith(INPUT_PREFIX)) {
-		const id = from.node.slice(INPUT_PREFIX.length);
-		const kind = kinds.get(id);
-		const bound = { id, to, ...(kind && { kind }) };
-		return { ...doc, edges, inputs: [...inputs.filter((input) => input.id !== id), bound] };
+	if (source.kind === 'in') {
+		const kind = kinds.get(source.id);
+		const bound = { id: source.id, to, ...(kind && { kind }) };
+		return { ...doc, edges, inputs: [...inputs.filter(({ id }) => id !== source.id), bound] };
 	}
-	const base = `${from.node}.${from.port}-${to.node}.${to.port}`;
+	const base = `${source.id}.${from.port}-${to.node}.${to.port}`;
 	const taken = new Set(edges.map(({ id }) => id));
 	let id = base;
 	for (let copy = 2; taken.has(id); copy++) id = `${base}-${copy}`;
-	return { ...doc, inputs, edges: [...edges, { id, from, to }] };
+	return {
+		...doc,
+		inputs,
+		edges: [...edges, { id, from: { node: source.id, port: from.port }, to }]
+	};
 }
 
-function disconnect(doc: GraphDoc, edgeId: string): GraphDoc {
-	if (!edgeId.startsWith(INPUT_PREFIX))
-		return { ...doc, edges: doc.edges.filter(({ id }) => id !== edgeId) };
-	const id = edgeId.slice(INPUT_PREFIX.length);
-	return { ...doc, inputs: (doc.inputs ?? []).filter((input) => input.id !== id) };
+function disconnect(doc: GraphDoc, editorId: string): GraphDoc {
+	const ref = readEditorRef(editorId);
+	if (ref?.kind === 'edge') return { ...doc, edges: doc.edges.filter(({ id }) => id !== ref.id) };
+	if (ref?.kind === 'bind')
+		return { ...doc, inputs: (doc.inputs ?? []).filter(({ id }) => id !== ref.id) };
+	return doc;
 }
 
-/** Applies a move, connect or disconnect from the editor. A new wire replaces the writer of its
- * target port. Input nodes keep their positions outside the document, so a move of one is ignored. */
+/** Moves or sets a parameter of one document node. Input nodes keep their positions and
+ * parameters outside the document, so edits of them leave the document as it is. */
+function editNode(
+	doc: GraphDoc,
+	change: Extract<GraphEditorChange, { kind: 'move' | 'parameter' }>
+): GraphDoc {
+	const ref = readEditorRef(change.nodeId);
+	if (ref?.kind !== 'op') return doc;
+	if (change.kind === 'parameter')
+		return setNodeParameter(doc, ref.id, change.parameterId, change.value);
+	return {
+		...doc,
+		nodes: doc.nodes.map((node) =>
+			node.id === ref.id ? { ...node, position: change.position } : node
+		)
+	};
+}
+
+/** Applies a move, connect, disconnect or parameter edit from the editor to the document. A new
+ * wire replaces the writer of its target port. */
 export function applyStudyChange(
 	doc: GraphDoc,
 	change: GraphEditorChange,
 	kinds: ReadonlyMap<string, string>
 ): GraphDoc {
-	switch (change.kind) {
-		case 'move':
-			return {
-				...doc,
-				nodes: doc.nodes.map((node) =>
-					node.id === change.nodeId ? { ...node, position: change.position } : node
-				)
-			};
-		case 'connect':
-			return connect(doc, change.from, change.to, kinds);
-		case 'disconnect':
-			return disconnect(doc, change.edgeId);
-		default:
-			return doc;
-	}
+	if (change.kind === 'connect') return connect(doc, change.from, change.to, kinds);
+	if (change.kind === 'disconnect') return disconnect(doc, change.edgeId);
+	return change.kind === 'select' ? doc : editNode(doc, change);
 }
 
 function readPorts(doc: GraphDoc, node: GraphNode) {
@@ -83,57 +128,72 @@ function readPorts(doc: GraphDoc, node: GraphNode) {
 	};
 }
 
-/** Editor nodes and wires of a document. External inputs appear as input nodes, including
- * declared ones that lost their binding, so a disconnected input can be wired again. */
+/** Editor nodes and wires of a document, all with namespaced IDs. External inputs appear as
+ * input nodes, including declared ones that lost their binding, so they can be wired again. */
 export function readEditorGraph(
 	doc: GraphDoc,
 	inputs: readonly Readonly<{ id: string; kind: string }>[],
 	inputPositions: Readonly<Record<string, GraphEditorPosition>>,
-	describe: (
-		node: Readonly<{ id: string; op: string; params?: unknown }>
-	) => readonly GraphEditorParameter[]
+	describe: Readonly<{
+		input: (id: string) => readonly GraphEditorParameter[];
+		node: (node: GraphNode) => readonly GraphEditorParameter[];
+	}>
 ): { nodes: GraphEditorNode[]; edges: GraphEditorEdge[] } {
 	const declared = doc.inputs ?? [];
 	const inputIds = [...new Set([...inputs.map(({ id }) => id), ...declared.map(({ id }) => id)])];
 	const kindOf = new Map(inputs.map(({ id, kind }) => [id, kind]));
 	const inputNodes = inputIds.map((id): GraphEditorNode => {
 		const kind = kindOf.get(id) ?? declared.find((input) => input.id === id)?.kind;
-		const nodeId = INPUT_PREFIX + id;
 		return {
-			id: nodeId,
+			id: inputNodeId(id),
 			label: id,
 			op: kind ?? 'input',
 			role: 'input',
 			position: inputPositions[id],
 			inputs: [],
 			outputs: [{ name: 'value', kind }],
-			parameters: describe({ id: nodeId, op: 'input' })
+			parameters: describe.input(id)
 		};
 	});
 	const opNodes = doc.nodes.map((node): GraphEditorNode => ({
-		id: node.id,
+		id: opNodeId(node.id),
 		label: node.id,
 		op: node.op,
 		position: node.position,
 		...readPorts(doc, node),
-		parameters: describe(node)
+		parameters: describe.node(node)
 	}));
-	const inputEdges = declared.map(({ id, to }) => ({
-		id: INPUT_PREFIX + id,
-		from: { node: INPUT_PREFIX + id, port: 'value' },
-		to
+	const bindings = declared.map(({ id, to }) => ({
+		id: bindingId(id),
+		from: { node: inputNodeId(id), port: 'value' },
+		to: { node: opNodeId(to.node), port: to.port }
 	}));
-	return { nodes: [...inputNodes, ...opNodes], edges: [...inputEdges, ...doc.edges] };
+	const wires = doc.edges.map(({ id, from, to }) => ({
+		id: edgeId(id),
+		from: { node: opNodeId(from.node), port: from.port },
+		to: { node: opNodeId(to.node), port: to.port }
+	}));
+	return { nodes: [...inputNodes, ...opNodes], edges: [...bindings, ...wires] };
 }
 
 /** Addresses a declared graph failure to its node, port or wire in the editor. */
 export function readStudyDiagnostic(failure: GraphFailure<string>): GraphEditorDiagnostic {
-	const input = failure.inputId === undefined ? undefined : INPUT_PREFIX + failure.inputId;
+	const input = failure.inputId;
 	return {
 		message: failure.message,
 		code: failure.code,
-		nodeId: failure.nodeId ?? input,
-		edgeId: failure.edgeId ?? input,
+		nodeId:
+			failure.nodeId !== undefined
+				? opNodeId(failure.nodeId)
+				: input !== undefined
+					? inputNodeId(input)
+					: undefined,
+		edgeId:
+			failure.edgeId !== undefined
+				? edgeId(failure.edgeId)
+				: input !== undefined
+					? bindingId(input)
+					: undefined,
 		port: failure.port
 	};
 }

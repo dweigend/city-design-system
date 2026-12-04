@@ -1,5 +1,8 @@
 import type { GraphDoc, GraphFailure, GraphInputs } from '../../../lib/core/dataflow';
-import { createArchitectureGraphEvaluator } from '../../../lib/world/architecture-graph';
+import {
+	architecturePipelineRegistry,
+	createArchitectureGraphEvaluator
+} from '../../../lib/world/architecture-graph';
 import type { ArchitectureSite } from '../../../lib/world/architecture-site';
 import type { StudyRun } from './projection';
 
@@ -8,6 +11,16 @@ export type StudyBinding = Readonly<{ revision: string; value: unknown }>;
 
 type Outcome<T> = Readonly<{ ok: true; value: T }> | GraphFailure<string>;
 
+/** The port kind each study output must carry, so a rewired output cannot reach the projection
+ * with a value of another shape. */
+const outputKinds = Object.freeze({
+	site: 'site',
+	connections: 'connections',
+	layout: 'bearing-layout',
+	graph: 'member-graph',
+	loads: 'loads',
+	gravity: 'gravity'
+});
 const studyOutputs = ['connections', 'layout', 'graph', 'loads', 'gravity'] as const;
 
 function record(value: unknown): Readonly<Record<string, unknown>> {
@@ -52,6 +65,31 @@ function invalid(message: string): GraphFailure<string> {
 	return { ok: false, code: 'invalid-document', message };
 }
 
+/** Declares the first named output whose port does not carry the kind the study reads. */
+export function checkOutputKinds(
+	doc: GraphDoc,
+	names: readonly (keyof typeof outputKinds)[]
+): GraphFailure<string> | undefined {
+	for (const outputName of names) {
+		const end = doc.outputs[outputName];
+		if (!end) return invalid(`Expected a ${outputName} output`);
+		const op = doc.nodes.find(({ id }) => id === end.node)?.op;
+		const specs = op === undefined ? undefined : architecturePipelineRegistry.get(op)?.portSpecs;
+		const kind = specs?.outputs.find(({ name }) => name === end.port)?.kind;
+		const expected = outputKinds[outputName];
+		if (kind !== expected)
+			return {
+				ok: false,
+				code: 'output-kind-mismatch',
+				message: `The ${outputName} output needs ${expected}, but ${end.node}.${end.port} gives ${kind ?? 'an unknown kind'}`,
+				nodeId: end.node,
+				port: end.port,
+				outputName
+			};
+	}
+	return undefined;
+}
+
 /** Remembers the most recent results by key; a hit becomes the most recent again. */
 function createRecent<T>(capacity: number) {
 	const entries = new Map<string, T>();
@@ -91,6 +129,8 @@ export function createStudyRunner() {
 		readSite(doc: GraphDoc, plan: StudyBinding): Outcome<ArchitectureSite> {
 			const upstream = readUpstreamDoc(doc, 'site');
 			if (!upstream) return invalid('Expected a site output');
+			const mismatch = checkOutputKinds(upstream, ['site']);
+			if (mismatch) return mismatch;
 			return sites(readKey(upstream, { plan }), () => {
 				const outcome = evaluate(upstream, { plan });
 				return outcome.ok ? { ok: true, value: outcome.value.site as ArchitectureSite } : outcome;
@@ -98,6 +138,8 @@ export function createStudyRunner() {
 		},
 		/** Evaluates the whole pipeline over the plan, occupancy and placements. */
 		readRun(doc: GraphDoc, bindings: Readonly<Record<string, StudyBinding>>): Outcome<StudyRun> {
+			const mismatch = checkOutputKinds(doc, ['site', ...studyOutputs]);
+			if (mismatch) return mismatch;
 			return runs(readKey(doc, bindings), () => {
 				const outcome = evaluate(doc, bindings);
 				if (!outcome.ok) return outcome;
