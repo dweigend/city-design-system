@@ -15,6 +15,7 @@ const configOwners = {
 	'lib/world/architecture-structure': 'architecture-structure',
 	'lib/domain/sandbox-document': 'sandbox-document',
 	'lib/core/geometry': 'geometry',
+	'lib/core/dataflow': 'dataflow',
 	'lib/core/random': 'random',
 	'lib/core/params': 'inputs',
 	'lib/core/object': 'object',

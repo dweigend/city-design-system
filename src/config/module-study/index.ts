@@ -2,6 +2,18 @@ import { defineSettings, settingValues } from '../setting';
 
 /** Site and presentation defaults of the module study. */
 export const settings = defineSettings({
+	recentSites: {
+		value: 4,
+		unit: 'entries',
+		meaning: 'Recent addressed sites available to the study',
+		rationale: 'Keeps a short series of lattice choices available when the reader switches back.'
+	},
+	recentRuns: {
+		value: 8,
+		unit: 'entries',
+		meaning: 'Recent evaluated study settings and occupancy revisions',
+		rationale: 'Retains common site and structure revisits with bounded memory.'
+	},
 	parcelWidthM: {
 		value: 12,
 		unit: 'm',

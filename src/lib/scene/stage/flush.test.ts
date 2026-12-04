@@ -10,6 +10,7 @@ test('content can render before the queued frame without submitting twice', asyn
 	const previousDpr = globalThis.devicePixelRatio;
 	const callbacks = new Map<number, FrameRequestCallback>();
 	let nextId = 1;
+	let styleReads = 0;
 	globalThis.requestAnimationFrame = (cb) => {
 		const id = nextId++;
 		callbacks.set(id, cb);
@@ -23,7 +24,10 @@ test('content can render before the queued frame without submitting twice', asyn
 		disconnect() {}
 	} as unknown as typeof MutationObserver;
 	globalThis.getComputedStyle = (() => ({
-		getPropertyValue: (name: string) => (name === '--alpha-hull' ? '0.3' : '#ffffff')
+		getPropertyValue(name: string) {
+			styleReads++;
+			return name === '--alpha-hull' ? '0.3' : '#ffffff';
+		}
 	})) as unknown as typeof getComputedStyle;
 	Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true });
 	const flushFrame = () => {
@@ -83,6 +87,7 @@ test('content can render before the queued frame without submitting twice', asyn
 		flushFrame();
 		expect(canvas.dataset.stageFrames).toBe('1');
 		const firstRay = required(stage.readRay([40, -20]), 'first rendered ray');
+		const firstStyleReads = styleReads;
 
 		// Queueing a new fit must not alter Stage.readRay() before the next frame renders.
 		stage.setFit({ zoom: 2, offset: [0, 0] });
@@ -92,6 +97,20 @@ test('content can render before the queued frame without submitting twice', asyn
 		const zoomedRay = required(stage.readRay([40, -20]), 'zoomed rendered ray');
 		expect(zoomedRay.direction).toEqual(firstRay.direction);
 		expect(zoomedRay.origin).not.toEqual(firstRay.origin);
+		expect(styleReads).toBe(firstStyleReads);
+
+		// A camera update just before the stage callback uses the next refresh too.
+		expect(callbacks.size).toBe(1);
+		stage.setFit({ zoom: 3 });
+		flushFrame();
+		expect(canvas.dataset.stageFrames).toBe('3');
+		flushFrame();
+		expect(canvas.dataset.stageFrames).toBe('3');
+		expect(callbacks.size).toBe(0);
+
+		stage.setDisplay('transparency');
+		flushFrame();
+		expect(styleReads).toBeGreaterThan(firstStyleReads);
 	} finally {
 		await stage.delete();
 		globalThis.requestAnimationFrame = previousRaf;

@@ -1,16 +1,19 @@
 import type { GraphDoc } from '../../../lib/core/dataflow';
+import { readEditedOccupancy, type OccupancyEdits } from '../../../lib/world/architecture-graph';
 import { structuralSystems } from '../../../lib/world/architecture-structure';
 import {
 	latticeChoices,
 	parcelSubdivisionChoices,
 	planGridChoices,
+	type ArchitectureSite,
 	type ParcelSubdivision
 } from '../../../lib/world/architecture-site';
 import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
 import { createExample, type StudyState } from './example';
-import { readEditedOccupancy, type OccupancyEdits } from '../../../lib/world/architecture-graph';
 import { recordStudyEdits } from './study-edits';
 import type { StudySession } from './interaction';
+import { readStudyGeometry } from './projection';
+import { readCanonicalOccupied, runOccupiedStudy } from './study-execution';
 import { readStudyDiagnostic } from './study-editor';
 import {
 	createStudyDoc,
@@ -18,7 +21,7 @@ import {
 	setStudyParameter,
 	type StudyParameters
 } from './study-graph';
-import { createStudyRunner } from './study-runner';
+import { createStudyRunner, readExecutionKey } from './study-runner';
 import { createStudyPlan, readStudySite } from './study-site';
 
 /** Subdivision choices of a carrier grid, led by none. */
@@ -56,6 +59,7 @@ export class ModuleStudy {
 	subdivision = $state<ParcelSubdivision | 'none'>('none');
 	doc = $state.raw<GraphDoc>(createStudyDoc(initialParameters));
 	readonly #runner = createStudyRunner();
+	readonly #examples = new WeakMap<ArchitectureSite, StudyState>();
 	#sessions = $state.raw<
 		Readonly<{
 			key: string;
@@ -68,6 +72,7 @@ export class ModuleStudy {
 	readonly lattice = $derived(this.parameters.lattice);
 	readonly system = $derived(this.parameters.system);
 	readonly suggestions = $derived(this.parameters.suggestions);
+	readonly #steps = $derived(this.parameters.steps);
 	readonly canonicalDoc = $derived(createStudyDoc(this.parameters));
 	readonly canSubdivide = $derived(
 		planGridChoices.some(({ id, kind }) => id === this.grid && kind === 'carrier')
@@ -89,7 +94,7 @@ export class ModuleStudy {
 	});
 	readonly site = $derived(readStudySite(this.#rawSite, this.#plan.value, this.lattice));
 	readonly #sessionKey = $derived(`${this.#plan.revision}/${this.lattice}`);
-	readonly #mode = $derived(this.parameters.steps > 0 ? 'grown' : 'manual');
+	readonly #mode = $derived(this.#steps > 0 ? 'grown' : 'manual');
 	readonly #session = $derived(
 		this.#sessions?.key === this.#sessionKey ? this.#sessions[this.#mode] : undefined
 	);
@@ -101,30 +106,37 @@ export class ModuleStudy {
 		const addressed = this.#runner.readSite(doc, this.#plan);
 		return addressed.ok ? addressed.value : this.#rawSite;
 	});
-	readonly #preset = $derived(
-		this.#presetSite
-			? createExample(readStudySite(this.#presetSite, this.#plan.value, this.lattice))
-			: emptyState
-	);
+	readonly #preset = $derived.by(() => {
+		const site = this.#presetSite;
+		if (!site) return emptyState;
+		let preset = this.#examples.get(site);
+		if (!preset) {
+			preset = createExample(readStudySite(site, this.#plan.value, this.lattice));
+			this.#examples.set(site, preset);
+		}
+		return preset;
+	});
+	readonly #manualEdits = $derived(this.#mode === 'manual' ? this.#edits : emptyEdits);
+	readonly #growthEdits = $derived(this.#mode === 'grown' ? this.#edits : emptyEdits);
 	readonly #manualSeed = $derived(
-		readEditedOccupancy(
-			this.site.space,
-			this.#preset.occupancy,
-			this.#mode === 'manual' ? this.#edits : emptyEdits
-		)
+		readEditedOccupancy(this.#rawSite.space, this.#preset.occupancy, this.#manualEdits)
 	);
 	readonly #placed = $derived(this.#session?.placed ?? this.#preset.placed);
 	readonly #bindings = $derived({
 		plan: this.#plan,
-		occupancy: this.#bind(this.#manualSeed),
-		edits: this.#bind(this.#mode === 'grown' ? this.#edits : emptyEdits),
-		placed: this.#bind(this.#placed)
+		occupancy: this.#runner.bind(
+			this.#manualSeed,
+			this.#manualEdits.size ? undefined : [this.#rawSite, this.#preset]
+		),
+		edits: this.#runner.bind(this.#growthEdits),
+		placed: this.#runner.bind(this.#placed)
 	});
-	readonly #liveRun = $derived(this.#runner.readRun(this.doc, this.#bindings));
+	readonly #canonicalOccupied = $derived(
+		readCanonicalOccupied(this.#rawSite, this.#manualSeed, this.#growthEdits, this.#steps)
+	);
+	readonly #liveRun = $derived(this.#readRun(this.doc));
 	readonly run = $derived.by(() => {
-		const evaluated = this.#liveRun.ok
-			? this.#liveRun
-			: this.#runner.readRun(this.canonicalDoc, this.#bindings);
+		const evaluated = this.#liveRun.ok ? this.#liveRun : this.#readRun(this.canonicalDoc);
 		return evaluated.ok ? evaluated.value : undefined;
 	});
 	/** The graph's actual occupancy also drives drawing, picking and placement. */
@@ -136,13 +148,30 @@ export class ModuleStudy {
 			counter: this.#session?.counter ?? this.#preset.counter
 		}
 	});
+	readonly #occupancy = $derived(this.current.state.occupancy);
+	readonly #bodies = $derived(this.run?.bodies);
+	readonly geometry = $derived(readStudyGeometry(this.site, this.#occupancy, this.#bodies));
 	readonly diagnostics = $derived.by(() => {
 		if (!this.#liveSite.ok) return [readStudyDiagnostic(this.#liveSite)];
 		return this.#liveRun.ok ? [] : [readStudyDiagnostic(this.#liveRun)];
 	});
 
-	#bind(value: object) {
-		return { revision: this.#runner.readRevision(value), value };
+	#readRun(doc: GraphDoc) {
+		const canonical = readExecutionKey(this.doc) === readExecutionKey(this.canonicalDoc);
+		return this.#runner.readRun(doc, this.#bindings, () => {
+			if (!canonical) return;
+			try {
+				const occupied = this.#canonicalOccupied;
+				if (!occupied) return;
+				return runOccupiedStudy(occupied, this.#placed, {
+					system: this.system,
+					suggestions: this.suggestions
+				});
+			} catch {
+				// The graph driver owns failure addresses and canonical fallback diagnostics.
+				return;
+			}
+		});
 	}
 
 	setSession({ state, ...selection }: StudySession) {

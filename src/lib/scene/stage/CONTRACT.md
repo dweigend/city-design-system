@@ -13,8 +13,9 @@ Changing view, display, surface, size or theme preserves those geometries.
 Retained parts stay in the scene during `show`; only stale parts leave and new parts join.
 `setWork` runs a caller's budgeted task at the start of each frame while it returns true; a
 frame that only ran work and changed nothing keeps the last image.
+During a camera move, the stage keeps the next frame queued so consecutive updates can use consecutive browser refreshes. If no update arrives, the queued callback keeps the last image and stops.
 `read` returns detached state. `delete` releases the stage and may be repeated.
-The renderer adapter disables the WebGL fallback and stops the internal three.js r187 tick after each submission.
+The renderer adapter disables the WebGL fallback, keeps the three.js r187 node frame tick synchronous, and stops it after each submission.
 If three.js drops those hooks, the stage continues to submit frames on demand and disposes the renderer and WebGPU device on teardown.
 
 The fixed house is available through `stageExample()`. See `/blocks` for its controls.

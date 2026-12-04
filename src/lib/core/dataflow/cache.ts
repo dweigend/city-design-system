@@ -1,4 +1,5 @@
-import { createDeriveCache } from '../derive';
+import { defaults } from '../../../config/dataflow';
+import { required } from '../invariant';
 import { clonePlainData } from './detach';
 import type { Completion, RunNode } from './run';
 import { isPlainData, reachableObjects } from './value-graph';
@@ -55,11 +56,18 @@ type Compute = () => Completion;
 export type NodeMemo = ReturnType<typeof createNodeMemo>;
 
 export function createNodeMemo() {
-	const cache = createDeriveCache<object, Cached>();
-	const scope = {};
+	const cache = new Map<string, Map<string, Cached>>();
 	function lookup(node: RunNode, create: () => Cached) {
-		const { runKey } = node;
-		return cache(scope, [runKey.nodeId], runKey.inputRevision, create);
+		const { nodeId, inputRevision } = node.runKey;
+		let revisions = cache.get(nodeId);
+		const prior = revisions?.get(inputRevision);
+		const value = prior ?? create();
+		if (!revisions) cache.set(nodeId, (revisions = new Map<string, Cached>()));
+		revisions.delete(inputRevision);
+		revisions.set(inputRevision, value);
+		if (revisions.size > defaults.nodeCacheRevisions)
+			revisions.delete(required(revisions.keys().next().value, 'oldest node revision'));
+		return value;
 	}
 	return {
 		run(node: RunNode, input: unknown, sliceSteps: number, compute: Compute) {

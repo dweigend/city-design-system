@@ -59,6 +59,7 @@ export async function createStage(
 	let closing: Promise<void> | undefined;
 	let work: (() => boolean) | undefined;
 	let stale = false;
+	let fitChanged = false;
 	let shown: readonly Drawable[] = [];
 
 	function draw() {
@@ -71,7 +72,10 @@ export async function createStage(
 		frame = requestAnimationFrame(() => {
 			frame = undefined;
 			if (work && !work()) work = undefined;
-			if (work) schedule();
+			// An input callback may change the fit earlier in this same browser frame.
+			// Keep the next frame available during movement so we do not draw every other frame.
+			if (work || fitChanged) schedule();
+			fitChanged = false;
 			render();
 		});
 	}
@@ -126,6 +130,7 @@ export async function createStage(
 		setFit(next?: ViewFit) {
 			if (closing || fitting.fit === next) return;
 			fitting.fit = next;
+			fitChanged = true;
 			draw();
 		},
 		/** Reads the current fitted camera width and scale. */

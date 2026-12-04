@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { defaults } from '../../../config/dataflow';
 import { createGraphEvaluator, createOpRegistry, type GraphDoc, type Op } from './index';
 
 function graphFixture<T>(createValue: () => T) {
@@ -72,6 +73,35 @@ test('a failed revision leaves the last successful revision cached', () => {
 	expect(evaluate('B')).toMatchObject({ ok: false, code: 'rejected', nodeId: 'value' });
 	expect(evaluate('A')).toEqual(first);
 	expect(calls).toEqual(['A', 'B']);
+});
+
+test('a successful revisit retains the revision and evicts the least recently used one', () => {
+	const calls: number[] = [];
+	const op = {
+		id: 'value',
+		ports: { inputs: [], outputs: ['value'] },
+		run: (_input, { revision }) => {
+			calls.push(revision);
+			return { ok: true, value: { revision } };
+		}
+	} satisfies Op<undefined, { revision: number }, { revision: number }>;
+	const evaluator = createGraphEvaluator(createOpRegistry([op]));
+	const evaluate = (revision: number) =>
+		evaluator.evaluateGraph({
+			format: 'dataflow/1',
+			nodes: [{ id: 'value', op: op.id, params: { revision } }],
+			edges: [],
+			outputs: { value: { node: 'value', port: 'value' } }
+		});
+	const limit = defaults.nodeCacheRevisions;
+	for (let revision = 0; revision < limit; revision++) evaluate(revision);
+	const first = evaluate(0);
+	if (!first.ok) throw new Error(first.message);
+	(first.value.outputs.value as { revision: number }).revision = -1;
+	evaluate(limit);
+	expect(evaluate(0)).toMatchObject({ ok: true, value: { outputs: { value: { revision: 0 } } } });
+	evaluate(1);
+	expect(calls).toEqual([...Array.from({ length: limit + 1 }, (_, revision) => revision), 1]);
 });
 
 test('producer mutations after evaluation cannot change the cache', () => {

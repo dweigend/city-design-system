@@ -23,6 +23,12 @@ type FrameOptions = {
 };
 type FrameFit = { aspect: number; widthPx: number; fit?: ViewFit };
 
+function publishFrame(canvas: HTMLCanvasElement, values: Readonly<Record<string, string>>) {
+	const { dataset } = canvas;
+	for (const [key, value] of Object.entries(values))
+		if (dataset[key] !== value) dataset[key] = value;
+}
+
 export function createStageFrames({
 	canvas,
 	camera,
@@ -45,6 +51,7 @@ export function createStageFrames({
 	let presentAt: Viewport | undefined;
 	let presented: readonly Drawable[] | undefined;
 	let displayedFrame: CameraFrame | undefined;
+	let styled: { display: ReturnType<typeof state.read>['display']; dark: boolean } | undefined;
 	let frameCount = 0;
 
 	function updatePresentation(width: number, looked: Vec3, widthPx: number) {
@@ -59,7 +66,10 @@ export function createStageFrames({
 		if (present && presentAt !== viewport) {
 			presentAt = viewport;
 			const next = present(viewport);
-			if (next !== presented) content.style(next);
+			if (next !== presented) {
+				content.style(next);
+				styled = undefined;
+			}
 			presented = next;
 		}
 	}
@@ -73,7 +83,10 @@ export function createStageFrames({
 		const looked = framing.center;
 		updatePresentation(width, looked, fitting.widthPx);
 		const dark = canvas.ownerDocument.documentElement.dataset.theme === 'dark';
-		styleContent(display, dark);
+		if (styled?.display !== display || styled.dark !== dark) {
+			styleContent(display, dark);
+			styled = { display, dark };
+		}
 		const clipping = content.clippingBounds;
 		const { center, eye, up, halfWidth, halfHeight, near, far } =
 			clipping === bounds
@@ -101,7 +114,7 @@ export function createStageFrames({
 				hit: content.hit
 			};
 			frameCount++;
-			Object.assign(canvas.dataset, {
+			publishFrame(canvas, {
 				stageReady: 'true',
 				stageFrames: String(frameCount),
 				stageBuilds: String(geometryBatchCount),
@@ -131,6 +144,7 @@ export function createStageFrames({
 			present = presentation;
 			presentAt = undefined;
 			presented = undefined;
+			styled = undefined;
 		},
 		readFrame(next: ViewFit, aspect: number, widthPx: number) {
 			const framing = fitCamera(state.read().view, content.bounds, aspect, landscape, next);

@@ -6,7 +6,6 @@ import {
 	type Op
 } from '../../core/dataflow';
 import { readModuleBodies, type Occupancy } from '../../domain/module-body';
-import type { ConnectionSite } from '../../domain/module-connection';
 import type { ArchitectureSite } from '../architecture-site';
 import type { StructureSite } from '../architecture-structure';
 import type { AddressSpaceParameters } from './address-space';
@@ -15,7 +14,7 @@ import { growAlongAxisOp, type GrowthParameters } from './grow-along-axis';
 
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
 type OccupiedSite = Readonly<{
-	connectionSite: ConnectionSite;
+	connectionSite: StructureSite;
 	structureSite: StructureSite;
 	occupancy: Occupancy;
 }>;
