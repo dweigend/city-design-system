@@ -1,12 +1,12 @@
 import type { GraphDoc, GraphNode } from '../../../lib/core/dataflow';
 import type { GraphEditorParameter } from '../../../lib/ui/graph-editor';
-import type { LatticeVariant } from '../../../lib/domain/city-volume';
+import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
 import { createArchitecturePipelineDoc } from '../../../lib/world/architecture-graph';
 import { studySizing } from './study-site';
 
 /** The node settings the sidebar shares with the graph. */
 export type StudyParameters = Readonly<{
-	lattice: LatticeVariant;
+	lattice: AddressLatticeVariant;
 	suggestions: boolean;
 	system: string;
 }>;
@@ -63,7 +63,7 @@ export function readStudyParameters(
 	const system = readSetting(doc, 'system');
 	return {
 		lattice: choices.lattices.includes(lattice as string)
-			? (lattice as LatticeVariant)
+			? (lattice as AddressLatticeVariant)
 			: fallback.lattice,
 		suggestions: typeof suggestions === 'boolean' ? suggestions : fallback.suggestions,
 		system: choices.systems.includes(system as string) ? (system as string) : fallback.system

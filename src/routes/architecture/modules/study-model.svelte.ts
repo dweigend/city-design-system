@@ -69,7 +69,7 @@ export class ModuleStudy {
 		if (!addressed.ok) throw new RangeError(addressed.message);
 		return addressed.value;
 	});
-	readonly site = $derived(readStudySite(this.#rawSite, this.#plan.value));
+	readonly site = $derived(readStudySite(this.#rawSite, this.#plan.value, this.lattice));
 	/** A new site starts a new session, so a session is bound to the site it was built on. */
 	readonly current: StudySession = $derived(
 		this.#session?.site === this.site ? this.#session.value : { state: createExample(this.site) }

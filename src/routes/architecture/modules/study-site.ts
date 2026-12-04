@@ -145,6 +145,7 @@ export const studySizing = Object.freeze({ datumZ: 0, levelHeightM });
 export function readStudySite(
 	site: ArchitectureSite,
 	input: PlanInput,
+	lattice: AddressLatticeVariant,
 	rights?: BuildingRights
 ): Site {
 	return {
@@ -169,5 +170,5 @@ export function createSite(
 	const op = required(architectureGraph.get('address-space'), 'address-space operation');
 	const result = op.run(input, { lattice, sizing: studySizing });
 	if (!result.ok) throw new RangeError(result.message);
-	return readStudySite(result.value, input, rights);
+	return readStudySite(result.value, input, lattice, rights);
 }

@@ -22,7 +22,7 @@ function readStudy(doc: GraphDoc) {
 	const liveSite = runner.readSite(doc, plan);
 	const addressed = liveSite.ok ? liveSite : runner.readSite(canonical, plan);
 	if (!addressed.ok) throw new Error(addressed.message);
-	const site = readStudySite(addressed.value, plan.value);
+	const site = readStudySite(addressed.value, plan.value, parameters.lattice);
 	const state = createExample(site);
 	const bindings = {
 		plan,

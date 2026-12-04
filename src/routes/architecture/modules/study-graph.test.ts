@@ -34,7 +34,7 @@ function setup(doc: GraphDoc = createStudyDoc(parameters)) {
 	const plan = { revision: defaultPlanGrid, value: createStudyPlan(defaultPlanGrid) };
 	const addressed = runner.readSite(doc, plan);
 	if (!addressed.ok) throw new Error(addressed.message);
-	const site = readStudySite(addressed.value, plan.value);
+	const site = readStudySite(addressed.value, plan.value, parameters.lattice);
 	const state = createExample(site);
 	const bindings = {
 		plan,
