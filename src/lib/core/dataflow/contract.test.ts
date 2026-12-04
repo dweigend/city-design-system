@@ -36,7 +36,7 @@ test('graph documents round-trip canonically and reject non-JSON parameters at t
 	expect(readGraphDoc(JSON.parse(encodeGraphDoc(doc)))).toEqual({ ok: true, value: doc });
 	expect(readGraphDoc({ ...doc, format: 'dataflow/2' })).toMatchObject({
 		ok: false,
-		code: 'invalid-format'
+		code: 'unsupported-version'
 	});
 	const circular: Record<string, unknown> = {};
 	circular.self = circular;
@@ -76,7 +76,7 @@ test('graph validation addresses bad wiring, operations and port kinds', () => {
 	});
 	expectError({ edges: [edge, edge] }, 'duplicate-edge', { edgeId: 'sum' });
 	expectError({ inputs: [input, input] }, 'duplicate-input', { inputId: 'initial' });
-	expectError({ inputs: [{ ...input, kind: 'text' }] }, 'incompatible-kind', {
+	expectError({ inputs: [{ ...input, kind: 'text' }] }, 'port-type-mismatch', {
 		nodeId: 'a',
 		inputId: 'initial'
 	});
@@ -86,12 +86,11 @@ test('graph validation addresses bad wiring, operations and port kinds', () => {
 		'dangling-endpoint',
 		{ edgeId: 'sum', nodeId: 'absent' }
 	);
-	expectError(
-		{ edges: [{ ...edge, from: { node: 'a', port: 'absent' } }] },
-		'unknown-output-port',
-		{ edgeId: 'sum', port: 'absent' }
-	);
-	expectError({ edges: [{ ...edge, to: { node: 'b', port: 'absent' } }] }, 'unknown-input-port', {
+	expectError({ edges: [{ ...edge, from: { node: 'a', port: 'absent' } }] }, 'unknown-port', {
+		edgeId: 'sum',
+		port: 'absent'
+	});
+	expectError({ edges: [{ ...edge, to: { node: 'b', port: 'absent' } }] }, 'unknown-port', {
 		edgeId: 'sum',
 		port: 'absent'
 	});
@@ -99,11 +98,11 @@ test('graph validation addresses bad wiring, operations and port kinds', () => {
 		edgeId: 'sum',
 		nodeId: 'a'
 	});
-	expectError({ edges: [edge, { ...edge, id: 'two' }] }, 'duplicate-writer', {
+	expectError({ edges: [edge, { ...edge, id: 'two' }] }, 'duplicate-input-binding', {
 		edgeId: 'two',
 		nodeId: 'b'
 	});
-	expectError({ outputs: { bad: { node: 'b', port: 'absent' } } }, 'unknown-output-port', {
+	expectError({ outputs: { bad: { node: 'b', port: 'absent' } } }, 'unknown-port', {
 		outputName: 'bad',
 		nodeId: 'b'
 	});
@@ -134,7 +133,7 @@ test('graph validation addresses bad wiring, operations and port kinds', () => {
 		)
 	).toMatchObject({
 		ok: false,
-		code: 'incompatible-kind',
+		code: 'port-type-mismatch',
 		edgeId: 'bad',
 		nodeId: 'a'
 	});

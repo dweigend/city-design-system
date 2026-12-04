@@ -55,8 +55,8 @@ export type Advance<I, P, O, S = unknown, C = S> = (
 /** A pure operation with a direct entry point and optional graph execution hooks.
  * Port specs annotate the existing names. Unannotated ports accept any kind.
  * Graph calls prefer advance, then runWithContext, then run. Version defaults to '1'.
- * Checkpoints carry detached data. The default supports plain records, dense lists, maps,
- * and scalar values including undefined. Use a codec to restore domain objects with methods
+ * Checkpoints carry detached data. The default preserves references among plain records, dense
+ * lists, maps, and sets and supports scalar values including undefined. Use a codec to restore domain objects with methods
  * or private metadata. Codecs rebind completed output without running the operation again. */
 export type Op<I, O, P, Code extends string = string, S = unknown, C = S> = Readonly<{
 	id: string;
@@ -103,17 +103,16 @@ export type GraphDoc = Readonly<{
 /** Declared document and wiring errors. */
 export type GraphDocErrorCode =
 	| 'invalid-document'
-	| 'invalid-format'
+	| 'unsupported-version'
 	| 'invalid-parameters'
 	| 'duplicate-node'
 	| 'duplicate-edge'
 	| 'duplicate-input'
 	| 'unknown-op'
 	| 'dangling-endpoint'
-	| 'unknown-input-port'
-	| 'unknown-output-port'
-	| 'incompatible-kind'
-	| 'duplicate-writer'
+	| 'unknown-port'
+	| 'port-type-mismatch'
+	| 'duplicate-input-binding'
 	| 'missing-input'
 	| 'self-loop'
 	| 'cycle';
@@ -158,12 +157,13 @@ export type ActiveNode = Readonly<{
 /** JSON checkpoint bound to a graph, operation versions, input revisions and normalized seed.
  * Restore it with the original input bindings. A checksum detects accidental edits to the data. */
 export type GraphContinuation = Readonly<{
-	format: 'dataflow-continuation/1';
+	format: 'dataflow-continuation/2';
 	fingerprint: string;
 	seed: number;
 	cursor: number;
 	stepsUsed: number;
 	completed: readonly CompletedNode[];
+	objects: readonly unknown[];
 	active?: ActiveNode;
 	checksum: string;
 }>;

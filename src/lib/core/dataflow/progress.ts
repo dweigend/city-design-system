@@ -1,11 +1,12 @@
-import { createContext, pack, seal, unpack, verifyChecksum } from './checkpoint';
+import { createContext, seal, verifyChecksum } from './checkpoint';
+import { createCheckpointReader, createCheckpointWriter } from './checkpoint-values';
 import { list, record } from './document';
 import { checkOutput, nodeInput, type Completion, type Run, type RunNode } from './run';
 import type { ActiveNode, GraphContinuation } from './types';
 
 export const atomicSteps = /* Exact arithmetic: one atomic operation is one step. */ 1;
 const firstNode = /* Exact arithmetic: the cursor is a zero-based index. */ 0;
-const continuationFormat = 'dataflow-continuation/1';
+const continuationFormat = 'dataflow-continuation/2';
 export const initialSteps = /* Exact arithmetic: no steps before the first operation. */ 0;
 export type Progress = {
 	completed: Map<string, Completion>;
@@ -23,7 +24,11 @@ export function stepCount(value: number, min = initialSteps) {
 	return Number.isSafeInteger(value) && value >= min;
 }
 
-function restoreActive(saved: ActiveNode, node: RunNode | undefined): LiveNode {
+function restoreActive(
+	saved: ActiveNode,
+	node: RunNode | undefined,
+	unpack: ReturnType<typeof createCheckpointReader>
+): LiveNode {
 	if (!node?.op.advance || !stepCount(saved.stepsUsed) || !list(saved.random))
 		throw new TypeError('Invalid active node');
 	return {
@@ -40,6 +45,7 @@ function checkCheckpoint(run: Run, saved: GraphContinuation) {
 		saved.fingerprint !== run.fingerprint ||
 		saved.seed !== run.seed ||
 		!list(saved.completed) ||
+		!list(saved.objects) ||
 		!validCursor(saved, run.order.length) ||
 		!verifyChecksum(saved)
 	)
@@ -58,7 +64,8 @@ function validCursor(saved: GraphContinuation, nodeCount: number) {
 function restoreCompleted(
 	run: Run,
 	progress: Progress,
-	{ stepsUsed, output }: GraphContinuation['completed'][number]
+	{ stepsUsed, output }: GraphContinuation['completed'][number],
+	unpack: ReturnType<typeof createCheckpointReader>
 ) {
 	const node = run.order[progress.cursor];
 	if (
@@ -81,9 +88,10 @@ export function restore(run: Run, saved: GraphContinuation | undefined): Progres
 	const progress: Progress = { completed: new Map(), stepsUsed: initialSteps, cursor: firstNode };
 	if (saved === undefined) return progress;
 	checkCheckpoint(run, saved);
-	for (const completed of saved.completed) restoreCompleted(run, progress, completed);
+	const unpack = createCheckpointReader(saved.objects);
+	for (const completed of saved.completed) restoreCompleted(run, progress, completed, unpack);
 	if (saved.active !== undefined) {
-		progress.active = restoreActive(saved.active, run.order[progress.cursor]);
+		progress.active = restoreActive(saved.active, run.order[progress.cursor], unpack);
 		progress.stepsUsed += progress.active.stepsUsed;
 	}
 	if (progress.stepsUsed !== saved.stepsUsed || !stepCount(progress.stepsUsed))
@@ -93,12 +101,14 @@ export function restore(run: Run, saved: GraphContinuation | undefined): Progres
 
 export function snapshot(run: Run, progress: Progress): GraphContinuation {
 	const { cursor, stepsUsed, active } = progress;
+	const { pack, objects } = createCheckpointWriter();
 	return seal({
 		format: continuationFormat,
 		fingerprint: run.fingerprint,
 		seed: run.seed,
 		cursor,
 		stepsUsed,
+		objects,
 		completed: run.order.slice(0, cursor).map(({ node, op }) => {
 			const completed = progress.completed.get(node.id) as Completion;
 			return {

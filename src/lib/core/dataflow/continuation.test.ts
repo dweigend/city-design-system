@@ -124,7 +124,7 @@ test('the driver declares invalid budgets and altered checkpoints', () => {
 	if (paused.status !== 'paused')
 		throw new Error('Expected a checkpoint with an active random walk');
 	for (const edit of [
-		{ format: 'dataflow-continuation/2' },
+		{ format: 'dataflow-continuation/3' },
 		{ cursor: 9 },
 		{ stepsUsed: -1 },
 		{ active: { ...paused.continuation.active, state: null } }

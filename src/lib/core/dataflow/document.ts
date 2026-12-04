@@ -130,8 +130,9 @@ export function readGraphDoc(
 ): Readonly<{ ok: true; value: GraphDoc }> | GraphFailure<GraphDocErrorCode> {
 	try {
 		if (!record(raw)) return invalidDocument('Expected a graph document object');
+		if (!id(raw.format)) return invalidDocument('Expected a graph format string');
 		if (raw.format !== 'dataflow/1')
-			return { ok: false, code: 'invalid-format', message: 'Expected dataflow/1 format' };
+			return { ok: false, code: 'unsupported-version', message: 'Expected dataflow/1 format' };
 		if (!Array.isArray(raw.nodes)) return invalidDocument('Expected a node list');
 		const error =
 			readNodes(raw.nodes) ?? readEdges(raw.edges) ?? readOutputs(raw.outputs) ?? readBindings(raw);

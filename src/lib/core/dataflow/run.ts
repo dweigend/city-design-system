@@ -1,6 +1,7 @@
 import { Random } from '../random';
 import { canonicalJson, compareText, record, encodeGraphDoc } from './document';
 import { prepareGraph, type PlannedNode } from './plan';
+import { sha256 } from './sha256';
 import type {
 	Endpoint,
 	GraphAddress,
@@ -40,26 +41,28 @@ function readInputs(doc: GraphDoc, inputs: GraphInputs): GraphFailure | undefine
 }
 
 function readOrder(order: readonly PlannedNode[], inputs: GraphInputs, seed: number): RunNode[] {
-	// Flatten transitive revisions by node ID so fan-in includes every upstream revision once.
-	const revisions = new Map<string, ReadonlyMap<string, string>>();
+	const revisions = new Map<string, string>();
 	return order.map((planned) => {
 		const { node, op, bindings } = planned;
 		const generatorVersion = op.version ?? '1';
-		const inherited = new Map<string, string>();
-		const orderedBindings = [...bindings.values()].sort((a, b) => compareText(a.port, b.port));
-		const writers = orderedBindings.map((binding) => {
-			if ('external' in binding)
+		const writers = [...bindings.values()]
+			.sort((a, b) => compareText(a.port, b.port))
+			.map((binding) => {
+				if ('external' in binding)
+					return {
+						port: binding.port,
+						external: binding.external,
+						revision: inputs[binding.external].revision
+					};
 				return {
 					port: binding.port,
-					external: binding.external,
-					revision: inputs[binding.external].revision
+					from: binding.from,
+					revision: revisions.get(binding.from.node)
 				};
-			for (const entry of revisions.get(binding.from.node) ?? []) inherited.set(...entry);
-			return { port: binding.port, from: binding.from };
-		});
-		inherited.set(
-			node.id,
+			});
+		const inputRevision = sha256(
 			canonicalJson({
+				node: node.id,
 				op: op.id,
 				generatorVersion,
 				seed,
@@ -67,8 +70,7 @@ function readOrder(order: readonly PlannedNode[], inputs: GraphInputs, seed: num
 				writers
 			})
 		);
-		revisions.set(node.id, inherited);
-		const inputRevision = canonicalJson([...inherited].sort(([a], [b]) => compareText(a, b)));
+		revisions.set(node.id, inputRevision);
 		return { ...planned, runKey: { nodeId: node.id, inputRevision, generatorVersion, seed } };
 	});
 }

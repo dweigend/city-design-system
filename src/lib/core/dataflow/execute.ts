@@ -1,4 +1,5 @@
 import { createContext } from './checkpoint';
+import { detachOutput } from './detach';
 import { atomicSteps, initialSteps, snapshot, stepCount, type Progress } from './progress';
 import {
 	checkOutput,
@@ -10,7 +11,7 @@ import {
 } from './run';
 import type { GraphAdvanceResult, StepBudget } from './types';
 
-export type CacheSlot = { completion?: Completion };
+export type MemoForNode = (node: RunNode, compute: () => Completion) => Completion;
 
 function advanceOperation(
 	advance: NonNullable<RunNode['op']['advance']>,
@@ -59,32 +60,64 @@ function runOperation(run: Run, progress: Progress, node: RunNode, budget: StepB
 		: { status: 'error' as const, code: result.code, message: result.message };
 }
 
+type StoppedSlice = Exclude<ReturnType<typeof runOperation>, { status: 'complete' }>;
+
+class NodeStopped extends Error {
+	constructor(readonly slice: StoppedSlice) {
+		super('Node did not complete');
+	}
+}
+
+function resolveCompletion(
+	run: Run,
+	progress: Progress,
+	node: RunNode,
+	budget: StepBudget,
+	memoForNode: MemoForNode
+): Completion {
+	const activeSteps = progress.active?.stepsUsed ?? initialSteps;
+	function compute() {
+		const result = runOperation(run, progress, node, budget);
+		if (result.status !== 'complete') throw new NodeStopped(result);
+		checkOutput(node, result.output);
+		return { output: result.output, stepsUsed: activeSteps + result.stepsUsed };
+	}
+	if (progress.active) {
+		const completed = compute();
+		memoForNode(node, () => completed);
+		return completed;
+	}
+	const completed = memoForNode(node, compute);
+	return completed.stepsUsed <= budget.sliceSteps ? completed : compute();
+}
+
+function suspendNode(progress: Progress, node: RunNode, result: StoppedSlice) {
+	if (result.status === 'error') return { ...result, nodeId: node.node.id };
+	progress.stepsUsed += result.stepsUsed;
+	progress.active = result.live;
+	return result.status;
+}
+
 function executeNode(
 	run: Run,
 	progress: Progress,
 	node: RunNode,
 	budget: StepBudget,
-	cached: CacheSlot
+	memoForNode: MemoForNode
 ) {
 	const activeSteps = progress.active?.stepsUsed ?? initialSteps;
-	const hit = cached.completion;
-	const result =
-		!progress.active && hit && hit.stepsUsed <= budget.sliceSteps
-			? { status: 'complete' as const, ...hit }
-			: runOperation(run, progress, node, budget);
-	if (result.status === 'error') return { ...result, nodeId: node.node.id };
-	progress.stepsUsed += result.stepsUsed;
-	if (result.status !== 'complete') {
-		progress.active = result.live;
-		return result.status;
+	let completed;
+	try {
+		completed = resolveCompletion(run, progress, node, budget, memoForNode);
+	} catch (error) {
+		if (error instanceof NodeStopped) return suspendNode(progress, node, error.slice);
+		throw error;
 	}
-	checkOutput(node, result.output);
-	const completion = { output: result.output, stepsUsed: activeSteps + result.stepsUsed };
-	cached.completion = completion;
-	progress.completed.set(node.node.id, completion);
+	progress.stepsUsed += completed.stepsUsed - activeSteps;
+	progress.completed.set(node.node.id, completed);
 	progress.cursor++;
 	progress.active = undefined;
-	return result.status;
+	return 'complete' as const;
 }
 
 function readSlice(
@@ -94,7 +127,12 @@ function readSlice(
 	exhausted: boolean
 ): GraphAdvanceResult {
 	if (progress.cursor === run.order.length)
-		return { status: 'complete', output: readEvaluation(run, progress.completed), stepsUsed };
+		// Detach at publication so every caller gets a private view of the cached graph.
+		return {
+			status: 'complete',
+			output: detachOutput(readEvaluation(run, progress.completed)),
+			stepsUsed
+		};
 	try {
 		return {
 			status: exhausted ? 'budget-exhausted' : 'paused',
@@ -115,13 +153,12 @@ export function executeSlice(
 	run: Run,
 	progress: Progress,
 	budget: StepBudget,
-	memoForNode: (node: RunNode) => CacheSlot
+	memoForNode: MemoForNode
 ): GraphAdvanceResult {
 	const start = progress.stepsUsed;
 	const limit = start + Math.min(budget.stepLimit - start, budget.sliceSteps);
 	while (progress.cursor < run.order.length && progress.stepsUsed < limit) {
 		const node = run.order[progress.cursor];
-		const cached = memoForNode(node);
 		try {
 			const result = executeNode(
 				run,
@@ -132,7 +169,7 @@ export function executeSlice(
 						budget.stepLimit - progress.stepsUsed + (progress.active?.stepsUsed ?? initialSteps),
 					sliceSteps: limit - progress.stepsUsed
 				},
-				cached
+				memoForNode
 			);
 			if (typeof result === 'object') return result;
 			if (result === 'budget-exhausted')

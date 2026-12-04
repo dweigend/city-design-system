@@ -49,11 +49,11 @@ function bind(
 	const { port } = binding;
 	const spec = target.ports.inputs.find(({ name }) => name === port);
 	const location = { ...address, nodeId: target.node.id, port };
-	if (!spec) return error('unknown-input-port', 'Unknown input port', location);
+	if (!spec) return error('unknown-port', 'Unknown input port', location);
 	if (spec.kind !== undefined && kind !== undefined && spec.kind !== kind)
-		return error('incompatible-kind', `Cannot connect "${kind}" to "${spec.kind}"`, location);
+		return error('port-type-mismatch', `Cannot connect "${kind}" to "${spec.kind}"`, location);
 	if (target.bindings.has(port))
-		return error('duplicate-writer', 'Input port has more than one writer', location);
+		return error('duplicate-input-binding', 'Input port has more than one writer', location);
 	target.bindings.set(port, binding);
 }
 
@@ -85,7 +85,7 @@ function bindEdges(doc: GraphDoc, nodes: ReadonlyMap<string, PlannedNode>) {
 			});
 		const port = source.ports.outputs.find(({ name }) => name === from.port);
 		if (!port)
-			return error('unknown-output-port', 'Unknown output port', {
+			return error('unknown-port', 'Unknown output port', {
 				...address,
 				nodeId: from.node,
 				port: from.port
@@ -116,7 +116,7 @@ function checkOutputs(doc: GraphDoc, nodes: ReadonlyMap<string, PlannedNode>) {
 		const source = nodes.get(node);
 		if (!source) return error('dangling-endpoint', 'Unknown graph output node', address);
 		if (!source.ports.outputs.some(({ name }) => name === port))
-			return error('unknown-output-port', 'Unknown graph output port', address);
+			return error('unknown-port', 'Unknown graph output port', address);
 	}
 }
 
