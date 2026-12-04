@@ -3,18 +3,17 @@ import { detachOutput } from './detach';
 import type { Completion, RunNode } from './run';
 import { reachableObjects } from './value-graph';
 
-type ClosureInput = { object: object; index: number };
-
 type Cached = {
 	completion: Completion;
 	bindings: WeakMap<object, number>;
 	bound: boolean;
-	closureInputs: ClosureInput[];
+	closureInputs?: readonly object[];
 	cacheable: boolean;
 };
 
 function isolate(completion: Completion, input: unknown, external: WeakSet<object>): Cached {
-	const indices = new WeakMap(reachableObjects([input]).map((value, i) => [value, i] as const));
+	const inputObjects = reachableObjects([input]);
+	const indices = new WeakMap(inputObjects.map((value, i) => [value, i] as const));
 	const bindings = new WeakMap<object, number>();
 	let bound = false;
 	const detached = detachOutput(completion.output, {
@@ -26,23 +25,24 @@ function isolate(completion: Completion, input: unknown, external: WeakSet<objec
 			bound = true;
 		}
 	});
-	const closureInputs = detached.intact.flatMap((object) => {
-		const index = indices.get(object);
-		return index === undefined ? [] : [{ object, index }];
-	});
 	return {
 		completion: { ...completion, output: detached.value },
 		bindings,
 		bound,
-		closureInputs,
+		closureInputs: detached.hasClosure ? inputObjects : undefined,
 		cacheable: !detached.unfreezableClosure
 	};
 }
 
 function rebind(cached: Cached, input: unknown, external: WeakSet<object>): Completion | undefined {
 	if (!cached.cacheable) return undefined;
-	const objects = cached.bound || cached.closureInputs.length ? reachableObjects([input]) : [];
-	if (cached.closureInputs.some(({ object, index }) => objects[index] !== object)) return undefined;
+	const objects = cached.bound || cached.closureInputs ? reachableObjects([input]) : [];
+	if (
+		cached.closureInputs &&
+		(objects.length !== cached.closureInputs.length ||
+			cached.closureInputs.some((entry, index) => objects[index] !== entry))
+	)
+		return undefined;
 	const detached = detachOutput(cached.completion.output, {
 		external,
 		reuse(source) {

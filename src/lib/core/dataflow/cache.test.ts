@@ -180,3 +180,42 @@ test('a closure-bearing object that owns a mutable Map cannot corrupt subsequent
 	expect(second.map.size).toBe(1);
 	expect(second.get('k')).toBe(17);
 });
+
+test('a nested closure keeps identity with sibling records and freezes them against cache mutation', () => {
+	const { evaluate } = graphFixture(() => {
+		const row = { n: 1 };
+		return { row, view: { get: () => row } };
+	});
+	const first = evaluate();
+	expect(first.view.get()).toBe(first.row);
+	expect(() => {
+		first.view.get().n = 99;
+	}).toThrow(TypeError);
+	const second = evaluate();
+	expect(second.view.get()).toBe(second.row);
+	expect(second.row.n).toBe(1);
+	expect(second.view.get().n).toBe(1);
+});
+
+test('a closure holding only a captured input recomputes when a different input object is supplied', () => {
+	const hold = {
+		id: 'hold',
+		ports: { inputs: ['x'], outputs: ['view'] },
+		run: (x: { n: number }) => ({ ok: true as const, value: { get: () => x } })
+	} satisfies Op<{ n: number }, { get: () => { n: number } }, undefined>;
+	const evaluator = createGraphEvaluator(createOpRegistry([hold]));
+	const doc: GraphDoc = {
+		format: 'dataflow/1',
+		inputs: [{ id: 'x', to: { node: 'h', port: 'x' } }],
+		nodes: [{ id: 'h', op: 'hold' }],
+		edges: [],
+		outputs: { view: { node: 'h', port: 'view' } }
+	};
+	const x1 = { n: 1 };
+	const x2 = { n: 1 };
+	const first = evaluator.evaluateGraph(doc, { inputs: { x: { revision: 'r1', value: x1 } } });
+	const second = evaluator.evaluateGraph(doc, { inputs: { x: { revision: 'r1', value: x2 } } });
+	if (!first.ok || !second.ok) throw new Error('Expected evaluations to succeed');
+	expect((first.value.outputs.view as { get: () => { n: number } }).get()).toBe(x1);
+	expect((second.value.outputs.view as { get: () => { n: number } }).get()).toBe(x2);
+});

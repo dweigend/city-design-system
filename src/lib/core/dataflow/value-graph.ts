@@ -17,7 +17,7 @@ function descriptorValues(value: object): unknown[] {
 	});
 }
 
-function children(value: object): unknown[] {
+export function objectChildren(value: object): unknown[] {
 	if (value instanceof Map) return [...value].flatMap(([key, entry]): unknown[] => [key, entry]);
 	if (value instanceof Set) return [...value];
 	if (ArrayBuffer.isView(value)) return [value.buffer];
@@ -33,7 +33,7 @@ export function reachableObjects(roots: readonly unknown[]): object[] {
 		if (!isReference(value) || seen.has(value)) continue;
 		seen.add(value);
 		objects.push(value);
-		const next = children(value);
+		const next = objectChildren(value);
 		for (let i = next.length - 1; i >= 0; i--) pending.push(next[i]);
 	}
 	return objects;

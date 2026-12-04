@@ -1,5 +1,5 @@
 import { record } from './document';
-import { isReference, reachableObjects } from './value-graph';
+import { isReference, objectChildren, reachableObjects } from './value-graph';
 
 type DetachOptions = {
 	external?: WeakSet<object>;
@@ -9,7 +9,7 @@ type DetachOptions = {
 
 export type DetachedOutput<T> = {
 	value: T;
-	intact: readonly object[];
+	hasClosure: boolean;
 	unfreezableClosure: boolean;
 };
 
@@ -38,9 +38,53 @@ function ownClosureBearing(value: object): boolean {
 	return false;
 }
 
-function collectClosureSubtrees(roots: readonly unknown[]): object[] {
-	const closureRoots = reachableObjects(roots).filter(ownClosureBearing);
-	return closureRoots.length ? reachableObjects(closureRoots) : [];
+function ancestorsOfContainers(
+	all: readonly object[],
+	targets: readonly object[],
+	protectedSet: WeakSet<object>
+) {
+	const cloneSet = new WeakSet<object>(targets);
+	if (!targets.length) return cloneSet;
+	const parents = new Map<object, object[]>();
+	for (const parent of all) {
+		for (const child of objectChildren(parent)) {
+			if (!isReference(child)) continue;
+			let list = parents.get(child);
+			if (!list) {
+				list = [];
+				parents.set(child, list);
+			}
+			list.push(parent);
+		}
+	}
+	const queue = [...targets];
+	while (queue.length) {
+		const current = queue.pop() as object;
+		for (const parent of parents.get(current) ?? []) {
+			if (protectedSet.has(parent) || cloneSet.has(parent)) continue;
+			cloneSet.add(parent);
+			queue.push(parent);
+		}
+	}
+	return cloneSet;
+}
+
+function classifyClosureGraph(root: unknown, external?: WeakSet<object>) {
+	const all = reachableObjects([root]);
+	const closureRoots = all.filter(ownClosureBearing);
+	if (!closureRoots.length)
+		return { hasClosure: false, unfreezableClosure: false, intact: [] as object[] };
+	const directClosure = reachableObjects(closureRoots);
+	const directSet = new WeakSet<object>(directClosure);
+	const unfreezableClosure = directClosure.some(
+		(entry) => !external?.has(entry) && isMutableContainer(entry)
+	);
+	const siblingContainers = all.filter(
+		(entry) => !directSet.has(entry) && !external?.has(entry) && isMutableContainer(entry)
+	);
+	const toClone = ancestorsOfContainers(all, siblingContainers, directSet);
+	const intact = all.filter((entry) => !toClone.has(entry));
+	return { hasClosure: true, unfreezableClosure, intact };
 }
 
 function copyView(source: ArrayBufferView, buffer: ArrayBufferLike) {
@@ -132,27 +176,33 @@ function freezeClosure(objects: readonly object[], external?: WeakSet<object>) {
 }
 
 export function detachOutput<T>(value: T, options: DetachOptions = {}): DetachedOutput<T> {
-	if (!isReference(value)) return { value, intact: [], unfreezableClosure: false };
+	if (!isReference(value)) return { value, hasClosure: false, unfreezableClosure: false };
 	const reused = options.reuse?.(value);
-	if (reused) return { value: reused as T, intact: [], unfreezableClosure: false };
-	const closureObjects = collectClosureSubtrees([value]);
-	const unfreezableClosure = closureObjects.some(
-		(entry) => !options.external?.has(entry) && isMutableContainer(entry)
-	);
-	freezeClosure(closureObjects, options.external);
-	const intact = new WeakSet<object>(closureObjects);
-	for (const entry of closureObjects) options.copied?.(entry, entry);
+	if (reused) return { value: reused as T, hasClosure: false, unfreezableClosure: false };
+	const {
+		hasClosure,
+		unfreezableClosure,
+		intact: intactList
+	} = classifyClosureGraph(value, options.external);
+	freezeClosure(intactList, options.external);
+	const intact = new WeakSet<object>(intactList);
+	for (const entry of intactList) options.copied?.(entry, entry);
 	const clone = createDataCloner({
 		reuse: (source) => options.reuse?.(source) ?? (intact.has(source) ? source : undefined),
 		copied: options.copied
 	});
-	return { value: clone(value) as T, intact: closureObjects, unfreezableClosure };
+	return { value: clone(value) as T, hasClosure, unfreezableClosure };
 }
 
 export function detachOutputs(values: readonly unknown[], external?: WeakSet<object>): unknown[] {
-	const closureObjects = collectClosureSubtrees(values);
-	freezeClosure(closureObjects, external);
-	const intact = new WeakSet<object>(closureObjects);
+	const intact = new WeakSet<object>();
+	for (const value of values) {
+		if (!isReference(value)) continue;
+		const { intact: intactList } = classifyClosureGraph(value, external);
+		if (!intactList.length) continue;
+		freezeClosure(intactList, external);
+		for (const entry of intactList) intact.add(entry);
+	}
 	const clone = createDataCloner({ reuse: (value) => (intact.has(value) ? value : undefined) });
 	return values.map(clone);
 }
