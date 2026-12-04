@@ -6,18 +6,18 @@ import {
 	createSubgridSpace,
 	parcelEdgeId,
 	type CellSubgridOptions,
-	type FineCell,
 	type Parcel
 } from '../../domain/cell-space';
 import type { StructuralColumn } from '../../domain/city-volume';
 
-type Corner = Parcel['corners'][number];
-type Part = { cell: FineCell; parcel: Parcel; keys: string[] };
-type Span = { part: Part; side: number; from: number; to: number };
-type Edge = { parcel: Parcel; a: Corner; b: Corner; spans: Span[] };
-
-/** A named shared parcel edge with mismatched endpoints or subdivisions. */
-export class ParcelSeamError extends RangeError {}
+import {
+	conformColumns,
+	edgeParameter,
+	ParcelSeamError,
+	type Edge,
+	type Part,
+	type Span
+} from './seam';
 
 function edgesOf(parcels: readonly Parcel[]) {
 	const edges = new Map<string, Edge[]>();
@@ -44,25 +44,23 @@ function edgesOf(parcels: readonly Parcel[]) {
 	return { edges, byParcel };
 }
 
-function parameter([x, y]: Vec2, [ax, ay]: Vec2, [bx, by]: Vec2) {
-	const dx = bx - ax;
-	const dy = by - ay;
-	return ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
-}
-
 const same = (a: number, b: number) => Math.abs(a - b) <= defaults.seamParameterTolerance;
 const spanStart = /* Exact arithmetic: start of a unit interval. */ 0;
 const spanEnd = /* Exact arithmetic: far end of a unit interval. */ 1;
 
 function readSpans(part: Part, edges: ReadonlyMap<string, Edge>) {
+	const spans = new Map<number, Span>();
 	for (const [i, { edge }] of part.cell.sides.entries()) {
 		const source = edge === null ? undefined : edges.get(edge);
 		if (!source) continue;
 		const [a, b] = [source.a.position, source.b.position];
-		const from = parameter(part.cell.quad[i], a, b);
-		const to = parameter(part.cell.quad[(i + 1) % part.cell.quad.length], a, b);
-		source.spans.push({ part, side: i, from, to });
+		const from = edgeParameter(part.cell.quad[i], a, b);
+		const to = edgeParameter(part.cell.quad[(i + 1) % part.cell.quad.length], a, b);
+		const span = { part, side: i, from, to };
+		source.spans.push(span);
+		spans.set(i, span);
 	}
+	return spans;
 }
 
 function bindEdge(
@@ -140,7 +138,8 @@ function readNeighbors(parts: readonly Part[], aliases: ReadonlyMap<string, stri
 export function readSubgridColumns(
 	parcels: readonly Parcel[],
 	variant: string,
-	options: CellSubgridOptions | undefined
+	options: CellSubgridOptions | undefined,
+	carrierGround?: ReadonlyMap<string, number>
 ) {
 	const { edges, byParcel } = edgesOf(parcels);
 	const parts = parcels.flatMap((parcel) =>
@@ -150,7 +149,12 @@ export function readSubgridColumns(
 			keys: cell.cornerIds.map((id) => encodeKey(['fine-corner', parcel.id, id]))
 		}))
 	);
-	for (const part of parts) readSpans(part, required(byParcel.get(part.parcel.id), 'parcel sides'));
+	const partSpans = parts.map((part) =>
+		readSpans(part, required(byParcel.get(part.parcel.id), 'parcel sides'))
+	);
+	const parcelsByPlanCell = new Map(parts.map(({ cell, parcel }) => [cell.id, [parcel.id]]));
+	if (carrierGround)
+		return { columns: conformColumns(parts, partSpans, edges, carrierGround), parcelsByPlanCell };
 
 	const aliases = new Map<string, string>();
 	const positions = new Map<string, Vec2>();
@@ -168,6 +172,5 @@ export function readSubgridColumns(
 		neighbors: cellEdges[i].map((key) => owners.get(key)?.find((id) => id !== cell.id) ?? null),
 		levels: parcel.storeyCount
 	}));
-	const parcelsByPlanCell = new Map(parts.map(({ cell, parcel }) => [cell.id, [parcel.id]]));
 	return { columns, parcelsByPlanCell };
 }

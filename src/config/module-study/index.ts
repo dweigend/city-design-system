@@ -50,6 +50,12 @@ export const settings = defineSettings({
 		meaning: 'Target cell size for the carrier study',
 		principle: 'GRID-8'
 	},
+	nestedCarrierCellSizeM: {
+		value: 12,
+		unit: 'm',
+		meaning: 'Target side of a carrier parcel in the nested study',
+		rationale: 'The two study parcels are large enough to show their subdivisions and shared seam.'
+	},
 	carrierSeed: {
 		value: 1201,
 		unit: 'seed',

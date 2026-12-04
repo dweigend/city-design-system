@@ -8,7 +8,11 @@
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
 	import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
 	import { structuralSystems } from '$lib/world/architecture-structure';
-	import { latticeChoices, planGridChoices } from '$lib/world/architecture-site';
+	import {
+		latticeChoices,
+		planGridChoices,
+		type ParcelSubdivision
+	} from '$lib/world/architecture-site';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { createClickTracker } from '../../click-tracker';
@@ -22,6 +26,8 @@
 		values.map((value) => ({ value, label: labels[value] }));
 	const choiceLabel = (id: string) => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
 	const gridItems = planGridChoices.map(({ id }) => ({ value: id, label: choiceLabel(id) }));
+	const subdivisions = ['none', 'corner-quad', 'frontage-strip'] as const;
+	const subdivisionItems = subdivisions.map((id) => ({ value: id, label: choiceLabel(id) }));
 	const latticeItems = latticeChoices.map((id) => ({ value: id, label: choiceLabel(id) }));
 	const systemItems = items(structuralSystems.ids, { frame: 'Frame', stack: 'Stack' });
 	const toolItems = items(['module', 'connection'], { module: 'Module', connection: 'Connect' });
@@ -34,14 +40,25 @@
 	const initialSite = createSite(defaultPlanGrid, defaultLattice);
 
 	let grid = $state<string>(defaultPlanGrid);
+	let subdivision = $state<ParcelSubdivision | 'none'>('none');
 	let lattice = $state<(typeof latticeChoices)[number]>(defaultLattice);
 	let system = $state<string>(structuralSystems.ids[0]);
 	let tool = $state('module');
 	let suggestions = $state(true);
 	let guide = $state(false);
 	let view = $state<View>('iso');
+	const canSubdivide = $derived(
+		planGridChoices.some(({ id, kind }) => id === grid && kind === 'carrier')
+	);
 	const site = $derived(
-		grid === defaultPlanGrid && lattice === defaultLattice ? initialSite : createSite(grid, lattice)
+		grid === defaultPlanGrid && lattice === defaultLattice
+			? initialSite
+			: createSite(
+					grid,
+					lattice,
+					undefined,
+					canSubdivide && subdivision !== 'none' ? subdivision : undefined
+				)
 	);
 	let session = $state<StudySession>({ state: createExample(initialSite) });
 
@@ -49,6 +66,13 @@
 		const next = planGridChoices.find((choice) => choice.id === value)?.id;
 		if (!next || next === grid) return;
 		grid = next;
+		session = { state: createExample(site) };
+	}
+
+	function setSubdivision(value: string | number) {
+		const next = subdivisions.find((choice) => choice === value);
+		if (!next || next === subdivision) return;
+		subdivision = next;
 		session = { state: createExample(site) };
 	}
 
@@ -72,6 +96,19 @@
 				options: gridItems,
 				onChange: setGrid
 			},
+			...(canSubdivide
+				? [
+						{
+							id: 'subdivision',
+							label: 'Subdivision',
+							kind: 'choice' as const,
+							default: 'none',
+							value: subdivision,
+							options: subdivisionItems,
+							onChange: setSubdivision
+						}
+					]
+				: []),
 			{
 				id: 'lattice',
 				label: 'Lattice',

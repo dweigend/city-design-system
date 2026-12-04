@@ -60,10 +60,38 @@ function carrierExample(site: Site, occupancy: Map<CellRef, string>) {
 	if (next) occupyBay(site, occupancy, next, 0, 'm2');
 }
 
+function nestedExample(site: Site, occupancy: Map<CellRef, string>) {
+	const byId = new Map(site.columns.map((column) => [column.planCellId, column]));
+	for (const { planCellId: a, neighbors } of site.columns) {
+		const parcel = site.parcelsByPlanCell.get(a)?.[0];
+		const b = neighbors.find((id) => id !== null && site.parcelsByPlanCell.get(id)?.[0] !== parcel);
+		if (!b) continue;
+		occupyBay(site, occupancy, a, 0, 'm1');
+		occupyBay(site, occupancy, b, 0, 'm2');
+		for (const level of [1, 2]) {
+			occupyBay(site, occupancy, a, level, 'm3');
+			occupyBay(site, occupancy, b, level, 'm3');
+		}
+		const hanging = neighbors.find(
+			(id) => id !== null && site.parcelsByPlanCell.get(id)?.[0] === parcel
+		);
+		if (hanging) occupyBay(site, occupancy, hanging, 1, 'm4');
+		const tower = byId
+			.get(b)
+			?.neighbors.find(
+				(id) => id !== null && id !== a && site.parcelsByPlanCell.get(id)?.[0] !== parcel
+			);
+		if (tower) for (const level of [0, 1]) occupyBay(site, occupancy, tower, level, 'm5');
+		return;
+	}
+	carrierExample(site, occupancy);
+}
+
 /** Places the preset within the site’s building rights and fits a gangway where possible. */
 export function createExample(site: Site): StudyState {
 	const occupancy = new Map<CellRef, string>();
 	if (site.kind === 'carrier') carrierExample(site, occupancy);
+	else if (site.kind === 'nested') nestedExample(site, occupancy);
 	else {
 		const [west, east] = site.parcels.map(({ id }) => seamCells(site, id));
 		for (const [index, { seam, side, storeys }] of Object.values(examplePreset).entries()) {
@@ -77,7 +105,7 @@ export function createExample(site: Site): StudyState {
 	const connected = moduleOccupancy.applyOccupancy(site, occupancy);
 	return {
 		...connected,
-		placed: site.kind === 'subgrid' ? placeExampleGangway(site, connected.occupancy) : []
+		placed: site.kind === 'carrier' ? [] : placeExampleGangway(site, connected.occupancy)
 	};
 }
 

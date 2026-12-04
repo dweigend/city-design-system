@@ -20,7 +20,13 @@ import {
 	type StructuralColumn
 } from '../../domain/city-volume';
 import { planVariants, TerrainGrid, type TerrainGridOptions } from '../../domain/terrain-grid';
-import { ParcelSeamError, readSubgridColumns } from './subgrid';
+import type { BuildingRights } from '../../domain/module-body';
+import { readNestedPlan, type NestedPlan } from './nested';
+import { ParcelSeamError } from './seam';
+import { readSubgridColumns } from './subgrid';
+
+/** Subdivision choices for the parcels of a terrain carrier. */
+export type { ParcelSubdivision } from './nested';
 
 /** All direct plan choices, retaining their registry origin and display order. */
 export const planGridChoices = Object.freeze([
@@ -31,7 +37,7 @@ export const planGridChoices = Object.freeze([
 /** All direct 3D choices in city lattice registry order. */
 export const latticeChoices = latticeVariants;
 
-/** Supplies a terrain carrier or keyed parcel outlines with a registered subdivision. */
+/** Supplies a terrain carrier, keyed parcel outlines or a carrier subdivided into parcel cells. */
 export type PlanInput =
 	| Readonly<{
 			kind: 'carrier';
@@ -46,7 +52,8 @@ export type PlanInput =
 			variant: string;
 			parcels: readonly Parcel[];
 			options?: CellSubgridOptions;
-	  }>;
+	  }>
+	| NestedPlan;
 
 /** Uniform vertical lattice spacing and the elevation of its datum, in meters. */
 export type ArchitectureSizing = Readonly<{
@@ -61,6 +68,10 @@ export type ArchitectureSite = Readonly<{
 	lattice: CityLattice;
 	space: AddressSpace;
 	parcelsByPlanCell: ReadonlyMap<string, readonly string[]>;
+	/** Explicit shared holdings supplied by a nested plan. */
+	rights?: BuildingRights;
+	/** Selected carrier outlines in nested plan order. */
+	parcels?: readonly Parcel[];
 }>;
 
 /** An addressed site or the declared stage at which its input fails. */
@@ -93,10 +104,18 @@ function validateCarrierGrid(grid: TerrainGrid) {
 	}
 }
 
-function readPlan(input: PlanInput, maxLevels: number | undefined) {
+function readPlan(
+	input: PlanInput,
+	{ maxLevels, levelHeightM }: ArchitectureSizing
+): Pick<ArchitectureSite, 'columns' | 'parcelsByPlanCell' | 'parcels' | 'rights'> {
 	switch (input.kind) {
 		case 'subgrid':
 			return readSubgridColumns(input.parcels, input.variant, input.options);
+		case 'nested': {
+			const grid = 'identity' in input.grid ? input.grid : TerrainGrid.create(input.grid);
+			if ('identity' in input.grid) validateCarrierGrid(grid);
+			return readNestedPlan(grid, input, levelHeightM);
+		}
 		case 'carrier': {
 			const grid = 'identity' in input.grid ? input.grid : TerrainGrid.create(input.grid);
 			if ('identity' in input.grid) validateCarrierGrid(grid);
@@ -150,7 +169,7 @@ export function createArchitectureSite(
 ): ArchitectureSiteResult {
 	let plan: ReturnType<typeof readPlan>;
 	try {
-		plan = readPlan(input, sizing.maxLevels);
+		plan = readPlan(input, sizing);
 	} catch (error) {
 		if (!(error instanceof RangeError)) throw error;
 		return {
@@ -183,7 +202,16 @@ export function createArchitectureSite(
 		const lattice = createCityLattice(columns, sizing.datumZ, variant, sizing);
 		const space = createAddressSpace(lattice, readProvenance(lattice, parcelsByPlanCell));
 		return space.ok
-			? { ok: true, value: { columns, lattice, space: space.value, parcelsByPlanCell } }
+			? {
+					ok: true,
+					value: {
+						columns,
+						lattice,
+						space: space.value,
+						parcelsByPlanCell,
+						...(plan.parcels && { parcels: plan.parcels, rights: plan.rights })
+					}
+				}
 			: space;
 	} catch (error) {
 		if (!(error instanceof RangeError)) throw error;

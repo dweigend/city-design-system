@@ -1,11 +1,14 @@
+import { readVertexMean } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
 import { parcelEdgeId, type Parcel } from '../../../lib/domain/cell-space';
 import type { LatticeVariant } from '../../../lib/domain/city-volume';
 import type { BuildingRights, ModuleSite } from '../../../lib/domain/module-body';
+import { TerrainGrid, type TerrainGridOptions } from '../../../lib/domain/terrain-grid';
 import { architectureGraph } from '../../../lib/world/architecture-graph';
 import {
 	planGridChoices,
 	type ArchitectureSite,
+	type ParcelSubdivision,
 	type PlanInput
 } from '../../../lib/world/architecture-site';
 import { defaults } from '../../../config/module-study';
@@ -63,39 +66,88 @@ export type Site = ArchitectureSite &
 		parcels: readonly Parcel[];
 	}>;
 
-export function createSite(grid: string, lattice: LatticeVariant, rights?: BuildingRights): Site {
+function carrierOptions(
+	variant: TerrainGridOptions['variant'],
+	cellSize: number
+): TerrainGridOptions {
+	return {
+		variant,
+		seed: defaults.carrierSeed,
+		parameters: { cellSize },
+		site: { ...carrierSizing, origin: [0, 0], bearing: 0 },
+		heightAt: () => 0
+	};
+}
+
+function nestedPlan(
+	variant: TerrainGridOptions['variant'],
+	subdivision: ParcelSubdivision,
+	rights: BuildingRights | undefined
+): PlanInput {
+	const grid = TerrainGrid.create(carrierOptions(variant, defaults.nestedCarrierCellSizeM));
+	const positions = new Map(grid.vertices.map(({ id, position }) => [id, position]));
+	// Keep the focus on an adjacent pair near the datum, in every carrier family.
+	const nearest = grid.cells
+		.filter(({ neighbors }) => neighbors.some((neighbor) => neighbor !== null))
+		.map((cell) => ({
+			cell,
+			distance: Math.hypot(
+				...readVertexMean(cell.vertexIds.map((id) => required(positions.get(id), 'study corner')))
+			)
+		}))
+		.sort((a, b) => a.distance - b.distance)[0].cell;
+	const other = required(
+		nearest.neighbors.find((id) => id !== null),
+		'study neighbor'
+	);
+	const parcelIds = [nearest.id, other];
+	return {
+		kind: 'nested',
+		grid,
+		variant: subdivision,
+		levels: storeys,
+		parcelIds,
+		sharedRights: rights ?? [parcelIds],
+		options: { refinementRounds: defaults.cornerQuadRounds }
+	};
+}
+
+export function createSite(
+	grid: string,
+	lattice: LatticeVariant,
+	rights?: BuildingRights,
+	subdivision?: ParcelSubdivision
+): Site {
 	const choice = required(
 		planGridChoices.find(({ id }) => id === grid),
 		'study plan grid'
 	);
-	const input: PlanInput =
-		choice.kind === 'subgrid'
-			? {
-					kind: 'subgrid',
-					variant: choice.id,
-					parcels: studyParcels,
-					options: { refinementRounds: defaults.cornerQuadRounds }
-				}
-			: {
-					kind: 'carrier',
-					grid: {
-						variant: choice.id,
-						seed: defaults.carrierSeed,
-						parameters: { cellSize: defaults.carrierCellSizeM },
-						site: { ...carrierSizing, origin: [0, 0], bearing: 0 },
-						heightAt: () => 0
-					},
-					levels: storeys
-				};
+	let input: PlanInput;
+	if (choice.kind === 'subgrid')
+		input = {
+			kind: 'subgrid',
+			variant: choice.id,
+			parcels: studyParcels,
+			options: { refinementRounds: defaults.cornerQuadRounds }
+		};
+	else if (subdivision) input = nestedPlan(choice.id, subdivision, rights);
+	else
+		input = {
+			kind: 'carrier',
+			grid: carrierOptions(choice.id, defaults.carrierCellSizeM),
+			levels: storeys
+		};
 	const op = required(architectureGraph.get('address-space'), 'address-space operation');
 	const result = op.run(input, { lattice, sizing: { datumZ: 0, levelHeightM } });
 	if (!result.ok) throw new RangeError(result.message);
 	const site = result.value;
 	return {
 		...site,
-		kind: choice.kind,
-		parcels: choice.kind === 'subgrid' ? studyParcels : [carrierPlinth],
+		kind: input.kind,
+		parcels: site.parcels ?? (input.kind === 'subgrid' ? studyParcels : [carrierPlinth]),
 		rights:
-			rights ?? (choice.kind === 'subgrid' ? sharedRights : [[...site.parcelsByPlanCell.keys()]])
+			site.rights ??
+			rights ??
+			(input.kind === 'subgrid' ? sharedRights : [[...site.parcelsByPlanCell.keys()]])
 	};
 }

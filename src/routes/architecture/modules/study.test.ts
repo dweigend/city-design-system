@@ -200,3 +200,24 @@ test('a cross-seam edge tetrahedron is one occupiable address and requires both 
 		'Missing building rights'
 	);
 });
+
+test.each(['corner-quad', 'frontage-strip'] as const)(
+	'nested hex / %s resets to valid bodies',
+	(subdivision) => {
+		const site = createSite('hex', 'braced', undefined, subdivision);
+		const state = createExample(site);
+		const reset = readStudy(site, createExample(site), view);
+		expect(site.kind).toBe('nested');
+		expect(site.parcels).toHaveLength(2);
+		expect(reset.bodies.some(({ cells }) => parcelsOf(site, cells).size === 2)).toBe(true);
+		expect(reset.connections.some(({ spec }) => spec.kind === 'collar')).toBe(true);
+		expect(reset.loadPath.unsupported.size).toBe(0);
+		expect(projectStudy(site, state, { ...view, system: 'stack' }).length).toBeGreaterThan(0);
+		const restricted = createSite('hex', 'braced', [], subdivision);
+		expect(
+			readStudy(restricted, createExample(restricted), view).bodies.every(
+				({ cells }) => parcelsOf(restricted, cells).size === 1
+			)
+		).toBe(true);
+	}
+);
