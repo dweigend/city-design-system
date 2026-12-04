@@ -55,6 +55,7 @@ const configOwners = {
 	'lib/ui/tabs': 'tabs',
 	'lib/ui/sidebar': 'sidebar',
 	'lib/ui/code-editor': 'code-editor',
+	'lib/ui/graph-editor': 'graph-editor',
 	'lib/scene/stage': 'stage',
 	'lib/scene/stage-stills': 'stage-stills',
 	'lib/scene/surface': 'surface',

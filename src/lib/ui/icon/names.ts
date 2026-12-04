@@ -27,4 +27,12 @@ export type IconName =
 	| 'rotate-3d'
 	| 'image'
 	| 'play'
-	| 'pause';
+	| 'pause'
+	| 'zoom-in'
+	| 'zoom-out'
+	| 'scan'
+	| 'unlink'
+	| 'workflow'
+	| 'copy'
+	| 'clipboard-paste'
+	| 'circle-alert';

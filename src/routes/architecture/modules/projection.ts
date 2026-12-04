@@ -18,7 +18,9 @@ import { readStudyConnections } from './study-connections';
 import { createStudyObject } from './parts';
 import type { Site } from './study-site';
 import { required } from '../../../lib/core/invariant';
-import { architectureGraph } from '../../../lib/world/architecture-graph';
+import { architectureGraph, type BearResult } from '../../../lib/world/architecture-graph';
+import type { FittedConnection } from '../../../lib/domain/module-connection';
+import type { GravityResult } from '../../../lib/domain/structure';
 import { readUnsupportedModules } from '../../../lib/world/architecture-structure';
 
 const bear = required(architectureGraph.get('bear'), 'bear operation');
@@ -34,27 +36,46 @@ export type StudyView = Readonly<{
 	rejected?: PortRef;
 }>;
 
-/** Everything derived from the site and the built state in one pass: bodies, growth cells,
- * connections and the load path of the chosen system. */
-export function readStudy(site: Site, state: StudyState, view: StudyView) {
-	const { occupancy } = state;
-	const bodies = readModuleBodies(site, occupancy);
-	const growth = readGrowthCells(site, occupancy).map((cell) => readBodyPatches(site, [cell]));
-	const connectionSite = { site, occupancy, bodies };
+/** Connections, bearings and gravity of the built state, as the architecture pipeline returns them. */
+export type StudyRun = Readonly<{
+	connections: readonly FittedConnection[];
+	layout: BearResult['layout'];
+	graph: BearResult['graph'];
+	loads: BearResult['loads'];
+	gravity: GravityResult;
+}>;
+
+/** Runs the connect, bear and gravity operations directly, for callers without a graph run. */
+function runStudy(
+	connectionSite: Parameters<typeof bear.run>[0]['site'],
+	state: StudyState,
+	view: StudyView
+): StudyRun {
 	const { connections } = readStudyConnections(
 		{ site: connectionSite, placed: state.placed },
 		view.suggestions
 	);
 	const bearing = bear.run({ site: connectionSite, connections }, { system: view.system });
 	if (!bearing.ok) throw new RangeError(bearing.message);
-	const bearings = bearing.value;
-	const gravity = routeGravity.run(bearings).value;
+	return { connections, ...bearing.value, gravity: routeGravity.run(bearing.value).value };
+}
+
+/** Everything derived from the site and the built state in one pass: bodies, growth cells,
+ * connections and the load path of the chosen system. A graph run supplies the connections,
+ * bearings and gravity; without one, the same operations run directly. */
+export function readStudy(site: Site, state: StudyState, view: StudyView, run?: StudyRun) {
+	const { occupancy } = state;
+	const bodies = readModuleBodies(site, occupancy);
+	const growth = readGrowthCells(site, occupancy).map((cell) => readBodyPatches(site, [cell]));
+	const connectionSite = { site, occupancy, bodies };
+	const { connections, layout, graph, loads, gravity } =
+		run ?? runStudy(connectionSite, state, view);
 	const loadPath = {
 		system: view.system,
-		graph: bearings.graph,
-		loads: bearings.loads,
+		graph,
+		loads,
 		gravity,
-		unsupported: readUnsupportedModules(bearings.layout, occupancy, gravity)
+		unsupported: readUnsupportedModules(layout, occupancy, gravity)
 	};
 	return { bodies, growth, connections, connectionSite, loadPath };
 }
@@ -70,8 +91,13 @@ function readGuideSegments(site: Site) {
 
 /** Frame members (frame system only), plinths, bodies, growth cells, connections, port
  * markers and, when switched on, the grid guide. */
-export function projectStudy(site: Site, state: StudyState, view: StudyView): Drawable[] {
-	const study = readStudy(site, state, view);
+export function projectStudy(
+	site: Site,
+	state: StudyState,
+	view: StudyView,
+	run?: StudyRun
+): Drawable[] {
+	const study = readStudy(site, state, view, run);
 	const ports = readPortIndex(study.bodies);
 	const port = (ref?: PortRef) => (ref ? ports.get(readPortKey(ref)) : undefined);
 	const object = createStudyObject({

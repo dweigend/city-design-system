@@ -112,35 +112,40 @@ function nestedPlan(
 	};
 }
 
-export function createSite(
+/** The plan input of a study grid, with the carrier built once so the plan is plain data. */
+export function createStudyPlan(
 	grid: string,
-	lattice: LatticeVariant,
 	rights?: BuildingRights,
 	subdivision?: ParcelSubdivision
-): Site {
+): PlanInput {
 	const choice = required(
 		planGridChoices.find(({ id }) => id === grid),
 		'study plan grid'
 	);
-	let input: PlanInput;
 	if (choice.kind === 'subgrid')
-		input = {
+		return {
 			kind: 'subgrid',
 			variant: choice.id,
 			parcels: studyParcels,
 			options: { refinementRounds: defaults.cornerQuadRounds }
 		};
-	else if (subdivision) input = nestedPlan(choice.id, subdivision, rights);
-	else
-		input = {
-			kind: 'carrier',
-			grid: carrierOptions(choice.id, defaults.carrierCellSizeM),
-			levels: storeys
-		};
-	const op = required(architectureGraph.get('address-space'), 'address-space operation');
-	const result = op.run(input, { lattice, sizing: { datumZ: 0, levelHeightM } });
-	if (!result.ok) throw new RangeError(result.message);
-	const site = result.value;
+	if (subdivision) return nestedPlan(choice.id, subdivision, rights);
+	return {
+		kind: 'carrier',
+		grid: TerrainGrid.create(carrierOptions(choice.id, defaults.carrierCellSizeM)),
+		levels: storeys
+	};
+}
+
+/** Uniform lattice sizing of the study. */
+export const studySizing = Object.freeze({ datumZ: 0, levelHeightM });
+
+/** Adds the display parcels and building rights of the study to an addressed site. */
+export function readStudySite(
+	site: ArchitectureSite,
+	input: PlanInput,
+	rights?: BuildingRights
+): Site {
 	return {
 		...site,
 		kind: input.kind,
@@ -150,4 +155,17 @@ export function createSite(
 			rights ??
 			(input.kind === 'subgrid' ? sharedRights : [[...site.parcelsByPlanCell.keys()]])
 	};
+}
+
+export function createSite(
+	grid: string,
+	lattice: LatticeVariant,
+	rights?: BuildingRights,
+	subdivision?: ParcelSubdivision
+): Site {
+	const input = createStudyPlan(grid, rights, subdivision);
+	const op = required(architectureGraph.get('address-space'), 'address-space operation');
+	const result = op.run(input, { lattice, sizing: studySizing });
+	if (!result.ok) throw new RangeError(result.message);
+	return readStudySite(result.value, input, rights);
 }

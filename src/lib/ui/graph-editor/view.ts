@@ -1,0 +1,117 @@
+import { defaults } from '../../../config/graph-editor';
+import type {
+	GraphEditorDiagnostic,
+	GraphEditorEdge,
+	GraphEditorNode,
+	GraphEditorPosition,
+	GraphEditorView
+} from './types';
+
+function readLongestPaths(nodes: readonly GraphEditorNode[], edges: readonly GraphEditorEdge[]) {
+	const rank = new Map(
+		nodes.map(({ id }) => [id, /* Exact arithmetic: every node starts in the first rank. */ 0])
+	);
+	const wires = edges.filter(({ from, to }) => rank.has(from.node) && rank.has(to.node));
+	// A cycle cannot rank past the node count, so the loop ends on any wiring.
+	for (let pass = 0; pass < nodes.length; pass++)
+		for (const { from, to } of wires) {
+			const reach = Math.min((rank.get(from.node) ?? 0) + 1, nodes.length);
+			if (reach > (rank.get(to.node) ?? 0)) rank.set(to.node, reach);
+		}
+	return { rank, wires };
+}
+
+/** Longest-path ranks with each source pulled up to just before its nearest consumer. */
+function readRanks(nodes: readonly GraphEditorNode[], edges: readonly GraphEditorEdge[]) {
+	const { rank, wires } = readLongestPaths(nodes, edges);
+	const targets = new Set(wires.map(({ to }) => to.node));
+	for (const { id } of nodes) {
+		if (targets.has(id)) continue;
+		const consumers = wires.filter(({ from }) => from.node === id).map(({ to }) => to.node);
+		if (consumers.length)
+			rank.set(id, Math.max(0, Math.min(...consumers.map((node) => rank.get(node) ?? 0)) - 1));
+	}
+	return rank;
+}
+
+/** Estimated drawn height: one line each for the header, every port and every parameter,
+ * plus one line of padding. */
+function readNodeHeight({ inputs, outputs, parameters = [] }: GraphEditorNode) {
+	return (
+		(inputs.length +
+			outputs.length +
+			parameters.length +
+			/* Exact arithmetic: the header line and one line of padding. */ 2) *
+		defaults.lineHeightPx
+	);
+}
+
+/** Places ranks left to right and wraps them into bands, stacking nodes that share a rank. */
+function readAutoPositions(nodes: readonly GraphEditorNode[], edges: readonly GraphEditorEdge[]) {
+	const rank = readRanks(nodes, edges);
+	const { columnGapPx, slotGapPx, bandGapPx, wrapColumns } = defaults;
+	const columns = new Map<number, { node: GraphEditorNode; offset: number }[]>();
+	const depths = new Map<number, number>();
+	for (const node of nodes) {
+		const ranked = rank.get(node.id) ?? 0;
+		const offset = depths.get(ranked) ?? 0;
+		columns.set(ranked, [...(columns.get(ranked) ?? []), { node, offset }]);
+		depths.set(ranked, offset + readNodeHeight(node) + slotGapPx);
+	}
+	const band = (ranked: number) => Math.floor(ranked / wrapColumns);
+	const bandCount = band(Math.max(0, ...columns.keys())) + 1;
+	const bandTops = [/* Exact arithmetic: the first band starts at the origin. */ 0];
+	for (let index = 1; index < bandCount; index++) {
+		const above = [...depths].filter(([ranked]) => band(ranked) === index - 1);
+		bandTops.push(
+			bandTops[index - 1] + Math.max(0, ...above.map(([, depth]) => depth)) + bandGapPx
+		);
+	}
+	const positions = new Map<string, GraphEditorPosition>();
+	for (const [ranked, column] of columns)
+		for (const { node, offset } of column)
+			positions.set(node.id, {
+				x: (ranked % wrapColumns) * columnGapPx,
+				y: bandTops[band(ranked)] + offset
+			});
+	return positions;
+}
+
+/** Places unpositioned nodes, attaches each diagnostic to its node, port or edge, and keeps
+ * the rest as general messages. Explicit positions win, and moving one node never moves another. */
+export function readGraphEditorView(
+	nodes: readonly GraphEditorNode[],
+	edges: readonly GraphEditorEdge[],
+	diagnostics: readonly GraphEditorDiagnostic[] = []
+): GraphEditorView {
+	const auto = readAutoPositions(nodes, edges);
+	const nodeIds = new Set(nodes.map(({ id }) => id));
+	const edgeIds = new Set(edges.map(({ id }) => id));
+	const onNode = (id: string) => diagnostics.filter(({ nodeId }) => nodeId === id);
+	const onEdge = (id: string) => diagnostics.filter(({ edgeId }) => edgeId === id);
+	return {
+		nodes: nodes.map((node) => {
+			const found = onNode(node.id);
+			return {
+				...node,
+				position: node.position ?? (auto.get(node.id) as GraphEditorPosition),
+				status: found.length ? 'error' : 'ok',
+				messages: found.map(({ message }) => message),
+				portIssues: [...new Set(found.flatMap(({ port }) => (port ? [port] : [])))]
+			};
+		}),
+		edges: edges.map((edge) => {
+			const found = onEdge(edge.id);
+			return {
+				...edge,
+				status: found.length ? 'error' : 'ok',
+				messages: found.map(({ message }) => message)
+			};
+		}),
+		general: diagnostics.filter(
+			({ nodeId, edgeId }) =>
+				!(nodeId !== undefined && nodeIds.has(nodeId)) &&
+				!(edgeId !== undefined && edgeIds.has(edgeId))
+		)
+	};
+}

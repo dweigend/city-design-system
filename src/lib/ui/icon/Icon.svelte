@@ -3,6 +3,9 @@
 	import {
 		Box,
 		ChevronDown,
+		CircleAlert,
+		ClipboardPaste,
+		Copy,
 		CodeXml,
 		Dices,
 		Download,
@@ -22,13 +25,18 @@
 		Redo2,
 		Rotate3d,
 		RotateCcw,
+		Scan,
 		SlidersHorizontal,
 		Square,
 		Sun,
 		Trash2,
 		Undo2,
+		Unlink,
 		Upload,
-		X
+		Workflow,
+		X,
+		ZoomIn,
+		ZoomOut
 	} from 'lucide-svelte';
 	import type { IconName } from './names';
 
@@ -60,7 +68,15 @@
 		'rotate-3d': Rotate3d,
 		image: Image,
 		play: Play,
-		pause: Pause
+		pause: Pause,
+		'zoom-in': ZoomIn,
+		'zoom-out': ZoomOut,
+		scan: Scan,
+		unlink: Unlink,
+		workflow: Workflow,
+		copy: Copy,
+		'clipboard-paste': ClipboardPaste,
+		'circle-alert': CircleAlert
 	} satisfies Record<IconName, typeof X>;
 
 	interface Props {

@@ -1,0 +1,29 @@
+/** Module: Edits a typed node graph with ports, wires, parameters and inline diagnostics. */
+/** Mounts a browser-only graph editor, for example <GraphEditor label="Pipeline" {nodes} {edges} {onChange} />. */
+export { default as GraphEditor } from './GraphEditor.svelte';
+
+export {
+	/** Places unpositioned nodes by rank and attaches diagnostics to their node, port or edge. */
+	readGraphEditorView
+} from './view';
+
+export type {
+	/** A node with its typed ports, optional position and editable parameters. */
+	GraphEditorNode,
+	/** A typed input or output handle of a node. */
+	GraphEditorPort,
+	/** An editable boolean or choice parameter of a node. */
+	GraphEditorParameter,
+	/** A wire from an output port to an input port. */
+	GraphEditorEdge,
+	/** A node and port pair. */
+	GraphEditorEndpoint,
+	/** A declared message, addressed to a node, port or edge when known. */
+	GraphEditorDiagnostic,
+	/** A move, connect, disconnect, select or parameter edit requested by the reader. */
+	GraphEditorChange,
+	/** A point in flow coordinates. */
+	GraphEditorPosition,
+	/** Placed nodes, annotated edges and unaddressed diagnostics. */
+	GraphEditorView
+} from './types';

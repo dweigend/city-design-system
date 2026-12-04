@@ -1235,3 +1235,185 @@
 [data-theme='dark'] .code-editor-diagnostics {
 	color: color-mix(in oklab, var(--cat-hazard) 55%, var(--ink));
 }
+
+/* Graph editor.
+   The structural .svelte-flow__* rules are adapted from @xyflow/svelte 2.0.3 dist/base.css
+   (MIT License, Copyright (c) 2019-2025 webkid GmbH, https://github.com/xyflow/xyflow).
+   Only the rules the editor renders are kept. Colors map to the bible tokens: flat fills and
+   hairlines, no gradients or shadows (UI-1, MAT-11). */
+/* prettier-ignore */
+@layer interface {
+	.svelte-flow { direction: ltr; background: var(--paper-2); }
+	.svelte-flow__container { position: absolute; inset: 0; user-select: none; }
+	.svelte-flow__pane { z-index: 1; touch-action: none; }
+	.svelte-flow__pane::before { content: ''; position: absolute; inset: 0; }
+	.svelte-flow__pane.draggable::before { cursor: grab; }
+	.svelte-flow__pane.dragging::before { cursor: grabbing; }
+	.svelte-flow__pane.selection, .svelte-flow__pane.selection::before { cursor: pointer; }
+	.svelte-flow__viewport { transform-origin: 0 0; z-index: 2; pointer-events: none; }
+	.svelte-flow__renderer { z-index: 4; }
+	.svelte-flow__selection { z-index: 6; }
+	.svelte-flow__nodesselection-rect:is(:focus, :focus-visible) { outline: none; }
+	.svelte-flow__nodesselection-rect, .svelte-flow__selection {
+		background: color-mix(in oklab, var(--blueprint) 8%, transparent);
+		border: var(--hair) dashed var(--blueprint);
+	}
+	.svelte-flow .svelte-flow__edges { position: absolute; }
+	.svelte-flow .svelte-flow__edges svg { overflow: visible; position: absolute; pointer-events: none; }
+	.svelte-flow__edge { pointer-events: visibleStroke; }
+	.svelte-flow__edge.selectable { cursor: pointer; }
+	.svelte-flow__edge.inactive { pointer-events: none; }
+	.svelte-flow__edge:is(.selected, :focus, :focus-visible) { outline: none; }
+	.svelte-flow__edge-path { fill: none; stroke: var(--graph-edge); stroke-width: 1.5; }
+	.svelte-flow__edge:is(.selected, .selectable:focus-visible) .svelte-flow__edge-path {
+		stroke: var(--blueprint);
+		stroke-width: 2.5;
+	}
+	.svelte-flow__edge.graph-edge-error .svelte-flow__edge-path { stroke: var(--graph-issue); stroke-dasharray: 5 3; }
+	.svelte-flow__connection { pointer-events: none; }
+	.svelte-flow__connection-path { fill: none; stroke: var(--blueprint); stroke-width: 1.5; }
+	svg.svelte-flow__connectionline { z-index: 1001; overflow: visible; position: absolute; }
+	.svelte-flow__nodes { pointer-events: none; transform-origin: 0 0; }
+	.svelte-flow__node {
+		position: absolute;
+		box-sizing: border-box;
+		transform-origin: 0 0;
+		pointer-events: all;
+		user-select: none;
+		cursor: default;
+	}
+	.svelte-flow__node.selectable { cursor: pointer; }
+	.svelte-flow__node.draggable { cursor: grab; }
+	.svelte-flow__node.draggable.dragging { cursor: grabbing; }
+	.svelte-flow__node:focus-visible { outline: var(--stroke) solid var(--blueprint); outline-offset: var(--stroke); }
+	.svelte-flow__nodesselection { z-index: 3; transform-origin: left top; pointer-events: none; }
+	.svelte-flow__nodesselection-rect { position: absolute; pointer-events: all; cursor: grab; }
+	.svelte-flow__handle { position: absolute; pointer-events: none; }
+	.svelte-flow__handle:is(.connectingfrom, .connectionindicator) { pointer-events: all; }
+	.svelte-flow__handle.connectionindicator { cursor: crosshair; }
+	.svelte-flow__handle-left { top: 50%; left: 0; transform: translate(-50%, -50%); }
+	.svelte-flow__handle-right { top: 50%; right: 0; transform: translate(50%, -50%); }
+	.svelte-flow__edgelabel-renderer, .svelte-flow__viewport-portal {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		user-select: none;
+	}
+
+	.graph-editor {
+		--graph-edge: var(--ink-3);
+		--graph-issue: var(--cat-hazard);
+		--graph-issue-fill: var(--cat-hazard-1);
+		--graph-value: var(--blueprint);
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr) auto auto;
+		min-inline-size: 0;
+		border: var(--hair) solid var(--ink);
+		background: var(--paper);
+	}
+	.graph-editor-toolbar {
+		flex-wrap: nowrap;
+		align-items: center;
+		gap: var(--space-1);
+		padding: var(--space-1);
+		border-block-end: var(--hair) solid var(--line);
+	}
+	.graph-editor-toolbar .control { --control-size: var(--ctl-c); }
+	.graph-editor-toolbar-gap { flex: 1 1 auto; }
+	.graph-editor-canvas { position: relative; min-block-size: 16rem; block-size: 100%; }
+	.graph-editor-status { padding: var(--space-3); }
+	.graph-editor-inspector { padding: var(--space-3); border-block-start: var(--hair) solid var(--line); }
+	.graph-editor-diagnostics {
+		max-block-size: 6rem;
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		overflow: auto;
+		border-block-start: var(--hair) solid var(--line);
+		color: var(--graph-issue);
+		list-style: none;
+		overflow-wrap: anywhere;
+	}
+	.graph-editor-address { margin-inline-end: var(--space-2); font-family: var(--font-mono); }
+	.graph-node {
+		inline-size: 11rem;
+		border: var(--hair) solid var(--ink);
+		background: var(--paper);
+		color: var(--ink);
+		font: var(--text-xs) / 14px var(--font-mono);
+	}
+	.graph-node[data-role='input'] { inline-size: 9rem; border-style: dashed; background: var(--paper-3); }
+	.graph-node[data-status='error'] { border-color: var(--graph-issue); }
+	.svelte-flow__node.selected > .graph-node { outline: var(--stroke) solid var(--blueprint); outline-offset: var(--hair); }
+	.graph-node-header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding: 2px var(--space-2);
+		border-block-end: var(--hair) solid var(--line);
+		background: var(--paper-2);
+	}
+	.graph-node-title { flex: 1 0 auto; max-inline-size: 100%; overflow: hidden; font-family: var(--font-sans); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+	.graph-node-op {
+		flex: 0 1 auto;
+		min-inline-size: 0;
+		overflow: hidden;
+		padding-inline: var(--space-1);
+		background: var(--line);
+		color: var(--ink-2);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.graph-node-badge { display: flex; color: var(--graph-issue); }
+	.graph-node-badge .control-icon { inline-size: 12px; block-size: 12px; }
+	.graph-node-ports { margin: 0; padding: 0; list-style: none; }
+	.graph-node-ports[data-side='out'] { text-align: end; }
+	.graph-node-ports + .graph-node-ports { border-block-start: var(--hair) dotted var(--line); }
+	.graph-node-port { position: relative; padding: 2px var(--space-2); }
+	.graph-node-port[data-optional] { color: var(--ink-2); }
+	.graph-node-port[data-issue] { color: var(--graph-issue); background: var(--graph-issue-fill); }
+	.svelte-flow__handle.graph-node-handle {
+		inline-size: 9px;
+		block-size: 9px;
+		border: 1.5px solid var(--ink);
+		background: var(--paper);
+	}
+	.graph-node-port[data-optional] .graph-node-handle { border-style: dashed; }
+	.graph-node-port[data-issue] .graph-node-handle { border-color: var(--graph-issue); background: var(--graph-issue); }
+	.svelte-flow__handle.graph-node-handle.connectionindicator:hover { background: var(--blueprint); border-color: var(--blueprint); }
+	.graph-node-parameters { display: grid; margin: 0; padding: 2px var(--space-2); border-block-start: var(--hair) solid var(--line); }
+	.graph-node-parameters > div { display: flex; justify-content: space-between; gap: var(--space-2); }
+	.graph-node-parameters dt { color: var(--ink-2); }
+	.graph-node-parameters dd { margin: 0; color: var(--graph-value); }
+	.graph-node-message {
+		margin: 0;
+		padding: 2px var(--space-2);
+		border-block-start: var(--hair) solid var(--graph-issue);
+		background: var(--graph-issue-fill);
+		color: var(--graph-issue);
+		font-family: var(--font-sans);
+		white-space: normal;
+	}
+
+	/* Module study: the graph panel sits beside the stage and stacks under it on narrow screens. */
+	.module-graph-split[data-graph-open] {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+		align-items: start;
+		gap: var(--space-3);
+	}
+	.module-graph-panel { display: grid; gap: var(--space-1); min-inline-size: 0; }
+	/* The canvas keeps the stage height; an open inspector or diagnostics extend the panel below. */
+	.module-graph-panel .graph-editor-canvas { min-block-size: calc(var(--landscape-frame-height) - var(--ctl-c) - 2 * var(--space-1) - var(--hair)); }
+	.module-graph-status:empty { display: none; }
+	.module-graph-status { margin: 0; }
+	@media (width < 1135px) {
+		.module-graph-split[data-graph-open] { grid-template-columns: minmax(0, 1fr); }
+		.module-graph-panel .graph-editor-canvas { min-block-size: clamp(18rem, 48svh, 26rem); }
+	}
+}
+[data-theme='dark'] .graph-editor {
+	--graph-edge: var(--ink-2);
+	--graph-issue: color-mix(in oklab, var(--cat-hazard) 55%, var(--ink));
+	--graph-issue-fill: color-mix(in oklab, var(--cat-hazard) 22%, var(--paper));
+	--graph-value: color-mix(in oklab, var(--blueprint) 64%, var(--ink));
+}

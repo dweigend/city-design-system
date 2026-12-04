@@ -1,0 +1,148 @@
+import { expect, test } from 'bun:test';
+import { encodeGraphDoc, readGraphDoc, type GraphDoc } from '../../../lib/core/dataflow';
+import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
+import { createExample } from './example';
+import { projectStudy } from './projection';
+import {
+	applyStudyChange,
+	INPUT_PREFIX,
+	readEditorGraph,
+	readStudyDiagnostic
+} from './study-editor';
+import {
+	createStudyDoc,
+	readStudyParameters,
+	setStudyParameter,
+	type StudyParameters
+} from './study-graph';
+import { createStudyRunner } from './study-runner';
+import { createSite, createStudyPlan, readStudySite } from './study-site';
+
+const parameters: StudyParameters = { lattice: defaultLattice, suggestions: true, system: 'stack' };
+const choices = { lattices: [defaultLattice, 'braced'], systems: ['frame', 'stack'] };
+const kinds = new Map([
+	['plan', 'plan'],
+	['occupancy', 'occupancy'],
+	['placed', 'connection-specs']
+]);
+
+function setup(doc: GraphDoc = createStudyDoc(parameters)) {
+	const runner = createStudyRunner();
+	const plan = { revision: defaultPlanGrid, value: createStudyPlan(defaultPlanGrid) };
+	const addressed = runner.readSite(doc, plan);
+	if (!addressed.ok) throw new Error(addressed.message);
+	const site = readStudySite(addressed.value, plan.value);
+	const state = createExample(site);
+	const bindings = {
+		plan,
+		occupancy: { revision: runner.readRevision(state.occupancy), value: state.occupancy },
+		placed: { revision: runner.readRevision(state.placed), value: state.placed }
+	};
+	return { runner, site, state, bindings };
+}
+
+test('the graph run draws the same study as the direct operations', () => {
+	const { runner, site, state, bindings } = setup();
+	expect(site.space.cells.map(({ id }) => id)).toEqual(
+		createSite(defaultPlanGrid, defaultLattice).space.cells.map(({ id }) => id)
+	);
+	for (const system of ['stack', 'frame']) {
+		const doc = setStudyParameter(createStudyDoc(parameters), 'system', system);
+		const run = runner.readRun(doc, bindings);
+		if (!run.ok) throw new Error(run.message);
+		const view = { system, suggestions: true, guide: false };
+		expect(projectStudy(site, state, view, run.value)).toEqual(projectStudy(site, state, view));
+	}
+});
+
+test('sidebar settings round-trip through the document and invalid values fall back', () => {
+	const doc = setStudyParameter(createStudyDoc(parameters), 'system', 'frame');
+	expect(readStudyParameters(doc, parameters, choices).system).toBe('frame');
+	const broken = setStudyParameter(doc, 'lattice', 'spiral' as typeof defaultLattice);
+	expect(readStudyParameters(broken, parameters, choices).lattice).toBe(defaultLattice);
+});
+
+test('a moved node keeps the run and travels in the JSON', () => {
+	const { runner, bindings } = setup();
+	const doc = createStudyDoc(parameters);
+	const moved = applyStudyChange(
+		doc,
+		{ kind: 'move', nodeId: 'bear', position: { x: 12, y: 34 } },
+		kinds
+	);
+	expect(runner.readRun(moved, bindings)).toBe(runner.readRun(doc, bindings));
+	const read = readGraphDoc(JSON.parse(encodeGraphDoc(moved)));
+	expect(read.ok && read.value.nodes.find(({ id }) => id === 'bear')?.position).toEqual({
+		x: 12,
+		y: 34
+	});
+});
+
+test('a cut wire is a declared missing input on its port, and rewiring restores the run', () => {
+	const { runner, bindings } = setup();
+	const doc = createStudyDoc(parameters);
+	const cut = applyStudyChange(doc, { kind: 'disconnect', edgeId: 'member-graph' }, kinds);
+	const failed = runner.readRun(cut, bindings);
+	expect(failed.ok).toBe(false);
+	if (failed.ok) return;
+	expect(readStudyDiagnostic(failed)).toMatchObject({
+		code: 'missing-input',
+		nodeId: 'gravity',
+		port: 'graph'
+	});
+	const rewired = applyStudyChange(
+		cut,
+		{
+			kind: 'connect',
+			from: { node: 'bear', port: 'graph' },
+			to: { node: 'gravity', port: 'graph' }
+		},
+		kinds
+	);
+	expect(runner.readRun(rewired, bindings).ok).toBe(true);
+});
+
+test('a wire between different kinds is reported on that wire', () => {
+	const { runner, bindings } = setup();
+	const doc = applyStudyChange(
+		createStudyDoc(parameters),
+		{
+			kind: 'connect',
+			from: { node: 'bear', port: 'loads' },
+			to: { node: 'gravity', port: 'graph' }
+		},
+		kinds
+	);
+	expect(doc.edges.filter(({ to }) => to.node === 'gravity' && to.port === 'graph')).toHaveLength(
+		1
+	);
+	const failed = runner.readRun(doc, bindings);
+	expect(!failed.ok && readStudyDiagnostic(failed)).toMatchObject({ code: 'port-type-mismatch' });
+	expect(!failed.ok && readStudyDiagnostic(failed).edgeId).toBeString();
+});
+
+test('an unbound input stays in the editor and can be wired again', () => {
+	const doc = applyStudyChange(
+		createStudyDoc(parameters),
+		{ kind: 'disconnect', edgeId: `${INPUT_PREFIX}placed` },
+		kinds
+	);
+	const inputs = [...kinds].map(([id, kind]) => ({ id, kind }));
+	const graph = readEditorGraph(doc, inputs, {}, () => []);
+	expect(graph.nodes.some(({ id }) => id === `${INPUT_PREFIX}placed`)).toBe(true);
+	expect(graph.edges.some(({ id }) => id === `${INPUT_PREFIX}placed`)).toBe(false);
+	const bound = applyStudyChange(
+		doc,
+		{
+			kind: 'connect',
+			from: { node: `${INPUT_PREFIX}placed`, port: 'value' },
+			to: { node: 'connect', port: 'placed' }
+		},
+		kinds
+	);
+	expect(bound.inputs).toContainEqual({
+		id: 'placed',
+		kind: 'connection-specs',
+		to: { node: 'connect', port: 'placed' }
+	});
+});

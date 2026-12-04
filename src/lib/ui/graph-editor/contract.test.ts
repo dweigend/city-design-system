@@ -1,0 +1,96 @@
+import { expect, test } from 'bun:test';
+import { defaults } from '../../../config/graph-editor';
+import { edges, example, nodes } from './example';
+import { readGraphEditorView, type GraphEditorEdge, type GraphEditorNode } from './index';
+
+const { columnGapPx, lineHeightPx, slotGapPx, bandGapPx, wrapColumns } = defaults;
+// A node with one input and one output is four lines tall.
+const passHeight = 4 * lineHeightPx;
+const chain = (count: number) => {
+	const ids = Array.from({ length: count }, (_, i) => `n${i}`);
+	const chainNodes: GraphEditorNode[] = ids.map((id) => ({
+		id,
+		label: id,
+		op: 'pass',
+		inputs: [{ name: 'in' }],
+		outputs: [{ name: 'out' }]
+	}));
+	const chainEdges: GraphEditorEdge[] = ids.slice(1).map((id, i) => ({
+		id: `e${i}`,
+		from: { node: ids[i], port: 'out' },
+		to: { node: id, port: 'in' }
+	}));
+	return { chainNodes, chainEdges };
+};
+const at = (view: ReturnType<typeof readGraphEditorView>, id: string) =>
+	view.nodes.find((node) => node.id === id)?.position;
+
+test('ranks run left to right, and an explicit position wins', () => {
+	const view = example();
+	expect(at(view, 'seed')).toEqual({ x: 0, y: 0 });
+	expect(at(view, 'double')).toEqual({ x: columnGapPx, y: 0 });
+	expect(at(view, 'total')).toEqual({ x: 600, y: 40 });
+});
+
+test('moving one node keeps every other node in place', () => {
+	const before = readGraphEditorView(nodes, edges);
+	const moved = nodes.map((node) =>
+		node.id === 'seed' ? { ...node, position: { x: -90, y: 300 } } : node
+	);
+	const after = readGraphEditorView(moved, edges);
+	expect(at(after, 'seed')).toEqual({ x: -90, y: 300 });
+	expect(at(after, 'double')).toEqual(at(before, 'double'));
+});
+
+test('a source sits just before its nearest consumer and shares that column with peers', () => {
+	const { chainNodes, chainEdges } = chain(3);
+	const source: GraphEditorNode = {
+		id: 'late',
+		label: 'late',
+		op: 'value',
+		role: 'input',
+		inputs: [],
+		outputs: [{ name: 'value' }]
+	};
+	const view = readGraphEditorView(
+		[...chainNodes, source],
+		[
+			...chainEdges,
+			{ id: 'late-n2', from: { node: 'late', port: 'value' }, to: { node: 'n2', port: 'in' } }
+		]
+	);
+	expect(at(view, 'late')).toEqual({ x: columnGapPx, y: passHeight + slotGapPx });
+});
+
+test('long chains wrap into bands of the configured rank count', () => {
+	const { chainNodes, chainEdges } = chain(wrapColumns + 1);
+	const view = readGraphEditorView(chainNodes, chainEdges);
+	expect(at(view, `n${wrapColumns - 1}`)).toEqual({ x: (wrapColumns - 1) * columnGapPx, y: 0 });
+	expect(at(view, `n${wrapColumns}`)).toEqual({
+		x: 0,
+		y: passHeight + slotGapPx + bandGapPx
+	});
+});
+
+test('diagnostics attach to their node, port and edge; the rest stay general', () => {
+	const view = readGraphEditorView(nodes, edges, [
+		{ message: 'missing', nodeId: 'total', port: 'b' },
+		{ message: 'kinds differ', edgeId: 'seed-double', nodeId: 'double', port: 'value' },
+		{ message: 'stale', nodeId: 'gone' },
+		{ message: 'bad JSON' }
+	]);
+	const total = view.nodes.find(({ id }) => id === 'total');
+	const double = view.nodes.find(({ id }) => id === 'double');
+	expect(total).toMatchObject({ status: 'error', messages: ['missing'], portIssues: ['b'] });
+	expect(double).toMatchObject({ status: 'error', portIssues: ['value'] });
+	expect(view.nodes.find(({ id }) => id === 'seed')?.status).toBe('ok');
+	expect(view.edges.map(({ status }) => status)).toEqual(['error', 'ok']);
+	expect(view.general.map(({ message }) => message)).toEqual(['stale', 'bad JSON']);
+});
+
+test('cyclic wiring still places every node', () => {
+	const { chainNodes, chainEdges } = chain(2);
+	const loop = { id: 'back', from: { node: 'n1', port: 'out' }, to: { node: 'n0', port: 'in' } };
+	const view = readGraphEditorView(chainNodes, [...chainEdges, loop]);
+	expect(view.nodes.every(({ position }) => Number.isFinite(position.x + position.y))).toBe(true);
+});

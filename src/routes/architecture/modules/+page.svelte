@@ -3,31 +3,29 @@
 	import type { View } from '$lib/scene/stage';
 	import type { GroundPointer } from '$lib/scene/stage-view';
 	import { Button } from '$lib/ui/button';
+	import { IconButton } from '$lib/ui/icon-button';
+	import type { GraphDoc } from '$lib/core/dataflow';
 	import { Switch } from '$lib/ui/switch';
 	import { ToggleGroup } from '$lib/ui/toggle-group';
-	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
+	import { InspectorControls, type InspectorControl, type InspectorGroup } from '$lib/ui/inspector';
 	import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
 	import { structuralSystems } from '$lib/world/architecture-structure';
-	import {
-		latticeChoices,
-		parcelSubdivisionChoices,
-		planGridChoices,
-		type ParcelSubdivision
-	} from '$lib/world/architecture-site';
+	import { latticeChoices, planGridChoices } from '$lib/world/architecture-site';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { createClickTracker } from '../../click-tracker';
-	import { createExample } from './example';
-	import { clickConnection, clickModule, type StudySession } from './interaction';
+	import { clickConnection, clickModule } from './interaction';
 	import { pickStudy } from './pick';
 	import { projectStudy, readStudy } from './projection';
-	import { createSite } from './study-site';
+	import GraphPanel from './GraphPanel.svelte';
+	import { INPUT_PREFIX } from './study-editor';
+	import { parameterOps } from './study-graph';
+	import { ModuleStudy, studyInputs, subdivisions } from './study-model.svelte';
 
 	const items = (values: readonly string[], labels: Record<string, string>) =>
 		values.map((value) => ({ value, label: labels[value] }));
 	const choiceLabel = (id: string) => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
 	const gridItems = planGridChoices.map(({ id }) => ({ value: id, label: choiceLabel(id) }));
-	const subdivisions = ['none', ...parcelSubdivisionChoices] as const;
 	const subdivisionItems = subdivisions.map((id) => ({ value: id, label: choiceLabel(id) }));
 	const latticeItems = latticeChoices.map((id) => ({ value: id, label: choiceLabel(id) }));
 	const systemItems = items(structuralSystems.ids, { frame: 'Frame', stack: 'Stack' });
@@ -38,51 +36,18 @@
 		fill: defaults.fitFill
 	};
 	const click = createClickTracker(defaults.clickSlopPx);
-	const initialSite = createSite(defaultPlanGrid, defaultLattice);
+	// Graph nodes that show each shared control: the plan input node or the owning operation.
+	const owners = {
+		planGrid: `${INPUT_PREFIX}plan`,
+		subdivision: `${INPUT_PREFIX}plan`,
+		...parameterOps
+	};
+	const study = new ModuleStudy();
 
-	let grid = $state<string>(defaultPlanGrid);
-	let subdivision = $state<ParcelSubdivision | 'none'>('none');
-	let lattice = $state<(typeof latticeChoices)[number]>(defaultLattice);
-	let system = $state<string>(structuralSystems.ids[0]);
 	let tool = $state('module');
-	let suggestions = $state(true);
 	let guide = $state(false);
 	let view = $state<View>('iso');
-	const canSubdivide = $derived(
-		planGridChoices.some(({ id, kind }) => id === grid && kind === 'carrier')
-	);
-	const site = $derived(
-		grid === defaultPlanGrid && lattice === defaultLattice
-			? initialSite
-			: createSite(
-					grid,
-					lattice,
-					undefined,
-					canSubdivide && subdivision !== 'none' ? subdivision : undefined
-				)
-	);
-	let session = $state<StudySession>({ state: createExample(initialSite) });
-
-	function setGrid(value: string | number) {
-		const next = planGridChoices.find((choice) => choice.id === value)?.id;
-		if (!next || next === grid) return;
-		grid = next;
-		session = { state: createExample(site) };
-	}
-
-	function setSubdivision(value: string | number) {
-		const next = subdivisions.find((choice) => choice === value);
-		if (!next || next === subdivision) return;
-		subdivision = next;
-		session = { state: createExample(site) };
-	}
-
-	function setLattice(value: string | number) {
-		const next = latticeChoices.find((choice) => choice === value);
-		if (!next || next === lattice) return;
-		lattice = next;
-		session = { state: createExample(site) };
-	}
+	let graphOpen = $state(false);
 
 	const addressGroup: InspectorGroup = $derived({
 		id: 'grid',
@@ -93,20 +58,20 @@
 				label: 'Plan grid',
 				kind: 'choice',
 				default: defaultPlanGrid,
-				value: grid,
+				value: study.grid,
 				options: gridItems,
-				onChange: setGrid
+				onChange: (value: string | number) => study.setGrid(value)
 			},
-			...(canSubdivide
+			...(study.canSubdivide
 				? [
 						{
 							id: 'subdivision',
 							label: 'Subdivision',
 							kind: 'choice' as const,
 							default: 'none',
-							value: subdivision,
+							value: study.subdivision,
 							options: subdivisionItems,
-							onChange: setSubdivision
+							onChange: (value: string | number) => study.setSubdivision(value)
 						}
 					]
 				: []),
@@ -115,9 +80,9 @@
 				label: 'Lattice',
 				kind: 'choice',
 				default: defaultLattice,
-				value: lattice,
+				value: study.lattice,
 				options: latticeItems,
-				onChange: setLattice
+				onChange: (value: string | number) => study.setLattice(value)
 			},
 			{
 				id: 'guide',
@@ -132,22 +97,45 @@
 		]
 	});
 
+	const graphControls: InspectorControl[] = $derived([
+		...addressGroup.controls.filter(({ id }) => id !== 'guide'),
+		{
+			id: 'suggestions',
+			label: 'Suggestions',
+			kind: 'boolean',
+			default: true,
+			value: study.suggestions,
+			onChange: (value: boolean) => study.setParameter('suggestions', value)
+		},
+		{
+			id: 'system',
+			label: 'Structure',
+			kind: 'choice',
+			default: structuralSystems.ids[0],
+			value: study.system,
+			options: systemItems,
+			onChange: (value: string | number) => study.setSystem(value)
+		}
+	]);
+
 	const studyView = $derived({
-		system,
-		suggestions,
+		system: study.system,
+		suggestions: study.suggestions,
 		guide,
-		selected: session.selected,
-		picked: session.picked,
-		rejected: session.rejected
+		selected: study.current.selected,
+		picked: study.current.picked,
+		rejected: study.current.rejected
 	});
-	const drawables = $derived(projectStudy(site, session.state, studyView));
+	const drawables = $derived(projectStudy(study.site, study.current.state, studyView, study.run));
 
 	function pick({ event, ray }: GroundPointer) {
 		if (!click.read(event) || !ray) return;
-		const { bodies, growth } = readStudy(site, session.state, studyView);
+		const { site, current, run } = study;
+		const { bodies, growth } = readStudy(site, current.state, studyView, run);
 		const hit = pickStudy(ray, bodies, tool === 'module' ? growth : [], tool === 'connection');
-		session =
-			tool === 'module' ? clickModule(site, session, hit) : clickConnection(site, session, hit);
+		study.setSession(
+			tool === 'module' ? clickModule(site, current, hit) : clickConnection(site, current, hit)
+		);
 	}
 </script>
 
@@ -157,24 +145,51 @@
 
 <DemoShell heroLabel="Module study" bind:view openSections={['grid']}>
 	{#snippet stage()}
-		<StageViewer
-			{drawables}
-			{view}
-			display="normal"
-			{fit}
-			dragSlopPx={defaults.clickSlopPx}
-			onGroundPointer={pick}
-			label="Module bodies, their connections and the structure that carries them"
-		/>
+		<div class="module-graph-split" data-graph-open={graphOpen || undefined}>
+			<StageViewer
+				{drawables}
+				{view}
+				display="normal"
+				{fit}
+				dragSlopPx={defaults.clickSlopPx}
+				onGroundPointer={pick}
+				label="Module bodies, their connections and the structure that carries them"
+			/>
+			{#if graphOpen}
+				<GraphPanel
+					doc={study.doc}
+					canonical={study.canonicalDoc}
+					inputs={studyInputs}
+					diagnostics={study.diagnostics}
+					controls={graphControls}
+					{owners}
+					onDoc={(next: GraphDoc) => (study.doc = next)}
+				/>
+			{/if}
+		</div>
 	{/snippet}
 	{#snippet primary()}
 		<div class="cluster sidebar-row">
 			<ToggleGroup label="Tool" items={toolItems} bind:value={tool} />
-			<ToggleGroup label="Structure" items={systemItems} bind:value={system} />
+			<ToggleGroup
+				label="Structure"
+				items={systemItems}
+				bind:value={() => study.system, (value: string) => study.setSystem(value)}
+			/>
 		</div>
 		<div class="cluster sidebar-row">
-			<Switch label="Suggestions" bind:checked={suggestions} />
-			<Button label="Reset" onclick={() => (session = { state: createExample(site) })} />
+			<Switch
+				label="Suggestions"
+				bind:checked={
+					() => study.suggestions, (value: boolean) => study.setParameter('suggestions', value)
+				}
+			/>
+			<Button label="Reset" onclick={() => study.reset()} />
+			<IconButton
+				icon="workflow"
+				label={graphOpen ? 'Hide graph' : 'Show graph'}
+				onclick={() => (graphOpen = !graphOpen)}
+			/>
 		</div>
 	{/snippet}
 	{#snippet sections(portalTo)}
