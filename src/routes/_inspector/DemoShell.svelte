@@ -192,7 +192,10 @@
 				<IconButton
 					icon={hidden ? 'panel-open' : 'panel-close'}
 					label={hidden ? 'Show controls' : 'Hide controls'}
-					onclick={() => (hidden = !hidden)}
+					onclick={() => {
+						hidden = !hidden;
+						if (hidden) settingsOpen = false;
+					}}
 				/>
 			{/if}
 			{#if supported}
