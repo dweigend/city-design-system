@@ -69,3 +69,20 @@ test('a suggested spec supplied as a placement does not persist or render with s
 	expect(layout.placed).toEqual([]);
 	expect(layout.connections).toEqual([]);
 });
+
+test('duplicate placements for the same unordered port pair keep only the first valid entry', () => {
+	const { open } = fixture();
+	const [collar] = example().connections;
+	const placed = architectureConnections.connect(
+		{ site: open, placed: [], ends: collar.spec.ends },
+		{ suggestions: false }
+	);
+	const [entry] = placed.placed;
+	const reversed = { ...entry, ends: [entry.ends[1], entry.ends[0]] as const };
+	const deduped = architectureConnections.connect(
+		{ site: open, placed: [entry, entry, reversed] },
+		{ suggestions: false }
+	);
+	expect(deduped.placed).toEqual([entry]);
+	expect(deduped.connections).toHaveLength(1);
+});

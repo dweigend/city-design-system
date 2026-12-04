@@ -61,15 +61,33 @@ test('the registered port, matching, clearance and connection operations share o
 		code: 'connection-rejected',
 		message: 'missing port'
 	});
-	expect(
-		architectureGraph
-			.get('connect')
-			?.run({ site, placed: [], ends: spec.ends }, { suggestions: false })
-	).toMatchObject({
+	const connected = architectureGraph
+		.get('connect')
+		?.run({ site, placed: [], ends: spec.ends }, { suggestions: false });
+	expect(connected).toMatchObject({
 		ok: true,
 		value: {
 			placed: [{ id: spec.id, kind: 'collar', source: 'placed' }],
 			connections: [{ fit: { role: 'load' } }]
 		}
+	});
+	if (!connected?.ok) throw new Error('Expected placed collar');
+	const [placedCollar] = connected.value.placed;
+	expect(
+		architectureGraph
+			.get('connect')
+			?.run({ site, placed: [placedCollar, placedCollar] }, { suggestions: false })
+	).toMatchObject({
+		ok: true,
+		value: {
+			placed: [{ id: spec.id, source: 'placed' }],
+			connections: [{ spec: { id: spec.id } }]
+		}
+	});
+	expect(
+		architectureGraph.get('connect')?.run({ site, placed: [spec] }, { suggestions: false })
+	).toEqual({
+		ok: true,
+		value: { placed: [], connections: [], placement: undefined }
 	});
 });

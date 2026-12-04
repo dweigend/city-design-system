@@ -32,8 +32,17 @@ function connect(
 		const result = fitConnection(spec, site);
 		return result.fits ? [{ spec, fit: result }] : [];
 	};
-	const kept = placed.flatMap((spec) => (spec.source === 'placed' ? fit(spec) : []));
-	const taken = new Set(kept.map(({ spec }) => readConnectionKey(spec.ends)));
+	const kept: FittedConnection[] = [];
+	const taken = new Set<string>();
+	for (const spec of placed) {
+		if (spec.source !== 'placed') continue;
+		const key = readConnectionKey(spec.ends);
+		if (taken.has(key)) continue;
+		const fitted = fit(spec);
+		if (!fitted.length) continue;
+		kept.push(...fitted);
+		taken.add(key);
+	}
 	const placement =
 		ends && !taken.has(readConnectionKey(ends))
 			? moduleConnections.placeConnection(site, ...ends)
