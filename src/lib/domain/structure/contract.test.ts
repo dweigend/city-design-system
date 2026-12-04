@@ -614,3 +614,98 @@ describe('explicit gravity transfers', () => {
 		}
 	);
 });
+
+describe('mixed route cycles and shared members', () => {
+	test.each([true, false])(
+		'an ungrounded tie is rejected as a cycle only when ordinary members return to it (%s)',
+		(closed) => {
+			const graph = createMemberGraph({
+				joints: [
+					{ id: 'a', position: [0, 0, 0], support: 'free' },
+					{ id: 'b', position: [0, 0, 2], support: 'free' },
+					{ id: 'c', position: [1, 0, 1], support: 'free' },
+					{ id: 'ground', position: [2, 0, 0], support: 'pinned' }
+				],
+				members: [
+					{ id: 'hanger', from: 'a', to: 'b', role: 'tie', section: 'light' },
+					{ id: 'upper', from: 'b', to: 'c', role: 'brace', section: 'light' },
+					...(closed ? [{ id: 'lower', from: 'c', to: 'a', role: 'brace', section: 'light' }] : [])
+				]
+			});
+			const result = runGravity(
+				graph,
+				[
+					{ joint: 'a', forceKN: 10 },
+					{ joint: 'ground', forceKN: 7 }
+				],
+				[{ id: 'tie', loadJoint: 'a', supportJoint: 'b', mode: 'tie', memberIds: ['hanger'] }]
+			);
+			expect(result).toMatchObject({
+				rejectedTransfers: closed ? [{ id: 'tie', reason: 'cycle' }] : [],
+				unroutedLoads: [{ joint: 'a', forceKN: 10 }],
+				reactedKN: 7,
+				balanceErrorKN: 0
+			});
+		}
+	);
+
+	const graph = createMemberGraph({
+		joints: [
+			{ id: 'ground', position: [-1, 0, 0], support: 'pinned' },
+			{ id: 'hanger', position: [0, 0, 0], support: 'free' },
+			{ id: 'other', position: [1, 0, 0], support: 'free' },
+			{ id: 'low', position: [0, 0, 1], support: 'free' },
+			{ id: 'high', position: [0, 0, 2], support: 'free' },
+			{ id: 'top', position: [0, 0, 3], support: 'free' },
+			{ id: 'anchor', position: [1, 0, 3], support: 'pinned' }
+		],
+		members: [
+			{ id: 'base', from: 'ground', to: 'low', role: 'column', section: 'heavy' },
+			{ id: 'lower-a', from: 'hanger', to: 'low', role: 'tie', section: 'heavy' },
+			{ id: 'lower-b', from: 'other', to: 'low', role: 'tie', section: 'heavy' },
+			{ id: 'shared', from: 'low', to: 'high', role: 'column', section: 'heavy' },
+			{ id: 'upper-a', from: 'high', to: 'anchor', role: 'tie', section: 'heavy' },
+			{ id: 'upper-b', from: 'high', to: 'top', role: 'column', section: 'heavy' }
+		]
+	});
+	const tie: LoadTransfer = {
+		id: 'hang',
+		loadJoint: 'hanger',
+		supportJoint: 'anchor',
+		mode: 'tie',
+		memberIds: ['lower-a', 'shared', 'upper-a']
+	};
+	const otherTie: LoadTransfer = {
+		...tie,
+		id: 'other',
+		loadJoint: 'other',
+		memberIds: ['lower-b', 'shared', 'upper-a']
+	};
+	const compression: LoadTransfer = {
+		id: 'compression',
+		loadJoint: 'top',
+		supportJoint: 'ground',
+		mode: 'compression',
+		memberIds: ['upper-b', 'shared', 'base']
+	};
+
+	test.each([
+		['two tension paths', otherTie, -20],
+		['equal tension and compression', compression, 0]
+	] as const)(
+		'%s report the net axial force regardless of transfer order',
+		(_label, second, axialKN) => {
+			const loads = [tie, second].map(({ loadJoint }) => ({ joint: loadJoint, forceKN: 10 }));
+			const result = runGravity(graph, loads, [tie, second]);
+			expect(runGravity(graph, loads.toReversed(), [second, tie])).toEqual(result);
+			expect(result).toMatchObject({ reactedKN: 20, balanceErrorKN: 0, rejectedTransfers: [] });
+			const capacityKN = memberSections.heavy.areaM2 * defaults.nominalStressKPa;
+			expect(result.members.find(({ id }) => id === 'shared')).toEqual({
+				id: 'shared',
+				verticalKN: 20,
+				axialKN,
+				utilization: Math.abs(axialKN) / capacityKN
+			});
+		}
+	);
+});

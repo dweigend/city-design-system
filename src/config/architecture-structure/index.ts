@@ -12,7 +12,7 @@ export const settings = defineSettings({
 		value: 60,
 		unit: 'kN',
 		meaning: 'Nominal gravity load of one occupied cell',
-		rationale: 'Order of a furnished storey cell; only the load path matters here.'
+		rationale: 'Order of a furnished story cell; only the load path matters here.'
 	}
 });
 

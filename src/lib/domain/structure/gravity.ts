@@ -34,7 +34,13 @@ function jointForces(
 	return forces;
 }
 
-type MemberForce = { verticalKN: number; slope: number; riseM: number; spanM: number };
+type MemberForce = {
+	verticalKN: number;
+	axialVerticalKN?: number;
+	slope: number;
+	riseM: number;
+	spanM: number;
+};
 type DirectedRoutes = ReturnType<typeof readTransfers>['directed'];
 
 function splitForce(
@@ -81,9 +87,12 @@ function routeForces(
 		if (explicit) {
 			const { input, target, path } = explicit;
 			force[target] += load;
+			const axialComponentKN = input.mode === 'tie' ? -load : load;
 			for (const { member, ...geometry } of path) {
-				const verticalKN = (transfers.get(member)?.verticalKN ?? 0) + load;
-				transfers.set(member, { ...geometry, verticalKN });
+				const previous = transfers.get(member);
+				const verticalKN = (previous?.verticalKN ?? 0) + load;
+				const axialVerticalKN = (previous?.axialVerticalKN ?? 0) + axialComponentKN;
+				transfers.set(member, { ...geometry, verticalKN, axialVerticalKN });
 			}
 			if (input.mode === 'moment')
 				moments.set(input.id, {
@@ -105,8 +114,10 @@ function finite(value: number) {
 
 function axialDemand(transfer: MemberForce | undefined): number | null {
 	if (!transfer || !(transfer.riseM > 0)) return null;
-	if (transfer.slope > 0) return finite(transfer.verticalKN / transfer.slope);
-	return finite((transfer.verticalKN / transfer.riseM) * transfer.spanM);
+	// Each contribution to this member has the same slope, so sum before dividing.
+	const axialVerticalKN = transfer.axialVerticalKN ?? transfer.verticalKN;
+	if (transfer.slope > 0) return finite(axialVerticalKN / transfer.slope);
+	return finite((axialVerticalKN / transfer.riseM) * transfer.spanM);
 }
 
 /** Routes nonnegative gravity loads to reachable supports. Outputs are detached in graph
@@ -123,7 +134,7 @@ export function runGravity(
 		base = gravityRoutes(graph);
 		routes.set(graph, base);
 	}
-	const explicit = transfers && readTransfers(graph, transfers, base.jointIndices);
+	const explicit = transfers && readTransfers(graph, transfers, base);
 	const { hops, order, exits, jointIndices } = explicit?.claimed.size
 		? gravityRoutes(graph, explicit)
 		: base;
@@ -179,7 +190,7 @@ export function runGravity(
 					id,
 					verticalKN,
 					axialKN,
-					utilization: axialKN === null ? null : finite(axialKN / capacityKN)
+					utilization: axialKN === null ? null : finite(Math.abs(axialKN) / capacityKN)
 				});
 			})
 		)

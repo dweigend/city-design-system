@@ -34,6 +34,41 @@ type DirectedRoutes = Readonly<{
 	members: ReadonlySet<number>;
 }>;
 
+function reachesJoint(outgoing: readonly (readonly number[])[], from: number, to: number) {
+	const pending = [from];
+	const seen = new Set(pending);
+	while (pending.length) {
+		const joint = pending.pop() as number;
+		if (joint === to) return true;
+		for (const next of outgoing[joint]) {
+			if (seen.has(next)) continue;
+			seen.add(next);
+			pending.push(next);
+		}
+	}
+	return false;
+}
+
+/** Tests return paths before the support walk removes ungrounded and cyclic routes. */
+export function findTransferCycles(
+	graph: MemberGraph,
+	neighbors: readonly (readonly Neighbor[])[],
+	{ directed, claimed, members }: DirectedRoutes
+) {
+	if (!directed.size) return [];
+	const outgoing = neighbors.map((list, joint) => {
+		const transfer = directed.get(joint);
+		if (transfer) return [transfer.target];
+		if (graph.joints[joint].support !== 'free' || claimed.has(joint)) return [];
+		return list.flatMap(({ joint, member, riseM }) =>
+			riseM >= 0 && !members.has(member) ? [joint] : []
+		);
+	});
+	return [...directed].flatMap(([source, { target }]) =>
+		reachesJoint(outgoing, target, source) ? [source] : []
+	);
+}
+
 /** Reverse walks start at supports and cross directed edges one layer at a time. */
 function supportDistance(
 	graph: MemberGraph,
@@ -122,5 +157,5 @@ export function gravityRoutes(graph: MemberGraph, constraints?: DirectedRoutes) 
 			)
 		);
 	});
-	return { hops, order, exits, jointIndices };
+	return { hops, order, exits, jointIndices, neighbors };
 }

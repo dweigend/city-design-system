@@ -79,11 +79,18 @@ reverse support walk finds the fewest explicit transfers needed to reach ground.
 keeps the normal downward and level area splits among routes that do not increase that
 count. Every transfer uses the entire force accumulated at its load joint. Intermediate
 path joints do not collect or redistribute that force. Rejected declarations leave the
-affected free joint without an exit. Explicit cycles are rejected. A route without any
-continuation to ground leaves its applied load unrouted.
+affected free joint without an exit. A transfer is rejected as a cycle if its target
+can return to its source through directed transfers, descending members, or level
+members. Ground joints end a route. A route without a continuation to ground leaves
+its applied load unrouted.
+
+Axial demand is signed. Compression is positive and tension from a tie is negative.
+When paths share a member, their axial contributions add with those signs. Utilization
+uses the magnitude of the net axial force divided by capacity. Member vertical force
+reports the total vertical load carried along the paths.
 
 The result includes rejected transfer IDs and reasons, moment demands, and positive
 unrouted forces by joint. Moments follow input transfer order, cycles are reported in
-input traversal order, and unrouted forces follow graph joint order. An unrepresentable
+input order within each rejection pass, and unrouted forces follow graph joint order. An unrepresentable
 moment is reported as `null`. Omitting the third argument preserves the original
 result shape and routing.

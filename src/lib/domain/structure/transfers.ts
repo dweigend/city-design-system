@@ -1,5 +1,6 @@
 import { distance } from '../../core/geometry';
 import type { MemberGraph } from './graph';
+import { findTransferCycles, type gravityRoutes } from './routes';
 
 /** A directed load path with member IDs ordered from the load joint to its support. */
 export type LoadTransfer = Readonly<{
@@ -78,27 +79,10 @@ function readDirectionError(
 	}
 }
 
-function findCycles(transfers: ReadonlyMap<number, DirectedTransfer>) {
-	const done = new Set<number>();
-	const cycles = new Set<number>();
-	for (const source of transfers.keys()) {
-		const chain = new Set<number>();
-		let next = source;
-		while (!done.has(next) && !chain.has(next)) {
-			const link = transfers.get(next);
-			if (!link) break;
-			chain.add(next);
-			next = link.target;
-		}
-		if (chain.has(next)) {
-			for (let joint = next; !cycles.has(joint);) {
-				cycles.add(joint);
-				joint = (transfers.get(joint) as DirectedTransfer).target;
-			}
-		}
-		for (const joint of chain) done.add(joint);
-	}
-	return cycles;
+function readReservedMembers(transfers: ReadonlyMap<number, DirectedTransfer>) {
+	const members = new Set<number>();
+	for (const { path } of transfers.values()) for (const { member } of path) members.add(member);
+	return members;
 }
 
 function validateTransfer(
@@ -124,7 +108,7 @@ function validateTransfer(
 export function readTransfers(
 	graph: MemberGraph,
 	inputs: readonly LoadTransfer[],
-	jointIndices: ReadonlyMap<string, number>
+	{ jointIndices, neighbors }: Pick<ReturnType<typeof gravityRoutes>, 'jointIndices' | 'neighbors'>
 ) {
 	const memberIndices = new Map(graph.members.map(({ id }, index) => [id, index]));
 	const byId = Map.groupBy(inputs, ({ id }) => id);
@@ -149,11 +133,16 @@ export function readTransfers(
 		if (typeof checked === 'string') rejected.push({ id, reason: checked });
 		else directed.set(source as number, checked);
 	}
-	for (const joint of findCycles(directed)) {
-		rejected.push({ id: (directed.get(joint) as DirectedTransfer).input.id, reason: 'cycle' });
-		directed.delete(joint);
+	let members = readReservedMembers(directed);
+	let cycles = findTransferCycles(graph, neighbors, { directed, claimed, members });
+	while (cycles.length) {
+		for (const joint of cycles) {
+			rejected.push({ id: (directed.get(joint) as DirectedTransfer).input.id, reason: 'cycle' });
+			directed.delete(joint);
+		}
+		// Released members can expose a return path for another transfer.
+		members = readReservedMembers(directed);
+		cycles = findTransferCycles(graph, neighbors, { directed, claimed, members });
 	}
-	const members = new Set<number>();
-	for (const { path } of directed.values()) for (const { member } of path) members.add(member);
 	return { directed, claimed, members, rejected };
 }
