@@ -2,13 +2,21 @@ import type { Result } from '../../core/dataflow';
 import { isFiniteVector, type Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import type { CityLattice, LatticeSolid } from '../city-volume';
-import type { AddressCell, AddressSpaceResult, CellRef, FacePatch, SolidProvenance } from './types';
+import type {
+	AddressCell,
+	AddressSpace,
+	AddressSpaceResult,
+	CellRef,
+	FacePatch,
+	SolidProvenance
+} from './types';
 import { readFaceGeometry } from './loop';
 import { readShellFault } from './shell';
 import { sumVolumeDeterminants } from './volume';
 
 type Face = Omit<FacePatch, 'across'>;
 type PendingCell = Omit<AddressCell, 'faces'> & { faces: readonly Face[] };
+type FaceOwner = { cell: CellRef; face: Face };
 type Fault = Extract<AddressSpaceResult, { ok: false }>['code'];
 type Joints = ReadonlyMap<string, CityLattice['nodes'][number]>;
 
@@ -111,12 +119,16 @@ function readCells(
 	return { ok: true, value: pending };
 }
 
+function invalidIncidence(owners: readonly FaceOwner[]) {
+	return owners.length > 2 || (owners.length === 2 && owners[0].cell === owners[1].cell);
+}
+
 function pairFaces(cells: readonly PendingCell[]): Result<ReadonlyMap<Face, FacePatch>, Fault> {
 	const all = cells.flatMap(({ id, faces }) => faces.map((face) => ({ cell: id, face })));
 	const incidences = Map.groupBy(all, ({ face }) => face.id);
 	const patches = new Map<Face, FacePatch>();
 	for (const [key, owners] of incidences)
-		if (owners.length > 2 || (owners.length === 2 && owners[0].cell === owners[1].cell))
+		if (invalidIncidence(owners))
 			return fail('non-manifold-face', `Invalid face incidence for ${key}`);
 	for (const [key, [a, b]] of incidences) {
 		if (b && !opposite(a.face.vertices, b.face.vertices))
@@ -135,6 +147,19 @@ function pairFaces(cells: readonly PendingCell[]): Result<ReadonlyMap<Face, Face
 		);
 	}
 	return { ok: true, value: patches };
+}
+
+export function restoreAddressSpace(cells: readonly AddressCell[]): AddressSpace {
+	const byId = new Map(cells.map((cell) => [cell.id, cell]));
+	const byBay = Map.groupBy(cells, ({ bay }) => bay);
+	for (const group of byBay.values()) Object.freeze(group);
+	const empty = Object.freeze([]);
+	return Object.freeze({
+		cells,
+		cell: (id: CellRef) => byId.get(id),
+		boundary: (id: CellRef) => byId.get(id)?.faces ?? empty,
+		bayCells: (bay: string) => byBay.get(bay) ?? empty
+	});
 }
 
 export function readAddressSpace(
@@ -171,17 +196,5 @@ export function readAddressSpace(
 			})
 		)
 	);
-	const byId = new Map(cells.map((cell) => [cell.id, cell]));
-	const byBay = Map.groupBy(cells, ({ bay }) => bay);
-	for (const group of byBay.values()) Object.freeze(group);
-	const empty = Object.freeze([]);
-	return {
-		ok: true,
-		value: Object.freeze({
-			cells,
-			cell: (id: CellRef) => byId.get(id),
-			boundary: (id: CellRef) => byId.get(id)?.faces ?? empty,
-			bayCells: (bay: string) => byBay.get(bay) ?? empty
-		})
-	};
+	return { ok: true, value: restoreAddressSpace(cells) };
 }

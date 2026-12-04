@@ -23,22 +23,28 @@ type Edge = {
 export type EdgeIncidence = Readonly<Edge>;
 
 function pairEdges(faces: readonly PlanarFace[]) {
-	const edges = new Map<string, Edge>();
+	const byEnd = new Map<string, Map<string, Edge>>();
+	const edges: Edge[] = [];
 	for (const { id, vertexIds } of faces) {
 		for (let side = 0; side < vertexIds.length; side++) {
 			const from = vertexIds[side];
 			const to = vertexIds[(side + 1) % vertexIds.length];
-			const key = encodePair(from, to);
-			const edge = edges.get(key);
-			if (!edge) edges.set(key, { from, to, faceId: id, side });
-			else {
+			const [first, second] = from < to ? [from, to] : [to, from];
+			let outgoing = byEnd.get(first);
+			if (!outgoing) byEnd.set(first, (outgoing = new Map<string, Edge>()));
+			const edge = outgoing.get(second);
+			if (!edge) {
+				const open = { from, to, faceId: id, side };
+				outgoing.set(second, open);
+				edges.push(open);
+			} else {
 				if (edge.opposite || edge.faceId === id)
-					throw new RangeError('Repeated or non-manifold planar edge ' + key);
+					throw new RangeError('Repeated or non-manifold planar edge ' + encodePair(from, to));
 				edge.opposite = { id, side, reversed: edge.from === to };
 			}
 		}
 	}
-	return edges.values();
+	return edges;
 }
 
 /** Reads detached, frozen edge incidences in first-face, first-side order.
@@ -152,21 +158,18 @@ export function readVertexAdjacency(
 	);
 }
 
-/** Walks one outer ring from its lexicographically first vertex. Shared sides must run
- * opposite ways and pass the seam predicate. Returns undefined unless faces join in a tree
- * and their remaining sides form one simple cycle. Returns a frozen ring. */
-export function readFaceUnionBoundary(
+function readSingleBoundary({ vertexIds }: PlanarFace) {
+	if (!vertexIds.length) return;
+	let first = 0;
+	for (let i = 1; i < vertexIds.length; i++) if (vertexIds[i] < vertexIds[first]) first = i;
+	if (first === 0 && Object.isFrozen(vertexIds)) return vertexIds;
+	return Object.freeze(vertexIds.slice(first).concat(vertexIds.slice(0, first)));
+}
+
+function readBoundaryLinks(
 	faces: readonly PlanarFace[],
-	canJoin: (from: string, to: string) => boolean = () => true
-): readonly string[] | undefined {
-	if (faces.length === 1) {
-		const { vertexIds } = faces[0];
-		if (!vertexIds.length) return;
-		let first = 0;
-		for (let i = 1; i < vertexIds.length; i++) if (vertexIds[i] < vertexIds[first]) first = i;
-		if (first === 0 && Object.isFrozen(vertexIds)) return vertexIds;
-		return Object.freeze(vertexIds.slice(first).concat(vertexIds.slice(0, first)));
-	}
+	canJoin: (from: string, to: string) => boolean
+) {
 	const next = new Map<string, string>();
 	let start: string | undefined;
 	let seams = 0;
@@ -180,7 +183,20 @@ export function readFaceUnionBoundary(
 		next.set(from, to);
 		if (start === undefined || from < start) start = from;
 	}
-	if (seams !== faces.length - 1) return;
+	if (seams === faces.length - 1) return { start, next };
+}
+
+/** Walks one outer ring from its lexicographically first vertex. Shared sides must run
+ * opposite ways and pass the seam predicate. Returns undefined unless faces join in a tree
+ * and their remaining sides form one simple cycle. Returns a frozen ring. */
+export function readFaceUnionBoundary(
+	faces: readonly PlanarFace[],
+	canJoin: (from: string, to: string) => boolean = () => true
+): readonly string[] | undefined {
+	if (faces.length === 1) return readSingleBoundary(faces[0]);
+	const links = readBoundaryLinks(faces, canJoin);
+	if (!links) return;
+	const { start, next } = links;
 	const ring: string[] = [];
 	let vertex = start;
 	while (vertex !== undefined && ring.length < next.size) {

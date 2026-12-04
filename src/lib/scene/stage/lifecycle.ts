@@ -1,21 +1,14 @@
 import { defaults } from '../../../config/stage';
-import type { Vec2, Vec3 } from '../../core/geometry';
+import type { Vec2 } from '../../core/geometry';
 import { OrthographicCamera, Scene } from 'three/webgpu';
 import type { Drawable, Presentation, Viewport } from '../surface';
-import {
-	cameraFrame,
-	fitCamera,
-	pickGround,
-	readRay,
-	type CameraFrame,
-	type View,
-	type ViewFit
-} from './camera';
-import { setStrokeDepth, strokeMaterials } from './edges';
-import { createContent, displayTerrainAnchor, type TerrainAnchor } from './content';
+import { pickGround, readRay, type View, type ViewFit } from './camera';
+import { strokeMaterials } from './edges';
+import { createContent } from './content';
+import { createStageFrames } from './draw-frame';
 import type { Display } from './material';
 import { createStyle } from './style';
-import type { openRenderer } from './renderer';
+import type { StageGpu } from './renderer';
 import { stageState } from './state';
 import { drawingPalette } from './tone';
 
@@ -23,17 +16,16 @@ export type StageOptions = {
 	canvas: HTMLCanvasElement;
 	landscape?: boolean;
 	fit?: ViewFit;
+	/** Submit content updates after pending effects, before the next browser frame. */
+	flushOnShow?: boolean;
 	onViewport?: (viewport: Viewport) => void;
 	onRender?: (drawables: readonly Drawable[]) => void;
 };
 
-type OpenedRenderer = Awaited<ReturnType<typeof openRenderer>>;
-export type StageGpu = Pick<OpenedRenderer, 'hardware' | 'adapterName' | 'stop' | 'delete'> & {
-	renderer: Pick<OpenedRenderer['renderer'], 'render' | 'setDrawingBufferSize' | 'info'>;
-};
+export type { StageGpu } from './renderer';
 
 export async function createStage(
-	{ canvas, landscape = false, fit: initialFit, onViewport, onRender }: StageOptions,
+	{ canvas, landscape = false, fit: initialFit, flushOnShow, onViewport, onRender }: StageOptions,
 	open: (canvas: HTMLCanvasElement) => Promise<StageGpu>
 ) {
 	const gpu = await open(canvas);
@@ -45,21 +37,25 @@ export async function createStage(
 	const palette = drawingPalette();
 	const content = createContent(strokes, palette, landscape);
 	scene.add(content.group);
-	let aspect = 1;
-	let widthPx = 1;
-	let viewport: Viewport = {
-		width: /* Exact arithmetic: unit viewport before the first fit. */ 1,
-		metersPerPixel: /* Exact arithmetic: unit scale before the first fit. */ 1,
-		center: /* Exact arithmetic: viewport starts at the origin. */ [0, 0, 0]
+	const fitting = {
+		aspect: /* Exact arithmetic: unit viewport aspect before resize. */ 1,
+		widthPx: /* Exact arithmetic: unit viewport width before resize. */ 1,
+		fit: initialFit
 	};
-	let present: Presentation | undefined;
-	let presentAt: Viewport | undefined;
-	let presented: readonly Drawable[] | undefined;
 	const styleContent = createStyle(canvas, content, palette, strokes, scene, landscape);
-	let fit = initialFit;
+	const frames = createStageFrames({
+		canvas,
+		camera,
+		scene,
+		gpu,
+		state,
+		content,
+		strokes,
+		styleContent,
+		landscape,
+		onViewport
+	});
 	let frame: number | undefined;
-	let displayedFrame: CameraFrame | undefined;
-	let frameCount = 0;
 	let closing: Promise<void> | undefined;
 	let work: (() => boolean) | undefined;
 	let stale = false;
@@ -76,78 +72,16 @@ export async function createStage(
 			frame = undefined;
 			if (work && !work()) work = undefined;
 			if (work) schedule();
-			// A frame that only ran work, with nothing shown or moved, keeps the last image.
-			if (!stale) return;
-			stale = false;
-			const { view, display, drawableCount, geometryBatchCount, geometryBuildCount } = state.read();
-			const start = performance.now();
-			const bounds = content.bounds;
-			const framing = fitCamera(view, bounds, aspect, landscape, fit);
-			const width = framing.halfWidth * 2;
-			const looked = framing.center;
-			if (
-				viewport.width !== width ||
-				viewport.metersPerPixel !== width / widthPx ||
-				viewport.center.some((value, axis) => value !== looked[axis])
-			) {
-				viewport = { width, metersPerPixel: width / widthPx, center: looked };
-				onViewport?.(viewport);
-			}
-			if (present && presentAt !== viewport) {
-				presentAt = viewport;
-				const next = present(viewport);
-				if (next !== presented) content.style(next);
-				presented = next;
-			}
-			const dark = canvas.ownerDocument.documentElement.dataset.theme === 'dark';
-			styleContent(display, dark);
-			const clipping = content.clippingBounds;
-			const { center, eye, up, halfWidth, halfHeight, near, far } =
-				clipping === bounds ? framing : fitCamera(view, bounds, aspect, landscape, fit, clipping);
-			Object.assign(camera, {
-				left: -halfWidth,
-				right: halfWidth,
-				top: halfHeight,
-				bottom: -halfHeight,
-				near,
-				far
-			});
-			camera.position.set(...eye);
-			camera.up.set(...up);
-			camera.lookAt(...center);
-			camera.updateProjectionMatrix();
-			camera.getWorldDirection(strokes.eye.value).negate();
-			setStrokeDepth(strokes, camera, clipping, width / widthPx);
-
-			try {
-				renderer.render(scene, camera);
-				displayedFrame = {
-					...cameraFrame({ center, eye, up, halfWidth, halfHeight, near, far }, widthPx),
-					hit: content.hit
-				};
-				frameCount++;
-				Object.assign(canvas.dataset, {
-					stageReady: 'true',
-					stageFrames: String(frameCount),
-					stageBuilds: String(geometryBatchCount),
-					stageDrawableBuilds: String(geometryBuildCount),
-					stageDrawables: String(drawableCount),
-					stageChunkBuilds: String(content.chunkBuilds),
-					stageDrawCalls: String(renderer.info.render.drawCalls),
-					stageMaterials: String(content.materialCount),
-					stageView: view,
-					stageDisplay: display,
-					stageTheme: dark ? 'dark' : 'light',
-					stageWidth: String(width),
-					stageCenter: center.join(','),
-					stageDirection: displayedFrame.direction.join(','),
-					stageFrameCpuMs: (performance.now() - start).toFixed(defaults.stageTimingDigits)
-				});
-			} finally {
-				gpu.stop();
-			}
-			onRender?.(shown);
+			render();
 		});
+	}
+
+	function render() {
+		// A frame that only ran work, with nothing shown or moved, keeps the last image.
+		if (closing || !stale) return;
+		stale = false;
+		frames.render(fitting);
+		onRender?.(shown);
 	}
 
 	const theme = new MutationObserver(draw);
@@ -162,10 +96,8 @@ export async function createStage(
 		show(drawables: readonly Drawable[], presentation?: Presentation) {
 			if (closing) return;
 			shown = drawables;
-			present = presentation;
 			const start = performance.now();
-			presentAt = undefined;
-			presented = undefined;
+			frames.setPresentation(presentation);
 			const builds = content.show(drawables);
 			if (builds)
 				canvas.dataset.stageMeshMs = (performance.now() - start).toFixed(
@@ -173,6 +105,7 @@ export async function createStage(
 				);
 			state.show(drawables, builds);
 			draw();
+			if (flushOnShow) queueMicrotask(render);
 		},
 		/** Runs `task` once at the start of each frame while it returns true, so budgeted work can
 		 * share the stage's frame loop. A new task replaces the previous one. */
@@ -191,63 +124,25 @@ export async function createStage(
 		},
 		/** Changes the orthographic framing without rebuilding geometry. Omit to reset. */
 		setFit(next?: ViewFit) {
-			if (closing || fit === next) return;
-			fit = next;
+			if (closing || fitting.fit === next) return;
+			fitting.fit = next;
 			draw();
 		},
 		/** Reads the current fitted camera width and scale. */
-		readViewport: () => viewport,
+		readViewport: frames.readViewport,
 		/** Reads ground at a CSS pixel offset from the last displayed image center. */
-		pickGround: (offset: Vec2) => pickGround(displayedFrame, offset),
+		pickGround: (offset: Vec2) => pickGround(frames.readDisplayed(), offset),
 		/** Reads the camera ray at the same offset as pickGround, once a frame has rendered. */
-		readRay: (offset: Vec2) => readRay(displayedFrame, offset),
+		readRay: (offset: Vec2) => readRay(frames.readDisplayed(), offset),
 		/** Reads the image axes and scale the stage would use for another fit. */
-		readFrame(next: ViewFit) {
-			const framing = fitCamera(state.read().view, content.bounds, aspect, landscape, next);
-			const camera = cameraFrame(framing, widthPx);
-			const width = framing.halfWidth * 2;
-			const nextViewport = { width, metersPerPixel: camera.metersPerPixel, center: camera.center };
-			const sameViewport =
-				presentAt !== undefined &&
-				presentAt.width === nextViewport.width &&
-				presentAt.metersPerPixel === nextViewport.metersPerPixel &&
-				presentAt.center.every((value, axis) => value === nextViewport.center[axis]);
-			let nextPresentation: readonly Drawable[] | undefined;
-			const readPresentation = () =>
-				(nextPresentation ??= sameViewport ? presented : present?.(nextViewport));
-			return {
-				...camera,
-				hit: content.hit,
-				locateGround: (point: Vec3, direction: Vec3) => {
-					if (sameViewport) return content.locateGround(point, direction);
-					const next = readPresentation();
-					if (!next) return content.locateGround(point, direction);
-					const previous = presented ?? content.parts.map(({ drawable }) => drawable);
-					const { display } = state.read();
-					const dark = canvas.ownerDocument.documentElement.dataset.theme === 'dark';
-					content.style(next);
-					styleContent(display, dark);
-					try {
-						return content.locateGround(point, direction);
-					} finally {
-						content.style(previous);
-						styleContent(display, dark);
-					}
-				},
-				displayGround: (anchor: TerrainAnchor) =>
-					displayTerrainAnchor(
-						anchor,
-						readPresentation()?.[anchor.index] ?? content.parts[anchor.index].drawable
-					)
-			};
-		},
+		readFrame: (next: ViewFit) => frames.readFrame(next, fitting.aspect, fitting.widthPx),
 		/** Resizes to CSS pixels with a device pixel ratio of at most two. */
 		resize(widthCSS: number, heightPx: number) {
 			if (closing) return;
 			const width = Math.max(1, Math.round(widthCSS));
 			const height = Math.max(1, Math.round(heightPx));
-			widthPx = width;
-			aspect = width / height;
+			fitting.widthPx = width;
+			fitting.aspect = width / height;
 			renderer.setDrawingBufferSize(
 				width,
 				height,

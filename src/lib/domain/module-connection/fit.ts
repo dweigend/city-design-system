@@ -38,12 +38,20 @@ function fitPair(type: ConnectionType, ports: PortPair, site: ConnectionSite): F
 
 /** Binds one spec to the current ports and fits it with the registered type. */
 export function fitConnection(spec: ConnectionSpec, site: ConnectionSite): FitResult {
-	const [a, b] = spec.ends;
-	const ports = readPortIndex(site.bodies);
-	const from = ports.get(readPortKey(a));
-	const to = ports.get(readPortKey(b));
-	if (!from || !to) return reject('missing port');
-	return fitPair(connectionTypes.get(spec.kind), [from, to], site);
+	return createConnectionFitter(site)(spec);
+}
+
+/** Reuses a port lookup across one batch of fits on the same addressed bodies. */
+export function createConnectionFitter(site: ConnectionSite) {
+	let ports: ReturnType<typeof readPortIndex> | undefined;
+	return (spec: ConnectionSpec): FitResult => {
+		const [a, b] = spec.ends;
+		ports ??= readPortIndex(site.bodies);
+		const from = ports.get(readPortKey(a));
+		const to = ports.get(readPortKey(b));
+		if (!from || !to) return reject('missing port');
+		return fitPair(connectionTypes.get(spec.kind), [from, to], site);
+	};
 }
 
 /** Matches compatible pairs in catalog and port order, with the same fit as explicit placement. */
@@ -65,16 +73,18 @@ function checkClearance(spec: ConnectionSpec, site: ConnectionSite) {
 
 /** The first registered connection type that fits a designer's ordered pair of ports. */
 function placeConnection(site: ConnectionSite, a: PortRef, b: PortRef): ConnectionSpec | undefined {
+	const fit = createConnectionFitter(site);
 	for (const { id } of connectionTypes.rows) {
 		const candidate = createSpec(id, [a, b], 'placed');
-		if (fitConnection(candidate, site).fits) return candidate;
+		if (fit(candidate).fits) return candidate;
 	}
 	return undefined;
 }
 
 /** Removes blocked or orphaned placements. Persist the returned list after an occupancy edit. */
 function pruneConnections(site: ConnectionSite, placed: readonly ConnectionSpec[]) {
-	return placed.filter((spec) => spec.source === 'placed' && fitConnection(spec, site).fits);
+	const fit = createConnectionFitter(site);
+	return placed.filter((spec) => spec.source === 'placed' && fit(spec).fits);
 }
 
 /** Matches and checks ports, creates placed specs and prunes them after occupancy changes. */

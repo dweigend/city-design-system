@@ -1,7 +1,7 @@
 /** Module: Resolves placed and suggested connections with the shared connection catalog. */
 
 import {
-	fitConnection,
+	createConnectionFitter,
 	moduleConnections,
 	readConnectionKey,
 	type ConnectionSite,
@@ -28,8 +28,9 @@ function connect(
 	{ site, placed, ends }: ConnectionInput,
 	{ suggestions }: Readonly<{ suggestions: boolean }>
 ): ConnectionLayout {
+	const readFit = createConnectionFitter(site);
 	const fit = (spec: ConnectionSpec): readonly FittedConnection[] => {
-		const result = fitConnection(spec, site);
+		const result = readFit(spec);
 		return result.fits ? [{ spec, fit: result }] : [];
 	};
 	const kept: FittedConnection[] = [];

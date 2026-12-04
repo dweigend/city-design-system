@@ -9,7 +9,6 @@ import { encodeKey } from '../../core/ref';
 import { planEdgeId } from '../terrain-grid';
 import { spatialLatticeConfig } from '../../../config/spatial-lattice';
 import type { StructuralColumn } from './columns';
-import { tiles } from './spatial-fields';
 import type { Plane } from './spatial-polyhedron';
 import type { LatticePoint } from './foundation';
 
@@ -37,6 +36,10 @@ function addBoundaries(joint: SpatialJoint, point: Vec3, planes: readonly Plane[
 }
 
 type JointScope = Readonly<{ id: string; rank: number }>;
+type JointEntry = { point: Vec3; joint: SpatialJoint };
+type JointHeights = Map<number, JointEntry[]>;
+type JointColumns = Map<number, JointHeights>;
+type JointRows = Map<number, JointColumns>;
 
 /** Resolves points on the column's addressed plan corners and edges before interning coordinates. */
 export function readJointScope(column: StructuralColumn, normalize: (p: Vec3) => Vec3) {
@@ -63,28 +66,57 @@ export function readJointScope(column: StructuralColumn, normalize: (p: Vec3) =>
 	};
 }
 
+function readJoint(rows: JointRows, [x, y, z]: Vec3, point: Vec3) {
+	const match = (bucket?: JointEntry[]) =>
+		bucket?.find(
+			({ point: other }) =>
+				Math.abs(other[0] - point[0]) <= tolerance &&
+				Math.abs(other[1] - point[1]) <= tolerance &&
+				Math.abs(other[2] - point[2]) <= tolerance
+		);
+	// Prefer the same bucket, then search neighboring buckets in XYZ order.
+	const exact = match(rows.get(x)?.get(y)?.get(z));
+	if (exact) return exact;
+	for (let u = x - 1; u <= x + 1; u++) {
+		const columns = rows.get(u);
+		if (!columns) continue;
+		for (let v = y - 1; v <= y + 1; v++) {
+			const heights = columns.get(v);
+			if (!heights) continue;
+			for (let w = z - 1; w <= z + 1; w++) {
+				const entry = match(heights.get(w));
+				if (entry) return entry;
+			}
+		}
+	}
+}
+
+function addJoint(rows: JointRows, [x, y, z]: Vec3, entry: JointEntry) {
+	let columns = rows.get(x);
+	if (!columns) rows.set(x, (columns = new Map<number, JointHeights>()));
+	let heights = columns.get(y);
+	if (!heights) columns.set(y, (heights = new Map<number, JointEntry[]>()));
+	let bucket = heights.get(z);
+	if (!bucket) heights.set(z, (bucket = []));
+	bucket.push(entry);
+}
+
 export function spatialJoints(denormalize: (p: Vec3) => Vec3, pitchLevels: number) {
-	const buckets = new Map<string, { point: Vec3; joint: SpatialJoint }[]>();
+	const scopes = new Map<string, JointRows>();
 	const nodes = new Map<string, SpatialJoint>();
 	return {
 		nodes,
 		intern(point: Vec3, grounded: boolean, scope: JointScope, planes: readonly Plane[]) {
-			const [x, y, z] = point.map((value) => Math.round(value / tolerance));
-			if (![x, y, z].every((index) => Number.isSafeInteger(Math.abs(index) + 1)))
+			const bucket: Vec3 = [
+				Math.round(point[0] / tolerance),
+				Math.round(point[1] / tolerance),
+				Math.round(point[2] / tolerance)
+			];
+			if (!bucket.every((index) => Number.isSafeInteger(Math.abs(index) + 1)))
 				throw new RangeError('Spatial joints lie outside the safe address range');
-			const key = `${scope.id}/${[x, y, z].join(',')}`;
-			const match = (key: string) =>
-				buckets
-					.get(key)
-					?.find((entry) =>
-						displacement(point, entry.point).every((delta) => Math.abs(delta) <= tolerance)
-					);
-			let entry = match(key);
-			if (!entry)
-				for (const tile of tiles([x - 1, y - 1, z - 1], [x + 1, y + 1, z + 1])) {
-					entry = match(`${scope.id}/${tile.join(',')}`);
-					if (entry) break;
-				}
+			let rows = scopes.get(scope.id);
+			if (!rows) scopes.set(scope.id, (rows = new Map<number, JointColumns>()));
+			const entry = readJoint(rows, bucket, point);
 			if (entry) {
 				addBoundaries(entry.joint, point, planes);
 				if (grounded && !entry.joint.groundContact) {
@@ -93,7 +125,7 @@ export function spatialJoints(denormalize: (p: Vec3) => Vec3, pitchLevels: numbe
 				}
 				return entry.joint;
 			}
-			const id = `space/vertex/${key}`;
+			const id = `space/vertex/${scope.id}/${bucket.join(',')}`;
 			const joint = Object.freeze({
 				id,
 				position: Object.freeze(denormalize(point)),
@@ -104,9 +136,7 @@ export function spatialJoints(denormalize: (p: Vec3) => Vec3, pitchLevels: numbe
 				...(grounded && { groundContact: true as const })
 			});
 			addBoundaries(joint, point, planes);
-			const bucket = buckets.get(key) ?? [];
-			bucket.push({ point, joint });
-			buckets.set(key, bucket);
+			addJoint(rows, bucket, { point, joint });
 			nodes.set(id, joint);
 			return joint;
 		}

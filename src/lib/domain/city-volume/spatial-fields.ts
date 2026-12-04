@@ -38,27 +38,32 @@ export function voronoiField(seed: number) {
 	}
 	const extent = scaled(one, voronoiCoverage);
 	// A site farther than two coverage radii cannot share a face.
-	const reach = scaled(one, Math.ceil(voronoiCoverage * 2));
+	const diameter = voronoiCoverage * 2;
+	const reach = scaled(one, Math.ceil(diameter));
+	const lowerReach = scaled(reach, /* Exact arithmetic: lower reach. */ -1);
 	return (tile: Vec3): Polyhedron[] => {
 		const center = site(tile);
-		const peers = [
-			...tiles(sum(tile, scaled(reach, /* Exact arithmetic: lower reach. */ -1)), sum(tile, reach))
-		]
-			.map((position) => site(position))
-			.map((point) => ({ point, distance: distance(center, point) }))
-			.filter(({ distance }) => distance > 0 && distance <= voronoiCoverage * 2)
-			.sort((a, b) => a.distance - b.distance);
+		const peers: { point: Vec3; separation: number }[] = [];
+		for (const position of tiles(sum(tile, lowerReach), sum(tile, reach))) {
+			const point = site(position);
+			const separation = distance(center, point);
+			if (separation > 0 && separation <= diameter) peers.push({ point, separation });
+		}
+		peers.sort((a, b) => a.separation - b.separation);
 		let faces = boxPolyhedron(
 			sum(center, scaled(extent, /* Exact arithmetic: lower extent. */ -1)),
 			sum(center, extent)
 		);
 		let radius = voronoiCoverage;
-		for (const { point, distance: separation } of peers) {
+		for (const { point, separation } of peers) {
 			if (separation > radius * 2) break;
 			const cut = clipPolyhedron(faces, bisect(center, point));
 			if (cut === faces) continue;
 			faces = cut;
-			radius = Math.min(voronoiCoverage, Math.max(...faces.flat().map((p) => distance(center, p))));
+			let farthest = -Infinity;
+			for (const face of faces)
+				for (const vertex of face) farthest = Math.max(farthest, distance(center, vertex));
+			radius = Math.min(voronoiCoverage, farthest);
 		}
 		return [faces];
 	};

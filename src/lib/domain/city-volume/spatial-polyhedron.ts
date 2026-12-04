@@ -19,18 +19,20 @@ const { intersectionTolerance: tolerance } = spatialLatticeConfig;
 const samePoint = (a: Vec3, b: Vec3) => length(displacement(a, b)) <= tolerance;
 
 export function faceNormal(loop: readonly Vec3[]): Vec3 {
-	const [origin] = loop;
-	const normal = loop.reduce<Vec3>(
-		([x, y, z], point, i) => {
-			const [u, v, w] = crossProduct(
-				displacement(origin, point),
-				displacement(origin, loop[(i + 1) % loop.length])
-			);
-			return [x + u, y + v, z + w];
-		},
-		/* Exact arithmetic: vector sum identity. */ [0, 0, 0]
-	);
-	return normal;
+	const origin = loop[0];
+	let x = 0;
+	let y = 0;
+	let z = 0;
+	for (let i = 0; i < loop.length; i++) {
+		const normal = crossProduct(
+			displacement(origin, loop[i]),
+			displacement(origin, loop[(i + 1) % loop.length])
+		);
+		x += normal[0];
+		y += normal[1];
+		z += normal[2];
+	}
+	return [x, y, z];
 }
 
 export function boxPolyhedron([x, y, z]: Vec3, [u, v, w]: Vec3): Polyhedron {
@@ -96,7 +98,8 @@ function clipLoop(loop: readonly Vec3[], distance: (point: Vec3) => number) {
 
 function hasArea(loop: readonly Vec3[]) {
 	if (loop.length < 3) return false;
-	const extent = Math.max(...loop.map((point) => length(displacement(loop[0], point))));
+	let extent = 0;
+	for (const point of loop) extent = Math.max(extent, length(displacement(loop[0], point)));
 	return length(faceNormal(loop)) > tolerance * extent;
 }
 

@@ -136,3 +136,21 @@ test('cache copies collection own descriptors and extensibility without breaking
 		writable: false
 	});
 });
+
+test('a detached sparse array keeps its holes, length descriptor and own keys', () => {
+	const key = Symbol('alias');
+	const row = { n: 8 };
+	const list = Array(3) as unknown[];
+	list[2] = row;
+	Object.defineProperty(list, key, { value: row, enumerable: true });
+	Object.defineProperty(list, 'length', { writable: false });
+	const { evaluate } = graphFixture(() => list);
+
+	for (const result of [evaluate(), evaluate()]) {
+		expect(result).not.toBe(list);
+		expect(Reflect.ownKeys(result)).toEqual(['2', 'length', key]);
+		expect(Object.getOwnPropertyDescriptor(result, 'length')?.writable).toBe(false);
+		expect(Object.getOwnPropertyDescriptor(result, key)?.value).toBe(result[2]);
+		expect(result[2]).not.toBe(row);
+	}
+});

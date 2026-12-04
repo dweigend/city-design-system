@@ -10,6 +10,9 @@ import type {
 	SolidProvenance
 } from './types';
 
+/** Rebinds lookups over a detached copy of cells already validated by createAddressSpace. */
+export { restoreAddressSpace } from './boundary';
+
 /** Normal and center readers for loops in world meters. */
 export {
 	/** Returns the outward unit normal of a wound loop. */

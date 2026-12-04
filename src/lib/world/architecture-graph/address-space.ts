@@ -1,5 +1,9 @@
 import type { Op } from '../../core/dataflow';
-import { createAddressSpace, type SolidProvenance } from '../../domain/address-space';
+import {
+	restoreAddressSpace,
+	createAddressSpace,
+	type SolidProvenance
+} from '../../domain/address-space';
 import type { AddressLatticeVariant } from '../../domain/city-volume';
 import {
 	createArchitectureSite,
@@ -18,6 +22,26 @@ export type AddressSpaceParameters = Readonly<{
 }>;
 
 type AddressCheckpoint = Omit<ArchitectureSite, 'space'> & { provenance: SolidProvenance };
+// The site builders publish frozen records and arrays with shared joints and corners.
+// Copy that data once per evaluation and preserve each shared reference in the copy.
+function copySiteData() {
+	const copies = new WeakMap<object, object>();
+	function copy<T>(value: T): T {
+		if (!value || typeof value !== 'object') return value;
+		const previous = copies.get(value);
+		if (previous) return previous as T;
+		let next: object;
+		if (Array.isArray(value)) next = value.map(copy);
+		else {
+			const fields = { ...value } as Record<string, unknown>;
+			for (const key of Object.keys(fields)) fields[key] = copy(fields[key]);
+			next = fields;
+		}
+		copies.set(value, next);
+		return Object.freeze(next) as T;
+	}
+	return copy;
+}
 
 const addressCheckpoint = {
 	save({ space, ...site }: ArchitectureSite): AddressCheckpoint {
@@ -33,6 +57,19 @@ const addressCheckpoint = {
 		const space = createAddressSpace(site.lattice, provenance);
 		if (!space.ok) throw new RangeError(space.message);
 		return { ...site, space: space.value };
+	},
+	memoize({ space, columns, lattice, parcelsByPlanCell, parcels, rights }: ArchitectureSite) {
+		const provenance = new Map(parcelsByPlanCell);
+		return (): ArchitectureSite => {
+			const copy = copySiteData();
+			return {
+				columns: copy(columns),
+				lattice: copy(lattice),
+				parcelsByPlanCell: new Map(Array.from(provenance, ([id, plans]) => [id, copy(plans)])),
+				...(parcels && { parcels: copy(parcels), rights: copy(rights) }),
+				space: restoreAddressSpace(copy(space.cells))
+			};
+		};
 	}
 };
 

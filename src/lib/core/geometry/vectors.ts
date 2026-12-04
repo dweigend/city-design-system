@@ -1,0 +1,109 @@
+export type Vec2 = readonly [x: number, y: number];
+
+export type Vec3 = readonly [x: number, y: number, z: number];
+
+export function isFiniteVector(value: unknown, arity: 2 | 3): boolean {
+	if (!Array.isArray(value) || value.length !== arity) return false;
+	for (let i = 0; i < arity; i++)
+		if (!Object.hasOwn(value, i) || !Number.isFinite(value[i])) return false;
+	return true;
+}
+
+export type Bounds3 = { readonly min: Vec3; readonly max: Vec3 };
+
+export function sum([ax, ay, az]: Vec3, [bx, by, bz]: Vec3): Vec3 {
+	return [ax + bx, ay + by, az + bz];
+}
+
+export function displacement(from: Vec3, to: Vec3): Vec3 {
+	return [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+}
+
+export function scaled([x, y, z]: Vec3, factor: number): Vec3 {
+	return [x * factor, y * factor, z * factor];
+}
+
+export function dotProduct(a: Vec3, b: Vec3): number {
+	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+export function crossProduct(a: Vec3, b: Vec3): Vec3 {
+	return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
+
+export function length(vector: Vec3): number {
+	return Math.hypot(...vector);
+}
+
+export function distance(from: Vec2, to: Vec2): number;
+export function distance(from: Vec3, to: Vec3): number;
+export function distance(
+	[ax, ay, az = /* Exact arithmetic: XY points lie at zero elevation. */ 0]: Vec2 | Vec3,
+	[bx, by, bz = /* Exact arithmetic: XY points lie at zero elevation. */ 0]: Vec2 | Vec3
+): number {
+	return Math.hypot(bx - ax, by - ay, bz - az);
+}
+
+export function measurePointSegmentDistance(
+	[px, py]: Vec2,
+	[ax, ay]: Vec2,
+	[bx, by]: Vec2
+): number {
+	const dx = bx - ax;
+	const dy = by - ay;
+	const span = dx * dx + dy * dy;
+	const t = span ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / span)) : 0;
+	return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+export function readVertexMean(
+	points: readonly (Vec2 | Vec3)[],
+	division: 'before-sum' | 'after-sum' = 'after-sum'
+): Vec2 {
+	let x = 0;
+	let y = 0;
+	const count = points.length;
+	if (division === 'before-sum') {
+		for (const [u, v] of points) {
+			x += u / count;
+			y += v / count;
+		}
+		return [x, y];
+	}
+	for (const [u, v] of points) {
+		x += u;
+		y += v;
+	}
+	return [x / count, y / count];
+}
+
+export function unitVector([x, y, z]: Vec3): Vec3 {
+	const scale = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+	if (scale === 0) throw new RangeError('Cannot normalize a zero-length vector');
+	const scaledVector: Vec3 = [x / scale, y / scale, z / scale];
+	const magnitude = length(scaledVector);
+	return [scaledVector[0] / magnitude, scaledVector[1] / magnitude, scaledVector[2] / magnitude];
+}
+
+export function interpolation(from: Vec3, to: Vec3, fraction: number): Vec3 {
+	return sum(scaled(from, 1 - fraction), scaled(to, fraction));
+}
+
+export function bounds(points: readonly Vec3[]): Bounds3 | undefined {
+	if (points.length === 0) return undefined;
+	const min: [number, number, number] = [Infinity, Infinity, Infinity];
+	const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+	for (const [x, y, z] of points) {
+		min[0] = Math.min(min[0], x);
+		min[1] = Math.min(min[1], y);
+		min[2] = Math.min(min[2], z);
+		max[0] = Math.max(max[0], x);
+		max[1] = Math.max(max[1], y);
+		max[2] = Math.max(max[2], z);
+	}
+	return { min, max };
+}
+
+export function size({ min, max }: Bounds3): Vec3 {
+	return displacement(min, max);
+}

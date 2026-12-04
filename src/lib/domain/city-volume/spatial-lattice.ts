@@ -113,14 +113,18 @@ export function createSpatialLattice(
 }
 
 function readEdges(solids: readonly LatticeSolid[]): CityLattice['edges'] {
-	const edges = new Map<string, CityLattice['edges'][number]>();
+	const edges: CityLattice['edges'][number][] = [];
+	const endpoints = new Map<string, Set<string>>();
 	for (const { faces } of solids)
 		for (const face of faces)
 			for (const [i, a] of face.entries()) {
 				const b = face[(i + 1) % face.length];
 				const [from, to] = a < b ? [a, b] : [b, a];
-				const id = encodePair(from, to);
-				if (!edges.has(id)) edges.set(id, Object.freeze({ id, from, to }));
+				let seen = endpoints.get(from);
+				if (!seen) endpoints.set(from, (seen = new Set()));
+				if (seen.has(to)) continue;
+				seen.add(to);
+				edges.push(Object.freeze({ id: encodePair(from, to), from, to }));
 			}
-	return [...edges.values()];
+	return edges;
 }

@@ -81,3 +81,8 @@ export async function openRenderer(canvas: HTMLCanvasElement) {
 		throw new Error(`WebGPU stage initialisation failed: ${String(cause)}`, { cause });
 	}
 }
+
+type OpenedRenderer = Awaited<ReturnType<typeof openRenderer>>;
+export type StageGpu = Pick<OpenedRenderer, 'hardware' | 'adapterName' | 'stop' | 'delete'> & {
+	renderer: Pick<OpenedRenderer['renderer'], 'render' | 'setDrawingBufferSize' | 'info'>;
+};

@@ -158,6 +158,7 @@
 				{view}
 				display="normal"
 				{fit}
+				flushOnShow
 				dragSlopPx={defaults.clickSlopPx}
 				onGroundPointer={pick}
 				label="Module bodies, their connections and the structure that carries them"

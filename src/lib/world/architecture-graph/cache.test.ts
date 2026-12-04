@@ -28,7 +28,19 @@ test('identical architecture runs reuse every op and a bearing change only inval
 
 	const second = readArchitectureGraph(doc, options, evaluator);
 	if (!second.ok) throw new Error(second.message);
-	expect((second.value.outputs.site as ArchitectureSite).parcelsByPlanCell.size).toBe(16);
+	const warm = second.value.outputs.site as ArchitectureSite;
+	expect(warm.parcelsByPlanCell.size).toBe(16);
+	expect(warm.space.cells).toStrictEqual(site.space.cells);
+	const firstCell = warm.space.cells[0];
+	expect(firstCell).not.toBe(site.space.cells[0]);
+	expect(warm.space.cell(firstCell.id)).toBe(firstCell);
+	expect(warm.space.boundary(firstCell.id)).toBe(firstCell.faces);
+	expect(warm.space.bayCells(firstCell.bay)[0]).toBe(firstCell);
+	expect(Object.isFrozen(firstCell.faces)).toBe(true);
+	const point = firstCell.faces[0].loop[0];
+	const sharedPatch = firstCell.faces.slice(1).find(({ loop }) => loop.includes(point));
+	expect(sharedPatch).toBeDefined();
+	expect(Object.isFrozen(point)).toBe(true);
 	expect(ids.map((id) => calls.get(id))).toEqual([1, 1, 1, 1, 1]);
 
 	const changed = {

@@ -69,6 +69,10 @@ export type Op<I, O, P, Code extends string = string, S = unknown, C = S> = Read
 	checkpoint?: Readonly<{
 		save(output: O): unknown;
 		restore(snapshot: unknown, input: I, parameters: P): O;
+		/** Optionally captures an in-memory result independently of the serialized codec.
+		 * Capture must isolate producer-owned mutable data. Each read must return a fresh,
+		 * run-owned result and rebind references to the supplied input when required. */
+		memoize?(output: O): (input: I, parameters: P) => O;
 	}>;
 }>;
 

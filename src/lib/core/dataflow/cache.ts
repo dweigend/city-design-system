@@ -3,7 +3,10 @@ import { clonePlainData } from './detach';
 import type { Completion, RunNode } from './run';
 import { isPlainData, reachableObjects } from './value-graph';
 
-type Cached = { completion: Completion; bindings: Map<object, number> };
+type Cached = { stepsUsed: number } & (
+	| { output: unknown; bindings: Map<object, number> }
+	| { restore(input: unknown, parameters: unknown): unknown }
+);
 class Uncached extends Error {
 	constructor(readonly completion: Completion) {
 		super('Opaque output');
@@ -12,6 +15,8 @@ class Uncached extends Error {
 
 function store(node: RunNode, input: unknown, completion: Completion): Cached {
 	const codec = node.op.checkpoint;
+	const { stepsUsed } = completion;
+	if (codec?.memoize) return { stepsUsed, restore: codec.memoize(completion.output) };
 	const value = codec ? codec.save(completion.output) : completion.output;
 	if (!isPlainData(value)) {
 		if (codec) throw new TypeError('Expected plain data from checkpoint.save');
@@ -27,19 +32,21 @@ function store(node: RunNode, input: unknown, completion: Completion): Cached {
 			if (index !== undefined) bindings.set(copy, index);
 		}
 	});
-	return { completion: { ...completion, output }, bindings };
+	return { stepsUsed, output, bindings };
 }
 
 function materialize({ op, node }: RunNode, input: unknown, cached: Cached): Completion {
+	const { stepsUsed } = cached;
+	if ('restore' in cached) return { stepsUsed, output: cached.restore(input, node.params) };
 	const objects = cached.bindings.size ? reachableObjects([input]) : [];
-	const copy = clonePlainData(cached.completion.output, {
+	const copy = clonePlainData(cached.output, {
 		reuse(value) {
 			const index = cached.bindings.get(value);
 			return index === undefined ? undefined : objects[index];
 		}
 	});
 	return {
-		stepsUsed: cached.completion.stepsUsed,
+		stepsUsed,
 		output: op.checkpoint ? op.checkpoint.restore(copy, input, node.params) : copy
 	};
 }
@@ -64,7 +71,7 @@ export function createNodeMemo() {
 					return stored;
 				});
 				if (fresh) return fresh;
-				if (cached.completion.stepsUsed > sliceSteps) return compute();
+				if (cached.stepsUsed > sliceSteps) return compute();
 				return materialize(node, input, cached);
 			} catch (error) {
 				if (error instanceof Uncached) return error.completion;

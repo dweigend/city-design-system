@@ -2,9 +2,29 @@ import { expect, test } from 'bun:test';
 import { displacement, dotProduct, type Vec3 } from '../../core/geometry';
 import { hasDockAperture } from '../face-dock';
 import { example, fixture } from './example';
-import { collar, connectionTypes, fitConnection, gangway, moduleConnections } from './index';
+import {
+	createConnectionFitter,
+	collar,
+	connectionTypes,
+	fitConnection,
+	gangway,
+	moduleConnections
+} from './index';
 
 const { matchPorts, checkClearance, pruneConnections, placeConnection } = moduleConnections;
+
+test('batch fitting preserves the ordered matches and rejects orphaned ports', () => {
+	const site = fixture();
+	const fits = createConnectionFitter(site);
+	const matches = matchPorts(site);
+	expect(matches.map((spec) => fits(spec))).toEqual(example());
+
+	const [spec] = matches;
+	expect(fits({ ...spec, ends: [spec.ends[0], { ...spec.ends[1], module: 'absent' }] })).toEqual({
+		fits: false,
+		reason: 'missing port'
+	});
+});
 
 test('catalog order, contact and free-span connections expose distinct roles and geometry', () => {
 	expect(connectionTypes.rows).toEqual([collar, gangway]);

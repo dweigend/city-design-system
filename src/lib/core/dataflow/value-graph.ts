@@ -119,16 +119,22 @@ function isPlainValue(value: unknown) {
 }
 
 export function isPlainData(root: unknown): boolean {
-	if (!isPlainValue(root)) return false;
 	try {
-		return reachableObjects([root]).every(
-			(value) =>
-				isPlainContainer(value) &&
-				content(value).every(isPlainValue) &&
-				plainFields(value).every(
-					([, descriptor]) => 'value' in descriptor && isPlainValue(descriptor.value)
-				)
-		);
+		const seen = new WeakSet<object>();
+		const pending = [root];
+		while (pending.length) {
+			const value = pending.pop();
+			if (!isPlainValue(value)) return false;
+			if (!isReference(value) || seen.has(value)) continue;
+			if (!isPlainContainer(value)) return false;
+			seen.add(value);
+			for (const entry of content(value)) pending.push(entry);
+			for (const [, descriptor] of plainFields(value)) {
+				if (!('value' in descriptor)) return false;
+				pending.push(descriptor.value);
+			}
+		}
+		return true;
 	} catch {
 		return false;
 	}
@@ -165,7 +171,9 @@ export function populateClone(source: object, target: object, clone: (value: unk
 		for (const [key, value] of mapEntries(source)) target.set(clone(key), clone(value));
 	if (source instanceof Set && target instanceof Set)
 		for (const value of setValues(source)) target.add(clone(value));
-	for (const [key, descriptor] of plainFields(source))
-		Object.defineProperty(target, key, { ...descriptor, value: clone(descriptor.value) });
+	for (const [key, descriptor] of plainFields(source)) {
+		descriptor.value = clone(descriptor.value);
+		Object.defineProperty(target, key, descriptor);
+	}
 	if (!Object.isExtensible(source)) Object.preventExtensions(target);
 }

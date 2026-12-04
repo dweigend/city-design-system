@@ -136,3 +136,18 @@ test('snapshots an editable input ring and freezes the topology it owns', () => 
 	expect(Object.isFrozen(plan.faces[0].neighbors)).toBe(true);
 	expect(Object.isFrozen(plan.boundary[0])).toBe(true);
 });
+
+test('preserves first incidence when a later face adds an edge at an existing endpoint', () => {
+	const edges = readEdgeIncidence([
+		{ id: 'first', vertexIds: ['a"', 'c', 'd'] },
+		{ id: 'second', vertexIds: ['c', 'a"', 'e'] }
+	]);
+	expect(edges.map(({ from, to }) => [from, to])).toEqual([
+		['a"', 'c'],
+		['c', 'd'],
+		['d', 'a"'],
+		['a"', 'e'],
+		['e', 'c']
+	]);
+	expect(edges[0].opposite).toEqual({ id: 'second', side: 0, reversed: true });
+});

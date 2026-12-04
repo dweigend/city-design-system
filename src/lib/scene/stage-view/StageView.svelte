@@ -21,6 +21,8 @@
 		label: string;
 		landscape?: boolean;
 		fit?: ViewFit;
+		/** Submit content updates before the next browser frame. */
+		flushOnShow?: boolean;
 		interactive?: boolean;
 		presentation?: Presentation;
 		onViewport?: (viewport: Viewport) => void;
@@ -55,6 +57,7 @@
 		label,
 		landscape = false,
 		fit,
+		flushOnShow,
 		interactive = true,
 		presentation,
 		onViewport,
@@ -122,6 +125,7 @@
 				canvas: target,
 				landscape,
 				fit,
+				flushOnShow,
 				onViewport: (value) => onViewport?.(value),
 				onRender: (shown) => onRender?.(shown, target)
 			});
@@ -184,7 +188,13 @@
 		void view;
 		untrack(() => navigation?.reset());
 	});
-	$effect(() => stage?.show(drawables, presentation));
+	$effect(() => {
+		// Prepare the first contents while the device is opening.
+		if (flushOnShow || stage) {
+			const current = drawables;
+			stage?.show(current, presentation);
+		}
+	});
 	$effect(() => stage?.setWork(frameWork?.run));
 	$effect(() => stage?.setView(view));
 	$effect(() => stage?.setDisplay(display));

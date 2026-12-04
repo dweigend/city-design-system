@@ -9,6 +9,8 @@ export {
 	connectionTypes
 } from './catalog';
 export {
+	/** Binds one shared port lookup for a batch of fits on the same bodies. */
+	createConnectionFitter,
 	/** Fits a connection or gives its rejection reason. */
 	fitConnection,
 	/** Matches, checks, places and prunes connections through the same fitting rules. */
