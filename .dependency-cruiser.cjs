@@ -63,6 +63,7 @@ const configOwners = {
 	'routes/_inspector': 'inspector',
 	'routes/_explainers': 'explainers',
 	'routes/blocks': 'blocks-board',
+	'routes/architecture/modules': 'module-study',
 	'routes/sandbox': 'sandbox-brush',
 	'routes/supply': 'supply-loop',
 	'routes/town': 'town-parks|town-review',
