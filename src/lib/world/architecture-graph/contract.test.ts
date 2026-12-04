@@ -186,3 +186,19 @@ test('the serialized architecture pipeline agrees with direct site, connection, 
 	}
 	throw new Error('Expected the graph to complete');
 });
+
+test('mutating site.parcelsByPlanCell on a published architecture evaluation does not corrupt the cache', () => {
+	const { doc, options } = pipelineExample();
+	const evaluator = createArchitectureGraphEvaluator();
+	const first = evaluator.evaluateGraph(doc, options);
+	if (!first.ok) throw new Error(first.message);
+	const site = first.value.outputs.site as ArchitectureSite;
+	const expectedSize = site.parcelsByPlanCell.size;
+	expect(expectedSize).toBeGreaterThan(0);
+	(site.parcelsByPlanCell as Map<string, readonly string[]>).clear();
+
+	const second = evaluator.evaluateGraph(doc, options);
+	if (!second.ok) throw new Error(second.message);
+	const cachedSite = second.value.outputs.site as ArchitectureSite;
+	expect(cachedSite.parcelsByPlanCell.size).toBe(expectedSize);
+});

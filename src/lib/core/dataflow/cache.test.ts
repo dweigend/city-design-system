@@ -109,3 +109,74 @@ test('closure-backed rows remain identical and frozen through cache reads', () =
 	expect(hit.get()).toBe(hit.rows[0]);
 	expect(hit.get().n).toBe(1);
 });
+
+test('a cache hit preserves cross-node identity when a downstream closure captures an upstream value', () => {
+	const make = {
+		id: 'make',
+		ports: { inputs: [], outputs: ['x'] },
+		run: () => ({ ok: true as const, value: { n: 1 } })
+	} satisfies Op<undefined, { n: number }, undefined>;
+	const wrap = {
+		id: 'wrap',
+		ports: { inputs: ['x'], outputs: ['view'] },
+		run: (x: { n: number }) => ({ ok: true as const, value: { rows: [x], get: () => x } })
+	} satisfies Op<{ n: number }, { rows: { n: number }[]; get: () => { n: number } }, undefined>;
+	const evaluator = createGraphEvaluator(createOpRegistry([make, wrap]));
+	const doc: GraphDoc = {
+		format: 'dataflow/1',
+		nodes: [
+			{ id: 'a', op: 'make' },
+			{ id: 'b', op: 'wrap' }
+		],
+		edges: [{ id: 'e1', from: { node: 'a', port: 'x' }, to: { node: 'b', port: 'x' } }],
+		outputs: {
+			a: { node: 'a', port: 'x' },
+			b: { node: 'b', port: 'view' }
+		}
+	};
+	for (let i = 0; i < 2; i++) {
+		const result = evaluator.evaluateGraph(doc);
+		if (!result.ok) throw new Error(result.message);
+		const a = result.value.outputs.a as { n: number };
+		const b = result.value.outputs.b as { rows: { n: number }[]; get: () => { n: number } };
+		expect(b.get()).toBe(a);
+		expect(b.rows[0]).toBe(a);
+	}
+});
+
+test('closure outputs do not freeze caller-owned external inputs', () => {
+	const wrap = {
+		id: 'wrap',
+		ports: { inputs: ['row'], outputs: ['view'] },
+		run: (row: { n: number }) => ({ ok: true as const, value: { rows: [row], get: () => row } })
+	} satisfies Op<{ n: number }, { rows: { n: number }[]; get: () => { n: number } }, undefined>;
+	const evaluator = createGraphEvaluator(createOpRegistry([wrap]));
+	const doc: GraphDoc = {
+		format: 'dataflow/1',
+		inputs: [{ id: 'row', to: { node: 'b', port: 'row' } }],
+		nodes: [{ id: 'b', op: 'wrap' }],
+		edges: [],
+		outputs: { b: { node: 'b', port: 'view' } }
+	};
+	const row = { n: 1 };
+	const result = evaluator.evaluateGraph(doc, {
+		inputs: { row: { revision: 'r1', value: row } }
+	});
+	if (!result.ok) throw new Error(result.message);
+	expect(Object.isFrozen(row)).toBe(false);
+	expect(Reflect.set(row, 'n', 2)).toBe(true);
+	expect(row.n).toBe(2);
+});
+
+test('a closure-bearing object that owns a mutable Map cannot corrupt subsequent evaluations', () => {
+	const { evaluate } = graphFixture(() => {
+		const map = new Map([['k', 17]]);
+		return { map, get: (key: string) => map.get(key) };
+	});
+	const first = evaluate();
+	expect(first.get('k')).toBe(17);
+	first.map.clear();
+	const second = evaluate();
+	expect(second.map.size).toBe(1);
+	expect(second.get('k')).toBe(17);
+});

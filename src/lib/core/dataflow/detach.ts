@@ -2,8 +2,15 @@ import { record } from './document';
 import { isReference, reachableObjects } from './value-graph';
 
 type DetachOptions = {
+	external?: WeakSet<object>;
 	reuse?: (source: object) => object | undefined;
 	copied?: (source: object, copy: object) => void;
+};
+
+export type DetachedOutput<T> = {
+	value: T;
+	intact: readonly object[];
+	unfreezableClosure: boolean;
 };
 
 function isBuffer(value: object): value is ArrayBufferLike {
@@ -11,6 +18,29 @@ function isBuffer(value: object): value is ArrayBufferLike {
 		value instanceof ArrayBuffer ||
 		(typeof SharedArrayBuffer !== 'undefined' && value instanceof SharedArrayBuffer)
 	);
+}
+
+function isMutableContainer(value: object): boolean {
+	return (
+		value instanceof Map || value instanceof Set || isBuffer(value) || ArrayBuffer.isView(value)
+	);
+}
+
+function ownClosureBearing(value: object): boolean {
+	if (typeof value === 'function') return true;
+	if (isMutableContainer(value)) return false;
+	if (!Array.isArray(value) && !record(value)) return true;
+	for (const key of Reflect.ownKeys(value)) {
+		const descriptor = Object.getOwnPropertyDescriptor(value, key);
+		if (!descriptor) continue;
+		if (!('value' in descriptor) || typeof descriptor.value === 'function') return true;
+	}
+	return false;
+}
+
+function collectClosureSubtrees(roots: readonly unknown[]): object[] {
+	const closureRoots = reachableObjects(roots).filter(ownClosureBearing);
+	return closureRoots.length ? reachableObjects(closureRoots) : [];
 }
 
 function copyView(source: ArrayBufferView, buffer: ArrayBufferLike) {
@@ -94,33 +124,35 @@ function createDataCloner(options: DetachOptions) {
 	};
 }
 
-function freezeClosure(objects: readonly object[]) {
-	for (const value of objects) if (Array.isArray(value) || record(value)) Object.freeze(value);
+function freezeClosure(objects: readonly object[], external?: WeakSet<object>) {
+	for (const value of objects) {
+		if (external?.has(value)) continue;
+		if (Array.isArray(value) || record(value)) Object.freeze(value);
+	}
 }
 
-export function detachOutput<T>(value: T, options: DetachOptions = {}): T {
-	if (!isReference(value)) return value;
+export function detachOutput<T>(value: T, options: DetachOptions = {}): DetachedOutput<T> {
+	if (!isReference(value)) return { value, intact: [], unfreezableClosure: false };
 	const reused = options.reuse?.(value);
-	if (reused) return reused as T;
-	const objects = reachableObjects([value]);
-	if (objects.some((entry) => typeof entry === 'function')) {
-		// Copying sibling data would leave the methods pointing into a different object graph.
-		freezeClosure(objects);
-		options.copied?.(value, value);
-		return value;
-	}
-	return createDataCloner(options)(value) as T;
+	if (reused) return { value: reused as T, intact: [], unfreezableClosure: false };
+	const closureObjects = collectClosureSubtrees([value]);
+	const unfreezableClosure = closureObjects.some(
+		(entry) => !options.external?.has(entry) && isMutableContainer(entry)
+	);
+	freezeClosure(closureObjects, options.external);
+	const intact = new WeakSet<object>(closureObjects);
+	for (const entry of closureObjects) options.copied?.(entry, entry);
+	const clone = createDataCloner({
+		reuse: (source) => options.reuse?.(source) ?? (intact.has(source) ? source : undefined),
+		copied: options.copied
+	});
+	return { value: clone(value) as T, intact: closureObjects, unfreezableClosure };
 }
 
-export function detachOutputs(values: readonly unknown[]): unknown[] {
-	const intact = new WeakSet<object>();
-	for (const value of values) {
-		if (!isReference(value) || intact.has(value)) continue;
-		const objects = reachableObjects([value]);
-		if (!objects.some((entry) => typeof entry === 'function')) continue;
-		freezeClosure(objects);
-		for (const object of objects) intact.add(object);
-	}
+export function detachOutputs(values: readonly unknown[], external?: WeakSet<object>): unknown[] {
+	const closureObjects = collectClosureSubtrees(values);
+	freezeClosure(closureObjects, external);
+	const intact = new WeakSet<object>(closureObjects);
 	const clone = createDataCloner({ reuse: (value) => (intact.has(value) ? value : undefined) });
 	return values.map(clone);
 }

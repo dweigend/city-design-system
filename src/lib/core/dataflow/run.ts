@@ -14,11 +14,17 @@ import type {
 	OpRegistry,
 	RunKey
 } from './types';
+import { reachableObjects } from './value-graph';
 
 export type Completion = { output: unknown; stepsUsed: number };
 export type RunNode = PlannedNode & { runKey: RunKey };
 type Prepared = { doc: GraphDoc; nodes: ReadonlyMap<string, PlannedNode>; order: RunNode[] };
-export type Run = Prepared & { seed: number; inputs: GraphInputs; fingerprint: string };
+export type Run = Prepared & {
+	seed: number;
+	inputs: GraphInputs;
+	externalObjects: WeakSet<object>;
+	fingerprint: string;
+};
 
 export function failure(code: string, message: string, address: GraphAddress = {}): GraphFailure {
 	return { ok: false, code, message, ...address };
@@ -98,7 +104,10 @@ export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOp
 			.sort(([a], [b]) => compareText(a, b))
 			.map(([id, value]) => [id, value.revision])
 	]);
-	const value: Run = { ...prepared.value, seed, inputs, fingerprint, order };
+	const externalObjects = new WeakSet<object>(
+		reachableObjects(Object.values(inputs).map(({ value }) => value))
+	);
+	const value: Run = { ...prepared.value, seed, inputs, externalObjects, fingerprint, order };
 	return { ok: true, value } as const;
 }
 
@@ -146,7 +155,10 @@ export function readEvaluation(
 	completed: ReadonlyMap<string, Completion>
 ): GraphEvaluation {
 	const ids = [...completed.keys()];
-	const detached = detachOutputs([...completed.values()].map(({ output }) => output));
+	const detached = detachOutputs(
+		[...completed.values()].map(({ output }) => output),
+		run.externalObjects
+	);
 	const values = new Map(ids.map((id, index) => [id, { output: detached[index] }]));
 	return {
 		outputs: Object.fromEntries(
