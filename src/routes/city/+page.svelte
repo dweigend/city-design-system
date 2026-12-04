@@ -65,7 +65,8 @@
 	const shipped = $derived(snapshot.source === snapshot.preset.source);
 	const taper = $derived(Number((shipped ? snapshot.input.taper : frame.input.taper) ?? 0));
 
-	let growthActive = $state(false);
+	let activeGrowthInput = $state.raw<CityGrowthInput>();
+	const growthActive = $derived(activeGrowthInput !== undefined);
 	let growthFailed = $state(false);
 	let stageUnavailable = $state(false);
 	let stageOpened = $state(false);
@@ -94,7 +95,7 @@
 	function showStudy() {
 		stopWorker();
 		playback.reset(false);
-		growthActive = false;
+		activeGrowthInput = undefined;
 		growthFailed = false;
 		shown = undefined;
 		grown = undefined;
@@ -121,7 +122,7 @@
 	function startGrowth(input: CityGrowthInput) {
 		stopWorker();
 		playback.reset(true);
-		growthActive = true;
+		activeGrowthInput = input;
 		growthFailed = false;
 		shown = undefined;
 		frames = [];
@@ -158,8 +159,13 @@
 		}
 	}
 
+	function restartGrowth() {
+		if (activeGrowthInput) startGrowth(activeGrowthInput);
+	}
+
 	function toggleGrowth() {
-		if (!growthActive || growthFailed || playback.snapshot.ended) startGrowth(readGrowthInput());
+		if (growthFailed) restartGrowth();
+		else if (!growthActive || playback.snapshot.ended) startGrowth(readGrowthInput());
 		else if (playback.snapshot.playing) playback.pause();
 		else playback.play();
 	}
@@ -349,7 +355,7 @@
 					onclick={toggleGrowth}
 				/>
 				{#if growthActive}
-					<Button label="Restart" onclick={() => startGrowth(readGrowthInput())} />
+					<Button label="Restart" onclick={restartGrowth} />
 					<Button label="Show study" onclick={exitGrowth} />
 				{/if}
 			</div>

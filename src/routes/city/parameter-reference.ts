@@ -1,5 +1,6 @@
 import { cityVolumeParams } from '$lib/domain/city-volume';
 import {
+	cityFocusDefaults,
 	cityFocusPreset,
 	cityLatticeInput,
 	cityStudyInputs
@@ -48,7 +49,7 @@ export const parameters = Object.entries(fields)
 		{
 			name: 'focus',
 			label: 'Focus',
-			default: 'All (Plan and crossings in Plan)',
+			default: `${cityFocusPreset.readFocusChoice(cityFocusDefaults.study).label} (${cityFocusPreset.readFocusChoice(cityFocusDefaults.plan).label} in Plan)`,
 			values: cityFocusPreset.choices.join(', '),
 			description: 'Changes which study layers are emphasized. Choices depend on the current step.'
 		},

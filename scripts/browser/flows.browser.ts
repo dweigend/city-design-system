@@ -264,6 +264,90 @@ for (const viewport of [
 	}
 }
 
+journeys(
+	'exposes only the delivered Story frames while geological batches are delayed',
+	async ({ page }) => {
+		await page.addInitScript(() => {
+			const NativeWorker = window.Worker;
+			window.Worker = class extends NativeWorker {
+				constructor(url: string | URL, options?: WorkerOptions) {
+					super(url, options);
+					if (!String(url).includes('valley.worker')) return;
+					let founding = true;
+					const buffered: unknown[] = [];
+					const hold = (event: MessageEvent) => {
+						if (!event.isTrusted) return;
+						if (founding) {
+							founding = false;
+							const batch = event.data as { checkpoint: { eventCount: number } };
+							document.documentElement.dataset.storyFoundingCount = String(
+								batch.checkpoint.eventCount
+							);
+							return;
+						}
+						event.stopImmediatePropagation();
+						buffered.push(event.data);
+						document.documentElement.dataset.storyBuffered = String(buffered.length);
+					};
+					this.addEventListener('message', hold);
+					window.addEventListener('release-story-batch', () => {
+						const batch = buffered.shift();
+						if (batch === undefined) return;
+						this.dispatchEvent(new MessageEvent('message', { data: batch }));
+					});
+				}
+			};
+		});
+
+		await open(page, '/story');
+		const canvas = (await readyStages(page, 1)).first();
+		const hero = page.getByRole('region', { name: 'Valley through time' });
+		const date = hero.locator('.story-date');
+		const slider = hero.getByRole('slider', { name: 'Scrub events' });
+		const back = hero.getByRole('button', { name: 'Step backward' });
+		const next = hero.getByRole('button', { name: 'Step forward' });
+		const root = page.locator('html');
+		const release = () =>
+			page.evaluate(() => window.dispatchEvent(new Event('release-story-batch')));
+
+		await expect(date).toHaveText('1955 First settlement');
+		await expect
+			.poll(async () => Number(await root.getAttribute('data-story-buffered')))
+			.toBeGreaterThanOrEqual(2);
+		const foundingCount = Number(await root.getAttribute('data-story-founding-count'));
+		expect(foundingCount).toBeGreaterThan(1);
+		await expect(slider).toHaveAttribute('aria-valuemax', String(foundingCount - 1));
+		await expect(slider).toHaveAttribute('aria-valuenow', String(foundingCount - 1));
+		await slider.press('Home');
+		await expect(slider).toHaveAttribute('aria-valuenow', '0');
+		await expect(slider).toHaveAttribute('aria-valuetext', '1955');
+		await expect(back).toBeDisabled();
+		await slider.press('End');
+		await expect(date).toHaveText('1955 First settlement');
+		await expect(next).toBeDisabled();
+
+		await release();
+		await expect(slider).toHaveAttribute('aria-valuemax', String(foundingCount));
+		await expect(date).toHaveText('1955 First settlement');
+		await slider.press('Home');
+		await expect(canvas).toHaveAccessibleName('River valley in 750 · Floodplain');
+		await next.click();
+		await expect(slider).toHaveAttribute('aria-valuetext', '1955');
+		await back.click();
+		await expect(canvas).toHaveAccessibleName('River valley in 750 · Floodplain');
+		await expect(slider).toHaveAttribute('aria-valuenow', '0');
+		await expect(back).toBeDisabled();
+
+		await release();
+		await expect(slider).toHaveAttribute('aria-valuemax', String(foundingCount + 1));
+		await expect(canvas).toHaveAccessibleName('River valley in 750 · Floodplain');
+		await expect(slider).toHaveAttribute('aria-valuenow', '1');
+		await slider.press('Home');
+		await expect(canvas).toHaveAccessibleName('River valley in 2800 BCE · Widening channel');
+		await expect(back).toBeDisabled();
+	}
+);
+
 journeys('plays and dissects the generative story on one canvas', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ colorScheme: 'light' });
@@ -583,6 +667,24 @@ async function renderedChange(canvas: Locator, change: () => Promise<void>) {
 		.poll(async () => (await canvas.screenshot(unobstructedCanvas)).equals(before))
 		.toBe(false);
 }
+
+journeys('restarts the City growth example with its original seed', async ({ page }) => {
+	await open(page, '/city?seed=42');
+	const canvas = (await readyStages(page, 1)).first();
+	const hero = page.getByRole('region', { name: 'City plan, districts and lattice' });
+	const status = hero.getByRole('status').filter({ hasText: /holdings.*events/ });
+
+	await page.getByRole('button', { name: 'Run growth example' }).click();
+	await expect(status).toContainText('Complete', { timeout: 35_000 });
+	const first = await canvas.screenshot({ animations: 'disabled' });
+
+	await hero.getByRole('button', { name: 'Restart', exact: true }).click();
+	await expect(hero.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+	await expect(status).toContainText('Complete', { timeout: 35_000 });
+	await expect
+		.poll(async () => (await canvas.screenshot({ animations: 'disabled' })).equals(first))
+		.toBe(true);
+});
 
 for (const width of [390, 1440]) {
 	journeys(`streams and restarts City growth at ${width}px`, async ({ page }) => {

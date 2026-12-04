@@ -168,3 +168,6 @@ const policy = {
 
 /** City composition, ordered by its menu vocabulary and projection rows. */
 export const cityFocusPreset = createFocusResolver(choices, policy);
+
+/** Preferred focus for the ground plan and studies with buildings. */
+export const cityFocusDefaults = Object.freeze({ plan: 'plan', study: 'all' } as const);

@@ -86,9 +86,12 @@
 	const year = $derived(shown?.year ?? foundingYear);
 	const dateLabel = $derived(formatStoryYear(year));
 	const epoch = $derived(geologicalEpochs.find((mark) => mark.year === year));
+	// Keep the cursor on its frame as earlier epochs extend the scrubber range.
+	const firstPosition = $derived(
+		geologicalEpochs.findLastIndex(({ year }) => !readyYears.includes(year)) + 1
+	);
 	const position = $derived(playback.snapshot.index);
-	const availablePositions = $derived(preludeLength + Math.max(1, limit));
-	const lastPosition = $derived(availablePositions - 1);
+	const lastPosition = $derived(preludeLength + Math.max(0, limit - 1));
 	const settledMilestone = $derived(
 		shown && readyYears.length
 			? milestones.find(({ year: target }) => timeline.checkpoints.get(target) === shown)
@@ -167,7 +170,7 @@
 			if (final) return final;
 		}
 		for (const checkpoint of timeline.checkpoints.values()) {
-			if (checkpoint.eventCount === targetCount) return checkpoint;
+			if (!checkpoint.epoch && checkpoint.eventCount === targetCount) return checkpoint;
 		}
 		return (
 			timeline.events[targetCount - 1] ??
@@ -224,7 +227,7 @@
 			if (data.fit) fit = data.fit;
 			if (data.valleyFit) valleyFit = data.valleyFit;
 			if (data.handover) handover = data.handover;
-			playback.setAvailable(availablePositions, Boolean(data.handover));
+			playback.setAvailable(lastPosition + 1, Boolean(data.handover));
 			if (data.checkpoint) {
 				readyYears = [...timeline.checkpoints.keys()];
 				if (!shown && !data.checkpoint.epoch) seek(data.checkpoint, true);
@@ -259,12 +262,12 @@
 	}
 
 	function showAt(timeS: number) {
-		const next = Math.round(timeS / eventIntervalS);
+		const next = firstPosition + Math.round(timeS / eventIntervalS);
 		seek(readFrame(next));
 	}
 
 	function readScrubYear(timeS: number) {
-		const sample = readFrame(Math.round(timeS / eventIntervalS));
+		const sample = readFrame(firstPosition + Math.round(timeS / eventIntervalS));
 		return sample ? formatStoryYear(sample.year) : dateLabel;
 	}
 </script>
@@ -321,14 +324,14 @@
 				}
 				{portalTo}
 			/>
-			{#if shown && lastPosition > 0}
+			{#if shown && lastPosition > firstPosition}
 				<Transport
 					label="Valley playback"
 					scrubLabel="Scrub events"
 					playing={playback.snapshot.playing}
 					disabled={stageUnavailable || failed}
-					timeS={position * eventIntervalS}
-					durationS={lastPosition * eventIntervalS}
+					timeS={(position - firstPosition) * eventIntervalS}
+					durationS={(lastPosition - firstPosition) * eventIntervalS}
 					stepS={eventIntervalS}
 					formatTime={readScrubYear}
 					onPlay={play}
@@ -339,7 +342,7 @@
 					<Button
 						label="Back"
 						ariaLabel="Step backward"
-						disabled={position === 0}
+						disabled={position <= firstPosition}
 						onclick={() => seek(readFrame(position - 1))}
 					/>
 					<Button

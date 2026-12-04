@@ -53,7 +53,8 @@ function stream({ requestId, setup }: StoryRequest) {
 	projectEvents(initial);
 	send({ checkpoint: first, fit: drawing.fitSettled(initialSnapshot), valleyFit: drawing.fit });
 
-	for (const { year, timeS } of geologicalEpochs) {
+	// Grow the available range backward from founding, one contiguous position at a time.
+	for (const { year, timeS } of geologicalEpochs.toReversed()) {
 		const valley = readEpochValley(initial.seed, timeS, site.valley);
 		send({ checkpoint: drawing.drawEpoch(year, valley) });
 	}

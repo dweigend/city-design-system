@@ -4,6 +4,7 @@ import {
 	cityCameraMinimumWidthM,
 	cityElevation,
 	cityFocus,
+	cityFocusDefaults,
 	cityFrameFillFlat,
 	cityFrameFillPerRelief,
 	type CityContent,
@@ -33,7 +34,7 @@ export function readCityStepFocus(
 			planDrawables
 		},
 		requested,
-		plan ? 'plan' : 'all'
+		plan ? cityFocusDefaults.plan : cityFocusDefaults.study
 	);
 }
 

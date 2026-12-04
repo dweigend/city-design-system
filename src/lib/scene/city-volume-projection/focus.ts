@@ -1,6 +1,6 @@
 import type { DistrictKind } from '../../domain/city-volume';
 import type { Drawable } from '../surface';
-import { cityFocusPreset } from './focus-policy';
+import { cityFocusDefaults, cityFocusPreset } from './focus-policy';
 import { planOverlayIds } from './plan-water';
 
 /** A choice in the city's focus menu. */
@@ -28,7 +28,7 @@ export type CityContent = Readonly<{
 export function cityFocus(
 	{ shares, lattice, planDrawables }: CityContent,
 	requested: FocusChoice | undefined,
-	fallback: FocusChoice = 'all'
+	fallback: FocusChoice = cityFocusDefaults.study
 ) {
 	const present: Subsystem[] = [
 		'terrain',

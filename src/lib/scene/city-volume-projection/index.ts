@@ -62,8 +62,12 @@ export {
 	/** A projection row in the city preset. */
 	type Subsystem
 } from './focus';
-/** The city page vocabulary and display levels. */
-export { cityFocusPreset } from './focus-policy';
+export {
+	/** The city page vocabulary and display levels. */
+	cityFocusPreset,
+	/** Preferred focus for the ground plan and studies with buildings. */
+	cityFocusDefaults
+} from './focus-policy';
 export {
 	/** Styles terrain, envelope and lattice by focus as the camera moves. */
 	cityPresentation,

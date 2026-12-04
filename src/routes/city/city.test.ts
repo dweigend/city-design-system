@@ -5,6 +5,8 @@ import { readDrawableTriangleCount } from '../../lib/scene/surface';
 import { readCityColumns } from '../../lib/domain/city-volume';
 import {
 	cityElevation,
+	cityFocusDefaults,
+	cityFocusPreset,
 	cityStudyInputs,
 	createCityStudy,
 	readCityStudyLayers,
@@ -26,6 +28,7 @@ import {
 	riverCityRecipe
 } from '../../lib/world/city-site';
 import { readCityFit, readCityStep, readCityStepFocus, readCitySubject } from './city';
+import { parameters } from './parameter-reference';
 
 test('chooses step-appropriate focus and recognizes the water-plan overlay', () => {
 	const shares = { detached: 0.4, block: 0.4, center: 0.2 };
@@ -53,6 +56,13 @@ test('chooses step-appropriate focus and recognizes the water-plan overlay', () 
 	expect(choices('02')).toEqual(['all', ...districts, 'height', ...ground]);
 	expect(choices('03')).toEqual(choices('02'));
 	expect(choices('04')).toEqual(['all', 'districts', ...districts, 'lattice', 'height', ...ground]);
+});
+
+test('documents the public focus defaults for the study and plan', () => {
+	const focus = parameters.find(({ name }) => name === 'focus');
+	const study = cityFocusPreset.readFocusChoice(cityFocusDefaults.study).label;
+	const plan = cityFocusPreset.readFocusChoice(cityFocusDefaults.plan).label;
+	expect(focus?.default).toBe(`${study} (${plan} in Plan)`);
 });
 
 test.each([
