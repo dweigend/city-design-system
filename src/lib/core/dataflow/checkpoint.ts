@@ -1,20 +1,11 @@
+import { sha256 } from './sha256';
 import { Random, type RandomState } from '../random';
 import { encodeKey } from '../ref';
 import { canonicalJson, compareText } from './document';
 import type { GraphContinuation, NodeExecutionContext, RunKey } from './types';
 
-// FNV-1a over UTF-16 detects accidental edits to a portable checkpoint.
 function checksum(value: Omit<GraphContinuation, 'checksum'>): string {
-	let hash = /* Exact arithmetic: FNV-1a 64-bit offset basis. */ 0xcbf29ce484222325n;
-	const data = canonicalJson(value);
-	for (let i = 0; i < data.length; i++) {
-		hash = BigInt.asUintN(
-			/* Exact arithmetic: FNV-1a word width. */ 64,
-			(hash ^ BigInt(data.charCodeAt(i))) *
-				/* Exact arithmetic: FNV-1a 64-bit prime. */ 0x100000001b3n
-		);
-	}
-	return hash.toString();
+	return sha256(canonicalJson(value));
 }
 
 export function seal(value: Omit<GraphContinuation, 'checksum'>): GraphContinuation {

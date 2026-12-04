@@ -33,6 +33,8 @@ export type {
 	GraphDoc,
 	/** Declared errors in graph documents and wiring. */
 	GraphDocErrorCode,
+	/** Declared runtime errors from the graph evaluator. */
+	GraphRunErrorCode,
 	/** Revisioned values bound by graph input ID. */
 	GraphInputs,
 	/** Runtime inputs and seed. */
@@ -72,11 +74,26 @@ type MatchingOp<T, Id extends string> = T extends { id: infer Key }
 		: never
 	: never;
 
-/** Registers named operations in insertion order. Duplicate IDs throw at registration. */
+function checkPortNames(names: readonly string[], specs?: readonly { name: string }[]) {
+	const unique = new Set(names);
+	if (unique.size !== names.length) throw new RangeError('Duplicate operation port');
+	if (!specs) return;
+	const declared = new Set(specs.map(({ name }) => name));
+	if (
+		specs.length !== names.length ||
+		declared.size !== names.length ||
+		names.some((name) => !declared.has(name))
+	)
+		throw new RangeError('Port specs must match operation port names');
+}
+
+/** Registers named operations in insertion order. Duplicate IDs and invalid port declarations throw at registration. */
 export function createOpRegistry<const T extends RegisteredOp>(ops: readonly T[]) {
 	const entries = new Map<string, T>();
 	for (const op of ops) {
 		if (entries.has(op.id)) throw new RangeError(`Duplicate operation "${op.id}"`);
+		checkPortNames(op.ports.inputs, op.portSpecs?.inputs);
+		checkPortNames(op.ports.outputs, op.portSpecs?.outputs);
 		entries.set(op.id, op);
 	}
 	function get<Id extends T['id']>(id: Id): MatchingOp<T, Id> | undefined;

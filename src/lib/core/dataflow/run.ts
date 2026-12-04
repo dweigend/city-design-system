@@ -1,6 +1,6 @@
 import { Random } from '../random';
-import { detachOutputs, isMutableContainer, ownClosureBearing } from './detach';
-import { canonicalJson, compareText, record, encodeGraphDoc } from './document';
+import { clonePlainData } from './detach';
+import { canonicalJson, compareText, record, encodeValidatedDoc } from './document';
 import { prepareGraph, type PlannedNode } from './plan';
 import { sha256 } from './sha256';
 import type {
@@ -11,27 +11,22 @@ import type {
 	GraphFailure,
 	GraphInputs,
 	GraphOptions,
+	GraphRunErrorCode,
 	OpRegistry,
 	RunKey
 } from './types';
-import { reachableObjects } from './value-graph';
+import { isPlainData } from './value-graph';
 
 export type Completion = { output: unknown; stepsUsed: number };
 export type RunNode = PlannedNode & { runKey: RunKey };
 type Prepared = { doc: GraphDoc; nodes: ReadonlyMap<string, PlannedNode>; order: RunNode[] };
-export type InputSnapshotCache = {
-	fingerprint: string;
-	rawValues: readonly unknown[];
-	inputs: GraphInputs;
-};
-export type Run = Prepared & {
-	seed: number;
-	inputs: GraphInputs;
-	externalObjects: WeakSet<object>;
-	fingerprint: string;
-};
+export type Run = Prepared & { seed: number; inputs: GraphInputs; fingerprint: string };
 
-export function failure(code: string, message: string, address: GraphAddress = {}): GraphFailure {
+export function failure<Code extends GraphRunErrorCode>(
+	code: Code,
+	message: string,
+	address: GraphAddress = {}
+): GraphFailure<Code> {
 	return { ok: false, code, message, ...address };
 }
 
@@ -39,9 +34,14 @@ function readInputs(doc: GraphDoc, inputs: GraphInputs): GraphFailure | undefine
 	const declared = new Set<string>();
 	for (const { id, to } of doc.inputs ?? []) {
 		declared.add(id);
-		const bound = Object.hasOwn(inputs, id) ? inputs[id] : undefined;
-		if (!record(bound) || typeof bound.revision !== 'string' || !Object.hasOwn(bound, 'value'))
-			return failure('invalid-input', 'Expected a revisioned external value', {
+		const bound: unknown = Object.getOwnPropertyDescriptor(inputs, id)?.value;
+		if (
+			!record(bound) ||
+			!isPlainData(bound) ||
+			typeof bound.revision !== 'string' ||
+			!Object.hasOwn(bound, 'value')
+		)
+			return failure('invalid-input', 'Expected a revisioned plain data value', {
 				inputId: id,
 				nodeId: to.node,
 				port: to.port
@@ -87,48 +87,7 @@ function readOrder(order: readonly PlannedNode[], inputs: GraphInputs, seed: num
 	});
 }
 
-function sameRawValues(a: readonly unknown[], b: readonly unknown[]) {
-	return a.length === b.length && a.every((entry, index) => Object.is(entry, b[index]));
-}
-
-function isolateExternalInputs(
-	inputs: GraphInputs,
-	fingerprint: string,
-	snapshotCache?: { current?: InputSnapshotCache }
-) {
-	const rawEntries = Object.entries(inputs).sort(([a], [b]) => compareText(a, b));
-	const rawValues = rawEntries.map(([, { value }]) => value);
-	const allExternal = reachableObjects(rawValues);
-	const externalObjects = new WeakSet<object>(allExternal);
-	const reusablePure =
-		!allExternal.some(ownClosureBearing) && !allExternal.some(isMutableContainer);
-	const cached = snapshotCache?.current;
-	if (
-		reusablePure &&
-		cached?.fingerprint === fingerprint &&
-		sameRawValues(cached.rawValues, rawValues)
-	)
-		return { isolatedInputs: cached.inputs, externalObjects };
-	const detachedValues = detachOutputs(rawValues, externalObjects);
-	const isolatedInputs: GraphInputs = Object.fromEntries(
-		rawEntries.map(([id, entry], index) => [
-			id,
-			{ revision: entry.revision, value: detachedValues[index] }
-		])
-	);
-	if (snapshotCache)
-		snapshotCache.current = reusablePure
-			? { fingerprint, rawValues, inputs: isolatedInputs }
-			: undefined;
-	return { isolatedInputs, externalObjects };
-}
-
-export function prepareRun(
-	doc: GraphDoc,
-	registry: OpRegistry,
-	options: GraphOptions,
-	snapshotCache?: { current?: InputSnapshotCache }
-) {
+export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOptions) {
 	const prepared = prepareGraph(doc, registry);
 	if (!prepared.ok) return prepared;
 	let seed: number;
@@ -141,25 +100,20 @@ export function prepareRun(
 	if (!record(inputs)) return failure('invalid-input', 'Expected named external inputs');
 	const invalid = readInputs(prepared.value.doc, inputs);
 	if (invalid) return invalid;
+	if (!isPlainData(inputs)) return failure('invalid-input', 'Expected plain input bindings');
 	const order = readOrder(prepared.value.order, inputs, seed);
 	const fingerprint = canonicalJson([
-		encodeGraphDoc(prepared.value.doc),
+		encodeValidatedDoc(prepared.value.doc),
 		seed,
 		order.map(({ runKey }) => runKey.generatorVersion),
 		Object.entries(inputs)
 			.sort(([a], [b]) => compareText(a, b))
 			.map(([id, value]) => [id, value.revision])
 	]);
-	const { isolatedInputs, externalObjects } = isolateExternalInputs(
-		inputs,
-		fingerprint,
-		snapshotCache
-	);
 	const value: Run = {
 		...prepared.value,
 		seed,
-		inputs: isolatedInputs,
-		externalObjects,
+		inputs: clonePlainData(inputs),
 		fingerprint,
 		order
 	};
@@ -209,20 +163,14 @@ export function readEvaluation(
 	run: Run,
 	completed: ReadonlyMap<string, Completion>
 ): GraphEvaluation {
-	const ids = [...completed.keys()];
-	const detached = detachOutputs(
-		[...completed.values()].map(({ output }) => output),
-		run.externalObjects
-	);
-	const values = new Map(ids.map((id, index) => [id, { output: detached[index] }]));
 	return {
 		outputs: Object.fromEntries(
 			Object.entries(run.doc.outputs).map(([name, endpoint]) => [
 				name,
-				portValue(run, values, endpoint)
+				portValue(run, completed, endpoint)
 			])
 		),
-		nodes: Object.fromEntries(ids.map((id, index) => [id, detached[index]])),
+		nodes: Object.fromEntries([...completed].map(([id, { output }]) => [id, output])),
 		order: run.order.map(({ node }) => node.id)
 	};
 }

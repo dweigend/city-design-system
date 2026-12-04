@@ -1,21 +1,22 @@
-import { readModuleBodies } from '../../domain/module-body';
+import { TerrainGrid } from '../../domain/terrain-grid';
 import type { PlanInput } from '../architecture-site';
 import {
 	architectureGraph,
 	createArchitecturePipelineDoc,
+	createOccupiedSite,
 	readArchitectureGraph,
 	type AddressSpaceParameters
 } from './index';
 
 export const plan: PlanInput = {
 	kind: 'carrier',
-	grid: {
+	grid: TerrainGrid.create({
 		variant: 'square',
 		seed: 1,
 		parameters: { cellSize: 5 },
 		site: { origin: [0, 0], bearing: 0, length: 20, width: 20 },
 		heightAt: () => 0
-	},
+	}),
 	levels: 2
 };
 
@@ -32,7 +33,6 @@ export function connectionExample() {
 	const built = example();
 	if (!built?.ok) throw new Error('Expected the fixed site');
 	const { value } = built;
-	const site = { ...value, rights: [] };
 	const ground = value.space.cells[0];
 	const upper = value.space.cells.find(
 		({ level, planCells }) => level === 1 && planCells[0] === ground.planCells[0]
@@ -42,8 +42,7 @@ export function connectionExample() {
 		[ground.id, 'm1'],
 		[upper.id, 'm2']
 	]);
-	const bodies = readModuleBodies(site, occupancy);
-	return { site, occupancy, bodies };
+	return createOccupiedSite({ site: value, occupancy }).structureSite;
 }
 
 export function pipelineExample() {

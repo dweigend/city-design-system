@@ -15,7 +15,8 @@ import { operations } from './operations';
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
 type OccupiedSite = Readonly<{ connectionSite: ConnectionSite; structureSite: StructureSite }>;
 
-function occupiedSite(
+/** Builds the shared connection and structure views of an occupied architecture site. */
+export function createOccupiedSite(
 	{ site, occupancy }: OccupiedSiteInput,
 	bodies?: StructureSite['bodies']
 ): OccupiedSite {
@@ -29,7 +30,8 @@ function occupiedSite(
 }
 
 // The pipeline composes existing addressed cells and occupancy before the connector and bearing ops.
-const occupiedSiteOp = {
+/** Derives occupied module bodies once for connection and bearing operations. */
+export const occupiedSiteOp = {
 	id: 'occupied-site',
 	ports: { inputs: ['site', 'occupancy'], outputs: ['connectionSite', 'structureSite'] },
 	version: '1',
@@ -43,10 +45,10 @@ const occupiedSiteOp = {
 			{ name: 'structureSite', kind: 'structure-site' }
 		]
 	},
-	run: (input) => ({ ok: true, value: occupiedSite(input) }),
+	run: (input) => ({ ok: true, value: createOccupiedSite(input) }),
 	checkpoint: {
 		save: ({ structureSite }) => structureSite.bodies,
-		restore: (snapshot, input) => occupiedSite(input, snapshot as StructureSite['bodies'])
+		restore: (snapshot, input) => createOccupiedSite(input, snapshot as StructureSite['bodies'])
 	}
 } satisfies Op<OccupiedSiteInput, OccupiedSite, undefined>;
 
@@ -137,6 +139,10 @@ export function createArchitectureGraphEvaluator() {
 }
 
 /** Evaluates an architecture graph with the shared core driver and the registered operations. */
-export function readArchitectureGraph(doc: GraphDoc, options: GraphOptions = {}) {
-	return createArchitectureGraphEvaluator().evaluateGraph(doc, options);
+export function readArchitectureGraph(
+	doc: GraphDoc,
+	options: GraphOptions = {},
+	evaluator = createArchitectureGraphEvaluator()
+) {
+	return evaluator.evaluateGraph(doc, options);
 }

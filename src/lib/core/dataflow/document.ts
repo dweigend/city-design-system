@@ -166,22 +166,33 @@ function readBindings(raw: Record<string, unknown>) {
 	}
 }
 
+const graphFields = new Set<PropertyKey>(['format', 'nodes', 'edges', 'inputs', 'outputs']);
+
+function unknownField(raw: Record<string, unknown>) {
+	return Reflect.ownKeys(raw).some((key) => !graphFields.has(key));
+}
+
 export function readGraphDoc(
 	raw: unknown
 ): Readonly<{ ok: true; value: GraphDoc }> | GraphFailure<GraphDocErrorCode> {
 	try {
 		if (!record(raw)) return invalidDocument('Expected a graph document object');
-		if (!id(raw.format)) return invalidDocument('Expected a graph format string');
-		if (raw.format !== 'dataflow/1')
-			return { ok: false, code: 'unsupported-version', message: 'Expected dataflow/1 format' };
-		if (!Array.isArray(raw.nodes)) return invalidDocument('Expected a node list');
-		const error =
-			readNodes(raw.nodes) ?? readEdges(raw.edges) ?? readOutputs(raw.outputs) ?? readBindings(raw);
-		if (error) return error;
-		return { ok: true, value: JSON.parse(canonicalJson(raw)) as GraphDoc };
+		const invalid = unknownField(raw) ? invalidDocument('Unknown graph document field') : undefined;
+		return invalid ?? readDocument(raw);
 	} catch {
 		return invalidDocument('Expected acyclic JSON graph data');
 	}
+}
+
+function readDocument(raw: Record<string, unknown>): ReturnType<typeof readGraphDoc> {
+	if (!id(raw.format)) return invalidDocument('Expected a graph format string');
+	if (raw.format !== 'dataflow/1')
+		return { ok: false, code: 'unsupported-version', message: 'Expected dataflow/1 format' };
+	if (!Array.isArray(raw.nodes)) return invalidDocument('Expected a node list');
+	const error =
+		readNodes(raw.nodes) ?? readEdges(raw.edges) ?? readOutputs(raw.outputs) ?? readBindings(raw);
+	if (error) return error;
+	return { ok: true, value: JSON.parse(canonicalJson(raw)) as GraphDoc };
 }
 
 export function ordered<T extends { id: string }>(entries: readonly T[]): T[] {
@@ -191,7 +202,10 @@ export function ordered<T extends { id: string }>(entries: readonly T[]): T[] {
 export function encodeGraphDoc(doc: GraphDoc): string {
 	const parsed = readGraphDoc(doc);
 	if (!parsed.ok) throw new TypeError(parsed.message);
-	const { nodes, edges, inputs, ...rest } = parsed.value;
+	return encodeValidatedDoc(parsed.value);
+}
+
+export function encodeValidatedDoc({ nodes, edges, inputs, ...rest }: GraphDoc): string {
 	return canonicalJson({
 		...rest,
 		nodes: ordered(nodes),

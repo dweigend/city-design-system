@@ -1,4 +1,5 @@
-import { compareText, ordered, readGraphDoc } from './document';
+import { ordered, readGraphDoc } from './document';
+import { createReadyHeap } from './ready-heap';
 import type {
 	Endpoint,
 	GraphAddress,
@@ -121,11 +122,10 @@ function checkOutputs(doc: GraphDoc, nodes: ReadonlyMap<string, PlannedNode>) {
 }
 
 function topologicalOrder(nodes: ReadonlyMap<string, PlannedNode>): PlannedNode[] {
-	const ready = [...nodes.values()].filter(({ degree }) => degree === 0);
+	const ready = createReadyHeap<PlannedNode>();
+	for (const node of nodes.values()) if (node.degree === 0) ready.push(node);
 	const order = [];
-	while (ready.length) {
-		ready.sort((a, b) => compareText(b.node.id, a.node.id));
-		const next = ready.pop() as PlannedNode;
+	for (let next = ready.pop(); next; next = ready.pop()) {
 		order.push(next);
 		for (const target of next.dependents) {
 			target.degree--;

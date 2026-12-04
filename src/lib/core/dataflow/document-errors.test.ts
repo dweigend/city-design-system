@@ -56,3 +56,7 @@ test('missing or non-string versions are malformed', () => {
 		code: 'invalid-document'
 	});
 });
+
+test('unknown top-level document fields are rejected', () => {
+	expect(readGraphDoc({ ...doc, junk: 1 })).toMatchObject({ ok: false, code: 'invalid-document' });
+});

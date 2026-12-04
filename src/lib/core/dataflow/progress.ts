@@ -7,7 +7,7 @@ import { reachableObjects } from './value-graph';
 
 export const atomicSteps = /* Exact arithmetic: one atomic operation is one step. */ 1;
 const firstNode = /* Exact arithmetic: the cursor is a zero-based index. */ 0;
-const continuationFormat = 'dataflow-continuation/3';
+const continuationFormat = 'dataflow-continuation/4';
 export const initialSteps = /* Exact arithmetic: no steps before the first operation. */ 0;
 export type Progress = {
 	completed: Map<string, Completion>;
@@ -89,7 +89,10 @@ function externalObjects(run: Run) {
 	const bindings = [...(run.doc.inputs ?? [])].sort(
 		(a, b) => compareText(a.to.node, b.to.node) || compareText(a.to.port, b.to.port)
 	);
-	return reachableObjects(bindings.map(({ id }) => run.inputs[id].value));
+	return reachableObjects([
+		...bindings.map(({ id }) => run.inputs[id].value),
+		...run.order.map(({ node }) => node.params)
+	]);
 }
 
 export function restore(run: Run, saved: GraphContinuation | undefined): Progress {

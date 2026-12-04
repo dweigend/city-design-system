@@ -117,6 +117,17 @@ export type GraphDocErrorCode =
 	| 'self-loop'
 	| 'cycle';
 
+/** Declared errors produced by the graph evaluator. Operations may declare their own codes. */
+export type GraphRunErrorCode =
+	| 'contradiction'
+	| 'invalid-budget'
+	| 'invalid-continuation'
+	| 'invalid-checkpoint'
+	| 'invalid-input'
+	| 'invalid-seed'
+	| 'operation-error'
+	| 'budget-exhausted';
+
 export type GraphAddress = Readonly<{
 	nodeId?: string;
 	edgeId?: string;
@@ -125,7 +136,7 @@ export type GraphAddress = Readonly<{
 	outputName?: string;
 }>;
 
-export type GraphFailure<Code extends string = string> = Readonly<{
+export type GraphFailure<Code extends string = GraphRunErrorCode | GraphDocErrorCode> = Readonly<{
 	ok: false;
 	code: Code;
 	message: string;
@@ -133,14 +144,14 @@ export type GraphFailure<Code extends string = string> = Readonly<{
 	GraphAddress;
 
 /** Runtime values and their caller-owned revisions, bound by graph input ID.
- * Keep values immutable during evaluation and change the revision when their behavior changes. */
+ * Values must be plain data and are cloned together per run. Change revisions when input behavior changes. */
 export type GraphInputs = Readonly<Record<string, Readonly<{ revision: string; value: unknown }>>>;
 
 /** Bindings and optional signed or unsigned 32-bit seed for a graph run. */
 export type GraphOptions = Readonly<{ inputs?: GraphInputs; seed?: number }>;
 
 /** Named graph outputs and complete node results. Data containers are detached.
- * Results with closures keep their reference identity and freeze reachable plain records and lists. */
+ * Codec results are restored from detached data. Opaque results without codecs are recomputed. */
 export type GraphEvaluation = Readonly<{
 	outputs: Readonly<Record<string, unknown>>;
 	nodes: Readonly<Record<string, unknown>>;
@@ -159,7 +170,7 @@ export type ActiveNode = Readonly<{
  * Restore it with the original input bindings to rebind references into their object graphs.
  * A checksum detects accidental edits to the data. */
 export type GraphContinuation = Readonly<{
-	format: 'dataflow-continuation/3';
+	format: 'dataflow-continuation/4';
 	fingerprint: string;
 	seed: number;
 	cursor: number;
@@ -172,4 +183,9 @@ export type GraphContinuation = Readonly<{
 }>;
 
 /** Slice result with the failing node or graph address where available. */
-export type GraphAdvanceResult = AdvanceResult<GraphEvaluation, GraphContinuation> & GraphAddress;
+export type GraphAdvanceResult<Code extends string = string> = AdvanceResult<
+	GraphEvaluation,
+	GraphContinuation,
+	GraphRunErrorCode | GraphDocErrorCode | Code
+> &
+	GraphAddress;

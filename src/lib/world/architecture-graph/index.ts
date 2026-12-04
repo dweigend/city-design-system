@@ -43,6 +43,10 @@ export {
 	architecturePipelineRegistry,
 	/** Wires plan, occupancy and placements through addressing, connections, bearings and gravity. */
 	createArchitecturePipelineDoc,
+	/** Derives module bodies and occupied site views. */
+	createOccupiedSite,
+	/** Adapts the site and occupancy to the connection and bearing operations. */
+	occupiedSiteOp,
 	/** Creates an architecture evaluator with a caller-owned cache and checkpoint driver. */
 	createArchitectureGraphEvaluator,
 	/** Runs an architecture graph through the shared core driver. */

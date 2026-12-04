@@ -138,3 +138,29 @@ test('graph validation addresses bad wiring, operations and port kinds', () => {
 		nodeId: 'a'
 	});
 });
+
+test('operation registration rejects duplicate names and mismatched port specifications', () => {
+	const op = {
+		id: 'ports',
+		ports: { inputs: ['in'], outputs: ['out'] },
+		run: () => ({ ok: true as const, value: 1 })
+	};
+	expect(() =>
+		createOpRegistry([{ ...op, ports: { inputs: ['in', 'in'], outputs: ['out'] } }])
+	).toThrow(RangeError);
+	expect(() =>
+		createOpRegistry([{ ...op, ports: { inputs: ['in'], outputs: ['out', 'out'] } }])
+	).toThrow(RangeError);
+	for (const names of [[], ['typo'], ['in', 'in']])
+		expect(() =>
+			createOpRegistry([
+				{
+					...op,
+					portSpecs: {
+						inputs: names.map((name) => ({ name, kind: 'number' })),
+						outputs: [{ name: 'out', kind: 'number' }]
+					}
+				}
+			])
+		).toThrow(RangeError);
+});

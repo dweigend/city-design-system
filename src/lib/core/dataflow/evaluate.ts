@@ -1,7 +1,7 @@
 import { createNodeMemo } from './cache';
 import { executeSlice } from './execute';
 import { atomicSteps, restore, stepCount, type Progress } from './progress';
-import { failure, prepareRun, type InputSnapshotCache } from './run';
+import { failure, prepareRun } from './run';
 import type {
 	GraphAdvanceResult,
 	GraphContinuation,
@@ -26,7 +26,6 @@ function validBudget(budget: StepBudget) {
 
 export function createGraphEvaluator(registry: OpRegistry) {
 	const memoForNode = createNodeMemo();
-	const inputSnapshots: { current?: InputSnapshotCache } = {};
 	function drive(
 		doc: GraphDoc,
 		budget: StepBudget,
@@ -39,7 +38,7 @@ export function createGraphEvaluator(registry: OpRegistry) {
 				code: 'invalid-budget',
 				message: 'Expected positive safe-integer limits with sliceSteps at most stepLimit'
 			};
-		const prepared = prepareRun(doc, registry, options, saved ? undefined : inputSnapshots);
+		const prepared = prepareRun(doc, registry, options);
 		if (!prepared.ok) {
 			const error = { ...prepared, status: 'error' as const };
 			Reflect.deleteProperty(error, 'ok');
@@ -64,12 +63,7 @@ export function createGraphEvaluator(registry: OpRegistry) {
 				message: 'Step limit precedes the checkpoint'
 			};
 		// The restored outputs belong to the checkpoint's object graph. Do not mix in cached references from another run.
-		return executeSlice(
-			run,
-			progress,
-			budget,
-			saved ? (_node, _input, compute) => compute() : memoForNode
-		);
+		return executeSlice(run, progress, budget, saved ? createNodeMemo() : memoForNode);
 	}
 
 	return Object.freeze({
@@ -77,7 +71,7 @@ export function createGraphEvaluator(registry: OpRegistry) {
 		evaluateGraph(
 			doc: GraphDoc,
 			options: GraphOptions = {}
-		): GraphFailure | Readonly<{ ok: true; value: GraphEvaluation }> {
+		): GraphFailure<string> | Readonly<{ ok: true; value: GraphEvaluation }> {
 			const result = drive(doc, unlimitedBudget, options);
 			if (result.status === 'complete') return { ok: true, value: result.output } as const;
 			if (result.status === 'error') {

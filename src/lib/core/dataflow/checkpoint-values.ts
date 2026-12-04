@@ -1,150 +1,80 @@
-import { dataEntries, denseValues, list, record } from './document';
-import { isReference } from './value-graph';
+import { allocate, allocateView, hydrate, packContainer, readEntry } from './checkpoint-containers';
+import { list, record } from './document';
+import { isPlainData, isReference } from './value-graph';
 
 const negativeZero = /* Exact arithmetic: preserve the sign in a snapshot. */ -0;
 
-type Scalar = string | number | boolean | null;
-type Encoded = Scalar | readonly ['undefined' | 'negative-zero'] | Readonly<{ $ref: number }>;
-type Entry = readonly [ContainerKind, readonly unknown[]];
-type ContainerKind = 'list' | 'record' | 'null-record' | 'map' | 'set';
-type Container = unknown[] | Record<string, unknown> | Map<unknown, unknown> | Set<unknown>;
-
-function scalar(value: unknown): value is Scalar {
-	return (
-		value === null ||
-		typeof value === 'string' ||
-		typeof value === 'boolean' ||
-		(typeof value === 'number' && Number.isFinite(value))
-	);
-}
-
-function packObject(value: object, pack: (value: unknown) => Encoded): Entry {
-	if (Array.isArray(value)) return ['list', denseValues(value).map(pack)];
-	if (value instanceof Map)
-		return ['map', [...value].map(([key, entry]) => [pack(key), pack(entry)])];
-	if (value instanceof Set) return ['set', [...value].map(pack)];
-	if (record(value)) {
-		const tag = Object.getPrototypeOf(value) === null ? 'null-record' : 'record';
-		return [tag, dataEntries(value).map(([key, entry]) => [key, pack(entry)])];
-	}
-	throw new TypeError('Operation needs a checkpoint codec for this value');
-}
-
-export function createCheckpointWriter(external: readonly object[]) {
-	const objects: Entry[] = [];
-	const references = new WeakMap(external.map((value, id) => [value, id] as const));
+export function createCheckpointWriter(prefix: readonly object[]) {
+	const objects: unknown[] = [];
+	const references = new WeakMap(prefix.map((value, id) => [value, id] as const));
 	const pending: { value: object; index: number }[] = [];
 
-	function reference(value: object): Encoded {
+	function reference(value: object) {
 		const existing = references.get(value);
 		if (existing !== undefined) return { $ref: existing };
 		const index = objects.length;
-		const id = external.length + index;
+		const id = prefix.length + index;
 		references.set(value, id);
-		objects.push(['list', []]);
+		objects.push(null);
 		pending.push({ value, index });
 		return { $ref: id };
 	}
 
-	function encode(value: unknown): Encoded {
+	function encode(value: unknown): unknown {
+		if (isReference(value)) return reference(value);
 		if (value === undefined) return ['undefined'];
 		if (Object.is(value, negativeZero)) return ['negative-zero'];
-		if (scalar(value)) return value;
-		if (!isReference(value)) throw new TypeError('Expected checkpoint data');
-		return reference(value);
+		if (typeof value === 'number' && !Number.isFinite(value)) return ['number', String(value)];
+		if (typeof value === 'bigint') return ['bigint', String(value)];
+		if (typeof value === 'symbol') throw new TypeError('Expected checkpoint data');
+		return value;
 	}
 
-	function pack(root: unknown): Encoded {
+	function pack(root: unknown): unknown {
 		const encoded = encode(root);
 		while (pending.length) {
 			const { value, index } = pending.pop() as (typeof pending)[number];
-			objects[index] = packObject(value, encode);
+			objects[index] = packContainer(value, encode);
 		}
 		return encoded;
 	}
 	return { objects, pack };
 }
 
-function readPair(pair: unknown): readonly [unknown, unknown] {
-	const pairSize = /* Exact arithmetic: key and value in an entry. */ 2;
-	if (!list(pair) || pair.length !== pairSize) throw new TypeError('Invalid checkpoint entry');
-	return [pair[0], pair[1]];
-}
-
-function allocate(tag: unknown): Container {
-	switch (tag) {
-		case 'list':
-			return [];
-		case 'map':
-			return new Map<unknown, unknown>();
-		case 'set':
-			return new Set<unknown>();
-		case 'record':
-			return {};
-		case 'null-record':
-			return Object.create(null) as Record<string, unknown>;
-		default:
-			throw new TypeError('Unknown checkpoint container');
-	}
-}
-
-function hydrate(
-	container: Container,
-	entries: readonly unknown[],
-	unpack: (value: unknown) => unknown
-) {
-	if (Array.isArray(container)) {
-		for (const entry of entries) container.push(unpack(entry));
-		return;
-	}
-	if (container instanceof Set) {
-		for (const entry of entries) container.add(unpack(entry));
-		return;
-	}
-	if (container instanceof Map) {
-		for (const entry of entries) {
-			const [key, value] = readPair(entry);
-			container.set(unpack(key), unpack(value));
-		}
-		return;
-	}
-	for (const entry of entries) {
-		const [key, value] = readPair(entry);
-		if (typeof key !== 'string' || Object.hasOwn(container, key))
-			throw new TypeError('Invalid checkpoint field name');
-		Object.defineProperty(container, key, {
-			value: unpack(value),
-			enumerable: true,
-			writable: true,
-			configurable: true
-		});
-	}
-}
-
-function readReference(value: unknown, containers: readonly object[]) {
+function readReference(value: unknown, containers: readonly (object | undefined)[]) {
 	if (!record(value) || Object.keys(value).length !== 1)
 		throw new TypeError('Invalid checkpoint reference');
 	const id = value.$ref;
 	if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0 || id >= containers.length)
 		throw new TypeError('Invalid checkpoint object ID');
-	return containers[id];
+	const result = containers[id];
+	if (!result) throw new TypeError('Unallocated checkpoint reference');
+	return result;
 }
 
-export function createCheckpointReader(objects: readonly unknown[], external: readonly object[]) {
-	const entries = objects.map(readPair);
-	const containers = entries.map(([tag]) => allocate(tag));
-	const references = [...external, ...containers];
+const specialNumbers = new Set<unknown>(['Infinity', '-Infinity', 'NaN']);
+
+function readScalar(value: readonly unknown[]) {
+	const [tag, data] = value;
+	if (tag === 'undefined' && value.length === 1) return undefined;
+	if (tag === 'negative-zero' && value.length === 1) return negativeZero;
+	if (tag === 'bigint' && typeof data === 'string') return BigInt(data);
+	if (tag === 'number' && specialNumbers.has(data)) return Number(data);
+	throw new TypeError('Invalid checkpoint scalar');
+}
+
+export function createCheckpointReader(objects: readonly unknown[], prefix: readonly object[]) {
+	const entries = objects.map(readEntry);
+	const references = [...prefix, ...entries.map(allocate)];
 	function unpack(value: unknown): unknown {
-		if (scalar(value)) return value;
-		if (list(value) && value.length === 1) {
-			if (value[0] === 'undefined') return undefined;
-			if (value[0] === 'negative-zero') return negativeZero;
-		}
-		return readReference(value, references);
+		if (list(value)) return readScalar(value);
+		if (isReference(value)) return readReference(value, references);
+		if (isPlainData(value)) return value;
+		throw new TypeError('Invalid checkpoint value');
 	}
-	for (const [index, [, data]] of entries.entries()) {
-		if (!list(data)) throw new TypeError('Invalid checkpoint object data');
-		hydrate(containers[index], data, unpack);
-	}
+	for (const [i, entry] of entries.entries())
+		if (entry.kind === 'view') references[prefix.length + i] = allocateView(entry.data, unpack);
+	for (const [i, entry] of entries.entries())
+		hydrate(references[prefix.length + i] as object, entry, unpack);
 	return unpack;
 }
