@@ -1,5 +1,5 @@
 import { Random } from '../random';
-import { detachOutputs } from './detach';
+import { detachOutputs, isMutableContainer, ownClosureBearing } from './detach';
 import { canonicalJson, compareText, record, encodeGraphDoc } from './document';
 import { prepareGraph, type PlannedNode } from './plan';
 import { sha256 } from './sha256';
@@ -19,11 +19,15 @@ import { reachableObjects } from './value-graph';
 export type Completion = { output: unknown; stepsUsed: number };
 export type RunNode = PlannedNode & { runKey: RunKey };
 type Prepared = { doc: GraphDoc; nodes: ReadonlyMap<string, PlannedNode>; order: RunNode[] };
+export type InputSnapshotCache = {
+	fingerprint: string;
+	rawValues: readonly unknown[];
+	inputs: GraphInputs;
+};
 export type Run = Prepared & {
 	seed: number;
 	inputs: GraphInputs;
 	externalObjects: WeakSet<object>;
-	rawInputOf: WeakMap<object, object>;
 	fingerprint: string;
 };
 
@@ -83,7 +87,48 @@ function readOrder(order: readonly PlannedNode[], inputs: GraphInputs, seed: num
 	});
 }
 
-export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOptions) {
+function sameRawValues(a: readonly unknown[], b: readonly unknown[]) {
+	return a.length === b.length && a.every((entry, index) => Object.is(entry, b[index]));
+}
+
+function isolateExternalInputs(
+	inputs: GraphInputs,
+	fingerprint: string,
+	snapshotCache?: { current?: InputSnapshotCache }
+) {
+	const rawEntries = Object.entries(inputs).sort(([a], [b]) => compareText(a, b));
+	const rawValues = rawEntries.map(([, { value }]) => value);
+	const allExternal = reachableObjects(rawValues);
+	const externalObjects = new WeakSet<object>(allExternal);
+	const reusablePure =
+		!allExternal.some(ownClosureBearing) && !allExternal.some(isMutableContainer);
+	const cached = snapshotCache?.current;
+	if (
+		reusablePure &&
+		cached?.fingerprint === fingerprint &&
+		sameRawValues(cached.rawValues, rawValues)
+	)
+		return { isolatedInputs: cached.inputs, externalObjects };
+	const detachedValues = detachOutputs(rawValues, externalObjects);
+	const isolatedInputs: GraphInputs = Object.fromEntries(
+		rawEntries.map(([id, entry], index) => [
+			id,
+			{ revision: entry.revision, value: detachedValues[index] }
+		])
+	);
+	if (snapshotCache)
+		snapshotCache.current = reusablePure
+			? { fingerprint, rawValues, inputs: isolatedInputs }
+			: undefined;
+	return { isolatedInputs, externalObjects };
+}
+
+export function prepareRun(
+	doc: GraphDoc,
+	registry: OpRegistry,
+	options: GraphOptions,
+	snapshotCache?: { current?: InputSnapshotCache }
+) {
 	const prepared = prepareGraph(doc, registry);
 	if (!prepared.ok) return prepared;
 	let seed: number;
@@ -105,30 +150,16 @@ export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOp
 			.sort(([a], [b]) => compareText(a, b))
 			.map(([id, value]) => [id, value.revision])
 	]);
-	const rawEntries = Object.entries(inputs).sort(([a], [b]) => compareText(a, b));
-	const externalObjects = new WeakSet<object>(
-		reachableObjects(rawEntries.map(([, { value }]) => value))
-	);
-	const rawInputOf = new WeakMap<object, object>();
-	// Isolate pure-data external inputs once in a shared graph-preserving pass so ops and
-	// published outputs can never mutate or freeze caller-owned containers.
-	const detachedValues = detachOutputs(
-		rawEntries.map(([, { value }]) => value),
-		externalObjects,
-		(source, copy) => rawInputOf.set(copy, source)
-	);
-	const isolatedInputs: GraphInputs = Object.fromEntries(
-		rawEntries.map(([id, entry], index) => [
-			id,
-			{ revision: entry.revision, value: detachedValues[index] }
-		])
+	const { isolatedInputs, externalObjects } = isolateExternalInputs(
+		inputs,
+		fingerprint,
+		snapshotCache
 	);
 	const value: Run = {
 		...prepared.value,
 		seed,
 		inputs: isolatedInputs,
 		externalObjects,
-		rawInputOf,
 		fingerprint,
 		order
 	};

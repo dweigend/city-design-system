@@ -335,3 +335,99 @@ test('external Map own properties, detached ArrayBuffers and identical closure i
 	expect((second.value.outputs.view as { get: () => number }).get()).toBe(1);
 	expect(closureCalls).toBe(1);
 });
+
+test('cross-node identity holds on cached pure external inputs, Map-attached closures and detached buffers stay isolated', () => {
+	const pass = {
+		id: 'pass',
+		ports: { inputs: ['x'], outputs: ['out'] },
+		run: (x: unknown) => ({ ok: true as const, value: x })
+	} satisfies Op<unknown, unknown, undefined>;
+	const wrap = {
+		id: 'wrap',
+		ports: { inputs: ['a'], outputs: ['view'] },
+		run: (a: { n: number }) => ({ ok: true as const, value: { row: a, get: () => a } })
+	} satisfies Op<{ n: number }, { row: { n: number }; get: () => { n: number } }, undefined>;
+	const mapClosure = {
+		id: 'map-closure',
+		ports: { inputs: [], outputs: ['out'] },
+		run: () => {
+			const row = { n: 1 };
+			return {
+				ok: true as const,
+				value: Object.assign(new Map([['k', 1]]), { row, get: () => row })
+			};
+		}
+	} satisfies Op<
+		undefined,
+		Map<string, number> & { row: { n: number }; get: () => { n: number } },
+		undefined
+	>;
+	const evaluator = createGraphEvaluator(createOpRegistry([pass, wrap, mapClosure]));
+
+	const chainDoc: GraphDoc = {
+		format: 'dataflow/1',
+		inputs: [{ id: 'x', to: { node: 'a', port: 'x' } }],
+		nodes: [
+			{ id: 'a', op: 'pass' },
+			{ id: 'b', op: 'wrap' }
+		],
+		edges: [{ id: 'e1', from: { node: 'a', port: 'out' }, to: { node: 'b', port: 'a' } }],
+		outputs: {
+			a: { node: 'a', port: 'out' },
+			b: { node: 'b', port: 'view' }
+		}
+	};
+	const x = { n: 1 };
+	for (let i = 0; i < 2; i++) {
+		const res = evaluator.evaluateGraph(chainDoc, { inputs: { x: { revision: 'r1', value: x } } });
+		if (!res.ok) throw new Error(res.message);
+		const a = res.value.outputs.a as { n: number };
+		const b = res.value.outputs.b as { row: { n: number }; get: () => { n: number } };
+		expect(b.get()).toBe(a);
+		expect(b.row).toBe(a);
+	}
+
+	const mapDoc: GraphDoc = {
+		format: 'dataflow/1',
+		nodes: [{ id: 'm', op: 'map-closure' }],
+		edges: [],
+		outputs: { out: { node: 'm', port: 'out' } }
+	};
+	const m1 = evaluator.evaluateGraph(mapDoc);
+	if (!m1.ok) throw new Error(m1.message);
+	const out1 = m1.value.outputs.out as Map<string, number> & {
+		row: { n: number };
+		get: () => { n: number };
+	};
+	expect(out1.get()).toBe(out1.row);
+	expect(() => {
+		out1.get().n = 99;
+	}).toThrow(TypeError);
+	const m2 = evaluator.evaluateGraph(mapDoc);
+	if (!m2.ok) throw new Error(m2.message);
+	const out2 = m2.value.outputs.out as typeof out1;
+	expect(out2.get()).toBe(out2.row);
+	expect(out2.get().n).toBe(1);
+	expect(out2.row.n).toBe(1);
+
+	const buf = new ArrayBuffer(4);
+	const view = new Uint8Array(buf);
+	structuredClone(buf, { transfer: [buf] });
+	for (const detached of [buf, view] as (ArrayBuffer | Uint8Array)[]) {
+		const res = evaluator.evaluateGraph(
+			{
+				format: 'dataflow/1',
+				inputs: [{ id: 'x', to: { node: 'p', port: 'x' } }],
+				nodes: [{ id: 'p', op: 'pass' }],
+				edges: [],
+				outputs: { out: { node: 'p', port: 'out' } }
+			},
+			{ inputs: { x: { revision: 'r1', value: detached } } }
+		);
+		if (!res.ok) throw new Error(res.message);
+		const published = res.value.outputs.out as Record<string, unknown>;
+		expect(published).not.toBe(detached);
+		published.tag = 99;
+		expect((detached as unknown as Record<string, unknown>).tag).toBeUndefined();
+	}
+});

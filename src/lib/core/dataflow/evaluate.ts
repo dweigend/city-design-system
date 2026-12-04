@@ -1,7 +1,7 @@
 import { createNodeMemo } from './cache';
 import { executeSlice } from './execute';
 import { atomicSteps, restore, stepCount, type Progress } from './progress';
-import { failure, prepareRun } from './run';
+import { failure, prepareRun, type InputSnapshotCache } from './run';
 import type {
 	GraphAdvanceResult,
 	GraphContinuation,
@@ -26,6 +26,7 @@ function validBudget(budget: StepBudget) {
 
 export function createGraphEvaluator(registry: OpRegistry) {
 	const memoForNode = createNodeMemo();
+	const inputSnapshots: { current?: InputSnapshotCache } = {};
 	function drive(
 		doc: GraphDoc,
 		budget: StepBudget,
@@ -38,7 +39,7 @@ export function createGraphEvaluator(registry: OpRegistry) {
 				code: 'invalid-budget',
 				message: 'Expected positive safe-integer limits with sliceSteps at most stepLimit'
 			};
-		const prepared = prepareRun(doc, registry, options);
+		const prepared = prepareRun(doc, registry, options, saved ? undefined : inputSnapshots);
 		if (!prepared.ok) {
 			const error = { ...prepared, status: 'error' as const };
 			Reflect.deleteProperty(error, 'ok');

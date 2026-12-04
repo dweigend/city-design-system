@@ -18,10 +18,12 @@ function descriptorValues(value: object): unknown[] {
 }
 
 function children(value: object): unknown[] {
-	if (value instanceof Map) return [...value].flatMap(([key, entry]): unknown[] => [key, entry]);
-	if (value instanceof Set) return [...value];
-	if (ArrayBuffer.isView(value)) return [value.buffer];
-	return descriptorValues(value);
+	const own = descriptorValues(value);
+	if (value instanceof Map)
+		return [...[...value].flatMap(([key, entry]): unknown[] => [key, entry]), ...own];
+	if (value instanceof Set) return [...value, ...own];
+	if (ArrayBuffer.isView(value)) return [value.buffer, ...own];
+	return own;
 }
 
 export function reachableObjects(roots: readonly unknown[]): object[] {

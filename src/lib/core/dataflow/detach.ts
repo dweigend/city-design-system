@@ -20,16 +20,16 @@ function isBuffer(value: object): value is ArrayBufferLike {
 	);
 }
 
-function isMutableContainer(value: object): boolean {
+export function isMutableContainer(value: object): boolean {
 	return (
 		value instanceof Map || value instanceof Set || isBuffer(value) || ArrayBuffer.isView(value)
 	);
 }
 
-function ownClosureBearing(value: object): boolean {
+export function ownClosureBearing(value: object): boolean {
 	if (typeof value === 'function') return true;
-	if (isMutableContainer(value)) return false;
-	if (!Array.isArray(value) && !record(value)) return true;
+	const knownContainer = isMutableContainer(value);
+	if (!knownContainer && !Array.isArray(value) && !record(value)) return true;
 	for (const key of Reflect.ownKeys(value)) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, key);
 		if (!descriptor) continue;
@@ -55,19 +55,35 @@ function isDetachedBuffer(value: ArrayBufferLike): boolean {
 	return value instanceof ArrayBuffer && value.detached;
 }
 
-function copyView(source: ArrayBufferView, buffer: ArrayBufferLike) {
-	if (source instanceof DataView) return new DataView(buffer, source.byteOffset, source.byteLength);
+function copyView(source: ArrayBufferView, buffer: ArrayBufferLike, detached: boolean) {
+	if (source instanceof DataView)
+		return detached
+			? new DataView(buffer)
+			: new DataView(buffer, source.byteOffset, source.byteLength);
 	const array = source as ArrayBufferView & { length: number };
 	const Type = array.constructor as new (
 		buffer: ArrayBufferLike,
-		offset: number,
-		length: number
+		offset?: number,
+		length?: number
 	) => ArrayBufferView;
-	return new Type(buffer, array.byteOffset, array.length);
+	return detached ? new Type(buffer) : new Type(buffer, array.byteOffset, array.length);
+}
+
+function isTypedArrayIndex(source: object, key: string | symbol): boolean {
+	if (!ArrayBuffer.isView(source) || source instanceof DataView || typeof key !== 'string')
+		return false;
+	const index = Number(key);
+	return (
+		Number.isInteger(index) &&
+		index >= 0 &&
+		index < (source as ArrayBufferView & { length: number }).length &&
+		String(index) === key
+	);
 }
 
 function copyProperties(source: object, target: object, clone: (value: unknown) => unknown) {
 	for (const key of Reflect.ownKeys(source)) {
+		if (isTypedArrayIndex(source, key)) continue;
 		const descriptor = Object.getOwnPropertyDescriptor(source, key) as PropertyDescriptor;
 		if ('value' in descriptor) descriptor.value = clone(descriptor.value);
 		Object.defineProperty(target, key, descriptor);
@@ -100,6 +116,7 @@ function populate(source: object, target: object, clone: (value: unknown) => unk
 function createDataCloner(options: DetachOptions) {
 	const copies = new WeakMap<object, object>();
 	const pending: { source: object; target: object }[] = [];
+	const toDetach: ArrayBuffer[] = [];
 
 	function remember(source: object, target: object) {
 		copies.set(source, target);
@@ -107,17 +124,32 @@ function createDataCloner(options: DetachOptions) {
 		return target;
 	}
 
+	function cloneBuffer(source: ArrayBufferLike) {
+		if (!isDetachedBuffer(source)) return source.slice(0);
+		const fresh = new ArrayBuffer(/* Exact arithmetic: detached buffers carry zero bytes. */ 0);
+		toDetach.push(fresh);
+		return fresh;
+	}
+
 	function bufferCopy(source: ArrayBufferLike) {
-		if (isDetachedBuffer(source)) return source;
 		const existing = copies.get(source) ?? options.reuse?.(source);
 		if (existing) return existing as ArrayBufferLike;
-		return remember(source, source.slice(0)) as ArrayBufferLike;
+		const target = cloneBuffer(source);
+		pending.push({ source, target });
+		return remember(source, target) as ArrayBufferLike;
 	}
 
 	function allocate(source: object) {
-		if (isBuffer(source)) return isDetachedBuffer(source) ? source : source.slice(0);
-		if (ArrayBuffer.isView(source))
-			return isDetachedBuffer(source.buffer) ? source : copyView(source, bufferCopy(source.buffer));
+		if (isBuffer(source)) {
+			const target = cloneBuffer(source);
+			pending.push({ source, target });
+			return target;
+		}
+		if (ArrayBuffer.isView(source)) {
+			const target = copyView(source, bufferCopy(source.buffer), isDetachedBuffer(source.buffer));
+			pending.push({ source, target });
+			return target;
+		}
 		const target = emptyContainer(source);
 		if (!target) return source;
 		pending.push({ source, target });
@@ -130,13 +162,15 @@ function createDataCloner(options: DetachOptions) {
 		return existing ?? remember(value, allocate(value));
 	}
 
-	return (value: unknown) => {
-		const result = clone(value);
+	return (values: readonly unknown[]) => {
+		const results = values.map(clone);
 		while (pending.length) {
 			const { source, target } = pending.pop() as (typeof pending)[number];
 			populate(source, target, clone);
 		}
-		return result;
+		for (const buffer of toDetach) structuredClone(buffer, { transfer: [buffer] });
+		toDetach.length = /* Exact arithmetic: clear completed detach queue. */ 0;
+		return results;
 	};
 }
 
@@ -158,7 +192,7 @@ export function detachOutput<T>(value: T, options: DetachOptions = {}): Detached
 		return { value, hasClosure: true, unfreezableClosure };
 	}
 	return {
-		value: createDataCloner(options)(value) as T,
+		value: createDataCloner(options)([value])[0] as T,
 		hasClosure: false,
 		unfreezableClosure: false
 	};
@@ -177,9 +211,8 @@ export function detachOutputs(
 		freezeClosure(intactList, external);
 		for (const entry of intactList) intact.add(entry);
 	}
-	const clone = createDataCloner({
+	return createDataCloner({
 		reuse: (value) => (intact.has(value) ? value : undefined),
 		copied
-	});
-	return values.map(clone);
+	})(values);
 }
