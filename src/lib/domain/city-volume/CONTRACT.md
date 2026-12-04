@@ -58,9 +58,10 @@ level. Coincident cuts share coordinates within an addressed corner, edge or col
 Shared faces require the same addressed plan edge. A corner shared in isolation cannot
 join faces across otherwise independent parcel boundaries.
 
-Cuts below the metric edge resolution implied by the face area tolerance contract at
-every incident face. A contraction keeps the joint anchored to the most specific plan
-feature and prefers ground or level contacts within that feature rank.
+Short cut edges and undersized cut faces contract at every incident face. The kept joint
+must lie on every bay boundary plane of the removed joint, including parcel seams and
+storey planes. Where either endpoint preserves those planes, the contraction favors the
+most specific plan feature and then ground or storey contacts.
 
 A fragment below one liter is absorbed into a neighbor in its bay when their combined
 boundary remains closed. A fragment that would round to zero liters and has no such

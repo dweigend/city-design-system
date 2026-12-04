@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { measurePolygon, type Vec3 } from '../../core/geometry';
 import { createPlanarTopology } from '../../core/topology';
 import { readCellVolume, readClusters } from '../../domain/address-space';
-import { latticeVariants, latticeVolumes } from '../../domain/city-volume';
+import { latticeVariants, latticeVolumes, type CityLattice } from '../../domain/city-volume';
 import type { TerrainGrid } from '../../domain/terrain-grid';
 import { createArchitectureSite, latticeChoices } from './index';
 
@@ -54,9 +54,21 @@ test.each(['box', ...spatial] as const)(
 	}
 );
 
+function expectBayVolumes(lattice: CityLattice): void {
+	const volumes = latticeVolumes(lattice);
+	expect(volumes.reduce((total, volume) => total + volume, 0)).toBeCloseTo(432, 7);
+	const byBay = Map.groupBy(
+		lattice.solids.map(({ bay }, index) => ({ bay, volume: volumes[index] })),
+		({ bay }) => bay
+	);
+	expect(byBay.size).toBe(4);
+	for (const solids of byBay.values())
+		expect(solids.reduce((sum, { volume }) => sum + volume, 0)).toBeCloseTo(108, 7);
+}
+
 test.each(
 	spatial.flatMap((lattice) =>
-		[0.0001, 0.001, 0.17].map(
+		[0, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 0.17].map(
 			(bearing) => [`${lattice} at ${bearing} radians`, { lattice, bearing }] as const
 		)
 	)
@@ -66,9 +78,7 @@ test.each(
 	if (!site.ok) throw new Error(site.message);
 	const { space } = site.value;
 	expect(readClusters(space, () => true)).toHaveLength(1);
-	expect(
-		latticeVolumes(site.value.lattice).reduce((total, volume) => total + volume, 0)
-	).toBeCloseTo(432, 7);
+	expectBayVolumes(site.value.lattice);
 	const cosine = Math.cos(bearing);
 	const sine = Math.sin(bearing);
 	let seamArea = 0;

@@ -1,6 +1,7 @@
-import { displacement, dotProduct } from '../../core/geometry';
+import { displacement, dotProduct, length } from '../../core/geometry';
 import { defaults } from '../../../config/address-space';
-import type { SpatialJoint } from './spatial-joints';
+import { faceNormal } from './spatial-polyhedron';
+import { liesOnBoundary, type SpatialJoint } from './spatial-joints';
 import { cleanFaces, closeSolid, type LatticeSolid } from './solid';
 
 export type SpatialPiece = Readonly<{
@@ -18,6 +19,37 @@ function compareAnchors(a: SpatialJoint, b: SpatialJoint) {
 	);
 }
 
+type JointPair = readonly [SpatialJoint, SpatialJoint];
+
+function contraction(a: SpatialJoint, b: SpatialJoint): JointPair | undefined {
+	if (a.id === b.id) return;
+	const [preferred, other] = [a, b].sort(compareAnchors);
+	const canKeep = (keep: SpatialJoint, drop: SpatialJoint) =>
+		[...drop.boundaries].every((boundary) => liesOnBoundary(keep.coordinate, boundary));
+	if (canKeep(preferred, other)) return [preferred, other];
+	if (canKeep(other, preferred)) return [other, preferred];
+}
+
+function distanceSquared(a: SpatialJoint, b: SpatialJoint) {
+	const delta = displacement(a.position, b.position);
+	return dotProduct(delta, delta);
+}
+
+function shortestContraction(loop: readonly SpatialJoint[]) {
+	let found: JointPair | undefined;
+	let best = Infinity;
+	for (const [i, a] of loop.entries()) {
+		const b = loop[(i + 1) % loop.length];
+		const distance = distanceSquared(a, b);
+		if (distance >= best) continue;
+		const candidate = contraction(a, b);
+		if (!candidate) continue;
+		found = candidate;
+		best = distance;
+	}
+	return found;
+}
+
 function readContractions(pieces: readonly SpatialPiece[]) {
 	const parents = new Map<string, SpatialJoint>();
 	function root(joint: SpatialJoint) {
@@ -25,22 +57,45 @@ function readContractions(pieces: readonly SpatialPiece[]) {
 		for (let parent = parents.get(first.id); parent; parent = parents.get(first.id)) first = parent;
 		return first;
 	}
+	function merge([keep, drop]: JointPair) {
+		for (const plane of drop.boundaries) keep.boundaries.add(plane);
+		parents.set(drop.id, keep);
+	}
+	function shortEdges(loop: readonly SpatialJoint[]) {
+		let changed = false;
+		for (const [i, joint] of loop.entries()) {
+			const a = root(joint);
+			const b = root(loop[(i + 1) % loop.length]);
+			if (distanceSquared(a, b) > defaults.faceTurnToleranceM2) continue;
+			const pair = contraction(a, b);
+			if (!pair) continue;
+			merge(pair);
+			changed = true;
+		}
+		return changed;
+	}
+	function skinnyFace(face: readonly SpatialJoint[]) {
+		const [loop] = cleanFaces([face.map(root)]);
+		if (
+			!loop ||
+			length(faceNormal(loop.map(({ position }) => position))) > defaults.faceTurnToleranceM2
+		)
+			return false;
+		const pair = shortestContraction(loop);
+		if (!pair) return false;
+		merge(pair);
+		return true;
+	}
 	return {
 		root,
 		contract(this: void) {
 			let found = false;
 			for (const { faces } of pieces)
-				for (const loop of faces)
-					for (const [i, vertex] of loop.entries()) {
-						const a = root(vertex);
-						const b = root(loop[(i + 1) % loop.length]);
-						if (a.id === b.id) continue;
-						const delta = displacement(a.position, b.position);
-						if (dotProduct(delta, delta) > defaults.faceTurnToleranceM2) continue;
-						const [keep, drop] = [a, b].sort(compareAnchors);
-						parents.set(drop.id, keep);
-						found = true;
-					}
+				for (const loop of faces) {
+					const shortened = shortEdges(loop);
+					const flattened = skinnyFace(loop);
+					found = shortened || flattened || found;
+				}
 			return found;
 		}
 	};
@@ -63,8 +118,8 @@ function removeFoldedFaces(faces: readonly (readonly SpatialJoint[])[]) {
 	});
 }
 
-/** Contracts cut edges below the metric resolution implied by the face area tolerance.
- * Applying each contraction to every incident face preserves matching boundary loops. */
+/** Contracts short edges and undersized cut faces across all their incident loops.
+ * The kept joint lies on every bay boundary touched by the removed joint. */
 export function closeSpatialPieces(pieces: readonly SpatialPiece[]): LatticeSolid[] {
 	const { root, contract } = readContractions(pieces);
 	if (!contract()) return pieces.map(({ id, bay, faces }) => closeSolid(id, bay, faces));

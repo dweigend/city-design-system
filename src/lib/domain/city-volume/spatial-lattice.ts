@@ -1,28 +1,17 @@
-import {
-	bounds,
-	displacement,
-	dotProduct,
-	scaled,
-	sum,
-	unitVector,
-	type Vec3
-} from '../../core/geometry';
+import { bounds, displacement, scaled, sum, unitVector, type Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { encodePair } from '../../core/ref';
-import { spatialLatticeConfig } from '../../../config/spatial-lattice';
 import { bayAddresses, type BayRings } from './bay-addresses';
 import type { StructuralColumn } from './columns';
 import { cornerReader, type LatticePoint } from './foundation';
 import type { CityLattice } from './frame';
 import { cleanFaces, prismFaces, type LatticeSolid } from './solid';
 import { readPlanRings } from './spatial-plan';
-import { readJointScope, spatialJoints } from './spatial-joints';
+import { liesOnBoundary, readJointScope, spatialJoints } from './spatial-joints';
 import { spatialCells, spatialSources, type SpatialLatticeVariant } from './spatial-source';
 import { clipPolyhedron, faceNormal, type Plane } from './spatial-polyhedron';
 import { joinSmallFragments } from './spatial-fragments';
 import { closeSpatialPieces, type SpatialPiece } from './spatial-collapse';
-
-const { intersectionTolerance: tolerance } = spatialLatticeConfig;
 
 function bayPieces({ bottom, top }: BayRings, rings: readonly (readonly number[])[]) {
 	return rings.flatMap((indices, part) => {
@@ -39,10 +28,6 @@ function readPlane(loop: readonly LatticePoint[], normalize: (p: Vec3) => Vec3):
 	return { origin: points[0], normal: unitVector(faceNormal(points)) };
 }
 
-function isGround(point: Vec3, { origin, normal }: Plane) {
-	return Math.abs(dotProduct(normal, displacement(origin, point))) <= tolerance;
-}
-
 export function createSpatialLattice(
 	columns: readonly StructuralColumn[],
 	datumZ: number,
@@ -54,7 +39,7 @@ export function createSpatialLattice(
 	const pitch = levelHeightM * source.pitchLevels;
 	const datum: Vec3 = /* Exact arithmetic: world XY origin and Z datum. */ [0, 0, datumZ];
 	const normalize = (point: Vec3) => scaled(displacement(datum, point), 1 / pitch);
-	const joints = spatialJoints((point) => sum(datum, scaled(point, pitch)), 1 / source.pitchLevels);
+	const joints = spatialJoints((point) => sum(datum, scaled(point, pitch)), source.pitchLevels);
 	const candidates = spatialCells(source, seed);
 	const byPlan = new Map(columns.map((column) => [column.planCellId, column]));
 	const pieces: SpatialPiece[] = [];
@@ -92,7 +77,12 @@ export function createSpatialLattice(
 					const loops = cleanFaces(
 						clipped.map((loop) =>
 							loop.map((point) =>
-								joints.intern(point, isGround(point, groundPlanes[part]), jointScope(point))
+								joints.intern(
+									point,
+									liesOnBoundary(point, groundPlanes[part]),
+									jointScope(point),
+									planes
+								)
 							)
 						)
 					);
