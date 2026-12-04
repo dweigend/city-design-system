@@ -232,9 +232,7 @@ export function readCityStock(
 								const shell = dressed.get(building.space.id);
 								return shell
 									? [
-											...boxes.map((part): CityDrawable =>
-												part.role === 'body' ? { ...part, shellLayer: 'solid' } : part
-											),
+											...boxes.map((part): CityDrawable => ({ ...part, shellLayer: 'solid' })),
 											...shell
 										]
 									: boxes;

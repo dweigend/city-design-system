@@ -17,7 +17,13 @@ function norm(a: Vec3, b: Vec3): readonly [number, number] {
 }
 
 // Exact arithmetic: one corner is half the full deck width from the centerline.
-function rim(points: readonly Vec3[], index: number, widthM: number, thicknessM: number): Ring {
+/** Reads the two top and two bottom corners of a ribbon at a centerline vertex. */
+export function readRibbonRim(
+	points: readonly Vec3[],
+	index: number,
+	widthM: number,
+	thicknessM: number
+): Ring {
 	const p = points[index];
 	const a = norm(points[Math.max(0, index - 1)], p);
 	const b = norm(p, points[Math.min(index + 1, points.length - 1)]);
@@ -59,7 +65,7 @@ export function mesh() {
 		},
 		ribbon(points: readonly Vec3[], widthM: number, thicknessM: number) {
 			if (points.length < 2) return;
-			const rings = points.map((_, i) => rim(points, i, widthM, thicknessM).map(add));
+			const rings = points.map((_, i) => readRibbonRim(points, i, widthM, thicknessM).map(add));
 			const [start] = rings;
 			quad(start[3], start[2], start[1], start[0]);
 			for (let i = 1; i < rings.length; i++) {

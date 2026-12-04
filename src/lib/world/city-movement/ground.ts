@@ -6,7 +6,7 @@ import { readCityParcels, type CityGrid, type CitySite, type PublicCrossing } fr
 import { parcelClearance } from './parcel-clearance';
 import { connectLane, drape } from './lane-links';
 import { link, type Link } from './links';
-import { bridgeLink } from './bridge';
+import { createCityBridge } from './bridge';
 
 const groundId = (id: string) => 'ground/' + id;
 
@@ -50,35 +50,8 @@ export function groundLanes(site: CitySite, layout: CityGrid, publicCrossing?: P
 			links
 		);
 	const points = new Map(plan.vertices.map(({ id, position }) => [id, position]));
-	if (publicCrossing) {
-		const readNode = ({ id, position }: PublicCrossing['deck'][number]) => {
-			const existing = nodes.get(id);
-			if (existing) return existing;
-			const node = { id: groundId(id), position, level: 'ground' } as const;
-			nodes.set(id, node);
-			return node;
-		};
-		const [a, ...tail] = publicCrossing.deck;
-		const b = required(tail.pop(), 'public bridge landing');
-		links.push(
-			bridgeLink(
-				publicCrossing.id,
-				readNode(a),
-				readNode(b),
-				tail.map(({ position }) => position),
-				site
-			)
-		);
-		for (const route of publicCrossing.approaches) {
-			const path = route.map(readNode);
-			for (const [i, to] of path.slice(1).entries()) {
-				const from = path[i];
-				const id = 'bridge-approach/' + JSON.stringify([from.id, to.id].sort());
-				if (links.some((edge) => edge.id === id)) continue;
-				links.push(link(id, 'bridge-approach', from, to, drape(from.position, to.position, site)));
-			}
-		}
-	}
+	if (publicCrossing) appendPublicCrossing(publicCrossing, site, nodes, links);
+
 	for (const {
 		id,
 		heads: [first, last],
@@ -90,7 +63,48 @@ export function groundLanes(site: CitySite, layout: CityGrid, publicCrossing?: P
 		const via = span
 			? []
 			: path.nodeIds.slice(1, -1).map((id) => required(points.get(id), 'bridge node'));
-		links.push(bridgeLink(id, from, to, via));
+		const bridge = createCityBridge(id, from, to, via, site.sampleGround);
+		if (bridge) links.push(bridge);
 	}
 	return { nodes, frontage, portalNodeIds, links, clear };
+}
+
+function appendPublicCrossing(
+	publicCrossing: PublicCrossing,
+	site: CitySite,
+	nodes: Map<string, MovementNode>,
+	links: Link[]
+) {
+	const readNode = ({ id, position }: PublicCrossing['deck'][number]): MovementNode =>
+		nodes.get(id) ?? { id: groundId(id), position, level: 'ground' };
+	const [a, ...tail] = publicCrossing.deck;
+	const b = required(tail.pop(), 'public bridge landing');
+	const from = readNode(a);
+	const to = readNode(b);
+	const bridge = createCityBridge(
+		publicCrossing.id,
+		from,
+		to,
+		tail.map(({ position }) => position),
+		site.sampleGround
+	);
+	if (!bridge) return;
+	nodes.set(a.id, from);
+	nodes.set(b.id, to);
+	links.push(bridge);
+	const approaches = new Set<string>();
+	for (const route of publicCrossing.approaches) {
+		const path = route.map((point) => {
+			const node = readNode(point);
+			nodes.set(point.id, node);
+			return node;
+		});
+		for (const [i, to] of path.slice(1).entries()) {
+			const from = path[i];
+			const id = 'bridge-approach/' + JSON.stringify([from.id, to.id].sort());
+			if (approaches.has(id)) continue;
+			approaches.add(id);
+			links.push(link(id, 'bridge-approach', from, to, drape(from.position, to.position, site)));
+		}
+	}
 }

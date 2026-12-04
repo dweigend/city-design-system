@@ -38,6 +38,8 @@ type Options = Readonly<{
 	envelope: readonly CityDrawable[];
 	members: readonly Drawable[];
 	connections?: readonly Drawable[];
+	/** Connection visibility for composed views that show opened shells outside full focus. */
+	showConnections?: boolean;
 	focus:
 		FocusChoice | Readonly<{ analysis?: string; readLevel: (part: Subsystem) => DisplayLevel }>;
 	peak: number;
@@ -124,6 +126,10 @@ function styleShade(part: CityDrawable, drawing: VisibleDrawing, open: boolean, 
 	};
 }
 
+function usesStockBox(part: CityDrawable, full: boolean, latticeVisible: boolean) {
+	return !full && !latticeVisible && part.shellLayer !== 'connected';
+}
+
 function styleBody(
 	part: CityDrawable,
 	drawing: VisibleDrawing,
@@ -134,7 +140,7 @@ function styleBody(
 	const look = bodyLook(drawing);
 	const full = drawing.detail === 'full';
 	// Stock out of focus is drawn as plain boxes, unless a visible lattice needs its envelope.
-	const boxes = !full && !open;
+	const boxes = usesStockBox(part, full, open);
 	const block = part.role.startsWith('block');
 	if (block !== boxes) return { ...part, visible: false };
 	const ramp = full && analysis === 'height';
@@ -217,6 +223,7 @@ export function cityPresentation({
 	envelope,
 	members,
 	connections = [],
+	showConnections,
 	focus,
 	peak,
 	relief,
@@ -231,9 +238,9 @@ export function cityPresentation({
 		typeof focus === 'string' ? (part: Subsystem) => readFocusLevel(focus, part) : focus.readLevel;
 	const latticeDrawing = readDisplayPresentation(readLevel('lattice'));
 	const open = members.length > 0 && latticeDrawing.visible;
-	const connected = (['detached', 'block', 'center'] as const).every(
-		(kind) => readLevel(kind) === 'full'
-	);
+	const connected =
+		showConnections ??
+		(['detached', 'block', 'center'] as const).every((kind) => readLevel(kind) === 'full');
 
 	const groundDrawings = terrain.map((part) =>
 		readDisplayPresentation(readLevel(groundSubsystem(part)))

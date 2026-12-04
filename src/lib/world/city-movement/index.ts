@@ -122,5 +122,8 @@ export function createConnectedMovement(
 	);
 }
 
+/** Surveys the supported deck geometry between two fixed bank landings. */
+export { createCityBridge } from './bridge';
+
 /** Physical width of a surveyed public bridge deck in meters. */
 export const bridgeDeckWidthM = defaults.bridgeWidthM;

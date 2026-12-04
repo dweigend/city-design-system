@@ -85,20 +85,29 @@ function ends(port: BuildingPort, run: Vec3, side: Vec3, grade: number, section:
 	return { a: a.point, b: b.point, opening };
 }
 
+function compatibleAccess(a: BuildingPort, b: BuildingPort) {
+	if (a.object.role === 'people') return a.access.kind === 'people' && b.access.kind === 'people';
+	return (
+		a.access.kind === 'service' &&
+		b.access.kind === 'service' &&
+		a.access.direction !== b.access.direction &&
+		a.access.riser.length > 1 &&
+		b.access.riser.length > 1
+	);
+}
+
 function compatible(a: BuildingPort, b: BuildingPort) {
 	return (
 		a.state === 'exposed' &&
 		b.state === 'exposed' &&
 		a.object.owner !== b.object.owner &&
 		a.object.role === b.object.role &&
-		(a.object.role === 'people'
-			? a.access.kind === 'people' && b.access.kind === 'people'
-			: a.access.kind === 'service' &&
-				b.access.kind === 'service' &&
-				a.access.direction !== b.access.direction &&
-				a.access.riser.length > 1 &&
-				b.access.riser.length > 1)
+		compatibleAccess(a, b)
 	);
+}
+
+function outwardPair(a: BuildingPort, b: BuildingPort) {
+	return a.access.kind === 'service' && a.access.direction === 'in' ? [b, a] : [a, b];
 }
 
 export function facingPair(
@@ -107,7 +116,7 @@ export function facingPair(
 	minDot: number = defaults.minNormalDot
 ) {
 	if (!compatible(a, b)) return;
-	if (a.access.kind === 'service' && a.access.direction === 'in') [a, b] = [b, a];
+	[a, b] = outwardPair(a, b);
 	const start = a.object.frame.origin;
 	const finish = b.object.frame.origin;
 	const [dx, dy, dz] = displacement(start, finish);

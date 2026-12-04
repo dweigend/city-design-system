@@ -631,6 +631,46 @@ test('City switches atomically from connected shells and spans to sealed stock b
 	expect(ids('block')).toEqual(['solid']);
 });
 
+test('a visible skywalk keeps both opened façades in transparent focus', () => {
+	const stock: CityDrawable = {
+		id: 'west-solid',
+		role: 'block',
+		shellLayer: 'solid',
+		kind: 'block',
+		drawn: false,
+		levels: 2,
+		shape: { kind: 'box', center: [0, 0, 3], size: [2, 2, 6], rotation: 0 },
+		color: '--paper',
+		finish: 'matte'
+	};
+	const end = (id: string): CityDrawable => ({
+		...stock,
+		id,
+		shellLayer: 'connected',
+		role: 'body'
+	});
+	const envelope = [stock, { ...stock, id: 'east-solid' }, end('west-open'), end('east-open')];
+	const connection: Drawable = { id: 'link', shape: stock.shape, color: '--path', finish: 'matte' };
+	const visible = (showConnections: boolean) =>
+		cityPresentation({
+			terrain: [],
+			envelope,
+			members: [],
+			connections: [connection],
+			showConnections,
+			focus: { readLevel: () => 'transparent' },
+			peak: 12,
+			relief: 0,
+			trueScale: true,
+			maxProfileScale: 1,
+			taper: 0
+		})({ width: 100, metersPerPixel: 1, center: [0, 0, 0] }).filter(
+			({ visible }) => visible !== false
+		);
+	expect(visible(true).map(({ id }) => id)).toEqual(['west-open', 'east-open', 'link']);
+	expect(visible(false).map(({ id }) => id)).toEqual(['west-solid', 'east-solid']);
+});
+
 test('draws each storey chord on the canonical planes and roofs the last one', () => {
 	const grid = TerrainGrid.create({
 		seed: 42,

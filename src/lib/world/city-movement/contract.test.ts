@@ -184,7 +184,7 @@ test('the shared valley survey docks the two named stations to the default town 
 		'dd81f208fb7dc512576ee5a411c8070240f42a79dc835f7da3d6d074249c096f'
 	);
 	expect(await sha256Hex(edges)).toBe(
-		'e6d2f5757feda23f81e8ba7cb190ec2a9d97f3424c77a12856e7d87e8bc729f1'
+		'fcdb82ee6971e0c13d39eb34b483ee827104e4cbb263857e4b5e79e4a334c0b0'
 	);
 
 	for (const [index, expectedApproach] of [

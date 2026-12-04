@@ -133,6 +133,9 @@ function siteParams(citySize?: number, seed?: number) {
  * Omitting the getter declares that the sampler stays immutable for the life of the site. */
 export type CitySiteOptions = Readonly<{
 	terrainRevision?: () => string | Key;
+	/** Conservative terrain and water elevation bound over a closed swept strip, in meters.
+	 * A zero half-width requests the centerline only. Required for alternate-terrain local rail. */
+	readSurfaceUpperM?: (start: Vec2, end: Vec2, halfWidthM: number) => number;
 	recipe?: CityRecipeInput;
 }>;
 type Settings = Partial<ValleySettings> & Readonly<{ seed?: number }> & CitySiteOptions;
@@ -141,6 +144,7 @@ type CityFrame = Readonly<{
 	frame: Readonly<{ bearing: number }>;
 	sampleGround: CityTerrainSampler;
 	terrainRevision?: CitySiteOptions['terrainRevision'];
+	readSurfaceUpperM?: CitySiteOptions['readSurfaceUpperM'];
 	recipe?: CityRecipe;
 }>;
 
@@ -161,6 +165,7 @@ export function createCitySite(terrain?: CityTerrainSampler, settings?: Settings
 	const {
 		seed = citySiteParams.seed.default,
 		terrainRevision,
+		readSurfaceUpperM,
 		recipe,
 		...parameters
 	} = settings ?? {};
@@ -169,6 +174,7 @@ export function createCitySite(terrain?: CityTerrainSampler, settings?: Settings
 	const origin = Object.freeze(/* Exact arithmetic: city frame origin. */ [0, 0] as const);
 	const options = {
 		...(terrainRevision && { terrainRevision }),
+		...(readSurfaceUpperM && { readSurfaceUpperM }),
 		...(recipe && { recipe: resolveCityRecipe(recipe) })
 	};
 	if (terrain)

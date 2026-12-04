@@ -1,8 +1,14 @@
 import { expect, test } from 'bun:test';
 import { required } from '../../lib/core/invariant';
+import {
+	createMovementNetwork,
+	type MovementLink,
+	type MovementNode
+} from '../../lib/domain/movement-network';
+import { projectMovementRoute } from '../../lib/scene/paths-projection';
 import { projectFocus } from '../../lib/scene/stage';
 import { readBaseCity } from '../_base-city/base-city';
-import { presentCityPaths, readCityPaths } from './city-paths';
+import { presentCityPaths, readCityPaths, stationWalk } from './city-paths';
 
 const viewport = { width: 600, metersPerPixel: 0.6, center: [0, 0, 0] as const };
 const base = readBaseCity();
@@ -57,6 +63,10 @@ test('connects the city to the opposite bank even without a built landing parcel
 
 test('renders a reachable skywalk with two committed openings', () => {
 	const { spans, openings, movement } = paths.skywalks;
+	const shown = presentCityPaths(base, paths, undefined, 'iso', false).presentation(viewport);
+	const visible = new Set(shown.filter(({ visible }) => visible !== false).map(({ id }) => id));
+	const sealed = presentCityPaths(base, paths, 'rail', 'iso', false).presentation(viewport);
+	const hidden = new Set(sealed.filter(({ visible }) => visible === false).map(({ id }) => id));
 	expect(spans.length).toBeGreaterThan(0);
 	expect(openings).toHaveLength(spans.length * 2);
 	for (const {
@@ -65,7 +75,14 @@ test('renders a reachable skywalk with two committed openings', () => {
 	} of spans) {
 		expect(a.object.owner).not.toBe(b.object.owner);
 		expect(movement.readRoute(a.id, b.id)?.edges.map((edge) => edge.id)).toEqual([id]);
-		expect(paths.walkways.some((part) => part.id === id + '/roof')).toBe(true);
+		expect(visible.has(id + '/roof')).toBe(true);
+		expect(hidden.has(id + '/roof')).toBe(true);
+		for (const { object } of [a, b]) {
+			const prefix = '[' + JSON.stringify(object.owner) + ',';
+			const shell = paths.tiles.filter((part) => part.id.startsWith(prefix));
+			expect(shell.length).toBeGreaterThan(0);
+			expect(shell.every(({ id }) => visible.has(id) && hidden.has(id))).toBe(true);
+		}
 	}
 });
 
@@ -97,7 +114,11 @@ test('shows the paths in front of see-through houses and hides the walk until as
 	expect(network.focus.active).toBe('paths');
 	expect(network.focus.readLevel('center')).toBe('transparent');
 	expect(network.drawables.length).toBe(
-		base.ground.length + paths.tiles.length + paths.walkways.length + paths.transit.length
+		base.ground.length +
+			paths.tiles.length +
+			paths.connections.length +
+			paths.walkways.length +
+			paths.transit.length
 	);
 	const walk = presentCityPaths(base, paths, undefined, 'iso', true);
 	expect(walk.drawables.length).toBe(network.drawables.length + paths.highlight.length);
@@ -112,3 +133,56 @@ test('styles the layered picture without changing its geometry', () => {
 		);
 	}
 });
+
+test('uses and highlights a skywalk when it shortens the station walk', () => {
+	const nodes: MovementNode[] = [
+		{ id: 'door', position: [0, 0, 0], level: 'ground' },
+		{ id: 'corner', position: [0, 40, 0], level: 'ground' },
+		{ id: 'west', position: [0, 0, 10], level: 1 },
+		{ id: 'east', position: [10, 0, 10], level: 1 },
+		{ id: 'station', position: [12, 0, 10], level: 1 }
+	];
+	const lanes: MovementLink<'lane'>[] = [
+		{ id: 'lane-a', kind: 'lane', nodeIds: ['door', 'corner'], cost: 40 },
+		{ id: 'lane-b', kind: 'lane', nodeIds: ['corner', 'station'], cost: 45 }
+	];
+	const ground = createMovementNetwork(nodes, lanes);
+	const joined = createMovementNetwork(nodes, [
+		...lanes,
+		{ id: 'interior-a', kind: 'interior', nodeIds: ['door', 'west'], cost: 10 },
+		{ id: 'cross', kind: 'skywalk', nodeIds: ['west', 'east'], cost: 10 },
+		{ id: 'interior-b', kind: 'interior', nodeIds: ['east', 'station'], cost: 2 }
+	]);
+	const route = required(stationWalk(joined, ['door'], ['station']), 'station walk');
+	expect(route.cost).toBeLessThan(
+		required(stationWalk(ground, ['door'], ['station']), 'ground walk').cost
+	);
+	expect(route.edges.map(({ id }) => id)).toEqual(['interior-a', 'cross', 'interior-b']);
+	const sketch = projectMovementRoute(
+		joined,
+		route,
+		{ lane: 'ground', interior: 'interior', skywalk: 'deck' },
+		{
+			toLocal: (x, y) => [x, y],
+			footprint: { width: 40, depth: 40 }
+		}
+	);
+	const trace = required(sketch.drawables[0].strokeSegments, 'skywalk trace');
+	expect(trace).toHaveLength(6);
+	expect([trace[0], trace[3]]).toEqual([0, 10]);
+	expect(trace[2]).toBeGreaterThan(10);
+});
+
+test('replays the complete movement network from the same seed', () => {
+	const again = readCityPaths(readBaseCity(String(base.seed)));
+	const snapshot = ({ skywalks, movement, rail, route }: typeof paths) => ({
+		nodes: skywalks.movement.nodes,
+		edges: skywalks.movement.edges,
+		portals: [...movement.portalNodeIds],
+		spans: skywalks.spans,
+		openings: skywalks.openings,
+		rail,
+		route
+	});
+	expect(snapshot(again)).toEqual(snapshot(paths));
+}, 60_000);

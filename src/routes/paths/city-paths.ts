@@ -1,3 +1,5 @@
+import type { MovementNetwork, MovementRoute } from '../../lib/domain/movement-network';
+import { readDisplayPresentation } from '../../lib/scene/focus';
 import type { CityMovementKind } from '../../lib/world/city-movement';
 import {
 	pathsFocusPreset,
@@ -22,27 +24,43 @@ const drawing: Record<CityMovementKind, MovementDrawing> = {
 	'station-dock': 'deck'
 };
 
-type CityNetwork = ReturnType<typeof readBaseCityNetwork>;
-type Movement = CityNetwork['movement'];
+const routeDrawing = { ...drawing, interior: 'interior', skywalk: 'deck' } as const;
 
-type Walk = ReturnType<Movement['network']['readRoute']>;
-
-const cheaper = (a: Walk, b: Walk) => (b && (!a || b.cost < a.cost) ? b : a);
-const longer = (a: Walk, b: Walk) => (b && (!a || b.cost > a.cost) ? b : a);
+const cheaper = <K extends string>(
+	a: MovementRoute<K> | undefined,
+	b: MovementRoute<K> | undefined
+) => (b && (!a || b.cost < a.cost) ? b : a);
+const longer = <K extends string>(
+	a: MovementRoute<K> | undefined,
+	b: MovementRoute<K> | undefined
+) => (b && (!a || b.cost > a.cost) ? b : a);
 
 /** The longest shortest walk from a house door to its nearest platform: the house the station
  * serves worst shows most of the network. Equal walks keep the first house. */
-function stationWalk(base: BaseCity, movement: Movement, rail: CityNetwork['rail']) {
-	const { network, portalNodeIds } = movement;
-	const platforms = (rail?.stations ?? [])
-		.map(({ id }) => 'station/' + id)
-		.filter((id) => network.readNode(id));
+export function stationWalk<K extends string>(
+	network: MovementNetwork<K>,
+	doors: readonly string[],
+	platforms: readonly string[]
+) {
+	type Walk = MovementRoute<K> | undefined;
+	const stops = platforms.filter((id) => network.readNode(id));
 	const nearest = (door: string) =>
-		platforms.map((platform) => network.readRoute(door, platform)).reduce<Walk>(cheaper, undefined);
-	return base.houses
-		.flatMap(({ portalId }) => portalNodeIds.get(portalId) ?? [])
-		.map(nearest)
-		.reduce<Walk>(longer, undefined);
+		stops.map((platform) => network.readRoute(door, platform)).reduce<Walk>(cheaper, undefined);
+	return doors.map(nearest).reduce<Walk>(longer, undefined);
+}
+
+function readStationAccess(
+	base: BaseCity,
+	{ movement, portalNodeIds }: ReturnType<typeof readCitySkywalks>,
+	rail: ReturnType<typeof readBaseCityNetwork>['rail']
+) {
+	const doors = base.houses.flatMap(({ portalId }) => portalNodeIds.get(portalId) ?? []);
+	const stops = (rail?.stations ?? []).map(({ id }) => 'station/' + id);
+	const route = stationWalk(movement, doors, stops);
+	const highlight = route
+		? projectMovementRoute(movement, route, routeDrawing, base.terrain).drawables
+		: [];
+	return { route, highlight };
 }
 
 /**
@@ -61,7 +79,7 @@ export function readCityPaths(base: BaseCity) {
 	);
 	const details = skywalks.spans.length ? base.readConnectionDetails(skywalks) : undefined;
 	const transit = projectTransitLine(rail, terrain);
-	const route = stationWalk(base, movement, rail);
+	const access = readStationAccess(base, skywalks, rail);
 	const counts = { lane: 0, bridge: 0, 'bridge-approach': 0, stair: 0, 'station-dock': 0 };
 	for (const { kind } of movement.network.edges) counts[kind]++;
 	return {
@@ -75,17 +93,12 @@ export function readCityPaths(base: BaseCity) {
 		],
 		skywalks,
 		tiles: details?.drawables ?? base.tiles,
-		route,
+		...access,
 		/** Number of links of each kind, and of stations on the line. */
 		counts: { ...counts, station: rail?.stations.length ?? 0, skywalk: skywalks.spans.length },
-		walkways: [
-			...projectMovement(movement.network, drawing, terrain).drawables,
-			...(details?.links ?? [])
-		],
-		transit: transit.drawables,
-		highlight: route
-			? projectMovementRoute(movement.network, route, drawing, terrain).drawables
-			: []
+		walkways: projectMovement(movement.network, drawing, terrain).drawables,
+		connections: details?.links ?? [],
+		transit: transit.drawables
 	};
 }
 
@@ -119,11 +132,22 @@ export function presentCityPaths(
 		view === 'plan' ? 'plan' : 'paths'
 	);
 	const highlight = showRoute ? paths.highlight : [];
+	const context = base.present(focus.readLevel, paths.tiles, {
+		connections: paths.connections,
+		showConnections: readDisplayPresentation(focus.readLevel('walkways')).visible
+	});
 	return {
 		focus,
-		drawables: [...base.ground, ...paths.tiles, ...paths.walkways, ...paths.transit, ...highlight],
+		drawables: [
+			...base.ground,
+			...paths.tiles,
+			...paths.connections,
+			...paths.walkways,
+			...paths.transit,
+			...highlight
+		],
 		presentation: pathsPresentation(
-			base.present(focus.readLevel, paths.tiles),
+			context,
 			paths.walkways,
 			paths.transit,
 			highlight,

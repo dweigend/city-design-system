@@ -165,10 +165,18 @@ export function readBaseCity(seedText?: number | string | null) {
 			return readCityFit(relief, readCitySubject(view, relief, points()), undefined, [0, 0]);
 		},
 		/** Styles ground and houses at true scale. `readLevel` names how each subsystem is drawn. */
-		present(readLevel: (part: string) => DisplayLevel, envelope = tiles) {
+		present(
+			readLevel: (part: string) => DisplayLevel,
+			envelope = tiles,
+			connectionLayers?: Pick<
+				Parameters<typeof cityPresentation>[0],
+				'connections' | 'showConnections'
+			>
+		) {
 			return cityPresentation({
 				terrain: ground,
 				envelope,
+				...connectionLayers,
 				members: [],
 				focus: { readLevel },
 				peak: stock.peakHeightM,

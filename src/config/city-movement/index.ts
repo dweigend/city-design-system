@@ -13,6 +13,30 @@ export const settings = defineSettings({
 		meaning: 'Length of each bank transition on the public river bridge',
 		rationale: 'Rise gently from shore to the raised water span'
 	},
+	bridgeProbeStepM: {
+		value: 1,
+		unit: 'm',
+		meaning: 'Maximum interval of terrain probes over the bridge deck footprint',
+		rationale: 'Check the full width and the miter corners for bank intrusion'
+	},
+	bridgeAbutmentLengthM: {
+		value: 5,
+		unit: 'm',
+		meaning: 'Length of each end transition where the slab seats into the bank',
+		rationale: 'Join the at-grade landing without burying the walking surface'
+	},
+	bridgeSeatToleranceM: {
+		value: 0.05,
+		unit: 'm',
+		meaning: 'Vertical tolerance where the walking surface meets the bank',
+		rationale: 'Allow minor dry-bank crossfall at the lane contact'
+	},
+	bridgeMaximumGradeRatio: {
+		value: 0.125,
+		unit: 'm/m',
+		meaning: 'Maximum grade on any bridge deck segment',
+		rationale: 'Reject spans that would need a steep release from their fixed landings'
+	},
 	bridgeFreeboardM: {
 		value: 0.35,
 		unit: 'm',

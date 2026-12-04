@@ -1,85 +1,111 @@
 import { interpolation, type Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
+import { readRibbonRim } from '../../core/mesh';
 import { accessDeckThicknessM, type MovementNode } from '../../domain/movement-network';
-import type { CitySite } from '../city-site';
+import type { CityTerrainSampler } from '../city-site';
 import { defaults } from '../../../config/city-movement';
 import { link, type Link } from './links';
 
-// Exact arithmetic: distance along the bridge starts at zero chainage.
-export function bridgeLink(
-	id: string,
-	from: MovementNode,
-	to: MovementNode,
-	via: readonly Vec3[],
-	site?: CitySite
-) {
-	const ring = [from.position, ...via, to.position];
-	const chainage = /* Exact arithmetic: route starts with zero chainage. */ [0];
-	for (let j = 1; j < ring.length; j++)
-		chainage.push(
-			chainage[j - 1] + Math.hypot(ring[j][0] - ring[j - 1][0], ring[j][1] - ring[j - 1][1])
-		);
-	const midpoints = via.map(([x, y], j): Vec3 => [
-		x,
-		y,
-		from.position[2] +
-			((to.position[2] - from.position[2]) * chainage[j + 1]) /
-				required(chainage.at(-1), 'bridge length')
-	]);
-	if (!site) return link('bridge/' + id, 'bridge', from, to, midpoints);
-	const deck = raiseBridge([from.position, ...midpoints, to.position], site);
-
-	return link('bridge/' + id, 'bridge', from, to, deck.slice(1, -1), bridgeBearings(deck, site));
+function run(a: Vec3, b: Vec3) {
+	return Math.hypot(b[0] - a[0], b[1] - a[1]);
 }
 
 function deckSegments(deck: readonly Vec3[]) {
 	let total = 0;
 	return deck.slice(1).map((end, i) => {
 		const start = deck[i];
-		const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+		const length = run(start, end);
 		const from = total;
 		total += length;
 		return { start, end, length, from, to: total };
 	});
 }
 
-function raiseBridge(deck: readonly Vec3[], site: CitySite) {
-	const segments = deckSegments(deck);
+function rampShare(at: number, length: number, ramp: number) {
+	return Math.min(1, at / ramp, (length - at) / ramp);
+}
+
+function levelDeck(path: readonly Vec3[], rampM: number) {
+	const segments = deckSegments(path);
 	const length = required(segments.at(-1), 'bridge deck length').to;
-	const { bridgeRampLengthM, bridgeFreeboardM, groundTraceStepM } = defaults;
-	const ramp = Math.min(bridgeRampLengthM, length / 2);
-	const probes = segments.flatMap(({ start, end, length: run, from, to }) => {
-		const count = Math.ceil(run / groundTraceStepM);
-		const chainages = Array.from({ length: count }, (_, i) =>
-			i + 1 === count ? to : from + (run * (i + 1)) / count
-		);
-		for (const breakM of [ramp, length - ramp]) {
-			if (breakM > from && breakM < to && !chainages.includes(breakM)) chainages.push(breakM);
-		}
-		return chainages
-			.sort((a, b) => a - b)
-			.map((chainage) => {
-				const point = interpolation(start, end, (chainage - from) / run);
-				const share = Math.min(1, chainage / ramp, (length - chainage) / ramp);
-				return { point, share, water: site.sampleGround(point[0], point[1]).waterHeight };
-			});
-	});
-	const rise = Math.max(
-		0,
-		...probes.map(({ point, water, share }) =>
-			water === undefined || share <= 0
-				? 0
-				: (water + accessDeckThicknessM + bridgeFreeboardM - point[2]) / share
-		)
-	);
+	const ramp = Math.min(rampM, length / 2);
+	const last = required(path.at(-1), 'bridge landing');
 	return [
-		deck[0],
-		...probes.slice(0, -1).map(({ point: [x, y, z], share }): Vec3 => [x, y, z + rise * share]),
-		required(deck.at(-1), 'bridge deck end')
+		{ point: path[0], at: /* Exact arithmetic: initial chainage. */ 0 },
+		...segments.flatMap(({ start, end, length: runM, from, to }) =>
+			[...new Set([ramp, length - ramp])]
+				.filter((at) => at > from && at < to)
+				.concat(to)
+				.map((at) => {
+					const [x, y] = at === to ? end : interpolation(start, end, (at - from) / runM);
+					const z = path[0][2] + ((last[2] - path[0][2]) * at) / length;
+					return { point: [x, y, z] as Vec3, at };
+				})
+		)
 	];
 }
 
-function bridgeBearings(deck: readonly Vec3[], site: CitySite): NonNullable<Link['supports']> {
+function requiredDeckTop(sample: ReturnType<CityTerrainSampler>, seat: number) {
+	const bed =
+		sample.height + accessDeckThicknessM * seat - defaults.bridgeSeatToleranceM * (1 - seat);
+	const water = sample.waterHeight;
+	return water === undefined
+		? bed
+		: Math.max(bed, water + accessDeckThicknessM + defaults.bridgeFreeboardM);
+}
+
+function raiseBridge(path: readonly Vec3[], sampleGround: CityTerrainSampler) {
+	if (path.slice(1).some((end, i) => run(path[i], end) <= 0)) return undefined;
+	const profile = levelDeck(path, defaults.bridgeRampLengthM);
+	const length = required(profile.at(-1), 'bridge deck end').at;
+	const ramp = Math.min(defaults.bridgeRampLengthM, length / 2);
+	const deck = profile.map(({ point }) => point);
+	const width = defaults.bridgeWidthM;
+	const step = defaults.bridgeProbeStepM;
+	const rims = deck.map((_, i) => readRibbonRim(deck, i, width, accessDeckThicknessM));
+	let rise = 0;
+	for (const [i, right] of rims.slice(1).entries()) {
+		const left = rims[i];
+		const rows = Math.ceil(Math.max(run(left[0], right[0]), run(left[1], right[1])) / step);
+		for (let row = 0; row <= rows; row++) {
+			const t = row / rows;
+			const a = interpolation(left[0], right[0], t);
+			const b = interpolation(left[1], right[1], t);
+			const columns = Math.max(1, Math.ceil(run(a, b) / step));
+			const at =
+				row === rows ? profile[i + 1].at : profile[i].at + (profile[i + 1].at - profile[i].at) * t;
+			const share = rampShare(at, length, ramp);
+			const seat = rampShare(at, length, defaults.bridgeAbutmentLengthM);
+			for (let col = 0; col <= columns; col++) {
+				const [x, y, z] = interpolation(a, b, col / columns);
+				const needed = requiredDeckTop(sampleGround(x, y), seat) - z;
+				if (needed <= 0) continue;
+				if (share <= 0 || !Number.isFinite(needed)) return undefined;
+				rise = Math.max(rise, needed / share);
+			}
+		}
+	}
+	const raised = profile.map(({ point: [x, y, z], at }): Vec3 => [
+		x,
+		y,
+		z + rise * rampShare(at, length, ramp)
+	]);
+	if (
+		raised
+			.slice(1)
+			.some(
+				(end, i) =>
+					Math.abs(end[2] - raised[i][2]) > run(raised[i], end) * defaults.bridgeMaximumGradeRatio
+			)
+	)
+		return undefined;
+	return raised;
+}
+
+function bridgeBearings(
+	deck: readonly Vec3[],
+	sampleGround: CityTerrainSampler
+): NonNullable<Link['supports']> {
 	const segments = deckSegments(deck);
 	const length = required(segments.at(-1), 'bridge deck length').to;
 	const count = Math.ceil(length / defaults.bridgePierIntervalM);
@@ -90,15 +116,36 @@ function bridgeBearings(deck: readonly Vec3[], site: CitySite): NonNullable<Link
 			start,
 			end,
 			from,
-			length: run
+			length: runM
 		} = required(
 			segments.find(({ to }) => to >= chainage),
 			'bridge bearing span'
 		);
-		const top = interpolation(start, end, (chainage - from) / run);
+		const top = interpolation(start, end, (chainage - from) / runM);
 		const [x, y, z] = top;
-		const { height } = site.sampleGround(x, y);
+		const { height } = sampleGround(x, y);
 		if (height < z - accessDeckThicknessM) supports.push({ base: [x, y, height], top });
 	}
 	return supports;
+}
+
+/** Profiles a bridge between fixed landing nodes. Returns undefined if the full deck and
+ * its abutments cannot clear the sampled ground and water within the maximum grade. */
+export function createCityBridge(
+	id: string,
+	from: MovementNode,
+	to: MovementNode,
+	via: readonly Vec3[],
+	sampleGround: CityTerrainSampler
+) {
+	const deck = raiseBridge([from.position, ...via, to.position], sampleGround);
+	if (!deck) return undefined;
+	return link(
+		'bridge/' + id,
+		'bridge',
+		from,
+		to,
+		deck.slice(1, -1),
+		bridgeBearings(deck, sampleGround)
+	);
 }
