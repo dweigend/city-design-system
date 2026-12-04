@@ -123,3 +123,55 @@ test('stack routes mutually bearing bodies to ground regardless of module naming
 		expect(loadPath.gravity.reactedKN).toBeCloseTo(loadPath.gravity.appliedKN);
 	}
 });
+
+test('stack reports a floating bearing cycle as unsupported without zero-length members', () => {
+	const site = squareSite('box', 5);
+	const groundA = site.space.cells.find(({ level }) => level === 0);
+	if (!groundA) throw new Error('Missing level-0 cell');
+	const groundB = readNeighbors(site.space, groundA.id)
+		.map((id) => site.space.cell(id))
+		.find((cell) => cell && cell.level === 0);
+	if (!groundB) throw new Error('Missing adjacent level-0 cell');
+	const [colA, colB] = [groundA.planCells[0], groundB.planCells[0]];
+	const cellAt = (plan: string, level: number) => {
+		const found = site.space.cells.find(
+			(cell) => cell.planCells[0] === plan && cell.level === level
+		);
+		if (!found) throw new Error(`Missing ${plan} level ${level}`);
+		return found.id;
+	};
+	const cycleAt = (base: number, [a, b, c]: readonly [string, string, string]) =>
+		new Map<string, string>([
+			[cellAt(colA, base), a],
+			[cellAt(colA, base + 1), a],
+			[cellAt(colA, base + 2), a],
+			[cellAt(colA, base + 3), a],
+			[cellAt(colB, base), a],
+			[cellAt(colB, base + 1), b],
+			[cellAt(colB, base + 2), c],
+			[cellAt(colB, base + 3), a]
+		]);
+
+	const floating = readLoadPath('stack', structureSite(site, cycleAt(1, ['a', 'b', 'c'])), []);
+	expect([...floating.unsupported].sort()).toEqual(['a', 'b', 'c']);
+	expect(floating.gravity.reactedKN).toBe(0);
+
+	for (const names of [
+		['a', 'b', 'c'],
+		['c', 'b', 'a']
+	] as const) {
+		const grounded = readLoadPath('stack', structureSite(site, cycleAt(0, names)), []);
+		expect([...grounded.unsupported]).toEqual([]);
+		expect(grounded.gravity.reactedKN).toBeCloseTo(grounded.gravity.appliedKN);
+	}
+
+	const mutualGround = new Map<string, string>([
+		[cellAt(colA, 0), 'a'],
+		[cellAt(colA, 1), 'b'],
+		[cellAt(colB, 0), 'b'],
+		[cellAt(colB, 1), 'a']
+	]);
+	const symmetric = readLoadPath('stack', structureSite(site, mutualGround), []);
+	expect([...symmetric.unsupported]).toEqual([]);
+	expect(symmetric.gravity.reactedKN).toBeCloseTo(symmetric.gravity.appliedKN);
+});

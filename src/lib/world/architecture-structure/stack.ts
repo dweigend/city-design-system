@@ -159,7 +159,10 @@ export const stack: StructuralSystem = {
 			const z = ((ranks.get(joint.id) ?? 0) + 1) * site.lattice.levelHeightM;
 			return { ...joint, position: [x, y, z] as Vec3 };
 		});
-		const graph = createMemberGraph({ joints, members: uniqueMembers(members) });
+		const directed = members.filter(
+			({ from, to }) => !to.startsWith('body/') || (ranks.get(from) ?? 0) > (ranks.get(to) ?? 0)
+		);
+		const graph = createMemberGraph({ joints, members: uniqueMembers(directed) });
 		return { graph, loads: cellLoads(layout) };
 	}
 };
