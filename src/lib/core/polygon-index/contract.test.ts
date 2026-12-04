@@ -84,3 +84,23 @@ test('tests candidate predicates at inclusive padded bounds', () => {
 	expect(index.someCandidate([], neighbor)).toBe(false);
 	expect(createPolygonIndex([]).someCandidate([[0, 0]], neighbor)).toBe(false);
 });
+
+test('includes rounded contact in both padded bound queries', () => {
+	const padding = 3.35;
+	const box = {
+		id: 'box',
+		outline: [
+			[0, -padding - 1],
+			[2, -padding - 1],
+			[2, -padding],
+			[0, -padding]
+		]
+	} as const;
+	const index = createPolygonIndex([box], padding);
+	const contact = [1, 1e-16] as const;
+	const outside = [1, 1e-12] as const;
+	expect(index.someCandidate([contact], () => true, padding)).toBe(true);
+	expect(index.readPoint(contact)).toBe(box);
+	expect(index.someCandidate([outside], () => true, padding)).toBe(false);
+	expect(index.readPoint(outside)).toBeUndefined();
+});

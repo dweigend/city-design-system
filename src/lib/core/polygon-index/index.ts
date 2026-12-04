@@ -37,14 +37,7 @@ function someCandidate<T>(
 	paddingM: number,
 	accepts: (polygon: T) => boolean
 ): boolean {
-	const { min, max } = node.box;
-	if (!(
-		query.min[0] <= max[0] + paddingM &&
-		query.max[0] >= min[0] - paddingM &&
-		query.min[1] <= max[1] + paddingM &&
-		query.max[1] >= min[1] - paddingM
-	))
-		return false;
+	if (!overlaps(node.box, query, paddingM)) return false;
 	return 'polygon' in node
 		? accepts(node.polygon)
 		: someCandidate(node.left, query, paddingM, accepts) ||

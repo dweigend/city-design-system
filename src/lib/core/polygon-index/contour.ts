@@ -17,11 +17,12 @@ export function bounds(points: readonly Vec2[]): Bounds {
 }
 
 export function overlaps(a: Bounds, b: Bounds, margin: number) {
+	// Round each separating gap directly so padded contact survives cancellation at a face.
 	return (
-		a.min[0] <= b.max[0] + margin &&
-		b.min[0] <= a.max[0] + margin &&
-		a.min[1] <= b.max[1] + margin &&
-		b.min[1] <= a.max[1] + margin
+		a.min[0] - b.max[0] <= margin &&
+		b.min[0] - a.max[0] <= margin &&
+		a.min[1] - b.max[1] <= margin &&
+		b.min[1] - a.max[1] <= margin
 	);
 }
 

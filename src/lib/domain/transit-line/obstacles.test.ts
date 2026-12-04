@@ -36,6 +36,33 @@ test('keeps tangency in the closed lateral clearance of a local guideway', () =>
 	expect(withObstacle(radius + 0.001)).toBeDefined();
 });
 
+test('rejects a guideway when its rounded obstacle distance equals the clearance', () => {
+	const radius = defaults.railWidthM / 2 + defaults.railSideClearanceM;
+	const guidewayY = 1e-16;
+	expect(
+		createStraightLevelTransitLine({
+			...localSurvey,
+			corridors: [
+				[
+					[0, guidewayY],
+					[120, guidewayY]
+				]
+			],
+			obstacles: [
+				{
+					outline: [
+						[40, -radius - 1],
+						[50, -radius - 1],
+						[50, -radius],
+						[40, -radius]
+					],
+					topM: 20
+				}
+			]
+		})
+	).toBeUndefined();
+});
+
 test('keeps edge contact for a bearing whose top and base share XY', () => {
 	const radius = defaults.railPierRadiusM + defaults.railSideClearanceM;
 	const pierX = defaults.pierIntervalM;
