@@ -179,3 +179,26 @@ test('a tree foot transfers stack load through an occupied cap only', () => {
 	expect(height('body/m2')).toBeGreaterThan(height('body/m1'));
 	expect([...grounded.unsupported]).toEqual([]);
 });
+
+test('the antiprism preset requires shared rights for both multi-parcel units and bodies', () => {
+	const own = createSite(defaultPlanGrid, 'antiprism', []);
+	const shared = createSite(defaultPlanGrid, 'antiprism');
+	const preset = createExample(own);
+	const cellParcels = (site: Site, cell: string) => site.space.cell(cell)?.parcels ?? [];
+	expect(preset.occupancy.size).toBeGreaterThan(0);
+	const units = [...preset.occupancy.keys()];
+	expect(units.filter((cell) => cellParcels(own, cell).length > 1)).toEqual([]);
+	const bodyParcels = (site: Site, cells: readonly string[]) =>
+		new Set(cells.flatMap((cell) => cellParcels(site, cell)));
+	const modules = readModuleCells(own, preset.occupancy);
+	expect([...modules].filter(([, cells]) => bodyParcels(own, cells).size > 1)).toEqual([]);
+	expect(new Set(units.flatMap((cell) => cellParcels(own, cell)))).toEqual(
+		new Set(['west', 'east'])
+	);
+	const allowed = createExample(shared);
+	const span = readModuleCells(shared, allowed.occupancy).get('m3') ?? [];
+	expect(bodyParcels(shared, span)).toEqual(new Set(['west', 'east']));
+	expect([...allowed.occupancy.keys()].some((cell) => cellParcels(shared, cell).length > 1)).toBe(
+		true
+	);
+});

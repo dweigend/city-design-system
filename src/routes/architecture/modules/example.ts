@@ -2,7 +2,12 @@ import { examplePreset } from '../../../config/module-study';
 import { readBayCells, readLoopCenter, type CellRef } from '../../../lib/domain/address-space';
 import { placeConnection, type ConnectionSpec } from './connections';
 import { readModuleBodies, toRef } from './modules';
-import { readFirstCounter, splitDisconnectedModules, type Occupancy } from './occupancy';
+import {
+	readFirstCounter,
+	rightsPermit,
+	splitDisconnectedModules,
+	type Occupancy
+} from './occupancy';
 import type { Site } from './study-site';
 
 /** What the designer has built: the occupancy, the connections placed directly and the module
@@ -55,7 +60,30 @@ function carrierExample(site: Site, occupancy: Map<CellRef, string>) {
 	if (next) occupyBay(site, occupancy, next, 0, 'm2');
 }
 
-/** The parcel preset spans the seam over two storeys and places a gangway to the tower. */
+/** Keeps permitted fills and separates a preset body when its parcel rights do not overlap. */
+function applyBuildingRights(site: Site, planned: Occupancy) {
+	const permitted = new Map<CellRef, string>();
+	let next = readFirstCounter(planned);
+	for (const [module, fills] of Map.groupBy(planned, ([, id]) => id)) {
+		const groups = [{ id: module, parcels: new Set<string>() }];
+		for (const [cell] of fills) {
+			const parcels = new Set(site.space.cell(cell)?.parcels);
+			if (!rightsPermit(site, parcels)) continue;
+			let group = groups.find((candidate) =>
+				rightsPermit(site, new Set([...candidate.parcels, ...parcels]))
+			);
+			if (!group) {
+				group = { id: `m${next++}`, parcels: new Set<string>() };
+				groups.push(group);
+			}
+			for (const parcel of parcels) group.parcels.add(parcel);
+			permitted.set(cell, group.id);
+		}
+	}
+	return splitDisconnectedModules(site, permitted, next);
+}
+
+/** Places the preset within the site’s building rights and fits a gangway where possible. */
 export function createExample(site: Site): StudyState {
 	const occupancy = new Map<CellRef, string>();
 	if (site.kind === 'carrier') carrierExample(site, occupancy);
@@ -69,7 +97,7 @@ export function createExample(site: Site): StudyState {
 					if (plan) occupyBay(site, occupancy, plan, storey, `m${index + 1}`);
 		}
 	}
-	const connected = splitDisconnectedModules(site, occupancy, readFirstCounter(occupancy));
+	const connected = applyBuildingRights(site, occupancy);
 	return {
 		...connected,
 		placed: site.kind === 'subgrid' ? placeExampleGangway(site, connected.occupancy) : []

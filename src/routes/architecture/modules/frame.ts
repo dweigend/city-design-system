@@ -40,14 +40,11 @@ export const frame: StructuralSystem = {
 			if (!cell) continue;
 			for (const plan of cell.planCells) top.set(plan, Math.max(top.get(plan) ?? -1, cell.level));
 		}
-		const keptBays = new Set(
-			space.cells.flatMap(({ bay, level, planCells }) =>
-				planCells.some((plan) => level <= (top.get(plan) ?? -1)) ? [bay] : []
-			)
-		);
 		const memberIds = new Set<string>();
-		for (const bay of keptBays)
-			for (const { id } of readLatticeBay(lattice, bay).members) memberIds.add(id);
+		for (const { id, planCellId, level } of lattice.cells) {
+			if (level > (top.get(planCellId) ?? -1)) continue;
+			for (const member of readLatticeBay(lattice, id).members) memberIds.add(member.id);
+		}
 		const rims = new Set(
 			bodies.flatMap(({ patches }) =>
 				patches.flatMap(({ vertices }) =>
