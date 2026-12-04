@@ -1,29 +1,103 @@
 import { expect, test } from 'bun:test';
+import type { Vec2 } from '../../core/geometry';
 import type { MovementNode } from '../../domain/movement-network';
 import { createStraightLevelTransitLine, railDeckThicknessM } from '../../domain/transit-line';
-import { createCitySite, type CityTerrainSampler } from '../city-site';
+import { createCitySite, readCityGrid, type CityTerrainSampler } from '../city-site';
 import { createLocalCityRailSurvey, createCityBridge } from './index';
-import { cityMovementExample } from './example';
+import { occupiedClearance } from './clearance';
+import { stationDockClear } from './links';
+import { readSurfaceBound } from './terrain-bound';
+
+function rectangle([x, y]: Vec2, [u, v]: Vec2, halfWidth: number) {
+	const run = Math.hypot(u - x, v - y);
+	const dx = run ? (halfWidth * Math.abs(v - y)) / run : halfWidth;
+	const dy = run ? (halfWidth * Math.abs(u - x)) / run : halfWidth;
+	return [
+		Math.min(x, u) - dx,
+		Math.max(x, u) + dx,
+		Math.min(y, v) - dy,
+		Math.max(y, v) + dy
+	] as const;
+}
 
 test('rejects a raised bank under the outer deck even when the bridge centerline clears', () => {
 	const from: MovementNode = { id: 'west', position: [0, 0, 2], level: 'ground' };
 	const to: MovementNode = { id: 'east', position: [40, 0, 2], level: 'ground' };
-	const flat: CityTerrainSampler = (x) =>
-		x > 4 && x < 36
-			? { height: -1, waterKind: 'river', waterClearance: -1, waterHeight: 0 }
-			: { height: 2, waterKind: null, waterClearance: 1 };
+	const flat: CityTerrainSampler = (x) => {
+		const waterClearance = Math.max(6 - x, x - 34);
+		return waterClearance < 0
+			? { height: -1, waterKind: 'river', waterClearance, waterHeight: 0 }
+			: { height: 2, waterKind: null, waterClearance };
+	};
+	const flatUpper = (minX: number, maxX: number) => (minX <= 6 || maxX >= 34 ? 2 : 0);
+	const ordinary = createCitySite(flat, {
+		readSurfaceUpperM: (a, b, half) => {
+			const [x, u] = rectangle(a, b, half);
+			return flatUpper(x, u);
+		}
+	});
 	const raised: CityTerrainSampler = (x, y) =>
-		x >= 6 && x <= 8 && y >= 1.5 ? { height: 4, waterKind: null, waterClearance: 1 } : flat(x, y);
+		x >= 6 && x <= 8 && y >= 1.5 ? { height: 4, waterKind: null, waterClearance: 0 } : flat(x, y);
+	const bank = createCitySite(raised, {
+		readSurfaceUpperM: (a, b, half) => {
+			const [x, u, , v] = rectangle(a, b, half);
+			return x <= 8 && u >= 6 && v >= 1.5 ? 4 : flatUpper(x, u);
+		}
+	});
 	expect(raised(7, 0)).toEqual(flat(7, 0));
-	expect(createCityBridge('open', from, to, [], flat)).toBeDefined();
-	expect(createCityBridge('bank', from, to, [], raised)).toBeUndefined();
+	expect(createCityBridge('open', from, to, [], ordinary)).toBeDefined();
+	expect(createCityBridge('bank', from, to, [], bank)).toBeUndefined();
 	const blockedLanding: CityTerrainSampler = (x, y) =>
 		x === 0 && y > 1 ? { height: 2.5, waterKind: null, waterClearance: 1 } : flat(x, y);
-	expect(createCityBridge('landing', from, to, [], blockedLanding)).toBeUndefined();
+	const landing = createCitySite(blockedLanding, {
+		readSurfaceUpperM: (a, b, half) => {
+			const [x, u, , v] = rectangle(a, b, half);
+			return x <= 0 && u >= 0 && v > 1 ? 2.5 : flatUpper(x, u);
+		}
+	});
+	expect(createCityBridge('landing', from, to, [], landing)).toBeUndefined();
+});
+
+function spikeTerrain(peak: Vec2, height: number) {
+	const ground: CityTerrainSampler = (x, y) => ({
+		height: x === peak[0] && y === peak[1] ? height : 0,
+		waterKind: null,
+		waterClearance: Infinity
+	});
+	const site = createCitySite(ground, {
+		readSurfaceUpperM: (a, b, half) => {
+			const [x, u, y, v] = rectangle(a, b, half);
+			return x <= peak[0] && u >= peak[0] && y <= peak[1] && v >= peak[1] ? height : 0;
+		}
+	});
+	return { site, ground };
+}
+
+test('the bridge area bound catches a crest between one-meter probes', () => {
+	const from: MovementNode = { id: 'west', position: [0, 0, 2.93], level: 'ground' };
+	const to: MovementNode = { id: 'east', position: [40, 0, 2.93], level: 'ground' };
+	const { site, ground } = spikeTerrain([10.5, 1], 10);
+	const flat = createCitySite(() => ({ height: 0, waterKind: null, waterClearance: Infinity }), {
+		readSurfaceUpperM: () => 0
+	});
+	expect(createCityBridge('clear', from, to, [], flat)).toBeDefined();
+	expect(createCityBridge('spike', from, to, [], site)).toBeUndefined();
+	expect(createCityBridge('unbounded', from, to, [], createCitySite(ground))).toBeUndefined();
+});
+
+test('the full dock width catches a crest between its centerline and edge', () => {
+	const top: MovementNode = { id: 'stair', position: [0, 0, 10], level: 2 };
+	const platform: MovementNode = { id: 'platform', position: [10, 0, 10], level: 2 };
+	const { site, ground } = spikeTerrain([5.5, 0.8], 20);
+	const clear = occupiedClearance(() => []);
+	expect(ground(5.5, 0).height).toBe(0);
+	expect(ground(5.5, 1.6).height).toBe(0);
+	expect(stationDockClear(top, platform, () => 0, clear)).toBe(true);
+	expect(stationDockClear(top, platform, readSurfaceBound(site), clear)).toBe(false);
 });
 
 test('requires a conservative alternate terrain bound and clears a crest between rail probes', () => {
-	const { layout } = cityMovementExample();
+	const layout = readCityGrid(createCitySite(), 500);
 	const crestM = 20;
 	const heightAt = (x: number) => Math.max(0, crestM - 100 * Math.abs(x - 2));
 	const ground: CityTerrainSampler = (x) => ({

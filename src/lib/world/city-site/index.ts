@@ -134,7 +134,7 @@ function siteParams(citySize?: number, seed?: number) {
 export type CitySiteOptions = Readonly<{
 	terrainRevision?: () => string | Key;
 	/** Conservative terrain and water elevation bound over a closed swept strip, in meters.
-	 * A zero half-width requests the centerline only. Required for alternate-terrain local rail. */
+	 * A zero half-width requests the centerline only. Used by elevated infrastructure on alternate terrain. */
 	readSurfaceUpperM?: (start: Vec2, end: Vec2, halfWidthM: number) => number;
 	recipe?: CityRecipeInput;
 }>;

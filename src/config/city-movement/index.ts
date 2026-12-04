@@ -19,6 +19,18 @@ export const settings = defineSettings({
 		meaning: 'Maximum interval of terrain probes over the bridge deck footprint',
 		rationale: 'Check the full width and the miter corners for bank intrusion'
 	},
+	bridgeClearanceResolutionM: {
+		value: 0.01,
+		unit: 'm',
+		meaning: 'Smallest bridge footprint patch checked against the surface bound',
+		rationale: 'Reject spans whose clearance cannot be certified near a fixed landing'
+	},
+	bridgeClearanceReserveM: {
+		value: 0.05,
+		unit: 'm',
+		meaning: 'Additional crown rise tried when the sampled profile cannot be certified',
+		rationale: 'Reserve clearance for the area bound without relaxing the grade limit'
+	},
 	bridgeAbutmentLengthM: {
 		value: 5,
 		unit: 'm',

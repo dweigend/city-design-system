@@ -130,6 +130,24 @@ function clearsTerrain(span: VerticalSpan, upperM: VerticalMatchInput['terrainUp
 	return true;
 }
 
+function validateFacingThreshold(minimum: number | undefined) {
+	if (minimum !== undefined && (!Number.isFinite(minimum) || minimum <= 0 || minimum > 1))
+		throw new RangeError('Expected a positive pedestrian facing threshold up to 1');
+}
+
+function spanClearance(
+	obstacles: readonly VerticalSolid[],
+	terrainUpperM: VerticalMatchInput['terrainUpperM']
+) {
+	const solidIndex = createPolygonIndex(obstacles);
+	return (span: VerticalSpan, spans: readonly VerticalSpan[]) => {
+		if (solidIndex.someCandidate(span.sweep.outline, (solid) => obstructs(span.sweep, solid)))
+			return false;
+		if (spans.some(({ sweep }) => obstructs(span.sweep, sweep))) return false;
+		return clearsTerrain(span, terrainUpperM);
+	};
+}
+
 /** Fully rematches the supplied active snapshot in role, distance and canonical pair order.
  * Each accepted span reserves both endpoints and both openings together. */
 export function createVerticalMatches({
@@ -140,14 +158,8 @@ export function createVerticalMatches({
 	oneSpanPerPair = false,
 	minimumPeopleNormalDot
 }: VerticalMatchInput) {
-	if (
-		minimumPeopleNormalDot !== undefined &&
-		(!Number.isFinite(minimumPeopleNormalDot) ||
-			minimumPeopleNormalDot <= 0 ||
-			minimumPeopleNormalDot > 1)
-	)
-		throw new RangeError('Expected a positive pedestrian facing threshold up to 1');
-	const solidIndex = createPolygonIndex(obstacles);
+	validateFacingThreshold(minimumPeopleNormalDot);
+	const clears = spanClearance(obstacles, terrainUpperM);
 	const reserved = new Set<string>();
 	const coreFaces = new Map<string, number>();
 	const core = (port: BuildingPort) => encodeKey([port.object.owner, port.cellId]);
@@ -168,10 +180,7 @@ export function createVerticalMatches({
 			)
 		)
 			continue;
-		if (solidIndex.someCandidate(span.sweep.outline, (solid) => obstructs(span.sweep, solid)))
-			continue;
-		if (spans.some(({ sweep }) => obstructs(span.sweep, sweep))) continue;
-		if (!clearsTerrain(span, terrainUpperM)) continue;
+		if (!clears(span, spans)) continue;
 		for (const port of span.ports) {
 			reserved.add(port.id);
 			coreFaces.set(core(port), port.side);

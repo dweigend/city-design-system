@@ -1,9 +1,9 @@
 import { accessDeckThicknessM, accessObjectParams } from '../../domain/movement-network';
-import type { CitySite } from '../city-site';
 import type { occupiedClearance } from './clearance';
-import type { Vec2, Vec3 } from '../../core/geometry';
+import type { Vec3 } from '../../core/geometry';
 import type { MovementLink, MovementNode } from '../../domain/movement-network';
 import { defaults } from '../../../config/city-movement';
+import type { TerrainSurfaceBound } from './terrain-bound';
 
 /** The movement roles supplied by the city adapter. */
 export type CityMovementKind = 'lane' | 'bridge-approach' | 'bridge' | 'stair' | 'station-dock';
@@ -57,29 +57,24 @@ export function raised(node: MovementNode, level: number, z: number): MovementNo
 export function stationDockClear(
 	top: MovementNode,
 	platform: MovementNode,
-	site: CitySite,
-	readSpanUpperM: (from: Vec2, to: Vec2) => number,
-	clear: ReturnType<typeof occupiedClearance>
+	readSpanUpperM: TerrainSurfaceBound | undefined,
+	clear?: ReturnType<typeof occupiedClearance>
 ) {
 	const [x, y, z] = top.position;
 	const [a, b] = platform.position;
 	const width = accessObjectParams.walkway.width.default / 2;
-	const run = Math.hypot(a - x, b - y);
-	if (run === 0) return true;
+	if (x === a && y === b) return true;
 	const underside = z - accessDeckThicknessM;
-	const dx = (-(b - y) * width) / run;
-	const dy = ((a - x) * width) / run;
-	if (
-		!clear(
+	const buildingsClear =
+		!clear ||
+		clear(
 			underside,
 			/* Exact arithmetic: ship the surveyed level without vertical offset. */ 0,
 			width
-		)(top.position, platform.position)
-	)
-		return false;
-	return /* Exact arithmetic: the centerline and the edges of the deck. */ [-1, 0, 1].every(
-		(side) =>
-			readSpanUpperM([x + dx * side, y + dy * side], [a + dx * side, b + dy * side]) < underside &&
-			site.sampleGround(a + dx * side, b + dy * side).height < underside
+		)(top.position, platform.position);
+	return (
+		buildingsClear &&
+		readSpanUpperM !== undefined &&
+		readSpanUpperM([x, y], [a, b], width) < underside
 	);
 }

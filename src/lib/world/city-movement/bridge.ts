@@ -2,9 +2,11 @@ import { interpolation, type Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { readRibbonRim } from '../../core/mesh';
 import { accessDeckThicknessM, type MovementNode } from '../../domain/movement-network';
-import type { CityTerrainSampler } from '../city-site';
+import type { CitySite, CityTerrainSampler } from '../city-site';
 import { defaults } from '../../../config/city-movement';
 import { link, type Link } from './links';
+import { readSurfaceBound, type TerrainSurfaceBound } from './terrain-bound';
+import { bridgeClears } from './bridge-clearance';
 
 function run(a: Vec3, b: Vec3) {
 	return Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -54,7 +56,7 @@ function requiredDeckTop(sample: ReturnType<CityTerrainSampler>, seat: number) {
 		: Math.max(bed, water + accessDeckThicknessM + defaults.bridgeFreeboardM);
 }
 
-function raiseBridge(path: readonly Vec3[], sampleGround: CityTerrainSampler) {
+function raisedBridgeProfiles(path: readonly Vec3[], sampleGround: CityTerrainSampler) {
 	if (path.slice(1).some((end, i) => run(path[i], end) <= 0)) return undefined;
 	const profile = levelDeck(path, defaults.bridgeRampLengthM);
 	const length = required(profile.at(-1), 'bridge deck end').at;
@@ -85,21 +87,50 @@ function raiseBridge(path: readonly Vec3[], sampleGround: CityTerrainSampler) {
 			}
 		}
 	}
-	const raised = profile.map(({ point: [x, y, z], at }): Vec3 => [
-		x,
-		y,
-		z + rise * rampShare(at, length, ramp)
+	const endZ = required(path.at(-1), 'bridge landing')[2];
+	const baseGrade = Math.abs(endZ - path[0][2]) / length;
+	const maximumRise = (defaults.bridgeMaximumGradeRatio - baseGrade) * ramp;
+	const allowedRise = maximumRise - length * Number.EPSILON;
+	const lifts = new Set([
+		rise,
+		Math.min(allowedRise, rise + defaults.bridgeClearanceReserveM),
+		allowedRise
 	]);
-	if (
-		raised
-			.slice(1)
-			.some(
-				(end, i) =>
-					Math.abs(end[2] - raised[i][2]) > run(raised[i], end) * defaults.bridgeMaximumGradeRatio
+	return {
+		length,
+		profiles: [...lifts]
+			.filter((lift) => lift >= rise)
+			.map((lift) =>
+				profile.map(({ point: [x, y, z], at }) => ({
+					point: [x, y, z + lift * rampShare(at, length, ramp)] as Vec3,
+					at
+				}))
 			)
-	)
-		return undefined;
-	return raised;
+	};
+}
+
+function gradeFits(deck: readonly Vec3[]) {
+	return deck
+		.slice(1)
+		.every(
+			(end, i) =>
+				Math.abs(end[2] - deck[i][2]) <= run(deck[i], end) * defaults.bridgeMaximumGradeRatio
+		);
+}
+
+function clearBridge(
+	path: readonly Vec3[],
+	sampleGround: CityTerrainSampler,
+	surfaceUpperM: TerrainSurfaceBound
+) {
+	const survey = raisedBridgeProfiles(path, sampleGround);
+	if (!survey) return undefined;
+	for (const profile of survey.profiles) {
+		const deck = profile.map(({ point }) => point);
+		if (gradeFits(deck) && bridgeClears(profile, survey.length, sampleGround, surfaceUpperM))
+			return deck;
+	}
+	return undefined;
 }
 
 function bridgeBearings(
@@ -130,15 +161,18 @@ function bridgeBearings(
 }
 
 /** Profiles a bridge between fixed landing nodes. Returns undefined if the full deck and
- * its abutments cannot clear the sampled ground and water within the maximum grade. */
+ * its abutments cannot be certified against the surface bound within the maximum grade. */
 export function createCityBridge(
 	id: string,
 	from: MovementNode,
 	to: MovementNode,
 	via: readonly Vec3[],
-	sampleGround: CityTerrainSampler
+	site: Pick<CitySite, 'sampleGround' | 'readSurfaceUpperM' | 'valley'>
 ) {
-	const deck = raiseBridge([from.position, ...via, to.position], sampleGround);
+	const surfaceUpperM = readSurfaceBound(site);
+	if (!surfaceUpperM) return undefined;
+	const { sampleGround } = site;
+	const deck = clearBridge([from.position, ...via, to.position], sampleGround, surfaceUpperM);
 	if (!deck) return undefined;
 	return link(
 		'bridge/' + id,

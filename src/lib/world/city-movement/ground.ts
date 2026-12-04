@@ -63,7 +63,7 @@ export function groundLanes(site: CitySite, layout: CityGrid, publicCrossing?: P
 		const via = span
 			? []
 			: path.nodeIds.slice(1, -1).map((id) => required(points.get(id), 'bridge node'));
-		const bridge = createCityBridge(id, from, to, via, site.sampleGround);
+		const bridge = createCityBridge(id, from, to, via, site);
 		if (bridge) links.push(bridge);
 	}
 	return { nodes, frontage, portalNodeIds, links, clear };
@@ -86,7 +86,7 @@ function appendPublicCrossing(
 		from,
 		to,
 		tail.map(({ position }) => position),
-		site.sampleGround
+		site
 	);
 	if (!bridge) return;
 	nodes.set(a.id, from);

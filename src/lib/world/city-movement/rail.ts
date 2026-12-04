@@ -13,6 +13,7 @@ import { stairSurvey } from './stairs';
 import { raised, stationDockClear } from './links';
 import type { groundSurvey } from './ground';
 import { localCorridors, regionalCorridors } from './rail-corridors';
+import { readRailGround, readSurfaceBound } from './terrain-bound';
 
 /** Caller-selected rail survey origin, station catchment centres and terrain upper bounds. */
 export type CityRailOptions = Readonly<{
@@ -22,26 +23,6 @@ export type CityRailOptions = Readonly<{
 	/** Survey low corridors across the occupied window instead of the regional alignment. */
 	local?: boolean;
 }>;
-
-export function readRailGround(site: CitySite, x: number, y: number) {
-	const sample = site.sampleGround(x, y);
-	// City terrain uses positive infinity on dry ground to mean there is no nearby water.
-	const dryClearanceM =
-		sample.waterKind === null && sample.waterClearance === Infinity
-			? Number.MAX_VALUE
-			: sample.waterClearance;
-	if (
-		!Number.isFinite(sample.height) ||
-		!Number.isFinite(dryClearanceM) ||
-		(sample.waterKind !== null && !Number.isFinite(sample.waterHeight))
-	)
-		throw new RangeError(`Expected finite rail terrain at (${x}, ${y})`);
-	return {
-		heightM:
-			sample.waterKind === null ? sample.height : Math.max(sample.height, sample.waterHeight),
-		dryClearanceM
-	};
-}
 
 export function cityRail(
 	site: CitySite,
@@ -119,25 +100,23 @@ export function cityRail(
 		: columnClearance(columns, layout.datumZ, levelHeightM);
 	const stair = stairSurvey(site, ground.clear, clear);
 	const nodes = new Map([...ground.nodes.values()].map((node) => [node.id, node]));
-	const access = new Map<string, boolean>();
+	const stairAccess = new Map<string, boolean>();
+	const dockSurfaceBound = readSurfaceBound(site);
 	return createStraightLevelTransitLine({
 		readSpanUpperM: options.readSpanUpperM,
 		acceptsApproach({ id }, platform) {
 			const z = platform[2];
-			const key = buildingSolids ? JSON.stringify([id, ...platform]) : id + '/' + z;
-			const cached = access.get(key);
-			if (cached !== undefined) return cached;
 			const node = nodes.get(id);
 			if (!node) return false;
 			const level = Math.round((z - layout.datumZ) / levelHeightM);
 			const top = raised(node, level, z);
+			const key = id + '/' + z;
+			const usable = stairAccess.get(key) ?? Boolean(stair(id, node, top));
+			stairAccess.set(key, usable);
 			const destination = { ...top, id: 'rail-platform', position: platform };
-			const usable =
-				Boolean(stair(id, node, top)) &&
-				(buildingSolids === undefined ||
-					stationDockClear(top, destination, site, options.readSpanUpperM, clear));
-			access.set(key, usable);
-			return usable;
+			return (
+				usable && stationDockClear(top, destination, dockSurfaceBound, buildingSolids && clear)
+			);
 		},
 		corridors,
 		...(options.local && {
