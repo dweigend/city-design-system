@@ -1,5 +1,6 @@
 import { createStripSpace, type Parcel } from '../../../lib/domain/cell-space';
 import { defaults, interpretations } from '../../../config/module-study';
+import { readGeometricSides, readOppositeSide } from './sides';
 
 /** One storey of one bay, addressed by fine cell and zero-based storey. */
 export type Bay = Readonly<{ cellId: string; storey: number }>;
@@ -75,11 +76,32 @@ export function readGrowthBays(grid: ModuleGrid, occupied: ReadonlySet<string>):
 /** Adds a module to an empty supported bay or removes it from an occupied one. Removal never
  * cascades: modules left without support are reported by `readModules`. */
 export function toggleModule(grid: ModuleGrid, occupied: ReadonlySet<string>, bay: Bay) {
+	const { cellId, storey } = bay;
+	if (!grid.cells.has(cellId) || !Number.isInteger(storey) || storey < 0)
+		throw new RangeError(`Unknown study bay ${bayKey(bay)}`);
+	if (storey >= storeyCount(grid)) throw new RangeError(`Study bay above the grid ${bayKey(bay)}`);
 	const key = bayKey(bay);
 	const next = new Set(occupied);
 	if (next.has(key)) next.delete(key);
-	else if (isSupported(grid, occupied, bay) && grid.cells.has(bay.cellId)) next.add(key);
+	else if (isSupported(grid, occupied, bay)) next.add(key);
 	return next as ReadonlySet<string>;
+}
+
+/** Places bays from the bottom up, keeping each only when the support rule carries it at that
+ * moment. Bays outside the grid are skipped. */
+export function placeBottomUp(grid: ModuleGrid, bays: Iterable<Bay>): ReadonlySet<string> {
+	const fitting = [...bays].filter(
+		({ cellId, storey }) =>
+			grid.cells.has(cellId) &&
+			Number.isInteger(storey) &&
+			storey >= 0 &&
+			storey < storeyCount(grid)
+	);
+	let occupied: ReadonlySet<string> = new Set();
+	for (const bay of fitting.toSorted((a, b) => a.storey - b.storey))
+		if (!occupied.has(bayKey(bay)) && isSupported(grid, occupied, bay))
+			occupied = toggleModule(grid, occupied, bay);
+	return occupied;
 }
 
 /** Occupied bays in key order with their support state. */
@@ -94,7 +116,13 @@ export function readModules(grid: ModuleGrid, occupied: ReadonlySet<string>) {
 export type Connector =
 	| Readonly<{ kind: 'collar'; cellId: string; side: number; storey: number }>
 	| Readonly<{ kind: 'stack-collar'; cellId: string; storey: number }>
-	| Readonly<{ kind: 'gangway'; cellId: string; sides: readonly [number, number]; storey: number }>
+	| Readonly<{
+			kind: 'gangway';
+			cellId: string;
+			/** Geometric side indices, see `readGeometricSides`. */
+			sides: readonly [number, number];
+			storey: number;
+	  }>
 	| Readonly<{ kind: 'slab'; cellId: string; storey: number }>;
 
 /** Derives every connector from the occupancy, never by hand: a collar where two modules touch
@@ -138,13 +166,21 @@ function readGangways(grid: ModuleGrid, has: Occupied): Connector[] {
 	);
 }
 
+/** The first pair of opposite geometric sides with a module across each, by the one opposite
+ * rule of `readOppositeSide`. Indices refer to `readGeometricSides(cell)`. */
 function oppositeOccupied(grid: ModuleGrid, bay: Bay, has: Occupied) {
-	const neighbours = sideNeighbours(grid, bay);
-	const count = neighbours.length;
-	if (count % 2) return undefined;
-	for (let side = 0; side < count / 2; side++) {
-		const across = side + count / 2;
-		if (has(neighbours[side]) && has(neighbours[across])) return [side, across] as const;
+	const cell = grid.cells.get(bay.cellId);
+	if (!cell) return undefined;
+	const sides = readGeometricSides(cell);
+	const across = (side: number) =>
+		sides[side].segments.some((segment) => {
+			const neighbour = cell.sides[segment].neighbour;
+			return neighbour !== null && has({ cellId: neighbour, storey: bay.storey });
+		});
+	for (const side of sides.keys()) {
+		const opposite = readOppositeSide(sides, side);
+		if (opposite !== undefined && across(side) && across(opposite))
+			return [side, opposite] as const;
 	}
 	return undefined;
 }

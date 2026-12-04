@@ -4,7 +4,7 @@ import { readMemberPrimary } from '../../../lib/domain/structure';
 import { parcelShapes } from '../../../lib/scene/architecture-projection';
 import { defaults, parcelChoices } from '../../../config/module-study';
 import { createModuleObject } from './parts';
-import { pickBay } from './projection';
+import { pickBay } from './pick';
 import { createModuleFrame } from './frame';
 import { readCellLine, readSketchOccupancy } from './sketch';
 import {

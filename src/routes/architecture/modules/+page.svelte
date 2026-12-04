@@ -11,8 +11,9 @@
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import ChapterHeader from '../../ChapterHeader.svelte';
 	import StageViewer from '../../StageViewer.svelte';
-	import { createClickTracker } from '../../blocks/pick';
-	import { pickBay, projectModuleStudy } from './projection';
+	import { createClickTracker } from '../../click-tracker';
+	import { pickBay } from './pick';
+	import { projectModuleStudy } from './projection';
 	import { readSketchOccupancy } from './sketch';
 	import { createModuleGrid, fitOccupancy, toggleModule } from './study';
 
@@ -25,20 +26,29 @@
 	};
 	const click = createClickTracker(defaults.clickSlopPx);
 
-	let shape = $state<(typeof parcelChoices)[number]>(parcelChoices[0]);
+	type Shape = (typeof parcelChoices)[number];
+	const sketchOn = (shape: Shape, storeys: number) =>
+		readSketchOccupancy(createModuleGrid(parcelShapes[shape].parcel, storeys));
+
+	let shape = $state<Shape>(parcelChoices[0]);
 	let storeys = $state<number>(defaults.frameStoreys);
 	let dragStoreys = $derived(storeys);
 	let view = $state<View>('iso');
 	const parcel = $derived(parcelShapes[shape].parcel);
 	const grid = $derived(createModuleGrid(parcel, storeys));
-	let occupied = $state<ReadonlySet<string>>(new Set());
-	let placedOn = '';
-	$effect.pre(() => {
-		const current = grid;
-		if (placedOn === shape) occupied = fitOccupancy(current, occupied);
-		else occupied = readSketchOccupancy(current);
-		placedOn = shape;
-	});
+	let occupied = $state<ReadonlySet<string>>(sketchOn(parcelChoices[0], defaults.frameStoreys));
+
+	function setShape(value: string) {
+		const next = parcelChoices.find((choice) => choice === value);
+		if (!next || next === shape) return;
+		shape = next;
+		occupied = readSketchOccupancy(grid);
+	}
+
+	function setStoreys(value: number) {
+		storeys = value;
+		occupied = fitOccupancy(grid, occupied);
+	}
 	const drawables = $derived(projectModuleStudy(grid, parcel, occupied));
 
 	function pick({ event, ray }: GroundPointer) {
@@ -68,14 +78,19 @@
 	{/snippet}
 	{#snippet sections(portalTo)}
 		<SidebarSection value="modules" label="Parcel">
-			<Select label="Parcel" {portalTo} items={shapes} bind:value={shape} />
+			<Select
+				label="Parcel"
+				{portalTo}
+				items={shapes}
+				bind:value={() => shape, (value: string) => setShape(value)}
+			/>
 			<Slider
 				label="Storeys"
 				min={storeyBounds.min}
 				max={storeyBounds.max}
 				step={1}
 				bind:value={dragStoreys}
-				onCommit={(value: number) => (storeys = value)}
+				onCommit={setStoreys}
 			/>
 			<Button label="Reset" onclick={() => (occupied = readSketchOccupancy(grid))} />
 		</SidebarSection>

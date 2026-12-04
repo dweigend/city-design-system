@@ -96,6 +96,19 @@ export const settings = defineSettings({
 		meaning: 'Camera elevation of the study',
 		rationale: 'Low enough to read storeys as in the sketch, high enough to see the decks.'
 	},
+	collinearSine: {
+		value: 1e-9,
+		unit: 'ratio',
+		meaning: 'Largest sine between two ring segments that still merge into one geometric side',
+		rationale: 'Merges seam corners that lie on a straight cell side, exact up to rounding.'
+	},
+	oppositeMinCosine: {
+		value: 0.5,
+		unit: 'ratio',
+		meaning: 'Least anti-parallel cosine of two outward normals that face each other',
+		rationale:
+			'Accepts the skewed opposite sides of trapezoid strips, rejects sides at 60° or more.'
+	},
 	fitFill: {
 		value: 0.82,
 		unit: 'ratio',
@@ -128,6 +141,11 @@ export const interpretations: Readonly<{
 	/** Subdivision: frontage strips of the shared cell space (GRID-1), one bay per strip cell. */
 	subdivision: 'strips'
 };
+
+/** The sketch as storeys per position along one line of bays: left stack, the empty bay the
+ * gangway spans, middle stack, and the horizontal run. The left stack shares one storey with the
+ * middle stack, so exactly one gangway derives; its top stands above a three-storey frame. */
+export const sketchPreset: readonly (readonly number[])[] = [[2, 3], [], [0, 1, 2], [1], [1]];
 
 /** Parcel samples offered on the page: one orthogonal, two irregular. */
 export const parcelChoices = ['rectangle', 'trapezoid', 'ell'] as const;

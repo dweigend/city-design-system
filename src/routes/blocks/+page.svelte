@@ -42,7 +42,8 @@
 		type SlotId,
 		type SlotMaterials
 	} from './materials';
-	import { createClickTracker, pickNearest } from './pick';
+	import { createClickTracker } from '../click-tracker';
+	import { pickNearest } from './pick';
 
 	let { data }: { data: { catalogue: ModuleRow[] } } = $props();
 	const chapter = chapterAt('/blocks');

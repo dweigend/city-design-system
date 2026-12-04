@@ -2,6 +2,7 @@ import type { Vec2 } from '../../../lib/core/geometry';
 import { PlaceableObject, type Part } from '../../../lib/core/object';
 import { readStoreyElevation, type FineCell, type Parcel } from '../../../lib/domain/cell-space';
 import { defaults } from '../../../config/module-study';
+import { readGeometricSides } from './sides';
 import { bayKey, type Bay, type Connector, type ModuleGrid } from './study';
 
 /** Geometry slots of the study; scene-side surfaces assign color and material. */
@@ -54,12 +55,15 @@ function scaleRing(ring: readonly Vec2[], ratio: number): Vec2[] {
 	return ring.map((point) => add(centre, mul(sub(point, centre), ratio)));
 }
 
-/** The middle share of one cell side, in ring order. */
-function sideSpan(cell: FineCell, side: number, ratio: number): [Vec2, Vec2] {
-	const from = cell.quad[side];
-	const to = cell.quad[(side + 1) % cell.quad.length];
+/** The middle share of a segment, in its own direction. */
+function span(from: Vec2, to: Vec2, ratio: number): [Vec2, Vec2] {
 	const middle = mul(add(from, to), 1 / 2);
 	return [add(middle, mul(sub(from, middle), ratio)), add(middle, mul(sub(to, middle), ratio))];
+}
+
+/** The middle share of one cell side, in ring order. */
+function sideSpan(cell: FineCell, side: number, ratio: number): [Vec2, Vec2] {
+	return span(cell.quad[side], cell.quad[(side + 1) % cell.quad.length], ratio);
 }
 
 /** Vertical extent of a module in its bay: on the deck, below the headroom gap. */
@@ -80,10 +84,16 @@ function cellOf(grid: ModuleGrid, cellId: string) {
 	return cell;
 }
 
-function modulePart(grid: ModuleGrid, bay: Bay, slot: Slot): Part {
+/** The displayed body of a module or growth bay: the bay ring inset by `moduleInsetM`, on its
+ * deck and below the headroom gap. Picking tests the same prism. */
+export function readModulePrism(grid: ModuleGrid, bay: Bay) {
 	const { base, top } = moduleBounds(grid, bay.storey);
-	const ring = insetRing(cellOf(grid, bay.cellId).quad, defaults.moduleInsetM);
-	return prism(`${slot}/${bayKey(bay)}`, slot, ring, base, top);
+	const polygon = insetRing(cellOf(grid, bay.cellId).quad, defaults.moduleInsetM);
+	return { kind: 'prism', polygon, base, top } as const;
+}
+
+function modulePart(grid: ModuleGrid, bay: Bay, slot: Slot): Part {
+	return { id: `${slot}/${bayKey(bay)}`, slot, shape: readModulePrism(grid, bay) };
 }
 
 function collarPart(grid: ModuleGrid, connector: Extract<Connector, { kind: 'collar' }>): Part {
@@ -119,19 +129,18 @@ function deckPart(grid: ModuleGrid, connector: Extract<Connector, { kind: 'slab'
 	);
 }
 
-/** A walkway from the middle of one occupied side to the opposite one, reaching both module faces. */
+/** A walkway across the empty bay between the middles of two opposite geometric sides. It ends
+ * flush at the bay edges, where the neighbouring decks begin, so it never overlaps them. */
 function gangwayPart(grid: ModuleGrid, connector: Extract<Connector, { kind: 'gangway' }>): Part {
-	const cell = cellOf(grid, connector.cellId);
-	const [first, second] = connector.sides.map((side) => {
-		const [a, b] = sideSpan(cell, side, defaults.gangwayWidthRatio);
-		const outward = mul(inward(a, b), -defaults.moduleInsetM);
-		return [add(a, outward), add(b, outward)];
-	});
+	const sides = readGeometricSides(cellOf(grid, connector.cellId));
+	const ring = connector.sides
+		.toSorted((a, b) => a - b)
+		.flatMap((side) => span(sides[side].from, sides[side].to, defaults.gangwayWidthRatio));
 	const base = readStoreyElevation(grid.space, connector.storey);
 	return prism(
 		`gangway/${JSON.stringify(connector)}`,
 		'gangway',
-		[...first, ...second],
+		ring,
 		base,
 		base + defaults.moduleDeckThicknessM
 	);
