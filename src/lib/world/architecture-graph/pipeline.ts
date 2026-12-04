@@ -1,0 +1,141 @@
+import {
+	createGraphEvaluator,
+	createOpRegistry,
+	type GraphDoc,
+	type GraphOptions,
+	type Op
+} from '../../core/dataflow';
+import { readModuleBodies, type Occupancy } from '../../domain/module-body';
+import type { ConnectionSite } from '../../domain/module-connection';
+import type { ArchitectureSite } from '../architecture-site';
+import type { StructureSite } from '../architecture-structure';
+import { operations, type AddressSpaceParameters } from './operations';
+
+type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
+type OccupiedSite = Readonly<{ connectionSite: ConnectionSite; structureSite: StructureSite }>;
+
+function occupiedSite(
+	{ site, occupancy }: OccupiedSiteInput,
+	bodies?: StructureSite['bodies']
+): OccupiedSite {
+	const moduleSite = { ...site, rights: site.rights ?? [] };
+	const occupied = {
+		site: moduleSite,
+		occupancy,
+		bodies: bodies ?? readModuleBodies(moduleSite, occupancy)
+	};
+	return { connectionSite: occupied, structureSite: occupied };
+}
+
+// The pipeline composes existing addressed cells and occupancy before the connector and bearing ops.
+const occupiedSiteOp = {
+	id: 'occupied-site',
+	ports: { inputs: ['site', 'occupancy'], outputs: ['connectionSite', 'structureSite'] },
+	version: '1',
+	portSpecs: {
+		inputs: [
+			{ name: 'site', kind: 'site' },
+			{ name: 'occupancy', kind: 'occupancy' }
+		],
+		outputs: [
+			{ name: 'connectionSite', kind: 'connection-site' },
+			{ name: 'structureSite', kind: 'structure-site' }
+		]
+	},
+	run: (input) => ({ ok: true, value: occupiedSite(input) }),
+	checkpoint: {
+		save: ({ structureSite }) => structureSite.bodies,
+		restore: (snapshot, input) => occupiedSite(input, snapshot as StructureSite['bodies'])
+	}
+} satisfies Op<OccupiedSiteInput, OccupiedSite, undefined>;
+
+/** Registry for the architecture pipeline, including its occupancy adapter. */
+export const architecturePipelineRegistry = createOpRegistry([...operations, occupiedSiteOp]);
+
+/** Settings for the plan, connection, and bearing stages in the shared pipeline. */
+export type ArchitecturePipelineParameters = Readonly<{
+	addressSpace: AddressSpaceParameters;
+	suggestions: boolean;
+	system: string;
+}>;
+
+/** Wires the plan, occupancy and placements through addressing, connections, bearings and gravity. */
+export function createArchitecturePipelineDoc({
+	addressSpace,
+	suggestions,
+	system
+}: ArchitecturePipelineParameters): GraphDoc {
+	return {
+		format: 'dataflow/1',
+		nodes: [
+			{ id: 'address-space', op: 'address-space', params: addressSpace },
+			{ id: 'occupied-site', op: 'occupied-site' },
+			{ id: 'connect', op: 'connect', params: { suggestions } },
+			{ id: 'bear', op: 'bear', params: { system } },
+			{ id: 'gravity', op: 'gravity' }
+		],
+		inputs: [
+			{ id: 'plan', kind: 'plan', to: { node: 'address-space', port: 'plan' } },
+			{ id: 'occupancy', kind: 'occupancy', to: { node: 'occupied-site', port: 'occupancy' } },
+			{ id: 'placed', kind: 'connection-specs', to: { node: 'connect', port: 'placed' } }
+		],
+		edges: [
+			{
+				id: 'addressed-site',
+				from: { node: 'address-space', port: 'site' },
+				to: { node: 'occupied-site', port: 'site' }
+			},
+			{
+				id: 'connection-site',
+				from: { node: 'occupied-site', port: 'connectionSite' },
+				to: { node: 'connect', port: 'site' }
+			},
+			{
+				id: 'structure-site',
+				from: { node: 'occupied-site', port: 'structureSite' },
+				to: { node: 'bear', port: 'site' }
+			},
+			{
+				id: 'fitted-connections',
+				from: { node: 'connect', port: 'connections' },
+				to: { node: 'bear', port: 'connections' }
+			},
+			{
+				id: 'member-graph',
+				from: { node: 'bear', port: 'graph' },
+				to: { node: 'gravity', port: 'graph' }
+			},
+			{
+				id: 'loads',
+				from: { node: 'bear', port: 'loads' },
+				to: { node: 'gravity', port: 'loads' }
+			},
+			{
+				id: 'transfers',
+				from: { node: 'bear', port: 'transfers' },
+				to: { node: 'gravity', port: 'transfers' }
+			}
+		],
+		outputs: {
+			site: { node: 'address-space', port: 'site' },
+			placed: { node: 'connect', port: 'placed' },
+			connections: { node: 'connect', port: 'connections' },
+			placement: { node: 'connect', port: 'placement' },
+			layout: { node: 'bear', port: 'layout' },
+			graph: { node: 'bear', port: 'graph' },
+			loads: { node: 'bear', port: 'loads' },
+			transfers: { node: 'bear', port: 'transfers' },
+			gravity: { node: 'gravity', port: 'gravity' }
+		}
+	};
+}
+
+/** Creates an architecture evaluator with a caller-owned cache and checkpoint driver. */
+export function createArchitectureGraphEvaluator() {
+	return createGraphEvaluator(architecturePipelineRegistry);
+}
+
+/** Evaluates an architecture graph with the shared core driver and the registered operations. */
+export function evaluateArchitectureGraph(doc: GraphDoc, options: GraphOptions = {}) {
+	return createArchitectureGraphEvaluator().evaluateGraph(doc, options);
+}

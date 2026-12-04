@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test';
+import { parseGraphDoc, serializeGraphDoc, type GraphContinuation } from '../../core/dataflow';
 import { required } from '../../core/invariant';
 import { readBayCells, readNeighbors } from '../../domain/address-space';
 import { moduleOccupancy, readModuleBodies } from '../../domain/module-body';
 import { TerrainGrid } from '../../domain/terrain-grid';
-import { readLoadPath, readUnsupportedModules } from '../architecture-structure';
-import { connectionExample, example } from './example';
-import { addressSpaceOp, architectureGraph } from './index';
+import { runGravity } from '../../domain/structure';
+import { architectureConnections } from '../architecture-connections';
+import { type ArchitectureSite } from '../architecture-site';
+import { readLoadPath, readUnsupportedModules, structuralSystems } from '../architecture-structure';
+import { connectionExample, example, pipelineExample } from './example';
+import { addressSpaceOp, architectureGraph, createArchitectureGraphEvaluator } from './index';
 
 test('the first registered operation exposes the shared plan-to-site pipeline', () => {
 	expect(architectureGraph.ids[0]).toBe('address-space');
@@ -264,4 +268,65 @@ test('bear returns a declared result for an unknown structural system', () => {
 		ok: false,
 		code: 'unknown-system'
 	});
+});
+
+function expectMatchingSite(actual: ArchitectureSite, expected: ArchitectureSite) {
+	const { space, ...site } = actual;
+	const { space: expectedSpace, ...expectedSite } = expected;
+	expect(site).toStrictEqual(expectedSite);
+	expect(space.cells).toStrictEqual(expectedSpace.cells);
+	for (const { id, bay } of expectedSpace.cells) {
+		expect(space.cell(id)).toStrictEqual(expectedSpace.cell(id));
+		expect(space.boundary(id)).toStrictEqual(expectedSpace.boundary(id));
+		expect(space.bayCells(bay)).toStrictEqual(expectedSpace.bayCells(bay));
+	}
+}
+
+test('the serialized architecture pipeline agrees with direct site, connection, bearing and gravity calls', () => {
+	const { doc, options, evaluation } = pipelineExample();
+	if (!evaluation.ok) throw new Error(evaluation.message);
+	const direct = connectionExample();
+	const siteResult = example();
+	if (!siteResult?.ok) throw new Error('Expected addressed site');
+	const connections = architectureConnections.connect(
+		{ site: direct, placed: [] },
+		{ suggestions: true }
+	);
+	const layout = structuralSystems.layoutBearings('stack', direct);
+	const bearing = structuralSystems.resolveStructure(
+		'stack',
+		layout,
+		connections.connections,
+		direct
+	);
+	const gravity = runGravity(bearing.graph, bearing.loads, bearing.transfers);
+	expect(connections.connections.length).toBeGreaterThan(0);
+	expect(gravity.reactedKN).toBeGreaterThan(0);
+
+	const parsed = parseGraphDoc(JSON.parse(serializeGraphDoc(doc)));
+	if (!parsed.ok) throw new Error(parsed.message);
+	let saved: GraphContinuation | undefined;
+	for (let i = 0; i < doc.nodes.length; i++) {
+		const result = createArchitectureGraphEvaluator().advanceGraph(
+			parsed.value,
+			{ stepLimit: doc.nodes.length, sliceSteps: 1 },
+			options,
+			saved
+		);
+		if (result.status === 'error') throw new Error(result.message);
+		expect(result.stepsUsed).toBe(1);
+		if (result.status === 'complete') {
+			expect(i).toBe(doc.nodes.length - 1);
+			for (const finished of [evaluation.value, result.output]) {
+				expectMatchingSite(finished.outputs.site as ArchitectureSite, siteResult.value);
+				expect(finished.nodes.connect).toStrictEqual(connections);
+				expect(finished.nodes.bear).toStrictEqual({ layout, ...bearing });
+				expect(finished.outputs.gravity).toStrictEqual(gravity);
+			}
+			return;
+		}
+		expect(result.status).toBe('paused');
+		saved = JSON.parse(JSON.stringify(result.continuation));
+	}
+	throw new Error('Expected the graph to complete');
 });

@@ -1,0 +1,155 @@
+import { Random } from '../random';
+import { canonicalJson, compareText, record, serializeGraphDoc } from './document';
+import { prepareGraph, type PlannedNode } from './plan';
+import type {
+	Endpoint,
+	GraphAddress,
+	GraphDoc,
+	GraphEvaluation,
+	GraphFailure,
+	GraphInputs,
+	GraphOptions,
+	OpRegistry,
+	RunKey
+} from './types';
+
+export type Completion = { output: unknown; stepsUsed: number };
+export type RunNode = PlannedNode & { runKey: RunKey };
+type Prepared = { doc: GraphDoc; nodes: ReadonlyMap<string, PlannedNode>; order: RunNode[] };
+export type Run = Prepared & { seed: number; inputs: GraphInputs; fingerprint: string };
+
+export function failure(code: string, message: string, address: GraphAddress = {}): GraphFailure {
+	return { ok: false, code, message, ...address };
+}
+
+function readInputs(doc: GraphDoc, inputs: GraphInputs): GraphFailure | undefined {
+	const declared = new Set<string>();
+	for (const { id, to } of doc.inputs ?? []) {
+		declared.add(id);
+		const bound = Object.hasOwn(inputs, id) ? inputs[id] : undefined;
+		if (!record(bound) || typeof bound.revision !== 'string' || !Object.hasOwn(bound, 'value'))
+			return failure('invalid-input', 'Expected a revisioned external value', {
+				inputId: id,
+				nodeId: to.node,
+				port: to.port
+			});
+	}
+	for (const inputId of Object.keys(inputs))
+		if (!declared.has(inputId))
+			return failure('invalid-input', 'Unknown external input binding', { inputId });
+}
+
+function readOrder(order: readonly PlannedNode[], inputs: GraphInputs, seed: number): RunNode[] {
+	// Flatten transitive revisions by node ID so fan-in includes every upstream revision once.
+	const revisions = new Map<string, ReadonlyMap<string, string>>();
+	return order.map((planned) => {
+		const { node, op, bindings } = planned;
+		const generatorVersion = op.version ?? '1';
+		const inherited = new Map<string, string>();
+		const orderedBindings = [...bindings.values()].sort((a, b) => compareText(a.port, b.port));
+		const writers = orderedBindings.map((binding) => {
+			if ('external' in binding)
+				return {
+					port: binding.port,
+					external: binding.external,
+					revision: inputs[binding.external].revision
+				};
+			for (const entry of revisions.get(binding.from.node) ?? []) inherited.set(...entry);
+			return { port: binding.port, from: binding.from };
+		});
+		inherited.set(
+			node.id,
+			canonicalJson({
+				op: op.id,
+				generatorVersion,
+				seed,
+				...(Object.hasOwn(node, 'params') && { params: node.params }),
+				writers
+			})
+		);
+		revisions.set(node.id, inherited);
+		const inputRevision = canonicalJson([...inherited].sort(([a], [b]) => compareText(a, b)));
+		return { ...planned, runKey: { nodeId: node.id, inputRevision, generatorVersion, seed } };
+	});
+}
+
+export function prepareRun(doc: GraphDoc, registry: OpRegistry, options: GraphOptions) {
+	const prepared = prepareGraph(doc, registry);
+	if (!prepared.ok) return prepared;
+	let seed: number;
+	try {
+		seed = Random.create({ seed: options.seed }).seed;
+	} catch {
+		return failure('invalid-seed', 'Expected a signed or unsigned 32-bit integer seed');
+	}
+	const inputs = options.inputs ?? {};
+	if (!record(inputs)) return failure('invalid-input', 'Expected named external inputs');
+	const invalid = readInputs(prepared.value.doc, inputs);
+	if (invalid) return invalid;
+	const order = readOrder(prepared.value.order, inputs, seed);
+	const fingerprint = canonicalJson([
+		serializeGraphDoc(prepared.value.doc),
+		seed,
+		order.map(({ runKey }) => runKey.generatorVersion),
+		Object.entries(inputs)
+			.sort(([a], [b]) => compareText(a, b))
+			.map(([id, value]) => [id, value.revision])
+	]);
+	const value: Run = { ...prepared.value, seed, inputs, fingerprint, order };
+	return { ok: true, value } as const;
+}
+
+function portValue(
+	run: Run,
+	completed: ReadonlyMap<string, Completion>,
+	{ node, port }: Endpoint
+): unknown {
+	const output = completed.get(node)?.output;
+	if (run.nodes.get(node)?.ports.outputs.length === 1) return output;
+	return Object.hasOwn(output as object, port)
+		? (output as Record<string, unknown>)[port]
+		: undefined;
+}
+
+export function nodeInput(
+	run: Run,
+	completed: ReadonlyMap<string, Completion>,
+	{ bindings, ports }: PlannedNode
+) {
+	const entries = ports.inputs.flatMap(({ name }) => {
+		const binding = bindings.get(name);
+		if (!binding) return [];
+		const value =
+			'external' in binding
+				? run.inputs[binding.external].value
+				: portValue(run, completed, binding.from);
+		return [[name, value] as const];
+	});
+	return ports.inputs.length <= 1 ? entries[0]?.[1] : Object.fromEntries(entries);
+}
+
+export function checkOutput({ ports }: PlannedNode, value: unknown) {
+	if (ports.outputs.length <= 1) return;
+	if (
+		typeof value !== 'object' ||
+		value === null ||
+		ports.outputs.some(({ name, optional }) => !optional && !Object.hasOwn(value, name))
+	)
+		throw new TypeError('Expected an object with the declared output ports');
+}
+
+export function readEvaluation(
+	run: Run,
+	completed: ReadonlyMap<string, Completion>
+): GraphEvaluation {
+	return {
+		outputs: Object.fromEntries(
+			Object.entries(run.doc.outputs).map(([name, endpoint]) => [
+				name,
+				portValue(run, completed, endpoint)
+			])
+		),
+		nodes: Object.fromEntries([...completed].map(([id, { output }]) => [id, output])),
+		order: run.order.map(({ node }) => node.id)
+	};
+}

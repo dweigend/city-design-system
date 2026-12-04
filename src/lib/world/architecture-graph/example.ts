@@ -1,21 +1,31 @@
 import { readModuleBodies } from '../../domain/module-body';
-import { architectureGraph } from './index';
+import type { PlanInput } from '../architecture-site';
+import {
+	architectureGraph,
+	createArchitecturePipelineDoc,
+	evaluateArchitectureGraph,
+	type AddressSpaceParameters
+} from './index';
+
+export const plan: PlanInput = {
+	kind: 'carrier',
+	grid: {
+		variant: 'square',
+		seed: 1,
+		parameters: { cellSize: 5 },
+		site: { origin: [0, 0], bearing: 0, length: 20, width: 20 },
+		heightAt: () => 0
+	},
+	levels: 2
+};
+
+export const addressSpace: AddressSpaceParameters = {
+	lattice: 'box',
+	sizing: { datumZ: 0, levelHeightM: 3 }
+};
 
 export function example() {
-	return architectureGraph.get('address-space')?.run(
-		{
-			kind: 'carrier',
-			grid: {
-				variant: 'square',
-				seed: 1,
-				parameters: { cellSize: 5 },
-				site: { origin: [0, 0], bearing: 0, length: 20, width: 20 },
-				heightAt: () => 0
-			},
-			levels: 2
-		},
-		{ lattice: 'box', sizing: { datumZ: 0, levelHeightM: 3 } }
-	);
+	return architectureGraph.get('address-space')?.run(plan, addressSpace);
 }
 
 export function connectionExample() {
@@ -34,4 +44,17 @@ export function connectionExample() {
 	]);
 	const bodies = readModuleBodies(site, occupancy);
 	return { site, occupancy, bodies };
+}
+
+export function pipelineExample() {
+	const { occupancy } = connectionExample();
+	const doc = createArchitecturePipelineDoc({ addressSpace, suggestions: true, system: 'stack' });
+	const options = {
+		inputs: {
+			plan: { revision: 'fixed-plan', value: plan },
+			occupancy: { revision: 'fixed-occupancy', value: occupancy },
+			placed: { revision: 'empty-placements', value: [] }
+		}
+	};
+	return { doc, options, evaluation: evaluateArchitectureGraph(doc, options) };
 }

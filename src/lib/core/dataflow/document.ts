@@ -1,0 +1,153 @@
+import type { Endpoint, GraphDoc, GraphDocErrorCode, GraphFailure } from './types';
+
+export function compareText(a: string, b: string): number {
+	return a < b ? -1 : Number(a !== b);
+}
+
+export function record(value: unknown): value is Record<string, unknown> {
+	if (value === null || typeof value !== 'object') return false;
+	const prototype: unknown = Object.getPrototypeOf(value);
+	return prototype === Object.prototype || prototype === null;
+}
+
+export function list(value: unknown): value is readonly unknown[] {
+	return Array.isArray(value);
+}
+
+function atom(value: unknown): value is string | number | boolean | null {
+	return (
+		value === null ||
+		typeof value === 'string' ||
+		typeof value === 'boolean' ||
+		(typeof value === 'number' && Number.isFinite(value))
+	);
+}
+
+export function dataEntries(value: Record<string, unknown>) {
+	return Reflect.ownKeys(value).map((key): [string, unknown] => {
+		const descriptor = Object.getOwnPropertyDescriptor(value, key);
+		if (typeof key !== 'string' || !descriptor?.enumerable || !('value' in descriptor))
+			throw new TypeError('Expected enumerable string-keyed data');
+		return [key, descriptor.value];
+	});
+}
+
+export function denseValues(value: readonly unknown[]): unknown[] {
+	if (Reflect.ownKeys(value).length !== value.length + 1)
+		throw new TypeError('Expected a dense list of values');
+	return Array.from({ length: value.length }, (_, index) => {
+		const descriptor = Object.getOwnPropertyDescriptor(value, index);
+		if (!descriptor?.enumerable || !('value' in descriptor))
+			throw new TypeError('Expected a dense list of values');
+		return descriptor.value as unknown;
+	});
+}
+
+export function canonicalJson(value: unknown, ancestors = new Set<object>()): string {
+	if (atom(value)) return JSON.stringify(value);
+	if (typeof value !== 'object' || value === null || ancestors.has(value))
+		throw new TypeError('Expected acyclic JSON data');
+	ancestors.add(value);
+	try {
+		const encode = (entry: unknown) => canonicalJson(entry, ancestors);
+		if (Array.isArray(value)) return `[${denseValues(value).map(encode).join(',')}]`;
+		if (!record(value)) throw new TypeError('Expected a plain JSON object');
+		const entries = dataEntries(value).sort(([a], [b]) => compareText(a, b));
+		return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${encode(entry)}`).join(',')}}`;
+	} finally {
+		ancestors.delete(value);
+	}
+}
+
+function id(value: unknown): value is string {
+	return typeof value === 'string' && value.length > 0;
+}
+
+function endpoint(value: unknown): value is Endpoint {
+	return record(value) && id(value.node) && id(value.port);
+}
+
+function position(value: unknown): boolean {
+	return record(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
+}
+
+function invalidDocument(message: string): GraphFailure<'invalid-document'> {
+	return { ok: false, code: 'invalid-document', message };
+}
+
+function readNodes(nodes: unknown[]): GraphFailure<GraphDocErrorCode> | undefined {
+	for (const node of nodes) {
+		if (!record(node) || !id(node.id) || !id(node.op))
+			return invalidDocument('Expected nodes with operation IDs');
+		if (Object.hasOwn(node, 'position') && !position(node.position))
+			return { ...invalidDocument('Expected a finite node position'), nodeId: node.id };
+		if (Object.hasOwn(node, 'params')) {
+			try {
+				canonicalJson(node.params);
+			} catch {
+				return {
+					ok: false,
+					code: 'invalid-parameters',
+					message: 'Expected acyclic JSON parameters',
+					nodeId: node.id
+				};
+			}
+		}
+	}
+}
+
+function readBindings(raw: Record<string, unknown>): GraphFailure<'invalid-document'> | undefined {
+	if (!Array.isArray(raw.edges)) return invalidDocument('Expected an edge list');
+	for (const edge of raw.edges) {
+		if (!record(edge) || !id(edge.id)) return invalidDocument('Expected edges with IDs');
+		if (!endpoint(edge.from) || !endpoint(edge.to))
+			return { ...invalidDocument('Expected edge endpoints'), edgeId: edge.id };
+	}
+	if (!record(raw.outputs)) return invalidDocument('Expected named graph outputs');
+	for (const [output, value] of Object.entries(raw.outputs))
+		if (!id(output) || !endpoint(value))
+			return { ...invalidDocument('Expected a named output endpoint'), outputName: output };
+
+	if (!Object.hasOwn(raw, 'inputs')) return;
+	if (!Array.isArray(raw.inputs)) return invalidDocument('Expected an input binding list');
+	for (const input of raw.inputs) {
+		if (!record(input) || !id(input.id)) return invalidDocument('Expected input bindings with IDs');
+		if (!endpoint(input.to) || (Object.hasOwn(input, 'kind') && !id(input.kind)))
+			return {
+				...invalidDocument('Expected an input endpoint and optional kind'),
+				inputId: input.id
+			};
+	}
+}
+
+export function parseGraphDoc(
+	raw: unknown
+): Readonly<{ ok: true; value: GraphDoc }> | GraphFailure<GraphDocErrorCode> {
+	try {
+		if (!record(raw)) return invalidDocument('Expected a graph document object');
+		if (raw.format !== 'dataflow/1')
+			return { ok: false, code: 'invalid-format', message: 'Expected dataflow/1 format' };
+		if (!Array.isArray(raw.nodes)) return invalidDocument('Expected a node list');
+		const error = readNodes(raw.nodes) ?? readBindings(raw);
+		if (error) return error;
+		return { ok: true, value: JSON.parse(canonicalJson(raw)) as GraphDoc };
+	} catch {
+		return invalidDocument('Expected acyclic JSON graph data');
+	}
+}
+
+export function ordered<T extends { id: string }>(entries: readonly T[]): T[] {
+	return [...entries].sort((a, b) => compareText(a.id, b.id));
+}
+
+export function serializeGraphDoc(doc: GraphDoc): string {
+	const parsed = parseGraphDoc(doc);
+	if (!parsed.ok) throw new TypeError(parsed.message);
+	const { nodes, edges, inputs, ...rest } = parsed.value;
+	return canonicalJson({
+		...rest,
+		nodes: ordered(nodes),
+		edges: ordered(edges),
+		...(inputs && { inputs: ordered(inputs) })
+	});
+}
