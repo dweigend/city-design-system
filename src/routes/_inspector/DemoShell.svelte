@@ -10,12 +10,23 @@
 	import { viewItems } from '../view-icons';
 	import { provideCameraReset } from './camera-reset.svelte';
 	import PresetControl from './PresetControl.svelte';
+	import QuickBar from './QuickBar.svelte';
 	import type { DemoSession } from './session.svelte';
 
 	type Props = {
 		view?: View;
-		/** Receives the fullscreen root, so floating content of the stage stays visible there. */
-		stage: Snippet<[portalTo: HTMLElement | undefined]>;
+		/**
+		 * Receives the fullscreen root, so floating content of the stage stays visible there, and
+		 * the quick bar when `quick` is set, which the chapter places right under its view.
+		 */
+		stage: Snippet<[portalTo: HTMLElement | undefined, quickBar: Snippet | undefined]>;
+		/**
+		 * Chapter actions for the quick bar, such as a graph toggle. Setting it gives a phone a bar
+		 * under the view with view, fullscreen and settings, which opens the sidebar as a sheet.
+		 */
+		quick?: Snippet<[portalTo: HTMLElement | undefined]>;
+		/** Whether a phone shows the sidebar as a sheet under the quick bar. */
+		settingsOpen?: boolean;
 		/** Primary chapter controls, such as a seed or step switch, shown flat beside View. */
 		primary?: Snippet<[portalTo: HTMLElement | undefined]>;
 		/** Chapter sections placed before the parameter groups in the same sidebar. */
@@ -36,6 +47,8 @@
 	let {
 		view = $bindable<View>('iso'),
 		stage,
+		quick,
+		settingsOpen = $bindable(false),
 		primary,
 		sections,
 		openSections = [],
@@ -53,6 +66,7 @@
 	let supported = $state(false);
 	let hidden = $state(false);
 	let fullscreenButton = $state<HTMLElement | null>(null);
+	let quickFullscreenButton = $state<HTMLElement | null>(null);
 	let fullscreenFailed = $state(false);
 	// Open sections apart from Code, whose state belongs to the session. Until the reader picks,
 	// the chapter's open sections and the current first group are open.
@@ -66,6 +80,13 @@
 	);
 	const portalTo = $derived(fullscreen ? root : undefined);
 	const label = $derived(`${heroLabel} controls`);
+	const shownView = $derived(snapshot?.view ?? view);
+
+	function setView(value: string) {
+		const next = value === 'plan' ? 'plan' : 'iso';
+		if (inspector.session) inspector.session.setView(next);
+		else view = next;
+	}
 
 	onMount(() => {
 		supported = document.fullscreenEnabled && typeof root?.requestFullscreen === 'function';
@@ -88,7 +109,12 @@
 
 	function syncFullscreen() {
 		const next = !!root && document.fullscreenElement === root;
-		if (fullscreen && !next) fullscreenButton?.focus({ preventScroll: true });
+		if (fullscreen && !next) {
+			const shown = [quickFullscreenButton, fullscreenButton].find((button) =>
+				button?.checkVisibility()
+			);
+			shown?.focus({ preventScroll: true });
+		}
 		fullscreen = next;
 		if (!next) hidden = false;
 	}
@@ -113,9 +139,28 @@
 
 <svelte:document onfullscreenchange={syncFullscreen} onkeydown={exitOnEscape} />
 
+{#snippet quickBar()}
+	<QuickBar
+		label="{heroLabel} quick settings"
+		view={shownView}
+		{setView}
+		resetView={camera.reset}
+		{fullscreen}
+		{supported}
+		toggleFullscreen={() => void toggleFullscreen()}
+		bind:fullscreenButton={quickFullscreenButton}
+		bind:settingsOpen
+		actions={quick}
+		{portalTo}
+		onPanelOpen={() => !fullscreen && root?.scrollIntoView({ block: 'start' })}
+	/>
+{/snippet}
+
 <section
 	class="demo-shell chapter-hero"
 	aria-label={heroLabel}
+	data-quick={quick ? '' : undefined}
+	data-settings-open={settingsOpen || undefined}
 	data-code-open={snapshot?.codeOpen}
 	data-module-preset={modulePreset || undefined}
 	data-setup-ms={timing?.setupMs.toFixed(2)}
@@ -126,7 +171,9 @@
 	data-triangles={timing?.triangles ?? telemetry?.triangles}
 	bind:this={root}
 >
-	<div class="demo-stage" aria-busy={snapshot?.pending}>{@render stage(portalTo)}</div>
+	<div class="demo-stage" aria-busy={snapshot?.pending}>
+		{@render stage(portalTo, quick ? quickBar : undefined)}
+	</div>
 	<Sidebar
 		{label}
 		collapsed={hidden}
@@ -151,19 +198,8 @@
 			{/if}
 		{/snippet}
 		{#snippet lead()}
-			<div class="cluster sidebar-row">
-				<ToggleGroup
-					label="View"
-					items={viewItems}
-					bind:value={
-						() => snapshot?.view ?? view,
-						(value) => {
-							const next = value === 'plan' ? 'plan' : 'iso';
-							if (inspector.session) inspector.session.setView(next);
-							else view = next;
-						}
-					}
-				/>
+			<div class="cluster sidebar-row quick-bar-twin">
+				<ToggleGroup label="View" items={viewItems} bind:value={() => shownView, setView} />
 				<IconButton
 					icon="locate-fixed"
 					label="Reset view"

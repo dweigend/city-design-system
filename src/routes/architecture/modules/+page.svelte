@@ -45,7 +45,10 @@
 	let tool = $state('module');
 	let guide = $state(false);
 	let view = $state<View>('iso');
-	let graphOpen = $state(false);
+	// On a phone the graph and the settings sheet share the space under the view, one at a time.
+	let panel = $state<'graph' | 'settings'>();
+	const toggleGraph = () => (panel = panel === 'graph' ? undefined : 'graph');
+	const graphLabel = $derived(panel === 'graph' ? 'Hide graph' : 'Show graph');
 
 	const addressGroup: InspectorGroup = $derived({
 		id: 'grid',
@@ -142,9 +145,14 @@
 	<title>Modules · City Design System</title>
 </svelte:head>
 
-<DemoShell heroLabel="Module study" bind:view openSections={['grid']}>
-	{#snippet stage(portalTo)}
-		<div class="module-graph-split" data-graph-open={graphOpen || undefined}>
+<DemoShell
+	heroLabel="Module study"
+	bind:view
+	bind:settingsOpen={() => panel === 'settings', (open) => (panel = open ? 'settings' : undefined)}
+	openSections={['grid']}
+>
+	{#snippet stage(portalTo, quickBar)}
+		<div class="module-graph-split" data-graph-open={panel === 'graph' || undefined}>
 			<StageViewer
 				{drawables}
 				{view}
@@ -154,7 +162,8 @@
 				onGroundPointer={pick}
 				label="Module bodies, their connections and the structure that carries them"
 			/>
-			{#if graphOpen}
+			{@render quickBar?.()}
+			{#if panel === 'graph'}
 				<GraphPanel
 					doc={study.doc}
 					canonical={study.canonicalDoc}
@@ -167,6 +176,9 @@
 				/>
 			{/if}
 		</div>
+	{/snippet}
+	{#snippet quick()}
+		<IconButton icon="workflow" label="Graph" expanded={panel === 'graph'} onclick={toggleGraph} />
 	{/snippet}
 	{#snippet primary()}
 		<div class="cluster sidebar-row">
@@ -185,11 +197,9 @@
 				}
 			/>
 			<Button label="Reset" onclick={() => study.reset()} />
-			<IconButton
-				icon="workflow"
-				label={graphOpen ? 'Hide graph' : 'Show graph'}
-				onclick={() => (graphOpen = !graphOpen)}
-			/>
+			<span class="quick-bar-twin">
+				<IconButton icon="workflow" label={graphLabel} onclick={toggleGraph} />
+			</span>
 		</div>
 	{/snippet}
 	{#snippet sections(portalTo)}

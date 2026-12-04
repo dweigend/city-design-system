@@ -11,6 +11,8 @@
 		size?: 'm' | 's';
 		/** Disable an unavailable action. */
 		disabled?: boolean;
+		/** Mark a button that shows or hides a panel, which then reads as open while it is shown. */
+		expanded?: boolean;
 		/** Run the action on activation, for example onclick={clear}. */
 		onclick?: () => void;
 		/** Bind the button element to restore focus after a temporary change of context. */
@@ -22,6 +24,7 @@
 		icon,
 		size = 'm',
 		disabled = false,
+		expanded,
 		onclick,
 		ref = $bindable(null)
 	}: Props = $props();
@@ -33,6 +36,8 @@
 	type="button"
 	aria-label={label}
 	title={label}
+	aria-expanded={expanded}
+	data-state={expanded === undefined ? undefined : expanded ? 'open' : 'closed'}
 	bind:ref
 	{disabled}
 	{onclick}

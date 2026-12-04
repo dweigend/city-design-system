@@ -4,11 +4,13 @@ import { edges, example, nodes } from './example';
 import {
 	readDiagnosticAddress,
 	readGraphEditorView,
+	readStartViewport,
 	type GraphEditorEdge,
 	type GraphEditorNode
 } from './index';
 
-const { columnGapPx, lineHeightPx, slotGapPx, bandGapPx, wrapColumns } = defaults;
+const { columnGapPx, lineHeightPx, slotGapPx, bandGapPx, wrapColumns, fitPaddingPx, readableZoom } =
+	defaults;
 // A node with one input and one output is four lines tall.
 const passHeight = 4 * lineHeightPx;
 const chain = (count: number) => {
@@ -110,4 +112,17 @@ test('cyclic wiring still places every node', () => {
 	const loop = { id: 'back', from: { node: 'n1', port: 'out' }, to: { node: 'n0', port: 'in' } };
 	const view = readGraphEditorView(chainNodes, [...chainEdges, loop]);
 	expect(view.nodes.every(({ position }) => Number.isFinite(position.x + position.y))).toBe(true);
+});
+
+test('a small graph opens whole and centred, a large one at its start at a readable zoom', () => {
+	const panel = { width: 400, height: 300 };
+	const small = readStartViewport({ x: 0, y: 0, width: 200, height: 100 }, panel);
+	expect(small.zoom).toBeGreaterThanOrEqual(readableZoom);
+	expect(small.x + 100 * small.zoom).toBeCloseTo(panel.width / 2);
+	expect(small.y + 50 * small.zoom).toBeCloseTo(panel.height / 2);
+
+	const large = readStartViewport({ x: -40, y: 20, width: 2000, height: 1200 }, panel);
+	expect(large.zoom).toBe(readableZoom);
+	expect(large.x - 40 * large.zoom).toBeCloseTo(fitPaddingPx);
+	expect(large.y + 20 * large.zoom).toBeCloseTo(fitPaddingPx);
 });

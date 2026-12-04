@@ -129,3 +129,23 @@ export function readDiagnosticAddress(
 	if (nodeId === undefined) return edgeId;
 	return port === undefined ? labelOf(nodeId) : `${labelOf(nodeId)}.${port}`;
 }
+
+type Box = Readonly<{ x: number; y: number; width: number; height: number }>;
+
+/**
+ * The first view of a graph in a panel of the given size: the whole graph when it fits at a
+ * readable zoom, otherwise its start, top left, at that zoom so node text stays legible.
+ */
+export function readStartViewport(bounds: Box, panel: Readonly<{ width: number; height: number }>) {
+	const { fitPaddingPx: pad, readableZoom, maxZoom } = defaults;
+	const room = (extent: number) => extent - 2 * pad;
+	const fit = Math.min(room(panel.width) / bounds.width, room(panel.height) / bounds.height);
+	const zoom = Math.max(Math.min(fit, maxZoom), readableZoom);
+	const place = (start: number, extent: number, size: number) =>
+		extent * zoom <= room(size) ? (size - extent * zoom) / 2 - start * zoom : pad - start * zoom;
+	return {
+		x: place(bounds.x, bounds.width, panel.width),
+		y: place(bounds.y, bounds.height, panel.height),
+		zoom
+	};
+}

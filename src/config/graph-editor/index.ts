@@ -45,6 +45,13 @@ export const settings = defineSettings({
 		meaning: 'Smallest zoom of the graph view',
 		rationale: 'Still shows the outline of a graph of a few dozen nodes in a phone panel.'
 	},
+	readableZoom: {
+		value: 0.92,
+		unit: 'scale',
+		meaning: 'Smallest zoom of the first view of a graph',
+		rationale:
+			'Keeps the 11 px node text at least 10 px tall; a larger graph opens at its start and pans.'
+	},
 	maxZoom: {
 		value: 2,
 		unit: 'scale',

@@ -253,6 +253,8 @@
 	--ctl-s: 20px;
 	--ctl-c: 28px;
 	--ctl-m: 40px;
+	--ctl-touch: 44px;
+	--hit-fine: 24px;
 	--site-bar: 44px;
 	--bar: 8px;
 	--hair: 1px;
@@ -624,7 +626,8 @@
 		background: var(--ink);
 		color: var(--paper);
 	}
-	@media (hover: hover) {
+	/* Only a fine pointer inverts on hover; a tap must not leave a control looking pressed. */
+	@media (hover: hover) and (pointer: fine) {
 		.control:not([data-disabled]):not(:disabled):hover { background: var(--ink); color: var(--paper); }
 	}
 	.control:is(:disabled, [data-disabled]) {
@@ -735,6 +738,16 @@
 		transition: scale var(--fast) var(--ease);
 	}
 	.control-slider-thumb:focus-visible { outline-offset: var(--stroke); }
+	/* The drawn thumb stays small; an invisible square around it takes the pointer. */
+	.control-slider-thumb::before {
+		content: '';
+		position: absolute;
+		inset-block: 50% auto;
+		inset-inline: 50% auto;
+		inline-size: var(--hit-fine);
+		block-size: var(--hit-fine);
+		transform: translate(-50%, -50%);
+	}
 	.control-slider-thumb[data-active] { scale: 1.15; }
 	@media (hover: hover) {
 		.control-slider:hover .control-slider-thumb { scale: 1.15; }
@@ -1121,6 +1134,39 @@
 		}
 		.demo-shell:fullscreen > .sidebar[data-collapsed='true'] { position: absolute; inset: auto 0 0; }
 	}
+	/* Quick bar (UI-6): on a phone a bar under the view switches view, fullscreen and settings, and the
+	   sidebar opens as a sheet under it, sized so the view stays on screen while a setting changes. */
+	.demo-quick-bar { display: none; }
+	@media (max-width: 720px) {
+		.demo-shell[data-quick] .quick-bar-twin,
+		.demo-shell[data-quick] > .sidebar > .sidebar-head,
+		.demo-shell[data-quick]:not([data-settings-open]) > .sidebar { display: none; }
+		.demo-quick-bar {
+			display: flex;
+			justify-content: space-between;
+			gap: var(--space-2);
+			padding-block-start: var(--space-2);
+		}
+		.demo-quick-group { display: flex; gap: var(--space-2); }
+		/* With every panel closed the view takes most of the screen; an open panel gets the room back. */
+		.chapter-hero.demo-shell[data-quick]:not(:has(.demo-quick-bar [aria-expanded='true'])) { --landscape-frame-height: clamp(17rem, 62svh, 36rem); }
+		.demo-quick-bar .control,
+		.demo-shell[data-quick] > .sidebar .control:not(.control-switch) { --control-size: var(--ctl-touch); }
+		.demo-shell[data-quick]:not(:fullscreen) > .sidebar {
+			max-block-size: calc(
+				100svh - var(--site-bar) - var(--landscape-frame-height) - var(--space-2) - var(--ctl-touch)
+					- var(--space-3) - env(safe-area-inset-bottom, 0px)
+			);
+		}
+		.demo-shell[data-quick] > .sidebar .control-switch-field { min-block-size: var(--ctl-touch); }
+		.demo-shell[data-quick] > .sidebar .control-slider { block-size: var(--ctl-touch); }
+		.demo-shell[data-quick] > .sidebar .control-slider-thumb { inset-block-start: calc((var(--ctl-touch) - var(--space-3)) / 2); }
+		/* Fullscreen: the view shrinks to make room for the bar and, when open, the sheet below it. */
+		.demo-shell[data-quick]:fullscreen > .demo-stage > * { display: flex; flex-direction: column; block-size: 100%; }
+		.demo-shell[data-quick]:fullscreen > .demo-stage .frame { flex: 1 1 0; min-block-size: 0; block-size: auto; }
+		.demo-shell[data-quick]:fullscreen .demo-quick-bar { padding: var(--space-2) var(--space-3); }
+		.demo-shell[data-quick]:fullscreen:not([data-settings-open]) .demo-quick-bar { padding-block-end: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); }
+	}
 }
 
 /* Transport: one grid, so every lane shares the horizontal extent of the scrubber. */
@@ -1401,11 +1447,14 @@
 	}
 
 	/* Keep the study controls visible as the address controls grow beyond the stage height. */
-	.demo-shell:not(:fullscreen):has(> .demo-stage > .module-graph-split) > .sidebar { max-block-size: none; }
+	@media (width > 720px) {
+		.demo-shell:not(:fullscreen):has(> .demo-stage > .module-graph-split) > .sidebar { max-block-size: none; }
+	}
 	/* Module study: the graph panel sits beside the stage and stacks under it on narrow screens. */
 	.module-graph-split[data-graph-open] {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+		/* The view keeps the larger share; the graph opens at a readable zoom and pans. */
+		grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
 		align-items: start;
 		gap: var(--space-3);
 	}

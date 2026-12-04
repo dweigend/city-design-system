@@ -6,7 +6,9 @@ export {
 	/** Places unpositioned nodes by rank and attaches diagnostics to their node, port or edge. */
 	readGraphEditorView,
 	/** Names where a diagnostic sits by node labels and ports, for example `total.b`. */
-	readDiagnosticAddress
+	readDiagnosticAddress,
+	/** Frames a graph in a panel: whole when it fits at a readable zoom, otherwise from its start. */
+	readStartViewport
 } from './view';
 
 export type {

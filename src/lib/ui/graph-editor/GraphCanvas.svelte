@@ -106,6 +106,7 @@
 <SvelteFlowProvider>
 	<GraphControls
 		{selectedEdge}
+		{canvas}
 		{actions}
 		onDisconnect={(edgeId: string) => onChange({ kind: 'disconnect', edgeId })}
 	/>
@@ -114,8 +115,6 @@
 			bind:nodes
 			bind:edges
 			{nodeTypes}
-			fitView
-			fitViewOptions={{ padding: defaults.fitPaddingPx }}
 			minZoom={defaults.minZoom}
 			maxZoom={defaults.maxZoom}
 			proOptions={{ hideAttribution: true }}
