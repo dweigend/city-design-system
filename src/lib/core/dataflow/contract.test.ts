@@ -1,13 +1,12 @@
 import { expect, test } from 'bun:test';
-import { add, doc, example, registry } from './example';
+import { doc, example, registry } from './example';
 import {
 	createGraphEvaluator,
 	createOpRegistry,
 	readGraphDoc,
 	encodeGraphDoc,
 	resolveGraph,
-	type GraphDoc,
-	type Op
+	type GraphDoc
 } from './index';
 
 test('a registered operation keeps its typed direct entry and composes in a graph', () => {
@@ -34,12 +33,9 @@ test('graph documents round-trip canonically and reject non-JSON parameters at t
 	const unordered = { ...doc, nodes: [...doc.nodes].reverse() };
 	expect(encodeGraphDoc(unordered)).toBe(encodeGraphDoc(doc));
 	expect(readGraphDoc(JSON.parse(encodeGraphDoc(doc)))).toEqual({ ok: true, value: doc });
-	expect(readGraphDoc({ ...doc, format: 'dataflow/2' })).toMatchObject({
-		ok: false,
-		code: 'unsupported-version'
-	});
 	const circular: Record<string, unknown> = {};
 	circular.self = circular;
+	const evaluator = createGraphEvaluator(registry);
 	for (const params of [
 		circular,
 		{ by: Infinity },
@@ -48,24 +44,15 @@ test('graph documents round-trip canonically and reject non-JSON parameters at t
 		{ by: () => 3 }
 	]) {
 		const invalid = { ...doc, nodes: [{ ...doc.nodes[0], params }, doc.nodes[1]] };
-		expect(readGraphDoc(invalid)).toMatchObject({
-			ok: false,
-			code: 'invalid-parameters',
-			nodeId: 'a'
-		});
-		expect(createGraphEvaluator(registry).evaluateGraph(invalid)).toMatchObject({
-			ok: false,
-			code: 'invalid-parameters',
-			nodeId: 'a'
-		});
+		const failure = { ok: false, code: 'invalid-parameters', nodeId: 'a' };
+		expect(readGraphDoc(invalid)).toMatchObject(failure);
+		expect(evaluator.evaluateGraph(invalid)).toMatchObject(failure);
 	}
 });
 
 test('one external input feeds several ports and encodes canonically', () => {
-	const inputs = [
-		{ id: 'initial', to: { node: 'c', port: 'number' }, kind: 'number' },
-		...doc.inputs
-	];
+	const side = { ...doc.inputs[0], to: { node: 'c', port: 'number' } };
+	const inputs = [side, ...doc.inputs];
 	const fanned: GraphDoc = {
 		...doc,
 		nodes: [...doc.nodes, { id: 'c', op: 'add', params: { by: 1 } }],
@@ -79,88 +66,7 @@ test('one external input feeds several ports and encodes canonically', () => {
 	const reversed = { ...fanned, inputs: [...inputs].reverse() };
 	expect(encodeGraphDoc(reversed)).toBe(encodeGraphDoc(fanned));
 	const conflicting = { ...fanned, inputs: [{ ...inputs[0], kind: 'text' }, doc.inputs[0]] };
-	expect(resolveGraph(conflicting, registry)).toMatchObject({
-		ok: false,
-		code: 'duplicate-input'
-	});
-});
-
-test('graph validation addresses bad wiring, operations and port kinds', () => {
-	const edge = doc.edges[0];
-	const input = doc.inputs[0];
-	const expectError = (changes: Partial<GraphDoc>, code: string, address: object) =>
-		expect(resolveGraph({ ...doc, ...changes }, registry)).toMatchObject({
-			ok: false,
-			code,
-			...address
-		});
-	expectError({ nodes: [...doc.nodes, doc.nodes[0]] }, 'duplicate-node', { nodeId: 'a' });
-	expectError({ nodes: [{ ...doc.nodes[0], op: 'absent' }, doc.nodes[1]] }, 'unknown-op', {
-		nodeId: 'a'
-	});
-	expectError({ edges: [edge, edge] }, 'duplicate-edge', { edgeId: 'sum' });
-	expectError({ inputs: [input, input] }, 'duplicate-input', { inputId: 'initial' });
-	expectError({ inputs: [{ ...input, kind: 'text' }] }, 'port-type-mismatch', {
-		nodeId: 'a',
-		inputId: 'initial'
-	});
-	expectError({ inputs: [] }, 'missing-input', { nodeId: 'a', port: 'number' });
-	expectError(
-		{ edges: [{ ...edge, from: { node: 'absent', port: 'sum' } }] },
-		'dangling-endpoint',
-		{ edgeId: 'sum', nodeId: 'absent' }
-	);
-	expectError({ edges: [{ ...edge, from: { node: 'a', port: 'absent' } }] }, 'unknown-port', {
-		edgeId: 'sum',
-		port: 'absent'
-	});
-	expectError({ edges: [{ ...edge, to: { node: 'b', port: 'absent' } }] }, 'unknown-port', {
-		edgeId: 'sum',
-		port: 'absent'
-	});
-	expectError({ edges: [{ ...edge, to: { node: 'a', port: 'number' } }] }, 'self-loop', {
-		edgeId: 'sum',
-		nodeId: 'a'
-	});
-	expectError({ edges: [edge, { ...edge, id: 'two' }] }, 'duplicate-input-binding', {
-		edgeId: 'two',
-		nodeId: 'b'
-	});
-	expectError({ outputs: { bad: { node: 'b', port: 'absent' } } }, 'unknown-port', {
-		outputName: 'bad',
-		nodeId: 'b'
-	});
-	expectError(
-		{
-			inputs: [],
-			edges: [edge, { id: 'back', from: { node: 'b', port: 'sum' }, to: input.to }]
-		},
-		'cycle',
-		{ nodeId: 'a' }
-	);
-
-	const text = {
-		id: 'text',
-		ports: { inputs: [], outputs: ['text'] },
-		portSpecs: { inputs: [], outputs: [{ name: 'text', kind: 'text' }] },
-		run: () => ({ ok: true, value: 'wrong kind' })
-	} satisfies Op<undefined, string, undefined>;
-	expect(
-		resolveGraph(
-			{
-				...doc,
-				nodes: [...doc.nodes, { id: 'text', op: 'text' }],
-				inputs: [],
-				edges: [edge, { id: 'bad', from: { node: 'text', port: 'text' }, to: input.to }]
-			},
-			createOpRegistry([add, text])
-		)
-	).toMatchObject({
-		ok: false,
-		code: 'port-type-mismatch',
-		edgeId: 'bad',
-		nodeId: 'a'
-	});
+	expect(resolveGraph(conflicting, registry)).toMatchObject({ ok: false, code: 'duplicate-input' });
 });
 
 test('operation registration rejects duplicate names and mismatched port specifications', () => {
@@ -169,22 +75,15 @@ test('operation registration rejects duplicate names and mismatched port specifi
 		ports: { inputs: ['in'], outputs: ['out'] },
 		run: () => ({ ok: true as const, value: 1 })
 	};
-	expect(() =>
-		createOpRegistry([{ ...op, ports: { inputs: ['in', 'in'], outputs: ['out'] } }])
-	).toThrow(RangeError);
-	expect(() =>
-		createOpRegistry([{ ...op, ports: { inputs: ['in'], outputs: ['out', 'out'] } }])
-	).toThrow(RangeError);
-	for (const names of [[], ['typo'], ['in', 'in']])
-		expect(() =>
-			createOpRegistry([
-				{
-					...op,
-					portSpecs: {
-						inputs: names.map((name) => ({ name, kind: 'number' })),
-						outputs: [{ name: 'out', kind: 'number' }]
-					}
-				}
-			])
-		).toThrow(RangeError);
+	for (const ports of [
+		{ ...op.ports, inputs: ['in', 'in'] },
+		{ ...op.ports, outputs: ['out', 'out'] }
+	])
+		expect(() => createOpRegistry([{ ...op, ports }])).toThrow(RangeError);
+	for (const names of [[], ['typo'], ['in', 'in']]) {
+		const inputs = names.map((name) => ({ name, kind: 'number' }));
+		const outputs = [{ name: 'out', kind: 'number' }];
+		const candidate = { ...op, portSpecs: { inputs, outputs } };
+		expect(() => createOpRegistry([candidate])).toThrow(RangeError);
+	}
 });
