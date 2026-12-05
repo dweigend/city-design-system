@@ -9,19 +9,19 @@ import { readCanonicalOccupied, runOccupiedStudy } from './study-execution';
 import { createStudyRunner } from './study-runner';
 import { createStudyPlan, readStudySite, studySizing } from './study-site';
 
-// Lattice showcase and frame references after #220 + #221, at the study's default height.
+// Frame and occupancy references at the study's default height.
 const runReferences = [
 	[
 		'organic',
 		false,
-		'249bae89fcbd221ae42b53e50b967082fd594c931c75dc6077594e5fc62e5b9e',
-		'f2cc02d917ee2d30f4993f376ad1d16bca275696e11f6786869277bab81ff637'
+		'1826c6f11d4649e49766a7b1a92d41a5cdfb8a4e5114981bf7fa2435b536d0e0',
+		'9f03bd1a7f1b97a23190499a6072e69a4e409c1592b5db1c0ee83e4dcad683ca'
 	],
 	[
 		'organic',
 		true,
-		'b8acf5209928bbe2bb9229cdbdedf5e89630a5d40f68e7dc908bbd66bcf24035',
-		'f2cc02d917ee2d30f4993f376ad1d16bca275696e11f6786869277bab81ff637'
+		'99f4dad2402adcca0c3c670a4a2ca188d99d59355aafce9cfc129cd4c49c33b2',
+		'9f03bd1a7f1b97a23190499a6072e69a4e409c1592b5db1c0ee83e4dcad683ca'
 	],
 	[
 		'free-quad',
@@ -49,26 +49,27 @@ const runReferences = [
 	]
 ] as const;
 
+// Address-space v5 (#270) rejoins Voronoi fragments and snaps joints to exact storey planes.
 const references = [
 	[
 		'organic',
 		'voronoi-3d',
 		false,
-		7731,
-		66021,
-		'58f380aa7aeececde26ac71c5667fb8c5523ecc2159ea97a8617277c4d0ece86',
-		'68e04e5c6e2e27aeaef5ada192bdf560e98f043383ddcbd80941adb3965c4305',
-		28646.85245427727
+		3290,
+		55705,
+		'2ea4d91316c6bc358eb5a726e6a4e89b26d3b54c5f8e97c71b82d61fffae5d69',
+		'10aede36f7f5de03868efe7015905eb4d466738d3d9dcb5fa70e97a813610993',
+		28646.852454277363
 	],
 	[
 		'organic',
 		'voronoi-3d',
 		true,
-		8859,
-		73674,
-		'cd0d096f6af118218974cc20cdedbd634837906113a09a10b213489b1b0e4c5a',
-		'be462163144eda43685dd8d29ab34b82f60afef216bad5a9c91d6add549daa28',
-		35808.565567846636
+		4418,
+		63358,
+		'4ff2bfae229e34429a82309df585cece54e24ff5fde07659aed7dcd98450dfbb',
+		'1e39d3e5387959f9e40e6c9ab8c006ff2e10aa47c89a0abbbc41b210e7df8f53',
+		35808.56556784672
 	],
 	[
 		'free-quad',
@@ -76,8 +77,8 @@ const references = [
 		false,
 		29256,
 		161040,
-		'f3b9555603436b8d5f12357800f3b12712d1b9553ce31789c7d6afbe19397712',
-		'b467a52dc70b49b3406ea18b7e9989c6a0dfc7dd5b6260f24517dad879e08cc1',
+		'722750eae0ef9f90dcd020a32700616fb347c33bd5563764b19f3585fe3a53c5',
+		'58b6ab3d6026006e0acc0eb61d1810ef24f2952de40e0cb1607cf5da53bb283f',
 		27130.132112918105
 	],
 	[
@@ -86,8 +87,8 @@ const references = [
 		true,
 		30503,
 		168522,
-		'b1a3a2f5d44c1220bbfd81a0d761a684a732e29d36d9b33f3970053eb121c219',
-		'edeadb55ff89f195405db0a83340a79172795cd950e513a67f498c57c169758b',
+		'47d2208374b4f9d138b2b3409232aa800827474f92baaf70bc7292cdca7f721e',
+		'27515492075a19fa3ecef76d4c526bf481eea820b13598d3174ba073508bca50',
 		33912.66514114762
 	],
 	[
@@ -190,8 +191,8 @@ test.each(references)(
 	30_000
 );
 
-test('a first selection preserves occupancy and the full version-four address result', () => {
-	expect(addressSpaceOp.version).toBe('4');
+test('a first selection preserves occupancy and the full version-five address result', () => {
+	expect(addressSpaceOp.version).toBe('5');
 	const lattice = 'octree';
 	const plan = { revision: 'square', value: createStudyPlan('square') };
 	const doc = createStudyDoc({

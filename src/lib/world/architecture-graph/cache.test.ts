@@ -11,10 +11,21 @@ test('identical architecture runs reuse every op and a bearing change only inval
 	const operations = ids.map((id) => {
 		const op = architecturePipelineRegistry.get(id);
 		if (!op) throw new Error(`Missing operation ${id}`);
+		const countCall = () => calls.set(id, (calls.get(id) ?? 0) + 1);
+		// The graph prefers the contextual hook when an operation provides one.
+		if ('runWithContext' in op) {
+			return {
+				...op,
+				runWithContext(...args: Parameters<typeof op.runWithContext>) {
+					countCall();
+					return op.runWithContext(...args);
+				}
+			};
+		}
 		return {
 			...op,
 			run(input: never, params: never) {
-				calls.set(id, (calls.get(id) ?? 0) + 1);
+				countCall();
 				return op.run(input, params);
 			}
 		};
