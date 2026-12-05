@@ -23,6 +23,8 @@
 	import { page } from '$app/state';
 	import { readStudySpecimen } from './specimens';
 	import SpecimenStudy from './specimens/SpecimenStudy.svelte';
+	import { readLab } from './lab';
+	import LabStudy from './lab/LabStudy.svelte';
 
 	const items = (values: readonly string[], labels: Record<string, string>) =>
 		values.map((value) => ({ value, label: labels[value] }));
@@ -33,6 +35,8 @@
 	const study = new ModuleStudy();
 	// A fixed test-house example replaces the open study when the address names one (#205).
 	const specimen = $derived(readStudySpecimen(page.url.searchParams.get('specimen')));
+	// Route-local evolution lab for test houses (#186).
+	const lab = $derived(readLab(page.url.searchParams.get('lab')));
 
 	let seed = $state('');
 	let tool = $state('module');
@@ -122,7 +126,11 @@
 	</div>
 {/snippet}
 
-{#if specimen}
+{#if lab}
+	{#key lab.id}
+		<LabStudy scene={lab} />
+	{/key}
+{:else if specimen}
 	{#key specimen.id}
 		<SpecimenStudy {specimen} />
 	{/key}

@@ -306,6 +306,34 @@
 	--model-section-edge: var(--ink-3);
 	--model-lawn: oklch(from var(--leaf-200) l calc(c * 0.45) h);
 	--model-canopy: oklch(from var(--leaf-500) l calc(c * 0.45) h);
+	/* Test-house lab (#186): direct colours for the route-local evolution lab */
+	--lab-white: #f4f3f0;
+	--lab-paper: #ecebe7;
+	--lab-concrete: #c9c8c4;
+	--lab-stone: #dcdad4;
+	--lab-charcoal: #26262a;
+	--lab-dark: #3b3d42;
+	--lab-pink: #e6a1b4;
+	--lab-rose: #e2b1ac;
+	--lab-cobalt: #2a3d9c;
+	--lab-coral: #e56f5d;
+	--lab-cream: #e3d2b0;
+	--lab-glass: #a9c3cf;
+	--lab-metal: #b3b1aa;
+	--lab-steel: #8d8f93;
+	--lab-solar: #3a4a78;
+	--lab-navy: #2d3a62;
+	--lab-mint: #a9d8bf;
+	--lab-mustard: #d9aa3c;
+	--lab-yellow: #f2c233;
+	--lab-sun: #f5d64a;
+	--lab-blue: #4b86d4;
+	--lab-osb: #d4bb8e;
+	--lab-terrazzo: #e7e3dc;
+	--lab-orange: #f08a24;
+	--lab-red: #d8332a;
+	--lab-grey: #8b8b8b;
+	--lab-ground: #f1efea;
 	--alpha-acrylic: 0.72;
 	/* Ramp: L moves toward the paper (1–3) or toward the ink (5), chroma drops along */
 	--step-1: calc(l + (0.955 - l) * 1) min(calc(c * 0.14), 0.016) h;

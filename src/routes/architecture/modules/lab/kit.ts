@@ -1,0 +1,257 @@
+import type { Bounds3, Vec2, Vec3 } from '$lib/core/geometry';
+import type { Shape } from '$lib/core/object';
+import type { Drawable, Finish } from '$lib/scene/surface';
+
+/** Quick route-local modelling kit for the test-house lab (#186): boxes, extrusions, cylinders,
+ * tubes and spheres as drawables with lab colour tokens. Speed over purity. */
+
+export type Look = Readonly<{
+	color: `--${string}`;
+	finish?: Finish;
+	grain?: Readonly<{ amount: number; cellM: number }>;
+	edge?: boolean;
+	opacity?: `--alpha-${string}`;
+}>;
+
+export type LabCamera = Readonly<{ bearing: number; elevation: number; fill: number; zoom: number }>;
+
+export type LabScene = Readonly<{
+	id: string;
+	title: string;
+	drawables: Drawable[];
+	camera: LabCamera;
+	focus?: Bounds3;
+}>;
+
+const edgeStroke = { color: '--model-ink', width: 1, opacity: 0.35, hidden: 0 } as const;
+
+/** Collects drawables while building one scene. */
+export class Builder {
+	readonly parts: Drawable[] = [];
+	#n = 0;
+
+	add(shape: Shape, look: Look, crease = 0.6): this {
+		const { color, finish = 'matte', grain, edge = true, opacity } = look;
+		this.parts.push({
+			id: `lab-${this.#n++}`,
+			shape,
+			color,
+			finish,
+			preserveColor: true,
+			...(grain && { grain }),
+			...(opacity && { opacity }),
+			...(edge && { stroke: edgeStroke }),
+			...(shape.kind === 'mesh' && { creaseAngleRad: crease })
+		});
+		return this;
+	}
+
+	/** Axis-aligned box from min/max corners. */
+	box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, look: Look) {
+		const [a, b] = [Math.min(x0, x1), Math.max(x0, x1)];
+		const [c, d] = [Math.min(y0, y1), Math.max(y0, y1)];
+		const [e, f] = [Math.min(z0, z1), Math.max(z0, z1)];
+		return this.add(
+			{
+				kind: 'box',
+				center: [(a + b) / 2, (c + d) / 2, (e + f) / 2],
+				size: [b - a, d - c, f - e],
+				rotation: 0
+			},
+			look
+		);
+	}
+
+	/** Vertical prism over a polygon. */
+	prism(polygon: readonly Vec2[], base: number, top: number, look: Look) {
+		return this.add({ kind: 'prism', polygon, base, top }, look);
+	}
+
+	/** Vertical cylinder. */
+	column(cx: number, cy: number, r: number, z0: number, z1: number, look: Look, n = 24) {
+		return this.prism(circle(cx, cy, r, n), z0, z1, look);
+	}
+
+	/** Extrudes a convex 2D profile (u,v) placed at origin with axes u,v, along w by length. */
+	extrude(profile: readonly Vec2[], origin: Vec3, u: Vec3, v: Vec3, w: Vec3, length: number, look: Look) {
+		const n = profile.length;
+		const positions: number[] = [];
+		for (const end of [0, length])
+			for (const [pu, pv] of profile)
+				positions.push(
+					origin[0] + u[0] * pu + v[0] * pv + w[0] * end,
+					origin[1] + u[1] * pu + v[1] * pv + w[1] * end,
+					origin[2] + u[2] * pu + v[2] * pv + w[2] * end
+				);
+		const indices: number[] = [];
+		for (let i = 1; i < n - 1; i++) indices.push(0, i + 1, i, n, n + i, n + i + 1);
+		for (let i = 0; i < n; i++) {
+			const j = (i + 1) % n;
+			indices.push(i, j, n + j, i, n + j, n + i);
+		}
+		return this.add({ kind: 'mesh', positions, indices }, look);
+	}
+
+	/** Cylinder between two points. */
+	rod(a: Vec3, b: Vec3, r: number, look: Look, n = 20) {
+		const w = sub(b, a);
+		const length = norm(w);
+		const wn = scale(w, 1 / length);
+		const [u, v] = frame(wn);
+		return this.extrude(circle(0, 0, r, n), a, u, v, wn, length, look);
+	}
+
+	/** Swept circular tube along a polyline. */
+	tube(path: readonly Vec3[], r: number, look: Look, n = 12) {
+		const positions: number[] = [];
+		const indices: number[] = [];
+		let [u, v] = frame(unit(sub(path[1], path[0])));
+		path.forEach((p, k) => {
+			const t = unit(sub(path[Math.min(k + 1, path.length - 1)], path[Math.max(k - 1, 0)]));
+			// Parallel transport keeps the ring frame from twisting.
+			const vv = unit(cross(t, u));
+			u = unit(cross(vv, t));
+			v = vv;
+			for (let i = 0; i < n; i++) {
+				const a = (i / n) * Math.PI * 2;
+				const c = Math.cos(a) * r;
+				const s = Math.sin(a) * r;
+				positions.push(p[0] + u[0] * c + v[0] * s, p[1] + u[1] * c + v[1] * s, p[2] + u[2] * c + v[2] * s);
+			}
+		});
+		for (let k = 0; k < path.length - 1; k++)
+			for (let i = 0; i < n; i++) {
+				const j = (i + 1) % n;
+				const a = k * n + i;
+				const b = k * n + j;
+				indices.push(a, b, b + n, a, b + n, a + n);
+			}
+		return this.add({ kind: 'mesh', positions, indices }, look, 1.2);
+	}
+
+	/** Low-poly UV sphere. */
+	sphere(c: Vec3, r: number, look: Look, n = 12) {
+		const positions: number[] = [];
+		const indices: number[] = [];
+		const rows = Math.ceil(n / 2);
+		for (let i = 0; i <= rows; i++) {
+			const phi = (i / rows) * Math.PI;
+			for (let j = 0; j < n; j++) {
+				const th = (j / n) * Math.PI * 2;
+				positions.push(
+					c[0] + r * Math.sin(phi) * Math.cos(th),
+					c[1] + r * Math.sin(phi) * Math.sin(th),
+					c[2] + r * Math.cos(phi)
+				);
+			}
+		}
+		for (let i = 0; i < rows; i++)
+			for (let j = 0; j < n; j++) {
+				const a = i * n + j;
+				const b = i * n + ((j + 1) % n);
+				indices.push(a, b, b + n, a, b + n, a + n);
+			}
+		return this.add({ kind: 'mesh', positions, indices }, look, 1.2);
+	}
+
+	/** Thin disc on a wall: an opening, porthole or graphic, facing along normal. */
+	disc(c: Vec3, normal: Vec3, r: number, depth: number, look: Look, n = 20) {
+		const a = sub(c, scale(normal, depth / 2));
+		const b = add(c, scale(normal, depth / 2));
+		return this.rod(a, b, r, look, n);
+	}
+
+	/** Straight run of solid steps from a to b (horizontal axis dir), each a box down to base. */
+	steps(
+		start: Vec3,
+		dir: Vec2,
+		run: number,
+		rise: number,
+		width: number,
+		count: number,
+		look: Look,
+		thickness = 0.35,
+		solid = false
+	) {
+		const [dx, dy] = dir;
+		const [px, py] = [-dy, dx];
+		const tread = run / count;
+		const step = rise / count;
+		for (let i = 0; i < count; i++) {
+			const s0 = i * tread;
+			const s1 = s0 + tread;
+			const top = start[2] + (i + 1) * step;
+			const bottom = solid ? start[2] : top - step - thickness;
+			const xs = [start[0] + dx * s0, start[0] + dx * s1, start[0] + dx * s0 + px * width, start[0] + dx * s1 + px * width];
+			const ys = [start[1] + dy * s0, start[1] + dy * s1, start[1] + dy * s0 + py * width, start[1] + dy * s1 + py * width];
+			this.box(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), bottom, top, look);
+		}
+		return this;
+	}
+
+	bounds(pad = 1): Bounds3 {
+		const min: [number, number, number] = [Infinity, Infinity, Infinity];
+		const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+		const take = (x: number, y: number, z: number) => {
+			min[0] = Math.min(min[0], x);
+			min[1] = Math.min(min[1], y);
+			min[2] = Math.min(min[2], z);
+			max[0] = Math.max(max[0], x);
+			max[1] = Math.max(max[1], y);
+			max[2] = Math.max(max[2], z);
+		};
+		for (const { shape } of this.parts) {
+			if (shape.kind === 'box') {
+				const [cx, cy, cz] = shape.center;
+				const [w, d, h] = shape.size;
+				take(cx - w / 2, cy - d / 2, cz - h / 2);
+				take(cx + w / 2, cy + d / 2, cz + h / 2);
+			} else if (shape.kind === 'prism') {
+				for (const [x, y] of shape.polygon) {
+					take(x, y, shape.base);
+					take(x, y, shape.top);
+				}
+			} else
+				for (let i = 0; i < shape.positions.length; i += 3)
+					take(shape.positions[i], shape.positions[i + 1], shape.positions[i + 2]);
+		}
+		return { min: [min[0] - pad, min[1] - pad, min[2]], max: [max[0] + pad, max[1] + pad, max[2] + pad] };
+	}
+}
+
+export function circle(cx: number, cy: number, r: number, n: number): Vec2[] {
+	return Array.from({ length: n }, (_, i): Vec2 => {
+		const a = (i / n) * Math.PI * 2;
+		return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+	});
+}
+
+export function arc(r: number, n: number, from = 0, to = Math.PI): Vec2[] {
+	return Array.from({ length: n + 1 }, (_, i): Vec2 => {
+		const a = from + ((to - from) * i) / n;
+		return [Math.cos(a) * r, Math.sin(a) * r];
+	});
+}
+
+export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const scale = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
+const norm = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
+const unit = (a: Vec3) => scale(a, 1 / (norm(a) || 1));
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+	a[1] * b[2] - a[2] * b[1],
+	a[2] * b[0] - a[0] * b[2],
+	a[0] * b[1] - a[1] * b[0]
+];
+
+function frame(w: Vec3): [Vec3, Vec3] {
+	const helper: Vec3 = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+	const u = unit(cross(helper, w));
+	return [u, cross(w, u)];
+}
+
+/** Lab palette shorthands. Tokens live in app.css under "Test-house lab". */
+export const look = (color: string, extra: Omit<Look, 'color'> = {}): Look => ({
+	color: `--lab-${color}`,
+	...extra
+});
