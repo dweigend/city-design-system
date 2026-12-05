@@ -89,6 +89,7 @@ Use US English for repository text and names, including `center` and `color`. Th
 | core                              | Kern                     | Load-bearing and circulation interior of a building or tower.                    |
 | structural frame / scaffold       | Gerüst                   | Permanent primary structure into which plug-in modules are hung.                 |
 | plug-in module / module           | Einschub / Modul         | Replaceable spatial unit inside the structural frame.                            |
+| connection port / port            | Anschluss                | Named attachment interface on an object, with a local frame and aperture.        |
 | form group                        | Formgruppe               | One of the twelve basic families of the form vocabulary.                         |
 | block mass / slab                 | Klotz                    | Form group 1: cuboid, cube stack, wedge, step.                                   |
 | cylinder                          | Zylinder                 | Form group 2: silo, round tower, half-cylinder.                                  |
@@ -158,8 +159,8 @@ Use US English for repository text and names, including `center` and `color`. Th
 | embedding / position layer  | Einbettung / Lage               | Geometric coordinates attached to a fixed topology.                                           |
 | block / macro cell          | Block / Makrozelle              | Buildable region between alleys.                                                              |
 | fringe                      | Saum                            | Cyclic perimeter of a block.                                                                  |
-| cell                        | Zelle                           | Subdivided area unit inside a block, decomposed into quads.                                   |
-| quad / face                 | Viereck / Slot                  | Elementary quad face of the carrier on which modules sit.                                     |
+| addressable cell / cell     | Adressierbare Zelle / Zelle     | Plan region or volume with a stable address, used for lookup or occupancy.                    |
+| carrier face / face / quad  | Trägerfläche / Fläche / Viereck | Surface element of the carrier defined by a corner loop. A quad is a four-corner face.        |
 | build cell / carrier vertex | Bauzelle                        | Corner of a quad on which occupancy sits.                                                     |
 | occupancy / sample          | Belegung / Probe                | Occupancy state on `build cell × level`; do not confuse with the verb `sample` (random draw). |
 | level                       | Ebene                           | Discrete vertical index, not height in meters.                                                |
@@ -204,24 +205,25 @@ Use US English for repository text and names, including `center` and `color`. Th
 
 ## 7. Material & Surface
 
-| EN                                        | DE                         | Note                                                                                                          |
-| :---------------------------------------- | :------------------------- | :------------------------------------------------------------------------------------------------------------ |
-| material family                           | Materialfamilie            | A group of materials with shared properties.                                                                  |
-| white architectural model / plaster model | Weißbau                    | Opaque, chalky plaster/paper-model material for existing stock and structure.                                 |
-| exposed concrete / concrete               | Sichtbeton / Beton         | Matte core and plinth material with formwork joints.                                                          |
-| painted steel                             | Stahl lackiert             | Satin metal for flow-carrying parts.                                                                          |
-| ceramic glaze / ceramics                  | Glasur / Keramik           | Glossy material for crowns and roofs.                                                                         |
-| frosted acrylic / plastic                 | Acryl milchig / Kunststoff | Translucent pastel material for envelopes and capsules.                                                       |
-| membrane                                  | Membran                    | Opal, strongly diffusing foil skin for domes and cushions.                                                    |
-| greenhouse glass                          | Gewächshaus                | Clear glass with mullion grid and green tint.                                                                 |
-| ghost                                     | Geist                      | Semi-transparent, muted plaster-model material for occluding existing stock.                                  |
-| opacity                                   | Deckkraft                  | Alpha axis of the material.                                                                                   |
-| finish / gloss                            | Mattigkeit / Glanz         | Surface axis: _matte_, _satin_, _gloss_.                                                                      |
-| milkiness / turbidity                     | Milchigkeit / Trübung      | Fresnel brightening toward paper color: _clear_, _hint_, _milky_, _opal_.                                     |
-| diffusion                                 | Diffusion                  | Blurred background transmission: _none_, _soft_, _strong_.                                                    |
-| edge rendering / edge style               | Kantenbild                 | Contour stroke: _ink_, _fine_, _muted_, _none_.                                                               |
-| procedural noise / grain                  | Rauschen                   | World-locked shader pattern: _pores_, _wood grain_, _brushed_, _glaze clouds_, _streaks_, _fiber_, _ripples_. |
-| joint pattern / joints                    | Fugen                      | Scale-giving lines: _formwork_, _slats_, _panels_, _tiles_, _mullions_, _seams_.                              |
+| EN                                        | DE                         | Note                                                                                                                                                                                                         |
+| :---------------------------------------- | :------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| material family                           | Materialfamilie            | A group of materials with shared properties.                                                                                                                                                                 |
+| material role slot / slot                 | Materialrolle              | Named appearance role carried by a geometry part; scene projection maps it to color and finish. Distinct from spatial occupied slots in `domain/module-body` (see `addressable cell` and `connection port`). |
+| white architectural model / plaster model | Weißbau                    | Opaque, chalky plaster/paper-model material for existing stock and structure.                                                                                                                                |
+| exposed concrete / concrete               | Sichtbeton / Beton         | Matte core and plinth material with formwork joints.                                                                                                                                                         |
+| painted steel                             | Stahl lackiert             | Satin metal for flow-carrying parts.                                                                                                                                                                         |
+| ceramic glaze / ceramics                  | Glasur / Keramik           | Glossy material for crowns and roofs.                                                                                                                                                                        |
+| frosted acrylic / plastic                 | Acryl milchig / Kunststoff | Translucent pastel material for envelopes and capsules.                                                                                                                                                      |
+| membrane                                  | Membran                    | Opal, strongly diffusing foil skin for domes and cushions.                                                                                                                                                   |
+| greenhouse glass                          | Gewächshaus                | Clear glass with mullion grid and green tint.                                                                                                                                                                |
+| ghost                                     | Geist                      | Semi-transparent, muted plaster-model material for occluding existing stock.                                                                                                                                 |
+| opacity                                   | Deckkraft                  | Alpha axis of the material.                                                                                                                                                                                  |
+| finish / gloss                            | Mattigkeit / Glanz         | Surface axis: _matte_, _satin_, _gloss_.                                                                                                                                                                     |
+| milkiness / turbidity                     | Milchigkeit / Trübung      | Fresnel brightening toward paper color: _clear_, _hint_, _milky_, _opal_.                                                                                                                                    |
+| diffusion                                 | Diffusion                  | Blurred background transmission: _none_, _soft_, _strong_.                                                                                                                                                   |
+| edge rendering / edge style               | Kantenbild                 | Contour stroke: _ink_, _fine_, _muted_, _none_.                                                                                                                                                              |
+| procedural noise / grain                  | Rauschen                   | World-locked shader pattern: _pores_, _wood grain_, _brushed_, _glaze clouds_, _streaks_, _fiber_, _ripples_.                                                                                                |
+| joint pattern / joints                    | Fugen                      | Scale-giving lines: _formwork_, _slats_, _panels_, _tiles_, _mullions_, _seams_.                                                                                                                             |
 
 ---
 

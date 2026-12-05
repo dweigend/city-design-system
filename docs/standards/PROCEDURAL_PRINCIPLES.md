@@ -88,6 +88,8 @@ See [Architecture](ARCHITECTURE.md#rules) for the stage and [Design Standards](D
 
 ## 6. Budgets and Measurement Duty
 
+For seed sweeps and the limits of contact sheets, see the [variant acceptance contract](../../src/lib/world/variant-acceptance/CONTRACT.md).
+
 | ID   | Rule                                                                                                                                                                                                                                       |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | PB-1 | A budget names a number, unit, scene, test method and tier (Must, Should, Could).                                                                                                                                                          |
