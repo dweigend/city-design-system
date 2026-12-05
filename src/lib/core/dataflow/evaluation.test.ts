@@ -218,7 +218,10 @@ test('detached values keep aliases, collection descriptors and sparse array hole
 		list[2] = row;
 		Object.defineProperty(list, alias, { value: row, enumerable: true });
 		Object.defineProperty(list, 'length', { writable: false });
-		const map = new Map([[row, 17]]);
+		const map = new Map<unknown, unknown>([
+			[row, 17],
+			['row', row]
+		]);
 		Object.defineProperty(map, 'meta', { value: row, configurable: true });
 		Object.preventExtensions(map);
 		const set = Object.assign(new Set([row]), { meta: 7 });
@@ -228,6 +231,7 @@ test('detached values keep aliases, collection descriptors and sparse array hole
 		row.n = 99;
 		list[2] = null;
 		map.set(row, 99);
+		map.set('row', null);
 		set.clear();
 		bytes[0] = 0;
 	}
@@ -253,6 +257,7 @@ test('detached values keep aliases, collection descriptors and sparse array hole
 		});
 		expect(descriptor?.value).toBe(row);
 		expect(map.get(row)).toBe(17);
+		expect(map.get('row')).toBe(row);
 		expect(set.has(row)).toBe(true);
 		expect(set.meta).toBe(7);
 		expect(Object.isExtensible(map)).toBe(false);

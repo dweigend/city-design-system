@@ -43,13 +43,11 @@ for (const [label, matches] of [
 				await open(page, route);
 				if (!count) return;
 				await expectPixels(page, count);
-				if (route === '/landscape') {
-					const hero = page.getByRole('main').locator(':scope > .chapter-header + .chapter-hero');
-					await expect(hero).toHaveCount(1);
-					await expect(hero.getByRole('complementary')).toHaveCount(1);
-					await expect(hero.getByRole('button', { name: 'Reset view' })).toBeEnabled();
-					await expectNoMeasurements(hero);
-				}
+				const hero = page.getByRole('main').locator(':scope > .chapter-header + .chapter-hero');
+				await expect(hero).toHaveCount(1);
+				await expect(hero.getByRole('complementary')).toHaveCount(1);
+				await expect(hero.getByRole('button', { name: 'Reset view' })).toBeEnabled();
+				await expectNoMeasurements(hero);
 				if (route === '/architecture/structure')
 					await page.locator('.chapter-hero').screenshot({
 						path: journeys.info().outputPath('structure-sidebar.png')

@@ -47,6 +47,21 @@ journeys('renders the /story timeline on mobile in dark mode', async ({ page }) 
 	const frameWidth = await canvas.getAttribute('data-stage-width');
 	await capture(hero, 'story-390-dark');
 	await storyShot(page, 'story-2030-mobile-dark');
+	if (storyReview) {
+		for (const [label, size, scheme] of [
+			['desktop-light', { width: 1366, height: 900 }, 'light'],
+			['desktop-dark', { width: 1366, height: 900 }, 'dark'],
+			['mobile-light', { width: 390, height: 844 }, 'light']
+		] as const) {
+			await page.setViewportSize(size);
+			await page.emulateMedia({ colorScheme: scheme });
+			await expect(canvas).toHaveAttribute('data-stage-theme', scheme);
+			await storyShot(page, `story-2030-${label}`);
+		}
+		await page.setViewportSize(viewport);
+		await page.emulateMedia({ colorScheme });
+		await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
+	}
 
 	let previousCount = 0;
 	for (const [year, milestone] of [
