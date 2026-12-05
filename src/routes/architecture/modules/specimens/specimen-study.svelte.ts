@@ -1,5 +1,6 @@
 import type { GraphDoc } from '../../../../lib/core/dataflow';
 import { bounds, type Bounds3 } from '../../../../lib/core/geometry';
+import { required } from '../../../../lib/core/invariant';
 import {
 	projectExternalStair,
 	projectSpecimenMassing
@@ -15,6 +16,7 @@ import { prepareSpecimen, type SpecimenRun } from './run';
 import { readSpecimenMassing, type StudySpecimen } from './specimen';
 
 const stairNode = 'external-stair';
+const emptyDoc: GraphDoc = { format: 'dataflow/1', nodes: [], edges: [], outputs: {} };
 const coreNode = 'core-dock';
 
 function record(value: unknown): Readonly<Record<string, unknown>> {
@@ -45,23 +47,28 @@ function readSpecimenFocus(
 export class SpecimenStudy {
 	readonly specimen: StudySpecimen;
 	readonly canonicalDoc: GraphDoc;
-	readonly #prepared: ReturnType<typeof prepareSpecimen>;
+	readonly #prepared: ReturnType<typeof prepareSpecimen> | undefined;
+	readonly #custom: ReturnType<NonNullable<StudySpecimen['customDrawables']>> | undefined;
 	doc = $state.raw<GraphDoc>() as GraphDoc;
 	#lastGood: SpecimenRun | undefined;
-	readonly #outcome = $derived.by(() => this.#prepared.evaluate(this.doc));
+	readonly #outcome = $derived.by(() => this.#prepared?.evaluate(this.doc));
 
 	constructor(specimen: StudySpecimen) {
 		this.specimen = specimen;
-		this.#prepared = prepareSpecimen(specimen);
-		this.canonicalDoc = this.#prepared.doc;
+		this.#custom = specimen.customDrawables?.();
+		this.#prepared = this.#custom ? undefined : prepareSpecimen(specimen);
+		this.canonicalDoc = this.#prepared?.doc ?? emptyDoc;
 		this.doc = this.canonicalDoc;
 	}
 
 	readonly run = $derived.by(() => {
-		if (this.#outcome.ok) this.#lastGood = this.#outcome.value;
+		const outcome = this.#outcome;
+		if (outcome && outcome.ok) this.#lastGood = outcome.value;
 		return this.#lastGood;
 	});
-	readonly diagnostics = $derived(this.#outcome.ok ? [] : [readStudyDiagnostic(this.#outcome)]);
+	readonly diagnostics = $derived(
+		this.#outcome && !this.#outcome.ok ? [readStudyDiagnostic(this.#outcome)] : []
+	);
 	readonly #stairNode = $derived(this.doc.nodes.find(({ op }) => op === stairNode));
 	readonly hasReachControl = $derived.by(
 		() =>
@@ -69,7 +76,7 @@ export class SpecimenStudy {
 			this.doc.nodes.some(({ op }) => op === coreNode)
 	);
 	readonly compact = $derived.by(() => {
-		if (!this.hasReachControl) return false;
+		if (!this.hasReachControl || !this.#prepared) return false;
 		const node = this.doc.nodes.find(({ op }) => op === coreNode);
 		const smaller = readSpecimenMassing(this.#prepared.site, this.specimen, true).coreDock;
 		const current = record(node?.params).docks;
@@ -89,6 +96,7 @@ export class SpecimenStudy {
 
 	readonly #view: StudyView = { system: 'stack', suggestions: false, guide: false };
 	readonly drawables = $derived.by((): Drawable[] => {
+		if (this.#custom) return [...this.#custom.drawables];
 		const run = this.run;
 		if (!run) return [];
 		const { site, occupancy, placed } = run;
@@ -108,12 +116,20 @@ export class SpecimenStudy {
 
 	#focus: Bounds3 | undefined;
 	readonly fit = $derived.by((): ViewFit => {
+		const { bearingRad, elevationRad, fill, zoom, marginM } = this.specimen.camera;
+		if (this.#custom) {
+			const { min, max } = this.#custom.focus;
+			const focus: Bounds3 = {
+				min: [min[0] - marginM, min[1] - marginM, min[2]],
+				max: [max[0] + marginM, max[1] + marginM, max[2] + marginM]
+			};
+			return { bearing: bearingRad, elevation: elevationRad, fill, zoom, focus };
+		}
 		const run = this.run;
-		const { site, occupancy } = run ?? this.#prepared;
+		const { site, occupancy } = run ?? required(this.#prepared, 'prepared specimen');
 		const massing = readStudyFocus(site, occupancy, run?.foundations);
 		const next = readSpecimenFocus(this.specimen, massing, run);
 		if (JSON.stringify(next) !== JSON.stringify(this.#focus)) this.#focus = next;
-		const { bearingRad, elevationRad, fill, zoom } = this.specimen.camera;
 		return {
 			bearing: bearingRad,
 			elevation: elevationRad,
@@ -132,6 +148,7 @@ export class SpecimenStudy {
 	/** Switches the authored cantilever reach while keeping its docking socket and other edits. */
 	setReach(compact: boolean) {
 		const node = this.doc.nodes.find(({ op }) => op === coreNode);
+		if (!this.#prepared) return;
 		const alternate = readSpecimenMassing(this.#prepared.site, this.specimen, compact).coreDock;
 		const current = record(node?.params).docks;
 		if (!node || !alternate || !Array.isArray(current)) return;

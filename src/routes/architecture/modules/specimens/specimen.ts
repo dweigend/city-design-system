@@ -21,6 +21,8 @@ import {
 	type StairStop
 } from '../../../../lib/world/architecture-graph';
 import type { ArchitectureSite, PlanInput } from '../../../../lib/world/architecture-site';
+import type { Bounds3 } from '../../../../lib/core/geometry';
+import type { Drawable } from '../../../../lib/scene/surface';
 import type { Site } from '../study-site';
 
 /** A box of plan cells and storeys owned by one module. Cell indices count plan cells from the
@@ -102,6 +104,8 @@ export type StudySpecimen = Readonly<{
 		zoom: number;
 		marginM: number;
 	}>;
+	/** Lab hook: fixed drawables and their focus box replace the graph pipeline. */
+	customDrawables?: () => Readonly<{ drawables: readonly Drawable[]; focus: Bounds3 }>;
 }>;
 
 const parcelId = 'specimen';
