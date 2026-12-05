@@ -166,3 +166,5 @@ export {
 	/** The open side of a run in its direction of travel. */
 	type StairRailSide
 } from './external-stair';
+
+export { readStairTreads } from './stair';

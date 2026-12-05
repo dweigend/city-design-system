@@ -45,3 +45,13 @@ export type {
 	/** Vertical load member from an actual seat to a named bearing below. */
 	SupportParameters
 } from './span';
+
+export {
+	fitBodySpan,
+	hasSpanPortFit,
+	readSpanEnd,
+	readSpanLoft,
+	spanReach,
+	spanStock,
+	hasSpanOverlap
+} from './span';

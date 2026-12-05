@@ -29,6 +29,16 @@
 	import { frameStudyRules } from './frame-study';
 	import SinkStudy from './SinkStudy.svelte';
 	import { sinkRanges } from './sink-study';
+	import { spanReach } from '$lib/domain/module-connection';
+	import SpanStudy from './SpanStudy.svelte';
+	import { spanModes } from './span-study';
+
+	const spanStudy = $derived(page.url.searchParams.get('span'));
+	const spanParams = $derived({
+		mode: spanModes.find((mode) => mode === page.url.searchParams.get('mode')),
+		maxSpanM: measureParam(page.url.searchParams.get('reach'), spanReach),
+		blocked: page.url.searchParams.get('blocked') === 'true'
+	});
 
 	const sinkStudy = $derived(page.url.searchParams.get('sink'));
 	function measureParam(value: string | null, range: { min: number; max: number }) {
@@ -161,6 +171,10 @@
 {#if lab}
 	{#key lab.id}
 		<LabStudy scene={lab} />
+	{/key}
+{:else if spanStudy === 'study' || spanStudy === 'tile'}
+	{#key page.url.search}
+		<SpanStudy seed={frameSeed} params={spanParams} tile={spanStudy === 'tile'} />
 	{/key}
 {:else if sinkStudy === 'study' || sinkStudy === 'tile'}
 	{#key page.url.search}

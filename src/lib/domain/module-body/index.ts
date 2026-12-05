@@ -107,6 +107,7 @@ export {
 	readSinkFaces,
 	/** Closed convex material after cuts, in world metres. */
 	readSinkSolids,
+	clipBodyLanding,
 	/** Checks a sink's resolved volume against a nonparticipant. */
 	sinkCrossesBody,
 	/** Local box material and its ordered cuts. */

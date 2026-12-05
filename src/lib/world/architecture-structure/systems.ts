@@ -1,3 +1,5 @@
+import type { Vec3 } from '../../core/geometry';
+import type { Part } from '../../core/object';
 import type { CutPortRecord } from '../../domain/module-body';
 import type {
 	JointLoad,
@@ -31,6 +33,13 @@ export type StructureSite = Readonly<{
 	bodies: readonly ModuleBody[];
 	cutPorts?: readonly CutPortRecord[];
 	docks?: readonly DockBearing[];
+	spanBearings?: readonly Readonly<{
+		id: string;
+		contacts: readonly [Vec3, Vec3];
+		lower?: string;
+		upper?: string;
+	}>[];
+	spanFootings?: readonly Part[];
 }>;
 
 /** Resolved graph and its vertical load case, including any directed transfers. */

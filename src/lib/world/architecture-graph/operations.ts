@@ -26,6 +26,7 @@ import {
 } from '../architecture-connections';
 import { addressSpaceOp } from './address-space';
 import type { Part } from '../../core/object';
+import { appendSpanBearings } from './span-bearing-case';
 import { readFoundations } from './foundations';
 
 /** One module owner and one outer face on which to define an aperture. */
@@ -158,7 +159,7 @@ export const bearOp = Object.freeze({
 		inputs: Object.freeze(['site', 'connections', 'docks']),
 		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers', 'foundations'])
 	}),
-	version: '4',
+	version: '5',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },
@@ -227,17 +228,24 @@ export const bearOp = Object.freeze({
 			};
 		const occupied = docks?.length ? { ...site, docks } : site;
 		const layout = structuralSystems.layoutBearings(system, occupied);
+		const base = structuralSystems.resolveStructure(system, layout, connections, occupied);
+		const result = appendSpanBearings(site, layout, base);
+		if (typeof result === 'string')
+			return { ok: false as const, code: 'invalid-span-bearing' as const, message: result };
 		return {
 			ok: true,
 			value: {
 				layout,
-				...structuralSystems.resolveStructure(system, layout, connections, occupied),
-				foundations: readFoundations(
-					site.site,
-					site.occupancy,
-					system === 'frame' ? layout : undefined,
-					site.bodies
-				)
+				...result,
+				foundations: [
+					...readFoundations(
+						site.site,
+						site.occupancy,
+						system === 'frame' ? layout : undefined,
+						site.bodies
+					),
+					...(site.spanFootings ?? [])
+				]
 			}
 		};
 	}
@@ -245,7 +253,7 @@ export const bearOp = Object.freeze({
 	BearInput,
 	BearResult,
 	{ system: string },
-	'unknown-system' | 'invalid-dock-bearing'
+	'unknown-system' | 'invalid-dock-bearing' | 'invalid-span-bearing'
 >);
 
 /** Routes loads on a member graph, honoring explicit transfers if supplied. */

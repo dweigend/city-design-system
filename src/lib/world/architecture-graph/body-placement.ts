@@ -10,11 +10,14 @@ import {
 	type SinkMaterial,
 	type ResolvedBodyFrame
 } from '../../domain/module-body';
+import { readSpanFooting, readSupportLink, type ResolvedSpanSupport } from './span-supports';
+import type { Part } from '../../core/object';
 import type { StructureSite } from '../architecture-structure';
 import type {
 	BodyModelGeometry,
 	BodyModelNode,
 	BodySinkEvidence,
+	ResolvedBodySpan,
 	TaggedBodyFace
 } from './body-model';
 
@@ -30,6 +33,10 @@ export type BodyState = Readonly<{
 	sinkMaterials?: readonly SinkMaterial[];
 	cutPorts?: readonly CutPortRecord[];
 	sinks?: readonly BodySinkEvidence[];
+	spans?: readonly ResolvedBodySpan[];
+	supports?: readonly ResolvedSpanSupport[];
+	spanRejections?: BodyModelGeometry['spanRejections'];
+	openings?: BodyModelGeometry['openings'];
 }>;
 
 const statePort = { name: 'state', kind: 'body-state' };
@@ -140,9 +147,14 @@ function readGeometry({
 	placementFrames,
 	sinkMaterials,
 	cutPorts,
-	sinks
+	sinks,
+	spans,
+	supports: authored,
+	openings,
+	spanRejections
 }: BodyState): BodyModelGeometry {
 	const guests = new Set(sinks?.map(({ guest }) => guest));
+	const entrances = new Set(openings?.map(({ id }) => id));
 	const materials = new Map(sinkMaterials?.map((material) => [material.id, material]));
 	const faces = bodies.flatMap(({ id: body, patches }): readonly TaggedBodyFace[] => {
 		const material = materials.get(body);
@@ -153,7 +165,7 @@ function readGeometry({
 				parent: body,
 				slot: face.role === 'pocket' ? pocketSlot : slot,
 				frame: material.frame.frame,
-				opening: null,
+				opening: cut && entrances.has(cut) ? cut : null,
 				...(cut && { cut })
 			}));
 		return patches.map(({ id: face, inset }) => ({
@@ -168,34 +180,102 @@ function readGeometry({
 			holesM: []
 		}));
 	});
+	const supports = [...(spans?.flatMap((span) => span.supports) ?? []), ...(authored ?? [])];
+	const spanSolids = spans?.flatMap(({ material }) => material) ?? [];
+	const tagged = (solids: typeof spanSolids, role: 'span' | 'support'): TaggedBodyFace[] =>
+		solids.flatMap(({ body, facesM }, piece) =>
+			facesM.map((outerM, index) => {
+				const id = { body, face: `${piece}/${index}` };
+				return {
+					id,
+					source: id,
+					parent: body,
+					role,
+					frame: worldBodyFrame.frame,
+					slot: role,
+					opening: null,
+					outerM,
+					holesM: []
+				};
+			})
+		);
 	return {
-		slots: sinks ? [bodySlot, guestSlot, pocketSlot] : [bodySlot],
-		faces,
-		ports: bodies.flatMap(({ ports }) => ports),
+		slots: [
+			bodySlot,
+			...(sinks ? [guestSlot] : []),
+			...(sinkMaterials?.length ? [pocketSlot] : []),
+			...(spanSolids.length ? ['span'] : []),
+			...(supports.length ? ['support'] : [])
+		],
+		faces: [
+			...faces,
+			...tagged(spanSolids, 'span'),
+			...tagged(
+				supports.map(({ material }) => material),
+				'support'
+			)
+		],
+		ports: [
+			...bodies.flatMap(({ ports }) => ports),
+			...supports.flatMap(({ seat, bearing, ground }) => [
+				...(bodies.some(({ id }) => id === seat.owner) ? [] : [seat]),
+				...(ground ? [bearing] : [])
+			])
+		],
 		cutPorts: cutPorts ?? [],
-		...(sinks && { sinks, sinkSolids: sinkMaterials?.flatMap(readSinkSolids) }),
-		openings: [],
+		...(sinks && { sinks }),
+		...(sinkMaterials && { sinkSolids: sinkMaterials.flatMap(readSinkSolids) }),
+		...(spanRejections && { spanRejections }),
+		...((spans || authored) && {
+			spanSolids: [...spanSolids, ...supports.map(({ material }) => material)]
+		}),
+		...(spans && {
+			spanBearings: spans.map(({ link, axis, supports }) => ({
+				id: link.id,
+				axis,
+				bearings: supports.map(({ id, patchM }) => ({ joint: `${id}/seat`, patchM }))
+			}))
+		}),
+		openings: openings ?? [],
 		datums: [],
-		links: []
+		links: [...(spans?.map(({ link }) => link) ?? []), ...supports.map(readSupportLink)]
 	};
 }
 
 type PublishInput = Readonly<{ site: StructureSite; state: BodyState }>;
 
+function publishSite(site: StructureSite, state: BodyState) {
+	const { bodies, spans, supports: authored, cutPorts } = state;
+	const supports = [...(spans?.flatMap((span) => span.supports) ?? []), ...(authored ?? [])];
+	return {
+		...site,
+		bodies,
+		...(cutPorts && { cutPorts }),
+		...(supports.length && {
+			spanBearings: supports.map(({ id, seat, bearing, contacts, ground }) => ({
+				id,
+				contacts,
+				...(authored?.some((support) => support.id === id) && { upper: seat.owner }),
+				...(ground ? {} : { lower: bearing.owner })
+			})),
+			spanFootings: supports.filter(({ ground }) => ground).map(readSpanFooting) as readonly Part[]
+		})
+	};
+}
+
 function publish({ site, state }: PublishInput) {
-	const { bodies } = state;
-	const placedSite = { ...site, bodies, ...(state.cutPorts && { cutPorts: state.cutPorts }) };
+	const placedSite = publishSite(site, state);
 	return {
 		structureSite: placedSite,
 		connectionSite: placedSite,
-		bodies,
+		bodies: state.bodies,
 		geometry: readGeometry(state)
 	};
 }
 
 export const placedSiteOp = {
 	id: 'placed-site' as const,
-	version: '1',
+	version: '2',
 	ports: {
 		inputs: ['site', 'state'],
 		outputs: ['structureSite', 'connectionSite', 'bodies', 'geometry']
@@ -212,12 +292,12 @@ export const placedSiteOp = {
 	run: (input) => ({ ok: true, value: publish(input) }),
 	checkpoint: {
 		save: ({ geometry }) => geometry,
-		restore: (snapshot, { site, state: { bodies, cutPorts } }) => {
-			const placedSite = { ...site, bodies, ...(cutPorts && { cutPorts }) };
+		restore: (snapshot, { site, state }) => {
+			const placedSite = publishSite(site, state);
 			return {
 				structureSite: placedSite,
 				connectionSite: placedSite,
-				bodies,
+				bodies: state.bodies,
 				geometry: snapshot as BodyModelGeometry
 			};
 		}

@@ -78,13 +78,27 @@ function margins(context: Measurements, landedDoors: ReadonlySet<string>) {
 			failures.push(failed('L2', [id, faceKey(host)], 'Opening extends outside its host boundary'));
 		}
 		const gapByBody = new Map<string, number>();
+		const landingSpans = new Set(
+			context.input.geometry.links.flatMap(({ id, role, ends }) =>
+				role !== 'support' &&
+				landedDoors.has(opening.id) &&
+				ends.some(({ module, socket }) => module === host.body && socket === host.face)
+					? [id]
+					: []
+			)
+		);
 		const declaredGuests = new Set(
 			context.input.operations.flatMap((operation) =>
 				operation.kind === 'pierce' && operation.openings.includes(id) ? [operation.guest] : []
 			)
 		);
 		for (const solid of context.solids) {
-			if (solid.body === host.body || declaredGuests.has(solid.body)) continue;
+			if (
+				solid.body === host.body ||
+				declaredGuests.has(solid.body) ||
+				landingSpans.has(solid.body)
+			)
+				continue;
 			const cut = section(solid, face);
 			const gap = regionGap(rim, cut);
 			if (gap < minimum)
@@ -129,6 +143,12 @@ function isNearMiss(offset: number) {
 }
 
 function faceOffsets({ input }: Measurements) {
+	const seats = new Map(
+		input.geometry.links
+			.filter(({ role }) => role === 'support')
+			.map(({ id, ends: [seat] }) => [id, seat.module])
+	);
+	const joins = (a: string, b: string) => seats.get(a) === b || seats.get(b) === a;
 	const faces = input.geometry.faces
 		.filter(
 			({ role }) => role === 'exterior' || role === 'shell' || role === 'span' || role === 'support'
@@ -138,6 +158,7 @@ function faceOffsets({ input }: Measurements) {
 		faces.slice(index + 1).flatMap(({ face: b, local: peer }) => {
 			if (
 				a.parent === b.parent ||
+				joins(a.parent, b.parent) ||
 				length(crossProduct(local.normal, peer.normal)) > defaults.parallelTolerance
 			)
 				return [];

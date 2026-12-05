@@ -162,7 +162,7 @@ export const stack: StructuralSystem = {
 			cellJoints: new Map([...occupancy].map(([cell, module]) => [cell, [bodyJoint(module)]]))
 		};
 	},
-	resolve(layout, connections, { site, bodies, docks }) {
+	resolve(layout, connections, { site, bodies, docks, spanBearings }) {
 		const ports = readPortIndex(bodies);
 		const links = connections.flatMap(({ spec, fit }) => {
 			if (fit.role !== 'load') return [];
@@ -175,9 +175,12 @@ export const stack: StructuralSystem = {
 		const grounded = new Set(
 			members.flatMap(({ from, to }) => (to.startsWith('ground/') ? [from] : []))
 		);
-		const rests = members.flatMap(({ from, to }) =>
-			to.startsWith('body/') ? [[from, to] as const] : []
-		);
+		const rests = [
+			...members.flatMap(({ from, to }) => (to.startsWith('body/') ? [[from, to] as const] : [])),
+			...(spanBearings ?? []).flatMap(({ upper, lower }) =>
+				upper && lower ? [[bodyJoint(upper), bodyJoint(lower)] as const] : []
+			)
+		];
 		const ranks = readRanks(
 			layout.joints.map(({ id }) => id),
 			rests,

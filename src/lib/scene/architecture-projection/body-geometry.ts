@@ -14,6 +14,8 @@ import type { Drawable, SurfaceAssignment } from '../surface';
 import { moduleStudySurfaces } from './module-surfaces';
 
 const surfaces = {
+	span: { color: '--model-orange', finish: 'matte', preserveColor: true },
+	support: { color: '--model-cork', finish: 'matte', preserveColor: true },
 	module: { color: '--model-pink', finish: 'matte', preserveColor: true },
 	guest: { color: '--model-yellow', finish: 'matte', preserveColor: true },
 	pocket: { color: '--cobalt-900', finish: 'matte', preserveColor: true }

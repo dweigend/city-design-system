@@ -4,8 +4,16 @@ import {
 	worldBodyFrame,
 	type BodyFrameParameters,
 	type BodyInsertParameters,
-	type BodyPlacementParameters
+	type BodyPlacementParameters,
+	type PortRef
 } from '../../domain/module-body';
+import { bodySupportOp } from './body-support';
+import { bodySpanOp } from './body-span';
+import {
+	readConnectionKey,
+	type SpanParameters,
+	type SupportParameters
+} from '../../domain/module-connection';
 import { bodyInsertOp } from './body-insert';
 import type { BodyModelNode } from './body-model';
 import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
@@ -56,6 +64,10 @@ function needsPublishedSite(doc: GraphDoc, replaced: ReadonlySet<string>) {
 	);
 }
 const insertNodeId = (guest: string) => encodeKey([bodyInsertOp.id, 'guest', guest]);
+const supportNodeId = (params: SupportParameters) =>
+	encodeKey([bodySupportOp.id, readConnectionKey([params.seat, params.bearing])]);
+const spanNodeId = (params: SpanParameters) =>
+	encodeKey([bodySpanOp.id, readConnectionKey(params.ends)]);
 const placementNodeId = (body: string) => encodeKey([bodyPlacementOp.id, 'body', body]);
 const stateEdge = (from: string, to: string): GraphEdge => ({
 	id: encodeKey([to, 'state']),
@@ -63,13 +75,40 @@ const stateEdge = (from: string, to: string): GraphEdge => ({
 	to: { node: to, port: 'state' }
 });
 
+function isPortRef(value: unknown): value is PortRef {
+	if (!value || typeof value !== 'object') return false;
+	const { module, socket } = value as Partial<PortRef>;
+	return typeof module === 'string' && typeof socket === 'string';
+}
+
+function generatedAttachment(id: string, op: string, params: unknown) {
+	if (op === bodySpanOp.id) {
+		const value = params as SpanParameters | undefined;
+		return (
+			Array.isArray(value?.ends) &&
+			value.ends.length === 2 &&
+			value.ends.every(isPortRef) &&
+			id === spanNodeId(value)
+		);
+	}
+	if (op === bodySupportOp.id) {
+		const value = params as SupportParameters | undefined;
+		return (
+			value && isPortRef(value.seat) && isPortRef(value.bearing) && id === supportNodeId(value)
+		);
+	}
+	return false;
+}
+
 /** Adds or replaces the ordered placement chain on the shared architecture pipeline.
  * An empty list restores the original adapter unless the document consumes published geometry. */
 export function createBodyPlacementDoc(
 	doc: GraphDoc,
 	placements: readonly BodyPlacementParameters[],
 	frames: readonly BodyFrameParameters[] = [],
-	inserts: readonly BodyInsertParameters[] = []
+	inserts: readonly BodyInsertParameters[] = [],
+	spans: readonly SpanParameters[] = [],
+	supports: readonly SupportParameters[] = []
 ): GraphDoc {
 	const replaced = new Set(
 		doc.nodes.flatMap(({ id, op, params }) => {
@@ -78,6 +117,7 @@ export function createBodyPlacementDoc(
 			const guest = (params as BodyInsertParameters | undefined)?.guest;
 			return id === stateId ||
 				id === placedId ||
+				generatedAttachment(id, op, params) ||
 				(op === bodyInsertOp.id && typeof guest === 'string' && id === insertNodeId(guest)) ||
 				(op === bodyFrameOp.id && typeof frame === 'string' && id === frameNodeId(frame)) ||
 				(op === bodyPlacementOp.id && typeof body === 'string' && id === placementNodeId(body))
@@ -85,7 +125,15 @@ export function createBodyPlacementDoc(
 				: [];
 		})
 	);
-	if (!placements.length && !frames.length && !inserts.length && !replaced.size) return doc;
+	if (
+		!placements.length &&
+		!frames.length &&
+		!inserts.length &&
+		!spans.length &&
+		!supports.length &&
+		!replaced.size
+	)
+		return doc;
 	const chain: BodyModelNode[] = [
 		...parentFirst(frames).map((params): BodyModelNode => ({
 			id: frameNodeId(params.frame),
@@ -100,6 +148,16 @@ export function createBodyPlacementDoc(
 		...inserts.map((params): BodyModelNode => ({
 			id: insertNodeId(params.guest),
 			op: bodyInsertOp.id,
+			params: { ...params, version: 'body-model/1' }
+		})),
+		...spans.map((params): BodyModelNode => ({
+			id: spanNodeId(params),
+			op: bodySpanOp.id,
+			params: { ...params, version: 'body-model/1' }
+		})),
+		...supports.map((params): BodyModelNode => ({
+			id: supportNodeId(params),
+			op: bodySupportOp.id,
 			params: { ...params, version: 'body-model/1' }
 		}))
 	].map((node) => {
@@ -149,6 +207,9 @@ export function createBodyPlacementDoc(
 			...edges,
 			link(stateId),
 			link(placedId),
+			...chain
+				.filter(({ op }) => op === bodySpanOp.id || op === bodySupportOp.id)
+				.map(({ id }) => link(id)),
 			...path.slice(1).map((id, index) => stateEdge(path[index], id))
 		],
 		outputs: {

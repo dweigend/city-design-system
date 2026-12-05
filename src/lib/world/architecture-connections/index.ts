@@ -69,3 +69,5 @@ function connect(
 
 /** Fits placements and optional suggestions. Persist `placed` after changing occupancy. */
 export const architectureConnections = Object.freeze({ connect });
+
+export { readSpanCandidate, validateSpanSolid, buildBodySpan } from './body-span';

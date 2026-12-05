@@ -1,3 +1,4 @@
+import type { ResolvedSpanSupport } from './span-supports';
 import type { GraphNode } from '../../core/dataflow';
 import type { Vec3 } from '../../core/geometry';
 import type {
@@ -65,6 +66,17 @@ export type BodyModelGeometry = Readonly<{
 	cutPorts: readonly CutPortRecord[];
 	sinks?: readonly BodySinkEvidence[];
 	sinkSolids?: readonly SinkSolid[];
+	spanSolids?: readonly SinkSolid[];
+	spanRejections?: readonly Readonly<{
+		id: string;
+		mode: SpanParameters['mode'];
+		reason: string;
+	}>[];
+	spanBearings?: readonly Readonly<{
+		id: string;
+		axis: readonly [number, number];
+		bearings: readonly Readonly<{ joint: string; patchM: readonly Vec3[] }>[];
+	}>[];
 	openings: readonly Readonly<{
 		id: string;
 		host: BodyFaceRef;
@@ -80,4 +92,11 @@ export type BodyModelGeometry = Readonly<{
 		ends: readonly [PortRef, PortRef];
 		contactsM: readonly [Vec3, Vec3];
 	}>[];
+}>;
+
+export type ResolvedBodySpan = Readonly<{
+	link: BodyModelGeometry['links'][number];
+	axis: readonly [number, number];
+	material: NonNullable<BodyModelGeometry['spanSolids']>;
+	supports: readonly ResolvedSpanSupport[];
 }>;

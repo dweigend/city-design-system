@@ -1,0 +1,136 @@
+import type { Op } from '../../core/dataflow';
+import { readPortIndex, readPortKey, readSinkSolids } from '../../domain/module-body';
+import { readConnectionKey, spanStock, type PortPair } from '../../domain/module-connection';
+import { validateSpanSolid, buildBodySpan } from '../architecture-connections';
+import type { StructureSite } from '../architecture-structure';
+import type { BodyModelNode, ResolvedBodySpan } from './body-model';
+import { readSpanLandings } from './span-landings';
+import type { BodyState } from './body-placement';
+import {
+	createSpanSeat,
+	readCantileverRatio,
+	resolveSpanSupport,
+	type ResolvedSpanSupport
+} from './span-supports';
+
+type Params = Extract<BodyModelNode, { op: 'body-span' }>['params'];
+type Launch = Readonly<{ state: BodyState; site: StructureSite }>;
+
+export function readSpanMaterials(state: BodyState) {
+	const cut = new Map(state.sinkMaterials?.map((material) => [material.id, material]));
+	return state.bodies.flatMap(({ id, patches }) => {
+		const material = cut.get(id);
+		return material
+			? readSinkSolids(material)
+			: [{ body: id, facesM: patches.map(({ inset }) => inset) }];
+	});
+}
+
+export function readSpanAttachments(state: BodyState) {
+	return [
+		...(state.spans?.flatMap(({ material, supports }) => [
+			...material,
+			...supports.map((support) => support.material)
+		]) ?? []),
+		...(state.supports?.map(({ material }) => material) ?? [])
+	];
+}
+
+function readRun({ state, site }: Launch, params: Params) {
+	const ports = readPortIndex(state.bodies);
+	const [a, b] = params.ends.map((ref) => ports.get(readPortKey(ref)));
+	if (!a || !b || [a, b].some(({ owner, role }) => site.occupancy.get(role.cell) !== owner))
+		return 'Span has a missing or rejected port';
+	const pair: PortPair = [a, b];
+	const materials = readSpanMaterials(state);
+	const complex = materials.find((solid) => !validateSpanSolid(solid));
+	if (complex) return `No convex clearance pieces for ${complex.body}`;
+	const occupied = [...materials, ...readSpanAttachments(state)];
+	const span = buildBodySpan(pair, params, occupied);
+	if (typeof span === 'string') return span;
+	if (state.spans?.some(({ link }) => link.id === span.id)) return 'Duplicate span';
+	const supports: ResolvedSpanSupport[] = [];
+	for (const [i, seat] of span.seats.entries()) {
+		const id = `${span.id}/support/${i}`;
+		const support = resolveSpanSupport(
+			id,
+			createSpanSeat(span.id, id, a.role.cell, seat),
+			{ ...site, bodies: state.bodies },
+			[...occupied, ...span.material, ...supports.map(({ material }) => material)]
+		);
+		if (typeof support === 'string') return support;
+		supports.push(support);
+	}
+	const ratio = readCantileverRatio(
+		span.along,
+		span.material.flatMap(({ facesM }) => facesM.flat()),
+		supports
+	);
+	if (!Number.isFinite(ratio) || ratio > spanStock.supportMaxRatio)
+		return 'Span exceeds cantilever ratio';
+	let landings;
+	try {
+		landings = readSpanLandings(state, span.id, pair, span.contacts, span.along);
+	} catch (error) {
+		if (!(error instanceof RangeError)) throw error;
+		return error.message;
+	}
+	return {
+		...landings,
+		link: { id: span.id, ends: params.ends, role: params.mode, contactsM: span.contacts },
+		axis: [span.along[0], span.along[1]] as const,
+		material: span.material,
+		supports
+	} satisfies ResolvedBodySpan & ReturnType<typeof readSpanLandings>;
+}
+
+export const bodySpanOp = {
+	id: 'body-span' as const,
+	version: '1',
+	ports: { inputs: ['state', 'site'], outputs: ['state'] },
+	portSpecs: {
+		inputs: [
+			{ name: 'state', kind: 'body-state' },
+			{ name: 'site', kind: 'structure-site' }
+		],
+		outputs: [{ name: 'state', kind: 'body-state' }]
+	},
+	run(input, params) {
+		if (
+			params?.version !== 'body-model/1' ||
+			!Array.isArray(params.ends) ||
+			params.ends.length !== 2 ||
+			params.ends.some((end) => !end?.module || !end.socket)
+		)
+			return {
+				ok: false,
+				code: 'invalid-parameters',
+				message: 'Expected versioned span and two port addresses'
+			};
+		const run = readRun(input, params);
+		const state =
+			typeof run === 'string'
+				? {
+						...input.state,
+						spanRejections: [
+							...(input.state.spanRejections ?? []),
+							{ id: `span/${readConnectionKey(params.ends)}`, mode: params.mode, reason: run }
+						]
+					}
+				: {
+						...input.state,
+						sinkMaterials: run.materials,
+						openings: [...(input.state.openings ?? []), ...run.openings],
+						spans: [
+							...(input.state.spans ?? []),
+							{
+								link: run.link,
+								axis: run.axis,
+								material: run.material,
+								supports: run.supports
+							}
+						]
+					};
+		return { ok: true, value: state };
+	}
+} satisfies Op<Launch, BodyState, Params>;

@@ -1,3 +1,4 @@
+import { readSpanLoft, hasSpanOverlap } from '../../domain/module-connection';
 import { expect, test } from 'bun:test';
 import { example, fixture } from './example';
 import { architectureConnections } from './index';
@@ -85,4 +86,38 @@ test('duplicate placements for the same unordered port pair keep only the first 
 	);
 	expect(deduped.placed).toEqual([entry]);
 	expect(deduped.connections).toHaveLength(1);
+});
+
+test('rotated clearance tests material rather than its world bounds', () => {
+	const diamond = readSpanLoft(
+		[
+			[0, -2, 0],
+			[2, 0, 0],
+			[0, 2, 0],
+			[-2, 0, 0]
+		],
+		[
+			[0, -2, 2],
+			[2, 0, 2],
+			[0, 2, 2],
+			[-2, 0, 2]
+		]
+	);
+	const squareAt = (x: number, y: number) =>
+		readSpanLoft(
+			[
+				[x, y, 0],
+				[x + 1, y, 0],
+				[x + 1, y + 1, 0],
+				[x, y + 1, 0]
+			],
+			[
+				[x, y, 2],
+				[x + 1, y, 2],
+				[x + 1, y + 1, 2],
+				[x, y + 1, 2]
+			]
+		);
+	expect(hasSpanOverlap(diamond, squareAt(1.5, 1.5))).toBe(false);
+	expect(hasSpanOverlap(diamond, squareAt(1.5, 0))).toBe(true);
 });

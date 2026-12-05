@@ -447,3 +447,50 @@ export function sinkCrossesBody(
 		: [material.box];
 	return volumes.some((volume) => solids.some((solid) => intersects(volume, solid)));
 }
+
+/** Cuts a rectangular entrance recess into a resolved side aperture. Already-cut material
+ * retains its ordered cut history; overlapping cuts or an insufficient wall are rejected. */
+export function clipBodyLanding(
+	body: ModuleBody,
+	frame: ResolvedBodyFrame,
+	socket: string,
+	id: string,
+	rim: readonly Vec3[],
+	previous?: SinkMaterial
+) {
+	const host = previous ?? material(body, frame);
+	const entry = host.faces.find(({ patch }) => patch.id === socket);
+	if (!entry || readFacing(entry.patch.normal) !== 'side')
+		throw new RangeError(`Span landing needs a box wall on ${body.id}`);
+	const { axis, side } = entry;
+	const at = planeAt(host.box, axis, side);
+	const localRim = rim.map((point) => localPoint(host.frame, point));
+	const opening = bounds(localRim);
+	const margin = defaults.spanLandingMarginM;
+	if (
+		!opening ||
+		localRim.some((point) => !same(point[axis], at)) ||
+		!axes.every(
+			(i) =>
+				i === axis ||
+				(opening.min[i] >= entry.bounds.min[i] + margin &&
+					opening.max[i] <= entry.bounds.max[i] - margin)
+		)
+	)
+		throw new RangeError(`Span entrance misses its host wall margins on ${body.id}`);
+	const normal = xyz((i) => (i === axis ? side : 0));
+	const cut = bounds(
+		localRim.flatMap((point) => [
+			sum(point, scaled(normal, margin)),
+			sum(point, scaled(normal, -defaults.spanLandingDepthM))
+		])
+	);
+	if (!cut) throw new RangeError('Span entrance has no cut volume');
+	return appendCut(
+		host,
+		entry,
+		cut,
+		/* Exact arithmetic: the rim sets the cut with zero padding. */ 0,
+		id
+	);
+}

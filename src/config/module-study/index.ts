@@ -2,6 +2,7 @@ import { defineSettings, joinSettings, settingValues } from '../setting';
 
 import { frameStudySettings } from './frames';
 import { sinkStudySettings } from './sinks';
+import { spanStudySettings } from './spans';
 
 /** Site and presentation defaults of the module study. */
 const studySettings = defineSettings({
@@ -218,7 +219,12 @@ const studySettings = defineSettings({
 	}
 });
 
-export const settings = joinSettings(studySettings, frameStudySettings, sinkStudySettings);
+export const settings = joinSettings(
+	studySettings,
+	frameStudySettings,
+	sinkStudySettings,
+	spanStudySettings
+);
 export const defaults = settingValues(settings);
 
 export const defaultPlanGrid = 'frontage-strip';
@@ -271,3 +277,5 @@ export const carrierShowcases: Readonly<Record<string, CarrierShowcase>> = {
 
 export { frameStudySettings, frameStudyDefaults } from './frames';
 export { sinkStudyDefaults } from './sinks';
+
+export { spanStudyDefaults, spanStudySettings } from './spans';

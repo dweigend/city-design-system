@@ -24,6 +24,9 @@ import { coreDockOp, type CoreDockParameters } from './core-dock';
 import { externalStairOp, type ExternalStairParameters } from './external-stair';
 import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
 import { readUnorderedInsert } from './insert-order';
+import { bodySupportOp } from './body-support';
+import type { SpanParameters, SupportParameters } from '../../domain/module-connection';
+import { bodySpanOp } from './body-span';
 import { bodyInsertOp } from './body-insert';
 import { createBodyPlacementDoc } from './placement-doc';
 
@@ -95,6 +98,8 @@ export const architecturePipelineRegistry = createOpRegistry([
 	bodyFrameOp,
 	bodyPlacementOp,
 	bodyInsertOp,
+	bodySpanOp,
+	bodySupportOp,
 	placedSiteOp
 ]);
 
@@ -107,6 +112,8 @@ export type ArchitecturePipelineParameters = Readonly<{
 	bodyFrames?: readonly BodyFrameParameters[];
 	bodyPlacements?: readonly BodyPlacementParameters[];
 	bodyInserts?: readonly BodyInsertParameters[];
+	bodySpans?: readonly SpanParameters[];
+	bodySupports?: readonly SupportParameters[];
 	/** An external stair laid along the facade between bearing and gravity (#205). */
 	stair?: ExternalStairParameters;
 	suggestions: boolean;
@@ -122,6 +129,8 @@ export function createArchitecturePipelineDoc({
 	bodyFrames,
 	bodyPlacements,
 	bodyInserts,
+	bodySpans,
+	bodySupports,
 	stair,
 	suggestions,
 	system
@@ -237,7 +246,14 @@ export function createArchitecturePipelineDoc({
 			})
 		}
 	};
-	return createBodyPlacementDoc(doc, bodyPlacements ?? [], bodyFrames, bodyInserts);
+	return createBodyPlacementDoc(
+		doc,
+		bodyPlacements ?? [],
+		bodyFrames,
+		bodyInserts,
+		bodySpans,
+		bodySupports
+	);
 }
 
 /** The bearing site, layout and load case the external stair joins. */

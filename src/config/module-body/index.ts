@@ -4,6 +4,18 @@ import { placementSettings } from './placement';
 
 /** Module body inset and port orientation. */
 const bodySettings = defineSettings({
+	spanLandingDepthM: {
+		value: 1.1,
+		unit: 'm',
+		meaning: 'Clear vestibule depth behind a span landing',
+		principle: 'FORM-5'
+	},
+	spanLandingMarginM: {
+		value: 0.35,
+		unit: 'm',
+		meaning: 'Minimum remaining wall beside a span entrance',
+		principle: 'FORM-6'
+	},
 	sinkMinimumWebM: {
 		value: 0.05,
 		unit: 'm',
