@@ -30,7 +30,7 @@ export {
 	/** Reads the horizontal roof elevation in world meters on the specified plane grid. */
 	columnRoof,
 	/** Tests a level elevation with the lattice clipping tolerance. */
-	liesOnLevel,
+	readLevelMatch,
 	/** Default spacing of common upper level planes, in meters. */
 	levelHeight,
 	/** The index of a point on the common level grid. */

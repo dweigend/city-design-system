@@ -84,7 +84,7 @@ export function planeElevation(datumZ: number, level: number, levelHeightM: numb
 }
 
 /** Whether an elevation lies on a level plane to the lattice clipping tolerance. */
-export function liesOnLevel(z: number, elevation: number, levelHeightM: number) {
+export function readLevelMatch(z: number, elevation: number, levelHeightM: number): boolean {
 	return Math.abs(z - elevation) <= spatialLatticeConfig.intersectionTolerance * levelHeightM;
 }
 

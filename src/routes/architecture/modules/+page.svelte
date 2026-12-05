@@ -60,6 +60,10 @@
 	);
 	const fit = $derived(readStudyFit(study.focus));
 
+	function setSeed(value: string) {
+		seed = value;
+	}
+
 	function submitSeed(event: SubmitEvent) {
 		event.preventDefault();
 		if (seed.trim()) study.generateHouse(seed);
@@ -159,7 +163,7 @@
 	{/snippet}
 	{#snippet primary()}
 		<form class="module-seed-controls" onsubmit={submitSeed}>
-			<TextInput name="seed" label="Seed" value={seed} onInput={(value) => (seed = value)} />
+			<TextInput name="seed" label="Seed" value={seed} onInput={setSeed} />
 			<Button label="Random house" onclick={randomize} />
 		</form>
 		<div class="cluster sidebar-row">

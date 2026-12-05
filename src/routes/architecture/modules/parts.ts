@@ -14,7 +14,7 @@ import {
 	type ObjectPort,
 	type Part
 } from '../../../lib/core/object';
-import { liesOnLevel, type CityLattice } from '../../../lib/domain/city-volume';
+import { readLevelMatch, type CityLattice } from '../../../lib/domain/city-volume';
 import type { Parcel } from '../../../lib/domain/cell-space';
 import { defaults } from '../../../config/module-study';
 import { readLoopCenter, type AddressSpace } from '../../../lib/domain/address-space';
@@ -207,7 +207,7 @@ export function seatStudyBodies(
 			...patch,
 			inset: patch.inset.map((point, index): Vec3 => {
 				const z = elevations.find((plane) =>
-					liesOnLevel(patch.loop[index][2], plane, levelHeightM)
+					readLevelMatch(patch.loop[index][2], plane, levelHeightM)
 				);
 				return z === undefined ? point : [point[0], point[1], z];
 			})

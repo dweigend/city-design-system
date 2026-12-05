@@ -1,5 +1,5 @@
 import { dotProduct, type Vec3 } from '../../core/geometry';
-import { liesOnLevel, readLatticeBay, type CityLattice } from '../../domain/city-volume';
+import { readLevelMatch, readLatticeBay, type CityLattice } from '../../domain/city-volume';
 import { createMemberGraph, type StructuralMember } from '../../domain/structure';
 import { readLatticeMemberRole } from '../city-structure';
 import { defaults } from '../../../config/architecture-structure';
@@ -35,15 +35,15 @@ function readUnderpinning(
 		const a = positions.get(from);
 		const b = positions.get(to);
 		if (!a || !b) continue;
-		const fromGrade = liesOnLevel(a[2], datumZ, levelHeightM);
-		const toGrade = liesOnLevel(b[2], datumZ, levelHeightM);
+		const fromGrade = readLevelMatch(a[2], datumZ, levelHeightM);
+		const toGrade = readLevelMatch(b[2], datumZ, levelHeightM);
 		if (fromGrade && toGrade && deckMembers.has(id)) {
 			addDeckNeighbor(from, to);
 			addDeckNeighbor(to, from);
-		} else if (fromGrade && liesOnLevel(b[2], below, levelHeightM)) {
+		} else if (fromGrade && readLevelMatch(b[2], below, levelHeightM)) {
 			gradeJoints.add(from);
 			columns.add(id);
-		} else if (toGrade && liesOnLevel(a[2], below, levelHeightM)) {
+		} else if (toGrade && readLevelMatch(a[2], below, levelHeightM)) {
 			gradeJoints.add(to);
 			columns.add(id);
 		}

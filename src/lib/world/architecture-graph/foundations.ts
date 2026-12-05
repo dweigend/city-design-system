@@ -2,7 +2,7 @@ import { columnFootingWidthM, foundationDepthM } from '../../../config/architect
 import type { Vec2 } from '../../core/geometry';
 import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
-import { liesOnLevel } from '../../domain/city-volume';
+import { readLevelMatch } from '../../domain/city-volume';
 import type { Occupancy } from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
 import type { BearingLayout, StructureSite } from '../architecture-structure';
@@ -41,7 +41,7 @@ export function readFoundations(
 			if (
 				face.normal[2] >= 0 ||
 				(face.across !== null && occupancy.has(face.across)) ||
-				!face.loop.every((point) => liesOnLevel(point[2], top, levelHeightM))
+				!face.loop.every((point) => readLevelMatch(point[2], top, levelHeightM))
 			)
 				continue;
 			if (coveredFeet) for (const joint of face.vertices) coveredFeet.add(joint);

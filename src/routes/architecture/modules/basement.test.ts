@@ -4,7 +4,7 @@ import { scaled, sum, type Vec3 } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
 import type { Part } from '../../../lib/core/object';
 import { readClusters, readLoopCenter, readNeighbors } from '../../../lib/domain/address-space';
-import { liesOnLevel, readLatticeBay } from '../../../lib/domain/city-volume';
+import { readLevelMatch, readLatticeBay } from '../../../lib/domain/city-volume';
 import {
 	moduleInsetM,
 	readFacing,
@@ -228,7 +228,7 @@ function expectBasementReactions(
 	const reactionAt = (elevation: number) =>
 		gravity.reactions.reduce(
 			(total, { joint, forceKN }) =>
-				liesOnLevel(required(byId.get(joint), 'reaction joint'), elevation, levelHeightM)
+				readLevelMatch(required(byId.get(joint), 'reaction joint'), elevation, levelHeightM)
 					? total + forceKN
 					: total,
 			0

@@ -3,7 +3,7 @@ import { required } from '../../core/invariant';
 import { encodeKey, encodePair } from '../../core/ref';
 import { planEdgeId } from '../terrain-grid';
 import { bayId, capId, sideId, type LatticeBay } from './bay-addresses';
-import { liesOnLevel, type LatticePoint } from './foundation';
+import { readLevelMatch, type LatticePoint } from './foundation';
 import type { CityLattice } from './frame';
 import { prismFaces, type LatticeSolid } from './solid';
 
@@ -81,7 +81,7 @@ export function addBasementBand(lattice: CityLattice): CityLattice {
 		for (const [index, loop] of source.faces.entries()) {
 			const points = loop.map((key) => required(originalNodes.get(key), 'basement ceiling joint'));
 			if (
-				!points.every(({ position }) => liesOnLevel(position[2], datumZ, levelHeightM)) ||
+				!points.every(({ position }) => readLevelMatch(position[2], datumZ, levelHeightM)) ||
 				readLoopAreaVector(points.map(({ position }) => position))[2] >= 0
 			)
 				continue;
