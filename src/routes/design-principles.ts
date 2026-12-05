@@ -247,10 +247,10 @@ const forms: DesignPrinciple[] = [
 		id: 'FORM-5',
 		page: 'forms',
 		title: 'Everything is joined',
-		rule: 'Every built joint has a visible connector that the designer can place directly or accept from a contact suggestion.',
+		rule: 'Every built joint has a visible connector that the designer can place directly or accept from a contact suggestion, and slim load-bearing or connecting parts such as stilts, piers, bridges, stairs and tubes close gaps only between real ports.',
 		reason:
-			'Parts that only lie next to or on top of each other look placed, not built. A connector binds two ports, so it can join bodies that touch or bridge a gap between them, and the suggestions from contact can be switched off. Connectors take the color of the flow that runs through them; the in-between is as important as the elements.',
-		decided: '2026-12-04',
+			'Parts that only lie next to or on top of each other look placed, not built. A connector binds two ports, so it can join bodies that touch or bridge a gap between them, and the suggestions from contact can be switched off. A slim part that ends in mid-air or on a face without a port is a fault; supports follow the connection types and load paths of FORM-13 and FORM-14. Connectors take the color of the flow that runs through them; the in-between is as important as the elements.',
+		decided: '2026-12-05',
 		demo: { route: '/architecture/modules', label: 'Join two module ports' }
 	},
 	{
@@ -340,6 +340,24 @@ const forms: DesignPrinciple[] = [
 		rule: 'Every building has a foundation, including buildings already in the city’s stock.',
 		reason: 'The foundation carries the building’s load into the ground (FORM-8).',
 		decided: '2026-12-04'
+	},
+	{
+		id: 'FORM-15',
+		page: 'forms',
+		title: 'Bodies meet by insertion',
+		rule: 'A body enters another only through an explicit insertion insert(guest, host, depth, face, {clearanceM, mode}), which either sinks the guest into a pocket of the host (sink) or cuts an opening through the host wall or shell (pierce).',
+		reason:
+			'Two bodies that overlap without a declared insertion read as a modelling error, so interpenetration is always a decision. The host names the face, the guest the depth, and a clearance keeps the joint readable. A sunk guest sits in its pocket; a piercing guest shows on both sides of the wall it passes through.',
+		decided: '2026-12-05'
+	},
+	{
+		id: 'FORM-16',
+		page: 'forms',
+		title: 'A shell is its own body',
+		rule: 'An outer shell is its own body in its own local frame (GRID-10), derived only from the bounds of the core it wraps, and other bodies pass through it only by insertion (FORM-15).',
+		reason:
+			'Built from the core bounds alone, the shell can turn, step or chamfer without reshaping the rooms inside, and the gap between shell and core stays even. A bridge, tube or canopy that leaves the core opens the shell visibly instead of vanishing into it.',
+		decided: '2026-12-05'
 	}
 ];
 
@@ -406,11 +424,11 @@ const grid: DesignPrinciple[] = [
 	{
 		id: 'GRID-7',
 		page: 'grid',
-		title: 'Every cell is a spanned space',
-		rule: 'Each cell of the 3D grid is an addressable, spanned spatial unit that stays free or holds one fill such as a body, a volume or a structure.',
+		title: 'Every cell is a slot',
+		rule: 'Each cell of the 3D grid is a slot with an address, an owner and ports that stays free or holds one fill, and the body in it may fill only part of the cell or reach into a neighbouring cell only through an explicit insertion (FORM-15).',
 		reason:
-			'A separate subdivision operation can create finer units within a cell. Connections cross free units between the bodies they join. Thin structural frames and outer shells act as hosts beside occupied units.',
-		decided: '2026-12-04',
+			'The cell says where something may stand and who owns it, not what it looks like. A body may take a share of the cell, set back from its faces or shift inside it, while address and ownership stay with the cell. A separate subdivision operation can create finer units within a cell. Connections cross free units between the bodies they join. Thin structural frames and outer shells act as hosts beside occupied units.',
+		decided: '2026-12-05',
 		demo: { route: '/architecture/modules', label: 'Grow one module over several cells' }
 	},
 	{
@@ -430,6 +448,15 @@ const grid: DesignPrinciple[] = [
 		rule: 'The 3D address grid continues 50 m below the terrain on the same plan cells and level planes.',
 		reason: 'The same address space ties a building to the ground beneath it.',
 		decided: '2026-12-04'
+	},
+	{
+		id: 'GRID-10',
+		page: 'grid',
+		title: 'Each volume keeps its own frame',
+		rule: 'A volume or storey may turn and shift its own local frame around a pivot, its grid, bays and ports apply in that frame, and supports and bridges between frames resolve in world space.',
+		reason:
+			'A twisted storey or a turned wing still reads as one building when each part keeps a clean grid of its own. Bays and openings stay square to their volume. A column or bridge that joins two frames is computed in world space, so its load path reaches the ground and both ends meet real ports.',
+		decided: '2026-12-05'
 	}
 ];
 

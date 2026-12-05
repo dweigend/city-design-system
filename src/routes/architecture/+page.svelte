@@ -98,3 +98,7 @@
 </div>
 
 <PrincipleNotes title="Planned foundations" ids={['FORM-8', 'FORM-14']} />
+<PrincipleNotes
+	title="Planned body model"
+	ids={['GRID-7', 'GRID-10', 'FORM-5', 'FORM-15', 'FORM-16']}
+/>
