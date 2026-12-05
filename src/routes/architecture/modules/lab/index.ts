@@ -1,3 +1,4 @@
+import { readPenLab } from '../specimens/lab/PEN';
 import type { LabScene } from './kit';
 import { th11, th11Variants } from './th-11';
 import { th14, th14Variants } from './th-14';
@@ -20,6 +21,7 @@ const best: Record<keyof typeof houses, string> = {
 
 export function readLab(id: string | null): LabScene | undefined {
 	if (!id) return undefined;
+	if (id.startsWith('pen-')) return readPenLab(id);
 	for (const [house, [build, variants]] of Object.entries(houses) as [
 		keyof typeof houses,
 		(typeof houses)[keyof typeof houses]
