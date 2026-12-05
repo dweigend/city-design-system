@@ -204,7 +204,7 @@ function readBodyDoc(owner: string) {
 	);
 }
 
-test('each node parameter of the study and of a placed body changes the picture between its ends', () => {
+test('each node parameter of the study and of a placed body changes the picture within its range', () => {
 	const owner = draw(canonical).owner as ModuleBody['id'];
 	const grown = createStudyDoc({ ...parameters, storeys: 12, steps: 12 });
 	const body = readBodyDoc(owner);
@@ -214,15 +214,18 @@ test('each node parameter of the study and of a placed body changes the picture 
 			// Growth acts only while the core grows, so its settings are measured on a grown study.
 			if ((doc === grown) !== (node.op === 'grow-along-axis')) continue;
 			for (const parameter of readNodeParameters(node)) {
-				const ends: unknown[] =
+				// The ends and the start value: a valid placement may refuse one end, as when a
+				// shifted body would overlap its neighbour.
+				const values: unknown[] =
 					parameter.kind === 'number'
-						? [parameter.min, parameter.max]
+						? [parameter.min, parameter.value, parameter.max]
 						: parameter.kind === 'boolean'
 							? [false, true]
 							: parameter.options.slice(0, 2).map(({ value }) => value);
-				const [low, high] = ends.map((value) => draw(settle(doc, node.id, parameter.id, value)));
-				if (!low.run.ok || !high.run.ok || low.drawn === high.drawn)
-					unchanged.push(`${node.op}.${parameter.id}`);
+				const drawn = values
+					.map((value) => draw(settle(doc, node.id, parameter.id, value)))
+					.flatMap(({ run, drawn }) => (run.ok ? [drawn] : []));
+				if (new Set(drawn).size < 2) unchanged.push(`${node.op}.${parameter.id}`);
 			}
 		}
 	expect(unchanged).toEqual([]);

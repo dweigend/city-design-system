@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import { spatialLatticeConfig } from '../../../config/spatial-lattice';
-import { boxPolyhedron, clipPolyhedron, type Plane } from './spatial-polyhedron';
+import { buildBoxPolyhedron, clipPolyhedron, type Plane } from './spatial-polyhedron';
 
 test('bounds culling preserves every vertex and loop after successive cuts', () => {
 	const extent = { min: [0, 0, 0], max: [1, 1, 1] } as const;
-	const faces = boxPolyhedron(extent.min, extent.max);
+	const faces = buildBoxPolyhedron(extent.min, extent.max);
 	const epsilon = spatialLatticeConfig.intersectionTolerance;
 	const planes: Plane[] = [
 		{ origin: [1 - epsilon, 0, 0], normal: [1, 0, 0] },

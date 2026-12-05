@@ -1,7 +1,7 @@
 import { distance, scaled, sum, type Bounds3, type Vec3 } from '../../core/geometry';
 import { Random } from '../../core/random';
 import { spatialLatticeConfig } from '../../../config/spatial-lattice';
-import { bisect, boxPolyhedron, clipPolyhedron, type Polyhedron } from './spatial-polyhedron';
+import { bisect, buildBoxPolyhedron, clipPolyhedron, type Polyhedron } from './spatial-polyhedron';
 import { prismFaces } from './solid';
 
 const one: Vec3 = /* Exact arithmetic: unit cube diagonal. */ [1, 1, 1];
@@ -102,7 +102,7 @@ export function voronoiField(seed: number) {
 			}
 		}
 		peers.sort((a, b) => a.separation - b.separation);
-		let faces = boxPolyhedron(
+		let faces = buildBoxPolyhedron(
 			sum(center, scaled(extent, /* Exact arithmetic: lower extent. */ -1)),
 			sum(center, extent)
 		);
@@ -197,7 +197,7 @@ export function octreeField(seed: number) {
 		if (refined(tile))
 			return children.map((offset) => {
 				const min = sum(tile, offset);
-				return boxPolyhedron(min, sum(min, scaled(one, half)));
+				return buildBoxPolyhedron(min, sum(min, scaled(one, half)));
 			});
 		const coarse = axes.flatMap((axis) =>
 			signs.flatMap((sign) => {

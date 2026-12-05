@@ -1,7 +1,7 @@
 import { dotProduct, scaled, sum, unitVector, type Vec3 } from '../../core/geometry';
 import {
 	bisect,
-	boxPolyhedron,
+	buildBoxPolyhedron,
 	clipPolyhedron,
 	orderFace,
 	tetrahedron,
@@ -91,7 +91,7 @@ export function octet(tile: Vec3): Polyhedron[] {
 function crystal(neighbors: readonly Vec3[]) {
 	return neighbors.reduce<Polyhedron>(
 		(faces, peer) => clipPolyhedron(faces, bisect(origin, peer)),
-		boxPolyhedron(
+		buildBoxPolyhedron(
 			/* Exact arithmetic: enclosing cube's minimum corner. */ [-1, -1, -1],
 			/* Exact arithmetic: enclosing cube's maximum corner. */ [1, 1, 1]
 		)

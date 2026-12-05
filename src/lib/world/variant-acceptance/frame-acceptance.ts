@@ -1,7 +1,7 @@
 import { encodeKey } from '../../core/ref';
 import { readModuleBodies } from '../../domain/module-body';
 import type { AcceptanceInput } from './types';
-import { hasRaisedGangway, readFrameStudy, type FrameStudyParams } from '../architecture-graph';
+import { readGangwayRaised, readFrameStudy, type FrameStudyParams } from '../architecture-graph';
 import { frameLevels as levels, frameStoreyM as storeyM } from '../architecture-graph';
 const one = /* Exact arithmetic: lowest storey and loop step. */ 1;
 const two = /* Exact arithmetic: second adjoining volume. */ 2;
@@ -33,7 +33,7 @@ export function generate(seed: number, params: FrameStudyParams): AcceptanceInpu
 				`Missing fitted gangway between volumes ${index + one} and ${index + two}`
 			);
 	}
-	for (const { spec, fit } of connections.filter(hasRaisedGangway)) {
+	for (const { spec, fit } of connections.filter(readGangwayRaised)) {
 		for (const end of ['from', 'to'] as const) {
 			const id = encodeKey([spec.id, 'bearing', end]);
 			const joint = `${id}/seat`;

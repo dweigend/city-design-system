@@ -36,7 +36,7 @@ for (const core of pierceCores)
 	);
 
 test.each(pierceCores)('%s: the off control passes with no pierce', (core) => {
-	const { report } = runVariantAcceptance({
+	const { report } = readVariantAcceptance({
 		generate,
 		seeds: [seed],
 		paramChanges: [{ label: 'Selection off', params: { core, selection: 'off' } }]

@@ -12,7 +12,7 @@ import {
 	type Vec3
 } from '../../core/geometry';
 import {
-	boxPolyhedron,
+	buildBoxPolyhedron,
 	clipPolyhedron,
 	type Plane,
 	type Polyhedron
@@ -78,7 +78,7 @@ function sharedRegion({ box: first }: Solid, { box: second }: Solid) {
 	const [x, y, z] = first.min.map((min, axis) => Math.max(min, second.min[axis]));
 	const [u, v, w] = first.max.map((max, axis) => Math.min(max, second.max[axis]));
 	if (u - x > toleranceM && v - y > toleranceM && w - z > toleranceM)
-		return boxPolyhedron([x, y, z], [u, v, w]);
+		return buildBoxPolyhedron([x, y, z], [u, v, w]);
 }
 
 function hasOccupiedCell(

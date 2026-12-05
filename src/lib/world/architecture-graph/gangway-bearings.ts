@@ -24,7 +24,7 @@ const datum = /* Exact arithmetic: flat site datum in metres. */ 0;
 const one = /* Exact arithmetic: unit direction. */ 1;
 const half = /* Exact arithmetic: midpoint weight. */ 0.5;
 /** Whether the raised deck is carried by end seats instead of the study podium. */
-export function hasRaisedGangway({ spec, fit }: FittedConnection) {
+export function readGangwayRaised({ spec, fit }: FittedConnection) {
 	return (
 		spec.kind === 'gangway' &&
 		Math.min(...fit.from.map((point) => point[2])) > datum + defaults.frameStudyStoreyM * half
@@ -106,7 +106,7 @@ export const gangwayBearingsOp = {
 	},
 	run({ geometry, connections, site }) {
 		const seats = connections
-			.filter(hasRaisedGangway)
+			.filter(readGangwayRaised)
 			.flatMap(({ spec, fit }) => [
 				readEndBearing(spec.id, 'from', fit.from, fit.to, spec.ends[0].module),
 				readEndBearing(spec.id, 'to', fit.to, fit.from, spec.ends[1].module)

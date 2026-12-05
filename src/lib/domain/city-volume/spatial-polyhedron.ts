@@ -29,7 +29,7 @@ function samePoint(a: Vec3, b: Vec3) {
 	);
 }
 
-export function boxPolyhedron([x, y, z]: Vec3, [u, v, w]: Vec3): Polyhedron {
+export function buildBoxPolyhedron([x, y, z]: Vec3, [u, v, w]: Vec3): Polyhedron {
 	return prismFaces<Vec3>(
 		[
 			[x, y, z],

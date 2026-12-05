@@ -209,7 +209,7 @@ export { /** Sink study bay dimension in metres. */ sinkCellM } from './sink-stu
 export { readStudyInsertId } from './study-layout';
 
 /** Whether a fitted gangway is high enough to require end seats in the frame study. */
-export { hasRaisedGangway } from './gangway-bearings';
+export { readGangwayRaised } from './gangway-bearings';
 
 export {
 	/** Every registered operation with its editor label, palette parameters and editable fields. */

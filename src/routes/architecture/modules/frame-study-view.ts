@@ -1,6 +1,6 @@
 import { frameStudyDefaults as defaults } from '../../../config/module-study';
 import type { Occupancy } from '../../../lib/domain/module-body';
-import { hasRaisedGangway } from '../../../lib/world/architecture-graph';
+import { readGangwayRaised } from '../../../lib/world/architecture-graph';
 import type { FittedConnection } from '../../../lib/domain/module-connection';
 import type { Site } from './study-site';
 
@@ -12,7 +12,7 @@ const one = /* Exact arithmetic: unit step and loop successor. */ 1;
 /** Raised gangways span between the volumes above the podium walkway (#267). */
 export function readRaisedConnections(connections: readonly FittedConnection[]) {
 	return connections.filter(
-		(connection) => connection.spec.kind !== 'gangway' || hasRaisedGangway(connection)
+		(connection) => connection.spec.kind !== 'gangway' || readGangwayRaised(connection)
 	);
 }
 
