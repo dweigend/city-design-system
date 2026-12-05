@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readClusters } from '../../../lib/domain/address-space';
 import { createConnectionFitter } from '../../../lib/domain/module-connection';
-import { normalizeHouseSeed, readArchitectureGraph } from '../../../lib/world/architecture-graph';
+import { readHouseSeed, readArchitectureGraph } from '../../../lib/world/architecture-graph';
 import { createStudyDoc } from './study-graph';
 import { generateStudyHouse } from './study-random-house';
 
@@ -129,9 +129,9 @@ describe('sandbox seeded houses', () => {
 	test('text seeds replay by name or by their normalized word', () => {
 		const seed = 'Harbor court';
 		const house = generateStudyHouse(seed);
-		expect(snapshot(generateStudyHouse(String(normalizeHouseSeed(seed))))).toEqual(snapshot(house));
-		expect(normalizeHouseSeed('-1')).toBe(normalizeHouseSeed('4294967295'));
-		expect(normalizeHouseSeed('4294967296')).toBe(normalizeHouseSeed('0'));
+		expect(snapshot(generateStudyHouse(String(readHouseSeed(seed))))).toEqual(snapshot(house));
+		expect(readHouseSeed('-1')).toBe(readHouseSeed('4294967295'));
+		expect(readHouseSeed('4294967296')).toBe(readHouseSeed('0'));
 	});
 
 	test('the graph replays generated inputs through growth, connection and bearing operations', () => {

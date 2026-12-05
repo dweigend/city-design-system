@@ -1,6 +1,6 @@
 import type { GraphDoc } from '../../../lib/core/dataflow';
 import {
-	normalizeHouseSeed,
+	readHouseSeed,
 	readEditedOccupancy,
 	type OccupancyEdits
 } from '../../../lib/world/architecture-graph';
@@ -310,7 +310,7 @@ export class ModuleStudy {
 	generateHouse(seed: string) {
 		if (
 			this.#generated?.doc === this.doc &&
-			this.appliedSeed === normalizeHouseSeed(seed) &&
+			this.appliedSeed === readHouseSeed(seed) &&
 			!this.#session
 		)
 			return;

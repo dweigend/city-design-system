@@ -38,7 +38,7 @@ export type RandomHouseOptions = Readonly<{
 
 /** Normalizes decimal integers modulo 2³² and maps text through Random's keyed UTF-16 hash.
  * Whitespace at either end is ignored. The resulting word can be entered directly as a seed. */
-export function normalizeHouseSeed(seed: string): number {
+export function readHouseSeed(seed: string): number {
 	const key = seed.trim();
 	return /^[+-]?\d+$/.test(key)
 		? Number(BigInt(key) % BigInt(uint32Limit)) >>> 0
@@ -96,8 +96,8 @@ export type RandomHouse = NonNullable<ReturnType<typeof readSite>> &
  * The footprint and connections use separate keyed streams. Repairs draw from fresh copies
  * of those streams, so retries do not advance other choices. The host must supply a fallback
  * grid that can address and support one box bay at grade within its budget. */
-export function generateRandomHouse(seed: string, options: RandomHouseOptions): RandomHouse {
-	const word = normalizeHouseSeed(seed);
+export function buildRandomHouse(seed: string, options: RandomHouseOptions): RandomHouse {
+	const word = readHouseSeed(seed);
 	const random = Random.create({ seed: word }).derive(version);
 	const form = sample(random, forms);
 	const storeys = drawInteger(random, form.storeys);

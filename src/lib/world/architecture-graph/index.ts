@@ -106,9 +106,9 @@ export {
 
 export {
 	/** Generates a detached house through the architecture graph operations. */
-	generateRandomHouse,
+	buildRandomHouse,
 	/** Maps decimal and text tokens to a reproducible 32-bit seed. */
-	normalizeHouseSeed,
+	readHouseSeed,
 	/** The plan factory, dimensions and budget of the host sandbox. */
 	type RandomHouseOptions,
 	/** Address, graph inputs and evaluated load case of one generated house. */

@@ -2,7 +2,7 @@
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import type { View } from '$lib/scene/stage';
 	import type { GroundPointer } from '$lib/scene/stage-view';
-	import { normalizeHouseSeed } from '$lib/world/architecture-graph';
+	import { readHouseSeed } from '$lib/world/architecture-graph';
 	import { Button } from '$lib/ui/button';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { GraphDoc } from '$lib/core/dataflow';
@@ -76,7 +76,7 @@
 
 	function randomize() {
 		const word = new Uint32Array(1);
-		const previous = normalizeHouseSeed(seed);
+		const previous = readHouseSeed(seed);
 		do crypto.getRandomValues(word);
 		while (word[0] === previous || word[0] === study.appliedSeed);
 		seed = String(word[0]);
