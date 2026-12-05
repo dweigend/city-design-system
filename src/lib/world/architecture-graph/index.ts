@@ -58,10 +58,6 @@ export {
 	architecturePipelineRegistry,
 	/** Wires plan, occupancy and placements through addressing, connections, bearings and gravity. */
 	createArchitecturePipelineDoc,
-	/** Derives module bodies and occupied site views. */
-	createOccupiedSite,
-	/** Adapts the site and occupancy to the connection and bearing operations. */
-	occupiedSiteOp,
 	/** Creates an architecture evaluator with a caller-owned cache and checkpoint driver. */
 	createArchitectureGraphEvaluator,
 	/** Runs an architecture graph through the shared core driver. */
@@ -154,3 +150,53 @@ export {
 	/** Wires explicit body placements into the shared pipeline. */
 	createBodyPlacementDoc
 } from './placement-doc';
+
+export {
+	/** Builds the occupied connection and structure views. */ createOccupiedSite
+} from './occupied-site';
+export {
+	/** Adapts occupancy to connections and structure. */ occupiedSiteOp
+} from './occupied-site';
+export {
+	generateStudyHouse,
+	readFrameStudy,
+	readSinkStudy,
+	readSpanStudy,
+	readShellStudy,
+	readPierceStudy
+} from './run-body-study';
+export {
+	/** Supported local frame arrangements. */ frameStudyRules,
+	type FrameStudyParams,
+	type FrameStudyRule
+} from './frame-study';
+export {
+	/** Insertion controls in metres. */ sinkRanges,
+	type SinkStudyParams
+} from './sink-study';
+export {
+	/** Supported span modes. */ spanModes,
+	defaultSpanMode,
+	type SpanStudyParams
+} from './span-study';
+export {
+	shellStudyBody,
+	/** Supported shell core layouts. */ shellCores,
+	type ShellCore,
+	type ShellStudyParams
+} from './shell-study';
+export {
+	/** Supported pierce core layouts. */ pierceCores,
+	pierceSelections,
+	type PierceCore,
+	type PierceSelection,
+	type PierceStudyParams,
+	type PierceGuest
+} from './pierce-study';
+export { createSite, createStudyPlan, readStudySite, studySizing, type Site } from './study-site';
+export { createExample, readStudyPreset, type StudyState } from './study-preset';
+export {
+	/** Addressed storeys in the frame study. */ frameLevels,
+	/** Frame study storey height in metres. */ frameStoreyM
+} from './frame-study';
+export { /** Sink study bay dimension in metres. */ sinkCellM } from './sink-study';

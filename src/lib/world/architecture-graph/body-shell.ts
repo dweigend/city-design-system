@@ -1,5 +1,10 @@
 import type { Op } from '../../core/dataflow';
-import { buildShell, worldBodyFrame, type SinkSolid } from '../../domain/module-body';
+import {
+	buildShell,
+	worldBodyFrame,
+	type BodyShellParameters,
+	type SinkSolid
+} from '../../domain/module-body';
 import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode } from './body-model';
 import type { BodyState } from './body-placement';
@@ -72,20 +77,21 @@ function resolve(state: BodyState, site: StructureSite, params: Params): Resolve
  * coping and grounded legs. Guests added later never change the outline. */
 export const bodyShellOp = {
 	id: 'body-shell' as const,
-	version: '1',
-	ports: { inputs: ['state', 'site'], outputs: ['state'] },
+	version: '2',
+	ports: { inputs: ['state', 'site', 'shell'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [
 			{ name: 'state', kind: 'body-state' },
-			{ name: 'site', kind: 'structure-site' }
+			{ name: 'site', kind: 'structure-site' },
+			{ name: 'shell', kind: 'shell-parameters', optional: true }
 		],
 		outputs: [{ name: 'state', kind: 'body-state' }]
 	},
-	run({ state, site }, params) {
+	run({ state, site, shell: defaults }, params) {
 		if (params?.version !== 'body-model/1')
 			return invalid('Expected shell parameters body-model/1');
 		try {
-			const shell = resolve(state, site, params);
+			const shell = resolve(state, site, { ...defaults, ...params } as Params);
 			if (typeof shell === 'string') return invalid(shell);
 			return { ok: true, value: { ...state, shells: [...(state.shells ?? []), shell] } };
 		} catch (error) {
@@ -93,4 +99,8 @@ export const bodyShellOp = {
 			return invalid(error.message);
 		}
 	}
-} satisfies Op<Readonly<{ state: BodyState; site: StructureSite }>, BodyState, Params>;
+} satisfies Op<
+	Readonly<{ state: BodyState; site: StructureSite; shell?: BodyShellParameters }>,
+	BodyState,
+	Partial<Params> & Pick<Params, 'version'>
+>;

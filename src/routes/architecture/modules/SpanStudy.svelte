@@ -6,7 +6,7 @@
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import { defaults, spanStudyDefaults } from '../../../config/module-study';
-	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import BodyStudyShell from './BodyStudyShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { defaultSpanMode, readSpanStudy, spanModes, type SpanStudyParams } from './span-study';
 
@@ -14,7 +14,6 @@
 	let mode = $state<SpanStudyParams['mode']>();
 	let maxSpanM = $state<number>();
 	let view = $state<View>('iso');
-	let settingsOpen = $state(false);
 	const study = $derived(
 		readSpanStudy(seed, {
 			...params,
@@ -81,19 +80,18 @@
 {#if tile}
 	{@render model()}
 {:else}
-	<DemoShell heroLabel={`Span study · ${seed}`} bind:view bind:settingsOpen openSections={['span']}>
-		{#snippet stage(portalTo, quickBar)}
-			<div data-fullscreen={portalTo ? true : undefined}>
-				{@render model()}
-				{@render quickBar?.()}
-			</div>
-		{/snippet}
-		{#snippet quick()}{/snippet}
+	<BodyStudyShell
+		heroLabel={`Span study · ${seed}`}
+		bind:view
+		{model}
+		doc={study?.doc}
+		openSections={['span']}
+	>
 		{#snippet sections(portalTo)}
 			<SidebarSection value={group.id} label={group.label}>
 				<InspectorControls {group} {portalTo} />
 				<p role="status">{rejection ?? ''}</p>
 			</SidebarSection>
 		{/snippet}
-	</DemoShell>
+	</BodyStudyShell>
 {/if}

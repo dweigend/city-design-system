@@ -5,7 +5,7 @@
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import { defaults, sinkStudyDefaults } from '../../../config/module-study';
-	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import BodyStudyShell from './BodyStudyShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { readSinkStudy, sinkRanges, type SinkStudyParams } from './sink-study';
 
@@ -13,7 +13,6 @@
 	let depthM = $state<number>();
 	let clearanceM = $state<number>();
 	let view = $state<View>('iso');
-	let settingsOpen = $state(false);
 	const study = $derived(
 		readSinkStudy(seed, {
 			...params,
@@ -78,23 +77,17 @@
 {#if tile}
 	{@render model()}
 {:else}
-	<DemoShell
-		heroLabel={`Sink insertion · ${seed}`}
+	<BodyStudyShell
+		heroLabel={`Sink study · ${seed}`}
 		bind:view
-		bind:settingsOpen
-		openSections={['insertion']}
+		{model}
+		doc={study?.doc}
+		openSections={['sink']}
 	>
-		{#snippet stage(portalTo, quickBar)}
-			<div data-fullscreen={portalTo ? true : undefined}>
-				{@render model()}
-				{@render quickBar?.()}
-			</div>
-		{/snippet}
-		{#snippet quick()}{/snippet}
 		{#snippet sections(portalTo)}
 			<SidebarSection value={group.id} label={group.label}>
 				<InspectorControls {group} {portalTo} />
 			</SidebarSection>
 		{/snippet}
-	</DemoShell>
+	</BodyStudyShell>
 {/if}

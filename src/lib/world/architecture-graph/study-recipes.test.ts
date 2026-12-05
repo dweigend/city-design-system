@@ -1,0 +1,138 @@
+import { expect, test } from 'bun:test';
+import type { GraphDoc } from '../../core/dataflow';
+import { Random } from '../../core/random';
+import { encodeKey } from '../../core/ref';
+import {
+	architecturePipelineRegistry,
+	createArchitectureGraphEvaluator,
+	createExample,
+	createSite,
+	studySizing,
+	readPierceStudy,
+	readShellStudy,
+	readSpanStudy
+} from './index';
+
+test.each([
+	['shell-ensemble', readShellStudy(19).doc, 19, { rimM: 1 }],
+	['span-ensemble', readSpanStudy(42).doc, 42, { mode: 'stair' }]
+] as const)(
+	'%s keeps the same choices across cold, edited and resumed runs',
+	(id, doc, seed, edit) => {
+		const options = { seed, inputs: { placed: { value: [], revision: 'empty' } } };
+		const edited: GraphDoc = {
+			...doc,
+			nodes: doc.nodes.map((node) => {
+				if (node.id !== id) return node;
+				const params = node.params as { choices: object };
+				return { ...node, params: { ...params, choices: { ...params.choices, ...edit } } };
+			})
+		};
+		const warm = createArchitectureGraphEvaluator();
+		const initial = warm.evaluateGraph(doc, options);
+		const changed = warm.evaluateGraph(edited, options);
+		const cold = createArchitectureGraphEvaluator().evaluateGraph(edited, options);
+		if (!initial.ok || !changed.ok || !cold.ok) throw new Error('Expected each study to resolve');
+		expect(changed.value.nodes[id]).not.toEqual(initial.value.nodes[id]);
+		expect(changed.value.nodes[id]).toEqual(cold.value.nodes[id]);
+		expect(changed.value.outputs.geometry).toEqual(cold.value.outputs.geometry);
+		if (id === 'span-ensemble')
+			expect(changed.value.nodes['select-span-ports']).toEqual(
+				cold.value.nodes['select-span-ports']
+			);
+
+		const first = createArchitectureGraphEvaluator().advanceGraph(
+			edited,
+			{ stepLimit: 100, sliceSteps: 1 },
+			options
+		);
+		if (first.status !== 'paused') throw new Error('Expected a checkpoint after the recipe');
+		const resume = createArchitectureGraphEvaluator().advanceGraph(
+			edited,
+			{ stepLimit: 100, sliceSteps: 100 },
+			options,
+			JSON.parse(JSON.stringify(first.continuation))
+		);
+		if (resume.status !== 'complete')
+			throw new Error(resume.status === 'error' ? resume.message : resume.status);
+		expect(resume.output.nodes[id]).toEqual(cold.value.nodes[id]);
+		expect(resume.output.outputs.geometry).toEqual(cold.value.outputs.geometry);
+		if (id === 'span-ensemble')
+			expect(resume.output.nodes['select-span-ports']).toEqual(
+				cold.value.nodes['select-span-ports']
+			);
+	}
+);
+
+test('pierce assigns marked guest IDs and draws once per eligible rule candidate before applying the cap', () => {
+	const recipe = architecturePipelineRegistry.get('pierce-ensemble');
+	if (!recipe) throw new Error('Expected a registered pierce recipe');
+	const seed = 4;
+	const root = Random.create({ seed });
+	const selections: string[] = [];
+	const lock = { core: 'group', facets: 6, yawDeg: 8, protrusion: 0.3 } as const;
+	const context = {
+		runKey: { nodeId: recipe.id, generatorVersion: recipe.version, inputRevision: '', seed },
+		deriveRandom(address: string) {
+			const [, field, subject] = JSON.parse(address) as [string, string, string];
+			if (field === 'pierce selection') selections.push(subject);
+			expect(['core', 'facet count', 'frame yaw', 'protrusion']).not.toContain(field);
+			return root.derive(encodeKey([recipe.id, address]));
+		}
+	};
+	const params = { version: 'body-model/1', configRevision: recipe.configRevision, choices: lock };
+	expect(recipe.runWithContext(undefined, params, context).ok).toBe(true);
+	expect(selections.length).toBeGreaterThan(1);
+	expect(new Set(selections).size).toBe(selections.length);
+	expect(selections).toEqual(selections.toSorted());
+	const marked = readPierceStudy(seed, { ...lock, selection: 'marked', marked: ['guest-1'] });
+	expect(marked.guests.filter(({ pierces }) => pierces).map(({ id }) => id)).toEqual(['guest-1']);
+});
+
+test('plan, showcase and preset run together without route bindings', () => {
+	const parameters = { version: 'body-model/1' };
+	const doc: GraphDoc = {
+		format: 'dataflow/1',
+		nodes: [
+			{ id: 'plan', op: 'study-site', params: { ...parameters, grid: 'square' } },
+			{ id: 'address', op: 'address-space', params: { lattice: 'box', sizing: studySizing } },
+			{ id: 'site', op: 'identify-study-site', params: { ...parameters, lattice: 'box' } },
+			{ id: 'showcase', op: 'carrier-showcase', params: parameters },
+			{ id: 'preset', op: 'study-preset', params: parameters }
+		],
+		edges: [
+			{
+				id: 'plan-address',
+				from: { node: 'plan', port: 'plan' },
+				to: { node: 'address', port: 'plan' }
+			},
+			{ id: 'plan-site', from: { node: 'plan', port: 'plan' }, to: { node: 'site', port: 'plan' } },
+			{
+				id: 'address-site',
+				from: { node: 'address', port: 'site' },
+				to: { node: 'site', port: 'site' }
+			},
+			{
+				id: 'site-showcase',
+				from: { node: 'site', port: 'site' },
+				to: { node: 'showcase', port: 'site' }
+			},
+			{
+				id: 'site-preset',
+				from: { node: 'site', port: 'site' },
+				to: { node: 'preset', port: 'site' }
+			},
+			{
+				id: 'showcase-preset',
+				from: { node: 'showcase', port: 'occupancy' },
+				to: { node: 'preset', port: 'showcase' }
+			}
+		],
+		outputs: { state: { node: 'preset', port: 'state' } }
+	};
+	const result = createArchitectureGraphEvaluator().evaluateGraph(doc);
+	if (!result.ok) throw new Error(result.message);
+	const preset = createExample(createSite('square', 'box'));
+	expect(preset.occupancy.size).toBeGreaterThan(0);
+	expect(result.value.outputs.state).toEqual(preset);
+});

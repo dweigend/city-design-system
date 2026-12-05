@@ -6,7 +6,7 @@
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import { defaults, shellStudyDefaults } from '../../../config/module-study';
-	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import BodyStudyShell from './BodyStudyShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { readShellStudy, type ShellStudyParams } from './shell-study';
 
@@ -16,7 +16,6 @@
 	let rimM = $state<number>();
 	let yawDeg = $state<number>();
 	let view = $state<View>('iso');
-	let settingsOpen = $state(false);
 	const result = $derived.by(() => {
 		try {
 			return {
@@ -114,19 +113,13 @@
 	{@render model()}
 	{#if result.error}<p role="alert">{result.error}</p>{/if}
 {:else}
-	<DemoShell
+	<BodyStudyShell
 		heroLabel={`Shell study · ${seed}`}
 		bind:view
-		bind:settingsOpen
+		{model}
+		doc={study?.doc}
 		openSections={['shell']}
 	>
-		{#snippet stage(portalTo, quickBar)}
-			<div data-fullscreen={portalTo ? true : undefined}>
-				{@render model()}
-				{@render quickBar?.()}
-			</div>
-		{/snippet}
-		{#snippet quick()}{/snippet}
 		{#snippet sections(portalTo)}
 			<SidebarSection value={group.id} label={group.label}>
 				<InspectorControls {group} {portalTo} />
@@ -138,5 +131,5 @@
 				</p>
 			</SidebarSection>
 		{/snippet}
-	</DemoShell>
+	</BodyStudyShell>
 {/if}

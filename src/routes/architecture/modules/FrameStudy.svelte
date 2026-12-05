@@ -3,12 +3,12 @@
 	import { moduleStudySurfaces, projectModuleGuide } from '$lib/scene/architecture-projection';
 	import type { View } from '$lib/scene/stage';
 	import { defaults, frameStudyDefaults } from '../../../config/module-study';
-	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import BodyStudyShell from './BodyStudyShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import { projectStudy, readStudyGeometry } from './projection';
 	import { readStudyFit, readStudyFocus } from './study-camera';
 	import { readFrameStudy, type FrameStudyRule } from './frame-study';
-	import { readEndBearings, readRaisedConnections, readSlotOutlines } from './frame-study-view';
+	import { readRaisedConnections, readSlotOutlines } from './frame-study-view';
 
 	let { seed, rule }: { seed: number; rule: FrameStudyRule } = $props();
 	let view = $state<View>('iso');
@@ -46,7 +46,7 @@
 				{ ...bearing, connections, gravity },
 				geometry
 			),
-			...readEndBearings(connections).map((part) => ({
+			...(study.geometry.gangwayEndBearings ?? []).map((part) => ({
 				...part,
 				...moduleStudySurfaces.foundation
 			})),
@@ -55,16 +55,16 @@
 	});
 </script>
 
-<DemoShell heroLabel={`Local frames · ${seed}`} bind:view>
-	{#snippet stage()}
-		<StageViewer
-			{drawables}
-			{view}
-			{fit}
-			display="normal"
-			flushOnShow
-			dragSlopPx={defaults.clickSlopPx}
-			label={`Local frame ensemble, seed ${seed}, ${rule}`}
-		/>
-	{/snippet}
-</DemoShell>
+{#snippet model()}
+	<StageViewer
+		{drawables}
+		{view}
+		{fit}
+		display="normal"
+		flushOnShow
+		dragSlopPx={defaults.clickSlopPx}
+		label={`Local frame ensemble, seed ${seed}, ${rule}`}
+	/>
+{/snippet}
+
+<BodyStudyShell heroLabel={`Local frames · ${seed}`} bind:view {model} doc={study.doc} />

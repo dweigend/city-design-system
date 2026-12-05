@@ -1,7 +1,9 @@
+import type { Op } from '../../core/dataflow';
+import { studyVersion } from './study-recipe';
 import { carrierShowcases, defaults, type CarrierShowcase } from '../../../config/module-study';
-import type { Vec3 } from '../../../lib/core/geometry';
-import { required } from '../../../lib/core/invariant';
-import { readBayCells, type AddressCell, type CellRef } from '../../../lib/domain/address-space';
+import type { Vec3 } from '../../core/geometry';
+import { required } from '../../core/invariant';
+import { readBayCells, type AddressCell, type CellRef } from '../../domain/address-space';
 import type { Site } from './study-site';
 
 type Crown = NonNullable<CarrierShowcase['crown']>;
@@ -46,7 +48,7 @@ function readTier(corners: readonly Readonly<{ position: Vec3 }>[]) {
 
 /** Fills the carrier showcase of the site lattice: a core module and a ring module rising their
  * storeys, or one module of both tiers kept under the crown. */
-export function carrierShowcase(site: Site, occupancy: Map<CellRef, string>) {
+function carrierShowcase(site: Site, occupancy: Map<CellRef, string>) {
 	const showcase = required(carrierShowcases[site.latticeVariant], 'carrier showcase');
 	const keep = showcase.crown ? readCrown(site, showcase.crown) : () => true;
 	const storeys = [showcase.core, showcase.ring ?? 0];
@@ -68,3 +70,24 @@ export function sculptPreset(site: Site, occupancy: Map<CellRef, string>) {
 	for (const id of [...occupancy.keys()])
 		if (!keep(required(site.space.cell(id), 'preset cell'))) occupancy.delete(id);
 }
+
+export const carrierShowcaseOp = {
+	id: 'carrier-showcase' as const,
+	version: '1',
+	ports: { inputs: ['site'], outputs: ['occupancy'] },
+	portSpecs: {
+		inputs: [{ name: 'site', kind: 'study-site' }],
+		outputs: [{ name: 'occupancy', kind: 'occupancy' }]
+	},
+	run(site, params) {
+		if (params?.version !== studyVersion)
+			return {
+				ok: false,
+				code: 'invalid-parameters',
+				message: 'Expected versioned showcase parameters'
+			};
+		const occupancy = new Map<CellRef, string>();
+		carrierShowcase(site, occupancy);
+		return { ok: true, value: occupancy };
+	}
+} satisfies Op<Site, Map<CellRef, string>, { version: typeof studyVersion }>;

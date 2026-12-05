@@ -7,7 +7,7 @@ import type { ArchitectureSite } from '../architecture-site';
 import { readUnsupportedModules } from '../architecture-structure';
 import { growAlongAxisOp, type GrowthParameters, type OccupancyEdits } from './grow-along-axis';
 import { bearOp, connectOp, gravityOp } from './operations';
-import { createOccupiedSite } from './pipeline';
+import { createOccupiedSite } from './occupied-site';
 
 type System = 'stack' | 'frame';
 

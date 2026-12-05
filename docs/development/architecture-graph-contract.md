@@ -28,7 +28,7 @@ A pierce lists its box hosts first and its shell plates after them. The box host
 
 - Domain module-body owns local shape, frames, face rings, cut provenance and aperture validity. A future body-placement kernel may implement the local calculations behind these public types.
 - Domain module-connection owns port compatibility, contact and geometric fit. World architecture-connections proposes pairs. World architecture-graph resolves references and transforms, validates rights and overlap, and composes fits with architecture-structure. Domain types take no world dependencies.
-- Scene architecture-projection consumes accepted geometry and assigns materials to slots. Routes own recipes, inspector state and unit conversion. UI supplies controls. The stage owns rendering.
+- Scene architecture-projection consumes accepted geometry and assigns materials to slots. World owns study recipes. Routes own inspector state and unit conversion. UI supplies controls. The stage owns rendering.
 
 ## Names that survive edits
 
@@ -44,9 +44,26 @@ Keep the existing `PortRef { module, socket }` and ObjectPort version. If the en
 
 Measure opening rims against host edges, intended bay axes and repetition groups. Compare face and threshold heights with storey datums. Check rotated clearance against actual polygons. Follow support and circulation endpoints into the resolved bearing graph and foundation contacts. The checker receives the geometry, recipe/config revision and bear/gravity outputs. Renderer meshes, camera and materials do not enter these measurements.
 
+## Study documents
+
+The frame, sink, span, shell and pierce studies share the architecture pipeline. Their
+`ensemble-frames`, `sink-house`, `span-ensemble`, `shell-ensemble` and `pierce-ensemble`
+nodes publish the plan, occupancy, resolved choices and body layout. `place-study-bodies`
+applies frames before placements. `insert-study-guests` applies the ordered inserts using
+the same guest-based author keys as explicit inserts. `select-span-ports` reads the placed
+bodies and supplies the endpoints to `body-span`. The span controls rebuild the document
+when the mode changes so an off document omits both operations. The fitted raised gangway end seats are
+part of the frame study's published geometry.
+
+`study-site`, `identify-study-site`, `carrier-showcase` and `study-preset` compose the
+sandbox's initial plan, display rights, occupancy and gangway. The editable sandbox
+uses the preset as its initial state and binds the resulting manual occupancy and
+connection edits. The `random-house` node uses the graph's seed word and preserves the
+frozen `random-house/1` draw sequence, including its legacy stream addresses.
+
 ## Reproduction and compatibility
 
-Use the graph seed as uint32. A seeded recipe resolves unlocked choices with the core dataflow execution context in a recipe operation. Its node ID is stable per consuming operation instance. For each purpose use `deriveRandom(encodeKey([version, purpose, subjectId]))`. The context already scopes the stream by node ID. Purposes are the inspector field names below. Use one uniform draw per unlocked scalar, three draws in X,Y,Z order for fill. Use one draw per eligible candidate in rule-based pierce selection, visiting candidate IDs in UTF-16 code-unit order and testing against the configured fraction. Locked fields, empty candidate lists, explicit nodes and projection consume zero draws. Reject invalid resolved choices without retry draws.
+Use the graph seed as uint32. A seeded recipe resolves unlocked choices with the core dataflow execution context in a recipe operation. Its node ID is stable per consuming operation instance. For each purpose use `deriveRandom(encodeKey([version, purpose, subjectId]))`. The context already scopes the stream by node ID. Purposes are the inspector field names below. Use one uniform draw per unlocked scalar, three draws in X,Y,Z order for fill. Use one draw per eligible candidate in rule-based pierce selection, visiting candidate IDs in UTF-16 code-unit order and testing against the configured fraction. Pierce selection visits eligible host face IDs in UTF-16 order. Assign the markable guest IDs in that order before selection and keep them when parking the accepted guests. Determine eligibility against the uncut shell. Conflicts with earlier accepted guests can reject a selected candidate without changing the draws. Locked fields, empty candidate lists, explicit nodes and projection consume zero draws. Reject invalid resolved choices without retry draws.
 
 Revision every external binding, including the owning configuration, when its effective value changes. The evaluator keys work by node, parameters, inputs, seed and generator version. Resume with stored geometry, dependency revisions, cursor and stream continuations. A cold run and reevaluation of an edited branch must agree on geometry, IDs, output order, rejected ports, loads and RNG continuation. Preserve ordered host lists, polygon winding and existing port order.
 

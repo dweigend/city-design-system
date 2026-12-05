@@ -1,7 +1,8 @@
 import { shellStudyDefaults as defaults } from '../../../config/module-study';
-import type { Vec2 } from '../../../lib/core/geometry';
-import { Random } from '../../../lib/core/random';
-import { bodyShellRanges } from '../../../lib/domain/module-body';
+import type { Vec2 } from '../../core/geometry';
+import type { NodeExecutionContext } from '../../core/dataflow';
+import { studyDraw } from './study-recipe';
+import { bodyShellRanges } from '../../domain/module-body';
 
 const siteId = 'shell-site';
 const sides = ['east', 'north', 'west', 'south'] as const;
@@ -47,44 +48,61 @@ function wingCell(side: Side, [x0, y0]: readonly number[], [w, d]: readonly numb
 }
 
 /** Draws the core layout and the shell choices in a fixed order, one stream per field. */
-export function readShellChoices(seed: number, params: ShellStudyParams) {
-	const stream = Random.create({ seed }).derive(siteId);
-	const draw = (field: string) => stream.derive(field);
+export function readShellChoices(context: NodeExecutionContext, params: ShellStudyParams) {
+	const draw = (field: string, subject = siteId) => studyDraw(context, '1', field, subject);
 	const core = params.core ?? draw('core').sample(shellCores)[0];
 	const [w, d, storeys] = layouts[core];
 	const [fewest, most] = params.wingRange ?? defaults.shellStudyWingCount;
-	const count = draw('wing count').number({ min: fewest, max: most + 1, integer: true });
-	const order = sides.map((side) => ({ side, key: draw(`wing side ${side}`).number() }));
+	const count =
+		fewest === most
+			? fewest
+			: draw('wing count').number({ min: fewest, max: most + 1, integer: true });
+	const order = [...sides].sort().map((side) => ({
+		side,
+		key: count && count < sides.length ? draw('wing side', `wing-${side}`).number() : 0
+	}));
 	const chosen = order.toSorted((a, b) => a.key - b.key).slice(0, count);
 	const origin = defaults.shellStudyOriginCell;
 	const wings: Wing[] = sides
 		.filter((side) => chosen.some((entry) => entry.side === side))
 		.map((side) => {
 			const [low, high] = defaults.shellStudyWingFill;
+			const maxStoreys = Math.max(1, storeys - 1);
 			return {
 				id: `wing-${side}`,
 				side,
 				cell: wingCell(side, origin, [w, d]),
-				storeys: draw(`wing storeys ${side}`).number({
-					min: 1,
-					max: Math.max(1, storeys - 1) + 1,
-					integer: true
-				}),
-				fill: draw(`wing fill ${side}`).number({ min: low, max: high })
+				storeys:
+					maxStoreys === 1
+						? 1
+						: draw('storeys', `wing-${side}`).number({
+								min: 1,
+								max: maxStoreys + 1,
+								integer: true
+							}),
+				fill: draw('fill', `wing-${side}`).number({ min: low, max: high })
 			};
 		});
-	const facets = params.facets ?? draw('facets').sample(defaults.shellStudyFacetChoices)[0];
+	const facets = params.facets ?? draw('facet count').sample(defaults.shellStudyFacetChoices)[0];
 	const offsetM =
 		params.offsetM ??
-		draw('offset').number({ min: bodyShellRanges.offsetM.min, max: bodyShellRanges.offsetM.max });
+		draw('shell clearance').number({
+			min: bodyShellRanges.offsetM.min,
+			max: bodyShellRanges.offsetM.max
+		});
 	const rimM =
 		params.rimM ??
-		draw('rim').number({ min: bodyShellRanges.rimM.min, max: bodyShellRanges.rimM.max });
+		draw('rim height').number({ min: bodyShellRanges.rimM.min, max: bodyShellRanges.rimM.max });
 	const [yawLow, yawHigh] = defaults.shellStudyYawDeg;
-	const sign = draw('yaw sign').number() < 0.5 ? -1 : 1;
-	const magnitude = params.yawMax ? yawHigh : draw('yaw').number({ min: yawLow, max: yawHigh });
-	const yawDeg = params.yawDeg ?? sign * magnitude;
+	const yawDeg =
+		params.yawDeg ??
+		(params.yawMax ? yawHigh : drawYaw(draw('frame yaw').number(), yawLow, yawHigh));
 	return { core, footprint: [w, d, storeys], wings, facets, offsetM, rimM, yawDeg };
+}
+
+function drawYaw(value: number, low: number, high: number) {
+	const signed = value * 2 - 1;
+	return Math.sign(signed) * (low + Math.abs(signed) * (high - low));
 }
 
 export type ShellChoices = ReturnType<typeof readShellChoices>;

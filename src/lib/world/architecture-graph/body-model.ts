@@ -1,3 +1,4 @@
+import type { Part } from '../../core/object';
 import type { ResolvedSpanSupport } from './span-supports';
 import type { GraphNode } from '../../core/dataflow';
 import type { Vec3 } from '../../core/geometry';
@@ -75,6 +76,8 @@ export type BodyModelGeometry = Readonly<{
 	faces: readonly TaggedBodyFace[];
 	ports: readonly ModulePort[];
 	cutPorts: readonly CutPortRecord[];
+	/** End seats of fitted raised gangways in the frame study. */
+	gangwayEndBearings?: readonly Part[];
 	sinks?: readonly BodySinkEvidence[];
 	pierces?: readonly BodyPierceEvidence[];
 	sinkSolids?: readonly SinkSolid[];

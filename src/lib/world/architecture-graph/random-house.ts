@@ -1,4 +1,9 @@
 import { randomHouse } from '../../../config/architecture-growth';
+import { defaults, defaultPlanGrid } from '../../../config/module-study';
+import type { Op } from '../../core/dataflow';
+import { bearOp } from './operations';
+import { studyVersion } from './study-recipe';
+import { createStudyPlan, studySizing } from './study-site';
 import { required } from '../../core/invariant';
 import { Random, uint32Limit } from '../../core/random';
 import {
@@ -9,7 +14,11 @@ import {
 	type ParcelSubdivision,
 	type PlanInput
 } from '../architecture-site';
-import { createAddressSpaceRunner, type AddressSpaceParameters } from './address-space';
+import {
+	addressSpaceOp,
+	createAddressSpaceRunner,
+	type AddressSpaceParameters
+} from './address-space';
 import { readAddressStoreyCap } from './address-budget';
 import { readHouse } from './house-bearing';
 import { drawAnchor, drawFootprint } from './house-footprint';
@@ -97,7 +106,10 @@ export type RandomHouse = NonNullable<ReturnType<typeof readSite>> &
  * of those streams, so retries do not advance other choices. The host must supply a fallback
  * grid that can address and support one box bay at grade within its budget. */
 export function buildRandomHouse(seed: string, options: RandomHouseOptions): RandomHouse {
-	const word = readHouseSeed(seed);
+	return buildHouse(readHouseSeed(seed), options);
+}
+
+function buildHouse(word: number, options: RandomHouseOptions): RandomHouse {
 	const random = Random.create({ seed: word }).derive(version);
 	const form = sample(random, forms);
 	const storeys = drawInteger(random, form.storeys);
@@ -171,3 +183,54 @@ export function buildRandomHouse(seed: string, options: RandomHouseOptions): Ran
 	);
 	return { ...addressed, ...house, suggestions, seed: word, version };
 }
+
+const studyHouseOptions: RandomHouseOptions = {
+	createPlan: (grid, subdivision) => createStudyPlan(grid, undefined, subdivision),
+	sizing: studySizing,
+	limits: { cells: defaults.maxAddressCells, storeys: defaults.maxStoreys },
+	fallbackGrid: defaultPlanGrid
+};
+
+function saveHouse({ site, run, ...house }: RandomHouse) {
+	return {
+		...house,
+		site: addressSpaceOp.checkpoint.save(site),
+		run: { ...run, graph: bearOp.checkpoint.save(run).graph }
+	};
+}
+
+export const randomHouseOp = {
+	id: 'random-house' as const,
+	version: '1',
+	ports: { inputs: [], outputs: ['house'] },
+	portSpecs: { inputs: [], outputs: [{ name: 'house', kind: 'random-house' }] },
+	run: () => ({
+		ok: false,
+		code: 'missing-seed',
+		message: 'A generated house needs its graph seed'
+	}),
+	runWithContext(_, params, { runKey }) {
+		if (params?.version !== studyVersion)
+			return {
+				ok: false,
+				code: 'invalid-parameters',
+				message: 'Expected versioned random house parameters'
+			};
+		// random-house/1 predates the graph. Use the evaluator's normalized seed with the frozen
+		// legacy derivation so the saved recipe and every published seed retain their identity.
+		return { ok: true, value: buildHouse(runKey.seed, studyHouseOptions) };
+	},
+	checkpoint: {
+		save: saveHouse,
+		restore(snapshot) {
+			const { site, run, ...house } = snapshot as ReturnType<typeof saveHouse>;
+			return {
+				...house,
+				site: addressSpaceOp.checkpoint.restore(site),
+				run: { ...run, graph: bearOp.checkpoint.restore(run).graph }
+			};
+		}
+	}
+} satisfies Op<undefined, RandomHouse, { version: typeof studyVersion; configRevision: string }>;
+
+export const randomHouseConfigRevision = JSON.stringify([randomHouse, defaults, defaultPlanGrid]);

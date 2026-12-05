@@ -219,6 +219,17 @@ function resolve(state: BodyState, params: Params, id: string): BodyState {
 	throw new RangeError(`Unknown insertion mode ${String(params.mode)}`);
 }
 
+export function applyBodyInsert(state: BodyState, params: Params, nodeId: string) {
+	if (params?.version !== 'body-model/1')
+		return invalid('Expected body insertion parameters body-model/1');
+	try {
+		return { ok: true as const, value: resolve(state, params, nodeId) };
+	} catch (error) {
+		if (!(error instanceof RangeError)) throw error;
+		return invalid(error.message);
+	}
+}
+
 export const bodyInsertOp = {
 	id: 'body-insert' as const,
 	version: '1',
@@ -226,13 +237,6 @@ export const bodyInsertOp = {
 	portSpecs: { inputs: [port], outputs: [port] },
 	run: () => invalid('Insertion requires its cutting node address'),
 	runWithContext(state, params, { runKey }) {
-		if (params?.version !== 'body-model/1')
-			return invalid('Expected body insertion parameters body-model/1');
-		try {
-			return { ok: true, value: resolve(state, params, runKey.nodeId) };
-		} catch (error) {
-			if (!(error instanceof RangeError)) throw error;
-			return invalid(error.message);
-		}
+		return applyBodyInsert(state, params, runKey.nodeId);
 	}
 } satisfies Op<BodyState, BodyState, Params>;

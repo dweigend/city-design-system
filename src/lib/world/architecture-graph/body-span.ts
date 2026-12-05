@@ -6,6 +6,7 @@ import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode, ResolvedBodySpan } from './body-model';
 import { readSpanLandings } from './span-landings';
 import type { BodyState } from './body-placement';
+import type { SelectedStudySpan } from './study-recipe';
 import { readShellSolids } from './shell-state';
 import {
 	createSpanSeat,
@@ -15,7 +16,7 @@ import {
 } from './span-supports';
 
 type Params = Extract<BodyModelNode, { op: 'body-span' }>['params'];
-type Launch = Readonly<{ state: BodyState; site: StructureSite }>;
+type Launch = Readonly<{ state: BodyState; site: StructureSite; span?: SelectedStudySpan }>;
 
 export function readSpanMaterials(state: BodyState) {
 	const cut = new Map(state.sinkMaterials?.map((material) => [material.id, material]));
@@ -89,16 +90,20 @@ function readRun({ state, site }: Launch, params: Params) {
 
 export const bodySpanOp = {
 	id: 'body-span' as const,
-	version: '1',
-	ports: { inputs: ['state', 'site'], outputs: ['state'] },
+	version: '2',
+	ports: { inputs: ['state', 'site', 'span'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [
 			{ name: 'state', kind: 'body-state' },
-			{ name: 'site', kind: 'structure-site' }
+			{ name: 'site', kind: 'structure-site' },
+			{ name: 'span', kind: 'span-parameters', optional: true }
 		],
 		outputs: [{ name: 'state', kind: 'body-state' }]
 	},
-	run(input, params) {
+	run(input, parameters) {
+		if (input.span?.mode === 'off' && parameters?.version === 'body-model/1')
+			return { ok: true, value: input.state };
+		const params = { ...input.span, ...parameters } as Partial<Params>;
 		if (
 			params?.version !== 'body-model/1' ||
 			!Array.isArray(params.ends) ||
@@ -110,14 +115,18 @@ export const bodySpanOp = {
 				code: 'invalid-parameters',
 				message: 'Expected versioned span and two port addresses'
 			};
-		const run = readRun(input, params);
+		const run = readRun(input, params as Params);
 		const state =
 			typeof run === 'string'
 				? {
 						...input.state,
 						spanRejections: [
 							...(input.state.spanRejections ?? []),
-							{ id: `span/${readConnectionKey(params.ends)}`, mode: params.mode, reason: run }
+							{
+								id: `span/${readConnectionKey(params.ends)}`,
+								mode: (params as Params).mode,
+								reason: run
+							}
 						]
 					}
 				: {
@@ -136,4 +145,4 @@ export const bodySpanOp = {
 					};
 		return { ok: true, value: state };
 	}
-} satisfies Op<Launch, BodyState, Params>;
+} satisfies Op<Launch, BodyState, Partial<Params> & Pick<Params, 'version'>>;

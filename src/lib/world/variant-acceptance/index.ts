@@ -109,3 +109,13 @@ export function runVariantAcceptance<Params>(options: {
 		contactSheet: evaluated.map(({ panel }) => panel)
 	};
 }
+
+export { generate as generateFrameStudy } from './frame-acceptance';
+
+export { generate as generateSinkStudy } from './sink-acceptance';
+
+export { generate as generateSpanStudy } from './span-acceptance';
+
+export { generate as generateShellStudy, readShellOutline } from './shell-acceptance';
+
+export { generate as generatePierceStudy } from './pierce-acceptance';

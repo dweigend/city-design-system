@@ -6,7 +6,7 @@
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import { defaults, shellStudyDefaults } from '../../../config/module-study';
-	import DemoShell from '../../_inspector/DemoShell.svelte';
+	import BodyStudyShell from './BodyStudyShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import {
 		pierceCores,
@@ -23,7 +23,6 @@
 	let protrusion = $state<number>();
 	let facets = $state<number>();
 	let view = $state<View>('iso');
-	let settingsOpen = $state(false);
 	const result = $derived.by(() => {
 		try {
 			return {
@@ -126,19 +125,13 @@
 	{@render model()}
 	{#if result.error}<p role="alert">{result.error}</p>{/if}
 {:else}
-	<DemoShell
+	<BodyStudyShell
 		heroLabel={`Pierce study · ${seed}`}
 		bind:view
-		bind:settingsOpen
+		{model}
+		doc={study?.doc}
 		openSections={['pierce']}
 	>
-		{#snippet stage(portalTo, quickBar)}
-			<div data-fullscreen={portalTo ? true : undefined}>
-				{@render model()}
-				{@render quickBar?.()}
-			</div>
-		{/snippet}
-		{#snippet quick()}{/snippet}
 		{#snippet sections(portalTo)}
 			<SidebarSection value={group.id} label={group.label}>
 				<InspectorControls {group} {portalTo} />
@@ -150,5 +143,5 @@
 				</p>
 			</SidebarSection>
 		{/snippet}
-	</DemoShell>
+	</BodyStudyShell>
 {/if}

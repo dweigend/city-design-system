@@ -4,21 +4,15 @@ import { readLoopAreaVector } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
 import {
 	createArchitectureGraphEvaluator,
+	createBodyPlacementDoc,
 	readArchitectureGraph
 } from '../../../lib/world/architecture-graph';
 import { runVariantAcceptance } from '../../../lib/world/variant-acceptance';
 import { generate, readSinkStudy, sinkRanges } from './sink-study';
 
 function study() {
-	const { doc, plan, occupancy, geometry } = readSinkStudy(19, { twoHosts: true });
-	const options: GraphOptions = {
-		seed: 19,
-		inputs: {
-			plan: { value: plan, revision: 'plan' },
-			occupancy: { value: occupancy, revision: 'occupied' },
-			placed: { value: [], revision: 'empty' }
-		}
-	};
+	const { doc, inputs, geometry } = readSinkStudy(19, { twoHosts: true });
+	const options: GraphOptions = { seed: 19, inputs };
 	return { doc, options, geometry };
 }
 
@@ -65,7 +59,10 @@ test('a placed connection referencing a rejected aperture fails the graph', () =
 });
 
 test('unordered inserts cannot write the same body', () => {
-	const { doc, options } = study();
+	const { doc: recipeDoc, inputs, layout, geometry } = readSinkStudy(19, { twoHosts: true });
+	const doc = createBodyPlacementDoc(recipeDoc, [], [], layout.inserts);
+	const options: GraphOptions = { seed: 19, inputs };
+	expect(geometry.sinks?.length).toBeGreaterThan(0);
 	const node = required(
 		doc.nodes.find(({ op }) => op === 'body-insert'),
 		'cut node'
@@ -94,8 +91,14 @@ test('revising a depth retains face ordering on a warm evaluator and through che
 	const edit: GraphDoc = {
 		...doc,
 		nodes: doc.nodes.map((node) =>
-			node.op === 'body-insert'
-				? { ...node, params: { ...(node.params as object), depthM: sinkRanges.depthM.max } }
+			node.op === 'sink-house'
+				? {
+						...node,
+						params: {
+							...(node.params as object),
+							choices: { twoHosts: true, depthM: sinkRanges.depthM.max }
+						}
+					}
 				: node
 		)
 	};
