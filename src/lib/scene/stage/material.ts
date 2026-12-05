@@ -14,8 +14,6 @@ import {
 	modelNormalMatrix,
 	normalWorldGeometry,
 	positionWorld,
-	screenCoordinate,
-	screenDPR,
 	uniform,
 	vec2
 } from 'three/tsl';
@@ -23,6 +21,7 @@ import { createCatalog } from '../../core/catalog';
 import { readDisplayPresentation } from '../focus';
 import type { Finish, TerrainField } from '../surface';
 import { projectTerrainField } from './field';
+import { objectHatching } from './hatching';
 import { flatTolerance, graphite, grain, levels, sun, type drawingPalette } from './tone';
 import { terrainColor } from './terrain';
 
@@ -152,19 +151,9 @@ export function pencilFill(
 			.mul(palette.hull.oneMinus()),
 		mix(pressure, grain.top, palette.hull)
 	);
-	// Sparse 45° pencil strokes, 5 CSS pixels apart, on the faces turned from the sun.
-	const pixel = screenCoordinate.div(screenDPR);
-	const across = pixel.x
-		.add(pixel.y)
-		.div(defaults.stageHatchSpacingPx)
-		.fract()
-		.sub(/* Exact arithmetic: center the normalized phase around zero. */ 0.5)
-		.abs()
-		.mul(defaults.stageHatchSpacingPx);
-	const hatching = across
-		.smoothstep(...defaults.stageHatchSoftEdgePx)
-		.oneMinus()
-		.mul(shadow.select(hatch, /* Exact arithmetic: zero omits hatching on lit faces. */ 0));
+	const hatching = objectHatching.mul(
+		shadow.select(hatch, /* Exact arithmetic: zero omits hatching on lit faces. */ 0)
+	);
 	return mix(fill, palette.ink, hatching.mul(defaults.stageHatchInkShare));
 }
 

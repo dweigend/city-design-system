@@ -32,6 +32,8 @@ A translucent drawable that occludes lays its depth after every opaque body: bod
 show through its tint, only its front layer is tinted, and explicit strokes behind it switch to
 their hidden pass, thinner and at the stroke's `hidden` share of its opacity. Strokes lose up to
 their `recede` share with view depth. `hatch` adds pencil strokes on faces turned from the sun.
+The strokes follow authored mesh positions and normals, with a fixed metric pitch across each
+flat-shaded face. Zoom crossfades between pitches, and orbit keeps their phase on the surface.
 The shadow finish darkens the ground with the darker of shade and ground, so shadows never stack.
 A warp keeps base positions, offsets and normal coefficients in fixed attributes. An amount
 uniform deforms fills and stroke endpoints and updates their normals in the shader. Clipping

@@ -149,14 +149,14 @@ export const drawingSettings = defineSettings({
 	stageHatchSpacingPx: {
 		value: 5,
 		unit: 'CSS px',
-		meaning: 'Spacing of diagonal hatching strokes',
-		rationale: 'Keeps the pencil treatment sparse at all zooms.'
+		meaning: 'Projected spacing that selects the current pair of mesh-space hatch periods',
+		rationale: 'Keeps pencil shading sparse while the two fixed patterns crossfade at zoom.'
 	},
-	stageHatchSoftEdgePx: {
-		value: [0.3, 0.9],
-		unit: 'CSS px',
-		meaning: 'Inner and outer radii of a hatch stroke',
-		rationale: 'Softens the line edges.'
+	stageHatchSoftEdge: {
+		value: [0.06, 0.18],
+		unit: 'share of period',
+		meaning: 'Inner and outer radii of a mesh-space hatch stroke',
+		rationale: 'Softens each stroke while keeping it subordinate to the structure.'
 	},
 	stageHatchInkShare: {
 		value: 0.55,

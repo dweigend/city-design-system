@@ -21,7 +21,7 @@ const build = reuseBuild
 
 export default defineConfig({
 	testDir: '.',
-	testMatch: 'flows.browser.ts',
+	testMatch: ['flows.browser.ts', 'hatching.browser.ts'],
 	outputDir: '../../_lokal/browser-tests',
 	forbidOnly: ci,
 	timeout: 90_000,
