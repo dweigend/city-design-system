@@ -350,6 +350,18 @@
 	--lab-truss: #e2b43a;
 	--lab-tint: #6f8796;
 	--lab-orb: #5d626c;
+	--lab-ball: #fff2c8;
+	--lab-cyan: #2fb3c6;
+	--lab-lime: #52b947;
+	--lab-lemon: #ffef45;
+	--lab-crimson: #d6283a;
+	--lab-shaft: #dcdbd7;
+	--lab-porthole: #4d5560;
+	--lab-band: #c9622b;
+	--lab-head: #8e9195;
+	--lab-ringdark: #3c4654;
+	--lab-pylon: #e7744e;
+	--lab-terrace: #6aa443;
 	--alpha-acrylic: 0.72;
 	/* Ramp: L moves toward the paper (1–3) or toward the ink (5), chroma drops along */
 	--step-1: calc(l + (0.955 - l) * 1) min(calc(c * 0.14), 0.016) h;

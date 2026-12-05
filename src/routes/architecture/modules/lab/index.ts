@@ -5,6 +5,9 @@ import { th26, th26Variants } from './th-26';
 import { th10, th10Variants } from './th-10';
 import { th13, th13Variants } from './th-13';
 import { th17, th17Variants } from './th-17';
+import { th07, th07Variants } from './th-07';
+import { th08, th08Variants } from './th-08';
+import { th01, th01Variants } from './th-01';
 
 /** Route-local evolution lab for the test houses (#186): `?lab=th-14` shows the best version,
  * `?lab=th-14-v2a` one variant of a round. */
@@ -14,7 +17,10 @@ const houses = {
 	'th-11': [th11, th11Variants],
 	'th-10': [th10, th10Variants],
 	'th-13': [th13, th13Variants],
-	'th-17': [th17, th17Variants]
+	'th-17': [th17, th17Variants],
+	'th-07': [th07, th07Variants],
+	'th-08': [th08, th08Variants],
+	'th-01': [th01, th01Variants]
 } as const;
 
 /** Name of the variant each house's plain id shows. */
@@ -24,7 +30,10 @@ const best: Record<keyof typeof houses, string> = {
 	'th-11': 'v4a',
 	'th-10': 'v4c',
 	'th-13': 'v4a',
-	'th-17': 'v4b'
+	'th-17': 'v4b',
+	'th-07': 'v4a',
+	'th-08': 'v4a',
+	'th-01': 'v4a'
 };
 
 export function readLab(id: string | null): LabScene | undefined {

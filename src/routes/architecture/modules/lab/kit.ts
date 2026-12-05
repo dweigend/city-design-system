@@ -246,6 +246,88 @@ export class Builder {
 		return this;
 	}
 
+	/** Pill capsule between a and b: a rod with spherical end caps. */
+	pill(a: Vec3, b: Vec3, r: number, look: Look, n = 16) {
+		this.rod(a, b, r, look, n);
+		this.sphere(a, r, look, n);
+		return this.sphere(b, r, look, n);
+	}
+
+	/** Round porthole on a surface point c facing normal: light rim and dark glass. */
+	porthole(c: Vec3, normal: Vec3, r: number, rim: Look, glass: Look) {
+		const n = unit(normal);
+		this.disc(add(c, scale(n, 0.12)), n, r * 1.28, 0.3, rim, 20);
+		return this.disc(add(c, scale(n, 0.3)), n, r, 0.12, glass, 20);
+	}
+
+	/** Translucent tube along a path with rib rings every ribM metres. */
+	ribbed(path: readonly Vec3[], r: number, glass: Look, rib: Look, ribM = 1.6) {
+		this.tube(path, r, glass, 14);
+		for (let k = 0; k < path.length - 1; k++) {
+			const d = sub(path[k + 1], path[k]);
+			const len = norm(d);
+			const count = Math.max(1, Math.round(len / ribM));
+			for (let i = 0; i <= count; i++)
+				this.ring(add(path[k], scale(d, i / count)), d, r + 0.03, Math.max(0.05, r * 0.05), rib, 14);
+		}
+		return this;
+	}
+
+	/** Prism over a rounded rectangle centred at (cx, cy). */
+	roundBox(cx: number, cy: number, w: number, d: number, r: number, z0: number, z1: number, look: Look) {
+		return this.prism(
+			roundRect(w, d, r).map(([x, y]): Vec2 => [cx + x, cy + y]),
+			z0,
+			z1,
+			look
+		);
+	}
+
+	/** Open steel lattice box: corner posts, ring beams per level and one diagonal per face. */
+	lattice(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, levels: number, s: number, look: Look) {
+		const corners: Vec2[] = [
+			[x0, y0],
+			[x1, y0],
+			[x1, y1],
+			[x0, y1]
+		];
+		for (const [x, y] of corners) this.beam([x, y, z0], [x, y, z1], s, look);
+		for (let l = 0; l <= levels; l++) {
+			const z = z0 + ((z1 - z0) * l) / levels;
+			for (let i = 0; i < 4; i++) {
+				const [a, b] = [corners[i], corners[(i + 1) % 4]];
+				this.beam([a[0], a[1], z], [b[0], b[1], z], s * 0.8, look);
+				if (l < levels) {
+					const zn = z0 + ((z1 - z0) * (l + 1)) / levels;
+					const [p, q] = l % 2 ? [a, b] : [b, a];
+					this.beam([p[0], p[1], z], [q[0], q[1], zn], s * 0.6, look);
+				}
+			}
+		}
+		return this;
+	}
+
+	/** Spiral stair of wedge treads around a post. */
+	spiral(c: Vec3, r: number, rise: number, turns: number, look: Look, steps = 18) {
+		this.column(c[0], c[1], 0.25, c[2], c[2] + rise, look, 8);
+		for (let i = 0; i < steps; i++) {
+			const a0 = (i / steps) * turns * Math.PI * 2;
+			const a1 = a0 + ((turns * Math.PI * 2) / steps) * 1.1;
+			const z = c[2] + (rise * (i + 1)) / steps;
+			this.prism(
+				[
+					[c[0], c[1]],
+					[c[0] + Math.cos(a0) * r, c[1] + Math.sin(a0) * r],
+					[c[0] + Math.cos(a1) * r, c[1] + Math.sin(a1) * r]
+				],
+				z - 0.18,
+				z,
+				look
+			);
+		}
+		return this;
+	}
+
 	bounds(pad = 1): Bounds3 {
 		const min: [number, number, number] = [Infinity, Infinity, Infinity];
 		const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
