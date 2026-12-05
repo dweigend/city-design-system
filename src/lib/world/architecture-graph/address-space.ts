@@ -98,7 +98,7 @@ export function createAddressSpaceRunner() {
 export const addressSpaceOp = Object.freeze({
 	id: 'address-space' as const,
 	ports: Object.freeze({ inputs: Object.freeze(['plan']), outputs: Object.freeze(['site']) }),
-	version: '4',
+	version: '5',
 	portSpecs: {
 		inputs: [{ name: 'plan', kind: 'plan' }],
 		outputs: [{ name: 'site', kind: 'site' }]

@@ -6,6 +6,9 @@ import { cleanFaces, closeMeasuredSolid } from './solid';
 export type SpatialPiece = Readonly<{
 	id: string;
 	bay: string;
+	plan: string;
+	level: number;
+	source: string;
 	faces: readonly (readonly SpatialJoint[])[];
 }>;
 
@@ -135,14 +138,22 @@ function removeFoldedFaces(faces: readonly (readonly SpatialJoint[])[]) {
  * The kept joint lies on every bay boundary touched by the removed joint. */
 export function closeSpatialPieces(pieces: readonly SpatialPiece[]) {
 	const { resolveFace, contract } = readContractions(pieces);
-	if (!contract()) return pieces.map(({ id, bay, faces }) => closeMeasuredSolid(id, bay, faces));
+	const close = ({ id, bay, plan, level, source }: SpatialPiece, faces: SpatialPiece['faces']) => ({
+		...closeMeasuredSolid(id, bay, faces),
+		plan,
+		level,
+		source
+	});
+	if (!contract()) return pieces.map((piece) => close(piece, piece.faces));
 	while (contract()) {
 		// A contraction can bring the endpoints of another cut edge within tolerance.
 	}
-	return pieces.flatMap(({ id, bay, faces }) => {
-		const loops = removeFoldedFaces(faces.map(resolveFace).filter((loop) => loop !== undefined));
+	return pieces.flatMap((piece) => {
+		const loops = removeFoldedFaces(
+			piece.faces.map(resolveFace).filter((loop) => loop !== undefined)
+		);
 		return loops.length < /* Exact arithmetic: minimum faces of a closed volume. */ 4
 			? []
-			: [closeMeasuredSolid(id, bay, loops)];
+			: [close(piece, loops)];
 	});
 }

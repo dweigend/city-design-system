@@ -2,6 +2,7 @@
 
 import type { Result } from '../../core/dataflow';
 import { required } from '../../core/invariant';
+import { encodeKey } from '../../core/ref';
 import {
 	createAddressSpace,
 	type AddressSpace,
@@ -134,7 +135,15 @@ function buildArchitectureSite(
 	);
 	try {
 		const columns = createStructuralColumns(plan.columns, sizing.maxLevels);
-		const lattice = buildLattice(columns, sizing.datumZ, variant, sizing);
+		// In the BCC carrier, bay sides are part of the lattice address. Parcel
+		// subdivisions add working cuts inside that addressable envelope.
+		const spatialScopes =
+			variant === 'voronoi-3d' || (variant === 'bcc' && input.kind !== 'carrier')
+				? new Map(
+						[...parcelsByPlanCell].map(([id, parcels]) => [id, encodeKey(parcels.toSorted())])
+					)
+				: undefined;
+		const lattice = buildLattice(columns, sizing.datumZ, variant, { ...sizing, spatialScopes });
 		const space = createAddressSpace(lattice, readProvenance(lattice, parcelsByPlanCell));
 		return space.ok
 			? {

@@ -95,3 +95,78 @@ test.each(
 	}
 	expect(seamArea).toBeCloseTo(36, 7);
 });
+
+test('Voronoi cells stay whole across an internal seam of one parcel', () => {
+	const grid = squarePair(0.17, 'edge');
+	const site = createArchitectureSite(
+		{
+			kind: 'carrier',
+			grid,
+			levels,
+			parcelsByPlanCell: new Map([
+				['left', ['plot']],
+				['right', ['plot']]
+			])
+		},
+		'voronoi-3d',
+		sizing
+	);
+	if (!site.ok) throw new Error(site.message);
+	expect(site.value.space.cells.some(({ planCells }) => planCells.length === 2)).toBe(true);
+	const sourceCells = site.value.space.cells.map(
+		({ id, level }) => `${level}/${id.split('/').slice(-2).join('/')}`
+	);
+	expect(new Set(sourceCells).size).toBe(sourceCells.length);
+	expect(latticeVolumes(site.value.lattice).reduce((sum, volume) => sum + volume, 0)).toBeCloseTo(
+		432,
+		7
+	);
+});
+
+function cornerQuadSite(width: number) {
+	const parcel = {
+		id: 'plot',
+		corners: [
+			{ id: 'a', position: [0, 0] },
+			{ id: 'b', position: [width, 0] },
+			{ id: 'c', position: [width, 18] },
+			{ id: 'd', position: [0, 18] }
+		],
+		frontage: [],
+		baseZ: 0,
+		storeyCount: levels,
+		storeyHeightM: sizing.levelHeightM
+	} as const;
+	const site = createArchitectureSite(
+		{
+			kind: 'subgrid',
+			variant: 'corner-quad',
+			parcels: [parcel],
+			options: { refinementRounds: 1 }
+		},
+		'bcc',
+		sizing
+	);
+	if (!site.ok) throw new Error(site.message);
+	return site.value;
+}
+
+test('BCC keeps whole Kelvin cells across corner-quad lines inside a parcel', () => {
+	const { space, lattice } = cornerQuadSite(12);
+	// A Kelvin cell shares a unit tile equally with the other BCC site.
+	expect(
+		space.cells.some(
+			({ id, planCells }) => planCells.length > 1 && readCellVolume(space, id) === 13_500
+		)
+	).toBe(true);
+	expect(latticeVolumes(lattice).reduce((sum, volume) => sum + volume, 0)).toBeCloseTo(1296, 7);
+	expect(readClusters(space, () => true)).toHaveLength(1);
+});
+
+test('a sub-liter BCC cut rejoins its source cell across an internal seam', () => {
+	// The first quarter-grid line lies 0.8 mm inside the crystal's square face at x = 3 m.
+	const { space } = cornerQuadSite(12.0032);
+	const cell = space.cells.find(({ id }) => id.endsWith('/1,0,0/1'));
+	expect(cell?.planCells).toHaveLength(2);
+	expect(cell && readCellVolume(space, cell.id)).toBe(13_500);
+});

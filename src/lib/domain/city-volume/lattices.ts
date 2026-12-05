@@ -99,13 +99,16 @@ function buildCityLattice(
 		levelHeightM = levelHeight,
 		maxLevels = cityVolumeConfig.maximumColumnLevels,
 		spatialSeed = spatialLatticeConfig.spatialSeed,
-		basement = false
+		basement = false,
+		spatialScopes
 	}: Readonly<{
 		levelHeightM?: number;
 		maxLevels?: number;
 		spatialSeed?: number;
 		/** Adds one storey below the exposed floors at the datum. */
 		basement?: boolean;
+		/** Plan cells in the same scope may share a spatial cell within a storey. */
+		spatialScopes?: ReadonlyMap<string, string>;
 	}> = {}
 ): CityLattice {
 	if (!Number.isFinite(datumZ)) throw new RangeError('Expected a finite city datum');
@@ -113,7 +116,14 @@ function buildCityLattice(
 	validateColumns(columns, maxLevels);
 	for (const column of columns) columnPlanes(column, datumZ, levelHeightM);
 	const lattice = isSpatialLatticeVariant(variant)
-		? createSpatialLattice(columns, datumZ, variant, levelHeightM, readCells(variant, spatialSeed))
+		? createSpatialLattice(
+				columns,
+				datumZ,
+				variant,
+				levelHeightM,
+				readCells(variant, spatialSeed),
+				spatialScopes
+			)
 		: createLattice(columns, datumZ, variant, levelHeightM);
 	return basement ? addBasementBand(lattice) : lattice;
 }
