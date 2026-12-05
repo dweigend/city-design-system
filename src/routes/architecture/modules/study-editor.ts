@@ -69,9 +69,17 @@ export function readStudyConnectionIssue(
 }
 
 /** A binding of an external input to a port, with the input's declared kind. */
-function readBinding(doc: GraphDoc, id: string, to: GraphEditorEndpoint, kinds: Kinds) {
-	const kind = kinds.get(id) ?? doc.inputs?.find((input) => input.id === id)?.kind;
+function readBinding(id: string, to: GraphEditorEndpoint, kinds: Kinds) {
+	const kind = kinds.get(id);
 	return { id, to, ...(kind && { kind }) };
+}
+
+/** The study's input kinds, with the kinds an imported document declares for its own inputs. */
+function readDeclaredKinds(doc: GraphDoc, kinds: Kinds): Kinds {
+	const declared = (doc.inputs ?? []).flatMap(({ id, kind }) =>
+		kind ? [[id, kind] as const] : []
+	);
+	return new Map([...declared, ...kinds]);
 }
 
 /** Adds a wire, replacing the writer of its target port. An external input keeps its other
@@ -88,7 +96,7 @@ function connect(
 	const edges = doc.edges.filter((edge) => !sameEndpoint(edge.to, to));
 	const inputs = (doc.inputs ?? []).filter((input) => !sameEndpoint(input.to, to));
 	if (source.kind === 'in')
-		return { ...doc, edges, inputs: [...inputs, readBinding(doc, source.id, to, kinds)] };
+		return { ...doc, edges, inputs: [...inputs, readBinding(source.id, to, kinds)] };
 	const base = `${source.id}.${from.port}-${to.node}.${to.port}`;
 	const taken = new Set(edges.map(({ id }) => id));
 	let id = base;
@@ -100,16 +108,19 @@ function connect(
 	};
 }
 
-const bindingTarget = (id: string) => {
+/** The input and, for a fanned-out input, the target port a binding ID names. An input whose
+ * own ID contains `@` keeps it whole. */
+function readBindingTarget(doc: GraphDoc, id: string) {
 	const at = id.lastIndexOf('@');
-	return at < 0 ? { input: id } : { input: id.slice(0, at), target: id.slice(at + 1) };
-};
+	if (at < 0 || doc.inputs?.some((input) => input.id === id)) return { input: id };
+	return { input: id.slice(0, at), target: id.slice(at + 1) };
+}
 
 function disconnect(doc: GraphDoc, editorId: string): GraphDoc {
 	const ref = readEditorRef(editorId);
 	if (ref?.kind === 'edge') return { ...doc, edges: doc.edges.filter(({ id }) => id !== ref.id) };
 	if (ref?.kind !== 'bind') return doc;
-	const { input, target } = bindingTarget(ref.id);
+	const { input, target } = readBindingTarget(doc, ref.id);
 	return {
 		...doc,
 		inputs: (doc.inputs ?? []).filter(
@@ -164,9 +175,11 @@ function editNode(
  * target port; a wire that fails the editor's check leaves the document as it is. */
 export function applyStudyChange(doc: GraphDoc, change: GraphEditorChange, kinds: Kinds): GraphDoc {
 	if (readStudyConnectionIssue(doc, change, kinds)) return doc;
-	if (change.kind === 'connect') return connect(doc, change.from, change.to, kinds);
+	const declared = readDeclaredKinds(doc, kinds);
+	if (change.kind === 'connect') return connect(doc, change.from, change.to, declared);
+	// The kind is read before the moved binding goes, so an imported input keeps it.
 	if (change.kind === 'reconnect')
-		return connect(disconnect(doc, change.edgeId), change.from, change.to, kinds);
+		return connect(disconnect(doc, change.edgeId), change.from, change.to, declared);
 	if (change.kind === 'disconnect') return disconnect(doc, change.edgeId);
 	if (change.kind === 'add') return addNode(doc, change.op, change.position);
 	if (change.kind === 'delete') return deleteNode(doc, change.nodeId);

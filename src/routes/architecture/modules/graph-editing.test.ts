@@ -142,6 +142,28 @@ test('reconnect moves one end of a wire, and a refused move keeps the document',
 	expect(edit(grown, refused)).toBe(grown);
 });
 
+test('an imported input keeps its kind when its only wire moves, and an @ in its ID', () => {
+	const imported: GraphDoc = {
+		...canonical,
+		inputs: [
+			...(canonical.inputs ?? []).filter(({ id }) => id !== 'occupancy'),
+			{ id: 'cells@v1', kind: 'occupancy', to: { node: 'grow-along-axis', port: 'occupancy' } }
+		]
+	};
+	const moved = edit(imported, {
+		kind: 'reconnect',
+		edgeId: bindingId('cells@v1'),
+		from: { node: inputNodeId('cells@v1'), port: 'value' },
+		to: { node: opNodeId('occupied-site'), port: 'occupancy' }
+	});
+	expect(moved.inputs?.find(({ id }) => id === 'cells@v1')).toMatchObject({
+		kind: 'occupancy',
+		to: { node: 'occupied-site', port: 'occupancy' }
+	});
+	const cut = edit(moved, { kind: 'disconnect', edgeId: bindingId('cells@v1') });
+	expect(cut.inputs?.some(({ id }) => id === 'cells@v1')).toBe(false);
+});
+
 test('the palette adds every registered operation as an idle node that the delete action removes', () => {
 	for (const { op, label } of listArchitectureNodes()) {
 		const added = edit(canonical, { kind: 'add', op, position: { x: 1, y: 2 } });
