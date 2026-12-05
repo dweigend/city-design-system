@@ -1,5 +1,7 @@
 import {
 	bodyPlacementDefaults,
+	worldBodyFrame,
+	type BodyFrameParameters,
 	type BodyPlacementParameters
 } from '../../../lib/domain/module-body';
 import type { GraphDoc } from '../../../lib/core/dataflow';
@@ -36,8 +38,10 @@ import { createStudyRunner, readExecutionKey } from './study-runner';
 import { createStudyPlan, readStudySite } from './study-site';
 import { clampStudyStoreys, createStoreyCaps } from './study-height';
 import { generateStudyHouse } from './study-random-house';
+import { encodeKey } from '../../../lib/core/ref';
 import { readStudyFocus } from './study-camera';
 import type { Bounds3 } from '../../../lib/core/geometry';
+import { readLoopCenter } from '../../../lib/domain/address-space';
 
 /** Subdivision choices of a carrier grid, led by none. */
 export const subdivisions = ['none', ...parcelSubdivisionChoices] as const;
@@ -72,6 +76,31 @@ function readPlacements(doc: GraphDoc): BodyPlacementParameters[] {
 			? [(node as PlacementNode).params]
 			: []
 	);
+}
+
+type FrameNode = Extract<BodyModelNode, { op: 'body-frame' }>;
+
+function readFrames(doc: GraphDoc): BodyFrameParameters[] {
+	return doc.nodes.flatMap((node) =>
+		node.op === 'body-frame' && (node as FrameNode).params?.version === 'body-model/1'
+			? [(node as FrameNode).params]
+			: []
+	);
+}
+
+const editFrameId = (body: string) => encodeKey(['module-study', 'frame', body]);
+
+function usedFrames(
+	frames: readonly BodyFrameParameters[],
+	placements: readonly BodyPlacementParameters[]
+) {
+	const byId = new Map(frames.map((frame) => [frame.frame, frame]));
+	const used = placements.map(({ frame }) => frame);
+	for (const id of used) {
+		const frame = byId.get(id);
+		if (frame && !used.includes(frame.parent)) used.push(frame.parent);
+	}
+	return frames.filter(({ frame }) => used.includes(frame));
 }
 
 const emptyEdits: OccupancyEdits = new Map();
@@ -287,15 +316,56 @@ export class ModuleStudy {
 		readPlacements(this.doc).find(({ body }) => body === this.bodyId) ?? bodyPlacementDefaults
 	);
 
+	readonly bodyFrame = $derived(
+		readFrames(this.doc).find(({ frame }) => frame === this.bodyShape.frame)
+	);
+
 	setBodyShape(shape: Pick<BodyPlacementParameters, 'fill' | 'setbackM'>) {
+		this.#setBodyPlacement(shape, readFrames(this.doc));
+	}
+
+	setBodyFrame(change: Partial<Pick<BodyFrameParameters, 'offsetM' | 'yawRad'>>) {
+		const body = this.geometry.bodies.find(({ id }) => id === this.bodyId);
+		if (!body) return;
+		const editable = this.bodyFrame ?? {
+			frame: editFrameId(body.id),
+			parent: worldBodyFrame.frame,
+			pivotM: readLoopCenter(body.patches.flatMap(({ loop }) => loop)),
+			offsetM: worldBodyFrame.originM,
+			yawRad: worldBodyFrame.yawRad
+		};
+		const next = { ...editable, ...change };
+		const frames = readFrames(this.doc);
+		const index = frames.findIndex(({ frame }) => frame === next.frame);
+		if (index < 0) frames.push(next);
+		else frames[index] = next;
+		const identity =
+			next.frame === editFrameId(body.id) &&
+			next.yawRad === worldBodyFrame.yawRad &&
+			next.offsetM.every((value) => value === 0);
+		this.#setBodyPlacement({ frame: identity ? worldBodyFrame.frame : next.frame }, frames);
+	}
+
+	#setBodyPlacement(
+		shape: Partial<BodyPlacementParameters>,
+		frames: readonly BodyFrameParameters[]
+	) {
 		const body = this.bodyId;
 		if (body === undefined) return;
 		const placements = readPlacements(this.doc);
 		const index = placements.findIndex((entry) => entry.body === body);
 		const next = { ...this.bodyShape, ...shape, body };
+		if (
+			index < 0 &&
+			next.frame === worldBodyFrame.frame &&
+			next.profile === bodyPlacementDefaults.profile &&
+			next.setbackM === bodyPlacementDefaults.setbackM &&
+			next.fill.every((ratio, axis) => ratio === bodyPlacementDefaults.fill[axis])
+		)
+			return;
 		if (index < 0) placements.push(next);
 		else placements[index] = next;
-		this.doc = createBodyPlacementDoc(this.doc, placements);
+		this.doc = createBodyPlacementDoc(this.doc, placements, usedFrames(frames, placements));
 	}
 	#readRun(doc: GraphDoc) {
 		return this.#runner.readRun(doc, this.#bindings, () => {
@@ -321,7 +391,8 @@ export class ModuleStudy {
 			const owners = [...state.occupancy.values()];
 			const placements = readPlacements(this.doc);
 			const kept = placements.filter(({ body }) => owners.includes(body));
-			if (kept.length !== placements.length) this.doc = createBodyPlacementDoc(this.doc, kept);
+			if (kept.length !== placements.length)
+				this.doc = createBodyPlacementDoc(this.doc, kept, usedFrames(readFrames(this.doc), kept));
 		}
 		this.#sessions = {
 			...sessions,

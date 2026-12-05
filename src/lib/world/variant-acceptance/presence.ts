@@ -1,5 +1,6 @@
+import { readPortPoint } from '../../core/object';
 import { defaults } from '../../../config/variant-acceptance';
-import { bounds, isSimpleRing, measurePolygon, type Vec3 } from '../../core/geometry';
+import { bounds, dotProduct, isSimpleRing, measurePolygon, type Vec3 } from '../../core/geometry';
 import { faceKey, failed, type Measurements } from './context';
 import { insideOrOn, plane, sameBoundary, section } from './measurement-geometry';
 import { shell } from './shell-presence';
@@ -60,15 +61,20 @@ const pierce: Check<Extract<PresenceOperation, { kind: 'pierce' }>> = (operation
 	});
 };
 
-const frame: Check<Extract<PresenceOperation, { kind: 'frame' }>> = ({ id, frame }, { input }) => {
+const frame: Check<Extract<PresenceOperation, { kind: 'frame' }>> = (
+	{ id, frame },
+	{ input, faces }
+) => {
 	const value = input.frames?.find((candidate) => candidate.frame === frame);
+	const moved = input.geometry.faces.filter((face) => face.frame === frame);
 	if (
 		!value ||
 		!Number.isFinite(value.yawRad) ||
+		!value.offsetM.every(Number.isFinite) ||
 		(!input.frames?.some((candidate) => candidate.frame === value.parent) &&
 			value.parent !== 'world') ||
 		value.parent === frame ||
-		!input.geometry.faces.some((face) => face.frame === frame)
+		!moved.length
 	) {
 		return [
 			failed(
@@ -80,9 +86,33 @@ const frame: Check<Extract<PresenceOperation, { kind: 'frame' }>> = ({ id, frame
 	}
 	const turn = Math.abs(value.yawRad % (2 * Math.PI));
 	const angle = Math.min(turn, 2 * Math.PI - turn);
-	return angle >= defaults.frameYawRad
-		? []
-		: [failed('presence:frame', [id, frame], 'Frame yaw does not differ from its parent', angle)];
+	if (angle < defaults.frameYawRad && Math.hypot(...value.offsetM) < defaults.positionToleranceM)
+		return [
+			failed('presence:frame', [id, frame], 'Frame pose does not differ from its parent', angle)
+		];
+	const owners = new Set(moved.map(({ parent }) => parent));
+	return input.geometry.ports.flatMap(({ owner, socket, frame: port, aperture }) => {
+		if (!owners.has(owner)) return [];
+		const face = faces.get(faceKey({ body: owner, face: socket }));
+		if (face?.frame !== frame) return [];
+		const host = plane(face.outerM);
+		const outline = face.outerM.map(host.project);
+		const epsilon = defaults.geometryToleranceM;
+		const points = [port.origin, ...aperture.map((point) => readPortPoint(port, point))];
+		const onFace = points.every(
+			(point) =>
+				Math.abs(host.depth(point)) <= epsilon && insideOrOn(host.project(point), outline, epsilon)
+		);
+		return onFace && dotProduct(host.normal, port.normal) >= 1 - defaults.parallelTolerance
+			? []
+			: [
+					failed(
+						'presence:frame',
+						[id, owner, socket],
+						'Port aperture or normal leaves its rotated face'
+					)
+				];
+	});
 };
 
 type SpanOperation = Extract<PresenceOperation, { kind: 'canopy' | 'span' }>;

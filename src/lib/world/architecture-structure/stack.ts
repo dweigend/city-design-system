@@ -1,3 +1,4 @@
+import { readFrameRests } from './frame-bearings';
 import type { Vec3 } from '../../core/geometry';
 import {
 	createMemberGraph,
@@ -7,6 +8,7 @@ import {
 } from '../../domain/structure';
 import { readLoopCenter } from '../../domain/address-space';
 import {
+	hasLocalBodyFrame,
 	readFoundationCaps,
 	readFacing,
 	readPortKey,
@@ -135,8 +137,10 @@ export const stack: StructuralSystem = {
 		const baseZ = docks?.length ? site.lattice.datumZ : stackDatum(site.lattice);
 		const { rests, grounded } = readBearings(site, occupancy, baseZ);
 		const docked = new Set(docks?.map(({ id }) => id));
-		const joints = bodies.flatMap(({ id, patches }): StructuralJoint[] => {
-			const [x, y] = readLoopCenter(patches.flatMap(({ loop }) => loop));
+		const joints = bodies.flatMap((entry): StructuralJoint[] => {
+			const { id, patches } = entry;
+			const placed = hasLocalBodyFrame(entry);
+			const [x, y] = readLoopCenter(patches.flatMap(({ loop, inset }) => (placed ? inset : loop)));
 			const body = {
 				id: bodyJoint(id),
 				position: [x, y, baseZ] as Vec3,
@@ -148,7 +152,7 @@ export const stack: StructuralSystem = {
 		});
 		const members = [
 			...[...grounded.keys()].map((id) => bearing(bodyJoint(id), `ground/${id}`)),
-			...rests
+			...readFrameRests(bodies, rests, grounded)
 				.filter(([upper, lower]) => !docked.has(upper) && !docked.has(lower))
 				.map(([upper, lower]) => bearing(bodyJoint(upper), bodyJoint(lower)))
 		];

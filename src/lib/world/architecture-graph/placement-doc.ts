@@ -1,10 +1,43 @@
 import type { GraphDoc, GraphEdge } from '../../core/dataflow';
 import { encodeKey } from '../../core/ref';
-import type { BodyPlacementParameters } from '../../domain/module-body';
+import {
+	worldBodyFrame,
+	type BodyFrameParameters,
+	type BodyPlacementParameters
+} from '../../domain/module-body';
 import type { BodyModelNode } from './body-model';
-import { bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
+import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
 
 type PlacementParams = Extract<BodyModelNode, { op: 'body-placement' }>['params'];
+
+type FrameParams = Extract<BodyModelNode, { op: 'body-frame' }>['params'];
+
+const frameNodeId = (frame: string) => encodeKey([bodyFrameOp.id, 'frame', frame]);
+
+function parentFirst(frames: readonly BodyFrameParameters[]) {
+	const byId = new Map<string, BodyFrameParameters>();
+	for (const frame of frames) {
+		if (frame.frame === worldBodyFrame.frame || byId.has(frame.frame))
+			throw new RangeError(`Duplicate frame ${frame.frame}`);
+		byId.set(frame.frame, frame);
+	}
+	const ordered: BodyFrameParameters[] = [];
+	const done = new Set([worldBodyFrame.frame]);
+	const visiting = new Set<string>();
+	const visit = (id: string) => {
+		if (done.has(id)) return;
+		if (visiting.has(id)) throw new RangeError(`Body frame cycle at ${id}`);
+		const frame = byId.get(id);
+		if (!frame) throw new RangeError(`Unknown parent frame ${id}`);
+		visiting.add(id);
+		visit(frame.parent);
+		visiting.delete(id);
+		done.add(id);
+		ordered.push(frame);
+	};
+	for (const { frame } of frames) visit(frame);
+	return ordered;
+}
 
 const occupiedId = 'occupied-site';
 const stateId = bodyStateOp.id;
@@ -31,28 +64,36 @@ const stateEdge = (from: string, to: string): GraphEdge => ({
  * An empty list restores the original adapter unless the document consumes published geometry. */
 export function createBodyPlacementDoc(
 	doc: GraphDoc,
-	placements: readonly BodyPlacementParameters[]
+	placements: readonly BodyPlacementParameters[],
+	frames: readonly BodyFrameParameters[] = []
 ): GraphDoc {
 	const replaced = new Set(
 		doc.nodes.flatMap(({ id, op, params }) => {
 			const body = (params as PlacementParams | undefined)?.body;
+			const frame = (params as FrameParams | undefined)?.frame;
 			return id === stateId ||
 				id === placedId ||
+				(op === bodyFrameOp.id && typeof frame === 'string' && id === frameNodeId(frame)) ||
 				(op === bodyPlacementOp.id && typeof body === 'string' && id === placementNodeId(body))
 				? [id]
 				: [];
 		})
 	);
-	if (!placements.length && !replaced.size) return doc;
-	const chain: BodyModelNode[] = placements.map((params) => {
-		const id = placementNodeId(params.body);
-		const position = doc.nodes.find((node) => node.id === id)?.position;
-		return {
-			id,
+	if (!placements.length && !frames.length && !replaced.size) return doc;
+	const chain: BodyModelNode[] = [
+		...parentFirst(frames).map((params): BodyModelNode => ({
+			id: frameNodeId(params.frame),
+			op: bodyFrameOp.id,
+			params: { ...params, version: 'body-model/1' }
+		})),
+		...placements.map((params): BodyModelNode => ({
+			id: placementNodeId(params.body),
 			op: bodyPlacementOp.id,
-			params: { ...params, version: 'body-model/1' },
-			...(position && { position })
-		};
+			params: { ...params, version: 'body-model/1' }
+		}))
+	].map((node) => {
+		const position = doc.nodes.find(({ id }) => id === node.id)?.position;
+		return position ? { ...node, position } : node;
 	});
 	const keepPublished = chain.length > 0 || needsPublishedSite(doc, replaced);
 	const finalSite = keepPublished ? placedId : occupiedId;

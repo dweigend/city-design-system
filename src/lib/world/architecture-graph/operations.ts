@@ -194,7 +194,8 @@ export const bearOp = Object.freeze({
 				foundations: readFoundations(
 					site.site,
 					site.occupancy,
-					system === 'frame' ? layout : undefined
+					system === 'frame' ? layout : undefined,
+					site.bodies
 				)
 			}
 		};

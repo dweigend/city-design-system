@@ -18,13 +18,20 @@
 	import { pickStudy } from './pick';
 	import { projectStudy } from './projection';
 	import { readStudyFit } from './study-camera';
-	import { readAddressGroup, readBodyGroup, latticeItems } from './study-controls';
+	import { readAddressGroup, readBodyGroup, readFrameGroup, latticeItems } from './study-controls';
 	import { ModuleStudy, studyInputs } from './study-model.svelte';
 	import { page } from '$app/state';
 	import { readStudySpecimen } from './specimens';
 	import SpecimenStudy from './specimens/SpecimenStudy.svelte';
 	import { readLab } from './lab';
 	import LabStudy from './lab/LabStudy.svelte';
+	import FrameStudy from './FrameStudy.svelte';
+	import { frameStudyRules } from './frame-study';
+
+	const frameRule = $derived(
+		frameStudyRules.find((rule) => rule === page.url.searchParams.get('frames'))
+	);
+	const frameSeed = $derived(readHouseSeed(page.url.searchParams.get('seed') ?? ''));
 
 	const items = (values: readonly string[], labels: Record<string, string>) =>
 		values.map((value) => ({ value, label: labels[value] }));
@@ -48,11 +55,14 @@
 	const graphLabel = $derived(panel === 'graph' ? 'Hide graph' : 'Show graph');
 
 	const bodyGroup = $derived(readBodyGroup(study));
-	const bodyIssue = $derived(
-		study.diagnostics.find(({ nodeId }) =>
-			study.doc.nodes.some(({ id, op }) => op === 'body-placement' && nodeId === `op:${id}`)
-		)
-	);
+	const frameGroup = $derived(readFrameGroup(study));
+	function readIssue(operation: string) {
+		return study.diagnostics.find(({ nodeId }) =>
+			study.doc.nodes.some(({ id, op }) => op === operation && nodeId === `op:${id}`)
+		);
+	}
+	const bodyIssue = $derived(readIssue('body-placement'));
+	const frameIssue = $derived(readIssue('body-frame'));
 	const addressGroup = $derived(readAddressGroup(study, guide, (value) => (guide = value)));
 
 	// The plan input node shows the sidebar settings that shape the plan.
@@ -136,6 +146,8 @@
 	{#key lab.id}
 		<LabStudy scene={lab} />
 	{/key}
+{:else if frameRule}
+	<FrameStudy seed={frameSeed} rule={frameRule} />
 {:else if specimen}
 	{#key specimen.id}
 		<SpecimenStudy {specimen} />
@@ -222,7 +234,15 @@
 			{#if study.bodyId}
 				<SidebarSection value={bodyGroup.id} label={`Body · ${study.bodyId}`}>
 					<InspectorControls group={bodyGroup} {portalTo} />
-					{#if bodyIssue}<p class="small" role="status">{bodyIssue.message}</p>{/if}
+					{#if bodyIssue}
+						<p class="small" role="status">{bodyIssue.message}</p>
+					{/if}
+				</SidebarSection>
+				<SidebarSection value={frameGroup.id} label={`Frame · ${study.bodyId}`}>
+					<InspectorControls group={frameGroup} {portalTo} />
+					{#if frameIssue}
+						<p class="small" role="status">{frameIssue.message}</p>
+					{/if}
 				</SidebarSection>
 			{/if}
 			<SidebarSection value={addressGroup.id} label={addressGroup.label}>

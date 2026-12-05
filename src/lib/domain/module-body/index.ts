@@ -80,3 +80,20 @@ export {
 	/** Resolves the shape and ports of a body within its occupied slots. */
 	fitModuleBody
 } from './placement';
+
+export {
+	/** Inspector ranges for yaw and horizontal offset. */
+	bodyFrameRanges,
+	/** Greatest vertical gap allowed for a direct bearing. */
+	directBearingGapM,
+	/** Whether a body is physically placed in a named frame. */
+	hasLocalBodyFrame,
+	/** Composes a validated child frame after its parent. */
+	resolveBodyFrame,
+	/** Maps a local point to world metres, including the frame translation. */
+	readBodyFramePoint,
+	/** Reserved identity transform. */
+	worldBodyFrame,
+	/** Composed local-to-world rigid transform. */
+	type ResolvedBodyFrame
+} from './local-frame';

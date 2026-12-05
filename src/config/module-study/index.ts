@@ -1,7 +1,9 @@
-import { defineSettings, settingValues } from '../setting';
+import { defineSettings, joinSettings, settingValues } from '../setting';
+
+import { frameStudySettings } from './frames';
 
 /** Site and presentation defaults of the module study. */
-export const settings = defineSettings({
+const studySettings = defineSettings({
 	recentSites: {
 		value: 4,
 		unit: 'entries',
@@ -215,6 +217,7 @@ export const settings = defineSettings({
 	}
 });
 
+export const settings = joinSettings(studySettings, frameStudySettings);
 export const defaults = settingValues(settings);
 
 export const defaultPlanGrid = 'frontage-strip';
@@ -264,3 +267,5 @@ export const carrierShowcases: Readonly<Record<string, CarrierShowcase>> = {
 	octree: { core: 4, ring: 4, crown: { peakM: 8, slope: 0.6, axis: [-0.8, -0.6] } },
 	'hex-prism': { core: 4, ring: 4, crown: { peakM: 14, slope: 1.2 } }
 };
+
+export { frameStudySettings, frameStudyDefaults } from './frames';

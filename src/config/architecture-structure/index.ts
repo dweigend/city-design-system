@@ -2,6 +2,13 @@ import { defineSettings, settingValues } from '../setting';
 
 /** Frame bearing tolerance and nominal structural loads per occupied module cell. */
 export const settings = defineSettings({
+	frameBearingToleranceM: {
+		value: 1e-6,
+		unit: 'm',
+		meaning: 'Numerical tolerance for vertical drops onto resolved roof faces',
+		principle: 'GRID-10',
+		rationale: 'Treats coincident contacts and projected edges as closed under rotation.'
+	},
 	levelToleranceM: {
 		value: 0.05,
 		unit: 'm',

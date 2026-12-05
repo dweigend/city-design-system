@@ -1,9 +1,15 @@
-import { bodyPlacementRanges } from '../../../lib/domain/module-body';
+import {
+	bodyFrameRanges,
+	bodyPlacementRanges,
+	worldBodyFrame
+} from '../../../lib/domain/module-body';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import type { InspectorGroup } from '../../../lib/ui/inspector';
 import { latticeChoices, planGridChoices } from '../../../lib/world/architecture-site';
 import { studyNumberControls } from './study-graph';
 import { subdivisions, type ModuleStudy } from './study-model.svelte';
+
+const radiansPerDegree = /* Exact arithmetic: radians in one degree. */ Math.PI / 180;
 
 const choiceLabel = (id: string) => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
 const gridItems = planGridChoices.map(({ id }) => ({ value: id, label: choiceLabel(id) }));
@@ -124,6 +130,44 @@ export function readBodyGroup(study: ModuleStudy): InspectorGroup {
 				commit: 'release',
 				onChange: (value: number) => study.setBodyShape({ fill, setbackM: value })
 			}
+		]
+	};
+}
+
+/** Edits the parent-relative pose of the selected body in metres and degrees. */
+export function readFrameGroup(study: ModuleStudy): InspectorGroup {
+	const { yawRad, offsetM } = study.bodyFrame ?? {
+		yawRad: worldBodyFrame.yawRad,
+		offsetM: worldBodyFrame.originM
+	};
+	return {
+		id: 'frame',
+		label: 'Frame',
+		controls: [
+			{
+				id: 'frameYaw',
+				label: 'Frame yaw',
+				unit: '°',
+				kind: 'number',
+				...bodyFrameRanges.yawDeg,
+				value: yawRad / radiansPerDegree,
+				commit: 'release',
+				onChange: (value: number) => study.setBodyFrame({ yawRad: value * radiansPerDegree })
+			},
+			...['Offset X', 'Offset Y'].map((label, axis) => ({
+				id: label,
+				label,
+				unit: 'm',
+				kind: 'number' as const,
+				...bodyFrameRanges.offsetM,
+				value: offsetM[axis],
+				commit: 'release' as const,
+				onChange: (value: number) => {
+					const next: [number, number, number] = [...offsetM];
+					next[axis] = value;
+					study.setBodyFrame({ offsetM: next });
+				}
+			}))
 		]
 	};
 }

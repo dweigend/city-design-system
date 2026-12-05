@@ -20,6 +20,14 @@ import {
 	type ModuleBody
 } from './body';
 import type { BodyPlacementParameters } from './placement-types';
+import {
+	isIdentityBodyFrame,
+	placeBodyPort,
+	readBodyFramePoint,
+	rotateBodyDirection,
+	worldBodyFrame,
+	type ResolvedBodyFrame
+} from './local-frame';
 import { readLocalProfile } from './local-profile';
 
 const tolerance = defaults.bodyPlacementToleranceM;
@@ -105,7 +113,7 @@ function validFace({ inset, normal, vertices, triangles }: BodyPatch) {
 }
 
 function validatePlacement(body: ModuleBody, placement: BodyPlacementParameters) {
-	const { fill, setbackM, frame } = placement;
+	const { fill, setbackM } = placement;
 	if (placement.body !== body.id) throw new RangeError('Body placement owner mismatch');
 	if (
 		!isFiniteVector(fill, axes.length) ||
@@ -114,13 +122,11 @@ function validatePlacement(body: ModuleBody, placement: BodyPlacementParameters)
 		throw new RangeError('Fill ratios must be positive and at most one.');
 	if (!Number.isFinite(setbackM) || setbackM < bodySetbackDefaultM)
 		throw new RangeError('Setback must be finite and nonnegative.');
-	if (frame !== bodyPlacementDefaults.frame)
-		throw new RangeError(`Unknown placement frame ${frame}`);
 }
 
 /** Resolves a profile within its occupied slots. Convex support planes keep centred fill
  * and side setback inside the reserved volume. The identity keeps legacy geometry. */
-export function fitModuleBody(body: ModuleBody, placement: BodyPlacementParameters): ModuleBody {
+function fitLocalBody(body: ModuleBody, placement: BodyPlacementParameters): ModuleBody {
 	validatePlacement(body, placement);
 	const { fill, setbackM, profile } = placement;
 	if (
@@ -144,4 +150,28 @@ export function fitModuleBody(body: ModuleBody, placement: BodyPlacementParamete
 	)
 		throw new RangeError('Fill and setback collapse a face or cross a slot boundary.');
 	return { ...body, placement, patches, ports: readPorts({ id: body.id, patches }) };
+}
+
+/** Fits in the nominal grid before moving physical surfaces and apertures together. */
+export function fitModuleBody(
+	body: ModuleBody,
+	placement: BodyPlacementParameters,
+	frame: ResolvedBodyFrame = worldBodyFrame
+): ModuleBody {
+	if (placement.frame !== frame.frame)
+		throw new RangeError(`Unknown placement frame ${placement.frame}`);
+	if (isIdentityBodyFrame(frame))
+		return fitLocalBody(body, { ...placement, frame: worldBodyFrame.frame });
+	const local = fitLocalBody(body, placement);
+	const patches = local.patches.map((patch): BodyPatch => ({
+		...patch,
+		normal: rotateBodyDirection(patch.normal, frame.yawRad),
+		inset: patch.inset.map((point) => readBodyFramePoint(frame, point))
+	}));
+	return {
+		...local,
+		placement,
+		patches,
+		ports: local.ports.map((port) => placeBodyPort(port, frame))
+	};
 }

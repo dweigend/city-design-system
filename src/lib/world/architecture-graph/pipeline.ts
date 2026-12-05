@@ -8,6 +8,7 @@ import {
 import type { Part } from '../../core/object';
 import {
 	readModuleBodies,
+	type BodyFrameParameters,
 	type BodyPlacementParameters,
 	type Occupancy
 } from '../../domain/module-body';
@@ -20,7 +21,7 @@ import { growAlongAxisOp, type GrowthParameters } from './grow-along-axis';
 import { heightBandsOp, type HeightBandsParameters } from './height-bands';
 import { coreDockOp, type CoreDockParameters } from './core-dock';
 import { externalStairOp, type ExternalStairParameters } from './external-stair';
-import { bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
+import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
 import { createBodyPlacementDoc } from './placement-doc';
 
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
@@ -88,6 +89,7 @@ export const architecturePipelineRegistry = createOpRegistry([
 	heightBandsOp,
 	coreDockOp,
 	bodyStateOp,
+	bodyFrameOp,
 	bodyPlacementOp,
 	placedSiteOp
 ]);
@@ -98,6 +100,7 @@ export type ArchitecturePipelineParameters = Readonly<{
 	growth?: GrowthParameters;
 	heightBands?: HeightBandsParameters;
 	coreDock?: CoreDockParameters;
+	bodyFrames?: readonly BodyFrameParameters[];
 	bodyPlacements?: readonly BodyPlacementParameters[];
 	/** An external stair laid along the facade between bearing and gravity (#205). */
 	stair?: ExternalStairParameters;
@@ -111,6 +114,7 @@ export function createArchitecturePipelineDoc({
 	growth,
 	heightBands,
 	coreDock,
+	bodyFrames,
 	bodyPlacements,
 	stair,
 	suggestions,
@@ -227,7 +231,7 @@ export function createArchitecturePipelineDoc({
 			})
 		}
 	};
-	return bodyPlacements?.length ? createBodyPlacementDoc(doc, bodyPlacements) : doc;
+	return createBodyPlacementDoc(doc, bodyPlacements ?? [], bodyFrames);
 }
 
 /** The bearing site, layout and load case the external stair joins. */
