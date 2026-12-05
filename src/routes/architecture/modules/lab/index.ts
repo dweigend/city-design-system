@@ -14,6 +14,7 @@ import { th02, th02Variants } from './th-02';
 import { th21, th21Variants } from './th-21';
 import { th15, th15Variants } from './th-15';
 import { th20, th20Variants } from './th-20';
+import { readTowerLab } from '../specimens/lab/towers/scene';
 
 /** Route-local evolution lab for the test houses (#186): `?lab=th-14` shows the best version,
  * `?lab=th-14-v2a` one variant of a round. */
@@ -55,6 +56,7 @@ const best: Record<keyof typeof houses, string> = {
 };
 
 export function readLab(id: string | null): LabScene | undefined {
+	if (id?.startsWith('tower-')) return readTowerLab(id);
 	if (!id) return undefined;
 	for (const [house, [build, variants]] of Object.entries(houses) as [
 		keyof typeof houses,
