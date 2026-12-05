@@ -114,3 +114,25 @@ export {
 	/** Address, graph inputs and evaluated load case of one generated house. */
 	type RandomHouse
 } from './random-house';
+
+export {
+	/** Occupies consecutive, independently addressed height bands. */
+	heightBandsOp,
+	/** Storey count and occupancy mask of one stable band. */
+	type HeightBand,
+	/** Ordered masks from the foundation upward. */
+	type HeightBandsParameters
+} from './height-bands';
+
+export {
+	/** Occupies a grounded core with side ports and explicit cantilever bearings. */
+	coreDockOp,
+	/** A dock's attachment height, direction and footprint. */
+	type CoreAttachment,
+	/** A core column and its dock definitions. */
+	type CoreDockParameters,
+	/** One actual module port keyed by its level and direction. */
+	type CoreDockPort,
+	/** The world-axis direction of a side port. */
+	type DockDirection
+} from './core-dock';

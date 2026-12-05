@@ -86,6 +86,14 @@
 				/>
 			</div>
 		{/if}
+		{#if study.hasReachControl}
+			<div class="cluster sidebar-row">
+				<Switch
+					label="Shorter cantilever"
+					bind:checked={() => study.compact, (value: boolean) => study.setReach(value)}
+				/>
+			</div>
+		{/if}
 		<div class="cluster sidebar-row">
 			{#if study.hasStairControls}
 				<Switch

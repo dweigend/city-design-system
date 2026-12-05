@@ -1,11 +1,11 @@
 import { growthStepRange } from '../../../config/architecture-growth';
 import type { Op } from '../../core/dataflow';
-import { readVertexMean } from '../../core/geometry';
 import type { AddressSpace, CellRef } from '../../domain/address-space';
 import { moduleOccupancy, type Occupancy } from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
 import { splitDisconnectedOwners } from './growth-components';
 import { planTower } from './tower-form';
+import { readAxisColumn } from './axis-fill';
 
 export { growthStepRange };
 
@@ -42,22 +42,6 @@ type GrowthInput = Readonly<{
 	occupancy: Occupancy;
 	edits?: OccupancyEdits;
 }>;
-
-function readCore({ columns }: ArchitectureSite) {
-	const center = readVertexMean(
-		columns.flatMap(({ corners }) => corners.map(({ position }) => position))
-	);
-	let core = columns[0];
-	let nearest = Infinity;
-	for (const column of columns) {
-		const [x, y] = readVertexMean(column.corners.map(({ position }) => position));
-		const distance = Math.hypot(x - center[0], y - center[1]);
-		if (distance >= nearest) continue;
-		core = column;
-		nearest = distance;
-	}
-	return core;
-}
 
 /** Owner of every planned level, by plan column. Plates belong to the core; earlier spans win. */
 function readPlannedOwners(
@@ -131,10 +115,7 @@ export const growAlongAxisOp = Object.freeze({
 				message: `Growth needs ${growthStepRange.min}–${growthStepRange.max} whole steps and nonnegative whole branch storeys`
 			};
 		const { steps, anchor } = parameters;
-		const core =
-			anchor === undefined
-				? readCore(site)
-				: site.columns.find(({ planCellId }) => planCellId === anchor);
+		const core = readAxisColumn(site, anchor);
 		if (!core)
 			return {
 				ok: false,

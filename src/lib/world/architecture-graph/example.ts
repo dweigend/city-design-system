@@ -9,11 +9,13 @@ import {
 	createOccupiedSite,
 	readArchitectureGraph,
 	type AddressSpaceParameters,
+	type CoreDockParameters,
+	type HeightBandsParameters,
 	type ExternalStairParameters,
 	type StairStop
 } from './index';
 
-export const plan: PlanInput = {
+export const plan = {
 	kind: 'carrier',
 	grid: TerrainGrid.create({
 		variant: 'square',
@@ -23,7 +25,7 @@ export const plan: PlanInput = {
 		heightAt: () => 0
 	}),
 	levels: 2
-};
+} satisfies PlanInput;
 
 export const addressSpace: AddressSpaceParameters = {
 	lattice: 'box',
@@ -147,4 +149,65 @@ export function externalStairExample(figure: 'straight' | 'corner' = 'straight')
 		}
 	};
 	return { doc, options, stair, evaluation: readArchitectureGraph(doc, options) };
+}
+
+/** Fixed site for three staggered bands and two differently oriented core docks. */
+export function verticalMassingExample(kind: 'height-bands' | 'core-dock') {
+	const fixedPlan = {
+		...plan,
+		levels: 5,
+		parcelsByPlanCell: new Map(plan.grid.cells.map(({ id }) => [id, ['fixture-holding']]))
+	};
+	const params = { ...addressSpace, storeys: 5 };
+	const addressed = architectureGraph.get('address-space')?.run(fixedPlan, params);
+	if (!addressed?.ok) throw new Error('Expected the fixed massing site');
+	const { value: site } = addressed;
+	const columnAt = (x: number, y: number) => {
+		const column = site.columns.find(({ corners }) => {
+			const [cx, cy] = readVertexMean(corners.map(({ position }) => position));
+			return cx === x && cy === y;
+		});
+		if (!column) throw new Error(`Expected column at ${x},${y}`);
+		return column.planCellId;
+	};
+	const center = columnAt(2.5, 2.5);
+	const east = columnAt(7.5, 2.5);
+	const north = columnAt(2.5, 7.5);
+	const heightBands: HeightBandsParameters = {
+		bands: [
+			{ id: 'plinth', storeys: 1, columns: [center, east] },
+			{ id: 'middle', storeys: 2, columns: [center, north] },
+			{ id: 'crown', storeys: 2, columns: [center] }
+		]
+	};
+	const coreDock: CoreDockParameters = {
+		id: 'core',
+		column: center,
+		storeys: 5,
+		docks: [
+			{ id: 'slab', level: 1, direction: '+x', columns: [east], storeys: 1 },
+			{ id: 'box', level: 3, direction: '+y', columns: [north], storeys: 2 }
+		]
+	};
+	const doc = createArchitecturePipelineDoc({
+		addressSpace: params,
+		suggestions: false,
+		system: 'stack',
+		...(kind === 'height-bands' ? { heightBands } : { coreDock })
+	});
+	const options = {
+		inputs: {
+			plan: { revision: 'fixed-vertical-plan', value: fixedPlan },
+			occupancy: { revision: 'empty-occupancy', value: new Map<string, string>() },
+			placed: { revision: 'empty-placements', value: [] }
+		}
+	};
+	return {
+		site,
+		doc,
+		options,
+		heightBands,
+		coreDock,
+		evaluation: readArchitectureGraph(doc, options)
+	};
 }

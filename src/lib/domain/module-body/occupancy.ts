@@ -82,6 +82,17 @@ function rightsPermit(site: ModuleSite, parcels: ReadonlySet<string>) {
 	return site.rights.some((group) => [...parcels].every((parcel) => group.includes(parcel)));
 }
 
+/** Whether the addressed cells can share one body under the site's building rights. */
+function hasBuildingRights(site: ModuleSite, cells: Iterable<CellRef>) {
+	const parcels = new Set<string>();
+	for (const id of cells) {
+		const cell = site.space.cell(id);
+		if (!cell) return false;
+		for (const parcel of cell.parcels) parcels.add(parcel);
+	}
+	return rightsPermit(site, parcels);
+}
+
 /** Whether an empty cell may join a module: it shares a face with the module and the building
  * rights cover the parcels of the module and the cell. */
 function canJoin(site: ModuleSite, occupancy: Occupancy, module: string, cell: CellRef) {
@@ -182,7 +193,12 @@ function applyOccupancy(
 }
 
 /** Applies presets and edits to module occupancy, with an explicit ID counter. */
-export const moduleOccupancy = Object.freeze({ applyOccupancy, addCell, removeCell });
+export const moduleOccupancy = Object.freeze({
+	applyOccupancy,
+	addCell,
+	removeCell,
+	hasBuildingRights
+});
 
 function relabelComponents(
 	site: ModuleSite,

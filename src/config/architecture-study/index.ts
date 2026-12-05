@@ -1,6 +1,48 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
+	specimenSlabDepthRatio: {
+		value: 0.28,
+		unit: 'ratio',
+		meaning: 'Visible tray depth as a share of its reserved storey',
+		rationale: 'Keeps thin cantilevers distinct from occupied boxes.'
+	},
+	specimenCollarEmbedM: {
+		value: 0.3,
+		unit: 'm',
+		meaning: 'Total collar embedment split between dock and core',
+		principle: 'FORM-5'
+	},
+	specimenCollarWidthM: {
+		value: 1.8,
+		unit: 'm',
+		meaning: 'Width of the visible docking collar',
+		principle: 'FORM-5'
+	},
+	specimenCollarDepthM: {
+		value: 0.28,
+		unit: 'm',
+		meaning: 'Height of the visible docking collar',
+		principle: 'FORM-5'
+	},
+	specimenPanelWidthRatio: {
+		value: 0.91,
+		unit: 'ratio',
+		meaning: 'Glazed panel width as a share of the host face',
+		rationale: 'Preserves a visible mullion between neighboring panels.'
+	},
+	specimenPanelHeightRatio: {
+		value: 0.82,
+		unit: 'ratio',
+		meaning: 'Glazed panel height as a share of the host face',
+		rationale: 'Preserves a continuous rim at each storey.'
+	},
+	specimenPanelOffsetM: {
+		value: 0.012,
+		unit: 'm',
+		meaning: 'Small normal offset between crown cladding and its backing',
+		rationale: 'Prevents the two surfaces from sharing a depth plane.'
+	},
 	houseHeightM: {
 		value: 14,
 		unit: 'm',

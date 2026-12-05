@@ -13,6 +13,8 @@ import type { AddressSpaceParameters } from './address-space';
 import { readFoundedOccupancy, readFoundations } from './foundations';
 import { operations } from './operations';
 import { growAlongAxisOp, type GrowthParameters } from './grow-along-axis';
+import { heightBandsOp, type HeightBandsParameters } from './height-bands';
+import { coreDockOp, type CoreDockParameters } from './core-dock';
 import { externalStairOp, type ExternalStairParameters } from './external-stair';
 
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
@@ -76,13 +78,17 @@ export const architecturePipelineRegistry = createOpRegistry([
 	...operations,
 	growAlongAxisOp,
 	occupiedSiteOp,
-	externalStairOp
+	externalStairOp,
+	heightBandsOp,
+	coreDockOp
 ]);
 
 /** Settings for the plan, connection, and bearing stages in the shared pipeline. */
 export type ArchitecturePipelineParameters = Readonly<{
 	addressSpace: AddressSpaceParameters;
 	growth?: GrowthParameters;
+	heightBands?: HeightBandsParameters;
+	coreDock?: CoreDockParameters;
 	/** An external stair laid along the facade between bearing and gravity (#205). */
 	stair?: ExternalStairParameters;
 	suggestions: boolean;
@@ -93,16 +99,23 @@ export type ArchitecturePipelineParameters = Readonly<{
 export function createArchitecturePipelineDoc({
 	addressSpace,
 	growth,
+	heightBands,
+	coreDock,
 	stair,
 	suggestions,
 	system
 }: ArchitecturePipelineParameters): GraphDoc {
 	const load = stair ? 'external-stair' : 'bear';
+	const fills = [
+		...(growth ? [{ id: growAlongAxisOp.id, op: growAlongAxisOp.id, params: growth }] : []),
+		...(heightBands ? [{ id: heightBandsOp.id, op: heightBandsOp.id, params: heightBands }] : []),
+		...(coreDock ? [{ id: coreDockOp.id, op: coreDockOp.id, params: coreDock }] : [])
+	];
 	return {
 		format: 'dataflow/1',
 		nodes: [
 			{ id: 'address-space', op: 'address-space', params: addressSpace },
-			...(growth ? [{ id: 'grow-along-axis', op: 'grow-along-axis', params: growth }] : []),
+			...fills,
 			{ id: 'occupied-site', op: 'occupied-site' },
 			{ id: 'connect', op: 'connect', params: { suggestions } },
 			{ id: 'bear', op: 'bear', params: { system } },
@@ -114,7 +127,7 @@ export function createArchitecturePipelineDoc({
 			{
 				id: 'occupancy',
 				kind: 'occupancy',
-				to: { node: growth ? 'grow-along-axis' : 'occupied-site', port: 'occupancy' }
+				to: { node: fills[0]?.id ?? 'occupied-site', port: 'occupancy' }
 			},
 			...(growth
 				? [{ id: 'edits', kind: 'occupancy-edits', to: { node: 'grow-along-axis', port: 'edits' } }]
@@ -122,17 +135,24 @@ export function createArchitecturePipelineDoc({
 			{ id: 'placed', kind: 'connection-specs', to: { node: 'connect', port: 'placed' } }
 		],
 		edges: [
-			...(growth
+			...fills.flatMap(({ id }, index) => [
+				{
+					id: id === growAlongAxisOp.id ? 'growth-site' : `${id}-site`,
+					from: { node: 'address-space', port: 'site' },
+					to: { node: id, port: 'site' }
+				},
+				{
+					id: id === growAlongAxisOp.id ? 'grown-occupancy' : `${id}-occupancy`,
+					from: { node: id, port: 'occupancy' },
+					to: { node: fills[index + 1]?.id ?? 'occupied-site', port: 'occupancy' }
+				}
+			]),
+			...(coreDock
 				? [
 						{
-							id: 'growth-site',
-							from: { node: 'address-space', port: 'site' },
-							to: { node: 'grow-along-axis', port: 'site' }
-						},
-						{
-							id: 'grown-occupancy',
-							from: { node: 'grow-along-axis', port: 'occupancy' },
-							to: { node: 'occupied-site', port: 'occupancy' }
+							id: 'dock-bearings',
+							from: { node: coreDockOp.id, port: 'docks' },
+							to: { node: 'bear', port: 'docks' }
 						}
 					]
 				: []),
@@ -185,6 +205,10 @@ export function createArchitecturePipelineDoc({
 			loads: { node: 'bear', port: 'loads' },
 			transfers: { node: 'bear', port: 'transfers' },
 			gravity: { node: 'gravity', port: 'gravity' },
+			...(coreDock && {
+				corePorts: { node: coreDockOp.id, port: 'ports' },
+				docks: { node: coreDockOp.id, port: 'docks' }
+			}),
 			...(stair && {
 				stair: { node: 'external-stair', port: 'stair' },
 				route: { node: 'external-stair', port: 'route' },

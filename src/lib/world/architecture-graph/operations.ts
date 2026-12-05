@@ -3,6 +3,7 @@ import { createMemberGraph, runGravity, type GravityResult } from '../../domain/
 import {
 	structuralSystems,
 	type BearingLayout,
+	type DockBearing,
 	type StructuralLoadCase,
 	type StructureSite
 } from '../architecture-structure';
@@ -119,6 +120,7 @@ export const connectOp = Object.freeze({
 export type BearInput = Readonly<{
 	site: StructureSite;
 	connections: readonly FittedConnection[];
+	docks?: readonly DockBearing[];
 }>;
 
 /** The layout and graph to which the system assigns the occupied-cell loads. */
@@ -129,14 +131,15 @@ export type BearResult = StructuralLoadCase &
 export const bearOp = Object.freeze({
 	id: 'bear' as const,
 	ports: Object.freeze({
-		inputs: Object.freeze(['site', 'connections']),
+		inputs: Object.freeze(['site', 'connections', 'docks']),
 		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers', 'foundations'])
 	}),
 	version: '4',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },
-			{ name: 'connections', kind: 'connections' }
+			{ name: 'connections', kind: 'connections' },
+			{ name: 'docks', kind: 'dock-bearings', optional: true }
 		],
 		outputs: [
 			{ name: 'layout', kind: 'bearing-layout' },
@@ -158,19 +161,36 @@ export const bearOp = Object.freeze({
 			return { ...result, graph: createMemberGraph(graph) };
 		}
 	},
-	run: ({ site, connections }, { system }) => {
+	run: ({ site, connections, docks }, { system }) => {
 		if (!structuralSystems.has(system))
 			return {
 				ok: false as const,
 				code: 'unknown-system' as const,
 				message: `Unknown structural system "${system}"`
 			};
-		const layout = structuralSystems.layoutBearings(system, site);
+		if (
+			docks?.length &&
+			(system !== 'stack' ||
+				docks.some(
+					({ id, core, port }) =>
+						site.occupancy.get(core.role.cell) !== core.owner ||
+						site.occupancy.get(port.role.cell) !== id ||
+						core.role.across !== port.role.cell ||
+						port.role.across !== core.role.cell
+				))
+		)
+			return {
+				ok: false as const,
+				code: 'invalid-dock-bearing' as const,
+				message: 'Dock bearings require the stack system and occupied paired ports'
+			};
+		const occupied = docks?.length ? { ...site, docks } : site;
+		const layout = structuralSystems.layoutBearings(system, occupied);
 		return {
 			ok: true,
 			value: {
 				layout,
-				...structuralSystems.resolveStructure(system, layout, connections, site),
+				...structuralSystems.resolveStructure(system, layout, connections, occupied),
 				foundations: readFoundations(
 					site.site,
 					site.occupancy,
@@ -179,7 +199,12 @@ export const bearOp = Object.freeze({
 			}
 		};
 	}
-} satisfies Op<BearInput, BearResult, { system: string }, 'unknown-system'>);
+} satisfies Op<
+	BearInput,
+	BearResult,
+	{ system: string },
+	'unknown-system' | 'invalid-dock-bearing'
+>);
 
 /** Routes loads on a member graph, honoring explicit transfers if supplied. */
 export const gravityOp = Object.freeze({

@@ -110,7 +110,16 @@ export function applyStudyChange(
 function readPorts(doc: GraphDoc, node: GraphNode) {
 	const op = architecturePipelineRegistry.get(node.op);
 	const specs = op?.portSpecs;
-	if (specs) return { inputs: specs.inputs, outputs: specs.outputs };
+	if (specs) {
+		const showsDocks =
+			doc.nodes.some(({ op }) => op === 'core-dock') ||
+			doc.edges.some(({ to }) => to.node === node.id && to.port === 'docks');
+		const inputs =
+			node.op === 'bear' && !showsDocks
+				? specs.inputs.filter(({ name }) => name !== 'docks')
+				: specs.inputs;
+		return { inputs, outputs: specs.outputs };
+	}
 	if (op)
 		return {
 			inputs: op.ports.inputs.map((name) => ({ name })),

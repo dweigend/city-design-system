@@ -11,6 +11,8 @@ import type { BearingLayout, StructuralSystem, StructureSite } from './systems';
 export type {
 	/** Structural members, joints and occupied-cell load points before connection fitting. */
 	BearingLayout,
+	/** Explicit bearing between paired side sockets. */
+	DockBearing,
 	/** Resolved member graph, cell loads and any directed transfers. */
 	StructuralLoadCase,
 	/** A registered way module loads reach the ground. */

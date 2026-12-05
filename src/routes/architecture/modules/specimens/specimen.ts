@@ -1,3 +1,4 @@
+import type { SpecimenMassSlot } from '../../../../lib/scene/architecture-projection';
 import type { GraphDoc } from '../../../../lib/core/dataflow';
 import { readVertexMean } from '../../../../lib/core/geometry';
 import { required } from '../../../../lib/core/invariant';
@@ -13,7 +14,10 @@ import {
 import { TerrainGrid } from '../../../../lib/domain/terrain-grid';
 import {
 	createArchitecturePipelineDoc,
+	type CoreDockParameters,
+	type DockDirection,
 	type ExternalStairParameters,
+	type HeightBandsParameters,
 	type StairStop
 } from '../../../../lib/world/architecture-graph';
 import type { ArchitectureSite, PlanInput } from '../../../../lib/world/architecture-site';
@@ -29,7 +33,7 @@ export type SpecimenBody = Readonly<{
 }>;
 
 /** The outward direction of a facade in plan. */
-export type SpecimenFacing = '-x' | '+x' | '-y' | '+y';
+export type SpecimenFacing = DockDirection;
 
 /** A level port named by its module, plan cell, storey and facade direction. */
 export type SpecimenStop = Readonly<{
@@ -47,6 +51,35 @@ export type SpecimenStairTone = 'ink' | 'ochre';
 export type SpecimenStair = Omit<ExternalStairParameters, 'stops'> &
 	Readonly<{ stops: readonly SpecimenStop[]; tone?: SpecimenStairTone }>;
 
+type PlanCell = readonly [number, number];
+
+/** A rectangle of specimen plan cells, with inclusive bounds. */
+type Footprint = Readonly<{ x: SpecimenBody['x']; y: SpecimenBody['y'] }>;
+
+/** Specimen-local masks before conversion to canonical plan-column IDs. */
+type SpecimenBand = Readonly<{
+	id: string;
+	storeys: number;
+	footprint: Footprint;
+	levelMasks?: Readonly<Record<number, readonly Footprint[]>>;
+}>;
+
+type SpecimenDock = Readonly<{
+	id: string;
+	level: number;
+	direction: DockDirection;
+	storeys: number;
+	footprint: Footprint;
+	compact?: Footprint;
+}>;
+
+type SpecimenCore = Readonly<{
+	id: string;
+	cell: PlanCell;
+	storeys: number;
+	docks: readonly SpecimenDock[];
+}>;
+
 /** One fixed test-house example with its plan, massing, camera and optional stair. */
 export type StudySpecimen = Readonly<{
 	id: string;
@@ -58,6 +91,9 @@ export type StudySpecimen = Readonly<{
 	storeys: number;
 	system: string;
 	bodies: readonly SpecimenBody[];
+	bands?: readonly SpecimenBand[];
+	core?: SpecimenCore;
+	massSlots?: Readonly<Record<string, SpecimenMassSlot>>;
 	stair?: SpecimenStair;
 	camera: Readonly<{
 		bearingRad: number;
@@ -109,7 +145,11 @@ export function createSpecimenPlan(specimen: StudySpecimen): PlanInput {
 /** The specimen's canonical pipeline, with resolved level ports for its stair when present. */
 export function createSpecimenDoc(
 	specimen: StudySpecimen,
-	stops: readonly StairStop[] = []
+	stops: readonly StairStop[] = [],
+	massing: Pick<
+		Parameters<typeof createArchitecturePipelineDoc>[0],
+		'heightBands' | 'coreDock'
+	> = {}
 ): GraphDoc {
 	const { stair } = specimen;
 	return createArchitecturePipelineDoc({
@@ -120,6 +160,7 @@ export function createSpecimenDoc(
 		},
 		suggestions: false,
 		system: specimen.system,
+		...massing,
 		...(stair && {
 			stair: {
 				id: stair.id,
@@ -151,6 +192,46 @@ function readPlanCells(site: Site, cellSizeM: number) {
 		cells.set(`${Math.floor(x / cellSizeM)},${Math.floor(y / cellSizeM)}`, planCellId);
 	}
 	return cells;
+}
+
+function readMask(plan: ReadonlyMap<string, string>, footprints: readonly Footprint[]) {
+	const columns = new Set<string>();
+	for (const { x, y } of footprints)
+		for (let i = x[0]; i <= x[1]; i++)
+			for (let j = y[0]; j <= y[1]; j++)
+				columns.add(required(plan.get(`${i},${j}`), `specimen cell ${i},${j}`));
+	return [...columns];
+}
+
+/** Resolves authored masks into graph parameters, with the smaller cantilever on request. */
+export function readSpecimenMassing(site: Site, specimen: StudySpecimen, compact = false) {
+	const plan = readPlanCells(site, specimen.site.cellSizeM);
+	const heightBands: HeightBandsParameters | undefined = specimen.bands && {
+		bands: specimen.bands.map(({ id, storeys, footprint, levelMasks }) => ({
+			id,
+			storeys,
+			columns: readMask(plan, [footprint]),
+			...(levelMasks && {
+				levelMasks: Object.fromEntries(
+					Object.entries(levelMasks).map(([level, masks]) => [level, readMask(plan, masks)])
+				)
+			})
+		}))
+	};
+	const { core } = specimen;
+	const coreDock: CoreDockParameters | undefined = core && {
+		id: core.id,
+		column: required(plan.get(core.cell.join(',')), 'core column'),
+		storeys: core.storeys,
+		docks: core.docks.map(({ id, level, direction, storeys, footprint, compact: smaller }) => ({
+			id,
+			level,
+			direction,
+			storeys,
+			columns: readMask(plan, [compact && smaller ? smaller : footprint])
+		}))
+	};
+	return { heightBands, coreDock };
 }
 
 /** Occupies every cell of every specimen box, later boxes overriding earlier ones. */

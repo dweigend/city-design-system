@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { readStudySpecimen, studySpecimens } from './index';
 import { prepareSpecimen } from './run';
+import { readSpecimenMassing } from './specimen';
 import { setNodeParameter } from '../study-graph';
 
 describe('study specimens', () => {
 	test('registry answers known ids only', () => {
 		expect(readStudySpecimen('th-14')?.id).toBe('th-14');
 		expect(readStudySpecimen('th-26')?.id).toBe('th-26');
+		expect(readStudySpecimen('th-24')?.id).toBe('th-24');
 		expect(readStudySpecimen('th-99')).toBeUndefined();
 		expect(readStudySpecimen(null)).toBeUndefined();
 	});
@@ -47,6 +49,25 @@ describe('study specimens', () => {
 		expect(outcome.value.gravity.status).toBe('routed');
 		expect(outcome.value.stair).toBeUndefined();
 		expect(outcome.value.route).toBeUndefined();
+	});
+
+	test('th-24 shortens its cantilever without changing the bearing port', () => {
+		const specimen = readStudySpecimen('th-24');
+		if (!specimen) throw new Error('Expected the core specimen');
+		const { doc, evaluate, site } = prepareSpecimen(specimen);
+		const smaller = readSpecimenMassing(site, specimen, true).coreDock;
+		const full = evaluate(doc);
+		const compact = evaluate(setNodeParameter(doc, 'core-dock', 'docks', smaller?.docks));
+		if (!full.ok || !compact.ok) throw new Error('Expected both test-house reaches to render');
+		expect(compact.value.occupancy.size).toBeLessThan(full.value.occupancy.size);
+		expect(compact.value.docks?.map(({ core }) => [core.owner, core.socket])).toEqual(
+			full.value.docks?.map(({ core }) => [core.owner, core.socket])
+		);
+		expect(compact.value.gravity).toMatchObject({
+			status: 'routed',
+			unsupported: [],
+			rejectedTransfers: []
+		});
 	});
 
 	test('imported graphs must bind every output required by a specimen view', () => {

@@ -37,7 +37,8 @@ const outputKinds = Object.freeze({
 	gravity: 'gravity',
 	stair: 'object',
 	route: 'polyline',
-	loadGraph: 'member-graph'
+	loadGraph: 'member-graph',
+	docks: 'dock-bearings'
 });
 const studyOutputs = ['connections', 'layout', 'graph', 'loads', 'gravity'] as const;
 

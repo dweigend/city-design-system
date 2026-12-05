@@ -9,7 +9,7 @@ import { defaults } from '../../../config/architecture-structure';
 import type { CellRef } from '../../domain/address-space';
 import type { CityLattice } from '../../domain/city-volume';
 import type { FittedConnection } from '../../domain/module-connection';
-import type { ModuleBody, ModuleSite, Occupancy } from '../../domain/module-body';
+import type { ModuleBody, ModulePort, ModuleSite, Occupancy } from '../../domain/module-body';
 
 /** The members a structural system lays out for the modules, before connections join in, and
  * the joint that carries the load of each occupied cell. */
@@ -20,11 +20,15 @@ export type BearingLayout = Readonly<{
 	cellJoints: ReadonlyMap<CellRef, readonly string[]>;
 }>;
 
+/** The paired side sockets of a cantilever and its supporting core. */
+export type DockBearing = Readonly<{ id: string; core: ModulePort; port: ModulePort }>;
+
 /** Module input of a structural system. */
 export type StructureSite = Readonly<{
 	site: Pick<ModuleSite, 'space' | 'rights'> & Readonly<{ lattice: CityLattice }>;
 	occupancy: Occupancy;
 	bodies: readonly ModuleBody[];
+	docks?: readonly DockBearing[];
 }>;
 
 /** Resolved graph and its vertical load case, including any directed transfers. */

@@ -92,3 +92,10 @@ export {
 	/** Path, ink or ochre finish of an external stair. */
 	type ExternalStairTone
 } from './external-stair';
+
+export {
+	/** Applies specimen body finishes and draws installed docking collars. */
+	projectSpecimenMassing,
+	/** Appearance slot of an addressed specimen body. */
+	type SpecimenMassSlot
+} from './specimen-massing';

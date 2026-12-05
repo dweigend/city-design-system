@@ -1,10 +1,11 @@
 import type { GraphDoc, GraphFailure } from '../../../../lib/core/dataflow';
 import type { Vec3 } from '../../../../lib/core/geometry';
 import type { PlaceableObject } from '../../../../lib/core/object';
-import type { Occupancy } from '../../../../lib/domain/module-body';
+import { readModuleBodies, type Occupancy } from '../../../../lib/domain/module-body';
 import type { ConnectionSpec } from '../../../../lib/domain/module-connection';
 import type { MemberGraph } from '../../../../lib/domain/structure';
 import { createArchitectureGraphEvaluator } from '../../../../lib/world/architecture-graph';
+import type { DockBearing } from '../../../../lib/world/architecture-structure';
 import type { ArchitectureSite } from '../../../../lib/world/architecture-site';
 import type { StudyRun } from '../projection';
 import { checkOutputKinds, readUpstreamDoc } from '../study-runner';
@@ -13,6 +14,7 @@ import {
 	createSpecimenDoc,
 	createSpecimenPlan,
 	readSpecimenOccupancy,
+	readSpecimenMassing,
 	readSpecimenSite,
 	readSpecimenStops,
 	type StudySpecimen
@@ -36,6 +38,7 @@ export type SpecimenRun = StudyRun &
 		stair?: PlaceableObject;
 		route?: readonly Vec3[];
 		loadGraph?: MemberGraph;
+		docks?: readonly DockBearing[];
 	}>;
 
 /** A specimen run or the graph failure that stopped it. */
@@ -56,11 +59,17 @@ const projectionOutputs = [
 const stairOutputs = ['stair', 'route', 'loadGraph'] as const;
 
 function readOutputNames(doc: GraphDoc, specimen: StudySpecimen) {
-	return specimen.stair ||
+	const stair =
+		specimen.stair ||
 		doc.nodes.some(({ op }) => op === 'external-stair') ||
 		stairOutputs.some((name) => Object.hasOwn(doc.outputs, name))
-		? [...projectionOutputs, ...stairOutputs]
-		: projectionOutputs;
+			? stairOutputs
+			: [];
+	return [
+		...projectionOutputs,
+		...stair,
+		...(specimen.core || Object.hasOwn(doc.outputs, 'docks') ? (['docks'] as const) : [])
+	];
 }
 
 /** Addresses the specimen plan through its own graph, occupies the massing and resolves the
@@ -73,12 +82,25 @@ export function prepareSpecimen(specimen: StudySpecimen): PreparedSpecimen {
 	const addressed = evaluator.evaluateGraph(draft, { inputs: { plan } });
 	if (!addressed.ok) throw new RangeError(addressed.message);
 	const site = readSpecimenSite(addressed.value.outputs.site as ArchitectureSite, specimen);
-	const occupancy = readSpecimenOccupancy(site, specimen);
+	const seed = readSpecimenOccupancy(site, specimen);
+	const massing = readSpecimenMassing(site, specimen);
+	const fillDoc = readUpstreamDoc(createSpecimenDoc(specimen, [], massing), 'occupancy');
 	const inputs = {
 		plan,
-		occupancy: { revision: `${specimen.id}/massing`, value: occupancy },
+		occupancy: { revision: `${specimen.id}/massing`, value: seed },
 		placed: { revision: 'none', value: placed }
 	};
+	let occupancy = seed;
+	if (fillDoc && (massing.heightBands || massing.coreDock)) {
+		const filled = evaluator.evaluateGraph(fillDoc, {
+			inputs: { plan, occupancy: inputs.occupancy },
+			seed: specimen.seed
+		});
+		if (!filled.ok) throw new RangeError(filled.message);
+		occupancy = filled.value.outputs.occupancy as Occupancy;
+	}
+	const stops = readSpecimenStops(site, specimen, readModuleBodies(site, occupancy));
+
 	const evaluate = (doc: GraphDoc): SpecimenOutcome => {
 		const names = readOutputNames(doc, specimen);
 		const mismatch = checkOutputKinds(doc, names);
@@ -106,7 +128,7 @@ export function prepareSpecimen(specimen: StudySpecimen): PreparedSpecimen {
 		specimen,
 		site,
 		occupancy,
-		doc: createSpecimenDoc(specimen, readSpecimenStops(site, specimen)),
+		doc: createSpecimenDoc(specimen, stops, massing),
 		evaluate
 	};
 }
