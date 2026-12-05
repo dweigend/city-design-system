@@ -1,3 +1,4 @@
+import { encodeKey } from '../../../lib/core/ref';
 import type { Endpoint, GraphDoc, GraphFailure, GraphNode } from '../../../lib/core/dataflow';
 import type {
 	GraphEditorChange,
@@ -32,7 +33,8 @@ export const inputNodeId = (id: string) => INPUT + id;
 /** Editor ID of a document edge. */
 export const edgeId = (id: string) => EDGE + id;
 /** Editor ID of the wire that binds an external input to its port. */
-export const bindingId = (id: string) => BINDING + id;
+export const bindingId = (id: string, { node, port }: Endpoint) =>
+	BINDING + encodeKey([id, node, port]);
 
 /** What an editor node or edge ID stands for, or undefined for a foreign ID. */
 export function readEditorRef(editorId: string) {
@@ -108,24 +110,13 @@ function connect(
 	};
 }
 
-/** The input and, for a fanned-out input, the target port a binding ID names. An input whose
- * own ID contains `@` keeps it whole. */
-function readBindingTarget(doc: GraphDoc, id: string) {
-	const at = id.lastIndexOf('@');
-	if (at < 0 || doc.inputs?.some((input) => input.id === id)) return { input: id };
-	return { input: id.slice(0, at), target: id.slice(at + 1) };
-}
-
 function disconnect(doc: GraphDoc, editorId: string): GraphDoc {
 	const ref = readEditorRef(editorId);
 	if (ref?.kind === 'edge') return { ...doc, edges: doc.edges.filter(({ id }) => id !== ref.id) };
 	if (ref?.kind !== 'bind') return doc;
-	const { input, target } = readBindingTarget(doc, ref.id);
 	return {
 		...doc,
-		inputs: (doc.inputs ?? []).filter(
-			({ id, to }) => id !== input || (target !== undefined && encodeEndpoint(to) !== target)
-		)
+		inputs: (doc.inputs ?? []).filter(({ id, to }) => bindingId(id, to) !== editorId)
 	};
 }
 
@@ -216,8 +207,6 @@ function readPorts(doc: GraphDoc, node: GraphNode) {
 	};
 }
 
-const encodeEndpoint = ({ node, port }: Endpoint) => `${node}.${port}`;
-
 /** Reads an own string-keyed entry without falling through to Object.prototype properties. */
 export function readOwnRecord<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
 	return Object.hasOwn(record, key) ? record[key] : undefined;
@@ -260,10 +249,8 @@ export function readEditorGraph(
 		parameters: describe.node(node),
 		...(!live.has(node.id) && { idle: true })
 	}));
-	// A fanned-out input names each of its wires by target as well.
-	const fanned = (id: string) => declared.filter((input) => input.id === id).length > 1;
 	const bindings = declared.map(({ id, to }) => ({
-		id: bindingId(fanned(id) ? `${id}@${encodeEndpoint(to)}` : id),
+		id: bindingId(id, to),
 		from: { node: inputNodeId(id), port: 'value' },
 		to: { node: opNodeId(to.node), port: to.port }
 	}));
@@ -290,8 +277,8 @@ export function readStudyDiagnostic(failure: GraphFailure<string>): GraphEditorD
 		edgeId:
 			failure.edgeId !== undefined
 				? edgeId(failure.edgeId)
-				: input !== undefined
-					? bindingId(input)
+				: input !== undefined && failure.nodeId !== undefined && failure.port !== undefined
+					? bindingId(input, { node: failure.nodeId, port: failure.port })
 					: undefined,
 		port: failure.port
 	};

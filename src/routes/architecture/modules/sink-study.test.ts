@@ -8,6 +8,7 @@ import {
 } from '../../../lib/world/architecture-graph';
 import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
 import { generate, readSinkStudy, sinkRanges } from './sink-study';
+import { projectStudyAttachments } from './projection';
 
 function study() {
 	const { doc, inputs, geometry } = readSinkStudy(19, { twoHosts: true });
@@ -208,4 +209,58 @@ test('a later placement cannot overwrite one of the cut bodies', () => {
 		nodeId: id,
 		message: 'Body west must be placed before insertion'
 	});
+});
+
+test.each(['missing', 'cut-rejected'] as const)('a span with a %s port fails the graph', (kind) => {
+	const { doc, options, geometry } = study();
+	const rejected = required(
+		geometry.cutPorts.find(({ status }) => status === 'rejected'),
+		'cut socket'
+	);
+	const end = kind === 'missing' ? { ...rejected.source, socket: 'missing' } : rejected.source;
+	const previous = required(
+		doc.edges.find(({ to }) => to.node === 'placed-site' && to.port === 'state'),
+		'final body state'
+	);
+	const span = {
+		id: 'rejected-span',
+		op: 'body-span',
+		params: {
+			version: 'body-model/1',
+			mode: 'deck',
+			ends: [
+				end,
+				geometry.ports[0] && { module: geometry.ports[0].owner, socket: geometry.ports[0].socket }
+			]
+		}
+	};
+	const graph: GraphDoc = {
+		...doc,
+		nodes: [...doc.nodes, span],
+		edges: [
+			...doc.edges.filter((edge) => edge !== previous),
+			{ ...previous, id: 'span-state', to: { node: span.id, port: 'state' } },
+			{ ...previous, from: { node: span.id, port: 'state' } },
+			{
+				id: 'span-site',
+				from: { node: 'occupied-site', port: 'structureSite' },
+				to: { node: span.id, port: 'site' }
+			}
+		]
+	};
+	const result = readArchitectureGraph(graph, options);
+	expect(result.ok ? { ok: true } : result).toMatchObject({
+		ok: false,
+		code: 'cut-port-rejected',
+		nodeId: span.id
+	});
+});
+
+test('the module stage does not project the same sink pocket twice', () => {
+	const { bodies, geometry } = readSinkStudy(19, { twoHosts: true });
+	const pocket = geometry.faces.filter(({ role }) => role === 'pocket');
+	expect(pocket.length).toBeGreaterThan(0);
+	const projected = projectStudyAttachments({ geometry }, bodies);
+	const ids = new Set(pocket.map(({ parent, slot }) => JSON.stringify([parent, slot])));
+	expect(projected.some(({ id }) => ids.has(id))).toBe(false);
 });

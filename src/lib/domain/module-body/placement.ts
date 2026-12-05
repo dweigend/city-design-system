@@ -126,7 +126,11 @@ function validatePlacement(body: ModuleBody, placement: BodyPlacementParameters)
 
 /** Resolves a profile within its occupied slots. Convex support planes keep centred fill
  * and side setback inside the reserved volume. The identity keeps legacy geometry. */
-function fitLocalBody(body: ModuleBody, placement: BodyPlacementParameters): ModuleBody {
+function fitLocalBody(
+	body: ModuleBody,
+	placement: BodyPlacementParameters,
+	foundationZ?: number
+): ModuleBody {
 	validatePlacement(body, placement);
 	const { fill, setbackM, profile } = placement;
 	if (
@@ -141,7 +145,15 @@ function fitLocalBody(body: ModuleBody, placement: BodyPlacementParameters): Mod
 	if (!extent || !insidePlanes(slotPoints, body.patches))
 		throw new RangeError('Partial fill requires a convex cell union.');
 	const center = scaled(sum(extent.min, extent.max), /* Exact arithmetic: midpoint weight. */ 0.5);
-	const patches = insetSides(scaleProfile(readLocalProfile(body, profile), center, fill), setbackM);
+	const fitted = insetSides(scaleProfile(readLocalProfile(body, profile), center, fill), setbackM);
+	const baseZ = Math.min(...fitted.flatMap(({ inset }) => inset.map(([, , z]) => z)));
+	const patches =
+		foundationZ === undefined
+			? fitted
+			: fitted.map((patch): BodyPatch => ({
+					...patch,
+					inset: patch.inset.map(([x, y, z]) => [x, y, foundationZ + (z - baseZ)])
+				}));
 	const points = patches.flatMap(({ inset }) => inset);
 	if (
 		!patches.every(validFace) ||
@@ -156,13 +168,15 @@ function fitLocalBody(body: ModuleBody, placement: BodyPlacementParameters): Mod
 export function fitModuleBody(
 	body: ModuleBody,
 	placement: BodyPlacementParameters,
-	frame: ResolvedBodyFrame = worldBodyFrame
+	frame: ResolvedBodyFrame = worldBodyFrame,
+	foundationZ?: number
 ): ModuleBody {
 	if (placement.frame !== frame.frame)
 		throw new RangeError(`Unknown placement frame ${placement.frame}`);
+	const seat = frame.originM[2] === worldBodyFrame.originM[2] ? foundationZ : undefined;
 	if (isIdentityBodyFrame(frame))
-		return fitLocalBody(body, { ...placement, frame: worldBodyFrame.frame });
-	const local = fitLocalBody(body, placement);
+		return fitLocalBody(body, { ...placement, frame: worldBodyFrame.frame }, seat);
+	const local = fitLocalBody(body, placement, seat);
 	const patches = local.patches.map((patch): BodyPatch => ({
 		...patch,
 		normal: rotateBodyDirection(patch.normal, frame.yawRad),

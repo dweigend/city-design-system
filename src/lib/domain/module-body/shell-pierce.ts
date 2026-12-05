@@ -304,12 +304,11 @@ function measureGuest(
 		const [u, n] = toPlate(plate, [x, y]);
 		return { u, n, z: z + frame.originM[2] };
 	});
-	const [ax, ay] = toShell(frame, [
-		frame.originM[0] + guest.axis[0],
-		frame.originM[1] + guest.axis[1],
-		frame.originM[2]
-	]);
+	const [ax, ay] = rotateBodyDirection(guest.axis, -frame.yawRad);
 	const [au, an] = toPlate({ ...plate, origin: [none, none] }, [ax, ay]);
+	const horizontalLength = Math.hypot(au, an);
+	if (!Number.isFinite(horizontalLength) || horizontalLength === none)
+		throw new RangeError('Pierce guest needs a nonzero horizontal axis');
 	const reach = points.map(({ u, n }) => u * au + n * an);
 	const order = reach.map((value, i) => [value, i]).toSorted((a, b) => a[0] - b[0]);
 	const tail = /* Exact arithmetic: a box has four corners at each end. */ 4;
@@ -323,7 +322,7 @@ function measureGuest(
 	).map(([u]) => u);
 	const zs = points.map(({ z }) => z);
 	return {
-		angle: Math.acos(Math.min(1, an / Math.hypot(au, an))),
+		angle: Math.acos(Math.max(-unit, Math.min(unit, an / horizontalLength))),
 		protrusionM: Math.min(...far.map(({ n }) => n)) - shell.thicknessM,
 		insideM: -Math.max(...near.map(({ n }) => n)),
 		u: [Math.min(...swept), Math.max(...swept)] as const,

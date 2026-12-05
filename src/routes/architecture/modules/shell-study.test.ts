@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { study } from '../../../../scripts/config/shell-acceptance';
+import { encodeKey } from '../../../lib/core/ref';
 import { bodyShellRanges } from '../../../lib/domain/module-body';
 import { readArchitectureGraph } from '../../../lib/world/architecture-graph';
 import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
@@ -83,4 +84,18 @@ test('a shell that leaves out a wing standing through its plates is rejected', (
 	};
 	const result = readArchitectureGraph(mainOnly, { seed: winged, inputs });
 	expect(result.ok ? '' : result.message).toContain('Shell plates cross body wing');
+});
+
+test('an untouched shell wing meets its foundation at its physical floor', () => {
+	const { bodies, bearing, choices } = readShellStudy(seed);
+	expect(choices.wings.length).toBeGreaterThan(0);
+	for (const { id } of choices.wings) {
+		const wing = bodies.find((body) => body.id === id);
+		const floor = wing?.patches.find(({ normal }) => normal[2] < 0);
+		if (!floor) throw new Error(`Missing floor for ${id}`);
+		const pad = bearing.foundations.find(
+			({ id }) => id === encodeKey(['foundation', floor.cell, floor.id])
+		);
+		expect(pad?.shape.kind === 'prism' && pad.shape.top).toBeCloseTo(floor.inset[0][2]);
+	}
 });

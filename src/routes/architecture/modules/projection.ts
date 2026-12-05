@@ -234,11 +234,23 @@ function readShownConnections(connections: readonly FittedConnection[], view: St
 }
 
 /** The faces a graph adds beyond the module bodies the study draws itself: shells, spans,
- * supports, pockets, reveals and collars. The bodies' own exterior faces stay with the study's
- * pickable bodies. */
-export function projectStudyAttachments({ geometry }: Pick<StudyRun, 'geometry'> = {}): Drawable[] {
-	const faces = (geometry?.faces ?? []).filter(({ role }) => role !== 'exterior');
-	return geometry && faces.length ? projectBodyGeometry({ ...geometry, faces }, []) : [];
+ * supports, span landings, reveals and collars. A carved body's mesh already has its
+ * insertion pocket walls. Span landing pockets are carried separately by the graph. */
+export function projectStudyAttachments(
+	{ geometry }: Pick<StudyRun, 'geometry'> = {},
+	bodies: readonly ModuleBody[] = []
+): Drawable[] {
+	if (!geometry) return [];
+	const carved = new Set(bodies.filter(({ carved }) => carved).map(({ id }) => id));
+	const landings = new Set(
+		geometry.openings.filter(({ kind }) => kind === 'door').map(({ id }) => id)
+	);
+	const faces = geometry.faces.filter(
+		({ role, parent, opening }) =>
+			role !== 'exterior' &&
+			(role !== 'pocket' || !carved.has(parent) || (opening !== null && landings.has(opening)))
+	);
+	return faces.length ? projectBodyGeometry({ ...geometry, faces }, []) : [];
 }
 
 /** The edges of a box above its base: the four posts and the top ring. */
@@ -308,7 +320,7 @@ export function projectStudy(
 	const parts = [
 		...projectStudyFrame(study, view, detail),
 		...projectModuleStudyParts(object),
-		...projectStudyAttachments(run)
+		...projectStudyAttachments(run, study.bodies)
 	];
 	if (outlineGrowth) {
 		const growth = readGrowthOutline(study.growth, state.occupancy);

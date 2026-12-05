@@ -112,8 +112,8 @@ test('a bypass fans the external input out, leaves the bypassed node idle and de
 	expect(left.nodes.some(({ idle }) => idle)).toBe(false);
 	expect(draw(deleted).run.ok).toBe(true);
 	// Disconnecting one fanned-out binding keeps the other.
-	const fanned = graph.edges.find(({ id }) => id.startsWith(bindingId('occupancy@')));
-	const cut = edit(bypass, { kind: 'disconnect', edgeId: fanned?.id ?? '' });
+	const fanned = bindingId('occupancy', { node: 'occupied-site', port: 'occupancy' });
+	const cut = edit(bypass, { kind: 'disconnect', edgeId: fanned });
 	expect(cut.inputs?.filter(({ id }) => id === 'occupancy')).toHaveLength(1);
 });
 
@@ -152,7 +152,7 @@ test('an imported input keeps its kind when its only wire moves, and an @ in its
 	};
 	const moved = edit(imported, {
 		kind: 'reconnect',
-		edgeId: bindingId('cells@v1'),
+		edgeId: bindingId('cells@v1', { node: 'grow-along-axis', port: 'occupancy' }),
 		from: { node: inputNodeId('cells@v1'), port: 'value' },
 		to: { node: opNodeId('occupied-site'), port: 'occupancy' }
 	});
@@ -160,7 +160,10 @@ test('an imported input keeps its kind when its only wire moves, and an @ in its
 		kind: 'occupancy',
 		to: { node: 'occupied-site', port: 'occupancy' }
 	});
-	const cut = edit(moved, { kind: 'disconnect', edgeId: bindingId('cells@v1') });
+	const cut = edit(moved, {
+		kind: 'disconnect',
+		edgeId: bindingId('cells@v1', { node: 'occupied-site', port: 'occupancy' })
+	});
 	expect(cut.inputs?.some(({ id }) => id === 'cells@v1')).toBe(false);
 });
 

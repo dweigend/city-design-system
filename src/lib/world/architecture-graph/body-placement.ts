@@ -2,6 +2,7 @@ import { readBodyMaterials } from './body-materials';
 import { readPlacementConflict } from './placement-clearance';
 import { bodyKeys, type BodyOperation } from './body-access';
 import type { Op } from '../../core/dataflow';
+import { readFoundationLevels } from './foundations';
 import {
 	buildBodyFrame,
 	fitModuleBody,
@@ -33,6 +34,7 @@ type FrameParams = Extract<BodyModelNode, { op: 'body-frame' }>['params'];
 export type BodyState = Readonly<{
 	bodies: readonly ModuleBody[];
 	placed: readonly string[];
+	foundationLevels?: ReadonlyMap<string, number>;
 	frames?: ReadonlyMap<string, ResolvedBodyFrame>;
 	placementFrames?: ReadonlyMap<string, string>;
 	parcels?: ReadonlyMap<string, readonly string[]>;
@@ -64,16 +66,17 @@ const structurePort = { name: 'site', kind: 'structure-site' };
 export const bodyStateOp = {
 	id: 'body-state' as const,
 	bodyAccess: () => ({ reads: 'all', writes: [] }),
-	version: '1',
+	version: '2',
 	ports: { inputs: ['site'], outputs: ['state'] },
 	portSpecs: { inputs: [structurePort], outputs: [statePort] },
-	run: ({ bodies, site }) => ({
+	run: (input) => ({
 		ok: true,
 		value: {
-			bodies,
+			bodies: input.bodies,
 			placed: [],
-			rights: site.rights.map((group) => [...group]),
-			parcels: new Map(site.space.cells.map(({ id, parcels }) => [id, [...parcels]]))
+			foundationLevels: readFoundationLevels(input),
+			rights: input.site.rights.map((group) => [...group]),
+			parcels: new Map(input.site.space.cells.map(({ id, parcels }) => [id, [...parcels]]))
 		}
 	})
 } satisfies BodyOperation<StructureSite, BodyState, undefined>;
@@ -118,10 +121,10 @@ export const bodyPlacementOp = {
 		const bodies = bodyKeys((params as Partial<PlacementParams> | undefined)?.body);
 		return { reads: bodies, writes: bodies };
 	},
-	version: '1',
+	version: '2',
 	ports: { inputs: ['state'], outputs: ['state'] },
 	portSpecs: { inputs: [statePort], outputs: [statePort] },
-	run(state, params) {
+	run(state, params, seatOnFoundation = true) {
 		if (params?.version !== 'body-model/1')
 			return {
 				ok: false,
@@ -143,7 +146,13 @@ export const bodyPlacementOp = {
 		try {
 			const pose = readFrame(state, frame);
 			if (!pose) return invalid(`Unknown placement frame ${frame}`);
-			const resolved = fitModuleBody(source, { body, frame, profile, fill, setbackM }, pose);
+			const foundationZ = seatOnFoundation ? state.foundationLevels?.get(body) : undefined;
+			const resolved = fitModuleBody(
+				source,
+				{ body, frame, profile, fill, setbackM },
+				pose,
+				foundationZ
+			);
 			return {
 				ok: true,
 				value: {

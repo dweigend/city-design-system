@@ -3,7 +3,7 @@ import { study } from '../../../../scripts/config/pierce-acceptance';
 import { bodyPierceDefaults } from '../../../lib/domain/module-body';
 import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
 import { generate } from './pierce-acceptance';
-import { pierceCores, type PierceStudyParams } from './pierce-study';
+import { pierceCores, readPierceStudy, type PierceStudyParams } from './pierce-study';
 
 const seed = study.pierceChangeSeed;
 const timeoutMs = /* Exact arithmetic: two graph passes and the checker per variant. */ 30_000;
@@ -43,4 +43,10 @@ test.each(pierceCores)('%s: the off control passes with no pierce', (core) => {
 	});
 	expect(report.variants[0].failures).toEqual([]);
 	expect(report.variants[0].measures?.form.pierceCount).toBe(0);
+});
+
+test('infeasible locked facets fail without trying a coarser shell', () => {
+	expect(() => readPierceStudy(1, { core: 'tower', facets: 12 })).toThrow(
+		'Rule could not fit a pierce within the selected shell'
+	);
 });

@@ -19,13 +19,7 @@ import type { Parcel } from '../../../lib/domain/cell-space';
 import { defaults } from '../../../config/module-study';
 import { readLoopCenter, type AddressSpace } from '../../../lib/domain/address-space';
 import type { FittedConnection } from '../../../lib/domain/module-connection';
-import {
-	moduleInsetM,
-	type BodyPatch,
-	type BodyPlacementParameters,
-	type ModuleBody,
-	type PortRole
-} from '../../../lib/domain/module-body';
+import { type BodyPatch, type ModuleBody, type PortRole } from '../../../lib/domain/module-body';
 
 const half = /* Exact arithmetic: midpoint weight. */ 0.5;
 
@@ -207,11 +201,8 @@ function bodyParts(scene: StudyScene, { id, patches }: ModuleBody) {
 	];
 }
 
-/** Seats the shared drawing and picking geometry on its bearing planes. A body without its own
- * placement drops each floor corner onto the plane its slot stands on. A placed body keeps its
- * fill and frame, so it moves down as a whole until its lowest corner meets the plane under its
- * lowest slot: a smaller height or a turned frame stays grounded instead of floating on the floor
- * inset (#296). */
+/** Closes the floor inset in the drawing for legacy cell unions. Resolved body geometry
+ * already carries the position used by its ports and attachments. */
 export function seatStudyBodies(
 	bodies: readonly ModuleBody[],
 	foundations: readonly Part[],
@@ -223,8 +214,8 @@ export function seatStudyBodies(
 	const elevations = [...planes];
 	const planeAt = (z: number) => elevations.find((plane) => readLevelMatch(z, plane, levelHeightM));
 	return bodies.map((body) =>
-		body.placement
-			? seatPlacedBody(body, body.placement, planeAt)
+		body.placement || body.carved || body.inserted
+			? body
 			: {
 					...body,
 					patches: body.patches.map((patch) => ({
@@ -236,29 +227,6 @@ export function seatStudyBodies(
 					}))
 				}
 	);
-}
-
-/** Drops a placed body by the lift its floor inset and its height fill leave under it, never
- * further: a frame offset upward stays a deliberate lift. */
-function seatPlacedBody(
-	body: ModuleBody,
-	{ fill }: BodyPlacementParameters,
-	planeAt: (z: number) => number | undefined
-): ModuleBody {
-	const slotZ = body.patches.flatMap(({ loop }) => loop.map(([, , z]) => z));
-	const slotBase = Math.min(...slotZ);
-	const bodyBase = Math.min(...body.patches.flatMap(({ inset }) => inset.map(([, , z]) => z)));
-	const plane = planeAt(slotBase);
-	if (plane === undefined || bodyBase <= plane) return body;
-	const heightLift = (1 - fill[2]) * (Math.max(...slotZ) - slotBase) * half;
-	const drop: Vec3 = [0, 0, -Math.min(bodyBase - plane, moduleInsetM + heightLift)];
-	return {
-		...body,
-		patches: body.patches.map((patch) => ({
-			...patch,
-			inset: patch.inset.map((point) => sum(point, drop))
-		}))
-	};
 }
 
 /** Soil strata, founded module bodies, growth cells, connections and port markers. */

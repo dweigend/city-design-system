@@ -52,13 +52,6 @@
 		}
 	);
 	const pierced = $derived(study?.guests.filter((guest) => guest.pierces).length ?? 0);
-	// A chosen facet count whose plates leave no room for a pierce falls back to wider plates.
-	const requestedFacets = $derived(facets ?? params.facets);
-	const facetNote = $derived(
-		study && requestedFacets !== undefined && requestedFacets !== study.choices.facets
-			? ` · ${requestedFacets} facets leave no plate for a pierce`
-			: ''
-	);
 	const range = bodyPierceDefaults.protrusion;
 	const group: InspectorGroup = $derived({
 		id: 'pierce',
@@ -70,7 +63,7 @@
 				kind: 'choice',
 				default: pierceCores[0],
 				options: pierceCores.map((value) => ({ value, label: value })),
-				value: study?.core ?? pierceCores[0],
+				value: core ?? params.core ?? study?.core ?? pierceCores[0],
 				onChange: (value) => {
 					core = pierceCores.find((entry) => entry === value);
 				}
@@ -83,7 +76,7 @@
 				kind: 'choice',
 				default: pierceSelections[0],
 				options: pierceSelections.map((value) => ({ value, label: value })),
-				value: study?.selection ?? pierceSelections[0],
+				value: selection ?? params.selection ?? study?.selection ?? pierceSelections[0],
 				onChange: (value) => {
 					selection = pierceSelections.find((entry) => entry === value);
 				}
@@ -106,7 +99,7 @@
 				kind: 'choice',
 				default: defaults.pierceStudyFacets[0],
 				options: defaults.pierceStudyFacets.map((value) => ({ value, label: String(value) })),
-				value: study?.choices.facets ?? bodyShellRanges.facets.default,
+				value: facets ?? params.facets ?? study?.choices.facets ?? bodyShellRanges.facets.default,
 				onChange: (value) => {
 					facets = defaults.pierceStudyFacets.find((entry) => entry === value);
 				}
@@ -146,7 +139,7 @@
 				<p role="status">
 					{result.error ??
 						(study
-							? `${study.core} core · ${study.choices.facets} facets · ${pierced} of ${study.guests.length} guests pierce${facetNote}`
+							? `${study.core} core · ${study.choices.facets} facets · ${pierced} of ${study.guests.length} guests pierce`
 							: '')}
 				</p>
 			</SidebarSection>

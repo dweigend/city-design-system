@@ -8,7 +8,7 @@ import {
 import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode } from './body-model';
 import type { BodyState } from './body-placement';
-import { hasSpanOverlap } from '../../domain/module-connection';
+import { boundSolid, solidsOverlap } from './solid-clearance';
 import { readShellMaterials, readShellPieceSolids, type ResolvedShell } from './shell-state';
 import { createSpanSeat, resolveSpanSupport, type ResolvedSpanSupport } from './span-supports';
 
@@ -58,10 +58,12 @@ function resolve(
 		})),
 		...readShellMaterials(state.shells)
 	];
-	const blocked = readShellPieceSolids(geometry).flatMap((piece) =>
-		occupied.filter((solid) => hasSpanOverlap(piece.facesM, solid.facesM))
-	);
-	if (blocked.length) return `Shell plates cross body ${blocked[0].body}`;
+	const shellPieces = readShellPieceSolids(geometry).map(({ facesM }) => boundSolid(facesM));
+	const blocked = occupied.find(({ facesM }) => {
+		const solid = boundSolid(facesM);
+		return shellPieces.some((piece) => solidsOverlap(piece, solid));
+	});
+	if (blocked) return `Shell plates cross body ${blocked.body}`;
 	const legs: ResolvedSpanSupport[] = [];
 	for (const [i, point] of geometry.legsM.entries()) {
 		const id = `${params.body}/leg/${i}`;
@@ -101,7 +103,7 @@ export const bodyShellOp = {
 		const body = (params as Partial<Params> | undefined)?.body;
 		return { reads: 'all', writes: typeof body === 'string' ? [body] : 'all' };
 	},
-	version: '4',
+	version: '5',
 	ports: { inputs: ['state', 'site', 'shell'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [

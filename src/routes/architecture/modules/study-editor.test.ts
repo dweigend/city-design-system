@@ -39,6 +39,7 @@ const choices = {
 		{ value: 'stack', label: 'Stack' }
 	]
 };
+const placedTarget = { node: 'connect', port: 'placed' };
 const describe = {
 	input: () => [],
 	node: (node: GraphDoc['nodes'][number]) => readNodeParameters(node, choices)
@@ -122,7 +123,7 @@ for (const [node, edge] of [
 		expect(nodeIds).toContain(opNodeId(node));
 		expect(nodeIds).toContain(inputNodeId('plan'));
 		expect(edgeIds).toContain(edgeId(edge));
-		expect(edgeIds).toContain(bindingId('placed'));
+		expect(edgeIds).toContain(bindingId('placed', placedTarget));
 
 		const cut = applyStudyChange(doc, { kind: 'disconnect', edgeId: edgeId(edge) }, kinds);
 		expect(cut.edges.map(({ id }) => id)).toEqual(
@@ -131,7 +132,7 @@ for (const [node, edge] of [
 		expect(cut.inputs).toEqual(doc.inputs);
 		const unbound = applyStudyChange(
 			doc,
-			{ kind: 'disconnect', edgeId: bindingId('placed') },
+			{ kind: 'disconnect', edgeId: bindingId('placed', placedTarget) },
 			kinds
 		);
 		expect(unbound.edges).toEqual(doc.edges);
@@ -158,10 +159,17 @@ for (const [node, edge] of [
 			edgeId: edgeId(edge)
 		});
 		expect(
-			readStudyDiagnostic({ ok: false, code: 'x', message: 'm', inputId: 'placed' })
+			readStudyDiagnostic({
+				ok: false,
+				code: 'x',
+				message: 'm',
+				inputId: 'placed',
+				nodeId: placedTarget.node,
+				port: placedTarget.port
+			})
 		).toMatchObject({
-			nodeId: inputNodeId('placed'),
-			edgeId: bindingId('placed')
+			nodeId: opNodeId(placedTarget.node),
+			edgeId: bindingId('placed', placedTarget)
 		});
 	});
 
@@ -197,4 +205,36 @@ test('prototype-named input IDs like constructor do not crash or leak inherited 
 	expect(ctorNode).toBeDefined();
 	expect(ctorNode?.position).toBeUndefined();
 	expect(ctorNode?.parameters).toEqual([]);
+});
+
+test('bindings to tower@2 can be disconnected and moved without removing sibling bindings', () => {
+	const base = createStudyDoc(parameters);
+	const doc: GraphDoc = {
+		...base,
+		nodes: [...base.nodes, ...['tower@2', 'tower@3'].map((id) => ({ id, op: 'connect' }))],
+		inputs: [
+			...(base.inputs ?? []),
+			{ id: 'placed', kind: 'connection-specs', to: { node: 'tower@2', port: 'placed' } }
+		]
+	};
+	const binding = readEditorGraph(doc, inputs, {}, describe).edges.find(
+		({ to }) => to.node === opNodeId('tower@2')
+	);
+	if (!binding) throw new Error('Expected a binding to tower@2');
+	const cut = applyStudyChange(doc, { kind: 'disconnect', edgeId: binding.id }, kinds);
+	expect(cut.inputs).toEqual(base.inputs);
+	const moved = applyStudyChange(
+		doc,
+		{
+			kind: 'reconnect',
+			edgeId: binding.id,
+			from: binding.from,
+			to: { node: opNodeId('tower@3'), port: 'placed' }
+		},
+		kinds
+	);
+	expect(moved.inputs).toEqual([
+		...(base.inputs ?? []),
+		{ id: 'placed', kind: 'connection-specs', to: { node: 'tower@3', port: 'placed' } }
+	]);
 });

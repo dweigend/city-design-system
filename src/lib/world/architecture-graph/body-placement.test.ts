@@ -448,3 +448,21 @@ test('frame rejects added span material crossing a lattice member', () => {
 		`Final body span overlaps frame member ${member.id}`
 	);
 });
+
+test('a founded body with half Z fill seats its physical floor and port at the datum', () => {
+	const { doc, options } = readExample();
+	const placed = createBodyPlacementDoc(doc, [{ ...identity, fill: [1, 1, 0.5] }]);
+	const result = readArchitectureGraph(placed, options);
+	if (!result.ok) throw new RangeError(result.message);
+	const [body] = result.value.outputs.bodies as readonly ModuleBody[];
+	const floor = required(
+		body.ports.find(({ role }) => role.facing === 'floor'),
+		'floor port'
+	);
+	const patch = required(
+		body.patches.find(({ id }) => id === floor.socket),
+		'floor patch'
+	);
+	expect(floor.frame.origin[2]).toBeCloseTo(0);
+	expect(patch.inset.every(([, , z]) => Math.abs(z) < 1e-8)).toBe(true);
+});

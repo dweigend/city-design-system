@@ -160,3 +160,20 @@ test('rejects a nonfinite rim and plates collapsed by rounding in world coordina
 		RangeError
 	);
 });
+
+test('a guest axis must have a nonzero horizontal component', () => {
+	const core = [...lift(box, 0), ...lift(box, 6)];
+	const shell = buildShell({ ...params, offsetM: 1.5 }, [core], frame, 0);
+	const guest = guestBox(3.4, 7.5);
+	const exit = readShellExit(shell, frame, guest.cornersM, guest.axis);
+	if (!exit) throw new Error('Expected an exit');
+	expect(() =>
+		buildPiercedShell(
+			shell,
+			frame,
+			exit.face,
+			{ ...guest, axis: [0, 0, 1] },
+			{ cut: 'vertical', clearanceM: 0.03 }
+		)
+	).toThrow('Pierce guest needs a nonzero horizontal axis');
+});

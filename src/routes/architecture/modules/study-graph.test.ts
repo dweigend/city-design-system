@@ -144,13 +144,15 @@ test('the editor refuses a wire between different kinds, and an imported one is 
 test('an unbound input stays in the editor and can be wired again', () => {
 	const doc = applyStudyChange(
 		createStudyDoc(parameters),
-		{ kind: 'disconnect', edgeId: bindingId('placed') },
+		{ kind: 'disconnect', edgeId: bindingId('placed', { node: 'connect', port: 'placed' }) },
 		kinds
 	);
 	const inputs = [...kinds].map(([id, kind]) => ({ id, kind }));
 	const graph = readEditorGraph(doc, inputs, {}, { input: () => [], node: () => [] });
 	expect(graph.nodes.some(({ id }) => id === inputNodeId('placed'))).toBe(true);
-	expect(graph.edges.some(({ id }) => id === bindingId('placed'))).toBe(false);
+	expect(
+		graph.edges.some(({ id }) => id === bindingId('placed', { node: 'connect', port: 'placed' }))
+	).toBe(false);
 	const bound = applyStudyChange(
 		doc,
 		{

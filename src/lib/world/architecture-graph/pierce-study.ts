@@ -51,7 +51,7 @@ export type PierceStudyParams = Pick<
 	}>;
 
 const siteId = 'pierce-site';
-const version = '2';
+const version = '3';
 const drawVersion = '1';
 const half = /* Exact arithmetic: midpoint weight. */ 0.5;
 const shellCoreOf: Readonly<Record<PierceCore, ShellCore>> = {
@@ -395,7 +395,9 @@ function readGuests(
 	}
 	if (selection === 'rule' && !guests.length) {
 		let best = widestExit(eligible);
-		for (const [facets, candidateShell] of best ? [] : coarserShells()) {
+		for (const [facets, candidateShell] of best || params.facets !== undefined
+			? []
+			: coarserShells()) {
 			const fits = piercingCandidates.flatMap((candidate) => {
 				const { face, draws, protrusion } = candidate;
 				const fit = fitExit(face, draws, candidateShell, context, protrusion, longest);
@@ -502,9 +504,7 @@ function readPierceRecipe(params: PierceStudyParams, random: NodeExecutionContex
 	const resolveShell = (facets: number) =>
 		buildShell({ ...base.shell, facets }, corePoints, frame, 0);
 	const shell = resolveShell(choices.facets);
-	// Try the next wider stock plates only when the drawn or chosen outline cannot accommodate a
-	// single pierce. The study reports the facet count it drew, so a chosen count that leaves no
-	// plate wide enough stays visible instead of failing (#300).
+	// Unlocked facets may fall back to wider stock plates without another draw.
 	function* coarserShells() {
 		for (const facets of defaults.pierceStudyFacets.toReversed())
 			if (facets < choices.facets) yield [facets, resolveShell(facets)] as const;

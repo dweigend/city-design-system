@@ -16,12 +16,8 @@ import {
 	type PortRef,
 	type SinkSolid
 } from '../../domain/module-body';
-import {
-	hasSpanPortFit,
-	readSpanLoft,
-	hasSpanOverlap,
-	spanStock
-} from '../../domain/module-connection';
+import { hasSpanPortFit, readSpanLoft, spanStock } from '../../domain/module-connection';
+import { boundSolid, solidsOverlap } from './solid-clearance';
 import type { StructureSite } from '../architecture-structure';
 
 const up: Vec3 = /* Exact arithmetic: world vertical basis. */ [0, 0, 1];
@@ -156,7 +152,8 @@ export function resolveSpanSupport(
 	if (!bearing) return 'Support has no bearing below its seat';
 	const patchM = contactLoop(top).toReversed();
 	const facesM = readSpanLoft(patchM, contactLoop(bearing.contact).toReversed());
-	const block = materials.find((piece) => hasSpanOverlap(facesM, piece.facesM));
+	const solid = boundSolid(facesM);
+	const block = materials.find((piece) => solidsOverlap(solid, boundSolid(piece.facesM)));
 	if (block) return `Support clearance blocked by ${block.body}`;
 	return {
 		id,

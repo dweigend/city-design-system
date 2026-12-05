@@ -31,25 +31,37 @@ export function readSpanAttachments(state: BodyState) {
 	];
 }
 
-function readRun({ state, site }: Launch, params: Params) {
+function readSpanPorts({ state, site }: Launch, ends: Params['ends']): PortPair | undefined {
 	const ports = readPortIndex(state.bodies);
-	const [a, b] = params.ends.map((ref) => ports.get(readPortKey(ref)));
-	if (!a || !b || [a, b].some(({ owner, role }) => site.occupancy.get(role.cell) !== owner))
-		return 'Span has a missing or rejected port';
-	const pair: PortPair = [a, b];
+	const rejected = new Set(
+		state.cutPorts?.flatMap(({ source, status }) =>
+			status === 'rejected' ? [readPortKey(source)] : []
+		)
+	);
+	const [start, end] = ends.map((ref) => {
+		const key = readPortKey(ref);
+		const port = ports.get(key);
+		if (port && !rejected.has(key) && site.occupancy.get(port.role.cell) === port.owner)
+			return port;
+	});
+	if (start && end) return [start, end];
+}
+
+function readRun({ state, site }: Launch, params: Params, pair: PortPair) {
 	const materials = readBodyMaterials(state);
 	const complex = materials.find((solid) => !validateSpanSolid(solid));
 	if (complex) return `No convex clearance pieces for ${complex.body}`;
 	const occupied = [...materials, ...readSpanAttachments(state)];
 	const span = buildBodySpan(pair, params, occupied);
 	if (typeof span === 'string') return span;
-	if (state.spans?.some(({ link }) => link.id === span.id)) return 'Duplicate span';
+	if (state.spans?.some(({ link }) => link.id === span.id))
+		return { ok: false as const, code: 'invalid-parameters', message: 'Duplicate span' };
 	const supports: ResolvedSpanSupport[] = [];
 	for (const [i, seat] of span.seats.entries()) {
 		const id = `${span.id}/support/${i}`;
 		const support = resolveSpanSupport(
 			id,
-			createSpanSeat(span.id, id, a.role.cell, seat),
+			createSpanSeat(span.id, id, pair[0].role.cell, seat),
 			{ ...site, bodies: state.bodies },
 			[...occupied, ...span.material, ...supports.map(({ material }) => material)]
 		);
@@ -98,7 +110,15 @@ function applySpan(
 			code: 'invalid-parameters',
 			message: 'Expected versioned span and two port addresses'
 		};
-	const run = readRun(input, params as Params);
+	const pair = readSpanPorts(input, params.ends);
+	if (!pair)
+		return {
+			ok: false as const,
+			code: 'cut-port-rejected',
+			message: 'Span has a missing or rejected port'
+		};
+	const run = readRun(input, params as Params, pair);
+	if (typeof run !== 'string' && run.ok === false) return run;
 	const state =
 		typeof run === 'string'
 			? {
@@ -139,7 +159,7 @@ export const bodySpanOp = {
 			writes: Array.isArray(ends) ? bodyKeys(...ends.map((end) => end?.module)) : 'all'
 		};
 	},
-	version: '3',
+	version: '4',
 	ports: { inputs: ['state', 'site', 'span'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [

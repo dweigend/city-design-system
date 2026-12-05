@@ -421,17 +421,20 @@ describe('the body study sidebars', () => {
 		);
 
 	test(
-		'every pierce facet choice draws a valid tower study and the ends differ',
+		'with piercing off every facet choice draws its locked count and the ends differ',
 		() => {
 			const seed = pierceAcceptance.pierceChangeSeed;
 			const prints = defaults.pierceStudyFacets.map((facets) => {
-				const study = readPierceStudy(seed, { core: 'tower', facets });
+				const study = readPierceStudy(seed, { core: 'tower', facets, selection: 'off' });
+				expect(study.choices.facets).toBe(facets);
 				return [facets, print(study.geometry)] as const;
 			});
 			expect(prints[0][1]).not.toBe(prints.at(-1)?.[1]);
 			for (const value of pierceSeeds)
 				for (const facets of defaults.pierceStudyFacets)
-					expect(() => readPierceStudy(value, { core: 'tower', facets })).not.toThrow();
+					expect(
+						readPierceStudy(value, { core: 'tower', facets, selection: 'off' }).choices.facets
+					).toBe(facets);
 		},
 		sweepMs
 	);
