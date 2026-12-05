@@ -1,6 +1,7 @@
 import type { StudySpecimen } from './specimen';
 import { th14 } from './th-14';
 import { th26 } from './th-26';
+import { th10LabSpecimens } from './lab/th-10';
 
 export {
 	createSpecimenDoc,
@@ -16,7 +17,7 @@ export {
 } from './specimen';
 
 /** Fixed test-house examples, addressed by `/architecture/modules?specimen=<id>` (#186, #205). */
-export const studySpecimens: readonly StudySpecimen[] = [th14, th26];
+export const studySpecimens: readonly StudySpecimen[] = [th14, th26, ...th10LabSpecimens];
 
 /** The registered specimen with this id, or nothing for an unknown or missing id. */
 export function readStudySpecimen(id: string | null | undefined): StudySpecimen | undefined {

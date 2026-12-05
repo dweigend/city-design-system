@@ -25,7 +25,7 @@ function readSpecimenFocus(
 ): Bounds3 | undefined {
 	const pad = specimen.camera.marginM;
 	const stair = run?.route && bounds(run.route);
-	const all = [massing, stair].filter((box): box is Bounds3 => box !== undefined);
+	const all = [massing, stair, specimen.extras?.bounds].filter((box): box is Bounds3 => box !== undefined);
 	if (!all.length) return undefined;
 	const corners = all.flatMap(({ min, max }) => [min, max]);
 	const box = bounds(corners);
@@ -77,8 +77,9 @@ export class SpecimenStudy {
 		const state = { occupancy, placed, counter: 1 };
 		const view = { ...this.#view, system: this.specimen.system };
 		return [
-			...projectStudy(site, state, view, run, geometry),
-			...(run.stair ? projectExternalStair(run.stair, this.specimen.stair?.tone) : [])
+			...(this.specimen.extras ? [] : projectStudy(site, state, view, run, geometry)),
+			...(run.stair ? projectExternalStair(run.stair, this.specimen.stair?.tone) : []),
+			...(this.specimen.extras?.drawables ?? [])
 		];
 	});
 

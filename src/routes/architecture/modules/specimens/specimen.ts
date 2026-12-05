@@ -1,5 +1,6 @@
 import type { GraphDoc } from '../../../../lib/core/dataflow';
-import { readVertexMean } from '../../../../lib/core/geometry';
+import { readVertexMean, type Bounds3 } from '../../../../lib/core/geometry';
+import type { Drawable } from '../../../../lib/scene/surface';
 import { required } from '../../../../lib/core/invariant';
 import { readBayCells, type CellRef } from '../../../../lib/domain/address-space';
 import type { Parcel } from '../../../../lib/domain/cell-space';
@@ -59,6 +60,8 @@ export type StudySpecimen = Readonly<{
 	system: string;
 	bodies: readonly SpecimenBody[];
 	stair?: SpecimenStair;
+	/** Lab-only model parts drawn beside the massing, with their bounds for the camera. */
+	extras?: Readonly<{ drawables: readonly Drawable[]; bounds: Bounds3 }>;
 	camera: Readonly<{
 		bearingRad: number;
 		elevationRad: number;
