@@ -20,12 +20,8 @@ describe('study specimens', () => {
 			expect(run.gravity.status).toBe('routed');
 			expect(run.gravity.unsupported).toEqual([]);
 			expect(run.gravity.balanced).toBe(true);
-			expect(run.stair.parts.map(({ slot }) => slot)).toContain('stairs');
-			expect(run.loadGraph.joints.length).toBeGreaterThan(run.graph.joints.length);
-			console.log(
-				specimen.id,
-				run.route.map((p) => p.map((v) => +v.toFixed(2)).join(',')).join(' | ')
-			);
+			expect(run.stair?.parts.map(({ slot }) => slot)).toContain('stairs');
+			expect(run.loadGraph?.joints.length).toBeGreaterThan(run.graph.joints.length);
 		});
 
 	test('th-26 switches its plinth and rail live', () => {
@@ -38,7 +34,52 @@ describe('study specimens', () => {
 		);
 		const outcome = prepared.evaluate(bare);
 		if (!outcome.ok) throw new Error(outcome.message);
-		expect(outcome.value.stair.parts.map(({ slot }) => slot)).toEqual(['stairs']);
+		expect(outcome.value.stair?.parts.map(({ slot }) => slot)).toEqual(['stairs']);
 		expect(outcome.value.gravity.status).toBe('routed');
+	});
+	test('a stairless specimen runs the shared projection pipeline without a dummy stair', () => {
+		const prepared = prepareSpecimen({ ...studySpecimens[1], stair: undefined });
+		expect(prepared.doc.nodes.some(({ op }) => op === 'external-stair')).toBe(false);
+		const outcome = prepared.evaluate(prepared.doc);
+		if (!outcome.ok) throw new Error(outcome.message);
+		expect(outcome.value.site.space.cells.length).toBeGreaterThan(0);
+		expect(outcome.value.graph.joints.length).toBeGreaterThan(0);
+		expect(outcome.value.gravity.status).toBe('routed');
+		expect(outcome.value.stair).toBeUndefined();
+		expect(outcome.value.route).toBeUndefined();
+	});
+
+	test('imported graphs must bind every output required by a specimen view', () => {
+		const { doc, evaluate } = prepareSpecimen(studySpecimens[0]);
+		for (const name of [
+			'site',
+			'occupancy',
+			'placed',
+			'connections',
+			'foundations',
+			'layout',
+			'graph',
+			'loads',
+			'gravity',
+			'stair',
+			'route',
+			'loadGraph'
+		]) {
+			const outputs = { ...doc.outputs };
+			delete outputs[name];
+			expect(evaluate({ ...doc, outputs })).toMatchObject({
+				ok: false,
+				code: 'invalid-document',
+				outputName: name
+			});
+		}
+		expect(
+			evaluate({ ...doc, outputs: { ...doc.outputs, layout: doc.outputs.gravity } })
+		).toMatchObject({
+			ok: false,
+			code: 'output-kind-mismatch',
+			outputName: 'layout'
+		});
+		expect(evaluate(doc).ok).toBe(true);
 	});
 });

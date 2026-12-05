@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test';
 import { example } from './example';
 import type { Vec3 } from '../../core/geometry';
-import { createStairObject, createWalkwayObject, validateStairEdge } from './index';
+import {
+	createExternalStairObject,
+	createStairObject,
+	createWalkwayObject,
+	validateStairEdge
+} from './index';
 
 test('records two attachment positions and separates deck, bearing and stair roles', () => {
 	const { deck, stair } = example();
@@ -77,3 +82,22 @@ test.each([validateStairEdge, createStairObject, createWalkwayObject])(
 		}
 	}
 );
+
+test('the first rising rail segment keeps its start post after an undrawn approach', () => {
+	const flight = [
+		[0, 0, 0],
+		[5, 0, 3],
+		[7, 0, 3]
+	] as const;
+	const make = (points: readonly Vec3[]) =>
+		createExternalStairObject({
+			id: 'external',
+			points,
+			widthM: 1.6,
+			groundZ: 0,
+			rail: 'left'
+		}).parts.find(({ slot }) => slot === 'stair-rail');
+	const rail = make(flight);
+	expect(rail).toBeDefined();
+	expect(make([[-5, 0, 0], ...flight])).toEqual(rail);
+});

@@ -104,10 +104,8 @@ function mean(points: readonly Vec3[]): Vec3 {
 	return scaled(points.reduce(sum), 1 / points.length);
 }
 
-/** Appends one closed hexahedron given its top and bottom corner loops, faces turned outward. */
-function appendBlock(body: Mesh, top: readonly Vec3[], bottom: readonly Vec3[]) {
-	const centre = mean([...top, ...bottom]);
-	const faces = [
+function readBlockFaces(top: readonly Vec3[], bottom: readonly Vec3[]) {
+	return [
 		top,
 		bottom,
 		...top.map((point, i) => {
@@ -115,6 +113,12 @@ function appendBlock(body: Mesh, top: readonly Vec3[], bottom: readonly Vec3[]) 
 			return [point, top[j], bottom[j], bottom[i]];
 		})
 	];
+}
+
+/** Appends one closed hexahedron given its top and bottom corner loops, faces turned outward. */
+function appendBlock(body: Mesh, top: readonly Vec3[], bottom: readonly Vec3[]) {
+	const centre = mean([...top, ...bottom]);
+	const faces = readBlockFaces(top, bottom);
 	const positions: number[] = [];
 	const indices: number[] = [];
 	for (const face of faces) {
@@ -154,6 +158,7 @@ function drawRail(body: Mesh, run: ExternalStairRun, side: StairRailSide) {
 	const line = railLine(points, run.widthM, side);
 	const lift = (point: Vec3): Vec3 => [point[0], point[1], point[2] + defaults.railHeightM];
 	const bar = defaults.railBarM;
+	let lastDrawn = -1;
 	for (let i = 1; i < line.length; i++) {
 		const a = line[i - 1];
 		const b = line[i];
@@ -162,7 +167,7 @@ function drawRail(body: Mesh, run: ExternalStairRun, side: StairRailSide) {
 		const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
 		const posts = Math.max(1, Math.ceil(span / defaults.railPostSpacingM));
 		for (let k = 0; k <= posts; k++) {
-			if (k === 0 && i > 1) continue;
+			if (k === 0 && lastDrawn === i - 1) continue;
 			const t = k / posts;
 			const foot: Vec3 = [
 				a[0] + (b[0] - a[0]) * t,
@@ -171,7 +176,63 @@ function drawRail(body: Mesh, run: ExternalStairRun, side: StairRailSide) {
 			];
 			body.append(squareSegment(foot, lift(foot), bar));
 		}
+		lastDrawn = i;
 	}
+}
+
+const planOnly = /* Exact arithmetic: a footprint has zero thickness. */ 0;
+
+function readEnvelope(
+	route: readonly Vec3[],
+	index: number,
+	widthM: number,
+	groundZ: number,
+	plinth: boolean
+) {
+	const a = route[index - 1];
+	const b = route[index];
+	const rise = Math.abs(b[2] - a[2]);
+	const high = Math.max(a[2], b[2]);
+	// Reserve the approach on the ground, and bound a rising tread by one riser above its nosings.
+	const approach = !above(a, groundZ) && !above(b, groundZ);
+	const rim = (i: number) => readRibbonRim(route, i, widthM, planOnly).slice(0, 2);
+	const ring = [...rim(index - 1), ...rim(index).reverse()];
+	const top = ring.map(([x, y, z]): Vec3 => [
+		x,
+		y,
+		approach
+			? groundZ + defaults.deckThicknessM
+			: Math.min(high, z + Math.min(rise, defaults.stairRiseM))
+	]);
+	const base = ring.map(([x, y, z]): Vec3 => [
+		x,
+		y,
+		approach || plinth ? groundZ : z - defaults.deckThicknessM
+	]);
+	return readBlockFaces(top, base);
+}
+
+/** Reads clearance envelopes for the flights, landings, ground approaches and optional plinth. */
+export function readExternalStairEnvelopes(run: ExternalStairRun) {
+	checkRun(run);
+	const { points, widthM, groundZ, plinth = false } = run;
+	return points.slice(1).flatMap((b, i) => {
+		const a = points[i];
+		const swept = readEnvelope(points, i + 1, widthM, groundZ, plinth);
+		// Flights also have square ends at their treads and stringers.
+		return level(a, b)
+			? [swept]
+			: [
+					swept,
+					readEnvelope(
+						[a, b],
+						/* Exact arithmetic: end index of a two-point flight. */ 1,
+						widthM,
+						groundZ,
+						false
+					)
+				];
+	});
 }
 
 /** Builds one external stair run with treads, landings, stringers and, optionally, a solid plinth

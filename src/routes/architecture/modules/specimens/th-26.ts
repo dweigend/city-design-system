@@ -24,12 +24,12 @@ export const th26: StudySpecimen = {
 		widthM: 1.6,
 		plinth: true,
 		rail: true,
+		tone: 'ochre',
 		stops: [
 			{ module: 'cube', cell: [-1, -1], level: 0, facing: '-y' },
 			{ module: 'house', cell: [1, -1], level: 1, facing: '-y' }
 		]
 	},
-	tone: 'ochre',
 	camera: {
 		bearingRad: -Math.PI / 4,
 		elevationRad: Math.PI / 6,

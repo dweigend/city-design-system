@@ -69,7 +69,7 @@ const stairPlan: PlanInput = {
 		variant: 'square',
 		seed: 1,
 		parameters: { cellSize: 5 },
-		site: { origin: [0, 0], bearing: 0, length: 20, width: 10 },
+		site: { origin: [0, 0], bearing: 0, length: 20, width: 20 },
 		heightAt: () => 0
 	}),
 	levels: 3
@@ -84,7 +84,7 @@ function stairStop(
 ): StairStop {
 	const column = site.columns.find(({ corners }) => {
 		const [cx, cy] = readVertexMean(corners.map(({ position }) => position));
-		return Math.abs(cx - x) < 1 && cy < 0;
+		return Math.abs(cx - x) < 1 && Math.abs(cy + 2.5) < 1;
 	});
 	if (!column) throw new Error(`Expected a front column at ${x}`);
 	const cells = new Set(
@@ -109,7 +109,10 @@ export function externalStairExample(figure: 'straight' | 'corner' = 'straight')
 	if (!built?.ok) throw new Error('Expected the fixed stair site');
 	const site = built.value;
 	const occupancy = new Map<string, string>();
-	for (const column of site.columns)
+	for (const column of site.columns.filter(({ corners }) => {
+		const [, y] = readVertexMean(corners.map(({ position }) => position));
+		return Math.abs(y) < 5;
+	}))
 		for (const level of [0, 1])
 			for (const { id } of readBayCells(site.space, `${column.planCellId}/level/${level}`))
 				occupancy.set(id, 'row');

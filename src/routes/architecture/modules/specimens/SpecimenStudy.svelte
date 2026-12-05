@@ -51,9 +51,12 @@
 				fit={study.fit}
 				flushOnShow
 				dragSlopPx={defaults.clickSlopPx}
-				label={`Test house ${specimen.id}: module bodies and their external stair`}
+				label={`Test house ${specimen.id}: ${specimen.title}`}
 			/>
 			{@render quickBar?.()}
+			{#if panel !== 'graph' && study.diagnostics[0]}
+				<p class="small demo-diagnostic" role="status">{study.diagnostics[0].message}</p>
+			{/if}
 			{#if panel === 'graph' && graphPanel}
 				{#await graphPanel then { default: GraphPanel }}
 					<GraphPanel
@@ -74,23 +77,35 @@
 		<IconButton icon="workflow" label="Graph" expanded={panel === 'graph'} onclick={toggleGraph} />
 	{/snippet}
 	{#snippet primary()}
+		{#if study.hasStairControls}
+			<div class="cluster sidebar-row">
+				<ToggleGroup
+					label="Stair"
+					items={figureItems}
+					bind:value={() => study.figure, (value: string) => study.setStair('figure', value)}
+				/>
+			</div>
+		{/if}
 		<div class="cluster sidebar-row">
-			<ToggleGroup
-				label="Stair"
-				items={figureItems}
-				bind:value={() => study.figure, (value: string) => study.setStair('figure', value)}
-			/>
-		</div>
-		<div class="cluster sidebar-row">
-			<Switch
-				label="Plinth"
-				bind:checked={() => study.plinth, (value: boolean) => study.setStair('plinth', value)}
-			/>
-			<Switch
-				label="Rail"
-				bind:checked={() => study.rail, (value: boolean) => study.setStair('rail', value)}
-			/>
+			{#if study.hasStairControls}
+				<Switch
+					label="Plinth"
+					bind:checked={() => study.plinth, (value: boolean) => study.setStair('plinth', value)}
+				/>
+				<Switch
+					label="Rail"
+					bind:checked={() => study.rail, (value: boolean) => study.setStair('rail', value)}
+				/>
+			{/if}
 			<Button label="Reset" onclick={() => study.reset()} />
+			<span class="quick-bar-twin">
+				<IconButton
+					icon="workflow"
+					label="Graph"
+					expanded={panel === 'graph'}
+					onclick={toggleGraph}
+				/>
+			</span>
 		</div>
 	{/snippet}
 </DemoShell>

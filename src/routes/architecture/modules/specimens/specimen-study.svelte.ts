@@ -24,7 +24,7 @@ function readSpecimenFocus(
 	run: SpecimenRun | undefined
 ): Bounds3 | undefined {
 	const pad = specimen.camera.marginM;
-	const stair = run && bounds(run.route);
+	const stair = run?.route && bounds(run.route);
 	const all = [massing, stair].filter((box): box is Bounds3 => box !== undefined);
 	if (!all.length) return undefined;
 	const corners = all.flatMap(({ min, max }) => [min, max]);
@@ -36,9 +36,8 @@ function readSpecimenFocus(
 	};
 }
 
-/** One fixed test-house specimen on the study stage. Its graph document is the shared pipeline
- * with an external stair node; the sidebar and the graph panel edit the same document, and the
- * stage follows every change. A failing document keeps the last good run and reports why. */
+/** One fixed test-house specimen on the study stage. The sidebar and graph panel edit the
+ * same document. A failing document keeps the last good run and reports why. */
 export class SpecimenStudy {
 	readonly specimen: StudySpecimen;
 	readonly canonicalDoc: GraphDoc;
@@ -59,9 +58,9 @@ export class SpecimenStudy {
 		return this.#lastGood;
 	});
 	readonly diagnostics = $derived(this.#outcome.ok ? [] : [readStudyDiagnostic(this.#outcome)]);
-	readonly #stair = $derived(
-		record(this.doc.nodes.find(({ op }) => op === 'external-stair')?.params)
-	);
+	readonly #stairNode = $derived(this.doc.nodes.find(({ op }) => op === stairNode));
+	readonly hasStairControls = $derived(this.#stairNode !== undefined);
+	readonly #stair = $derived(record(this.#stairNode?.params));
 	readonly figure = $derived((this.#stair.figure as ExternalStairFigure) ?? 'straight');
 	readonly plinth = $derived(this.#stair.plinth === true);
 	readonly rail = $derived(this.#stair.rail === true);
@@ -70,24 +69,25 @@ export class SpecimenStudy {
 	readonly drawables = $derived.by((): Drawable[] => {
 		const run = this.run;
 		if (!run) return [];
-		const { site, occupancy } = this.#prepared;
+		const { site, occupancy, placed } = run;
 		const geometry = {
 			...readStudyGeometry(site, occupancy, undefined, run.foundations),
 			growth: []
 		};
-		const state = { occupancy, placed: run.placed ?? [], counter: 1 };
+		const state = { occupancy, placed, counter: 1 };
 		const view = { ...this.#view, system: this.specimen.system };
 		return [
 			...projectStudy(site, state, view, run, geometry),
-			...projectExternalStair(run.stair, this.specimen.tone)
+			...(run.stair ? projectExternalStair(run.stair, this.specimen.stair?.tone) : [])
 		];
 	});
 
 	#focus: Bounds3 | undefined;
 	readonly fit = $derived.by((): ViewFit => {
-		const { site, occupancy } = this.#prepared;
-		const massing = readStudyFocus(site, occupancy, this.run?.foundations);
-		const next = readSpecimenFocus(this.specimen, massing, this.run);
+		const run = this.run;
+		const { site, occupancy } = run ?? this.#prepared;
+		const massing = readStudyFocus(site, occupancy, run?.foundations);
+		const next = readSpecimenFocus(this.specimen, massing, run);
 		if (JSON.stringify(next) !== JSON.stringify(this.#focus)) this.#focus = next;
 		const { bearingRad, elevationRad, fill, zoom } = this.specimen.camera;
 		return {
@@ -101,7 +101,7 @@ export class SpecimenStudy {
 
 	/** Writes one parameter of the stair node, as the graph inspector does. */
 	setStair(key: 'figure' | 'plinth' | 'rail' | 'widthM', value: unknown) {
-		const node = this.doc.nodes.find(({ op }) => op === stairNode);
+		const node = this.#stairNode;
 		if (node) this.doc = setNodeParameter(this.doc, node.id, key, value);
 	}
 

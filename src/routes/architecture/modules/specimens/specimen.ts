@@ -43,7 +43,11 @@ export type SpecimenStop = Readonly<{
 /** The scene finish of the stair, chosen to sit beside its reference (#212). */
 export type SpecimenStairTone = 'ink' | 'ochre';
 
-/** One fixed test-house example: seed, plan, massing, stair node and camera (#205). */
+/** A specimen's external stair and its optional model finish. */
+export type SpecimenStair = Omit<ExternalStairParameters, 'stops'> &
+	Readonly<{ stops: readonly SpecimenStop[]; tone?: SpecimenStairTone }>;
+
+/** One fixed test-house example with its plan, massing, camera and optional stair. */
 export type StudySpecimen = Readonly<{
 	id: string;
 	title: string;
@@ -54,8 +58,7 @@ export type StudySpecimen = Readonly<{
 	storeys: number;
 	system: string;
 	bodies: readonly SpecimenBody[];
-	stair: Omit<ExternalStairParameters, 'stops'> & Readonly<{ stops: readonly SpecimenStop[] }>;
-	tone: SpecimenStairTone;
+	stair?: SpecimenStair;
 	camera: Readonly<{
 		bearingRad: number;
 		elevationRad: number;
@@ -103,8 +106,12 @@ export function createSpecimenPlan(specimen: StudySpecimen): PlanInput {
 	};
 }
 
-/** The canonical pipeline of the specimen, its stair node holding the resolved level ports. */
-export function createSpecimenDoc(specimen: StudySpecimen, stops: readonly StairStop[]): GraphDoc {
+/** The specimen's canonical pipeline, with resolved level ports for its stair when present. */
+export function createSpecimenDoc(
+	specimen: StudySpecimen,
+	stops: readonly StairStop[] = []
+): GraphDoc {
+	const { stair } = specimen;
 	return createArchitecturePipelineDoc({
 		addressSpace: {
 			lattice: specimen.lattice,
@@ -113,7 +120,16 @@ export function createSpecimenDoc(specimen: StudySpecimen, stops: readonly Stair
 		},
 		suggestions: false,
 		system: specimen.system,
-		stair: { ...specimen.stair, stops }
+		...(stair && {
+			stair: {
+				id: stair.id,
+				figure: stair.figure,
+				...(stair.widthM !== undefined && { widthM: stair.widthM }),
+				...(stair.plinth !== undefined && { plinth: stair.plinth }),
+				...(stair.rail !== undefined && { rail: stair.rail }),
+				stops
+			}
+		})
 	});
 }
 
@@ -166,7 +182,7 @@ export function readSpecimenStops(
 	bodies: readonly ModuleBody[] = readModuleBodies(site, readSpecimenOccupancy(site, specimen))
 ): StairStop[] {
 	const plan = readPlanCells(site, specimen.site.cellSizeM);
-	return specimen.stair.stops.map(({ module, cell, level, facing, at }) => {
+	return (specimen.stair?.stops ?? []).map(({ module, cell, level, facing, at }) => {
 		const column = required(plan.get(`${cell[0]},${cell[1]}`), `stop cell ${cell.join(',')}`);
 		const cells = new Set(readBayCells(site.space, `${column}/level/${level}`).map(({ id }) => id));
 		const [dx, dy] = facings[facing];

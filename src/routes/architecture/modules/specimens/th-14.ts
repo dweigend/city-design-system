@@ -24,12 +24,12 @@ export const th14: StudySpecimen = {
 		widthM: 1.6,
 		plinth: false,
 		rail: false,
+		tone: 'ink',
 		stops: [
 			{ module: 'band', cell: [0, -2], level: 3, facing: '-y' },
 			{ module: 'band', cell: [-1, -2], level: 2, facing: '-x' },
 			{ module: 'upper', cell: [-1, 1], level: 4, facing: '-x' }
 		]
 	},
-	tone: 'ink',
 	camera: { bearingRad: -Math.PI / 5, elevationRad: Math.PI / 6, fill: 0.96, zoom: 1.2, marginM: 1 }
 };

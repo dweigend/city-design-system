@@ -1,6 +1,6 @@
 import { externalStair } from '../../../config/architecture-growth';
 import type { Op } from '../../core/dataflow';
-import type { Vec2, Vec3 } from '../../core/geometry';
+import { readVertexMean, type Vec2, type Vec3 } from '../../core/geometry';
 import type { PlaceableObject } from '../../core/object';
 import {
 	readPortIndex,
@@ -20,6 +20,7 @@ import {
 	type StructuralMember
 } from '../../domain/structure';
 import type { BearingLayout, StructuralLoadCase, StructureSite } from '../architecture-structure';
+import { readStairObstruction } from './stair-clearance';
 
 /** A level port: a side port of a module and the level of its face the stair lands on. */
 export type StairStop = PortRef & Readonly<{ at?: 'floor' | 'top' }>;
@@ -79,9 +80,9 @@ function readStops(
 	{ figure, stops }: ExternalStairParameters,
 	widthM: number
 ): Stop[] | Failure {
-	if (!Array.isArray(stops) || stops.length < 2)
+	const stopCount = Array.isArray(stops) ? stops.length : 0;
+	if (stopCount < /* Exact arithmetic: a flight needs both ends. */ 2)
 		return fail('invalid-stop', 'An external stair needs two level ports');
-	const chosen = figure === 'straight' ? [stops[0], stops[stops.length - 1]] : stops;
 	const ports = readPortIndex(site.bodies);
 	const offset = externalStair.stairFacadeGapM + half(widthM);
 	const read = (stop: StairStop): Stop | Failure => {
@@ -91,27 +92,55 @@ function readStops(
 			?.patches.find(({ id }) => id === stop.socket);
 		if (!port || !patch || port.role.facing !== 'side')
 			return fail('invalid-stop', `No exposed side port ${stop.module}/${stop.socket}`);
+		if (port.role.across !== null && site.occupancy.has(port.role.across))
+			return fail(
+				'unreachable-stop',
+				`The face at ${stop.module}/${stop.socket} is blocked by an occupied cell`
+			);
 		const heights = patch.loop.map((point) => point[2]);
 		const normal = unit([port.frame.normal[0], port.frame.normal[1]]);
 		const [x, y] = port.frame.origin;
+		const [faceX, faceY] = readVertexMean(patch.loop);
+		// Ports sit on inset bodies. Keep the stair clear of the full occupied cell envelope.
+		const faceOffset = dot(minus([faceX, faceY], [x, y]), normal);
 		return {
 			port,
 			normal,
-			point: plus([x, y], normal, offset),
+			point: plus([x, y], normal, faceOffset + offset),
 			z: stop.at === 'top' ? Math.max(...heights) : Math.min(...heights)
 		};
 	};
-	const resolved = chosen.map(read);
-	const failure = resolved.find((stop): stop is Failure => 'ok' in stop);
-	return failure ?? (resolved as Stop[]);
+	const resolved: Stop[] = [];
+	for (const stop of stops) {
+		const next = read(stop);
+		if ('ok' in next) return next;
+		const previous = resolved.at(-1);
+		if (previous && Math.hypot(...minus(next.point, previous.point)) <= tolerance)
+			return fail('invalid-stop', 'Consecutive stair stops need horizontal run length');
+		resolved.push(next);
+	}
+	if (figure !== 'straight') return resolved;
+	const [first] = resolved;
+	if (!resolved.every((stop) => sharesFacade(first, stop)))
+		return fail(
+			'unreachable-stop',
+			'Straight stair stops must share one facade plane and outward direction'
+		);
+	return [first, resolved[resolved.length - 1]];
+}
+
+function sharesFacade(a: Stop, b: Stop) {
+	return (
+		Math.hypot(...minus(a.normal, b.normal)) <= tolerance &&
+		Math.abs(dot(minus(b.point, a.point), a.normal)) <= tolerance
+	);
 }
 
 /** The plan path between two stops: straight along one facade or around one corner. */
 function readPairPath(a: Stop, b: Stop): Vec2[] | Failure {
 	const alignment = dot(a.normal, b.normal);
 	if (alignment > 1 - tolerance) {
-		if (Math.abs(dot(minus(b.point, a.point), a.normal)) <= externalStair.stairFacadeGapM)
-			return [a.point, b.point];
+		if (sharesFacade(a, b)) return [a.point, b.point];
 		return fail('unreachable-stop', 'Two stops on parallel faces must share the facade plane');
 	}
 	if (Math.abs(alignment) > tolerance)
@@ -198,6 +227,8 @@ function readPairRoute(a: Stop, b: Stop): Vec3[] | Failure {
 	const path = readPairPath(a, b);
 	if ('ok' in path) return path;
 	const stations = readStations(path);
+	if (stations[stations.length - 1] <= tolerance)
+		return fail('invalid-stop', 'Consecutive stair stops need horizontal run length');
 	const knots = readKnots(a, b, stations);
 	if ('ok' in knots) return knots;
 	const marks = [...new Set([...stations, ...knots.map(([s]) => s)])].sort((x, y) => x - y);
@@ -251,7 +282,7 @@ function readStairStructure(
 	route: readonly Vec3[],
 	stops: readonly (Stop & { index: number })[],
 	{ plinth, widthM }: { plinth: boolean; widthM: number }
-): StructuralLoadCase {
+): StructuralLoadCase | Failure {
 	const groundZ = input.site.site.lattice.datumZ;
 	const grounded = (point: Vec3) => point[2] <= groundZ + tolerance;
 	const joints: StructuralJoint[] = route.map((position, i) => ({
@@ -289,15 +320,19 @@ function readStairStructure(
 			if (grounded(route[index])) continue;
 			const host = input.layout.cellJoints.get(port.role.cell) ?? [];
 			const candidates = input.graph.joints.filter(({ id: joint }) => host.includes(joint));
-			const anchor = nearest(route[index], candidates.length ? candidates : input.graph.joints);
-			if (anchor)
-				members.push({
-					id: `${id}/bracket/${index}`,
-					from: joints[index].id,
-					to: anchor.id,
-					role: 'beam',
-					section: 'light'
-				});
+			const anchor = nearest(route[index], candidates);
+			if (!anchor)
+				return fail(
+					'unreachable-stop',
+					`No bearing joint on host cell ${port.role.cell} for the stair bracket`
+				);
+			members.push({
+				id: `${id}/bracket/${index}`,
+				from: joints[index].id,
+				to: anchor.id,
+				role: 'beam',
+				section: 'light'
+			});
 		}
 	const added = new Map<string, number>();
 	for (let i = 1; i < route.length; i++) {
@@ -326,23 +361,32 @@ export function buildExternalStair(
 	parameters: ExternalStairParameters
 ): Readonly<{ ok: true; value: ExternalStairResult }> | Failure {
 	const widthM = parameters.widthM ?? externalStair.externalStairWidthM;
-	if (!(widthM > 0)) return fail('invalid-stop', 'An external stair needs a positive width');
+	if (!(widthM > 0) || !Number.isFinite(widthM))
+		return fail('invalid-stop', 'An external stair needs a positive width');
 	const stops = readStops(input, parameters, widthM);
 	if ('ok' in stops) return stops;
 	const resolved = readRoute(stops);
 	if ('ok' in resolved) return resolved;
 	const { route, marks } = resolved;
 	const plinth = parameters.plinth === true;
-	const stair = createExternalStairObject({
+	const run = {
 		id: parameters.id,
 		points: route,
 		widthM,
 		groundZ: input.site.site.lattice.datumZ,
 		plinth,
 		...(parameters.rail && { rail: readRailSide(route, stops[0]) })
-	});
+	};
+	const obstruction = readStairObstruction(input.site, run);
+	if (obstruction !== undefined)
+		return fail(
+			'unreachable-stop',
+			`The stair run or landing intersects occupied cell ${obstruction}`
+		);
 	const indexed = stops.map((stop, i) => ({ ...stop, index: marks[i] }));
 	const structure = readStairStructure(input, parameters.id, route, indexed, { plinth, widthM });
+	if ('ok' in structure) return structure;
+	const stair = createExternalStairObject(run);
 	return { ok: true, value: { stair, route, ...structure } };
 }
 
@@ -353,7 +397,7 @@ export const externalStairOp = Object.freeze({
 		inputs: Object.freeze(['site', 'layout', 'graph', 'loads', 'transfers']),
 		outputs: Object.freeze(['stair', 'route', 'graph', 'loads', 'transfers'])
 	}),
-	version: '1',
+	version: '2',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },

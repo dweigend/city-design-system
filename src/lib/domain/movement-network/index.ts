@@ -155,6 +155,8 @@ export {
 export {
 	/** Builds one external run with treads, landings, stringers, an optional plinth and rail. */
 	createExternalStairObject,
+	/** Reads the footprints and vertical clearance envelopes of an external stair. */
+	readExternalStairEnvelopes,
 	/** Fits the risers and treads of one flight to its rise within a facade length. */
 	readStairFlight,
 	/** A centerline run whose level pieces are landings and inclined pieces flights. */
