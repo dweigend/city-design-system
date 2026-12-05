@@ -1,6 +1,6 @@
 import type { Op } from '../../core/dataflow';
 import {
-	resolveBodyFrame,
+	buildBodyFrame,
 	fitModuleBody,
 	worldBodyFrame,
 	type ModuleBody,
@@ -50,7 +50,7 @@ export const bodyFrameOp = {
 				`Unresolved parent ${params.parent} for frame ${params.frame}; check frame order and cycles`
 			);
 		try {
-			const frame = resolveBodyFrame(params, parent);
+			const frame = buildBodyFrame(params, parent);
 			return {
 				ok: true,
 				value: { ...state, frames: new Map(state.frames).set(frame.frame, frame) }

@@ -89,7 +89,7 @@ export {
 	/** Whether a body is physically placed in a named frame. */
 	hasLocalBodyFrame,
 	/** Composes a validated child frame after its parent. */
-	resolveBodyFrame,
+	buildBodyFrame,
 	/** Maps a local point to world metres, including the frame translation. */
 	readBodyFramePoint,
 	/** Reserved identity transform. */

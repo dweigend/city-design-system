@@ -29,7 +29,7 @@ export function isIdentityBodyFrame(frame: ResolvedBodyFrame) {
 }
 
 /** Composes around the child pivot in parent metres, translating after the local turn. */
-export function resolveBodyFrame(
+export function buildBodyFrame(
 	{ frame, parent, pivotM, offsetM, yawRad }: BodyFrameParameters,
 	base: ResolvedBodyFrame
 ): ResolvedBodyFrame {
