@@ -125,7 +125,7 @@ export const settings = defineSettings({
 		rationale: 'Keeps connector ends out of the face planes, which removes seam flicker.'
 	},
 	carrierSectionMarginM: {
-		value: 6,
+		value: 3,
 		unit: 'm',
 		meaning: 'Ground shown around either side of the occupied carrier footprint',
 		rationale: 'Keeps subsurface details readable at model scale on broad carrier grids.'
@@ -168,6 +168,21 @@ export const settings = defineSettings({
 		rationale: 'Keeps the plinth edge under the house in view without framing the whole plot.',
 		bounds: { min: 0 }
 	},
+	showcaseCoreReachM: {
+		value: 5.5,
+		unit: 'm',
+		meaning:
+			'Largest distance from the datum to a column centre in the core of the carrier showcase',
+		rationale:
+			'Takes the four central squares, the central hexagon or the inner ring of polar sectors.'
+	},
+	showcaseRingReachM: {
+		value: 11,
+		unit: 'm',
+		meaning:
+			'Largest distance from the datum to a column centre in the ring of the carrier showcase',
+		rationale: 'Adds the first ring of neighbours, with the diagonal squares, around every core.'
+	},
 	fitFill: {
 		value: 0.82,
 		unit: 'ratio',
@@ -191,3 +206,37 @@ export const examplePreset = {
 	float: { seam: 1, side: 'west', storeys: [1] },
 	tower: { seam: 2, side: 'east', storeys: [0, 1] }
 } as const;
+
+/** One showcase on a carrier site. The core and the ring are plan columns whose centres lie
+ * within `showcaseCoreReachM` and `showcaseRingReachM` of the datum; each becomes one module
+ * rising the given storeys. A crown keeps only the cells whose centre lies at or below
+ * `peakM - slope * d`, so the cell facets of the lattice shape the skyline (FORM-12), and the
+ * tiers join into one module.
+ * `d` is the distance from the datum, or the signed run along `axis` for a ramp. */
+export type CarrierShowcase = Readonly<{
+	core: number;
+	ring?: number;
+	crown?: Readonly<{ peakM: number; slope: number; axis?: readonly [number, number] }>;
+}>;
+
+/** Prisms vary the ratio of core and ring: a stepped tower, a braced courtyard ring, a tower
+ * on a podium and a low crown; a level crown leaves the antiprism its pyramids over
+ * the plan corners; the diagrid ring stops one storey early so its frustums form the eaves; a
+ * tree stands on its own feet. Spatial lattices
+ * are cut by cones and ramps of different pitch so each crystal shows its own facets. */
+export const carrierShowcases: Readonly<Record<string, CarrierShowcase>> = {
+	box: { core: 4, ring: 2 },
+	braced: { core: 2, ring: 4 },
+	centered: { core: 4, ring: 1 },
+	tetrahedral: { core: 3, ring: 1 },
+	antiprism: { core: 4, ring: 4, crown: { peakM: 9.7, slope: 0 } },
+	diagrid: { core: 4, ring: 3 },
+	tree: { core: 4 },
+	freudenthal: { core: 4, ring: 4, crown: { peakM: 7, slope: 0.75, axis: [1, 0] } },
+	octet: { core: 4, ring: 4, crown: { peakM: 13, slope: 1.25 } },
+	bcc: { core: 4, crown: { peakM: 6, slope: 0.8, axis: [0.6, -0.8] } },
+	fcc: { core: 4, crown: { peakM: 12, slope: 0.8 } },
+	'voronoi-3d': { core: 4, ring: 4, crown: { peakM: 13, slope: 1 } },
+	octree: { core: 4, ring: 4, crown: { peakM: 8, slope: 0.6, axis: [-0.8, -0.6] } },
+	'hex-prism': { core: 4, ring: 4, crown: { peakM: 14, slope: 1.2 } }
+};

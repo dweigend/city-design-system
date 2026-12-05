@@ -132,7 +132,7 @@ export const bearOp = Object.freeze({
 		inputs: Object.freeze(['site', 'connections']),
 		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers', 'foundations'])
 	}),
-	version: '3',
+	version: '4',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },

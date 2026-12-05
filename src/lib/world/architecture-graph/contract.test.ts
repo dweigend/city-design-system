@@ -77,7 +77,10 @@ test('a version 3 address checkpoint lacking the basement level is rejected', ()
 	expect((result.value.outputs.occupancy as ReadonlyMap<string, string>).size).toBe(2);
 });
 
-test('a version 2 bearing checkpoint from before the line hierarchy is rejected (PD-11)', () => {
+test.each([
+	['2', 'the line hierarchy'],
+	['3', 'the lattice-following frame']
+])('a version %s bearing checkpoint from before %s is rejected (PD-11)', (version) => {
 	const doc = createArchitecturePipelineDoc({ addressSpace, suggestions: false, system: 'frame' });
 	const current = addressSpaceOp.run(plan, addressSpace);
 	if (!current.ok) throw new Error(current.message);
@@ -93,12 +96,12 @@ test('a version 2 bearing checkpoint from before the line hierarchy is rejected 
 		}
 	};
 	const bear = required(architecturePipelineRegistry.get('bear'), 'bear operation');
-	expect(bear.version).toBe('3');
+	expect(bear.version).toBe('4');
 	const legacy = createGraphEvaluator(
 		createOpRegistry(
 			architecturePipelineRegistry.ids.map((id) =>
 				id === 'bear'
-					? { ...bear, version: '2' }
+					? { ...bear, version }
 					: required(architecturePipelineRegistry.get(id), 'pipeline operation')
 			)
 		)

@@ -9,43 +9,43 @@ import { readCanonicalOccupied, runOccupiedStudy } from './study-execution';
 import { createStudyRunner } from './study-runner';
 import { createStudyPlan, readStudySite, studySizing } from './study-site';
 
-// Structural and geometric references after #220 (single-plinth carrier + bear v3 line hierarchy).
+// Lattice showcase and frame references after #220 + #221, at the study's default height.
 const runReferences = [
 	[
 		'organic',
 		false,
-		'0c306ba2c1a7989822f23f5c8f7bf09cf5800d8f1bd4076dbdae2731e80b06c3',
-		'5deb2988b48e78cbfff96e5dd6dca81477756b1dfef85a7511cde9b3b753b5a5'
+		'249bae89fcbd221ae42b53e50b967082fd594c931c75dc6077594e5fc62e5b9e',
+		'f2cc02d917ee2d30f4993f376ad1d16bca275696e11f6786869277bab81ff637'
 	],
 	[
 		'organic',
 		true,
-		'f5d20fb096afbc0d7c2cbcece6a54c9d2600fab6cacca10eb564ff834ce6175a',
-		'5deb2988b48e78cbfff96e5dd6dca81477756b1dfef85a7511cde9b3b753b5a5'
+		'b8acf5209928bbe2bb9229cdbdedf5e89630a5d40f68e7dc908bbd66bcf24035',
+		'f2cc02d917ee2d30f4993f376ad1d16bca275696e11f6786869277bab81ff637'
 	],
 	[
 		'free-quad',
 		false,
-		'463a2af0ed50d02c5f7ca972d42304fb05e04334051ef23120057e26ca6e2264',
-		'1d94c6ae91915a1f3883538c88c353eb2f5af47402ccad8f0ee248f9cbef48dc'
+		'58696c99c2fb4b936e8b1ffa69472b7ada4a6570e0bf5e869227765ef28f9ab7',
+		'6b3885b88534d6e97eac50cad5fec825b85bde29f3a8d47ce0983887dab5f2e0'
 	],
 	[
 		'free-quad',
 		true,
-		'c72ceb578891088103b9b2d372d57927c240b098f904b1ffefe24aa3be9edcdf',
-		'1d94c6ae91915a1f3883538c88c353eb2f5af47402ccad8f0ee248f9cbef48dc'
+		'cc859c07cf31524c6ddc2598c47cb3956b23db6b574e06684fdcd6b2bca16b6e',
+		'6b3885b88534d6e97eac50cad5fec825b85bde29f3a8d47ce0983887dab5f2e0'
 	],
 	[
 		'square',
 		false,
-		'6968ed5f81cba944ef559298a80b586c9df6b4992c1f788acaa759c3f3453499',
-		'3576d25587c676b695b1892aaf9b57d7fb9a70f8fca67de90121129a153b4d06'
+		'0ac657eaf715e8759469a83772d1f50f13c623f06a11c9067c74310ab2edbcc3',
+		'dad1bca0c6deccee06062e91f50973bedd82924fc1ab702dcfd2c2b9a45eabed'
 	],
 	[
 		'square',
 		true,
-		'3048398026ce8fec7712aa494573ac52e7c10413eb9284afa5d754760297adb2',
-		'3576d25587c676b695b1892aaf9b57d7fb9a70f8fca67de90121129a153b4d06'
+		'f0f33bcee929126e1f1cad43a399723299adfa1516c03fea7789eae360dfe8c5',
+		'dad1bca0c6deccee06062e91f50973bedd82924fc1ab702dcfd2c2b9a45eabed'
 	]
 ] as const;
 

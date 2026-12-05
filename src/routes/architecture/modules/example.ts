@@ -1,5 +1,5 @@
 import { examplePreset } from '../../../config/module-study';
-import { readBayCells, readLoopCenter, type CellRef } from '../../../lib/domain/address-space';
+import { readBayCells, type CellRef } from '../../../lib/domain/address-space';
 import { gangway, type ConnectionSpec } from '../../../lib/domain/module-connection';
 import {
 	moduleOccupancy,
@@ -8,6 +8,7 @@ import {
 	type ModuleBody,
 	type Occupancy
 } from '../../../lib/domain/module-body';
+import { carrierShowcase, sculptPreset } from './showcase';
 import { readStudyConnections } from './study-connections';
 import type { Site } from './study-site';
 
@@ -49,18 +50,6 @@ function occupyBay(
 		occupancy.set(id, module);
 }
 
-function carrierExample(site: Site, occupancy: Map<CellRef, string>) {
-	const ordered = site.columns.toSorted(
-		(a, b) =>
-			Math.hypot(...readLoopCenter(a.corners.map(({ position }) => position))) -
-			Math.hypot(...readLoopCenter(b.corners.map(({ position }) => position)))
-	);
-	const start = ordered[0];
-	const next = start.neighbors.find((id) => id !== null);
-	for (const level of [0, 1, 2]) occupyBay(site, occupancy, start.planCellId, level, 'm1');
-	if (next) occupyBay(site, occupancy, next, 0, 'm2');
-}
-
 function nestedExample(site: Site, occupancy: Map<CellRef, string>) {
 	const byId = new Map(site.columns.map((column) => [column.planCellId, column]));
 	for (const { planCellId: a, neighbors } of site.columns) {
@@ -85,7 +74,7 @@ function nestedExample(site: Site, occupancy: Map<CellRef, string>) {
 		if (tower) for (const level of [0, 1]) occupyBay(site, occupancy, tower, level, 'm5');
 		return;
 	}
-	carrierExample(site, occupancy);
+	carrierShowcase(site, occupancy);
 }
 
 /** Places the preset within the site’s building rights and fits a gangway where possible. */
@@ -96,7 +85,7 @@ export function createExample(site: Site): StudyState {
 /** Reuses the bodies read for initial placement when the preset runs on its own site. */
 export function readStudyPreset(site: Site): { state: StudyState; bodies?: readonly ModuleBody[] } {
 	const occupancy = new Map<CellRef, string>();
-	if (site.kind === 'carrier') carrierExample(site, occupancy);
+	if (site.kind === 'carrier') carrierShowcase(site, occupancy);
 	else if (site.kind === 'nested') nestedExample(site, occupancy);
 	else {
 		const [west, east] = site.parcels.map(({ id }) => seamCells(site, id));
@@ -108,6 +97,7 @@ export function readStudyPreset(site: Site): { state: StudyState; bodies?: reado
 					if (plan) occupyBay(site, occupancy, plan, storey, `m${index + 1}`);
 		}
 	}
+	sculptPreset(site, occupancy);
 	const connected = moduleOccupancy.applyOccupancy(site, occupancy);
 	if (site.kind === 'carrier') return { state: { ...connected, placed: [] } };
 	const bodies = readModuleBodies(site, connected.occupancy);

@@ -3,23 +3,17 @@ import { liesOnLevel, readLatticeBay, type CityLattice } from '../../domain/city
 import { createMemberGraph, type StructuralMember } from '../../domain/structure';
 import { readLatticeMemberRole } from '../city-structure';
 import { defaults } from '../../../config/architecture-structure';
-import { readBayCells, type CellRef } from '../../domain/address-space';
+import { readBayCells } from '../../domain/address-space';
 import { required } from '../../core/invariant';
 import type { ModuleBody } from '../../domain/module-body';
+import {
+	floorJoints,
+	readBodyMembers,
+	readFloatingCells,
+	readLatticeIndex,
+	type LatticeIndex
+} from './occupied';
 import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
-
-/** Lowest lattice joints of a cell: where its module rests on the frame. */
-function floorJoints(
-	site: StructureSite['site'],
-	positions: ReadonlyMap<string, Vec3>,
-	cell: CellRef
-) {
-	const joints = site.space.cell(cell)?.joints ?? [];
-	const low = Math.min(...joints.map((joint) => (positions.get(joint) as Vec3)[2]));
-	return joints.filter(
-		(joint) => (positions.get(joint) as Vec3)[2] <= low + defaults.levelToleranceM
-	);
-}
 
 /** The connected cellar deck transfers its grade contacts to the basement feet. */
 function readUnderpinning(
@@ -60,21 +54,33 @@ function readUnderpinning(
 	return { gradeJoints, columns };
 }
 
+/** Highest floating level and roof elevation per plan column, and the plans with an occupied
+ * basement. A shared cell raises only the column of its own bay, never every column it touches. */
 function readFrameColumns(
-	{ space, lattice }: StructureSite['site'],
+	site: StructureSite['site'],
+	index: LatticeIndex,
 	occupancy: StructureSite['occupancy']
 ) {
 	const top = new Map<string, number>();
-	const deckPlans = new Set<string>();
-	for (const id of occupancy.keys()) {
-		const cell = space.cell(id);
-		if (!cell) continue;
-		for (const plan of cell.planCells) {
+	const roof = new Map<string, number>();
+	for (const cell of readFloatingCells(site, index, occupancy)) {
+		const height = Math.max(
+			...cell.joints.map((joint) => required(index.positions.get(joint), 'cell joint')[2])
+		);
+		for (const plan of cell.planCells.length === 1
+			? cell.planCells
+			: [cell.bay.slice(0, cell.bay.lastIndexOf('/level/'))]) {
 			top.set(plan, Math.max(top.get(plan) ?? -Infinity, cell.level));
-			if (cell.level === lattice.basementLevel) deckPlans.add(plan);
+			roof.set(plan, Math.max(roof.get(plan) ?? -Infinity, height));
 		}
 	}
-	return { top, deckPlans };
+	const deckPlans = new Set<string>();
+	for (const id of occupancy.keys()) {
+		const cell = site.space.cell(id);
+		if (cell && cell.level === site.lattice.basementLevel)
+			for (const plan of cell.planCells) deckPlans.add(plan);
+	}
+	return { top, roof, deckPlans };
 }
 
 function readUpperMembers(
@@ -94,27 +100,30 @@ function readUpperMembers(
 	);
 }
 
-function readFrameMembers(site: StructureSite['site'], occupancy: StructureSite['occupancy']) {
-	const { top, deckPlans } = readFrameColumns(site, occupancy);
+/** Frame members follow the occupied lattice (FORM-8): every occupied cell keeps the edges of its
+ * own solid, a fully occupied bay also keeps its braces and hubs, and only floating cells hang
+ * from the frame bays of their column, up to their roof. */
+function readFrameMembers(
+	site: StructureSite['site'],
+	index: LatticeIndex,
+	occupancy: StructureSite['occupancy']
+) {
+	const { top, roof, deckPlans } = readFrameColumns(site, index, occupancy);
+	const z = (joint: string) => required(index.positions.get(joint), 'member joint')[2];
 	const memberIds = new Set<string>();
 	const deckMembers = new Set<string>();
-	for (const { id, planCellId, level } of site.lattice.cells) {
-		if (level > (top.get(planCellId) ?? -Infinity)) continue;
-		if (level !== site.lattice.basementLevel) {
-			const aboveBasement = level === 0 && deckPlans.has(planCellId);
-			for (const member of readUpperMembers(site, id, top)) {
-				memberIds.add(member.id);
-				if (aboveBasement) deckMembers.add(member.id);
+	const add = (id: string, plan: string, level: number) => {
+		memberIds.add(id);
+		if (level === 0 && deckPlans.has(plan)) deckMembers.add(id);
+	};
+	for (const { id, planCellId, level } of site.lattice.cells)
+		if (level <= (top.get(planCellId) ?? -Infinity) && level !== site.lattice.basementLevel)
+			for (const { id: member, from, to } of readUpperMembers(site, id, top)) {
+				// A support bay never rises above the roof of the cell it carries.
+				const ceiling = roof.get(planCellId) ?? Infinity;
+				if (z(from) <= ceiling && z(to) <= ceiling) add(member, planCellId, level);
 			}
-			continue;
-		}
-		// A frame can carry a raised module on grade without excavating an empty basement.
-		const rooms = readBayCells(site.space, id).filter((cell) => occupancy.has(cell.id));
-		if (!rooms.length) continue;
-		const joints = new Set(rooms.flatMap((cell) => cell.joints));
-		for (const member of readLatticeBay(site.lattice, id).members)
-			if (joints.has(member.from) && joints.has(member.to)) memberIds.add(member.id);
-	}
+	for (const { id, plan, level } of readBodyMembers(site, index, occupancy)) add(id, plan, level);
 	return { memberIds, deckMembers, hasBasement: deckPlans.size > 0 };
 }
 
@@ -174,19 +183,20 @@ function isPrimary(
 	return creases.has(key) || (role === 'column' && !seams.has(key));
 }
 
-/** Frame: the lattice members of every plan column holding a module, from the ground up to
- * its highest module (interpretation `frame`). Body creases and the columns that stand free of a
- * flat facade are primary (FORM-6);
+/** Frame: the lattice members of the occupied cells, plus the frame bays of every plan column
+ * beneath a floating module (interpretation `frame`). Body creases and the columns that stand free
+ * of a flat facade are primary (FORM-6);
  * ground joints are pinned feet (FORM-8). Modules rest on the joints under their cells. */
 export const frame: StructuralSystem = {
 	id: 'frame',
 	layout({ site, occupancy, bodies }) {
 		const { lattice } = site;
-		const { memberIds, deckMembers, hasBasement } = readFrameMembers(site, occupancy);
+		const index = readLatticeIndex(lattice);
+		const { memberIds, deckMembers, hasBasement } = readFrameMembers(site, index, occupancy);
 		const edges = readBodyEdges(bodies);
 		// Module loads and rim classification come from occupancy. Only the occupied frame is needed.
 		const { joints, members: selected } = readSelectedFrame(lattice, memberIds);
-		const positions = new Map(lattice.nodes.map(({ id, position }) => [id, position]));
+		const { positions } = index;
 		const underpinned = hasBasement
 			? readUnderpinning(lattice, positions, selected, deckMembers)
 			: undefined;
