@@ -13,7 +13,7 @@ import { pierceRecipe, type PierceStudyParams } from './pierce-study';
 import { shellAddress, shellRecipe, type ShellStudyParams } from './shell-study';
 import { sinkAddress, sinkRecipe, type SinkStudyParams } from './sink-study';
 import { defaultSpanMode, spanAddress, spanRecipe, type SpanStudyParams } from './span-study';
-import { studyVersion } from './study-recipe';
+import { studyVersion, type SelectedStudySpan } from './study-recipe';
 import { readStudySite } from './study-site';
 import { randomHouseConfigRevision, readHouseSeed, type RandomHouse } from './random-house';
 
@@ -103,7 +103,8 @@ function createBodyStudyDoc<R extends Recipe>(
 		nodes.push({ id: 'gangway-end-bearings', op: 'gangway-end-bearings' });
 		edges.push(
 			wire('placed-site', 'geometry', 'gangway-end-bearings'),
-			wire('connect', 'connections', 'gangway-end-bearings')
+			wire('connect', 'connections', 'gangway-end-bearings'),
+			wire('placed-site', 'structureSite', 'gangway-end-bearings', 'site')
 		);
 	}
 	return {
@@ -112,9 +113,11 @@ function createBodyStudyDoc<R extends Recipe>(
 		inputs: base.inputs?.filter(({ id }) => id === 'placed'),
 		edges: [
 			...base.edges.map((edge) =>
-				edge.id === 'connection-site' || edge.id === 'structure-site'
-					? { ...edge, from: { ...edge.from, node: 'placed-site' } }
-					: edge
+				edge.id === 'structure-site' && frame
+					? { ...edge, from: { node: 'gangway-end-bearings', port: 'site' } }
+					: edge.id === 'connection-site' || edge.id === 'structure-site'
+						? { ...edge, from: { ...edge.from, node: 'placed-site' } }
+						: edge
 			),
 			...edges
 		],
@@ -148,6 +151,7 @@ function run<R extends Recipe>(
 		...resolved,
 		doc,
 		inputs,
+		selectedSpan: nodes['select-span-ports'] as SelectedStudySpan | undefined,
 		addressed: outputs.site as ArchitectureSite,
 		bodies: outputs.bodies as readonly ModuleBody[],
 		geometry: outputs.geometry as BodyModelGeometry,

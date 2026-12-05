@@ -4,8 +4,11 @@ import type { PlaceableObject } from '../../../../lib/core/object';
 import { readModuleBodies, type Occupancy } from '../../../../lib/domain/module-body';
 import type { ConnectionSpec } from '../../../../lib/domain/module-connection';
 import type { MemberGraph } from '../../../../lib/domain/structure';
-import { createArchitectureGraphEvaluator } from '../../../../lib/world/architecture-graph';
-import type { DockBearing } from '../../../../lib/world/architecture-structure';
+import {
+	createArchitectureGraphEvaluator,
+	type BearResult
+} from '../../../../lib/world/architecture-graph';
+import type { ResolvedDockBearing } from '../../../../lib/world/architecture-structure';
 import type { ArchitectureSite } from '../../../../lib/world/architecture-site';
 import type { StudyRun } from '../projection';
 import { checkOutputKinds, readUpstreamDoc } from '../study-runner';
@@ -38,7 +41,7 @@ export type SpecimenRun = StudyRun &
 		stair?: PlaceableObject;
 		route?: readonly Vec3[];
 		loadGraph?: MemberGraph;
-		docks?: readonly DockBearing[];
+		docks?: readonly ResolvedDockBearing[];
 	}>;
 
 /** A specimen run or the graph failure that stopped it. */
@@ -108,6 +111,7 @@ export function prepareSpecimen(specimen: StudySpecimen): PreparedSpecimen {
 		const result = evaluator.evaluateGraph(doc, { inputs, seed: specimen.seed });
 		if (!result.ok) return result;
 		const outputs = result.value.outputs;
+		const bearing = result.value.nodes[doc.outputs.layout.node] as BearResult;
 		const missing = names.find((name) => outputs[name] == null);
 		if (missing)
 			return {
@@ -119,7 +123,8 @@ export function prepareSpecimen(specimen: StudySpecimen): PreparedSpecimen {
 		return {
 			ok: true,
 			value: {
-				...(outputs as unknown as Omit<SpecimenRun, 'site'>),
+				...(outputs as unknown as Omit<SpecimenRun, 'site' | 'docks'>),
+				docks: bearing.dockContacts,
 				site: readSpecimenSite(outputs.site as ArchitectureSite, specimen)
 			}
 		};

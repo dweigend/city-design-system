@@ -204,3 +204,9 @@ export {
 	/** Frame study storey height in metres. */ frameStoreyM
 } from './frame-study';
 export { /** Sink study bay dimension in metres. */ sinkCellM } from './sink-study';
+
+/** Stable graph operation ID of a study guest insertion. */
+export { readStudyInsertId } from './study-layout';
+
+/** Whether a fitted gangway is high enough to require end seats in the frame study. */
+export { hasRaisedGangway } from './gangway-bearings';

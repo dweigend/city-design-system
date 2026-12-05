@@ -1,5 +1,5 @@
 import type { AcceptanceInput, PresenceOperation } from './types';
-import { readPierceStudy, type PierceStudyParams } from '../architecture-graph';
+import { readPierceStudy, readStudyInsertId, type PierceStudyParams } from '../architecture-graph';
 import { shellStudyBody as shellId } from '../architecture-graph';
 
 const datum = /* Exact arithmetic: origin of the level site. */ 0;
@@ -8,18 +8,39 @@ const datum = /* Exact arithmetic: origin of the level site. */ 0;
  * acceptance: one shell, one sink per guest inside and one pierce per guest through the shell. */
 export function generate(seed: number, params: PierceStudyParams): AcceptanceInput {
 	const study = readPierceStudy(seed, params);
-	const { geometry, bearing, gravity, bodies, occupancy, frame, revision, shell } = study;
+	const {
+		geometry,
+		bearing,
+		gravity,
+		bodies,
+		occupancy,
+		frame,
+		revision,
+		shell,
+		layout,
+		selection
+	} = study;
 	const legs = geometry.links.filter(({ role }) => role === 'support');
 	const cut = geometry.sinkSolids ?? [];
 	const measured = new Set(cut.map(({ body }) => body));
 	const operations: PresenceOperation[] = [
 		{ id: shellId, kind: 'shell', body: shellId, core: shell.core },
-		...(geometry.sinks ?? []).map(({ id, ...sink }) => ({ id, kind: 'sink' as const, ...sink })),
-		...(geometry.pierces ?? []).map(({ id, ...pierce }) => ({
-			id,
-			kind: 'pierce' as const,
-			...pierce
-		}))
+		...(layout.inserts ?? []).map((insert) => ({
+			...insert,
+			id: readStudyInsertId(insert.guest),
+			kind: 'insert-intent' as const,
+			shell: shellId
+		})),
+		...(selection === 'rule' || selection === 'off' || params.marked !== undefined
+			? [
+					{
+						id: 'pierce-selection',
+						kind: 'pierce-policy' as const,
+						required: selection === 'rule' || (selection === 'marked' && !!params.marked?.length),
+						guests: selection === 'marked' ? params.marked : undefined
+					}
+				]
+			: [])
 	];
 	return {
 		geometry,

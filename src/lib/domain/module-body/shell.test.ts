@@ -152,3 +152,11 @@ test('two openings one above the other leave plate material only around both', (
 	}
 	expect(plate?.partsM).toHaveLength(5);
 });
+
+test('rejects a nonfinite rim and plates collapsed by rounding in world coordinates', () => {
+	const core = [...lift(box, 0), ...lift(box, 6)];
+	expect(() => buildShell({ ...params, rimM: Infinity }, [core], frame, 0)).toThrow(RangeError);
+	expect(() => buildShell({ ...params, thicknessM: Number.MIN_VALUE }, [core], frame, 0)).toThrow(
+		RangeError
+	);
+});

@@ -1,5 +1,12 @@
 import { defaults } from '../../../config/module-body';
-import { distance, isConvexCounterclockwise, type Vec2, type Vec3 } from '../../core/geometry';
+import {
+	distance,
+	isConvexCounterclockwise,
+	length,
+	readLoopAreaVector,
+	type Vec2,
+	type Vec3
+} from '../../core/geometry';
 import { at, cross, half, minFacets, one, readShellOutline } from './shell-outline';
 import type { BodyShellParameters } from './body-model';
 import { readBodyFramePoint, rotateBodyDirection, type ResolvedBodyFrame } from './local-frame';
@@ -85,7 +92,12 @@ export function prism(
 			outerM: [low[i], at(low, i + 1), at(high, i + 1), high[i]]
 		}))
 	];
-	return faces.map((face) => ({ ...face, exposed: exposed.has(face.face) }));
+	return faces.map((face) => {
+		const area = length(readLoopAreaVector(face.outerM));
+		if (!face.outerM.flat().every(Number.isFinite) || !Number.isFinite(area) || !(area > 0))
+			throw new RangeError('Shell face must have finite vertices and positive area');
+		return { ...face, exposed: exposed.has(face.face) };
+	});
 }
 
 const range = ([min, value, max]: readonly number[], step: number) =>
@@ -120,9 +132,12 @@ function validate(
 ) {
 	if (!Number.isInteger(facets) || facets < minFacets)
 		throw new RangeError('A shell needs at least three facets');
-	if (![offsetM, thicknessM, rimM].every((value) => value > 0))
-		throw new RangeError('Shell clearance, thickness and rim must be positive');
-	if (!coresM.length || coresM.some((points) => !points.length))
+	if (![offsetM, thicknessM, rimM].every((value) => Number.isFinite(value) && value > 0))
+		throw new RangeError('Shell clearance, thickness and rim must be finite and positive');
+	if (
+		!coresM.length ||
+		coresM.some((points) => !points.length || points.some((point) => !point.every(Number.isFinite)))
+	)
 		throw new RangeError('A shell needs captured core geometry');
 }
 
@@ -182,9 +197,15 @@ export function buildShell(
 	const ring = readShellOutline(local, offsetM, facets);
 	const baseZ = datumZ + defaults.shellLiftM - oz;
 	const rimZ = Math.max(...coresM.flat().map((point) => point[2])) + rimM - oz;
-	if (!(rimZ > baseZ) || !ring.flat().every(Number.isFinite))
+	if (
+		![baseZ, rimZ, baseZ + oz, rimZ + oz].every(Number.isFinite) ||
+		!(rimZ > baseZ) ||
+		!ring.flat().every(Number.isFinite)
+	)
 		throw new RangeError('Shell rim must stand above its legs');
 	const seats = offsetRing(ring, thicknessM * half);
+	const legsM = readLegs(ring, seats).map(([x, y]) => place([x, y, baseZ]));
+	if (!legsM.flat().every(Number.isFinite)) throw new RangeError('Shell leg seats must be finite');
 	return {
 		body,
 		frame: frame.frame,
@@ -193,7 +214,7 @@ export function buildShell(
 		baseZ: baseZ + oz,
 		rimZ: rimZ + oz,
 		pieces: readPieces(ring, thicknessM, [baseZ, rimZ], place),
-		legsM: readLegs(ring, seats).map(([x, y]) => place([x, y, baseZ])),
+		legsM,
 		openings: []
 	};
 }

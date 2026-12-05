@@ -15,22 +15,19 @@ import {
 import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import { readLoopCenter } from '../../domain/address-space';
-import type { FittedConnection } from '../../domain/module-connection';
+import { readSpanLoft, type FittedConnection } from '../../domain/module-connection';
+import type { StructureSite } from '../architecture-structure';
+import { boundSolid, solidsOverlap } from './solid-clearance';
 import type { BodyModelGeometry } from './body-model';
 
 const datum = /* Exact arithmetic: flat site datum in metres. */ 0;
 const one = /* Exact arithmetic: unit direction. */ 1;
 const half = /* Exact arithmetic: midpoint weight. */ 0.5;
-/** A bearing under each gangway end: a seat from the facade toward the other end, as wide as the
- * deck plus a margin, whose top carries the deck's underside (FORM-5). */
-function readEndBearings(connections: readonly FittedConnection[]): Part[] {
-	return connections.flatMap(({ spec, fit }) =>
-		spec.kind === 'gangway'
-			? [
-					readEndBearing(spec.id, 'from', fit.from, fit.to),
-					readEndBearing(spec.id, 'to', fit.to, fit.from)
-				]
-			: []
+/** Whether the raised deck is carried by end seats instead of the study podium. */
+export function hasRaisedGangway({ spec, fit }: FittedConnection) {
+	return (
+		spec.kind === 'gangway' &&
+		Math.min(...fit.from.map((point) => point[2])) > datum + defaults.frameStudyStoreyM * half
 	);
 }
 
@@ -38,8 +35,9 @@ function readEndBearing(
 	id: string,
 	end: string,
 	loop: readonly Vec3[],
-	other: readonly Vec3[]
-): Part {
+	other: readonly Vec3[],
+	lower: string
+) {
 	const underside = Math.min(...loop.map((point) => point[2]));
 	const [first, last] = loop.filter((point) => point[2] === underside);
 	const center = readLoopCenter(loop);
@@ -54,14 +52,19 @@ function readEndBearing(
 		[center[0], center[1], underside],
 		scaled(along, -studyDefaults.connectorEmbedM)
 	);
-	const tip = sum(foot, scaled(along, defaults.frameStudyEndBearingDepthM));
+	const reach = Math.min(
+		defaults.frameStudyEndBearingDepthM,
+		measureLength([target[0] - center[0], target[1] - center[1], datum]) * half +
+			studyDefaults.connectorEmbedM
+	);
+	const tip = sum(foot, scaled(along, reach));
 	const polygon = [
 		sum(foot, scaled(halfWidth, -one)),
 		sum(foot, halfWidth),
 		sum(tip, halfWidth),
 		sum(tip, scaled(halfWidth, -one))
 	].map(([x, y]): Vec2 => [x, y]);
-	return {
+	const part = {
 		id: encodeKey([id, 'bearing', end]),
 		slot: 'foundation',
 		shape: {
@@ -70,30 +73,73 @@ function readEndBearing(
 			base: underside - defaults.frameStudyEndBearingHeightM,
 			top: underside
 		}
+	} satisfies Part;
+	const low = polygon.map(([x, y]): Vec3 => [x, y, part.shape.base]);
+	const high = polygon.map(([x, y]): Vec3 => [x, y, part.shape.top]);
+	const top = sum(
+		[center[0], center[1], underside],
+		scaled(along, (reach - studyDefaults.connectorEmbedM) * half)
+	);
+	const bottom: Vec3 = [foot[0], foot[1], part.shape.base];
+	return {
+		part,
+		material: readSpanLoft(low, high),
+		bearing: { id: part.id, lower, contacts: [top, bottom] as const }
 	};
 }
 
 /** Publishes frame-study gangway seats after connection fitting. */
 export const gangwayBearingsOp = {
 	id: 'gangway-end-bearings' as const,
-	version: '1',
-	ports: { inputs: ['geometry', 'connections'], outputs: ['geometry'] },
+	version: '2',
+	ports: { inputs: ['geometry', 'connections', 'site'], outputs: ['geometry', 'site'] },
 	portSpecs: {
 		inputs: [
 			{ name: 'geometry', kind: 'body-geometry' },
-			{ name: 'connections', kind: 'connections' }
+			{ name: 'connections', kind: 'connections' },
+			{ name: 'site', kind: 'structure-site' }
 		],
-		outputs: [{ name: 'geometry', kind: 'body-geometry' }]
+		outputs: [
+			{ name: 'geometry', kind: 'body-geometry' },
+			{ name: 'site', kind: 'structure-site' }
+		]
 	},
-	run({ geometry, connections }) {
-		const raised = connections.filter(
-			({ fit }) =>
-				Math.min(...fit.from.map((point) => point[2])) > datum + defaults.frameStudyStoreyM * half
-		);
-		return { ok: true, value: { ...geometry, gangwayEndBearings: readEndBearings(raised) } };
+	run({ geometry, connections, site }) {
+		const seats = connections
+			.filter(hasRaisedGangway)
+			.flatMap(({ spec, fit }) => [
+				readEndBearing(spec.id, 'from', fit.from, fit.to, spec.ends[0].module),
+				readEndBearing(spec.id, 'to', fit.to, fit.from, spec.ends[1].module)
+			]);
+		for (const { material, bearing } of seats) {
+			const host = site.bodies.find(({ id }) => id === bearing.lower);
+			if (
+				!host ||
+				!solidsOverlap(boundSolid(material), boundSolid(host.patches.map(({ inset }) => inset)))
+			)
+				return {
+					ok: false,
+					code: 'invalid-gangway-bearing',
+					message: `Gangway seat ${bearing.id} misses ${bearing.lower}`
+				};
+		}
+		return {
+			ok: true,
+			value: {
+				geometry: { ...geometry, gangwayEndBearings: seats.map(({ part }) => part) },
+				site: {
+					...site,
+					spanBearings: [...(site.spanBearings ?? []), ...seats.map(({ bearing }) => bearing)]
+				}
+			}
+		};
 	}
 } satisfies Op<
-	Readonly<{ geometry: BodyModelGeometry; connections: readonly FittedConnection[] }>,
-	BodyModelGeometry,
+	Readonly<{
+		geometry: BodyModelGeometry;
+		connections: readonly FittedConnection[];
+		site: StructureSite;
+	}>,
+	Readonly<{ geometry: BodyModelGeometry; site: StructureSite }>,
 	undefined
 >;

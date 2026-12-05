@@ -83,7 +83,7 @@ function rightsPermit(site: ModuleSite, parcels: ReadonlySet<string>) {
 }
 
 /** Whether the addressed cells can share one body under the site's building rights. */
-function hasBuildingRights(site: ModuleSite, cells: Iterable<CellRef>) {
+function hasBuildingRights(site: Pick<ModuleSite, 'space' | 'rights'>, cells: Iterable<CellRef>) {
 	const parcels = new Set<string>();
 	for (const id of cells) {
 		const cell = site.space.cell(id);

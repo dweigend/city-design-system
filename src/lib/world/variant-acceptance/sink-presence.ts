@@ -1,8 +1,8 @@
 import { defaults } from '../../../config/variant-acceptance';
-import { measurePolygon, scaled, sum, type Vec2 } from '../../core/geometry';
+import { measurePolygon, scaled, sum, type Vec2, type Vec3 } from '../../core/geometry';
 import { faceKey, failed, type Measurements } from './context';
 import { clips, insideOrOn, plane, prepareSolid, section } from './measurement-geometry';
-import type { PresenceOperation } from './types';
+import type { AcceptanceSolid, PresenceOperation } from './types';
 
 const tolerance = defaults.geometryToleranceM;
 const midpoint = /* Exact arithmetic: midpoint weight. */ 0.5;
@@ -44,6 +44,27 @@ function hidesMaterial(
 	});
 }
 
+/** Measures penetration of the guest through a declared entry and into its uncut host. */
+export function measureAnchorDepth(
+	outerM: readonly Vec3[],
+	envelopes: readonly AcceptanceSolid[],
+	guests: Measurements['solids']
+) {
+	const entry = plane(outerM);
+	const hosts = envelopes.map(prepareSolid);
+	return Math.max(
+		0,
+		...guests.flatMap((solid) => {
+			if (!hosts.some((host) => clips(solid, host))) return [];
+			const depths = solid.points.map(entry.depth);
+			const crossSection = section(solid, entry);
+			if (Math.max(...depths) <= tolerance || measurePolygon(crossSection).area <= tolerance ** 2)
+				return [];
+			return [-Math.min(...depths)];
+		})
+	);
+}
+
 export function sink(
 	{ id, guest, entryFaces, envelopes, depthM }: Extract<PresenceOperation, { kind: 'sink' }>,
 	{ input, solids }: Measurements
@@ -52,18 +73,10 @@ export function sink(
 	if (!entryFaces.length || !Number.isFinite(depthM) || depthM <= tolerance)
 		return [failed(rule, [id], 'Sink has no measurable entries or requested depth')];
 	const failures = entryFaces.flatMap(({ face, outerM }, index) => {
-		const entry = plane(outerM);
-		const envelopesForHost = envelopes.filter(({ body }) => body === face.body).map(prepareSolid);
-		const measured = Math.max(
-			0,
-			...guests.flatMap((solid) => {
-				if (!envelopesForHost.some((host) => clips(solid, host))) return [];
-				const depths = solid.points.map(entry.depth);
-				const crossSection = section(solid, entry);
-				if (Math.max(...depths) <= tolerance || measurePolygon(crossSection).area <= tolerance ** 2)
-					return [];
-				return [-Math.min(...depths)];
-			})
+		const measured = measureAnchorDepth(
+			outerM,
+			envelopes.filter(({ body }) => body === face.body),
+			guests
 		);
 		const remnants = solids.filter(({ body }) => body === face.body);
 		const hasPocket =

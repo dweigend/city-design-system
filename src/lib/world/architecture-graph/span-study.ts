@@ -15,7 +15,8 @@ import { TerrainGrid } from '../../domain/terrain-grid';
 import { addressSpaceOp, type AddressSpaceParameters } from './address-space';
 import type { PlanInput } from '../architecture-site';
 import { seededStudyOp, studyDraw } from './study-recipe';
-const version = '1';
+const version = '2';
+const drawVersion = '1';
 export const spanModes = ['off', 'deck', 'tube', 'stair'] as const;
 /** The study opens on a visible deck, so its operation shows at first sight (#267). */
 export const defaultSpanMode = 'deck' satisfies (typeof spanModes)[number];
@@ -32,29 +33,30 @@ const siteId = 'span-site';
 // Grid addresses. The extra wing may occupy either of two vacant bays.
 const left = [1, 2] as const;
 const right = [2, 2] as const;
-const blocker = [1, 1] as const;
+const blockedWest = [0, 2] as const;
+const blocker = [1, 2] as const;
 const wingBays = [
 	[1, 3],
 	[2, 3]
 ] as const;
 const farEdge = [3, 3] as const;
-const width = (farEdge[0] + 1) * cellM;
-const outline: readonly Vec2[] = [
-	[datum, datum],
-	[width, datum],
-	[width, width],
-	[datum, width]
-];
 const addressSpace: AddressSpaceParameters = {
 	lattice: 'box',
 	sizing: { datumZ: datum, levelHeightM: cellM }
 };
 
-function planAt(seed: number): PlanInput {
+function planAt(seed: number, pitch: number): PlanInput {
+	const width = (farEdge[0] + 1) * pitch;
+	const outline: readonly Vec2[] = [
+		[datum, datum],
+		[width, datum],
+		[width, width],
+		[datum, width]
+	];
 	const grid = TerrainGrid.create({
 		variant: 'square',
 		seed,
-		parameters: { cellSize: cellM },
+		parameters: { cellSize: pitch },
 		site: { origin: [datum, datum], bearing: datum, outline },
 		heightAt: () => datum
 	});
@@ -69,22 +71,23 @@ function planAt(seed: number): PlanInput {
 function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 	const seed = context.runKey.seed;
 	const { mode = defaultSpanMode, blocked = false } = params;
-	const draw = (field: string, subject = siteId) => studyDraw(context, version, field, subject);
+	const draw = (field: string, subject = siteId) => studyDraw(context, drawVersion, field, subject);
 	const wing = draw('extra wing').number() < defaults.spanStudyOptionalBodyChance;
 	const records = new Map([
-		[left.join(), 'west'],
+		[(blocked ? blockedWest : left).join(), 'west'],
 		[right.join(), 'east']
 	]);
 	if (wing) records.set(draw('wing bay').sample(wingBays)[0].join(), 'wing');
 	if (blocked) records.set(blocker.join(), 'blocker');
-	const plan = planAt(seed);
+	const pitch = blocked ? defaults.spanStudyBlockedCellM : cellM;
+	const plan = planAt(seed, pitch);
 	const addressed = addressSpaceOp.run(plan, addressSpace);
 	if (!addressed.ok) throw new RangeError(addressed.message);
 	const site = { ...addressed.value, rights: [[siteId]] };
 	const occupancy: Occupancy = new Map(
 		site.space.cells.flatMap((cell) => {
 			const [x, y] = readLoopCenter(cell.faces.flatMap(({ loop }) => loop));
-			const id = records.get([Math.floor(x / cellM), Math.floor(y / cellM)].join());
+			const id = records.get([Math.floor(x / pitch), Math.floor(y / pitch)].join());
 			return id ? [[cell.id, id]] : [];
 		})
 	);
@@ -116,13 +119,11 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 		if (!extent) throw new RangeError(`Missing study body ${id}`);
 		const pivotM = readLoopCenter([extent.min, extent.max]);
 		const halfSizeX = half * (extent.max[0] - extent.min[0]);
+		const gap = blocked ? defaults.spanStudyBlockedGapM : defaults.spanStudyGapM;
+		const spacing = blocked ? pitch + pitch : pitch;
 		const dx =
-			id === 'blocker'
-				? cellM * half
-				: id === 'wing'
-					? datum
-					: side * (halfSizeX + half * (defaults.spanStudyGapM - cellM));
-		const dy = id === 'blocker' ? cellM : range('y shift', id, defaults.spanStudyShiftRangeM);
+			id === 'blocker' || id === 'wing' ? datum : side * (halfSizeX + half * (gap - spacing));
+		const dy = id === 'blocker' ? datum : range('y shift', id, defaults.spanStudyShiftRangeM);
 		const frame: BodyFrameParameters = {
 			frame: id,
 			parent: 'world',
@@ -132,7 +133,8 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 		};
 		return {
 			frame,
-			placement
+			placement,
+			landingM: datum + (extent.max[2] - extent.min[2]) * half - spanStock.landingLiftM
 		};
 	});
 	const spanSettings = { mode, maxSpanM: params.maxSpanM ?? spanReach.default };
@@ -142,7 +144,14 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 		spanSettings,
 		layout: {
 			frames: placed.map(({ frame }) => frame),
-			placements: placed.map(({ placement }) => placement)
+			placements: placed.map(({ placement }) => placement),
+			datums: placed
+				.filter(({ placement }) => placement.body === 'west' || placement.body === 'east')
+				.map(({ placement, landingM }, level) => ({
+					body: placement.body,
+					level,
+					elevationM: landingM
+				}))
 		},
 		choices: { wing, ...spanSettings, blocked }
 	};

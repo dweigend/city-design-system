@@ -8,12 +8,14 @@ import type {
 	Occupancy
 } from '../../domain/module-body';
 import type { SpanParameters } from '../../domain/module-connection';
+import type { BodyModelGeometry } from './body-model';
 import type { PlanInput } from '../architecture-site';
 
 export type StudyLayout = Readonly<{
 	frames?: readonly BodyFrameParameters[];
 	placements: readonly BodyPlacementParameters[];
 	inserts?: readonly BodyInsertParameters[];
+	datums?: BodyModelGeometry['datums'];
 }>;
 
 export type StudySpan = Readonly<{ mode: 'off' | SpanParameters['mode']; maxSpanM: number }>;

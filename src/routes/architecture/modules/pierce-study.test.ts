@@ -9,11 +9,10 @@ const seed = study.pierceChangeSeed;
 const timeoutMs = /* Exact arithmetic: two graph passes and the checker per variant. */ 30_000;
 const { protrusion } = bodyPierceDefaults;
 
-/** The eight seeds and the four predefined parameter changes of #232, on one core. */
+/** The eight seeds and three predefined changes of #232, on one core. */
 const variants = (core: (typeof pierceCores)[number]) =>
 	[
 		...study.pierceSeeds.map((value) => ({ label: 'Seed', seed: value, params: { core } })),
-		{ label: 'Selection off', seed, params: { core, selection: 'off' } },
 		{ label: 'Selection marked', seed, params: { core, selection: 'marked' } },
 		{ label: 'Protrusion min', seed, params: { core, protrusion: protrusion.min } },
 		{ label: 'Protrusion max', seed, params: { core, protrusion: protrusion.max } }
@@ -21,7 +20,7 @@ const variants = (core: (typeof pierceCores)[number]) =>
 
 for (const core of pierceCores)
 	test(
-		`${core}: 12 of 12 variants pass the pierce, sink and shell presence and the hard invariants`,
+		`${core}: 11 of 11 active variants pass the pierce, sink and shell presence and the hard invariants`,
 		() => {
 			const failures = variants(core).flatMap(({ label, seed: value, params }) => {
 				const { report } = runVariantAcceptance({
@@ -35,3 +34,13 @@ for (const core of pierceCores)
 		},
 		timeoutMs * 6
 	);
+
+test.each(pierceCores)('%s: the off control passes with no pierce', (core) => {
+	const { report } = runVariantAcceptance({
+		generate,
+		seeds: [seed],
+		paramChanges: [{ label: 'Selection off', params: { core, selection: 'off' } }]
+	});
+	expect(report.variants[0].failures).toEqual([]);
+	expect(report.variants[0].measures?.form.pierceCount).toBe(0);
+});

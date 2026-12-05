@@ -13,6 +13,8 @@ export type {
 	BearingLayout,
 	/** Explicit bearing between paired side sockets. */
 	DockBearing,
+	/** Resolved final sockets and their measured attachment point. */
+	ResolvedDockBearing,
 	/** Resolved member graph, cell loads and any directed transfers. */
 	StructuralLoadCase,
 	/** A registered way module loads reach the ground. */

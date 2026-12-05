@@ -1,8 +1,10 @@
 import { defaults } from '../../../config/architecture-study';
-import type { Vec3 } from '../../core/geometry';
+import { crossProduct, scaled, sum, unitVector, type Vec3 } from '../../core/geometry';
+import type { Shape } from '../../core/object';
 import { readLoopCenter } from '../../domain/address-space';
 import { readFacing, type BodyPatch, type ModuleBody } from '../../domain/module-body';
-import type { DockBearing } from '../../world/architecture-structure';
+import { readSpanLoft } from '../../domain/module-connection';
+import type { ResolvedDockBearing } from '../../world/architecture-structure';
 import type { Drawable, Surface } from '../surface';
 import { moduleStudySurfaces } from './module-surfaces';
 
@@ -53,25 +55,44 @@ function projectBody(part: Drawable, slot: SpecimenMassSlot): Drawable {
 	};
 }
 
-function projectDock({ id, core, port }: DockBearing): Drawable {
-	const a = core.frame.origin;
-	const b = port.frame.origin;
-	const center: Vec3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-	const throughM = Math.hypot(a[0] - b[0], a[1] - b[1]);
+function dockShape({ core, contact, throughM }: ResolvedDockBearing): Shape {
+	const { normal } = core.frame;
+	const half = /* Exact arithmetic: midpoint and half extents. */ 0.5;
 	const embedM = defaults.specimenCollarEmbedM;
 	const widthM = defaults.specimenCollarWidthM;
 	const depthM = defaults.specimenCollarDepthM;
-	const alongX = Math.abs(core.frame.normal[0]) > Math.abs(core.frame.normal[1]);
-	return {
-		id: `socket-collar/${id}`,
-		...surface('--model-cork'),
-		shape: {
+	if (normal[2] === 0)
+		return {
 			kind: 'box',
-			center,
-			size: alongX ? [throughM + embedM, widthM, depthM] : [widthM, throughM + embedM, depthM],
-			rotation: /* Exact arithmetic: collar follows the plan axes. */ 0
-		}
+			center: sum(contact, scaled(normal, throughM * half)),
+			size: [throughM + embedM, widthM, depthM],
+			rotation: Math.atan2(normal[1], normal[0])
+		};
+	const up: Vec3 = /* Exact arithmetic: world vertical direction. */ [0, 0, 1];
+	const across = unitVector(crossProduct(up, normal));
+	const vertical = crossProduct(normal, across);
+	const corners = [
+		[-half, -half],
+		[half, -half],
+		[half, half],
+		[-half, half]
+	].map(([u, v]) => sum(scaled(across, u * widthM), scaled(vertical, v * depthM)));
+	const loop = (reach: number) =>
+		corners.map((corner) => sum(sum(contact, corner), scaled(normal, reach)));
+	const faces = readSpanLoft(loop(-embedM * half), loop(throughM + embedM * half));
+	return {
+		kind: 'mesh',
+		positions: faces.flat(2),
+		// The loft has two quadrilateral caps and four quadrilateral sides.
+		indices: faces.flatMap((_, index) => {
+			const first = index * 4;
+			return [first, first + 1, first + 2, first, first + 2, first + 3];
+		})
 	};
+}
+
+function projectDock(dock: ResolvedDockBearing): Drawable {
+	return { id: `socket-collar/${dock.id}`, ...surface('--model-cork'), shape: dockShape(dock) };
 }
 
 /** Pale panels set back from the edges of each addressed side face, leaving pale mullions and
@@ -106,7 +127,7 @@ export function projectSpecimenMassing(
 	parts: readonly Drawable[],
 	geometry: readonly ModuleBody[],
 	slots: Readonly<Record<string, SpecimenMassSlot>>,
-	docks: readonly DockBearing[] = []
+	docks: readonly ResolvedDockBearing[] = []
 ) {
 	const bodies = new Map(Object.entries(slots).map(([id, slot]) => [`module/${id}`, slot]));
 	const ordinary = new Set(

@@ -45,7 +45,7 @@ function applyEdits<T, E>(
 export const studyPlacementOp = {
 	id: 'place-study-bodies' as const,
 	bodyAccess: () => ({ reads: 'all', writes: 'all' }),
-	version: '2',
+	version: '3',
 	ports,
 	portSpecs,
 	run({ state, layout }, edits?: StudyPlacementEdits) {
@@ -75,9 +75,11 @@ export const studyPlacementOp = {
 			if (!result.ok) return result;
 			state = result.value;
 		}
-		return { ok: true, value: state };
+		return { ok: true, value: { ...state, ...(layout.datums && { datums: layout.datums }) } };
 	}
 } satisfies BodyOperation<Input, BodyState, StudyPlacementEdits | undefined>;
+
+export const readStudyInsertId = (guest: string) => encodeKey([bodyInsertOp.id, 'guest', guest]);
 
 export const studyInsertsOp = {
 	id: 'insert-study-guests' as const,
@@ -87,7 +89,7 @@ export const studyInsertsOp = {
 	portSpecs,
 	run({ state, layout }) {
 		for (const params of layout.inserts ?? []) {
-			const nodeId = encodeKey([bodyInsertOp.id, 'guest', params.guest]);
+			const nodeId = readStudyInsertId(params.guest);
 			// The insert's stable author key is also used by explicit body-insert documents.
 			const result = applyBodyInsert(state, { ...params, version: studyVersion }, nodeId);
 			if (!result.ok) return result;

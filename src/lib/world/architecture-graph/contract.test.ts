@@ -97,7 +97,7 @@ test.each([
 		}
 	};
 	const bear = required(architecturePipelineRegistry.get('bear'), 'bear operation');
-	expect(bear.version).toBe('5');
+	expect(bear.version).toBe('6');
 	const legacy = createGraphEvaluator(
 		createOpRegistry(
 			architecturePipelineRegistry.ids.map((id) =>

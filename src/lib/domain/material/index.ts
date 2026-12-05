@@ -86,3 +86,6 @@ export {
 	/** One tone of the model palette. */
 	type ModelTone
 } from './tones';
+
+/** Clips a convex ring against a convex counterclockwise outline in the same plane. */
+export { clipToOutline } from './cells';

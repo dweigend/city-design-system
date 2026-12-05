@@ -1,10 +1,13 @@
 import type { AcceptanceInput } from './types';
-import { readSinkStudy, type SinkStudyParams } from '../architecture-graph';
+import { readSinkStudy, readStudyInsertId, type SinkStudyParams } from '../architecture-graph';
 import { sinkCellM as cellM } from '../architecture-graph';
 const datum = /* Exact arithmetic: grade in metres. */ 0;
 /** Supplies measured post-cut solids and foundation paths to variant acceptance. */
 export function generate(seed: number, params: SinkStudyParams): AcceptanceInput {
-	const { geometry, occupancy, bearing, gravity, bodies, revision } = readSinkStudy(seed, params);
+	const { geometry, occupancy, bearing, gravity, bodies, revision, layout } = readSinkStudy(
+		seed,
+		params
+	);
 	const cutSolids = geometry.sinkSolids ?? [];
 	const measured = new Set(cutSolids.map(({ body }) => body));
 	return {
@@ -21,7 +24,11 @@ export function generate(seed: number, params: SinkStudyParams): AcceptanceInput
 					facesM: patches.map(({ inset }) => inset)
 				}))
 		],
-		operations: (geometry.sinks ?? []).map((sink) => ({ kind: 'sink', ...sink })),
+		operations: (layout.inserts ?? []).map((insert) => ({
+			...insert,
+			id: readStudyInsertId(insert.guest),
+			kind: 'insert-intent'
+		})),
 		bear: {
 			graph: bearing.graph,
 			bodyJoints: Object.fromEntries(

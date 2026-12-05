@@ -1,5 +1,6 @@
 import { frameStudyDefaults as defaults } from '../../../config/module-study';
 import type { Occupancy } from '../../../lib/domain/module-body';
+import { hasRaisedGangway } from '../../../lib/world/architecture-graph';
 import type { FittedConnection } from '../../../lib/domain/module-connection';
 import type { Site } from './study-site';
 
@@ -8,15 +9,10 @@ import type { Site } from './study-site';
 const datum = /* Exact arithmetic: flat site datum in metres. */ 0;
 const one = /* Exact arithmetic: unit step and loop successor. */ 1;
 
-const half = /* Exact arithmetic: midpoint weight. */ 0.5;
-
-/** The connectors the ensemble shows: a gangway on the ground storey would lie on the podium,
- * which is already the walkway there, so only raised gangways bridge between volumes (#267). */
+/** Raised gangways span between the volumes above the podium walkway (#267). */
 export function readRaisedConnections(connections: readonly FittedConnection[]) {
 	return connections.filter(
-		({ spec, fit }) =>
-			spec.kind !== 'gangway' ||
-			Math.min(...fit.from.map((point) => point[2])) > datum + defaults.frameStudyStoreyM * half
+		(connection) => connection.spec.kind !== 'gangway' || hasRaisedGangway(connection)
 	);
 }
 

@@ -24,6 +24,20 @@ import type { AcceptanceFailure } from './types';
 function datums({ input, openings, bodyFaces }: Measurements) {
 	const elevations = Object.values(input.storeysM).filter(Number.isFinite);
 	return [
+		...(input.landings ?? []).flatMap(({ door, port, level }) => {
+			const opening = openings.find(({ id }) => id === door);
+			if (
+				opening?.kind !== 'door' ||
+				opening.host.body !== port.module ||
+				opening.host.face !== port.socket
+			)
+				return [failed('L1', [door], 'Expected landing has no door on its declared socket')];
+			return input.geometry.datums.some(
+				(datum) => datum.body === port.module && datum.level === level
+			)
+				? []
+				: [failed('L1', [door], 'Expected landing has no published datum')];
+		}),
 		...input.geometry.datums.flatMap(({ body, level, elevationM }) => {
 			const intended = input.storeysM[level];
 			const offset = Math.abs(elevationM - intended);
@@ -36,7 +50,13 @@ function datums({ input, openings, bodyFaces }: Measurements) {
 		...openings.flatMap(({ id, kind, rimM }) => {
 			if (kind !== 'door') return [];
 			const height = Math.min(...rimM.map((point) => point[2]));
-			const offset = Math.min(...elevations.map((datum) => Math.abs(height - datum)));
+			const intended = input.landings?.find(({ door }) => door === id)?.elevationM;
+			if (input.landings && intended === undefined)
+				return [failed('L1', [id], 'Door has no declared landing')];
+			const offset =
+				intended === undefined
+					? Math.min(...elevations.map((datum) => Math.abs(height - datum)))
+					: Math.abs(height - intended);
 			return near(
 				offset,
 				/* Exact arithmetic: Zero threshold offset represents exact alignment. */ 0
@@ -89,7 +109,12 @@ function margins(context: Measurements, landedDoors: ReadonlySet<string>) {
 		);
 		const declaredGuests = new Set(
 			context.input.operations.flatMap((operation) =>
-				operation.kind === 'pierce' && operation.openings.includes(id) ? [operation.guest] : []
+				(operation.kind === 'pierce' && operation.openings.includes(id)) ||
+				(operation.kind === 'insert-intent' &&
+					operation.mode === 'pierce' &&
+					opening.group === operation.id)
+					? [operation.guest]
+					: []
 			)
 		);
 		for (const solid of context.solids) {

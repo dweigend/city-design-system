@@ -1,5 +1,10 @@
 import type { Bounds3, Vec2, Vec3 } from '../../core/geometry';
-import type { PortRef, BodyFaceRef } from '../../domain/module-body';
+import type {
+	PortRef,
+	BodyFaceRef,
+	BodyInsertParameters,
+	ModuleBody
+} from '../../domain/module-body';
 import type { GravityResult, MemberGraph } from '../../domain/structure';
 import type {
 	BodyModelGeometry,
@@ -28,10 +33,12 @@ export type PresenceOperation = Readonly<{ id: string }> &
 				fill: Vec3;
 				setbackM: number;
 		  }
+		| ({ kind: 'insert-intent'; shell?: string } & BodyInsertParameters)
+		| { kind: 'pierce-policy'; required: boolean; guests?: readonly string[] }
 		| { kind: 'shell'; body: string; core: readonly string[] }
 		| ({ kind: 'sink' } & Omit<BodySinkEvidence, 'id'>)
 		| ({ kind: 'pierce' } & Omit<BodyPierceEvidence, 'id'>)
-		| { kind: 'frame'; frame: string }
+		| { kind: 'frame'; frame: string; source?: ModuleBody }
 		| {
 				kind: 'canopy' | 'span';
 				body: string;
@@ -46,6 +53,13 @@ export type AcceptanceInput = Readonly<{
 	revision: Readonly<{ recipe: string; config: string }>;
 	/** Expected storey elevations by level, including any irregular entrance storey. */
 	storeysM: Readonly<Record<number, number>>;
+	/** Declared landing openings and their elevations, keyed independently of cut geometry. */
+	landings?: readonly Readonly<{
+		door: string;
+		port: PortRef;
+		level: number;
+		elevationM: number;
+	}>[];
 	/** Uncut host boundaries, keyed by stable face address. Needed for a cut reaching an edge. */
 	hostBoundaries?: readonly Readonly<{ face: BodyFaceRef; outerM: readonly Vec3[] }>[];
 	/** Convex decomposition after cuts. Holes, recesses and inserts have their actual empty space. */

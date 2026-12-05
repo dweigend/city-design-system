@@ -1,8 +1,23 @@
 import { readPortPoint } from '../../core/object';
+import {
+	buildBodyFrame,
+	readBodyFramePoint,
+	readPortKey,
+	readPortRef,
+	worldBodyFrame
+} from '../../domain/module-body';
 import { defaults } from '../../../config/variant-acceptance';
-import { bounds, dotProduct, isSimpleRing, measurePolygon, type Vec3 } from '../../core/geometry';
+import {
+	bounds,
+	distance,
+	sum,
+	isSimpleRing,
+	measurePolygon,
+	type Vec3
+} from '../../core/geometry';
 import { faceKey, failed, type Measurements } from './context';
 import { insideOrOn, plane } from './measurement-geometry';
+import { checkInsertIntent, checkPiercePolicy } from './insert-intent';
 import { sink } from './sink-presence';
 import { shell } from './shell-presence';
 import { pierce } from './pierce-presence';
@@ -14,57 +29,76 @@ type Check<Op extends PresenceOperation> = (
 ) => AcceptanceFailure[];
 
 const frame: Check<Extract<PresenceOperation, { kind: 'frame' }>> = (
-	{ id, frame },
+	{ id, frame, source },
 	{ input, faces }
 ) => {
-	const value = input.frames?.find((candidate) => candidate.frame === frame);
-	const moved = input.geometry.faces.filter((face) => face.frame === frame);
-	if (
-		!value ||
-		!Number.isFinite(value.yawRad) ||
-		!value.offsetM.every(Number.isFinite) ||
-		(!input.frames?.some((candidate) => candidate.frame === value.parent) &&
-			value.parent !== 'world') ||
-		value.parent === frame ||
-		!moved.length
-	) {
-		return [
-			failed(
-				'presence:frame',
-				[id, frame],
-				'Frame, its parent or its placed geometry is unresolved'
-			)
-		];
+	const unresolved = () => [
+		failed('presence:frame', [id, frame], 'Frame or its source geometry is unresolved')
+	];
+	if (!source?.patches.length) return unresolved();
+	const chain = [];
+	const visited = new Set<string>();
+	for (let key = frame; key !== worldBodyFrame.frame;) {
+		const value = input.frames?.find((candidate) => candidate.frame === key);
+		if (!value || visited.has(key)) return unresolved();
+		visited.add(key);
+		chain.unshift(value);
+		key = value.parent;
 	}
-	const turn = Math.abs(value.yawRad % (2 * Math.PI));
-	const angle = Math.min(turn, 2 * Math.PI - turn);
-	if (angle < defaults.frameYawRad && Math.hypot(...value.offsetM) < defaults.positionToleranceM)
-		return [
-			failed('presence:frame', [id, frame], 'Frame pose does not differ from its parent', angle)
-		];
-	const owners = new Set(moved.map(({ parent }) => parent));
-	return input.geometry.ports.flatMap(({ owner, socket, frame: port, aperture }) => {
-		if (!owners.has(owner)) return [];
-		const face = faces.get(faceKey({ body: owner, face: socket }));
-		if (face?.frame !== frame) return [];
-		const host = plane(face.outerM);
-		const outline = face.outerM.map(host.project);
-		const epsilon = defaults.geometryToleranceM;
-		const points = [port.origin, ...aperture.map((point) => readPortPoint(port, point))];
-		const onFace = points.every(
-			(point) =>
-				Math.abs(host.depth(point)) <= epsilon && insideOrOn(host.project(point), outline, epsilon)
-		);
-		return onFace && dotProduct(host.normal, port.normal) >= 1 - defaults.parallelTolerance
+	let pose;
+	try {
+		pose = chain.reduce((parent, child) => buildBodyFrame(child, parent), worldBodyFrame);
+	} catch (error) {
+		if (!(error instanceof RangeError)) throw error;
+		return unresolved();
+	}
+	const tolerance = defaults.positionToleranceM;
+	const matches = (measured: Vec3, local: Vec3) =>
+		distance(measured, readBodyFramePoint(pose, local)) <= tolerance;
+	const patches = source.patches;
+	const authored = chain.at(-1);
+	if (
+		!authored ||
+		(Math.abs(authored.yawRad) < defaults.frameYawRad &&
+			Math.hypot(...authored.offsetM) < tolerance) ||
+		!patches.some(({ inset }) => inset.some((point) => !matches(point, point)))
+	)
+		return [failed('presence:frame', [id, frame], 'Frame pose does not move its source geometry')];
+	const failures = patches.flatMap(({ id: socket, inset }) => {
+		const face = faces.get(faceKey({ body: source.id, face: socket }));
+		return face?.frame === frame &&
+			face.outerM.length === inset.length &&
+			inset.every((point, index) => matches(face.outerM[index], point))
 			? []
-			: [
-					failed(
-						'presence:frame',
-						[id, owner, socket],
-						'Port aperture or normal leaves its rotated face'
-					)
-				];
+			: [failed('presence:frame', [id, source.id, socket], 'Face misses its transformed source')];
 	});
+	const ports = new Map(input.geometry.ports.map((port) => [readPortKey(readPortRef(port)), port]));
+	for (const sourcePort of source.ports) {
+		const port = ports.get(readPortKey(readPortRef(sourcePort)));
+		const original = sourcePort.frame;
+		if (
+			!port ||
+			!matches(port.frame.origin, original.origin) ||
+			!(['u', 'v', 'normal'] as const).every((key) => {
+				return matches(
+					sum(port.frame.origin, port.frame[key]),
+					sum(original.origin, original[key])
+				);
+			}) ||
+			port.aperture.length !== sourcePort.aperture.length ||
+			!sourcePort.aperture.every((point, i) =>
+				matches(readPortPoint(port.frame, port.aperture[i]), readPortPoint(original, point))
+			)
+		)
+			failures.push(
+				failed(
+					'presence:frame',
+					[id, source.id, sourcePort.socket],
+					'Port misses its transformed source'
+				)
+			);
+	}
+	return failures;
 };
 
 type SpanOperation = Extract<PresenceOperation, { kind: 'canopy' | 'span' }>;
@@ -163,6 +197,16 @@ const placement: Check<Extract<PresenceOperation, { kind: 'placement' }>> = (
 
 /** Ordered presence check registry. A future operation adds a typed entry to this list. */
 export const operationPresenceChecks = [
+	{
+		kind: 'insert-intent',
+		check: (op: PresenceOperation, context: Measurements) =>
+			op.kind === 'insert-intent' ? checkInsertIntent(op, context) : []
+	},
+	{
+		kind: 'pierce-policy',
+		check: (op: PresenceOperation, context: Measurements) =>
+			op.kind === 'pierce-policy' ? checkPiercePolicy(op, context) : []
+	},
 	{
 		kind: 'placement',
 		check: (op: PresenceOperation, context: Measurements) =>

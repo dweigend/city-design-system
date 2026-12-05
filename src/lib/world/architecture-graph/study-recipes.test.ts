@@ -9,6 +9,7 @@ import {
 	createSite,
 	studySizing,
 	readPierceStudy,
+	readFrameStudy,
 	readShellStudy,
 	readSpanStudy
 } from './index';
@@ -135,4 +136,19 @@ test('plan, showcase and preset run together without route bindings', () => {
 	const preset = createExample(createSite('square', 'box'));
 	expect(preset.occupancy.size).toBeGreaterThan(0);
 	expect(result.value.outputs.state).toEqual(preset);
+});
+
+test('each raised gangway seat publishes a physical part and a supported load', () => {
+	const { geometry, bearing, gravity } = readFrameStudy(0, { rule: 'individual' });
+	const seats = geometry.gangwayEndBearings ?? [];
+	expect(seats.length).toBeGreaterThan(0);
+	for (const { id, shape } of seats) {
+		expect(shape.kind).toBe('prism');
+		if (shape.kind !== 'prism') throw new Error('Expected bearing prism');
+		expect(bearing.graph.joints.find((joint) => joint.id === `${id}/seat`)?.position[2]).toBe(
+			shape.top
+		);
+		expect(bearing.loads.some(({ joint }) => joint === `${id}/seat`)).toBe(true);
+		expect(gravity.unsupported).not.toContain(`${id}/seat`);
+	}
 });

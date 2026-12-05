@@ -1,5 +1,6 @@
+import { readBodyMaterials } from './body-materials';
 import { bodyKeys, type BodyOperation } from './body-access';
-import { readPortIndex, readPortKey, readSinkSolids } from '../../domain/module-body';
+import { readPortIndex, readPortKey } from '../../domain/module-body';
 import { readConnectionKey, spanStock, type PortPair } from '../../domain/module-connection';
 import { validateSpanSolid, buildBodySpan } from '../architecture-connections';
 import type { StructureSite } from '../architecture-structure';
@@ -17,16 +18,6 @@ import {
 
 type Params = Extract<BodyModelNode, { op: 'body-span' }>['params'];
 type Launch = Readonly<{ state: BodyState; site: StructureSite; span?: SelectedStudySpan }>;
-
-export function readSpanMaterials(state: BodyState) {
-	const cut = new Map(state.sinkMaterials?.map((material) => [material.id, material]));
-	return state.bodies.flatMap(({ id, patches }) => {
-		const material = cut.get(id);
-		return material
-			? readSinkSolids(material)
-			: [{ body: id, facesM: patches.map(({ inset }) => inset) }];
-	});
-}
 
 export function readSpanAttachments(state: BodyState) {
 	return [
@@ -46,7 +37,7 @@ function readRun({ state, site }: Launch, params: Params) {
 	if (!a || !b || [a, b].some(({ owner, role }) => site.occupancy.get(role.cell) !== owner))
 		return 'Span has a missing or rejected port';
 	const pair: PortPair = [a, b];
-	const materials = readSpanMaterials(state);
+	const materials = readBodyMaterials(state);
 	const complex = materials.find((solid) => !validateSpanSolid(solid));
 	if (complex) return `No convex clearance pieces for ${complex.body}`;
 	const occupied = [...materials, ...readSpanAttachments(state)];

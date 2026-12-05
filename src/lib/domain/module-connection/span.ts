@@ -176,6 +176,7 @@ export const spanStock = Object.freeze({
 	tubeDeckThicknessM: defaults.spanTubeDeckThicknessM,
 	tubeSides: defaults.spanTubeSides,
 	headroomM: defaults.spanHeadroomM,
+	landingLiftM: defaults.spanLandingLiftM,
 	supportWidthM: defaults.spanSupportWidthM,
 	supportInsetRatio: defaults.spanSupportInsetRatio,
 	supportMaxRatio: defaults.spanSupportMaxRatio,

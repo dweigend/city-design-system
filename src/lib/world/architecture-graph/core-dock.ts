@@ -3,6 +3,7 @@ import { readClusters } from '../../domain/address-space';
 import {
 	moduleOccupancy,
 	readModuleBodies,
+	readPortRef,
 	type ModulePort,
 	type Occupancy
 } from '../../domain/module-body';
@@ -97,7 +98,11 @@ function readAttachment(
 	const port = body.ports.find(
 		({ role }) => role.cell === across && role.across === core.role.cell
 	);
-	if (port) return { occupancy, bearing: { id: dock.id, core, port } };
+	if (port)
+		return {
+			occupancy,
+			bearing: { id: dock.id, core: readPortRef(core), port: readPortRef(port) }
+		};
 }
 
 function readCoreDock({ site, occupancy }: CoreInput, params: CoreDockParameters) {
@@ -182,7 +187,7 @@ function readCoreDock({ site, occupancy }: CoreInput, params: CoreDockParameters
  * may use several. The detached result uses existing cell and socket identities and no draws. */
 export const coreDockOp = Object.freeze({
 	id: 'core-dock' as const,
-	version: '1',
+	version: '2',
 	ports: { inputs: ['site', 'occupancy'], outputs: ['occupancy', 'ports', 'docks'] },
 	portSpecs: {
 		inputs: [

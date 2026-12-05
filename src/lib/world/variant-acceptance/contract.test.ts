@@ -1,6 +1,12 @@
 import { expect, test } from 'bun:test';
 import type { Vec3 } from '../../core/geometry';
-import { runVariantAcceptance, type AcceptanceInput } from './index';
+import {
+	generatePierceStudy,
+	generateSinkStudy,
+	generateSpanStudy,
+	runVariantAcceptance,
+	type AcceptanceInput
+} from './index';
 import { cleanSpecimen, variantAcceptanceExample } from './example';
 import { boxFaces, solidBox } from './box.evidence';
 import { th26 } from './th-26.evidence';
@@ -297,4 +303,66 @@ test('rejects a bearing off the body and measures the overhang from a real conta
 			message: 'Bearing patch misses a founded contact on the body surface'
 		}
 	]);
+});
+
+test('a nonidentity frame label cannot stand in for transformed geometry', () => {
+	const clean = cleanSpecimen();
+	const frame = 'turned';
+	const input: AcceptanceInput = {
+		...clean,
+		operations: [{ id: frame, kind: 'frame', frame }],
+		frames: [
+			{
+				version: 'body-model/1',
+				frame,
+				parent: 'world',
+				pivotM: [0, 0, 0],
+				offsetM: [0, 0, 0],
+				yawRad: 1
+			}
+		],
+		geometry: { ...clean.geometry, faces: clean.geometry.faces.map((face) => ({ ...face, frame })) }
+	};
+	expect(evaluate(input)).toEqual(
+		expect.arrayContaining([expect.objectContaining({ rule: 'presence:frame' })])
+	);
+});
+
+test('tower rule measures a pierce on every seeded house', () => {
+	for (const seed of [5, 6, 8]) {
+		const input = generatePierceStudy(seed, { core: 'tower', selection: 'rule' });
+		expect(input.geometry.openings.some(({ kind }) => kind === 'pierce')).toBe(true);
+	}
+});
+
+test('acceptance detects missing insert evidence and measures a shifted span threshold', () => {
+	const sink = generateSinkStudy(0, {});
+	expect(evaluate({ ...sink, geometry: { ...sink.geometry, sinks: [] } })).toEqual(
+		expect.arrayContaining([expect.objectContaining({ rule: 'presence:sink' })])
+	);
+	const span = generateSpanStudy(0, { mode: 'deck' });
+	const [door, ...others] = span.geometry.openings;
+	expect(span.geometry.datums.length).toBeGreaterThan(0);
+	const moved = { ...door, rimM: door.rimM.map(([x, y, z]): Vec3 => [x, y, z + 0.25]) };
+	expect(
+		evaluate({ ...span, geometry: { ...span.geometry, openings: [moved, ...others] } })
+	).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ rule: 'L1', measured: expect.closeTo(0.25) })
+		])
+	);
+});
+
+test('a pierce must also reach its independently specified anchor depth', () => {
+	const input = generatePierceStudy(4, { core: 'flat' });
+	const operations = input.operations.map((operation) =>
+		operation.kind === 'insert-intent' && operation.mode === 'pierce'
+			? { ...operation, depthM: operation.depthM + 0.25 }
+			: operation
+	);
+	expect(evaluate({ ...input, operations })).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ rule: 'presence:pierce', measured: expect.any(Number) })
+		])
+	);
 });

@@ -278,3 +278,14 @@ export {
 
 /** Reads a prism containment test for one canonical bay and the surrounding model fill. */
 export { readBayFill } from './bay-fill';
+
+export {
+	/** Closed convex shell of an axis-aligned box, in the coordinates of the supplied corners. */
+	boxPolyhedron,
+	/** Keeps the part of a convex shell on the inward side of a plane, capping its cut. */
+	clipPolyhedron,
+	/** An oriented plane through a point, expressed in the coordinates of its solid. */
+	type Plane,
+	/** A polyhedron's outward face loops. */
+	type Polyhedron
+} from './spatial-polyhedron';

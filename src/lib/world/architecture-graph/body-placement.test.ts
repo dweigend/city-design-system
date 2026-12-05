@@ -16,7 +16,7 @@ import {
 	readArchitectureGraph,
 	type BodyModelGeometry
 } from './index';
-import { pipelineExample } from './example';
+import { connectionExample, pipelineExample } from './example';
 
 const identity = { ...bodyPlacementDefaults, body: 'm1' } satisfies BodyPlacementParameters;
 const partial = {
@@ -240,7 +240,7 @@ test('editing a shared frame changes only the addressed body', () => {
 	const frame = {
 		frame: 'shared',
 		parent: 'world',
-		pivotM: [0, 0, 0],
+		pivotM: [-7.5, -7.5, 0],
 		offsetM: [0, 0, 0],
 		yawRad: 0.1
 	} as const;
@@ -258,7 +258,7 @@ test('editing a shared frame changes only the addressed body', () => {
 		{ frame: frame.frame },
 		{
 			...frame,
-			yawRad: 0.2
+			yawRad: 0.15
 		}
 	);
 	const readBodies = (input: typeof doc) => {
@@ -270,5 +270,63 @@ test('editing a shared frame changes only the addressed body', () => {
 		readBodies(before).find(({ id }) => id === 'm2')
 	);
 	expect(readBodies(after).find(({ id }) => id === 'm1')?.placement?.frame).not.toBe(frame.frame);
-	expect(readBodyPlacementEdit(after, 'm1').frame?.yawRad).toBe(0.2);
+	expect(readBodyPlacementEdit(after, 'm1').frame?.yawRad).toBe(0.15);
+});
+
+test('publication rejects two occupied bodies placed into coincidence', () => {
+	const { doc, options } = readExample();
+	const placed = createBodyPlacementDoc(
+		doc,
+		[{ ...identity, body: 'm2', frame: 'lowered' }],
+		[{ frame: 'lowered', parent: 'world', pivotM: [0, 0, 0], offsetM: [0, 0, -3], yawRad: 0 }]
+	);
+	expect(readArchitectureGraph(placed, options)).toMatchObject({
+		ok: false,
+		code: 'invalid-parameters',
+		message: expect.stringMatching(/m1.*m2/)
+	});
+});
+
+test.each([
+	['the free recess', [-5, 0, 0], { ok: true }],
+	['a solid wing', [-10, 0, 0], { ok: false, message: 'Final bodies box and corner overlap' }]
+] as const)('tests a posed box against %s of a concave body', (_, offsetM, expected) => {
+	const { doc, options } = readExample();
+	const plan = options.inputs.plan.value;
+	if (plan.kind !== 'carrier') throw new RangeError('Expected a carrier fixture');
+	const { site } = connectionExample();
+	const at = (x: number, y: number) =>
+		required(
+			site.space.cells.find(({ level, faces }) => {
+				const box = bounds(faces.flatMap(({ loop }) => loop));
+				return level === 0 && box?.min[0] === x && box.min[1] === y;
+			}),
+			'ground bay'
+		).id;
+	const layout = new Map([
+		[at(-10, -10), 'corner'],
+		[at(-10, -5), 'corner'],
+		[at(-5, -10), 'corner'],
+		[at(0, -5), 'box']
+	]);
+	const placed = createBodyPlacementDoc(
+		doc,
+		[{ ...identity, body: 'box', frame: 'recess' }],
+		[{ frame: 'recess', parent: 'world', pivotM: [0, 0, 0], offsetM, yawRad: 0 }]
+	);
+	expect(
+		readArchitectureGraph(placed, {
+			inputs: {
+				...options.inputs,
+				plan: {
+					revision: 'holding',
+					value: {
+						...plan,
+						parcelsByPlanCell: new Map(plan.grid.cells.map(({ id }) => [id, ['fixture']]))
+					}
+				},
+				occupancy: { revision: 'corner', value: layout }
+			}
+		})
+	).toMatchObject(expected);
 });

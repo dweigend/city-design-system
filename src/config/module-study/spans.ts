@@ -7,6 +7,18 @@ export const spanStudySettings = defineSettings({
 		meaning: 'Nominal cell size in the span ensemble',
 		principle: 'GRID-7'
 	},
+	spanStudyBlockedCellM: {
+		value: 5,
+		unit: 'm',
+		meaning: 'Horizontal bay size for the blocked fixture',
+		rationale: 'Reserves a separate bay for the blocker within stock span reach.'
+	},
+	spanStudyBlockedGapM: {
+		value: 6.4,
+		unit: 'm',
+		meaning: 'Clear run through the blocked fixture before rotating its wings',
+		rationale: 'Keeps the wings out of the occupied blocker bay with room for their yaw.'
+	},
 	spanStudyFillRange: {
 		value: [0.66, 0.81],
 		unit: 'ratio',

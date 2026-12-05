@@ -1,3 +1,4 @@
+import { readPlacementConflict } from './placement-clearance';
 import { bodyKeys, type BodyOperation } from './body-access';
 import type { Op } from '../../core/dataflow';
 import {
@@ -12,7 +13,7 @@ import {
 	type ResolvedBodyFrame
 } from '../../domain/module-body';
 import { readSpanFooting, readSupportLink, type ResolvedSpanSupport } from './span-supports';
-import { readShellSolids, type ResolvedShell } from './shell-state';
+import { readShellMaterials, readShellSolids, type ResolvedShell } from './shell-state';
 import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import type { StructureSite } from '../architecture-structure';
@@ -42,6 +43,7 @@ export type BodyState = Readonly<{
 	supports?: readonly (ResolvedSpanSupport & Readonly<{ owner: string }>)[];
 	spanRejections?: BodyModelGeometry['spanRejections'];
 	openings?: BodyModelGeometry['openings'];
+	datums?: BodyModelGeometry['datums'];
 	shells?: readonly ResolvedShell[];
 }>;
 
@@ -313,7 +315,7 @@ function readGeometry(state: BodyState): BodyModelGeometry {
 			}))
 		}),
 		openings: openings ?? [],
-		datums: [],
+		datums: state.datums ?? [],
 		links: [...(spans?.map(({ link }) => link) ?? []), ...supports.map(readSupportLink)]
 	};
 }
@@ -351,7 +353,7 @@ function publish({ site, state }: PublishInput) {
 
 export const placedSiteOp = {
 	id: 'placed-site' as const,
-	version: '3',
+	version: '4',
 	ports: {
 		inputs: ['site', 'state'],
 		outputs: ['structureSite', 'connectionSite', 'bodies', 'geometry']
@@ -365,7 +367,19 @@ export const placedSiteOp = {
 			{ name: 'geometry', kind: 'body-geometry' }
 		]
 	},
-	run: (input) => ({ ok: true, value: publish(input) }),
+	run(input) {
+		try {
+			const conflict = readPlacementConflict(
+				input.site,
+				input.state,
+				readShellMaterials(input.state.shells)
+			);
+			return conflict ? invalid(conflict) : { ok: true, value: publish(input) };
+		} catch (error) {
+			if (!(error instanceof RangeError)) throw error;
+			return invalid(error.message);
+		}
+	},
 	checkpoint: {
 		save: ({ geometry }) => geometry,
 		restore: (snapshot, { site, state }) => {

@@ -1,12 +1,21 @@
+import { encodeKey } from '../../core/ref';
+import { readConnectionKey } from '../../domain/module-connection';
 import type { AcceptanceInput } from './types';
 import { readSpanStudy, type SpanStudyParams } from '../architecture-graph';
-const datum = /* Exact arithmetic: grade in metres. */ 0;
 /** Generates the measured seeded span ensemble, including the deliberate blocking case. */
 export function generate(seed: number, params: SpanStudyParams): AcceptanceInput {
-	const { geometry, bearing, gravity, bodies, occupancy, frames, revision, mode } = readSpanStudy(
-		seed,
-		params
-	);
+	const {
+		geometry,
+		bearing,
+		gravity,
+		bodies,
+		occupancy,
+		frames,
+		revision,
+		mode,
+		selectedSpan,
+		layout: { datums }
+	} = readSpanStudy(seed, params);
 	const spans = geometry.spanBearings ?? [];
 	const rejection = geometry.spanRejections?.[0]?.reason;
 	if (
@@ -19,17 +28,29 @@ export function generate(seed: number, params: SpanStudyParams): AcceptanceInput
 	const supports = geometry.links.filter(({ role }) => role === 'support');
 	const cut = geometry.sinkSolids ?? [];
 	const cutBodies = new Set(cut.map(({ body }) => body));
-	const landingDatums = geometry.openings.map(({ rimM }) =>
-		Math.min(...rimM.map((point) => point[2]))
-	);
+	const declaredDatums = datums ?? [];
+	const landings =
+		selectedSpan && 'ends' in selectedSpan && !params.blocked
+			? selectedSpan.ends.map((port) => {
+					const datum = declaredDatums.find(({ body }) => body === port.module);
+					if (!datum) throw new RangeError(`Missing landing target for ${port.module}`);
+					const span = `span/${readConnectionKey(selectedSpan.ends)}`;
+					return {
+						door: encodeKey([span, 'landing', port.module, port.socket]),
+						port,
+						level: datum.level,
+						elevationM: datum.elevationM
+					};
+				})
+			: [];
 	return {
 		geometry,
 		revision,
 		gravity,
-		storeysM: [datum, ...new Set(landingDatums)].reduce<Record<number, number>>((levels, z, i) => {
-			levels[i] = z;
-			return levels;
-		}, {}),
+		storeysM: Object.fromEntries(
+			declaredDatums.map(({ level, elevationM }) => [level, elevationM])
+		),
+		landings,
 		hostBoundaries: bodies.flatMap(({ id, patches }) =>
 			patches.map(({ id: face, inset }) => ({ face: { body: id, face }, outerM: inset }))
 		),
@@ -48,10 +69,7 @@ export function generate(seed: number, params: SpanStudyParams): AcceptanceInput
 			axis,
 			bearings
 		})),
-		walkablePorts: geometry.openings.map(({ id, host }) => ({
-			port: { module: host.body, socket: host.face },
-			target: { door: id }
-		})),
+		walkablePorts: landings.map(({ port, door }) => ({ port, target: { door } })),
 		bear: {
 			graph: bearing.graph,
 			bodyJoints: Object.fromEntries<readonly string[]>([

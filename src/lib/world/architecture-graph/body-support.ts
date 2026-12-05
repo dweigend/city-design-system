@@ -1,3 +1,4 @@
+import { readBodyMaterials } from './body-materials';
 import type { BodyOperation } from './body-access';
 import { readPortIndex, readPortKey } from '../../domain/module-body';
 import { readConnectionKey } from '../../domain/module-connection';
@@ -5,7 +6,7 @@ import { validateSpanSolid } from '../architecture-connections';
 import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode } from './body-model';
 import type { BodyState } from './body-placement';
-import { readSpanAttachments, readSpanMaterials } from './body-span';
+import { readSpanAttachments } from './body-span';
 import { resolveSpanSupport } from './span-supports';
 
 type Params = Extract<BodyModelNode, { op: 'body-support' }>['params'];
@@ -35,7 +36,7 @@ function applySupport({ state, site }: Input, params: Params, owner?: string) {
 	const seat = readPortIndex(state.bodies).get(readPortKey(params.seat));
 	if (!seat) return invalid('Support has a missing or rejected seat');
 	if (state.supports?.some((support) => support.id === id)) return invalid('Duplicate support');
-	const materials = readSpanMaterials(state);
+	const materials = readBodyMaterials(state);
 	if (materials.some((solid) => !validateSpanSolid(solid)))
 		return invalid('Support requires resolved convex clearance pieces');
 	const result = resolveSpanSupport(

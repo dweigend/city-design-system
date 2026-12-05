@@ -101,7 +101,7 @@ export const bodyShellOp = {
 		const body = (params as Partial<Params> | undefined)?.body;
 		return { reads: 'all', writes: typeof body === 'string' ? [body] : 'all' };
 	},
-	version: '3',
+	version: '4',
 	ports: { inputs: ['state', 'site', 'shell'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [

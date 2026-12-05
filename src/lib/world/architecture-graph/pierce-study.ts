@@ -51,7 +51,8 @@ export type PierceStudyParams = Pick<
 	}>;
 
 const siteId = 'pierce-site';
-const version = '1';
+const version = '2';
+const drawVersion = '1';
 const half = /* Exact arithmetic: midpoint weight. */ 0.5;
 const shellCoreOf: Readonly<Record<PierceCore, ShellCore>> = {
 	flat: 'slab',
@@ -305,7 +306,7 @@ function readDraws(
 ): Draws | undefined {
 	const wide = Math.min(...parked.map(([, y]) => y));
 	const high = Math.min(...parked.map(([, , z]) => z));
-	const draw = (field: string) => studyDraw(context, version, field, face.id).number();
+	const draw = (field: string) => studyDraw(context, drawVersion, field, face.id).number();
 	const [wLow, wHigh] = defaults.pierceStudyWidthM;
 	const [hLow, hHigh] = defaults.pierceStudyHeightM;
 	const [dLow, dHigh] = defaults.pierceStudyDepthM;
@@ -335,15 +336,20 @@ function fitExit(
 	);
 }
 
+function widestExit<T extends { fit: { widthM: number } }>(candidates: readonly T[]) {
+	return candidates.toSorted((a, b) => b.fit.widthM - a.fit.widthM)[0];
+}
+
 /** Assign eligible guests in face-ID order before applying selection or the guest cap. */
 function readGuests(
 	random: NodeExecutionContext,
 	params: PierceStudyParams,
 	faces: readonly Face[],
 	shell: ShellGeometry,
-	context: Context
+	context: Context,
+	coarserShells: () => Iterable<readonly [number, ShellGeometry]>
 ) {
-	const draw = (field: string, subject = siteId) => studyDraw(random, version, field, subject);
+	const draw = (field: string, subject = siteId) => studyDraw(random, drawVersion, field, subject);
 	const [fewest, most] = defaults.pierceStudyGuestCount;
 	const count = draw('guest count').number({ min: fewest, max: most + 1, integer: true });
 	const range = bodyPierceDefaults.protrusion;
@@ -352,13 +358,16 @@ function readGuests(
 		const draws = readDraws(random, face, context.parked);
 		return draws ? [{ face, draws }] : [];
 	});
-	const eligible = candidates.flatMap(({ face, draws }) => {
-		const protrusion =
-			params.protrusion ?? draw('protrusion', face.id).number({ min: range.min, max: range.max });
-		const pierce = fitExit(face, draws, shell, context, protrusion, longest);
-		return pierce && clearOf(pierce.box, face.body, [], context)
-			? [{ face, draws, protrusion }]
-			: [];
+	const piercingCandidates = candidates.map(({ face, draws }) => ({
+		face,
+		draws,
+		protrusion:
+			params.protrusion ?? draw('protrusion', face.id).number({ min: range.min, max: range.max })
+	}));
+	const eligible = piercingCandidates.flatMap((candidate) => {
+		const { face, draws, protrusion } = candidate;
+		const fit = fitExit(face, draws, shell, context, protrusion, longest);
+		return fit && clearOf(fit.box, face.body, [], context) ? [{ ...candidate, fit }] : [];
 	});
 	const eligibleFaces = new Set(eligible.map(({ face }) => face.id));
 	const selection = params.selection ?? 'rule';
@@ -372,15 +381,39 @@ function readGuests(
 		return { ...candidate, id, pierces };
 	});
 	const guests: PierceGuest[] = [];
+	let fallbackFacets: number | undefined;
 	let current = shell;
-	for (const { id, face, draws, protrusion, pierces } of selected) {
+	for (const { id, face, draws, protrusion, pierces, fit: initialFit } of selected) {
 		if (guests.length >= count) break;
 		if (!pierces) continue;
-		const pierce = fitExit(face, draws, current, context, protrusion, longest);
+		const pierce =
+			current === shell ? initialFit : fitExit(face, draws, current, context, protrusion, longest);
 		if (!pierce || !clearOf(pierce.box, face.body, guests, context)) continue;
 		const { shell: cut, ...fit } = pierce;
 		current = cut;
 		guests.push({ id, face, pierces: true, depthM: draws.depth, ...fit });
+	}
+	if (selection === 'rule' && !guests.length) {
+		let best = widestExit(eligible);
+		for (const [facets, candidateShell] of best ? [] : coarserShells()) {
+			const fits = piercingCandidates.flatMap((candidate) => {
+				const { face, draws, protrusion } = candidate;
+				const fit = fitExit(face, draws, candidateShell, context, protrusion, longest);
+				return fit && clearOf(fit.box, face.body, [], context) ? [{ ...candidate, fit }] : [];
+			});
+			best = widestExit(fits);
+			if (best) {
+				fallbackFacets = facets;
+				break;
+			}
+		}
+		if (!best) throw new RangeError('Rule could not fit a pierce within the selected shell');
+		const { shell: cut, ...fit } = best.fit;
+		current = cut;
+		const index = eligible.indexOf(best);
+		const id =
+			index < 0 ? parkId(candidates.findIndex(({ face }) => face === best.face)) : parkId(index);
+		guests.push({ id, face: best.face, pierces: true, depthM: best.draws.depth, ...fit });
 	}
 	const used = new Set(guests.map(({ face }) => face.id));
 	const insideCandidates = [
@@ -391,12 +424,12 @@ function readGuests(
 	];
 	for (const { id, face, draws } of insideCandidates) {
 		if (guests.length >= count) break;
-		if (used.has(face.id)) continue;
+		if (used.has(face.id) || guests.some((guest) => guest.id === id)) continue;
 		const inside = tryInside(face, draws, current, context);
 		if (!inside || !clearOf(inside.box, face.body, guests, context)) continue;
 		guests.push({ id, face, pierces: false, depthM: draws.depth, ...inside });
 	}
-	return guests;
+	return { guests, fallbackFacets };
 }
 
 function readExtension(
@@ -426,7 +459,7 @@ function readExtension(
 
 function readPierceRecipe(params: PierceStudyParams, random: NodeExecutionContext) {
 	const seed = random.runKey.seed;
-	const draw = (field: string) => studyDraw(random, version, field, siteId);
+	const draw = (field: string) => studyDraw(random, drawVersion, field, siteId);
 	const core = params.core ?? draw('core').sample(pierceCores)[0];
 	const shellParams: ShellStudyParams = {
 		offsetM: params.offsetM,
@@ -465,22 +498,37 @@ function readPierceRecipe(params: PierceStudyParams, random: NodeExecutionContex
 	const frame = buildBodyFrame(base.frame, worldBodyFrame);
 	const coreIds = base.shell.core;
 	const coreBodies = bodies.filter(({ id }) => coreIds.includes(id));
-	const shell = buildShell(
-		base.shell,
-		coreBodies.map(({ patches }) => patches.flatMap(({ inset }) => inset)),
-		frame,
-		0
-	);
+	const corePoints = coreBodies.map(({ patches }) => patches.flatMap(({ inset }) => inset));
+	const resolveShell = (facets: number) =>
+		buildShell({ ...base.shell, facets }, corePoints, frame, 0);
+	const shell = resolveShell(choices.facets);
+	// A locked facet count is part of the authored fixture. Otherwise try the next wider
+	// stock plates only when the drawn outline cannot accommodate a single pierce.
+	function* coarserShells() {
+		if (params.facets !== undefined) return;
+		for (const facets of defaults.pierceStudyFacets.toReversed())
+			if (facets < choices.facets) yield [facets, resolveShell(facets)] as const;
+	}
 	const coreBoxes = coreBodies.flatMap(({ id, patches }) => {
 		const box = bounds(patches.flatMap(({ inset }) => inset));
 		return box ? [{ id, box }] : [];
 	});
-	const guests = readGuests(random, params, readFaces(bodies, coreIds), shell, {
-		frame,
-		coreBoxes,
-		parked
-	});
-	const study = readShellLayout(seed, choices, shellParams, readExtension(guests, parked));
+	const resolved = readGuests(
+		random,
+		params,
+		readFaces(bodies, coreIds),
+		shell,
+		{ frame, coreBoxes, parked },
+		coarserShells
+	);
+	const facets = resolved.fallbackFacets ?? choices.facets;
+	const { guests } = resolved;
+	const study = readShellLayout(
+		seed,
+		{ ...choices, facets },
+		shellParams,
+		readExtension(guests, parked)
+	);
 	return { ...study, core, guests, selection: params.selection ?? 'rule' };
 }
 

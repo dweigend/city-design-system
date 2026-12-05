@@ -1,15 +1,18 @@
+import { readDockContact } from './dock-bearing';
 import { createOpRegistry, type Op } from '../../core/dataflow';
 import { createMemberGraph, runGravity, type GravityResult } from '../../domain/structure';
 import {
 	structuralSystems,
 	type BearingLayout,
 	type DockBearing,
+	type ResolvedDockBearing,
 	type StructuralLoadCase,
 	type StructureSite
 } from '../architecture-structure';
 import type { FittedConnection } from '../../domain/module-connection';
 import {
 	readPortKey,
+	readPortIndex,
 	modulePorts,
 	type ModuleBody,
 	type ModulePort
@@ -150,7 +153,11 @@ export type BearInput = Readonly<{
 
 /** The layout and graph to which the system assigns the occupied-cell loads. */
 export type BearResult = StructuralLoadCase &
-	Readonly<{ layout: BearingLayout; foundations: readonly Part[] }>;
+	Readonly<{
+		layout: BearingLayout;
+		foundations: readonly Part[];
+		dockContacts?: readonly ResolvedDockBearing[];
+	}>;
 
 /** Lays out the selected bearings and resolves the graph and its load case. */
 export const bearOp = Object.freeze({
@@ -159,7 +166,7 @@ export const bearOp = Object.freeze({
 		inputs: Object.freeze(['site', 'connections', 'docks']),
 		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers', 'foundations'])
 	}),
-	version: '5',
+	version: '6',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },
@@ -193,40 +200,36 @@ export const bearOp = Object.freeze({
 				code: 'unknown-system' as const,
 				message: `Unknown structural system "${system}"`
 			};
-		if (
-			docks?.length &&
-			(system !== 'stack' ||
-				docks.some(
-					({ id, core, port }) =>
-						site.occupancy.get(core.role.cell) !== core.owner ||
-						site.occupancy.get(port.role.cell) !== id ||
-						core.role.across !== port.role.cell ||
-						port.role.across !== core.role.cell
-				))
-		)
-			return {
-				ok: false as const,
-				code: 'invalid-dock-bearing' as const,
-				message: 'Dock bearings require the stack system and occupied paired ports'
-			};
 		const rejected = new Set(
-			site.cutPorts?.flatMap(({ source, status }) =>
-				status === 'rejected' ? [readPortKey(source)] : []
-			)
+			site.cutPorts
+				?.filter(({ status }) => status === 'rejected')
+				.map(({ source }) => readPortKey(source))
 		);
-		if (
-			docks?.some(({ core, port }) =>
-				[core, port].some(({ owner, socket }) =>
-					rejected.has(readPortKey({ module: owner, socket }))
-				)
+		const ports = readPortIndex(site.bodies);
+		const resolved = [];
+		for (const { id, core: coreRef, port: dockRef } of docks ?? []) {
+			const core = ports.get(readPortKey(coreRef));
+			const port = ports.get(readPortKey(dockRef));
+			const contact = core && port && readDockContact(core, port);
+			if (
+				system !== 'stack' ||
+				rejected.has(readPortKey(coreRef)) ||
+				rejected.has(readPortKey(dockRef)) ||
+				!core ||
+				!port ||
+				port.owner !== id ||
+				!contact ||
+				site.occupancy.get(core.role.cell) !== core.owner ||
+				site.occupancy.get(port.role.cell) !== id
 			)
-		)
-			return {
-				ok: false,
-				code: 'invalid-dock-bearing',
-				message: 'Cut rejected a required bearing port'
-			};
-		const occupied = docks?.length ? { ...site, docks } : site;
+				return {
+					ok: false as const,
+					code: 'invalid-dock-bearing' as const,
+					message: `Dock ${id} has no physical bearing between ${coreRef.module} and ${dockRef.module}`
+				};
+			resolved.push({ id, core, port, ...contact });
+		}
+		const occupied = resolved.length ? { ...site, docks: resolved } : site;
 		const layout = structuralSystems.layoutBearings(system, occupied);
 		const base = structuralSystems.resolveStructure(system, layout, connections, occupied);
 		const result = appendSpanBearings(site, layout, base);
@@ -237,6 +240,7 @@ export const bearOp = Object.freeze({
 			value: {
 				layout,
 				...result,
+				...(resolved.length && { dockContacts: resolved }),
 				foundations: [
 					...readFoundations(
 						site.site,

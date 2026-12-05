@@ -23,8 +23,23 @@ const pose: BodyFrameParameters = {
 };
 const placement = { ...bodyPlacementDefaults, body: 'm1', frame: pose.frame };
 
-test('a named zero-yaw zero-offset frame leaves physical output identical', () => {
+// These pose fixtures exercise rotations and translations across one holding.
+function sharedHoldingExample() {
 	const { doc, options, evaluation } = pipelineExample();
+	const plan = options.inputs.plan.value;
+	if (plan.kind !== 'carrier') throw new RangeError('Expected a carrier fixture');
+	const revisedPlan = {
+		revision: 'shared-holding',
+		value: {
+			...plan,
+			parcelsByPlanCell: new Map(plan.grid.cells.map(({ id }) => [id, ['fixture']]))
+		}
+	};
+	return { doc, options: { inputs: { ...options.inputs, plan: revisedPlan } }, evaluation };
+}
+
+test('a named zero-yaw zero-offset frame leaves physical output identical', () => {
+	const { doc, options, evaluation } = sharedHoldingExample();
 	if (!evaluation.ok) throw new RangeError(evaluation.message);
 	const explicit = createBodyPlacementDoc(doc, [placement], [pose]);
 	const result = readArchitectureGraph(explicit, options);
@@ -39,7 +54,7 @@ test('a named zero-yaw zero-offset frame leaves physical output identical', () =
 });
 
 test('a child storey transforms its bays, port origin and basis in parent order', () => {
-	const { doc, options, evaluation } = pipelineExample();
+	const { doc, options, evaluation } = sharedHoldingExample();
 	if (!evaluation.ok) throw new RangeError(evaluation.message);
 	const legacy = evaluation.value.nodes['occupied-site'] as {
 		structureSite: { bodies: readonly ModuleBody[] };
@@ -106,7 +121,7 @@ test('a child storey transforms its bays, port origin and basis in parent order'
 });
 
 test('a quarter turn rotates port normals and tangents without translating directions', () => {
-	const { doc, options } = pipelineExample();
+	const { doc, options } = sharedHoldingExample();
 	const baseline = readArchitectureGraph(createBodyPlacementDoc(doc, [placement], [pose]), options);
 	const rotated = readArchitectureGraph(
 		createBodyPlacementDoc(doc, [placement], [{ ...pose, yawRad: Math.PI / 2 }]),
@@ -155,7 +170,7 @@ test('rejects cycle, missing parent, duplicate ID and reserved world definitions
 });
 
 test('stack bearings follow a moved floor and reject a collar whose roof is no longer below it', () => {
-	const { doc, options } = pipelineExample();
+	const { doc, options } = sharedHoldingExample();
 	const upper = { ...placement, body: 'm2' };
 	const evaluate = (offsetM: Vec3) => {
 		const result = readArchitectureGraph(
@@ -187,7 +202,7 @@ test('stack bearings follow a moved floor and reject a collar whose roof is no l
 });
 
 test('identity frames on fitted bodies retain the legacy world placement and bearing output', () => {
-	const { doc, options } = pipelineExample();
+	const { doc, options } = sharedHoldingExample();
 	const fitted = { ...placement, setbackM: 0.1, fill: [0.8, 0.8, 0.9] } as const;
 	const named = readArchitectureGraph(createBodyPlacementDoc(doc, [fitted], [pose]), options);
 	const world = readArchitectureGraph(

@@ -12,7 +12,13 @@ import { defaults } from '../../../config/architecture-structure';
 import type { CellRef } from '../../domain/address-space';
 import type { CityLattice } from '../../domain/city-volume';
 import type { FittedConnection } from '../../domain/module-connection';
-import type { ModuleBody, ModulePort, ModuleSite, Occupancy } from '../../domain/module-body';
+import type {
+	ModuleBody,
+	ModulePort,
+	ModuleSite,
+	Occupancy,
+	PortRef
+} from '../../domain/module-body';
 
 /** The members a structural system lays out for the modules, before connections join in, and
  * the joint that carries the load of each occupied cell. */
@@ -24,7 +30,15 @@ export type BearingLayout = Readonly<{
 }>;
 
 /** The paired side sockets of a cantilever and its supporting core. */
-export type DockBearing = Readonly<{ id: string; core: ModulePort; port: ModulePort }>;
+export type DockBearing = Readonly<{ id: string; core: PortRef; port: PortRef }>;
+
+export type ResolvedDockBearing = Readonly<{
+	id: string;
+	core: ModulePort;
+	port: ModulePort;
+	contact: Vec3;
+	throughM: number;
+}>;
 
 /** Module input of a structural system. */
 export type StructureSite = Readonly<{
@@ -32,7 +46,7 @@ export type StructureSite = Readonly<{
 	occupancy: Occupancy;
 	bodies: readonly ModuleBody[];
 	cutPorts?: readonly CutPortRecord[];
-	docks?: readonly DockBearing[];
+	docks?: readonly ResolvedDockBearing[];
 	spanBearings?: readonly Readonly<{
 		id: string;
 		contacts: readonly [Vec3, Vec3];

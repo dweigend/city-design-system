@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
 import { required } from '../../core/invariant';
 import { readBayCells } from '../../domain/address-space';
-import { readPortRef, type Occupancy } from '../../domain/module-body';
+import { bodyPlacementDefaults, readPortRef, type Occupancy } from '../../domain/module-body';
 import { runGravity, type GravityResult } from '../../domain/structure';
 import { addressSpace, plan, verticalMassingExample } from './example';
 import {
 	addressSpaceOp,
+	createBodyPlacementDoc,
 	coreDockOp,
 	heightBandsOp,
 	readArchitectureGraph,
@@ -149,4 +150,18 @@ test('core docking rejects ground-level attachments, port reuse, overlaps and ma
 			ok: false,
 			code: 'invalid-dock'
 		});
+});
+
+test('a dock cannot transfer gravity across a gap between final sockets', () => {
+	const { doc, options } = verticalMassingExample('core-dock');
+	const moved = createBodyPlacementDoc(
+		doc,
+		[{ ...bodyPlacementDefaults, body: 'slab', frame: 'detached' }],
+		[{ frame: 'detached', parent: 'world', pivotM: [0, 0, 0], offsetM: [20, 0, 0], yawRad: 0 }]
+	);
+	expect(readArchitectureGraph(moved, options)).toMatchObject({
+		ok: false,
+		code: 'invalid-dock-bearing',
+		message: expect.stringContaining('slab')
+	});
 });
