@@ -41,7 +41,18 @@ export type SpecimenStop = Readonly<{
 }>;
 
 /** The scene finish of the stair, chosen to sit beside its reference (#212). */
-export type SpecimenStairTone = 'ink' | 'ochre';
+export type SpecimenStairTone = 'path' | 'ink' | 'ochre';
+
+/** A free model piece outside the cell grid: a vertical prism over a plan polygon in meters,
+ * counterclockwise, from `base` to `top` meters, in one palette token (lab specimens). */
+export type SpecimenPiece = Readonly<{
+	id: string;
+	polygon: readonly (readonly [number, number])[];
+	base: number;
+	top: number;
+	tone: `--${string}`;
+	glass?: boolean;
+}>;
 
 /** A specimen's external stair and its optional model finish. */
 export type SpecimenStair = Omit<ExternalStairParameters, 'stops'> &
@@ -59,12 +70,18 @@ export type StudySpecimen = Readonly<{
 	system: string;
 	bodies: readonly SpecimenBody[];
 	stair?: SpecimenStair;
+	/** Optional model finish per module, keyed by module name. */
+	tones?: Readonly<Record<string, `--${string}`>>;
+	/** Optional free model pieces drawn beside the massing. */
+	pieces?: readonly SpecimenPiece[];
 	camera: Readonly<{
 		bearingRad: number;
 		elevationRad: number;
 		fill: number;
 		zoom: number;
 		marginM: number;
+		/** Explicit framing box [min, max] in meters, for specimens whose free pieces reach past the massing. */
+		focus?: Readonly<{ min: readonly [number, number, number]; max: readonly [number, number, number] }>;
 	}>;
 }>;
 

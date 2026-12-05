@@ -8,6 +8,7 @@ import { projectStudy, readStudyGeometry, type StudyView } from '../projection';
 import { readStudyFocus } from '../study-camera';
 import { readStudyDiagnostic } from '../study-editor';
 import { setNodeParameter } from '../study-graph';
+import { finishSpecimenDrawables } from './finish';
 import { prepareSpecimen, type SpecimenRun } from './run';
 import type { StudySpecimen } from './specimen';
 
@@ -23,6 +24,8 @@ function readSpecimenFocus(
 	massing: Bounds3 | undefined,
 	run: SpecimenRun | undefined
 ): Bounds3 | undefined {
+	const { focus } = specimen.camera;
+	if (focus) return { min: [focus.min[0], focus.min[1], focus.min[2]], max: [focus.max[0], focus.max[1], focus.max[2]] };
 	const pad = specimen.camera.marginM;
 	const stair = run?.route && bounds(run.route);
 	const all = [massing, stair].filter((box): box is Bounds3 => box !== undefined);
@@ -77,7 +80,7 @@ export class SpecimenStudy {
 		const state = { occupancy, placed, counter: 1 };
 		const view = { ...this.#view, system: this.specimen.system };
 		return [
-			...projectStudy(site, state, view, run, geometry),
+			...finishSpecimenDrawables(projectStudy(site, state, view, run, geometry), this.specimen),
 			...(run.stair ? projectExternalStair(run.stair, this.specimen.stair?.tone) : [])
 		];
 	});
