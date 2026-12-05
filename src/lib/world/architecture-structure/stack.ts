@@ -139,7 +139,7 @@ export const stack: StructuralSystem = {
 		const docked = new Set(docks?.map(({ id }) => id));
 		const joints = bodies.flatMap((entry): StructuralJoint[] => {
 			const { id, patches } = entry;
-			const placed = hasLocalBodyFrame(entry);
+			const placed = entry.inserted || hasLocalBodyFrame(entry);
 			const [x, y] = readLoopCenter(patches.flatMap(({ loop, inset }) => (placed ? inset : loop)));
 			const body = {
 				id: bodyJoint(id),

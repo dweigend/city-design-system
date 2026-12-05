@@ -9,6 +9,7 @@ import type { Part } from '../../core/object';
 import {
 	readModuleBodies,
 	type BodyFrameParameters,
+	type BodyInsertParameters,
 	type BodyPlacementParameters,
 	type Occupancy
 } from '../../domain/module-body';
@@ -22,6 +23,8 @@ import { heightBandsOp, type HeightBandsParameters } from './height-bands';
 import { coreDockOp, type CoreDockParameters } from './core-dock';
 import { externalStairOp, type ExternalStairParameters } from './external-stair';
 import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
+import { readUnorderedInsert } from './insert-order';
+import { bodyInsertOp } from './body-insert';
 import { createBodyPlacementDoc } from './placement-doc';
 
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
@@ -91,6 +94,7 @@ export const architecturePipelineRegistry = createOpRegistry([
 	bodyStateOp,
 	bodyFrameOp,
 	bodyPlacementOp,
+	bodyInsertOp,
 	placedSiteOp
 ]);
 
@@ -102,6 +106,7 @@ export type ArchitecturePipelineParameters = Readonly<{
 	coreDock?: CoreDockParameters;
 	bodyFrames?: readonly BodyFrameParameters[];
 	bodyPlacements?: readonly BodyPlacementParameters[];
+	bodyInserts?: readonly BodyInsertParameters[];
 	/** An external stair laid along the facade between bearing and gravity (#205). */
 	stair?: ExternalStairParameters;
 	suggestions: boolean;
@@ -116,6 +121,7 @@ export function createArchitecturePipelineDoc({
 	coreDock,
 	bodyFrames,
 	bodyPlacements,
+	bodyInserts,
 	stair,
 	suggestions,
 	system
@@ -231,7 +237,7 @@ export function createArchitecturePipelineDoc({
 			})
 		}
 	};
-	return createBodyPlacementDoc(doc, bodyPlacements ?? [], bodyFrames);
+	return createBodyPlacementDoc(doc, bodyPlacements ?? [], bodyFrames, bodyInserts);
 }
 
 /** The bearing site, layout and load case the external stair joins. */
@@ -252,7 +258,17 @@ function readStairEdges() {
 
 /** Creates an architecture evaluator with a caller-owned cache and checkpoint driver. */
 export function createArchitectureGraphEvaluator() {
-	return createGraphEvaluator(architecturePipelineRegistry);
+	const driver = createGraphEvaluator(architecturePipelineRegistry);
+	return Object.freeze({
+		evaluateGraph(doc: GraphDoc, options: GraphOptions = {}) {
+			const conflict = readUnorderedInsert(doc);
+			return conflict ? { ok: false as const, ...conflict } : driver.evaluateGraph(doc, options);
+		},
+		advanceGraph(...args: Parameters<typeof driver.advanceGraph>) {
+			const conflict = readUnorderedInsert(args[0]);
+			return conflict ? { status: 'error' as const, ...conflict } : driver.advanceGraph(...args);
+		}
+	});
 }
 
 /** Evaluates an architecture graph with the shared core driver and the registered operations. */

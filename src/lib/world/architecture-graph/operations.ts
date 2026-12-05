@@ -8,7 +8,12 @@ import {
 	type StructureSite
 } from '../architecture-structure';
 import type { FittedConnection } from '../../domain/module-connection';
-import { modulePorts, type ModuleBody, type ModulePort } from '../../domain/module-body';
+import {
+	readPortKey,
+	modulePorts,
+	type ModuleBody,
+	type ModulePort
+} from '../../domain/module-body';
 import {
 	moduleConnections,
 	type ConnectionSite,
@@ -113,7 +118,26 @@ export const connectOp = Object.freeze({
 	run: (input, parameters) => ({
 		ok: true,
 		value: architectureConnections.connect(input, parameters)
-	})
+	}),
+	runWithContext(input, parameters) {
+		const rejected = new Set(
+			input.site.cutPorts?.flatMap(({ source, status }) =>
+				status === 'rejected' ? [readPortKey(source)] : []
+			)
+		);
+		const ends = [
+			...input.placed.filter(({ source }) => source === 'placed').flatMap(({ ends }) => ends),
+			...(input.ends ?? [])
+		];
+		const missing = ends.find((end) => rejected.has(readPortKey(end)));
+		if (missing)
+			return {
+				ok: false,
+				code: 'cut-port-rejected',
+				message: `Cut rejected required port ${readPortKey(missing)}`
+			};
+		return { ok: true, value: architectureConnections.connect(input, parameters) };
+	}
 } satisfies Op<ConnectionInput, ConnectionLayout, { suggestions: boolean }>);
 
 /** Addressed occupancy and fitted connections for bearing layout. */
@@ -183,6 +207,23 @@ export const bearOp = Object.freeze({
 				ok: false as const,
 				code: 'invalid-dock-bearing' as const,
 				message: 'Dock bearings require the stack system and occupied paired ports'
+			};
+		const rejected = new Set(
+			site.cutPorts?.flatMap(({ source, status }) =>
+				status === 'rejected' ? [readPortKey(source)] : []
+			)
+		);
+		if (
+			docks?.some(({ core, port }) =>
+				[core, port].some(({ owner, socket }) =>
+					rejected.has(readPortKey({ module: owner, socket }))
+				)
+			)
+		)
+			return {
+				ok: false,
+				code: 'invalid-dock-bearing',
+				message: 'Cut rejected a required bearing port'
 			};
 		const occupied = docks?.length ? { ...site, docks } : site;
 		const layout = structuralSystems.layoutBearings(system, occupied);

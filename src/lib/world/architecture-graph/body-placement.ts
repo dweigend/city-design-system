@@ -2,20 +2,34 @@ import type { Op } from '../../core/dataflow';
 import {
 	buildBodyFrame,
 	fitModuleBody,
+	readSinkFaces,
+	readSinkSolids,
 	worldBodyFrame,
 	type ModuleBody,
+	type CutPortRecord,
+	type SinkMaterial,
 	type ResolvedBodyFrame
 } from '../../domain/module-body';
 import type { StructureSite } from '../architecture-structure';
-import type { BodyModelGeometry, BodyModelNode } from './body-model';
+import type {
+	BodyModelGeometry,
+	BodyModelNode,
+	BodySinkEvidence,
+	TaggedBodyFace
+} from './body-model';
 
 type PlacementParams = Extract<BodyModelNode, { op: 'body-placement' }>['params'];
 type FrameParams = Extract<BodyModelNode, { op: 'body-frame' }>['params'];
-type BodyState = Readonly<{
+export type BodyState = Readonly<{
 	bodies: readonly ModuleBody[];
 	placed: readonly string[];
 	frames?: ReadonlyMap<string, ResolvedBodyFrame>;
 	placementFrames?: ReadonlyMap<string, string>;
+	parcels?: ReadonlyMap<string, readonly string[]>;
+	rights?: StructureSite['site']['rights'];
+	sinkMaterials?: readonly SinkMaterial[];
+	cutPorts?: readonly CutPortRecord[];
+	sinks?: readonly BodySinkEvidence[];
 }>;
 
 const statePort = { name: 'state', kind: 'body-state' };
@@ -26,7 +40,15 @@ export const bodyStateOp = {
 	version: '1',
 	ports: { inputs: ['site'], outputs: ['state'] },
 	portSpecs: { inputs: [structurePort], outputs: [statePort] },
-	run: ({ bodies }) => ({ ok: true, value: { bodies, placed: [] } })
+	run: ({ bodies, site }) => ({
+		ok: true,
+		value: {
+			bodies,
+			placed: [],
+			rights: site.rights.map((group) => [...group]),
+			parcels: new Map(site.space.cells.map(({ id, parcels }) => [id, [...parcels]]))
+		}
+	})
 } satisfies Op<StructureSite, BodyState, undefined>;
 
 function readFrame(state: BodyState, id: string) {
@@ -78,6 +100,8 @@ export const bodyPlacementOp = {
 		const source = state.bodies.find(({ id }) => id === body);
 		if (!source)
 			return { ok: false, code: 'invalid-parameters', message: `Unknown occupied body ${body}` };
+		if (source.inserted || source.carved)
+			return invalid(`Body ${body} must be placed before insertion`);
 		if (state.placed.includes(body))
 			return {
 				ok: false,
@@ -108,24 +132,48 @@ export const bodyPlacementOp = {
 
 const bodySlot = 'module';
 
-function readGeometry({ bodies, placementFrames }: BodyState): BodyModelGeometry {
-	return {
-		slots: [bodySlot],
-		faces: bodies.flatMap(({ id: body, patches }) =>
-			patches.map(({ id: face, inset }) => ({
-				id: { body, face },
-				source: { body, face },
+const guestSlot = 'guest';
+const pocketSlot = 'pocket';
+
+function readGeometry({
+	bodies,
+	placementFrames,
+	sinkMaterials,
+	cutPorts,
+	sinks
+}: BodyState): BodyModelGeometry {
+	const guests = new Set(sinks?.map(({ guest }) => guest));
+	const materials = new Map(sinkMaterials?.map((material) => [material.id, material]));
+	const faces = bodies.flatMap(({ id: body, patches }): readonly TaggedBodyFace[] => {
+		const material = materials.get(body);
+		const slot = guests.has(body) ? guestSlot : bodySlot;
+		if (material)
+			return readSinkFaces(material, sinkMaterials ?? []).map(({ cut, ...face }) => ({
+				...face,
 				parent: body,
-				slot: bodySlot,
-				role: 'exterior',
-				frame: placementFrames?.get(body) ?? worldBodyFrame.frame,
+				slot: face.role === 'pocket' ? pocketSlot : slot,
+				frame: material.frame.frame,
 				opening: null,
-				outerM: inset,
-				holesM: []
-			}))
-		),
+				...(cut && { cut })
+			}));
+		return patches.map(({ id: face, inset }) => ({
+			id: { body, face },
+			source: { body, face },
+			parent: body,
+			slot,
+			role: 'exterior',
+			frame: placementFrames?.get(body) ?? worldBodyFrame.frame,
+			opening: null,
+			outerM: inset,
+			holesM: []
+		}));
+	});
+	return {
+		slots: sinks ? [bodySlot, guestSlot, pocketSlot] : [bodySlot],
+		faces,
 		ports: bodies.flatMap(({ ports }) => ports),
-		cutPorts: [],
+		cutPorts: cutPorts ?? [],
+		...(sinks && { sinks, sinkSolids: sinkMaterials?.flatMap(readSinkSolids) }),
 		openings: [],
 		datums: [],
 		links: []
@@ -136,7 +184,7 @@ type PublishInput = Readonly<{ site: StructureSite; state: BodyState }>;
 
 function publish({ site, state }: PublishInput) {
 	const { bodies } = state;
-	const placedSite = { ...site, bodies };
+	const placedSite = { ...site, bodies, ...(state.cutPorts && { cutPorts: state.cutPorts }) };
 	return {
 		structureSite: placedSite,
 		connectionSite: placedSite,
@@ -164,8 +212,8 @@ export const placedSiteOp = {
 	run: (input) => ({ ok: true, value: publish(input) }),
 	checkpoint: {
 		save: ({ geometry }) => geometry,
-		restore: (snapshot, { site, state: { bodies } }) => {
-			const placedSite = { ...site, bodies };
+		restore: (snapshot, { site, state: { bodies, cutPorts } }) => {
+			const placedSite = { ...site, bodies, ...(cutPorts && { cutPorts }) };
 			return {
 				structureSite: placedSite,
 				connectionSite: placedSite,

@@ -51,7 +51,11 @@ function addFan(mesh: Mesh, loop: readonly Vec3[]) {
 /** The outward faces of a body as one mesh. */
 export function bodyMesh(patches: readonly BodyPatch[]): Mesh {
 	const mesh: Mesh = { positions: [], indices: [] };
-	for (const { inset, vertices, triangles } of patches) {
+	for (const { inset, vertices, triangles, trianglesM } of patches) {
+		if (trianglesM) {
+			for (const triangle of trianglesM) addFan(mesh, triangle);
+			continue;
+		}
 		const start = mesh.positions.length / 3;
 		for (const point of inset) mesh.positions.push(...point);
 		for (const triangle of triangles)

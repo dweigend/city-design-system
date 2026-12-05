@@ -4,6 +4,18 @@ import { placementSettings } from './placement';
 
 /** Module body inset and port orientation. */
 const bodySettings = defineSettings({
+	sinkMinimumWebM: {
+		value: 0.05,
+		unit: 'm',
+		meaning: 'Minimum residual web behind a sink pocket',
+		principle: 'FORM-15'
+	},
+	sinkPortClearanceM: {
+		value: 0,
+		unit: 'm',
+		meaning: 'Clearance around a legacy aperture without an explicit requirement',
+		rationale: 'Existing ports use the full host face and reserve no exterior margin.'
+	},
 	moduleInsetM: {
 		value: 0.35,
 		unit: 'm',

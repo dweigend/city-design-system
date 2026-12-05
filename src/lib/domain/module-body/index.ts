@@ -7,6 +7,8 @@ export {
 	modulePorts,
 	/** Reads body patches in cell and boundary order, suppressing faces inside the union. */
 	readBodyPatches,
+	/** Reads outward physical triangles, including remnant triangulation. */
+	readBodyPatchTriangles,
 	/** Classifies a face normal as a side, floor or roof. */
 	readFacing,
 	/** Reads face-connected module bodies and their ports in module ID order. */
@@ -97,3 +99,20 @@ export {
 	/** Composed local-to-world rigid transform. */
 	type ResolvedBodyFrame
 } from './local-frame';
+
+export {
+	/** Poses a guest and atomically cuts its ordered box hosts. */
+	insert,
+	/** Faces exposed to air after the sink and contact suppression. */
+	readSinkFaces,
+	/** Closed convex material after cuts, in world metres. */
+	readSinkSolids,
+	/** Checks a sink's resolved volume against a nonparticipant. */
+	sinkCrossesBody,
+	/** Local box material and its ordered cuts. */
+	type SinkMaterial,
+	/** An immutable sink transaction. */
+	type SinkInsertion,
+	/** One convex post-cut volume for measurements. */
+	type SinkSolid
+} from './insert';

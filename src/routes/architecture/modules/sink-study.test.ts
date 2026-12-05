@@ -1,0 +1,204 @@
+import { expect, test } from 'bun:test';
+import type { GraphDoc, GraphOptions } from '../../../lib/core/dataflow';
+import { readLoopAreaVector } from '../../../lib/core/geometry';
+import { required } from '../../../lib/core/invariant';
+import {
+	createArchitectureGraphEvaluator,
+	readArchitectureGraph
+} from '../../../lib/world/architecture-graph';
+import { runVariantAcceptance } from '../../../lib/world/variant-acceptance';
+import { generate, readSinkStudy, sinkRanges } from './sink-study';
+
+function study() {
+	const { doc, plan, occupancy, geometry } = readSinkStudy(19, { twoHosts: true });
+	const options: GraphOptions = {
+		seed: 19,
+		inputs: {
+			plan: { value: plan, revision: 'plan' },
+			occupancy: { value: occupancy, revision: 'occupied' },
+			placed: { value: [], revision: 'empty' }
+		}
+	};
+	return { doc, options, geometry };
+}
+
+test('a guest seats in two hosts and retains its real founded load path at zero joint', () => {
+	const { report } = runVariantAcceptance({
+		generate,
+		seeds: [19],
+		paramChanges: [{ label: 'Zero joint', params: { twoHosts: true, clearanceM: 0 } }]
+	});
+	expect(report.variants[0].failures).toEqual([]);
+	const result = readSinkStudy(19, { twoHosts: true, clearanceM: 0 });
+	expect(result.geometry.sinks?.[0].entryFaces.map(({ face }) => face.body)).toEqual([
+		'west',
+		'middle'
+	]);
+	expect(result.gravity.balanced).toBe(true);
+	expect(result.gravity.unsupported).toEqual([]);
+});
+
+test('a placed connection referencing a rejected aperture fails the graph', () => {
+	const { doc, options, geometry } = study();
+	const rejected = required(
+		geometry.cutPorts.find(({ status }) => status === 'rejected'),
+		'cut socket'
+	);
+	const result = readArchitectureGraph(doc, {
+		...options,
+		inputs: {
+			...options.inputs,
+			placed: {
+				revision: 'required-cut-socket',
+				value: [
+					{
+						id: 'existing',
+						kind: 'collar',
+						source: 'placed',
+						ends: [rejected.source, { module: 'roof-box', socket: 'end' }]
+					}
+				]
+			}
+		}
+	});
+	expect(result).toMatchObject({ ok: false, code: 'cut-port-rejected', nodeId: 'connect' });
+});
+
+test('unordered inserts cannot write the same body', () => {
+	const { doc, options } = study();
+	const node = required(
+		doc.nodes.find(({ op }) => op === 'body-insert'),
+		'cut node'
+	);
+	const state = required(
+		doc.edges.find(({ to }) => to.node === node.id && to.port === 'state'),
+		'cut input'
+	);
+	const duplicate = { ...node, id: 'unordered-cut' };
+	const conflict: GraphDoc = {
+		...doc,
+		nodes: [...doc.nodes, duplicate],
+		edges: [...doc.edges, { ...state, id: duplicate.id, to: { ...state.to, node: duplicate.id } }]
+	};
+	expect(readArchitectureGraph(conflict, options)).toMatchObject({
+		ok: false,
+		code: 'invalid-parameters',
+		nodeId: duplicate.id,
+		message: expect.stringContaining('Unordered')
+	});
+});
+
+test('revising a depth retains face ordering on a warm evaluator and through checkpoint resume', () => {
+	const { doc, options } = study();
+	const evaluator = createArchitectureGraphEvaluator();
+	const edit: GraphDoc = {
+		...doc,
+		nodes: doc.nodes.map((node) =>
+			node.op === 'body-insert'
+				? { ...node, params: { ...(node.params as object), depthM: sinkRanges.depthM.max } }
+				: node
+		)
+	};
+	expect(evaluator.evaluateGraph(doc, options).ok).toBe(true);
+	const expected = evaluator.evaluateGraph(edit, options);
+	const cold = readArchitectureGraph(edit, options);
+	if (!expected.ok || !cold.ok) throw new Error('Expected the edited graph to resolve');
+	expect(expected.value.outputs.geometry).toEqual(cold.value.outputs.geometry);
+	const budget = { stepLimit: 100, sliceSteps: 8 };
+	const first = createArchitectureGraphEvaluator().advanceGraph(edit, budget, options);
+	if (first.status !== 'paused') throw new Error('Expected an intermediate checkpoint');
+	const resume = createArchitectureGraphEvaluator().advanceGraph(
+		edit,
+		{ ...budget, sliceSteps: 100 },
+		options,
+		JSON.parse(JSON.stringify(first.continuation))
+	);
+	if (resume.status !== 'complete')
+		throw new Error(resume.status === 'error' ? resume.message : resume.status);
+	expect(resume.output.outputs.geometry).toEqual(expected.value.outputs.geometry);
+});
+
+test('presence detects a reintroduced interior contact face at zero joint', () => {
+	const generateWithInterior = (seed: number) => {
+		const input = generate(seed, { twoHosts: true, clearanceM: 0 });
+		const guest = 'roof-box';
+		const raw = required(
+			input.solids.find(({ body }) => body === guest),
+			'roof solid'
+		);
+		const floor = required(
+			raw.facesM.find((ring) => readLoopAreaVector(ring)[2] < 0),
+			'roof floor'
+		);
+		const id = { body: guest, face: 'interior-floor' };
+		return {
+			...input,
+			geometry: {
+				...input.geometry,
+				faces: [
+					...input.geometry.faces,
+					{
+						id,
+						source: id,
+						parent: guest,
+						frame: 'world',
+						slot: 'guest',
+						role: 'exterior' as const,
+						opening: null,
+						outerM: floor,
+						holesM: []
+					}
+				]
+			}
+		};
+	};
+	const { report } = runVariantAcceptance({
+		generate: generateWithInterior,
+		seeds: [19],
+		paramChanges: [{ label: 'Hidden floor', params: {} }]
+	});
+	expect(report.variants[0].failures).toContainEqual(
+		expect.objectContaining({
+			rule: 'presence:sink',
+			message: 'Resolved face lies inside occupied material'
+		})
+	);
+});
+
+test('a later placement cannot overwrite one of the cut bodies', () => {
+	const { doc, options } = study();
+	const wire = required(
+		doc.edges.find(({ to }) => to.node === 'placed-site' && to.port === 'state'),
+		'publish wire'
+	);
+	const id = 'late-host-placement';
+	const edited: GraphDoc = {
+		...doc,
+		nodes: [
+			...doc.nodes,
+			{
+				id,
+				op: 'body-placement',
+				params: {
+					version: 'body-model/1',
+					body: 'west',
+					frame: 'world',
+					profile: 'cell-union',
+					fill: [1, 1, 1],
+					setbackM: 0
+				}
+			}
+		],
+		edges: [
+			...doc.edges.filter((edge) => edge !== wire),
+			{ id, from: wire.from, to: { node: id, port: 'state' } },
+			{ ...wire, from: { node: id, port: 'state' } }
+		]
+	};
+	expect(readArchitectureGraph(edited, options)).toMatchObject({
+		ok: false,
+		code: 'invalid-parameters',
+		nodeId: id,
+		message: 'Body west must be placed before insertion'
+	});
+});

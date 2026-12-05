@@ -1,6 +1,10 @@
 import { crossProduct, displacement, dotProduct, type Vec3 } from '../../../lib/core/geometry';
 import type { CellRef } from '../../../lib/domain/address-space';
-import type { BodyPatch, ModuleBody } from '../../../lib/domain/module-body';
+import {
+	readBodyPatchTriangles,
+	type BodyPatch,
+	type ModuleBody
+} from '../../../lib/domain/module-body';
 
 type Ray = Readonly<{ origin: Vec3; direction: Vec3 }>;
 
@@ -38,14 +42,7 @@ export function pickStudy(
 	let hit: StudyHit | undefined;
 	const test = (patch: BodyPatch, found: () => StudyHit | undefined) => {
 		const distance = Math.min(
-			...patch.triangles.map(([a, b, c]) =>
-				triangleDistance(
-					ray,
-					patch.inset[patch.vertices.indexOf(a)],
-					patch.inset[patch.vertices.indexOf(b)],
-					patch.inset[patch.vertices.indexOf(c)]
-				)
-			)
+			...readBodyPatchTriangles(patch).map(([a, b, c]) => triangleDistance(ray, a, b, c))
 		);
 		if (distance < nearest) {
 			nearest = distance;

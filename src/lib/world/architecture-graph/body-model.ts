@@ -9,6 +9,7 @@ import type {
 	BodyShellParameters,
 	CutPortRecord,
 	ModulePort,
+	SinkSolid,
 	PortRef
 } from '../../domain/module-body';
 import type { SpanParameters, SupportParameters } from '../../domain/module-connection';
@@ -41,8 +42,19 @@ export type TaggedBodyFace = Readonly<{
 	frame: string;
 	source: BodyFaceRef;
 	opening: string | null;
+	/** Authored operation that produced a pocket face or exterior remnant. */
+	cut?: string;
 	outerM: readonly Vec3[];
 	holesM: readonly (readonly Vec3[])[];
+}>;
+
+/** Measurement references for one resolved sink, before subtracting its guest. */
+export type BodySinkEvidence = Readonly<{
+	id: string;
+	guest: string;
+	depthM: number;
+	entryFaces: readonly Readonly<{ face: BodyFaceRef; outerM: readonly Vec3[] }>[];
+	envelopes: readonly SinkSolid[];
 }>;
 
 /** Headless geometry and design references consumed by projections and acceptance checks. */
@@ -51,6 +63,8 @@ export type BodyModelGeometry = Readonly<{
 	faces: readonly TaggedBodyFace[];
 	ports: readonly ModulePort[];
 	cutPorts: readonly CutPortRecord[];
+	sinks?: readonly BodySinkEvidence[];
+	sinkSolids?: readonly SinkSolid[];
 	openings: readonly Readonly<{
 		id: string;
 		host: BodyFaceRef;

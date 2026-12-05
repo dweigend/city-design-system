@@ -91,7 +91,10 @@
 	<p>
 		The construction sheets cover attachments, load paths, tubes and fabric at fixed grips. Explore
 		the <a href={resolve('/architecture/dock-study')}>face docking study</a> and the
-		<a href={resolve('/architecture/structure')}>structure study</a> for their carrier and frame controls.
+		<a href={resolve('/architecture/structure')}>structure study</a> for their carrier and frame
+		controls. The
+		<a href={resolve('/architecture/modules?sink=study&seed=7')}>sink insertion study</a>
+		exposes insertion depth and joint width (FORM-15).
 	</p>
 	<h2>API parameter reference</h2>
 	<ParameterTable label="Architecture API parameters" {parameters} />

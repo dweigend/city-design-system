@@ -20,13 +20,20 @@ export type PortFacing = 'side' | 'floor' | 'roof';
 /** What a module port opens onto: the cell across its face and its facing. */
 export type PortRole = Readonly<{ cell: CellRef; across: CellRef | null; facing: PortFacing }>;
 
-export type ModulePort = ObjectPort<PortRole>;
+export type ModulePort = ObjectPort<PortRole> & Readonly<{ clearanceM?: number }>;
 
 /** Default inset from an address face to its module body, in meters. */
 export const moduleInsetM: number = defaults.moduleInsetM;
 
 /** An outer face of a module body: the nominal loop and the resolved surface loop. */
-export type BodyPatch = FacePatch & Readonly<{ cell: CellRef; inset: readonly Vec3[] }>;
+export type BodyPatch = FacePatch &
+	Readonly<{
+		cell: CellRef;
+		inset: readonly Vec3[];
+		holes?: readonly (readonly Vec3[])[];
+		/** Physical triangles for a remnant whose additional vertices are not nominal cell joints. */
+		trianglesM?: readonly (readonly [Vec3, Vec3, Vec3])[];
+	}>;
 
 /** One module: its cells, the outer faces of their union and one named port per outer face.
  * Faces between two cells of the module are inside the body and carry no port. */
@@ -37,6 +44,10 @@ export type ModuleBody = Readonly<{
 	ports: readonly ModulePort[];
 	/** Explicit non-identity placement. Legacy bodies retain their original data shape. */
 	placement?: BodyPlacementParameters;
+	/** A guest physically repositioned by the body-insert operation. */
+	inserted?: true;
+	/** Host carrying the physical surfaces of a sink pocket. */
+	carved?: true;
 }>;
 
 const dimensions = /* Exact arithmetic: matrix axes in three dimensions. */ [0, 1, 2] as const;
@@ -152,6 +163,21 @@ export function readModuleBodies(site: ModuleSite, occupancy: Occupancy): readon
 		const ports = readPorts({ id, patches });
 		return { id, cells, patches, ports };
 	});
+}
+
+/** Reads the physical triangles of an original face or a carved remnant, in world metres. */
+export function readBodyPatchTriangles({ trianglesM, triangles, vertices, inset }: BodyPatch) {
+	return (
+		trianglesM ??
+		triangles.map(
+			([a, b, c]) =>
+				[
+					inset[vertices.indexOf(a)],
+					inset[vertices.indexOf(b)],
+					inset[vertices.indexOf(c)]
+				] as const
+		)
+	);
 }
 
 type PortOwner = Pick<ModuleBody, 'id' | 'patches'>;

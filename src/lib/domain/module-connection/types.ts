@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../core/geometry';
 import type { AddressSpace } from '../address-space';
-import type { ModuleBody, ModulePort, Occupancy, PortRef } from '../module-body';
+import type { CutPortRecord, ModuleBody, ModulePort, Occupancy, PortRef } from '../module-body';
 
 export type ConnectionKind = 'collar' | 'gangway';
 export type ConnectionRole = 'passage' | 'load';
@@ -28,6 +28,7 @@ export type ConnectionSite = Readonly<{
 	site: Readonly<{ space: AddressSpace }>;
 	occupancy: Occupancy;
 	bodies: readonly ModuleBody[];
+	cutPorts?: readonly CutPortRecord[];
 }>;
 
 export type ConnectionType = Readonly<{

@@ -1,3 +1,4 @@
+import type { CutPortRecord } from '../../domain/module-body';
 import type {
 	JointLoad,
 	MemberGraph,
@@ -28,6 +29,7 @@ export type StructureSite = Readonly<{
 	site: Pick<ModuleSite, 'space' | 'rights'> & Readonly<{ lattice: CityLattice }>;
 	occupancy: Occupancy;
 	bodies: readonly ModuleBody[];
+	cutPorts?: readonly CutPortRecord[];
 	docks?: readonly DockBearing[];
 }>;
 

@@ -99,3 +99,6 @@ export {
 	/** Appearance slot of an addressed specimen body. */
 	type SpecimenMassSlot
 } from './specimen-massing';
+
+/** Projects accepted body faces and the foundations below them. */
+export { projectBodyGeometry } from './body-geometry';

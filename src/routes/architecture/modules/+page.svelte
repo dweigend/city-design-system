@@ -27,6 +27,22 @@
 	import LabStudy from './lab/LabStudy.svelte';
 	import FrameStudy from './FrameStudy.svelte';
 	import { frameStudyRules } from './frame-study';
+	import SinkStudy from './SinkStudy.svelte';
+	import { sinkRanges } from './sink-study';
+
+	const sinkStudy = $derived(page.url.searchParams.get('sink'));
+	function measureParam(value: string | null, range: { min: number; max: number }) {
+		if (!value?.trim()) return undefined;
+		const metres = Number(value);
+		return Number.isFinite(metres) && metres >= range.min && metres <= range.max
+			? metres
+			: undefined;
+	}
+	const sinkParams = $derived({
+		depthM: measureParam(page.url.searchParams.get('depth'), sinkRanges.depthM),
+		clearanceM: measureParam(page.url.searchParams.get('joint'), sinkRanges.clearanceM),
+		twoHosts: page.url.searchParams.get('hosts') === 'two' ? true : undefined
+	});
 
 	const frameRule = $derived(
 		frameStudyRules.find((rule) => rule === page.url.searchParams.get('frames'))
@@ -145,6 +161,10 @@
 {#if lab}
 	{#key lab.id}
 		<LabStudy scene={lab} />
+	{/key}
+{:else if sinkStudy === 'study' || sinkStudy === 'tile'}
+	{#key page.url.search}
+		<SinkStudy seed={frameSeed} params={sinkParams} tile={sinkStudy === 'tile'} />
 	{/key}
 {:else if frameRule}
 	<FrameStudy seed={frameSeed} rule={frameRule} />

@@ -3,8 +3,10 @@ import { encodeKey } from '../../core/ref';
 import {
 	worldBodyFrame,
 	type BodyFrameParameters,
+	type BodyInsertParameters,
 	type BodyPlacementParameters
 } from '../../domain/module-body';
+import { bodyInsertOp } from './body-insert';
 import type { BodyModelNode } from './body-model';
 import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
 
@@ -53,6 +55,7 @@ function needsPublishedSite(doc: GraphDoc, replaced: ReadonlySet<string>) {
 		Object.entries(doc.outputs).some(([name, end]) => isPublished(end) && name !== end.port)
 	);
 }
+const insertNodeId = (guest: string) => encodeKey([bodyInsertOp.id, 'guest', guest]);
 const placementNodeId = (body: string) => encodeKey([bodyPlacementOp.id, 'body', body]);
 const stateEdge = (from: string, to: string): GraphEdge => ({
 	id: encodeKey([to, 'state']),
@@ -65,21 +68,24 @@ const stateEdge = (from: string, to: string): GraphEdge => ({
 export function createBodyPlacementDoc(
 	doc: GraphDoc,
 	placements: readonly BodyPlacementParameters[],
-	frames: readonly BodyFrameParameters[] = []
+	frames: readonly BodyFrameParameters[] = [],
+	inserts: readonly BodyInsertParameters[] = []
 ): GraphDoc {
 	const replaced = new Set(
 		doc.nodes.flatMap(({ id, op, params }) => {
 			const body = (params as PlacementParams | undefined)?.body;
 			const frame = (params as FrameParams | undefined)?.frame;
+			const guest = (params as BodyInsertParameters | undefined)?.guest;
 			return id === stateId ||
 				id === placedId ||
+				(op === bodyInsertOp.id && typeof guest === 'string' && id === insertNodeId(guest)) ||
 				(op === bodyFrameOp.id && typeof frame === 'string' && id === frameNodeId(frame)) ||
 				(op === bodyPlacementOp.id && typeof body === 'string' && id === placementNodeId(body))
 				? [id]
 				: [];
 		})
 	);
-	if (!placements.length && !frames.length && !replaced.size) return doc;
+	if (!placements.length && !frames.length && !inserts.length && !replaced.size) return doc;
 	const chain: BodyModelNode[] = [
 		...parentFirst(frames).map((params): BodyModelNode => ({
 			id: frameNodeId(params.frame),
@@ -89,6 +95,11 @@ export function createBodyPlacementDoc(
 		...placements.map((params): BodyModelNode => ({
 			id: placementNodeId(params.body),
 			op: bodyPlacementOp.id,
+			params: { ...params, version: 'body-model/1' }
+		})),
+		...inserts.map((params): BodyModelNode => ({
+			id: insertNodeId(params.guest),
+			op: bodyInsertOp.id,
 			params: { ...params, version: 'body-model/1' }
 		}))
 	].map((node) => {

@@ -40,7 +40,7 @@ export function readFoundations(
 	const parts: Part[] = [];
 	const framed = new Map(
 		bodies
-			.filter(hasLocalBodyFrame)
+			.filter((body) => body.inserted || hasLocalBodyFrame(body))
 			.map((body) => [body.id, Map.groupBy(body.patches, ({ cell }) => cell)])
 	);
 	const coveredFeet = frame && new Set<string>();

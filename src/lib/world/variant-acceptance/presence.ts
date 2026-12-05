@@ -3,6 +3,7 @@ import { defaults } from '../../../config/variant-acceptance';
 import { bounds, dotProduct, isSimpleRing, measurePolygon, type Vec3 } from '../../core/geometry';
 import { faceKey, failed, type Measurements } from './context';
 import { insideOrOn, plane, sameBoundary, section } from './measurement-geometry';
+import { sink } from './sink-presence';
 import { shell } from './shell-presence';
 import type { AcceptanceFailure, PresenceOperation } from './types';
 
@@ -220,6 +221,11 @@ export const operationPresenceChecks = [
 		kind: 'shell',
 		check: (op: PresenceOperation, context: Measurements) =>
 			op.kind === 'shell' ? shell(op, context) : []
+	},
+	{
+		kind: 'sink',
+		check: (op: PresenceOperation, context: Measurements) =>
+			op.kind === 'sink' ? sink(op, context) : []
 	},
 	{
 		kind: 'pierce',
