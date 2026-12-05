@@ -16,10 +16,10 @@ import type { Wall } from './rule-m3';
 /** Placement constants of the bay rule. The opening margin is the checker's edge margin plus
  * cut clearance and collar plus a safety; the bay gap is the opening gap plus two collars. */
 export const bayRule = {
-	/** Section edge to wall edge (corner, ground, rim): 0.30 + 0.03 + 0.07 + 0.05. */
-	openingMarginM: 0.45,
-	/** Clear gap between two volume boxes: 0.35 + 2 · (0.03 + 0.07) + 0.15. */
-	volumeGapM: 0.7,
+	/** Section edge to wall edge (corner, ground, rim): 0.30 + 0.03 + 0.09 + 0.05. */
+	openingMarginM: 0.47,
+	/** Clear gap between two volume boxes: 0.35 + 2 · (0.03 + 0.09) + 0.16. */
+	volumeGapM: 0.75,
 	/** Keeps a volume off its host's vertical edges, so neighbours never meet inside it. */
 	hostEdgeMarginM: 0.6,
 	/** Keeps side volumes below the host top. */
@@ -148,6 +148,24 @@ export type PlaceContext = Readonly<{
 	t: number;
 }>;
 
+/** A volume box is clear when it misses every other wall slab, every other host and every
+ * obstacle by the volume gap. */
+export function clearOf(
+	ctx: PlaceContext,
+	zone: Zone,
+	box: Box3,
+	obstacles: readonly Box3[]
+): boolean {
+	const R = bayRule;
+	if (
+		ctx.walls.some((w) => w !== zone.wall && meets(box, wallSlab(w, ctx.t, ctx.z0, R.wallClearM)))
+	)
+		return false;
+	if (ctx.hosts.some((h) => h !== zone.host && meets(box, expandBox(h.box, 0.1)))) return false;
+	const gap = R.volumeGapM / 2;
+	return !obstacles.some((other) => meets(expandBox(box, gap), expandBox(other, gap)));
+}
+
 /** Regelblatt step 3b: a piercing volume through a zone's wall. Its section (u, z) sits in
  * the zone; it reaches `insertDepthM` into its host and `protrusionM` beyond the outer wall,
  * shortened before any wall it would re-enter. Returns undefined when a rule is broken. */
@@ -157,7 +175,7 @@ export function pierceThrough(
 	section: Readonly<{ u: readonly [number, number]; z: readonly [number, number] }>,
 	protrusionM: number,
 	minProtrusionM: number,
-	placed: readonly PlacedVolume[],
+	obstacles: readonly Box3[],
 	spec: Readonly<{
 		id: string;
 		role: VolumeRole;
@@ -196,14 +214,7 @@ export function pierceThrough(
 		b[2 * ua + 1] = u1;
 		return b as unknown as Box3;
 	})();
-	for (const wall of ctx.walls)
-		if (wall !== zone.wall && meets(box, wallSlab(wall, ctx.t, ctx.z0, R.wallClearM)))
-			return undefined;
-	for (const host of ctx.hosts)
-		if (host !== zone.host && meets(box, expandBox(host.box, 0.1))) return undefined;
-	const gap = R.volumeGapM / 2;
-	for (const other of placed)
-		if (meets(expandBox(box, gap), expandBox(other.box, gap))) return undefined;
+	if (!clearOf(ctx, zone, box, obstacles)) return undefined;
 	const section3: Box3 = (() => {
 		const b = [...box];
 		b[2 * ax] = 0;

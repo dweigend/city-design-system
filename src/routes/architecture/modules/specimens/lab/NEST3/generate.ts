@@ -25,7 +25,9 @@ import {
 	type Zone
 } from './bays';
 import { renderCore, type Nest3Core, type PlacedVolume } from './nest-core';
-import { buildShell, shellPlan, shellWalls } from './rule-m3';
+import { random, type Rng } from './random';
+import { buildShell, chamferConvex, shellPlan, shellWalls } from './rule-m3';
+import { innerOf, placeBridge, placeCanopy, placeChute, spanningRule } from './spanning';
 
 /** The generator's ranges: every seed draws inside them, nothing is tuned per seed. */
 export const generatorRanges = {
@@ -49,29 +51,22 @@ export const generatorRanges = {
 	rimStepM: [0, 1.2],
 	reentrantDepthRatio: [0.1, 0.28],
 	/** Share of the facade bays that carry a piercing volume (the bridge counts). */
-	pierceDensity: [0.12, 0.55],
+	pierceDensity: [0.1, 1],
 	/** Upper bound of piercing volumes, so bold volumes never crowd a facade. */
-	maxPiercing: 7,
+	maxPiercing: 8,
 	bayWidthM: [2.4, 4.4],
-	bayFillRatio: [0.65, 0.95],
-	bayHeightRatio: [0.5, 0.95],
+	bayFillRatio: [0.8, 1],
+	bayHeightRatio: [0.65, 1],
 	twoRowChance: 0.5,
 	protrusionM: [0.8, 2.0],
 	hollowChance: 0.4,
-	/** Spanning element: a bridge pierces a wall and cantilevers a share of the core edge; a
-	 * canopy crosses over the whole shell above the rim. */
-	canopyChance: 0.4,
-	bridgeReachRatio: [0.26, 0.42],
-	bridgeWidthRatio: [0.55, 0.95],
-	bridgeThicknessM: [0.6, 1.1],
-	canopyOverhangM: [0.6, 1.6],
-	canopyWidthRatio: [1.0, 1.6],
-	canopyThicknessM: [0.3, 0.45],
-	canopyClearM: 0.2,
+	/** Bay volumes keep at least this share of the core edge, so no stub remains. */
+	minVolumeRatio: 0.22,
+	/** Convex shell corners are chamfered by this much when both edges are long enough. */
+	chamferChance: 0.6,
+	chamferM: [0.4, 0.9],
+	chamferMinEdgeM: 3.2,
 	roofInsertM: 0.1,
-	/** The spanning share of the core edge the checker reads, plus a safety. */
-	spanningOverhangRatio: 0.22,
-	spanningSafetyM: 0.25,
 	lanternChance: 0.75,
 	lanternHeadM: [0.5, 1.3],
 	lanternSpanRatio: [0.4, 0.7],
@@ -98,37 +93,6 @@ const volumePalette: readonly Token[] = [
 	'--nest-pale-cobalt',
 	'--nest-terracotta'
 ];
-const innerOf: Partial<Record<Token, Token>> = {
-	'--nest-cobalt': '--nest-cobalt-deep',
-	'--nest-sage': '--nest-sage-deep',
-	'--nest-forest': '--nest-sage-deep'
-};
-
-/** A small deterministic generator (mulberry32). */
-function random(seed: number) {
-	let a = seed >>> 0;
-	const next = () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = a;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-	const range = ([lo, hi]: readonly [number, number]) => lo + (hi - lo) * next();
-	const int = ([lo, hi]: readonly [number, number]) => Math.floor(lo + (hi - lo + 1) * next());
-	const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)];
-	const shuffle = <T>(items: readonly T[]) => {
-		const out = [...items];
-		for (let i = out.length - 1; i > 0; i--) {
-			const j = Math.floor(next() * (i + 1));
-			[out[i], out[j]] = [out[j], out[i]];
-		}
-		return out;
-	};
-	return { next, range, int, pick, shuffle };
-}
-
-type Rng = ReturnType<typeof random>;
 const R = generatorRanges;
 
 /** Regelblatt step 1a: the main block and one or two wings. Side wings sit flush to the rear
@@ -171,8 +135,8 @@ function generateParams(seed: number, g: Rng) {
 		wallThicknessM: 0.12,
 		cutClearanceM: 0.03,
 		seamClearanceM: 0.04,
-		collarM: 0.07,
-		collarDepthM: 0.16,
+		collarM: 0.09,
+		collarDepthM: 0.22,
 		insertDepthM: bayRule.insertDepthM,
 		shellOffsetM: g.range(R.shellOffsetM),
 		rimRiseM: g.range(R.rimRiseM),
@@ -181,107 +145,13 @@ function generateParams(seed: number, g: Rng) {
 		reentrantDepthRatio: g.range(R.reentrantDepthRatio),
 		pierceDensity: g.range(R.pierceDensity),
 		bayWidthM: g.range(R.bayWidthM),
-		/** A canopy crosses over the shell in addition to the bridge. */
-		canopy: g.next() < R.canopyChance,
+		spanning: g.pick(spanningRule.types),
+		chamferM: g.next() < R.chamferChance ? g.range(R.chamferM) : 0,
 		seed
 	};
 }
 
 export type Nest3Params = ReturnType<typeof generateParams>;
-
-const boxOf = (
-	ax: number,
-	a: [number, number],
-	ua: number,
-	u: readonly number[],
-	z: readonly number[]
-) => {
-	const b = [0, 0, 0, 0, z[0], z[1]];
-	b[2 * ax] = a[0];
-	b[2 * ax + 1] = a[1];
-	b[2 * ua] = u[0];
-	b[2 * ua + 1] = u[1];
-	return b as unknown as Box3;
-};
-
-/** Regelblatt step 4a: the bridge, a long piercing deck on a main face that cantilevers at
- * least the spanning share of the core edge beyond the outer wall. */
-function placeBridge(
-	g: Rng,
-	ctx: PlaceContext,
-	zones: readonly Zone[],
-	coreEdge: number,
-	color: Token
-): PlacedVolume | undefined {
-	const minReach = R.spanningOverhangRatio * coreEdge + R.spanningSafetyM;
-	const order = [...g.shuffle(['-y', '+x'] as const), ...g.shuffle(['-x', '+y'] as const)];
-	for (const face of order) {
-		const candidates = zones
-			.filter((z) => z.host.id === 'main' && z.face === face)
-			.sort((a, b) => b.u[1] - b.u[0] - (a.u[1] - a.u[0]));
-		for (const zone of candidates) {
-			const zw = zone.u[1] - zone.u[0];
-			const zh = zone.z[1] - zone.z[0];
-			const w = Math.max(Math.min(zw, 1.6), zw * g.range(R.bridgeWidthRatio));
-			const u0 = zone.u[0] + (zw - w) * g.next();
-			const th = Math.min(zh, g.range(R.bridgeThicknessM));
-			const v1 = zone.z[1] - (zh - th) * g.range([0, 0.4]);
-			const hollow = face === '-y' && g.next() < 0.5;
-			const placed = pierceThrough(
-				ctx,
-				zone,
-				{ u: [u0, u0 + w], z: [v1 - th, v1] },
-				Math.max(minReach, g.range(R.bridgeReachRatio) * coreEdge),
-				minReach,
-				[],
-				{
-					id: 'bridge',
-					role: 'cantilever',
-					kind: hollow ? 'hollow' : 'block',
-					color,
-					...(hollow && { inner: innerOf[color] ?? '--nest-door' })
-				}
-			);
-			if (placed) return placed;
-		}
-	}
-	return undefined;
-}
-
-/** Regelblatt step 4b: the canopy, a roof deck on the upper block that crosses the whole shell
- * above the rim along one axis and overhangs it on both sides. */
-function placeCanopy(g: Rng, upper: Host, polygonBox: Box3, t: number, color: Token): PlacedVolume {
-	const ax = g.pick([0, 1] as const);
-	const ua = 1 - ax;
-	const over = g.range(R.canopyOverhangM);
-	const along: [number, number] = [lo(polygonBox, ax) - t - over, hi(polygonBox, ax) + t + over];
-	const centre = (lo(upper.box, ua) + hi(upper.box, ua)) / 2;
-	const half = ((hi(upper.box, ua) - lo(upper.box, ua)) * g.range(R.canopyWidthRatio)) / 2;
-	const top = hi(upper.box, 2);
-	const th = g.range(R.canopyThicknessM);
-	const box = boxOf(
-		ax,
-		along,
-		ua,
-		[centre - half, centre + half],
-		[top - R.roofInsertM, top - R.roofInsertM + th]
-	);
-	return {
-		spec: {
-			id: 'canopy',
-			host: upper.id,
-			face: '+z',
-			role: 'roof',
-			section: [box[0], box[1], box[2], box[3], 0, 0],
-			headM: th - R.roofInsertM,
-			depthM: R.roofInsertM,
-			kind: 'block',
-			color
-		},
-		box,
-		pierce: false
-	};
-}
 
 /** Regelblatt step 4c: lanterns, interior roof blocks on low hosts that stay below the rim. */
 function placeLanterns(
@@ -333,6 +203,30 @@ function placeLanterns(
 	return out;
 }
 
+/** Regelblatt step 1b: the upper block on the main roof. It rises above the rim; under a
+ * canopy its height derives from the highest rim, so the deck clears every wall. */
+function placeUpper(
+	g: Rng,
+	massing: ReturnType<typeof generateMassing>,
+	rimMax: number,
+	canopy: boolean
+): Host | undefined {
+	if (!canopy && g.next() >= R.upperChance) return undefined;
+	const { W, D, H } = massing;
+	const w = W * g.range(R.upperSpanRatio);
+	const d = D * g.range(R.upperSpanRatio);
+	const x0 = -W / 2 + (W - w) * g.next();
+	const y0 = -D / 2 + (D - d) * g.next();
+	const top = canopy
+		? rimMax + spanningRule.canopyClearM + spanningRule.roofInsertM + g.range([0, 0.8])
+		: rimMax + g.range(R.upperRiseM);
+	return {
+		id: 'upper',
+		box: [x0, x0 + w, y0, y0 + d, H, top],
+		color: massing.spare[0] ?? '--nest-bone'
+	};
+}
+
 const roleOf = (face: Face): VolumeRole =>
 	face === '-y' ? 'box' : face === '+y' ? 'rear' : 'cantilever';
 
@@ -347,9 +241,13 @@ export function generateNest(seed: number) {
 	const o = p.shellOffsetM;
 	const t = p.wallThicknessM;
 	const z0 = 0;
-	const polygon = shellPlan(
-		hosts.map(({ box }) => box),
-		o
+	const polygon = chamferConvex(
+		shellPlan(
+			hosts.map(({ box }) => box),
+			o
+		),
+		p.chamferM,
+		R.chamferMinEdgeM
 	);
 	const [stepAx, stepSign] = faceAxis(p.rimStepFace) as [0 | 1, 1 | -1];
 	const rimBase = H + o + p.rimRiseM;
@@ -369,25 +267,11 @@ export function generateNest(seed: number) {
 		rimMax
 	];
 
-	const { canopy } = p;
+	const canopy = p.spanning === 'canopy';
 	const vg = random(seed * 104729 + 3);
 	const vcolors = vg.shuffle(volumePalette.filter((c) => !hosts.some((h) => h.color === c)));
-	let upper: Host | undefined;
-	if (canopy || vg.next() < R.upperChance) {
-		const w = W * vg.range(R.upperSpanRatio);
-		const d = D * vg.range(R.upperSpanRatio);
-		const x0 = -W / 2 + (W - w) * vg.next();
-		const y0 = -D / 2 + (D - d) * vg.next();
-		const top = canopy
-			? rimMax + R.canopyClearM + R.roofInsertM + vg.range([0, 0.8])
-			: rimMax + vg.range(R.upperRiseM);
-		upper = {
-			id: 'upper',
-			box: [x0, x0 + w, y0, y0 + d, H, top],
-			color: massing.spare[0] ?? '--nest-bone'
-		};
-		hosts.push(upper);
-	}
+	const upper = placeUpper(vg, massing, rimMax, canopy);
+	if (upper) hosts.push(upper);
 
 	const ctx: PlaceContext = { hosts, walls, z0, t };
 	const zones = facadeZones(
@@ -398,16 +282,37 @@ export function generateNest(seed: number) {
 	);
 	const coreEdge = Math.max(W, D, H);
 	const placed: PlacedVolume[] = [];
+	const props: Drawable[] = [];
+	const obstacles: Box3[] = [];
 	let colorIndex = 0;
 	const nextColor = () => vcolors[colorIndex++ % vcolors.length];
-	const bridge = placeBridge(vg, ctx, zones, coreEdge, nextColor());
-	if (bridge) placed.push(bridge);
-	if (canopy && upper) placed.push(placeCanopy(vg, upper, polygonBox, t, nextColor()));
+	const add = (volume: PlacedVolume | undefined) => {
+		if (!volume) return false;
+		placed.push(volume);
+		obstacles.push(volume.box);
+		return true;
+	};
+	if (canopy && upper) {
+		const deck = placeCanopy(vg, upper, polygonBox, t, nextColor());
+		add(deck.volume);
+		props.push(...deck.props);
+		obstacles.push(...deck.propBoxes);
+	} else if (
+		p.spanning !== 'chute' ||
+		!add(placeChute(vg, ctx, zones, H, coreEdge, obstacles, '--nest-orange'))
+	)
+		add(placeBridge(vg, ctx, zones, coreEdge, obstacles, nextColor()));
 
+	const minBay = Math.max(bayRule.minSectionM, R.minVolumeRatio * coreEdge);
 	const visible = (z: Zone) => z.face === '-y' || z.face === '+x';
-	const cells = zones.flatMap((zone) =>
-		bayCells(zone, p.bayWidthM, vg.next() < R.twoRowChance ? 2 : 1).map((cell) => ({ zone, cell }))
-	);
+	const cells = zones
+		.flatMap((zone) =>
+			bayCells(zone, p.bayWidthM, vg.next() < R.twoRowChance ? 2 : 1).map((cell) => ({
+				zone,
+				cell
+			}))
+		)
+		.filter(({ cell }) => cell.u[1] - cell.u[0] >= minBay && cell.z[1] - cell.z[0] >= minBay);
 	const ordered = [
 		...vg.shuffle(cells.filter(({ zone }) => visible(zone))),
 		...vg.shuffle(cells.filter(({ zone }) => !visible(zone)))
@@ -421,8 +326,8 @@ export function generateNest(seed: number) {
 		if (placed.filter(({ pierce }) => pierce).length >= piercingCount) break;
 		const cw = cell.u[1] - cell.u[0];
 		const ch = cell.z[1] - cell.z[0];
-		const w = Math.max(bayRule.minSectionM, cw * vg.range(R.bayFillRatio));
-		const h = Math.max(bayRule.minSectionM, ch * vg.range(R.bayHeightRatio));
+		const w = Math.min(cw, Math.max(minBay, cw * vg.range(R.bayFillRatio)));
+		const h = Math.min(ch, Math.max(minBay, ch * vg.range(R.bayHeightRatio)));
 		const u0 = cell.u[0] + (cw - w) * vg.next();
 		const v0 = cell.z[0] + (ch - h) * vg.next();
 		const color = nextColor();
@@ -433,7 +338,7 @@ export function generateNest(seed: number) {
 			{ u: [u0, u0 + w], z: [v0, v0 + h] },
 			vg.range(R.protrusionM),
 			bayRule.minProtrusionM,
-			placed,
+			obstacles,
 			{
 				id: `vol-${index}`,
 				role: roleOf(zone.face),
@@ -442,10 +347,7 @@ export function generateNest(seed: number) {
 				...(hollow && { inner: innerOf[color] ?? '--nest-door' })
 			}
 		);
-		if (volume) {
-			placed.push(volume);
-			index++;
-		}
+		if (add(volume)) index++;
 	}
 	const lanternHosts = hosts.filter(({ id }) => id !== 'upper' && (id !== 'main' || !upper));
 	placed.push(...placeLanterns(vg, lanternHosts, rimMin, placed, vcolors.slice(3)));
@@ -455,7 +357,13 @@ export function generateNest(seed: number) {
 		hosts,
 		volumes: placed.map(({ spec }) => spec)
 	};
-	const shell = buildShell(walls, polygon, placed, { ...p, z0, heightM: H });
+	const shell = buildShell(
+		walls,
+		polygon,
+		placed,
+		{ ...p, z0, heightM: H },
+		{ props, boxes: placed.filter(({ box }) => box[4] <= z0 + 1e-6).map(({ box }) => box) }
+	);
 	const structure = renderCore(core, placed, p);
 	return {
 		core,

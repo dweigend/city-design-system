@@ -1,5 +1,6 @@
 import { ClipType } from 'clipper2-ts';
 import type { Vec2, Vec3 } from '../../../../../../lib/core/geometry';
+import type { Drawable } from '../../../../../../lib/scene/surface';
 import { groundFrame, hull, offsetConvex, rightNormal } from '../NEST2/ground';
 import type { Box3 } from '../NEST2/insert';
 import type { PlacedVolume } from './nest-core';
@@ -46,6 +47,26 @@ export function shellPlan(footprints: readonly Box3[], o: number): Vec2[] {
 	return dropCollinear(ring);
 }
 
+/** Chamfers every convex corner whose two edges are long enough by `chamferM`, so the shell
+ * reads as a cut acrylic box; re-entrant corners stay sharp to keep the notches crisp. */
+export function chamferConvex(ring: readonly Vec2[], chamferM: number, minEdgeM: number): Vec2[] {
+	if (chamferM <= 0) return [...ring];
+	const n = ring.length;
+	const length = (a: Vec2, b: Vec2) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+	return ring.flatMap((v, i): Vec2[] => {
+		const prev = ring[(i + n - 1) % n];
+		const next = ring[(i + 1) % n];
+		const turn = (v[0] - prev[0]) * (next[1] - v[1]) - (v[1] - prev[1]) * (next[0] - v[0]);
+		const [l0, l1] = [length(prev, v), length(v, next)];
+		if (turn <= 0 || l0 < minEdgeM || l1 < minEdgeM) return [v];
+		const along = (a: Vec2, b: Vec2, l: number, k: number): Vec2 => [
+			a[0] + ((b[0] - a[0]) * k) / l,
+			a[1] + ((b[1] - a[1]) * k) / l
+		];
+		return [along(v, prev, l0, chamferM), along(v, next, l1, chamferM)];
+	});
+}
+
 /** The walls of a plan; `rimOf` gives each wall its rim from its outward normal (stepped rim). */
 export function shellWalls(polygon: readonly Vec2[], rimOf: (n: Vec2) => number): Wall[] {
 	return polygon.map((a, index) => {
@@ -70,7 +91,9 @@ export function buildShell(
 		collarM: number;
 		collarDepthM: number;
 		reentrantDepthRatio: number;
-	}>
+	}>,
+	/** Grounded props (canopy bearings) and ground-touching volume boxes the baseplate carries. */
+	ground: Readonly<{ props: readonly Drawable[]; boxes: readonly Box3[] }>
 ) {
 	const t = p.wallThicknessM;
 	const at = (q: Vec2, z: number): Vec3 => [q[0], q[1], z];
@@ -93,7 +116,7 @@ export function buildShell(
 	const frame = groundFrame({
 		prefix: 'nest3-m3',
 		footprint: offsetConvex(hull(polygon), t),
-		groundBoxes: [],
+		groundBoxes: ground.boxes,
 		legs: [],
 		struts: [],
 		z0: p.z0,
@@ -104,13 +127,13 @@ export function buildShell(
 		apronDir: [0, -1]
 	});
 	const junctions: [Vec3, Vec3][] = [];
-	const supports = frame.filter(({ id }) => !id.includes('-bollard-'));
+	const supports = [...frame.filter(({ id }) => !id.includes('-bollard-')), ...ground.props];
 	return {
 		panels,
 		polygon: [...polygon],
 		junctions,
-		frame,
+		frame: [...frame, ...ground.props],
 		supports,
-		drawables: [...panels.flatMap((panel) => panel.drawables), ...frame]
+		drawables: [...panels.flatMap((panel) => panel.drawables), ...frame, ...ground.props]
 	};
 }
