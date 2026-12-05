@@ -1,5 +1,5 @@
 import { boxFaces, solidBox, specimen, windowOn } from './box.evidence';
-import { runVariantAcceptance } from './index';
+import { readVariantAcceptance } from './index';
 
 export function cleanSpecimen(widthM = 6) {
 	const envelope = [0, widthM, 0, 4, 0, 4] as const;
@@ -22,7 +22,7 @@ export function cleanSpecimen(widthM = 6) {
 }
 
 export function variantAcceptanceExample() {
-	return runVariantAcceptance({
+	return readVariantAcceptance({
 		generate: (seed, { widthM }) => cleanSpecimen(widthM + seed),
 		seeds: [0, 1],
 		paramChanges: [{ label: 'Windowed house', params: { widthM: 6 } }]

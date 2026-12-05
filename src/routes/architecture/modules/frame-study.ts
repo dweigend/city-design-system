@@ -4,4 +4,4 @@ export {
 	type FrameStudyParams,
 	type FrameStudyRule
 } from '../../../lib/world/architecture-graph';
-export { generateFrameStudy as generate } from '../../../lib/world/variant-acceptance';
+export { buildFrameStudy as generate } from '../../../lib/world/variant-acceptance';

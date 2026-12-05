@@ -1,5 +1,5 @@
 import { study } from './config/sink-acceptance';
-import { runVariantAcceptance } from '../src/lib/world/variant-acceptance';
+import { readVariantAcceptance } from '../src/lib/world/variant-acceptance';
 import {
 	generate,
 	sinkRanges,
@@ -12,12 +12,12 @@ const changes: { label: string; params: SinkStudyParams }[] = [
 	{ label: 'Joint 0', params: { clearanceM: sinkRanges.clearanceM.min } },
 	{ label: 'Two hosts', params: { twoHosts: true } }
 ];
-const baseline = runVariantAcceptance({
+const baseline = readVariantAcceptance({
 	generate,
 	seeds: study.sinkSeeds,
 	paramChanges: [{ label: 'Seed', params: {} }]
 }).report;
-const edits = runVariantAcceptance({
+const edits = readVariantAcceptance({
 	generate,
 	seeds: [study.sinkChangeSeed],
 	paramChanges: changes

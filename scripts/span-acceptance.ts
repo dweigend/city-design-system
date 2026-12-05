@@ -1,5 +1,5 @@
 import { study } from './config/span-acceptance';
-import { runVariantAcceptance } from '../src/lib/world/variant-acceptance';
+import { readVariantAcceptance } from '../src/lib/world/variant-acceptance';
 import { generate, type SpanStudyParams } from '../src/routes/architecture/modules/span-study';
 
 const cases: readonly { label: string; params: SpanStudyParams }[] = [
@@ -8,12 +8,12 @@ const cases: readonly { label: string; params: SpanStudyParams }[] = [
 	{ label: 'Stair', params: { mode: 'stair' } },
 	{ label: 'Blocked', params: { mode: 'deck', blocked: true } }
 ];
-const baseline = runVariantAcceptance<SpanStudyParams>({
+const baseline = readVariantAcceptance<SpanStudyParams>({
 	generate,
 	seeds: study.spanSeeds,
 	paramChanges: [{ label: 'Seed', params: { mode: 'deck' } }]
 }).report;
-const edits = runVariantAcceptance({
+const edits = readVariantAcceptance({
 	generate,
 	seeds: [study.spanChangeSeed],
 	paramChanges: cases

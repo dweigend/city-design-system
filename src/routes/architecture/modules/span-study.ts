@@ -4,4 +4,4 @@ export {
 	readSpanStudy,
 	type SpanStudyParams
 } from '../../../lib/world/architecture-graph';
-export { generateSpanStudy as generate } from '../../../lib/world/variant-acceptance';
+export { buildSpanStudy as generate } from '../../../lib/world/variant-acceptance';

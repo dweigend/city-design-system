@@ -359,7 +359,7 @@ function resolveHost(body: ModuleBody, resolved: SinkMaterial): ModuleBody {
  * Metres are resolved in the host frame. The box hosts become the bodies the guest may bear on
  * through its pocket floors. In pierce mode they anchor the guest exactly as in sink mode; the
  * shell cuts follow separately (buildPiercedShell). The operation rejects invalid geometry. */
-export function insert(
+export function buildSinkInsertion(
 	guest: ModuleBody,
 	hosts: readonly Readonly<{ body: ModuleBody; frame: ResolvedBodyFrame; face: BodyFaceRef }>[],
 	face: BodyFaceRef,
@@ -428,7 +428,7 @@ export function insert(
 
 /** Tests a posed guest and the carved volumes against a nonparticipant in host coordinates.
  * Rectangular peers are exact. A non-box peer is conservatively bounded. */
-export function sinkCrossesBody(
+export function hasSinkCrossing(
 	material: SinkMaterial,
 	body: ModuleBody,
 	previous?: SinkMaterial,

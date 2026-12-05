@@ -10,11 +10,11 @@ import {
 } from '../../core/geometry';
 import { encodeKey } from '../../core/ref';
 import {
-	insert,
+	buildSinkInsertion,
 	buildPiercedShell,
 	readBodyFramePoint,
 	readSinkSolids,
-	sinkCrossesBody,
+	hasSinkCrossing,
 	worldBodyFrame,
 	type BodyFaceRef,
 	type ModuleBody,
@@ -81,7 +81,7 @@ function anchor(state: BodyState, params: Params, hosts: readonly BodyFaceRef[],
 	});
 	assertRights(state, [source, ...targets.map(({ body }) => body)]);
 	const previous = state.sinkMaterials ?? [];
-	const result = insert(source, targets, hosts[0], depthM, {
+	const result = buildSinkInsertion(source, targets, hosts[0], depthM, {
 		clearanceM,
 		mode,
 		cut: id,
@@ -95,8 +95,8 @@ function anchor(state: BodyState, params: Params, hosts: readonly BodyFaceRef[],
 		if (replaced.has(body.id)) continue;
 		const peer = previous.find(({ id }) => body.id === id);
 		if (
-			sinkCrossesBody(posed, body, peer) ||
-			result.materials.some((host) => host !== posed && sinkCrossesBody(host, body, peer, id))
+			hasSinkCrossing(posed, body, peer) ||
+			result.materials.some((host) => host !== posed && hasSinkCrossing(host, body, peer, id))
 		)
 			throw new RangeError(`Insertion crosses undeclared body ${body.id}`);
 	}

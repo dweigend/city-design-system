@@ -1,5 +1,5 @@
 import { generate, type FrameStudyRule } from '../src/routes/architecture/modules/frame-study';
-import { runVariantAcceptance } from '../src/lib/world/variant-acceptance';
+import { readVariantAcceptance } from '../src/lib/world/variant-acceptance';
 import { study } from './config/local-frame-acceptance';
 
 const changes: readonly FrameStudyRule[] = ['zero', 'maximum', 'polar', 'twist'];
@@ -7,7 +7,7 @@ const changes: readonly FrameStudyRule[] = ['zero', 'maximum', 'polar', 'twist']
 /** Eight seeded ensembles and four rule or yaw changes on the same recorded seed. */
 export function runLocalFrameAcceptance() {
 	const run = (seeds: readonly number[], rules: readonly FrameStudyRule[]) =>
-		runVariantAcceptance({
+		readVariantAcceptance({
 			generate,
 			seeds,
 			paramChanges: rules.map((rule) => ({ label: rule, params: { rule } }))

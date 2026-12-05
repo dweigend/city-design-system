@@ -3,7 +3,7 @@ import { encodeGraphDoc, readGraphDoc } from '../../../lib/core/dataflow';
 import { bodyPlacementDefaults } from '../../../lib/domain/module-body';
 import {
 	createBodyPlacementDoc,
-	editBodyPlacementDoc,
+	createEditedPlacementDoc,
 	readArchitectureGraph,
 	readPierceStudy,
 	readSpanStudy,
@@ -33,7 +33,7 @@ test('importing and editing a body preserves attachment nodes and their wiring o
 		[pierce.shell]
 	);
 	const imported = normalizeStudyDoc(roundTrip(source));
-	const exported = roundTrip(editBodyPlacementDoc(imported, target.body, { setbackM: 0.1 }));
+	const exported = roundTrip(createEditedPlacementDoc(imported, target.body, { setbackM: 0.1 }));
 	const attachmentOps = ['body-span', 'body-shell', 'body-insert', 'body-support'];
 	const attachments = imported.nodes.filter(({ op }) => attachmentOps.includes(op));
 	expect(new Set(attachments.map(({ op }) => op))).toEqual(new Set(attachmentOps));
@@ -51,7 +51,7 @@ test('a seeded span keeps its graph and its other placement settings when a body
 	const seed = 1;
 	const original = readSpanStudy(seed, { mode: 'deck' });
 	const imported = normalizeStudyDoc(roundTrip(original.doc));
-	const edited = roundTrip(editBodyPlacementDoc(imported, 'west', { setbackM: 0.05 }));
+	const edited = roundTrip(createEditedPlacementDoc(imported, 'west', { setbackM: 0.05 }));
 	expect(edited.edges).toEqual(imported.edges);
 	expect(edited.nodes.filter(({ op }) => op !== 'place-study-bodies')).toEqual(
 		imported.nodes.filter(({ op }) => op !== 'place-study-bodies')

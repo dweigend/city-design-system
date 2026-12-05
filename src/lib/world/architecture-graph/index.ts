@@ -150,7 +150,7 @@ export {
 	/** Wires explicit body placements into the shared pipeline. */
 	createBodyPlacementDoc,
 	/** Applies an inspector edit without rebuilding the published state chain. */
-	editBodyPlacementDoc,
+	createEditedPlacementDoc,
 	/** Reads the placement and frame overrides that feed body publication. */
 	readBodyPlacementEdit
 } from './placement-doc';
@@ -162,7 +162,7 @@ export {
 	/** Adapts occupancy to connections and structure. */ occupiedSiteOp
 } from './occupied-site';
 export {
-	generateStudyHouse,
+	buildStudyHouse,
 	readFrameStudy,
 	readSinkStudy,
 	readSpanStudy,

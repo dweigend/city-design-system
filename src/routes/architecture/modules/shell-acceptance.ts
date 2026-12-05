@@ -1,4 +1,4 @@
 export {
-	generateShellStudy as generate,
+	buildShellStudy as generate,
 	readShellOutline
 } from '../../../lib/world/variant-acceptance';

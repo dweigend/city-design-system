@@ -3,4 +3,4 @@ export {
 	readSinkStudy,
 	type SinkStudyParams
 } from '../../../lib/world/architecture-graph';
-export { generateSinkStudy as generate } from '../../../lib/world/variant-acceptance';
+export { buildSinkStudy as generate } from '../../../lib/world/variant-acceptance';

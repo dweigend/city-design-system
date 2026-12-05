@@ -367,7 +367,7 @@ function replaceByKey<T>(entries: readonly T[], next: T, matches: (entry: T) => 
 }
 
 /** Edits the placement feeding the body publication, keeping existing attachments and outputs. */
-export function editBodyPlacementDoc(
+export function createEditedPlacementDoc(
 	doc: GraphDoc,
 	body: string,
 	change: Partial<Omit<BodyPlacementParameters, 'body'>>,

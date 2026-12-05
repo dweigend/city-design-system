@@ -26,7 +26,7 @@ import {
 	type BodyModelGeometry
 } from '../src/lib/world/architecture-graph';
 import type { PlanInput } from '../src/lib/world/architecture-site';
-import { runVariantAcceptance, type AcceptanceInput } from '../src/lib/world/variant-acceptance';
+import { readVariantAcceptance, type AcceptanceInput } from '../src/lib/world/variant-acceptance';
 import { house } from './config/slot-body-acceptance';
 import { renderVariantContactSheet } from './variant-acceptance';
 
@@ -154,12 +154,12 @@ export function generate(seed: number, params: Params): AcceptanceInput {
 export function runSlotBodyAcceptance() {
 	const half = defaults.bodyFillMin;
 	const full = defaults.bodyFillDefault;
-	const baseline = runVariantAcceptance({
+	const baseline = readVariantAcceptance({
 		generate,
 		seeds: house.slotHouseSeeds,
 		paramChanges: [{ label: 'Seeded fill', params: { fill: [half, full, full] } }]
 	});
-	const changes = runVariantAcceptance({
+	const changes = readVariantAcceptance({
 		generate,
 		seeds: [house.slotHouseChangeSeed],
 		paramChanges: [

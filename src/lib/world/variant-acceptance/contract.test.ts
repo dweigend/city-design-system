@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import type { Vec3 } from '../../core/geometry';
 import {
-	generatePierceStudy,
-	generateSinkStudy,
-	generateSpanStudy,
-	runVariantAcceptance,
+	buildPierceStudy,
+	buildSinkStudy,
+	buildSpanStudy,
+	readVariantAcceptance,
 	type AcceptanceInput
 } from './index';
 import { cleanSpecimen, variantAcceptanceExample } from './example';
@@ -12,7 +12,7 @@ import { boxFaces, solidBox } from './box.evidence';
 import { th26 } from './th-26.evidence';
 
 test('reports the twelve known opening margin failures in the th-26 copy', () => {
-	const { report } = runVariantAcceptance({
+	const { report } = readVariantAcceptance({
 		generate: () => th26,
 		seeds: [26],
 		paramChanges: [{ label: 'th-26 copy', params: undefined }]
@@ -164,7 +164,7 @@ test('a guest through a bare window is no pierce: it lacks a collar and an ancho
 });
 
 test('continues a batch when a seed fails to generate', () => {
-	const { report } = runVariantAcceptance({
+	const { report } = readVariantAcceptance({
 		seeds: [1, 2],
 		paramChanges: [{ label: 'Batch', params: null }],
 		generate(seed) {
@@ -180,7 +180,7 @@ test('continues a batch when a seed fails to generate', () => {
 });
 
 function evaluate(input: AcceptanceInput) {
-	return runVariantAcceptance({
+	return readVariantAcceptance({
 		generate: () => input,
 		seeds: [26],
 		paramChanges: [{ label: 'Check', params: null }]
@@ -330,17 +330,17 @@ test('a nonidentity frame label cannot stand in for transformed geometry', () =>
 
 test('tower rule measures a pierce on every seeded house', () => {
 	for (const seed of [5, 6, 8]) {
-		const input = generatePierceStudy(seed, { core: 'tower', selection: 'rule' });
+		const input = buildPierceStudy(seed, { core: 'tower', selection: 'rule' });
 		expect(input.geometry.openings.some(({ kind }) => kind === 'pierce')).toBe(true);
 	}
 });
 
 test('acceptance detects missing insert evidence and measures a shifted span threshold', () => {
-	const sink = generateSinkStudy(0, {});
+	const sink = buildSinkStudy(0, {});
 	expect(evaluate({ ...sink, geometry: { ...sink.geometry, sinks: [] } })).toEqual(
 		expect.arrayContaining([expect.objectContaining({ rule: 'presence:sink' })])
 	);
-	const span = generateSpanStudy(0, { mode: 'deck' });
+	const span = buildSpanStudy(0, { mode: 'deck' });
 	const [door, ...others] = span.geometry.openings;
 	expect(span.geometry.datums.length).toBeGreaterThan(0);
 	const moved = { ...door, rimM: door.rimM.map(([x, y, z]): Vec3 => [x, y, z + 0.25]) };
@@ -354,7 +354,7 @@ test('acceptance detects missing insert evidence and measures a shifted span thr
 });
 
 test('a pierce must also reach its independently specified anchor depth', () => {
-	const input = generatePierceStudy(4, { core: 'flat' });
+	const input = buildPierceStudy(4, { core: 'flat' });
 	const operations = input.operations.map((operation) =>
 		operation.kind === 'insert-intent' && operation.mode === 'pierce'
 			? { ...operation, depthM: operation.depthM + 0.25 }

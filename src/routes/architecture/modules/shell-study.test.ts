@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { study } from '../../../../scripts/config/shell-acceptance';
 import { bodyShellRanges } from '../../../lib/domain/module-body';
 import { readArchitectureGraph } from '../../../lib/world/architecture-graph';
-import { runVariantAcceptance } from '../../../lib/world/variant-acceptance';
+import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
 import { generate, readShellOutline } from './shell-acceptance';
 import { readShellStudy, type ShellStudyParams } from './shell-study';
 
@@ -29,7 +29,7 @@ test('the eight seeds draw slab, tower and block cores with and without wings', 
 test.each(shellVariants.map((variant) => [`${variant.label} ${variant.seed}`, variant] as const))(
 	'%s passes the shell presence and the hard invariants',
 	(_, { label, seed: value, params }) => {
-		const { report } = runVariantAcceptance({
+		const { report } = readVariantAcceptance({
 			generate,
 			seeds: [value],
 			paramChanges: [{ label, params }]
@@ -59,7 +59,7 @@ test('changing the core moves the shell', () => {
 });
 
 test('an offset copy of the core fails the presence invariant', () => {
-	const copy = runVariantAcceptance({
+	const copy = readVariantAcceptance({
 		generate,
 		seeds: [seed],
 		paramChanges: [{ label: 'Copy', params: { facets: 4, yawDeg: 0 } }]

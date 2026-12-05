@@ -103,7 +103,7 @@ export {
 
 export {
 	/** Poses a guest and atomically cuts its ordered box hosts. */
-	insert,
+	buildSinkInsertion,
 	/** Faces exposed to air after the sink and contact suppression. */
 	readSinkFaces,
 	/** Closed convex material after cuts, in world metres. */
@@ -111,7 +111,7 @@ export {
 	/** Cuts a span landing into the named wall of a placed box body. */
 	clipBodyLanding,
 	/** Checks a sink's resolved volume against a nonparticipant. */
-	sinkCrossesBody,
+	hasSinkCrossing,
 	/** Local box material and its ordered cuts. */
 	type SinkMaterial,
 	/** An immutable sink transaction. */

@@ -9,10 +9,10 @@ import {
 	size,
 	type Vec3
 } from '../src/lib/core/geometry';
-import type { runVariantAcceptance } from '../src/lib/world/variant-acceptance';
+import type { readVariantAcceptance } from '../src/lib/world/variant-acceptance';
 import { sheet } from './config/variant-contact-sheet';
 
-type Run = ReturnType<typeof runVariantAcceptance>;
+type Run = ReturnType<typeof readVariantAcceptance>;
 type Panel = Run['contactSheet'][number];
 
 /** Counts free numeric literals in generator TypeScript, excluding config declarations and loop scaffolding. */

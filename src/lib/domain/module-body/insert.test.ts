@@ -3,7 +3,7 @@ import { bounds, measurePolygon, type Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { fixture } from './example';
 import {
-	insert,
+	buildSinkInsertion,
 	readModuleBodies,
 	readPorts,
 	readSinkFaces,
@@ -56,7 +56,7 @@ function smallGuest(guest: ReturnType<typeof setup>['guest']) {
 test('sink preserves the whole uncut ports and identifies the same remnants across metric edits', () => {
 	const { guest, host } = setup();
 	const solve = (depthM: number) =>
-		insert(smallGuest(guest), [host], host.face, depthM, {
+		buildSinkInsertion(smallGuest(guest), [host], host.face, depthM, {
 			mode: 'sink',
 			clearanceM: 0.15,
 			cut: 'roof-pocket'
@@ -106,7 +106,7 @@ test('one failed host rolls back the complete cut in sink and pierce mode', () =
 	const { guest, host, other } = setup();
 	const snapshot = JSON.stringify([guest, host, other]);
 	const reject = (mode: BodyInsertParameters['mode']) =>
-		insert(smallGuest(guest), [host, other], host.face, 0.5, {
+		buildSinkInsertion(smallGuest(guest), [host, other], host.face, 0.5, {
 			mode,
 			clearanceM: 0,
 			cut: 'test-cut'
@@ -115,7 +115,7 @@ test('one failed host rolls back the complete cut in sink and pierce mode', () =
 	expect(() => reject('pierce')).toThrow('misses the named face of host other');
 	expect(JSON.stringify([guest, host, other])).toBe(snapshot);
 	expect(() =>
-		insert(smallGuest(guest), [host], host.face, 2.4, {
+		buildSinkInsertion(smallGuest(guest), [host], host.face, 2.4, {
 			mode: 'sink',
 			clearanceM: 0,
 			cut: 'test-cut'
@@ -137,7 +137,7 @@ test('a smaller authored aperture keeps its socket only when its required cleara
 		[-0.15, 0.15]
 	];
 	const solve = (clearanceM: number) =>
-		insert(
+		buildSinkInsertion(
 			smallGuest(guest),
 			[
 				{
@@ -166,7 +166,7 @@ test('the buried leading aperture is rejected even with a positive tangential jo
 		resized.ports.find(({ frame }) => frame.normal[0] > 0),
 		'leading socket'
 	);
-	const result = insert(resized, [host], host.face, 0.55, {
+	const result = buildSinkInsertion(resized, [host], host.face, 0.55, {
 		mode: 'sink',
 		clearanceM: 0.15,
 		cut: 'seat'

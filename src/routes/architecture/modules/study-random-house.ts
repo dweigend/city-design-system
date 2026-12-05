@@ -1,1 +1,1 @@
-export { generateStudyHouse } from '../../../lib/world/architecture-graph';
+export { buildStudyHouse as generateStudyHouse } from '../../../lib/world/architecture-graph';

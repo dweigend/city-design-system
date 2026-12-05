@@ -1,1 +1,1 @@
-export { generatePierceStudy as generate } from '../../../lib/world/variant-acceptance';
+export { buildPierceStudy as generate } from '../../../lib/world/variant-acceptance';

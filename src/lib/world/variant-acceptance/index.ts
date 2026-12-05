@@ -69,7 +69,7 @@ function variant<Params>(
 
 /** Runs each parameter set against the same ordered uint32 seeds. Returns a JSON-ready report
  * and labelled contact sheet panels. Diversity compares seeds within each parameter set. */
-export function runVariantAcceptance<Params>(options: {
+export function readVariantAcceptance<Params>(options: {
 	generate: (seed: number, params: Params) => AcceptanceInput;
 	seeds: readonly number[];
 	paramChanges: readonly VariantParamChange<Params>[];
@@ -110,12 +110,12 @@ export function runVariantAcceptance<Params>(options: {
 	};
 }
 
-export { generate as generateFrameStudy } from './frame-acceptance';
+export { generate as buildFrameStudy } from './frame-acceptance';
 
-export { generate as generateSinkStudy } from './sink-acceptance';
+export { generate as buildSinkStudy } from './sink-acceptance';
 
-export { generate as generateSpanStudy } from './span-acceptance';
+export { generate as buildSpanStudy } from './span-acceptance';
 
-export { generate as generateShellStudy, readShellOutline } from './shell-acceptance';
+export { generate as buildShellStudy, readShellOutline } from './shell-acceptance';
 
-export { generate as generatePierceStudy } from './pierce-acceptance';
+export { generate as buildPierceStudy } from './pierce-acceptance';

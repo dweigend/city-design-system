@@ -208,7 +208,7 @@ export type {
 export { shellStudyBody } from './shell-study';
 
 /** Generates the original sandbox house from the registered, replayable seed node. */
-export function generateStudyHouse(seed: string): RandomHouse {
+export function buildStudyHouse(seed: string): RandomHouse {
 	const op = 'random-house';
 	const doc: GraphDoc = {
 		format: 'dataflow/1',

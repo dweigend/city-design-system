@@ -6,7 +6,7 @@ import {
 	createArchitectureGraphEvaluator,
 	readArchitectureGraph
 } from '../../../lib/world/architecture-graph';
-import { runVariantAcceptance } from '../../../lib/world/variant-acceptance';
+import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
 import { generate, readSinkStudy, sinkRanges } from './sink-study';
 
 function study() {
@@ -16,7 +16,7 @@ function study() {
 }
 
 test('a guest seats in two hosts and retains its real founded load path at zero joint', () => {
-	const { report } = runVariantAcceptance({
+	const { report } = readVariantAcceptance({
 		generate,
 		seeds: [19],
 		paramChanges: [{ label: 'Zero joint', params: { twoHosts: true, clearanceM: 0 } }]
@@ -159,7 +159,7 @@ test('presence detects a reintroduced interior contact face at zero joint', () =
 			}
 		};
 	};
-	const { report } = runVariantAcceptance({
+	const { report } = readVariantAcceptance({
 		generate: generateWithInterior,
 		seeds: [19],
 		paramChanges: [{ label: 'Hidden floor', params: {} }]

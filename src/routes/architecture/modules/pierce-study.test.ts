@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { study } from '../../../../scripts/config/pierce-acceptance';
 import { bodyPierceDefaults } from '../../../lib/domain/module-body';
-import { runVariantAcceptance } from '../../../lib/world/variant-acceptance';
+import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
 import { generate } from './pierce-acceptance';
 import { pierceCores, type PierceStudyParams } from './pierce-study';
 
@@ -23,7 +23,7 @@ for (const core of pierceCores)
 		`${core}: 11 of 11 active variants pass the pierce, sink and shell presence and the hard invariants`,
 		() => {
 			const failures = variants(core).flatMap(({ label, seed: value, params }) => {
-				const { report } = runVariantAcceptance({
+				const { report } = readVariantAcceptance({
 					generate,
 					seeds: [value],
 					paramChanges: [{ label, params }]

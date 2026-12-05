@@ -11,7 +11,7 @@ import {
 	architecturePipelineRegistry,
 	createArchitectureGraphEvaluator,
 	createBodyPlacementDoc,
-	editBodyPlacementDoc,
+	createEditedPlacementDoc,
 	readBodyPlacementEdit,
 	readArchitectureGraph,
 	type BodyModelGeometry
@@ -252,7 +252,7 @@ test('editing a shared frame changes only the addressed body', () => {
 		],
 		[frame]
 	);
-	const after = editBodyPlacementDoc(
+	const after = createEditedPlacementDoc(
 		before,
 		'm1',
 		{ frame: frame.frame },

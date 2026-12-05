@@ -9,7 +9,7 @@ import {
 	readHouseSeed,
 	readEditedOccupancy,
 	createBodyPlacementDoc,
-	editBodyPlacementDoc,
+	createEditedPlacementDoc,
 	readBodyPlacementEdit,
 	type BodyModelNode,
 	type OccupancyEdits
@@ -322,7 +322,7 @@ export class ModuleStudy {
 		const setbackChanged = shape.setbackM !== this.bodyShape.setbackM;
 		const fillChanged = shape.fill.some((ratio, axis) => ratio !== this.bodyShape.fill[axis]);
 		if (!setbackChanged && !fillChanged) return;
-		this.doc = editBodyPlacementDoc(this.doc, id, {
+		this.doc = createEditedPlacementDoc(this.doc, id, {
 			...(setbackChanged && { setbackM: shape.setbackM }),
 			...(fillChanged && { fill: shape.fill })
 		});
@@ -344,7 +344,7 @@ export class ModuleStudy {
 			next.yawRad === worldBodyFrame.yawRad &&
 			next.offsetM.every((value) => value === 0);
 		if (identity && !this.bodyFrame) return;
-		this.doc = editBodyPlacementDoc(
+		this.doc = createEditedPlacementDoc(
 			this.doc,
 			body.id,
 			{ frame: identity ? worldBodyFrame.frame : next.frame },

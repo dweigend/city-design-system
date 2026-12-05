@@ -3,7 +3,7 @@ import { study } from '../../../../scripts/config/span-acceptance';
 import { hasSpanPortFit, spanStock } from '../../../lib/domain/module-connection';
 import { readPortKey, readPortRef } from '../../../lib/domain/module-body';
 import { createArchitecturePipelineDoc } from '../../../lib/world/architecture-graph';
-import { runVariantAcceptance } from '../../../lib/world/variant-acceptance';
+import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
 import { defaultSpanMode, generate, readSpanStudy, type SpanStudyParams } from './span-study';
 
 const seed = study.spanChangeSeed;
@@ -98,7 +98,7 @@ test('the eight seeds change the ensemble and pass the world-space acceptance ch
 		study.spanSeeds.length
 	);
 	expect(new Set(seen.map(({ bodies }) => bodies.length)).size).toBeGreaterThan(1);
-	const { report } = runVariantAcceptance({
+	const { report } = readVariantAcceptance({
 		generate,
 		seeds: study.spanSeeds,
 		paramChanges: [{ label: 'Seed', params }]
