@@ -142,8 +142,8 @@
 		connecting: tool === 'connection',
 		guide,
 		envelope: true,
-		// The body the sidebar edits shows as selected, also before the reader picks one (#296).
-		selected: study.bodyId,
+		// Only a body the reader picked or edited shows as selected; the default target stays calm.
+		selected: study.markedBodyId,
 		picked: study.current.picked,
 		rejected: study.current.rejected
 	});

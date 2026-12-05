@@ -301,11 +301,15 @@ export class ModuleStudy {
 
 	/** The body the Body and Frame controls edit: the picked one, else the body edited last, so
 	 * shrinking it keeps it the target, else the largest. */
-	readonly bodyId = $derived.by(() => {
+	readonly bodyId = $derived.by(
+		() => this.markedBodyId ?? readDefaultBody(this.geometry.bodies)?.id
+	);
+	/** The body drawn as selected: only one the reader picked or edited. The untouched study keeps
+	 * its calm model look, so the default target is not highlighted (#296). */
+	readonly markedBodyId = $derived.by(() => {
 		if (this.current.selected) return this.current.selected;
 		const ids = new Set(this.geometry.bodies.map(({ id }) => id));
-		const edited = readPlacements(this.doc).findLast(({ body }) => ids.has(body))?.body;
-		return edited ?? readDefaultBody(this.geometry.bodies)?.id;
+		return readPlacements(this.doc).findLast(({ body }) => ids.has(body))?.body;
 	});
 	readonly #graphNodes = $derived.by(() => {
 		const run = this.#liveRun;
