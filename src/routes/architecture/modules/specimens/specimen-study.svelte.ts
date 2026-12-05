@@ -89,6 +89,8 @@ export class SpecimenStudy {
 
 	readonly #view: StudyView = { system: 'stack', suggestions: false, guide: false };
 	readonly drawables = $derived.by((): Drawable[] => {
+		const { procedural } = this.specimen;
+		if (procedural) return procedural.drawables();
 		const run = this.run;
 		if (!run) return [];
 		const { site, occupancy, placed } = run;
@@ -110,8 +112,9 @@ export class SpecimenStudy {
 	readonly fit = $derived.by((): ViewFit => {
 		const run = this.run;
 		const { site, occupancy } = run ?? this.#prepared;
-		const massing = readStudyFocus(site, occupancy, run?.foundations);
-		const next = readSpecimenFocus(this.specimen, massing, run);
+		const { procedural } = this.specimen;
+		const massing = procedural?.focus ?? readStudyFocus(site, occupancy, run?.foundations);
+		const next = readSpecimenFocus(this.specimen, massing, procedural ? undefined : run);
 		if (JSON.stringify(next) !== JSON.stringify(this.#focus)) this.#focus = next;
 		const { bearingRad, elevationRad, fill, zoom } = this.specimen.camera;
 		return {

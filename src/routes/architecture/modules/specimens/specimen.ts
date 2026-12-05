@@ -22,6 +22,11 @@ import {
 } from '../../../../lib/world/architecture-graph';
 import type { ArchitectureSite, PlanInput } from '../../../../lib/world/architecture-site';
 import type { Site } from '../study-site';
+import type { Bounds3 } from '../../../../lib/core/geometry';
+import type { Drawable } from '../../../../lib/scene/surface';
+
+/** Hand-built geometry that replaces the projected massing on stage, framed by its own bounds. */
+export type SpecimenProcedural = Readonly<{ drawables: () => Drawable[]; focus: Bounds3 }>;
 
 /** A box of plan cells and storeys owned by one module. Cell indices count plan cells from the
  * origin: cell `[0, 0]` spans the first cell size along +X and +Y. Ranges are inclusive. */
@@ -95,6 +100,7 @@ export type StudySpecimen = Readonly<{
 	core?: SpecimenCore;
 	massSlots?: Readonly<Record<string, SpecimenMassSlot>>;
 	stair?: SpecimenStair;
+	procedural?: SpecimenProcedural;
 	camera: Readonly<{
 		bearingRad: number;
 		elevationRad: number;
