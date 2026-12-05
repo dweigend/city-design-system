@@ -131,6 +131,7 @@ export {
 	addressLatticeVariants,
 	/** Builds the selected lattice within the envelope of structural columns in world meters. */
 	createCityLattice,
+	createCityLatticeBuilder,
 	/** All structural lattice models, in display order. */
 	latticeVariants,
 	/** Any frame or space-filling variant supported by the addressed architecture site. */

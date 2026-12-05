@@ -1,9 +1,8 @@
 /** Module: Adapts city lattices to structural graphs and gravity loads. */
 import { defaults } from '../../../config/city-structure';
-import type { Vec3 } from '../../core/geometry';
 import { defineParams } from '../../core/params';
 import { required } from '../../core/invariant';
-import { levelHeight, type CityLattice } from '../../domain/city-volume';
+import { levelHeight, type CityLattice, type LatticePoint } from '../../domain/city-volume';
 import { createMemberGraph } from '../../domain/structure';
 import { tributaryForces } from './loads';
 import { isPrimaryEdge, shellEdges } from './shell';
@@ -17,10 +16,21 @@ export const structureLoadParams = defineParams({
 	intensity: { label: 'Load intensity (%)', unit: '%', min, max, default: nominal, step }
 });
 
-/** Reads beam, column or brace from lattice rank and endpoint direction. */
-function memberRole(a: Vec3, b: Vec3, chord: boolean) {
+/** Reads beam, column or brace from the edge rank, ground contacts and endpoint direction. */
+export function readLatticeMemberRole(
+	{ rank }: CityLattice['edges'][number],
+	start: LatticePoint,
+	end: LatticePoint
+): 'beam' | 'column' | 'brace' {
+	const a = start.position;
+	const b = end.position;
 	const rise = Math.abs(b[2] - a[2]);
-	if (chord || rise === 0) return 'beam';
+	if (
+		rank === 'chord' ||
+		(start.groundContact === true && end.groundContact === true) ||
+		rise === 0
+	)
+		return 'beam';
 	const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
 	return run <= defaults.uprightRunPerRise * rise ? 'column' : 'brace';
 }
@@ -42,14 +52,11 @@ export function createCityStructure(
 			position,
 			support: groundContact ? 'pinned' : 'free'
 		})),
-		members: lattice.edges.map(({ id, from, to, rank }) => {
+		members: lattice.edges.map((edge) => {
+			const { id, from, to } = edge;
 			const a = required(nodes.get(from), 'member joint');
 			const b = required(nodes.get(to), 'member joint');
-			const role = memberRole(
-				a.position,
-				b.position,
-				rank === 'chord' || (a.groundContact === true && b.groundContact === true)
-			);
+			const role = readLatticeMemberRole(edge, a, b);
 			const primary = isPrimaryEdge(shell.get(id), role, a.position[2], datumZ, levelHeightM);
 			return { id, from, to, role, primary, section: primary ? 'heavy' : 'light' };
 		})

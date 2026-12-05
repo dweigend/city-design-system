@@ -5,6 +5,7 @@ import {
 	moduleOccupancy,
 	readModuleBodies,
 	readPortRef,
+	type ModuleBody,
 	type Occupancy
 } from '../../../lib/domain/module-body';
 import { readStudyConnections } from './study-connections';
@@ -89,6 +90,11 @@ function nestedExample(site: Site, occupancy: Map<CellRef, string>) {
 
 /** Places the preset within the site’s building rights and fits a gangway where possible. */
 export function createExample(site: Site): StudyState {
+	return readStudyPreset(site).state;
+}
+
+/** Reuses the bodies read for initial placement when the preset runs on its own site. */
+export function readStudyPreset(site: Site): { state: StudyState; bodies?: readonly ModuleBody[] } {
 	const occupancy = new Map<CellRef, string>();
 	if (site.kind === 'carrier') carrierExample(site, occupancy);
 	else if (site.kind === 'nested') nestedExample(site, occupancy);
@@ -103,18 +109,21 @@ export function createExample(site: Site): StudyState {
 		}
 	}
 	const connected = moduleOccupancy.applyOccupancy(site, occupancy);
-	return {
-		...connected,
-		placed: site.kind === 'carrier' ? [] : placeExampleGangway(site, connected.occupancy)
-	};
+	if (site.kind === 'carrier') return { state: { ...connected, placed: [] } };
+	const bodies = readModuleBodies(site, connected.occupancy);
+	const placed = placeExampleGangway(site, connected.occupancy, bodies);
+	return { state: { ...connected, placed }, bodies };
 }
 
 /** The first pair of span and tower ports a gangway fits. */
-function placeExampleGangway(site: Site, occupancy: Occupancy): readonly ConnectionSpec[] {
+function placeExampleGangway(
+	site: Site,
+	occupancy: Occupancy,
+	bodies: readonly ModuleBody[]
+): readonly ConnectionSpec[] {
 	const ids = Object.keys(examplePreset);
 	const span = `m${ids.indexOf('span') + 1}`;
 	const tower = `m${ids.indexOf('tower') + 1}`;
-	const bodies = readModuleBodies(site, occupancy);
 	const connectionSite = { site, occupancy, bodies };
 	const from = bodies.find(({ id }) => id === span);
 	const to = bodies.find(({ id }) => id === tower);

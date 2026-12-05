@@ -10,15 +10,23 @@ import type {
 	FacePatch,
 	SolidProvenance
 } from './types';
-import { readFaceGeometry } from './loop';
-import { readShellFault } from './shell';
+import { readFaceGeometry, type ProjectionAxis } from './loop';
+import { createShellReader } from './shell';
 import { sumVolumeDeterminants } from './volume';
 
-type Face = Omit<FacePatch, 'across'>;
+type Face = {
+	cell: CellRef;
+	vertices: readonly string[];
+	axis: ProjectionAxis;
+	across: CellRef | null;
+	canonical?: Face;
+};
 type PendingCell = Omit<AddressCell, 'faces'> & { faces: readonly Face[] };
-type FaceOwner = { cell: CellRef; face: Face };
+type Incidences = Map<string, Incidence>;
+type Incidence = { first: Face; second?: Face; reversed?: boolean; invalid?: boolean };
 type Fault = Extract<AddressSpaceResult, { ok: false }>['code'];
-type Joints = ReadonlyMap<string, CityLattice['nodes'][number]>;
+type Joint = CityLattice['nodes'][number] & { index: number };
+type Joints = ReadonlyMap<string, Joint>;
 
 const fail = (code: Fault, message: string) => ({ ok: false, code, message }) as const;
 const uniqueIds = (ids: readonly string[]) =>
@@ -28,40 +36,84 @@ const uniqueIds = (ids: readonly string[]) =>
 
 function opposite(a: readonly string[], b: readonly string[]) {
 	const start = b.indexOf(a[0]);
-	return a.every((vertex, i) => vertex === b[(start - i + b.length) % b.length]);
+	let j = start;
+	for (const vertex of a) {
+		if (vertex !== b[j]) return false;
+		if (--j < 0) j = b.length - 1;
+	}
+	return true;
 }
 
-function readFace(vertices: readonly string[], joints: Joints): Face | undefined {
-	if (vertices.length < 3 || !uniqueIds(vertices)) return undefined;
-	const points = vertices.map((key) => joints.get(key)?.position);
-	const loop = points.filter((point) => point !== undefined);
-	if (loop.length !== vertices.length) return undefined;
-	const geometry = readFaceGeometry(vertices, loop);
-	if (!geometry) return undefined;
-	return {
-		id: JSON.stringify(vertices.toSorted()),
+function faceKey(indices: number[], jointCount: number) {
+	indices.sort((a, b) => a - b);
+	for (let i = 1; i < indices.length; i++) if (indices[i] === indices[i - 1]) return;
+	// Each unsigned UTF-16 code unit can encode one joint ordinal within this space.
+	const codeUnitCount = /* Exact arithmetic: 16 bits per code unit. */ 0x10000;
+	return jointCount <= codeUnitCount ? String.fromCharCode(...indices) : indices.join(',');
+}
+
+function readFace(
+	vertices: readonly string[],
+	joints: Joints,
+	incidences: Incidences,
+	cell: string
+) {
+	if (vertices.length < 3) return;
+	const loop: Vec3[] = [];
+	const indices: number[] = [];
+	for (const id of vertices) {
+		const joint = joints.get(id);
+		if (!joint) return;
+		loop.push(joint.position);
+		indices.push(joint.index);
+	}
+	const key = faceKey(indices, joints.size);
+	if (key === undefined) return;
+	const incidence = incidences.get(key);
+	const first = incidence?.first;
+	const reversed = first !== undefined && opposite(first.vertices, vertices);
+	// A cyclic reversal is simple in the same projection. Keep the oriented normal
+	// and triangulation checks for both faces, including nonplanar input.
+	const geometry = readFaceGeometry(vertices, loop, {
+		validatedProjection: reversed ? first.axis : undefined,
+		docking: false
+	});
+	if (!geometry) return;
+	const face: Face = {
+		cell,
 		vertices: Object.freeze([...vertices]),
-		loop: Object.freeze(loop),
-		...geometry
+		axis: geometry.axis,
+		across: null
 	};
+	if (!incidence) incidences.set(key, { first: face });
+	else if (incidence.second || incidence.first.cell === cell) incidence.invalid = true;
+	else {
+		incidence.second = face;
+		incidence.reversed = reversed;
+	}
+	return { face, loop, triangles: geometry.triangles };
 }
 
-function readPatches(solid: LatticeSolid, joints: Joints): Result<readonly Face[], Fault> {
+function readPatches(
+	solid: LatticeSolid,
+	joints: Joints,
+	incidences: Incidences,
+	readShellFault: ReturnType<typeof createShellReader>
+): Result<Face[], Fault> {
 	const { id, faces } = solid;
 	const fault = readShellFault(faces);
 	if (fault === 'open-solid') return fail(fault, `Solid ${id} does not have a closed boundary`);
 	if (fault === 'disconnected-shell')
 		return fail(fault, `Solid ${id} has more than one boundary shell`);
-	const patches: Face[] = [];
+	const geometry = [];
+	const patches = [];
 	for (const vertices of faces) {
-		const face = readFace(vertices, joints);
+		const face = readFace(vertices, joints, incidences, id);
 		if (!face) return fail('invalid-face', `Invalid loop on solid ${id}`);
-		patches.push(face);
+		geometry.push(face);
+		patches.push(face.face);
 	}
-	const determinantSum = sumVolumeDeterminants(
-		patches,
-		(key) => required(joints.get(key), 'known face joint').position
-	);
+	const determinantSum = sumVolumeDeterminants(geometry);
 	if (!Number.isFinite(determinantSum) || determinantSum <= 0)
 		return fail('face-winding', `Solid ${id} must have positive outward volume`);
 	return { ok: true, value: patches };
@@ -83,11 +135,13 @@ function matchesSource(
 function readCells(
 	lattice: CityLattice,
 	joints: Joints,
-	provenance: SolidProvenance
+	provenance: SolidProvenance,
+	incidences: Incidences
 ): Result<PendingCell[], Fault> {
 	const bays = new Map(lattice.cells.map((bay) => [bay.id, bay]));
 	const plans = new Set(lattice.cells.map(({ planCellId }) => planCellId));
 	const pending: PendingCell[] = [];
+	const readShellFault = createShellReader(joints);
 	for (const solid of lattice.solids) {
 		const { id, bay, faces } = solid;
 		const owner = bays.get(bay);
@@ -96,15 +150,16 @@ function readCells(
 		const source = provenance.get(id);
 		if (!source || !matchesSource(source, solid.planCells ?? [owner.planCellId], plans))
 			return fail('invalid-provenance', `Invalid provenance of solid ${id}`);
-		const patches = readPatches(solid, joints);
+		const patches = readPatches(solid, joints, incidences, readShellFault);
 		if (!patches.ok) return patches;
-		const ids = Object.freeze([...new Set(faces.flat())].sort());
+		const used = new Set<string>();
+		for (const face of faces) for (const key of face) used.add(key);
+		const ids = Object.freeze([...used].sort());
 		pending.push({
 			id,
 			bay,
 			level: owner.level,
 			depth: Math.max(0, -owner.level),
-			faces: patches.value,
 			joints: ids,
 			planCells: Object.freeze([...source.planCells]),
 			parcels: Object.freeze([...source.parcels]),
@@ -113,45 +168,91 @@ function readCells(
 					const joint = required(joints.get(key), 'solid joint');
 					return joint.groundContact || joint.foundationFoot;
 				})
-			)
+			),
+			faces: patches.value
 		});
 	}
 	return { ok: true, value: pending };
 }
 
-function invalidIncidence(owners: readonly FaceOwner[]) {
-	return owners.length > 2 || (owners.length === 2 && owners[0].cell === owners[1].cell);
+const faceId = ({ vertices }: Face) => JSON.stringify(vertices.toSorted());
+
+function pairFaces(incidences: Incidences): Result<undefined, Fault> {
+	for (const { first, invalid } of incidences.values())
+		if (invalid) return fail('non-manifold-face', `Invalid face incidence for ${faceId(first)}`);
+	for (const { first, second, reversed } of incidences.values()) {
+		if (!second) continue;
+		if (!reversed)
+			return fail('face-winding', `Shared face ${faceId(first)} must have opposite cyclic winding`);
+		first.across = second.cell;
+		second.across = first.cell;
+		second.canonical = first;
+	}
+	return { ok: true, value: undefined };
 }
 
-function pairFaces(cells: readonly PendingCell[]): Result<ReadonlyMap<Face, FacePatch>, Fault> {
-	const all = cells.flatMap(({ id, faces }) => faces.map((face) => ({ cell: id, face })));
-	const incidences = Map.groupBy(all, ({ face }) => face.id);
-	const patches = new Map<Face, FacePatch>();
-	for (const [key, owners] of incidences)
-		if (invalidIncidence(owners))
-			return fail('non-manifold-face', `Invalid face incidence for ${key}`);
-	for (const [key, [a, b]] of incidences) {
-		if (b && !opposite(a.face.vertices, b.face.vertices))
-			return fail('face-winding', `Shared face ${key} must have opposite cyclic winding`);
-		patches.set(a.face, Object.freeze({ ...a.face, across: b?.cell ?? null }));
-		if (!b) continue;
-		const triangles = a.face.triangles.map(([p, q, r]) => Object.freeze([p, r, q] as const));
-		patches.set(
-			b.face,
-			Object.freeze({
-				...b.face,
-				across: a.cell,
-				triangles: Object.freeze(triangles),
-				dockable: a.face.dockable
-			})
-		);
-	}
-	return { ok: true, value: patches };
+function readGeometry({ vertices, axis }: Face, joints: Joints) {
+	const loop = vertices.map((id) => required(joints.get(id), 'known face joint').position);
+	return {
+		loop,
+		...required(
+			readFaceGeometry(vertices, loop, { validatedProjection: axis }),
+			'validated face geometry'
+		)
+	};
+}
+
+function publishFace(face: Face, joints: Joints): FacePatch {
+	const { normal, loop, triangles, dockable } = readGeometry(face, joints);
+	const canonical = face.canonical && readGeometry(face.canonical, joints);
+	const vertices = face.vertices;
+	const source = face.canonical?.vertices ?? vertices;
+	return Object.freeze({
+		id: faceId(face),
+		vertices,
+		loop: Object.freeze(loop),
+		normal: Object.freeze(normal),
+		triangles: Object.freeze(
+			canonical
+				? canonical.triangles.map(([p, q, r]) =>
+						Object.freeze([source[p], source[r], source[q]] as const)
+					)
+				: triangles.map(([p, q, r]) => Object.freeze([source[p], source[q], source[r]] as const))
+		),
+		dockable: canonical?.dockable ?? dockable,
+		across: face.across
+	});
+}
+
+function publishCell(cell: PendingCell, joints: Joints): AddressCell {
+	const { id, bay, level, depth, planCells, parcels, groundJoints, faces } = cell;
+	let patches: readonly FacePatch[] | undefined;
+	return Object.freeze({
+		id,
+		bay,
+		level,
+		depth,
+		joints: cell.joints,
+		planCells,
+		parcels,
+		groundJoints,
+		// All boundaries have already been validated and paired. Build the public geometry
+		// only when a consumer reads it, using the same ordered rings and frozen coordinates.
+		get faces() {
+			return (patches ??= Object.freeze(faces.map((face) => publishFace(face, joints))));
+		}
+	});
 }
 
 export function restoreAddressSpace(cells: readonly AddressCell[]): AddressSpace {
-	const byId = new Map(cells.map((cell) => [cell.id, cell]));
-	const byBay = Map.groupBy(cells, ({ bay }) => bay);
+	const byId = new Map<string, AddressCell>();
+	const byBay = new Map<string, AddressCell[]>();
+	for (const cell of cells) {
+		byId.set(cell.id, cell);
+		const group = byBay.get(cell.bay);
+		if (group) group.push(cell);
+		else byBay.set(cell.bay, [cell]);
+	}
 	for (const group of byBay.values()) Object.freeze(group);
 	const empty = Object.freeze([]);
 	return Object.freeze({
@@ -166,35 +267,33 @@ export function readAddressSpace(
 	lattice: CityLattice,
 	provenance: SolidProvenance
 ): AddressSpaceResult {
-	const nodes = new Map(lattice.nodes.map((node) => [node.id, node]));
+	const invalidLattice = () =>
+		fail('invalid-lattice', 'Expected unique lattice addresses and finite joint positions');
 	if (
-		!uniqueIds(lattice.nodes.map(({ id }) => id)) ||
+		!lattice.nodes.length ||
 		!uniqueIds(lattice.cells.map(({ id }) => id)) ||
-		!uniqueIds(lattice.solids.map(({ id }) => id)) ||
-		[...nodes.values()].some(({ position }) => !isFiniteVector(position, 3))
+		!uniqueIds(lattice.solids.map(({ id }) => id))
 	)
-		return fail('invalid-lattice', 'Expected unique lattice addresses and finite joint positions');
+		return invalidLattice();
+	const joints = new Map<string, Joint>();
+	for (const { id, position, groundContact, foundationFoot } of lattice.nodes) {
+		if (typeof id !== 'string' || id.length === 0 || joints.has(id) || !isFiniteVector(position, 3))
+			return invalidLattice();
+		joints.set(id, {
+			id,
+			index: joints.size,
+			position: Object.freeze([...position] as Vec3),
+			...(groundContact && { groundContact }),
+			...(foundationFoot && { foundationFoot })
+		});
+	}
 	if (provenance.size !== lattice.solids.length)
 		return fail('invalid-provenance', 'Expected provenance for exactly the addressed solids');
-	const joints = new Map(
-		[...nodes].map(([id, node]) => [
-			id,
-			{ ...node, position: Object.freeze([...node.position] as Vec3) }
-		])
-	);
-	const pending = readCells(lattice, joints, provenance);
+	const incidences: Incidences = new Map();
+	const pending = readCells(lattice, joints, provenance, incidences);
 	if (!pending.ok) return pending;
-	const patches = pairFaces(pending.value);
+	const patches = pairFaces(incidences);
 	if (!patches.ok) return patches;
-	const cells = Object.freeze(
-		pending.value.map(({ faces, ...cell }): AddressCell =>
-			Object.freeze({
-				...cell,
-				faces: Object.freeze(
-					faces.map((face) => required(patches.value.get(face), 'addressed face'))
-				)
-			})
-		)
-	);
+	const cells = Object.freeze(pending.value.map((cell) => publishCell(cell, joints)));
 	return { ok: true, value: restoreAddressSpace(cells) };
 }

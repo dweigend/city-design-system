@@ -1,4 +1,4 @@
-import { distance, scaled, sum, type Vec3 } from '../../core/geometry';
+import { distance, scaled, sum, type Bounds3, type Vec3 } from '../../core/geometry';
 import { Random } from '../../core/random';
 import { spatialLatticeConfig } from '../../../config/spatial-lattice';
 import { bisect, boxPolyhedron, clipPolyhedron, type Polyhedron } from './spatial-polyhedron';
@@ -23,47 +23,105 @@ const inset = spatialLatticeConfig.voronoiSiteInset;
 // Every location is within this distance of the site in its own tile.
 export const voronoiCoverage = Math.sqrt(axes.length) * (1 - inset);
 
+function readEnvelope(faces: Polyhedron, center: Vec3) {
+	const vertices = new Set<Vec3>();
+	const min: [number, number, number] = [Infinity, Infinity, Infinity];
+	const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+	let farthest = 0;
+	// Leave approximate squared distances within rounding range to the hypot
+	// comparison. The radius used by the early stop remains the exact old radius.
+	const guard = 1 - Number.EPSILON * /* Exact arithmetic: bound for products and additions. */ 8;
+	let bound = 0;
+	for (const face of faces) {
+		for (const point of face) {
+			if (vertices.has(point)) continue;
+			vertices.add(point);
+			min[0] = Math.min(min[0], point[0]);
+			min[1] = Math.min(min[1], point[1]);
+			min[2] = Math.min(min[2], point[2]);
+			max[0] = Math.max(max[0], point[0]);
+			max[1] = Math.max(max[1], point[1]);
+			max[2] = Math.max(max[2], point[2]);
+			const x = point[0] - center[0];
+			const y = point[1] - center[1];
+			const z = point[2] - center[2];
+			if (x * x + y * y + z * z >= bound) {
+				farthest = Math.max(farthest, Math.hypot(x, y, z));
+				bound = farthest * farthest * guard;
+			}
+		}
+	}
+	const extent: Bounds3 = { min, max };
+	return { vertices, extent, farthest };
+}
+
+function siteOffset(tile: number, center: number) {
+	return Math.max(tile + inset - center, center - (tile + (1 - inset)), 0);
+}
+
 export function voronoiField(seed: number) {
 	const random = fieldRandom(seed);
-	const sites = new Map<string, Vec3>();
-	function site(tile: Vec3): Vec3 {
-		const key = tile.join(',');
-		const known = sites.get(key);
+	const sites = new Map<number, Map<number, Map<number, Vec3>>>();
+	function site(x: number, y: number, z: number): Vec3 {
+		let columns = sites.get(x);
+		if (!columns) sites.set(x, (columns = new Map<number, Map<number, Vec3>>()));
+		let heights = columns.get(y);
+		if (!heights) columns.set(y, (heights = new Map<number, Vec3>()));
+		const known = heights.get(z);
 		if (known) return known;
-		const stream = random.derive(key);
+		const stream = random.derive(`${x},${y},${z}`);
 		const draw = () => stream.number({ min: inset, max: 1 - inset });
-		const position = sum(tile, [draw(), draw(), draw()]);
-		sites.set(key, position);
+		const position: Vec3 = [x + draw(), y + draw(), z + draw()];
+		heights.set(z, position);
 		return position;
 	}
 	const extent = scaled(one, voronoiCoverage);
 	// A site farther than two coverage radii cannot share a face.
 	const diameter = voronoiCoverage * 2;
-	const reach = scaled(one, Math.ceil(diameter));
-	const lowerReach = scaled(reach, /* Exact arithmetic: lower reach. */ -1);
-	return (tile: Vec3): Polyhedron[] => {
-		const center = site(tile);
+	const reach = Math.ceil(diameter);
+	// The inset box bounds all three seeded draws. A tolerance margin leaves borderline
+	// distances to the original hypot predicate and keeps the original peer order.
+	const safeDiameter = diameter + spatialLatticeConfig.intersectionTolerance;
+	const radiusSquared = safeDiameter * safeDiameter;
+	return ([x, y, z]: Vec3): Polyhedron[] => {
+		const center = site(x, y, z);
 		const peers: { point: Vec3; separation: number }[] = [];
-		for (const position of tiles(sum(tile, lowerReach), sum(tile, reach))) {
-			const point = site(position);
-			const separation = distance(center, point);
-			if (separation > 0 && separation <= diameter) peers.push({ point, separation });
+		for (let i = x - reach; i <= x + reach; i++) {
+			const dx = siteOffset(i, center[0]);
+			for (let j = y - reach; j <= y + reach; j++) {
+				const dy = siteOffset(j, center[1]);
+				const radial = dx * dx + dy * dy;
+				if (radial > radiusSquared) continue;
+				for (let k = z - reach; k <= z + reach; k++) {
+					const dz = siteOffset(k, center[2]);
+					if (radial + dz * dz > radiusSquared) continue;
+					const point = site(i, j, k);
+					const separation = distance(center, point);
+					if (separation > 0 && separation <= diameter) peers.push({ point, separation });
+				}
+			}
 		}
 		peers.sort((a, b) => a.separation - b.separation);
 		let faces = boxPolyhedron(
 			sum(center, scaled(extent, /* Exact arithmetic: lower extent. */ -1)),
 			sum(center, extent)
 		);
+		let envelope = readEnvelope(faces, center);
+		const faceAreas = new WeakMap<readonly Vec3[], boolean>();
 		let radius = voronoiCoverage;
 		for (const { point, separation } of peers) {
 			if (separation > radius * 2) break;
-			const cut = clipPolyhedron(faces, bisect(center, point));
+			const cut = clipPolyhedron(
+				faces,
+				bisect(center, point),
+				envelope.extent,
+				envelope.vertices,
+				faceAreas
+			);
 			if (cut === faces) continue;
 			faces = cut;
-			let farthest = -Infinity;
-			for (const face of faces)
-				for (const vertex of face) farthest = Math.max(farthest, distance(center, vertex));
-			radius = Math.min(voronoiCoverage, farthest);
+			envelope = readEnvelope(faces, center);
+			radius = Math.min(voronoiCoverage, envelope.farthest);
 		}
 		return [faces];
 	};

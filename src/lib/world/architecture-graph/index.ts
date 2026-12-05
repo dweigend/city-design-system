@@ -2,7 +2,9 @@
 
 export {
 	/** Builds columns, lattice and addresses from a plan. */
-	addressSpaceOp
+	addressSpaceOp,
+	/** Runs addressing while reusing spatial source tiles between sites. */
+	createAddressSpaceRunner
 } from './address-space';
 
 export type {

@@ -1,21 +1,11 @@
 import type { Vec3 } from '../../core/geometry';
 import { liesOnLevel, readLatticeBay, type CityLattice } from '../../domain/city-volume';
 import { createMemberGraph, type StructuralMember } from '../../domain/structure';
-import { createCityStructure } from '../city-structure';
+import { readLatticeMemberRole } from '../city-structure';
 import { defaults } from '../../../config/architecture-structure';
 import { readBayCells, type CellRef } from '../../domain/address-space';
+import { required } from '../../core/invariant';
 import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
-
-const cityStructures = new WeakMap<CityLattice, ReturnType<typeof createCityStructure>>();
-
-function readCityStructure(lattice: CityLattice) {
-	let found = cityStructures.get(lattice);
-	if (!found) {
-		found = createCityStructure(lattice, lattice.datumZ, lattice.levelHeightM);
-		cityStructures.set(lattice, found);
-	}
-	return found;
-}
 
 /** Lowest lattice joints of a cell: where its module rests on the frame. */
 function floorJoints(
@@ -127,6 +117,32 @@ function readFrameMembers(site: StructureSite['site'], occupancy: StructureSite[
 	return { memberIds, deckMembers, hasBasement: deckPlans.size > 0 };
 }
 
+function readSelectedFrame(lattice: CityLattice, memberIds: ReadonlySet<string>) {
+	const edges = lattice.edges.filter(({ id }) => memberIds.has(id));
+	const used = new Set(edges.flatMap(({ from, to }) => [from, to]));
+	const nodes = new Map(
+		lattice.nodes.filter(({ id }) => used.has(id)).map((node) => [node.id, node])
+	);
+	return createMemberGraph({
+		joints: Array.from(nodes.values(), ({ id, position, groundContact }) => ({
+			id,
+			position,
+			support: groundContact ? 'pinned' : 'free'
+		})),
+		members: edges.map((edge) => ({
+			id: edge.id,
+			from: edge.from,
+			to: edge.to,
+			role: readLatticeMemberRole(
+				edge,
+				required(nodes.get(edge.from), 'member start'),
+				required(nodes.get(edge.to), 'member end')
+			),
+			section: 'light'
+		}))
+	});
+}
+
 /** Frame: the lattice members of every plan column holding a module, from the ground up to
  * its highest module (interpretation `frame`). Columns and module rims are primary (FORM-6);
  * ground joints are pinned feet (FORM-8). Modules rest on the joints under their cells. */
@@ -142,9 +158,9 @@ export const frame: StructuralSystem = {
 				)
 			)
 		);
-		const { graph } = readCityStructure(lattice);
+		// Module loads and rim classification come from occupancy. Only the occupied frame is needed.
+		const { joints, members: selected } = readSelectedFrame(lattice, memberIds);
 		const positions = new Map(lattice.nodes.map(({ id, position }) => [id, position]));
-		const selected = graph.members.filter(({ id }) => memberIds.has(id));
 		const underpinned = hasBasement
 			? readUnderpinning(lattice, positions, selected, deckMembers)
 			: undefined;
@@ -153,16 +169,13 @@ export const frame: StructuralSystem = {
 			const primary = role === 'column' || rims.has(pairKey(member.from, member.to));
 			return { ...member, role, primary, section: primary ? 'heavy' : 'light' };
 		});
-		const used = new Set(members.flatMap(({ from, to }) => [from, to]));
 		return {
-			joints: graph.joints
-				.filter(({ id }) => used.has(id))
-				.map((joint) => {
-					if (!underpinned?.gradeJoints.has(joint.id)) return joint;
-					// Clipping roundoff must not tilt horizontal routes across the deck.
-					const [x, y] = joint.position;
-					return { ...joint, position: [x, y, lattice.datumZ] as Vec3, support: 'free' };
-				}),
+			joints: joints.map((joint) => {
+				if (!underpinned?.gradeJoints.has(joint.id)) return joint;
+				// Clipping roundoff must not tilt horizontal routes across the deck.
+				const [x, y] = joint.position;
+				return { ...joint, position: [x, y, lattice.datumZ] as Vec3, support: 'free' };
+			}),
 			members,
 			cellJoints: new Map(
 				[...occupancy.keys()].map((cell) => [cell, floorJoints(site, positions, cell)])

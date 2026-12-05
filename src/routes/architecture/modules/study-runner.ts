@@ -3,6 +3,7 @@ import { defaults } from '../../../config/module-study';
 import {
 	addressSpaceOp,
 	architecturePipelineRegistry,
+	createAddressSpaceRunner,
 	createArchitectureGraphEvaluator,
 	type AddressSpaceParameters
 } from '../../../lib/world/architecture-graph';
@@ -84,16 +85,18 @@ function bound(doc: GraphDoc, bindings: Readonly<Record<string, StudyBinding>>):
 	);
 }
 
-function readCanonicalSite(upstream: GraphDoc, canonical: GraphDoc, plan: StudyBinding) {
+function readCanonicalSite(
+	upstream: GraphDoc,
+	canonical: GraphDoc,
+	plan: StudyBinding,
+	addressSite: ReturnType<typeof createAddressSpaceRunner>
+) {
 	const expected = readUpstreamDoc(canonical, 'site');
 	if (expected?.nodes.length !== 1 || readExecutionKey(upstream) !== readExecutionKey(expected))
 		return;
 	const [address] = expected.nodes;
 	if (address.op !== addressSpaceOp.id) return;
-	const result = addressSpaceOp.run(
-		plan.value as PlanInput,
-		address.params as AddressSpaceParameters
-	);
+	const result = addressSite(plan.value as PlanInput, address.params as AddressSpaceParameters);
 	if (result.ok) return result;
 }
 
@@ -166,6 +169,7 @@ function createRecent<T>(capacity: number) {
  * remain available when the reader switches back. */
 export function createStudyRunner() {
 	const evaluator = createArchitectureGraphEvaluator();
+	const addressSite = createAddressSpaceRunner();
 	const revisions = new WeakMap<object, string>();
 	let revisionCount = 0;
 	const sites = createRecent<Outcome<ArchitectureSite>>(defaults.recentSites);
@@ -200,7 +204,7 @@ export function createStudyRunner() {
 			if (mismatch) return mismatch;
 			return sites(readKey(upstream, { plan }), () => {
 				// The page owns its canonical site, so it can keep the freshly built geometry.
-				const direct = canonical && readCanonicalSite(upstream, canonical, plan);
+				const direct = canonical && readCanonicalSite(upstream, canonical, plan, addressSite);
 				if (direct) return direct;
 				const outcome = evaluate(upstream, { plan });
 				return outcome.ok ? { ok: true, value: outcome.value.site as ArchitectureSite } : outcome;

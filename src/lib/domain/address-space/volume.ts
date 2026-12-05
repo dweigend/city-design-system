@@ -1,12 +1,7 @@
-import {
-	crossProduct,
-	displacement,
-	dotProduct,
-	readDyadicIntegers,
-	type Vec3
-} from '../../core/geometry';
+import { readDyadicIntegers, type Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import type { AddressSpace, CellRef, FacePatch } from './types';
+import type { Triangle } from './loop';
 
 const litersPerCubicMeter = /* Exact arithmetic: one cubic meter is 1000 liters. */ 1000n;
 const tetrahedronDivisor =
@@ -18,15 +13,27 @@ type ExactPoint = readonly [bigint, bigint, bigint];
 
 /** Sums the signed determinants from a vertex-local origin, giving six times the volume. */
 export function sumVolumeDeterminants(
-	faces: readonly Pick<FacePatch, 'loop' | 'triangles'>[],
-	position: (id: string) => Vec3
+	faces: readonly { loop: readonly Vec3[]; triangles: readonly Triangle[] }[]
 ): number {
 	const origin = faces[0].loop[0];
-	const relative = (id: string) => displacement(origin, position(id));
 	let determinantSum = 0;
-	for (const { triangles } of faces)
-		for (const [a, b, c] of triangles)
-			determinantSum += dotProduct(relative(a), crossProduct(relative(b), relative(c)));
+	for (const { loop, triangles } of faces)
+		for (const [a, b, c] of triangles) {
+			const p = loop[a];
+			const q = loop[b];
+			const r = loop[c];
+			const ax = p[0] - origin[0],
+				ay = p[1] - origin[1],
+				az = p[2] - origin[2];
+			const bx = q[0] - origin[0],
+				by = q[1] - origin[1],
+				bz = q[2] - origin[2];
+			const cx = r[0] - origin[0],
+				cy = r[1] - origin[1],
+				cz = r[2] - origin[2];
+			determinantSum +=
+				ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+		}
 	return determinantSum;
 }
 

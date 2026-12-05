@@ -1,9 +1,9 @@
 import { spatialLatticeConfig } from '../../../config/spatial-lattice';
 import type { Vec3 } from '../../core/geometry';
-import { solidEdgeFaults, solidVolume, type LatticeSolid } from './solid';
+import { solidEdgeFaults, solidVolume, type closeMeasuredSolid, type LatticeSolid } from './solid';
 
 const halfLiterM3 = /* Exact arithmetic: half a liter in cubic meters. */ 0.0005;
-const faceKey = (loop: readonly string[]) => JSON.stringify(loop.toSorted());
+type Joint = Readonly<{ position: Vec3; ordinal: number }>;
 
 type Piece = {
 	solid: LatticeSolid;
@@ -40,14 +40,21 @@ function mergePiece(piece: Piece, peer: Piece, owners: FaceOwners) {
 /** Absorbs pieces below the publishable volume into face neighbors in the same bay.
  * Removing both copies of a shared face preserves the partition and its external patches. */
 export function joinSmallFragments(
-	solids: readonly LatticeSolid[],
-	position: (id: string) => Vec3
+	measured: readonly ReturnType<typeof closeMeasuredSolid>[],
+	joint: (id: string) => Joint
 ): LatticeSolid[] {
 	const minimum = spatialLatticeConfig.minimumSpatialVolumeM3;
-	const volumes = solids.map((solid) => solidVolume(solid, position));
-	if (volumes.every((volume) => volume >= minimum)) return [...solids];
+	const volumes = measured.map(
+		({ solid, volume }) => volume ?? solidVolume(solid, (id) => joint(id).position)
+	);
+	if (volumes.every((volume) => volume >= minimum)) return measured.map(({ solid }) => solid);
 
-	const pieces: Piece[] = solids.map((solid, i) => ({
+	const faceKey = (loop: readonly string[]) =>
+		loop
+			.map((id) => joint(id).ordinal)
+			.sort((a, b) => a - b)
+			.join(',');
+	const pieces: Piece[] = measured.map(({ solid }, i) => ({
 		solid,
 		volume: volumes[i],
 		faces: new Map(solid.faces.map((loop) => [faceKey(loop), loop]))

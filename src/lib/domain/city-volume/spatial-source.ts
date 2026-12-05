@@ -1,5 +1,4 @@
-import { bounds, scaled, type Bounds3, type Vec3 } from '../../core/geometry';
-import { required } from '../../core/invariant';
+import { scaled, type Bounds3, type Vec3 } from '../../core/geometry';
 import { spatialLatticeConfig } from '../../../config/spatial-lattice';
 import { bcc, fcc, freudenthal, octet } from './spatial-crystals';
 import {
@@ -73,7 +72,31 @@ export const spatialLatticeVariants = Object.freeze(
 );
 
 function overlaps(a: Bounds3, b: Bounds3) {
-	return a.min.every((value, i) => value < b.max[i] - tolerance && b.min[i] < a.max[i] - tolerance);
+	return (
+		a.min[0] < b.max[0] - tolerance &&
+		b.min[0] < a.max[0] - tolerance &&
+		a.min[1] < b.max[1] - tolerance &&
+		b.min[1] < a.max[1] - tolerance &&
+		a.min[2] < b.max[2] - tolerance &&
+		b.min[2] < a.max[2] - tolerance
+	);
+}
+
+function shellBounds(faces: Polyhedron): Bounds3 {
+	const min: [number, number, number] = [Infinity, Infinity, Infinity];
+	const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+	for (const ring of faces) {
+		for (const point of ring) {
+			min[0] = Math.min(min[0], point[0]);
+			min[1] = Math.min(min[1], point[1]);
+			min[2] = Math.min(min[2], point[2]);
+			max[0] = Math.max(max[0], point[0]);
+			max[1] = Math.max(max[1], point[1]);
+			max[2] = Math.max(max[2], point[2]);
+		}
+	}
+	if (min[0] === Infinity) throw new Error('Broken invariant: spatial cell bounds');
+	return { min, max };
 }
 
 export function spatialCells(
@@ -89,7 +112,7 @@ export function spatialCells(
 		const cells = build(tile).map((faces, part) => ({
 			id: `${key}/${part}`,
 			faces,
-			extent: required(bounds(faces.flat()), 'spatial cell bounds')
+			extent: shellBounds(faces)
 		}));
 		cache.set(key, cells);
 		return cells;

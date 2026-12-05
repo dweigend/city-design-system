@@ -11,6 +11,7 @@ import {
 import { cellSubgridCatalog, type Parcel } from '../../domain/cell-space';
 import {
 	createCityLattice,
+	createCityLatticeBuilder,
 	createStructuralColumns,
 	addressLatticeVariants,
 	type CityLattice,
@@ -90,9 +91,8 @@ function readProvenance(
 	);
 }
 
-/** Builds one addressed site through the common structural-column and city-lattice pipeline.
- * Parcel seams join by shared corner IDs and matching oriented intervals. */
-export function createArchitectureSite(
+function buildArchitectureSite(
+	buildLattice: typeof createCityLattice,
 	input: PlanInput,
 	variant: AddressLatticeVariant,
 	sizing: ArchitectureSizing
@@ -129,7 +129,7 @@ export function createArchitectureSite(
 	);
 	try {
 		const columns = createStructuralColumns(plan.columns, sizing.maxLevels);
-		const lattice = createCityLattice(columns, sizing.datumZ, variant, sizing);
+		const lattice = buildLattice(columns, sizing.datumZ, variant, sizing);
 		const space = createAddressSpace(lattice, readProvenance(lattice, parcelsByPlanCell));
 		return space.ok
 			? {
@@ -147,4 +147,13 @@ export function createArchitectureSite(
 		if (!(error instanceof RangeError)) throw error;
 		return { ok: false, code: 'invalid-lattice', message: error.message };
 	}
+}
+
+/** Builds one addressed site through the common structural-column and city-lattice pipeline.
+ * Parcel seams join by shared corner IDs and matching oriented intervals. */
+export const createArchitectureSite = buildArchitectureSite.bind(undefined, createCityLattice);
+
+/** Builds independent addressed sites, reusing lattice source tiles for the latest spatial variant and seed. */
+export function createArchitectureSiteBuilder(): typeof createArchitectureSite {
+	return buildArchitectureSite.bind(undefined, createCityLatticeBuilder());
 }

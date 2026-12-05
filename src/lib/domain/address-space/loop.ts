@@ -27,16 +27,25 @@ export function readLoopCenter(loop: readonly Vec3[]): Vec3 {
 	);
 }
 
-type Triangle = readonly [string, string, string];
+export type Triangle = readonly [number, number, number];
 
 function anchor(loop: readonly Vec3[], vertices: readonly string[]) {
-	return loop.reduce((least, [x, y, z], i) => {
-		const [a, b, c] = loop[least];
-		return x < a ||
-			(x === a && (y < b || (y === b && (z < c || (z === c && vertices[i] < vertices[least])))))
-			? i
-			: least;
-	}, 0);
+	let least = 0;
+	let point = loop[least];
+	for (let i = 1; i < loop.length; i++) {
+		const current = loop[i];
+		if (
+			current[0] < point[0] ||
+			(current[0] === point[0] &&
+				(current[1] < point[1] ||
+					(current[1] === point[1] &&
+						(current[2] < point[2] || (current[2] === point[2] && vertices[i] < vertices[least])))))
+		) {
+			least = i;
+			point = current;
+		}
+	}
+	return least;
 }
 
 function triangleTurn(loop: readonly Vec3[], normal: Vec3, a: number, b: number, c: number) {
@@ -63,14 +72,26 @@ function triangulate(
 	convex: boolean
 ) {
 	const start = anchor(loop, vertices);
-	const order = vertices.map((_, i) => (start + i) % vertices.length);
-	const triangle = (a: number, b: number, c: number): Triangle =>
-		Object.freeze([vertices[a], vertices[b], vertices[c]]);
-	const fan = order.slice(1, -1).map((b, i) => [start, b, order[i + 2]] as const);
+	const triangle = (a: number, b: number, c: number): Triangle => [a, b, c];
 	const positive = (a: number, b: number, c: number) =>
 		triangleTurn(loop, normal, a, b, c) > defaults.faceTurnToleranceM2;
-	if (convex && fan.every(([a, b, c]) => positive(a, b, c)))
-		return fan.map(([a, b, c]) => triangle(a, b, c));
+	const n = vertices.length;
+	if (n === /* Exact arithmetic: a triangle has three vertices. */ 3) {
+		const b = (start + 1) % n;
+		const c = (start + turnStep) % n;
+		return positive(start, b, c) ? [triangle(start, b, c)] : undefined;
+	}
+	const order = vertices.map((_, i) => (start + i) % vertices.length);
+	if (convex) {
+		const fan: Triangle[] = [];
+		for (let i = 1; i < order.length - 1; i++) {
+			const b = order[i];
+			const c = order[i + 1];
+			if (!positive(start, b, c)) break;
+			fan.push(triangle(start, b, c));
+		}
+		if (fan.length === order.length - turnStep) return fan;
+	}
 	const isEar = (a: number, b: number, c: number) =>
 		positive(a, b, c) &&
 		!order.some(
@@ -107,37 +128,62 @@ function triangulate(
 	return triangles;
 }
 
-function simpleProjection(loop: readonly Vec3[], [nx, ny, nz]: Vec3) {
+function projectionAxis([nx, ny, nz]: Vec3) {
 	const [x, y, z] = [Math.abs(nx), Math.abs(ny), Math.abs(nz)];
+	return x >= y && x >= z ? 'x' : y >= z ? 'y' : 'z';
+}
+
+export type ProjectionAxis = ReturnType<typeof projectionAxis>;
+
+function simpleProjection(loop: readonly Vec3[], axis: ProjectionAxis) {
 	const project =
-		x >= y && x >= z
-			? ([, v, w]: Vec3): Vec2 => [v, w]
-			: y >= z
-				? ([u, , w]: Vec3): Vec2 => [u, w]
-				: ([u, v]: Vec3): Vec2 => [u, v];
+		axis === 'x'
+			? (point: Vec3): Vec2 => [point[1], point[2]]
+			: axis === 'y'
+				? (point: Vec3): Vec2 => [point[0], point[2]]
+				: (point: Vec3): Vec2 => [point[0], point[1]];
 	return isSimpleRing(loop.map(project));
 }
 
 /** Reads the geometry of a cyclic face with a shared triangulation. */
-export function readFaceGeometry(vertices: readonly string[], loop: readonly Vec3[]) {
+export function readFaceGeometry(
+	vertices: readonly string[],
+	loop: readonly Vec3[],
+	{
+		validatedProjection,
+		docking = true
+	}: { validatedProjection?: ProjectionAxis; docking?: boolean } = {}
+) {
 	const area = readLoopAreaVector(loop);
-	if (length(area) <= defaults.faceTurnToleranceM2) return undefined;
+	if (
+		Math.max(Math.abs(area[0]), Math.abs(area[1]), Math.abs(area[2])) <=
+			defaults.faceTurnToleranceM2 &&
+		length(area) <= defaults.faceTurnToleranceM2
+	)
+		return undefined;
 	const normal = unitVector(area);
-	if (!simpleProjection(loop, normal)) return undefined;
-	const convex = loop.every(
-		(_, i) =>
-			triangleTurn(loop, normal, i, (i + 1) % loop.length, (i + turnStep) % loop.length) >=
-			-defaults.faceTurnToleranceM2
-	);
-	const planar = loop.every(
-		(point) =>
-			Math.abs(measureOffsetDot(normal, loop[0], point)) <= defaults.facePlanarityToleranceM
-	);
+	const axis = projectionAxis(normal);
+	if (axis !== validatedProjection && !simpleProjection(loop, axis)) return undefined;
+	const convex =
+		(!docking && loop.length === 3) ||
+		loop.every(
+			(_, i) =>
+				triangleTurn(loop, normal, i, (i + 1) % loop.length, (i + turnStep) % loop.length) >=
+				-defaults.faceTurnToleranceM2
+		);
+	const planar =
+		docking &&
+		convex &&
+		loop.every(
+			(point) =>
+				Math.abs(measureOffsetDot(normal, loop[0], point)) <= defaults.facePlanarityToleranceM
+		);
 	const triangles = triangulate(vertices, loop, normal, convex);
 	if (!triangles) return undefined;
 	return {
-		normal: Object.freeze(normal),
-		triangles: Object.freeze(triangles),
+		axis,
+		normal,
+		triangles,
 		dockable: convex && planar
-	};
+	} as const;
 }

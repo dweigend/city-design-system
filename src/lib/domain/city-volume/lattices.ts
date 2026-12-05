@@ -12,7 +12,12 @@ import type { PlaneRule } from './plane-joints';
 import { createPlaneLattice } from './plane-lattice';
 import { solidVolume } from './solid';
 import { createSpatialLattice } from './spatial-lattice';
-import { spatialLatticeVariants, type SpatialLatticeVariant } from './spatial-source';
+import {
+	spatialCells,
+	spatialLatticeVariants,
+	spatialSources,
+	type SpatialLatticeVariant
+} from './spatial-source';
 import { tree } from './tree';
 
 type Build = (
@@ -77,12 +82,16 @@ function isSpatialLatticeVariant(variant: AddressLatticeVariant): variant is Spa
 	return spatialLatticeVariants.some((id) => id === variant);
 }
 
-/** Builds a lattice from structural columns in plan order. Its base follows the terrain and
- * upper planes use the supplied spacing above datumZ, in meters. The level cap counts levels
- * above each foundation. Spatial variants retain the bay envelope and its provenance, and only
- * the Voronoi and octree fields draw from the optional unsigned spatialSeed. Returns a detached
- * frozen result, and throws RangeError for invalid inputs or unrepresentable spatial fragments. */
-export function createCityLattice(
+type ReadSpatialCells = (
+	variant: SpatialLatticeVariant,
+	seed: number
+) => ReturnType<typeof spatialCells>;
+
+const readSpatialCells: ReadSpatialCells = (variant, seed) =>
+	spatialCells(spatialSources[variant], seed);
+
+function buildCityLattice(
+	readCells: ReadSpatialCells,
 	columns: readonly StructuralColumn[],
 	datumZ: number,
 	variant: AddressLatticeVariant = 'box',
@@ -104,7 +113,27 @@ export function createCityLattice(
 	validateColumns(columns, maxLevels);
 	for (const column of columns) columnPlanes(column, datumZ, levelHeightM);
 	const lattice = isSpatialLatticeVariant(variant)
-		? createSpatialLattice(columns, datumZ, variant, levelHeightM, spatialSeed)
+		? createSpatialLattice(columns, datumZ, variant, levelHeightM, readCells(variant, spatialSeed))
 		: createLattice(columns, datumZ, variant, levelHeightM);
 	return basement ? addBasementBand(lattice) : lattice;
+}
+
+/** Builds a lattice from structural columns in plan order. Its base follows the terrain and
+ * upper planes use the supplied spacing above datumZ, in meters. The level cap counts levels
+ * above each foundation. Spatial variants retain the bay envelope and its provenance, and only
+ * the Voronoi and octree fields draw from the optional unsigned spatialSeed. Returns a detached
+ * frozen result, and throws RangeError for invalid inputs or unrepresentable spatial fragments. */
+export const createCityLattice = buildCityLattice.bind(undefined, readSpatialCells);
+
+/** Builds detached lattices while reusing source tiles for the most recent spatial variant and
+ * seed. Source tiles are in lattice coordinates and can be clipped by each new site in isolation. */
+export function createCityLatticeBuilder(): typeof createCityLattice {
+	let latest:
+		| { variant: SpatialLatticeVariant; seed: number; read: ReturnType<ReadSpatialCells> }
+		| undefined;
+	return buildCityLattice.bind(undefined, (variant, seed) => {
+		if (!latest || latest.variant !== variant || latest.seed !== seed)
+			latest = { variant, seed, read: readSpatialCells(variant, seed) };
+		return latest.read;
+	});
 }

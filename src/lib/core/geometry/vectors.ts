@@ -42,9 +42,9 @@ export function readLoopAreaVector(loop: readonly Vec3[]): Vec3 {
 	let y = 0;
 	let z = 0;
 	const origin = loop[0];
+	let a = origin;
 	for (let i = 0; i < loop.length; i++) {
-		const a = loop[i];
-		const b = loop[(i + 1) % loop.length];
+		const b = i + 1 < loop.length ? loop[i + 1] : origin;
 		const ax = a[0] - origin[0],
 			ay = a[1] - origin[1],
 			az = a[2] - origin[2];
@@ -54,21 +54,23 @@ export function readLoopAreaVector(loop: readonly Vec3[]): Vec3 {
 		x += ay * bz - az * by;
 		y += az * bx - ax * bz;
 		z += ax * by - ay * bx;
+		a = b;
 	}
 	return [x, y, z];
 }
 
 export function length(vector: Vec3): number {
-	return Math.hypot(...vector);
+	return Math.hypot(vector[0], vector[1], vector[2]);
 }
 
 export function distance(from: Vec2, to: Vec2): number;
 export function distance(from: Vec3, to: Vec3): number;
-export function distance(
-	[ax, ay, az = /* Exact arithmetic: XY points lie at zero elevation. */ 0]: Vec2 | Vec3,
-	[bx, by, bz = /* Exact arithmetic: XY points lie at zero elevation. */ 0]: Vec2 | Vec3
-): number {
-	return Math.hypot(bx - ax, by - ay, bz - az);
+export function distance(from: Vec2 | Vec3, to: Vec2 | Vec3): number {
+	return Math.hypot(
+		to[0] - from[0],
+		to[1] - from[1],
+		/* Exact arithmetic: XY points lie at zero elevation. */ (to[2] ?? 0) - (from[2] ?? 0)
+	);
 }
 
 export function measurePointSegmentDistance(
@@ -113,7 +115,12 @@ export function unitVector([x, y, z]: Vec3): Vec3 {
 }
 
 export function interpolation(from: Vec3, to: Vec3, fraction: number): Vec3 {
-	return sum(scaled(from, 1 - fraction), scaled(to, fraction));
+	const remaining = 1 - fraction;
+	return [
+		from[0] * remaining + to[0] * fraction,
+		from[1] * remaining + to[1] * fraction,
+		from[2] * remaining + to[2] * fraction
+	];
 }
 
 export function bounds(points: readonly Vec3[]): Bounds3 | undefined {

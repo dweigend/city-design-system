@@ -33,41 +33,59 @@ const halfCube: Vec3 = [half, half, half];
 const parity = ([x, y, z]: Vec3) =>
 	Math.abs((x + y + z) % /* Exact arithmetic: parity modulus. */ 2);
 
-function translate(faces: Polyhedron, offset: Vec3): Polyhedron {
-	return faces.map((loop) => loop.map((point) => sum(point, offset)));
+function translatedShape(faces: Polyhedron) {
+	const ids = new Map<Vec3, number>();
+	const loops = faces.map((loop) =>
+		loop.map((point) => {
+			const index = ids.get(point);
+			if (index !== undefined) return index;
+			const next = ids.size;
+			ids.set(point, next);
+			return next;
+		})
+	);
+	const points = [...ids.keys()];
+	return (offset: Vec3): Polyhedron => {
+		const vertices = points.map((point) => sum(point, offset));
+		return loops.map((loop) => loop.map((index) => vertices[index]));
+	};
 }
 
 const simplices = axes.flatMap((a) =>
 	axes
 		.filter((b) => a !== b)
 		.map((b) =>
-			tetrahedron([
-				origin,
-				a,
-				sum(a, b),
-				/* Exact arithmetic: opposite corner of the unit cube. */ [1, 1, 1]
-			])
+			translatedShape(
+				tetrahedron([
+					origin,
+					a,
+					sum(a, b),
+					/* Exact arithmetic: opposite corner of the unit cube. */ [1, 1, 1]
+				])
+			)
 		)
 );
 
-export const freudenthal = (tile: Vec3) => simplices.map((solid) => translate(solid, tile));
+export const freudenthal = (tile: Vec3) => simplices.map((translate) => translate(tile));
 
-const octahedron = diagonals.map((normal) =>
-	orderFace(
-		signedAxes.filter((point) => dotProduct(point, normal) === 1),
-		unitVector(normal)
+const octahedron = translatedShape(
+	diagonals.map((normal) =>
+		orderFace(
+			signedAxes.filter((point) => dotProduct(point, normal) === 1),
+			unitVector(normal)
+		)
 	)
 );
 const octetTetrahedra = endpoints.map((index) =>
-	tetrahedron(corners.filter((corner) => parity(corner) === index))
+	translatedShape(tetrahedron(corners.filter((corner) => parity(corner) === index)))
 );
 
 /** The even-coordinate-sum sites define an FCC point set. Its Delaunay cells are
  * one regular tetrahedron per unit cube and one octahedron per odd site. */
 export function octet(tile: Vec3): Polyhedron[] {
 	const odd = parity(tile);
-	const simplex = translate(octetTetrahedra[odd], tile);
-	return odd ? [simplex, translate(octahedron, tile)] : [simplex];
+	const simplex = octetTetrahedra[odd](tile);
+	return odd ? [simplex, octahedron(tile)] : [simplex];
 }
 
 function crystal(neighbors: readonly Vec3[]) {
@@ -80,19 +98,20 @@ function crystal(neighbors: readonly Vec3[]) {
 	);
 }
 
-const kelvinCell = crystal([...signedAxes, ...diagonals.map((point) => scaled(point, half))]);
-const rhombicCell = crystal(
-	signedAxes.flatMap((a, i) =>
-		signedAxes
-			.slice(i + 1)
-			.filter((b) => dotProduct(a, b) === 0)
-			.map((b) => sum(a, b))
+const kelvinCell = translatedShape(
+	crystal([...signedAxes, ...diagonals.map((point) => scaled(point, half))])
+);
+const rhombicCell = translatedShape(
+	crystal(
+		signedAxes.flatMap((a, i) =>
+			signedAxes
+				.slice(i + 1)
+				.filter((b) => dotProduct(a, b) === 0)
+				.map((b) => sum(a, b))
+		)
 	)
 );
 
-export const bcc = (tile: Vec3) => [
-	translate(kelvinCell, tile),
-	translate(kelvinCell, sum(tile, halfCube))
-];
+export const bcc = (tile: Vec3) => [kelvinCell(tile), kelvinCell(sum(tile, halfCube))];
 
-export const fcc = (tile: Vec3) => (parity(tile) ? [] : [translate(rhombicCell, tile)]);
+export const fcc = (tile: Vec3) => (parity(tile) ? [] : [rhombicCell(tile)]);

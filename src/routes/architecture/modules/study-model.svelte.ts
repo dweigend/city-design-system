@@ -9,7 +9,7 @@ import {
 	type ParcelSubdivision
 } from '../../../lib/world/architecture-site';
 import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
-import { createExample, type StudyState } from './example';
+import { readStudyPreset, type StudyState } from './example';
 import { recordStudyEdits } from './study-edits';
 import type { StudySession } from './interaction';
 import { readStudyGeometry } from './projection';
@@ -56,11 +56,12 @@ const emptyState: StudyState = { occupancy: new Map(), placed: [], counter: 1 };
  * The sidebar and the graph panel edit the same document. While the live graph fails, the
  * canonical wiring with the same settings keeps the stage running and the failure is reported. */
 export class ModuleStudy {
+	readonly #initialDoc = createStudyDoc(initialParameters);
 	grid = $state<string>(defaultPlanGrid);
 	subdivision = $state<ParcelSubdivision | 'none'>('none');
-	doc = $state.raw<GraphDoc>(createStudyDoc(initialParameters));
+	doc = $state.raw<GraphDoc>(this.#initialDoc);
 	readonly #runner = createStudyRunner();
-	readonly #examples = new WeakMap<ArchitectureSite, StudyState>();
+	readonly #examples = new WeakMap<ArchitectureSite, ReturnType<typeof readStudyPreset>>();
 	#sessions = $state.raw<
 		Readonly<{
 			key: string;
@@ -75,7 +76,9 @@ export class ModuleStudy {
 	readonly system = $derived(this.parameters.system);
 	readonly suggestions = $derived(this.parameters.suggestions);
 	readonly #steps = $derived(this.parameters.steps);
-	readonly canonicalDoc = $derived(createStudyDoc(this.parameters));
+	readonly canonicalDoc = $derived(
+		this.doc === this.#initialDoc ? this.#initialDoc : createStudyDoc(this.parameters)
+	);
 	readonly canSubdivide = $derived(
 		planGridChoices.some(({ id, kind }) => id === this.grid && kind === 'carrier')
 	);
@@ -86,6 +89,10 @@ export class ModuleStudy {
 		revision: `${this.grid}/${this.#planSubdivision ?? 'none'}`,
 		value: createStudyPlan(this.grid, undefined, this.#planSubdivision)
 	});
+	readonly #canonical = $derived(
+		this.doc === this.canonicalDoc ||
+			readExecutionKey(this.doc) === readExecutionKey(this.canonicalDoc)
+	);
 	readonly #liveSite = $derived(this.#runner.readSite(this.doc, this.#plan, this.canonicalDoc));
 	readonly #rawSite = $derived.by(() => {
 		const addressed = this.#liveSite.ok
@@ -103,6 +110,13 @@ export class ModuleStudy {
 	readonly #edits = $derived(this.#session?.edits ?? emptyEdits);
 	readonly #presetSite = $derived.by(() => {
 		if (this.#mode === 'grown') return undefined;
+		// The carrier preset contains only above-grade bays and has no placed connections.
+		if (
+			this.#canonical &&
+			this.parameters.storeys === defaults.defaultStoreys &&
+			(!this.basement || this.#plan.value.kind === 'carrier')
+		)
+			return this.#rawSite;
 		// Preset ownership is allocated at its design height, even when the view is clipped.
 		const presetDoc = (doc: GraphDoc) =>
 			setStudyParameter(
@@ -115,16 +129,17 @@ export class ModuleStudy {
 		const addressed = this.#runner.readSite(doc, this.#plan, canonical);
 		return addressed.ok ? addressed.value : this.#rawSite;
 	});
-	readonly #preset = $derived.by(() => {
+	readonly #presetData = $derived.by(() => {
 		const site = this.#presetSite;
-		if (!site) return emptyState;
+		if (!site) return undefined;
 		let preset = this.#examples.get(site);
 		if (!preset) {
-			preset = createExample(readStudySite(site, this.#plan.value, this.lattice));
+			preset = readStudyPreset(readStudySite(site, this.#plan.value, this.lattice));
 			this.#examples.set(site, preset);
 		}
 		return preset;
 	});
+	readonly #preset = $derived(this.#presetData?.state ?? emptyState);
 	readonly #manualEdits = $derived(this.#mode === 'manual' ? this.#edits : emptyEdits);
 	readonly #growthEdits = $derived(this.#mode === 'grown' ? this.#edits : emptyEdits);
 	readonly #manualSeed = $derived(
@@ -140,9 +155,22 @@ export class ModuleStudy {
 		edits: this.#runner.bind(this.#growthEdits),
 		placed: this.#runner.bind(this.#placed)
 	});
-	readonly #canonicalOccupied = $derived(
-		readCanonicalOccupied(this.#rawSite, this.#manualSeed, this.#growthEdits, this.#steps)
-	);
+	readonly #canonicalOccupied = $derived.by(() => {
+		const presetBodies =
+			this.#canonical &&
+			this.#rawSite === this.#presetSite &&
+			this.#rawSite.lattice.basementLevel === undefined &&
+			!this.#manualEdits.size
+				? this.#presetData?.bodies
+				: undefined;
+		return readCanonicalOccupied(
+			this.#rawSite,
+			this.#manualSeed,
+			this.#growthEdits,
+			this.#steps,
+			presetBodies
+		);
+	});
 	readonly #liveRun = $derived(this.#readRun(this.doc));
 	readonly run = $derived.by(() => {
 		const evaluated = this.#liveRun.ok ? this.#liveRun : this.#readRun(this.canonicalDoc);
@@ -168,9 +196,8 @@ export class ModuleStudy {
 	});
 
 	#readRun(doc: GraphDoc) {
-		const canonical = readExecutionKey(this.doc) === readExecutionKey(this.canonicalDoc);
 		return this.#runner.readRun(doc, this.#bindings, () => {
-			if (!canonical) return;
+			if (!this.#canonical) return;
 			try {
 				const occupied = this.#canonicalOccupied;
 				if (!occupied) return;

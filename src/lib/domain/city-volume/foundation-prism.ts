@@ -5,11 +5,21 @@ type Point = Readonly<{ id: string; position: Vec3 }>;
 
 /** Geometric fan anchor. All copies of a warped cap then use the same diagonals. */
 export function fanAnchor<T>(loop: readonly T[], position: (point: T) => Vec3) {
-	return loop.reduce((least, point, i) => {
-		const [x, y, z] = position(point);
-		const [a, b, c] = position(loop[least]);
-		return x < a || (x === a && (y < b || (y === b && z < c))) ? i : least;
-	}, 0);
+	let least = 0;
+	if (!loop.length) return least;
+	let anchor = position(loop[least]);
+	for (let i = 1; i < loop.length; i++) {
+		const point = position(loop[i]);
+		if (
+			point[0] < anchor[0] ||
+			(point[0] === anchor[0] &&
+				(point[1] < anchor[1] || (point[1] === anchor[1] && point[2] < anchor[2])))
+		) {
+			least = i;
+			anchor = point;
+		}
+	}
+	return least;
 }
 
 export function fanTriangles<T extends Point>(ring: readonly T[]) {

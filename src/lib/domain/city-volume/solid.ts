@@ -16,24 +16,27 @@ export type LatticeSolid = Readonly<{
 /** Signed volume of consistently wound loops. A geometric fan anchor gives both sides of
  * a warped face the same triangulation, including both rings of a clamped prism. */
 function signedVolume<T>(loops: readonly (readonly T[])[], position: (value: T) => Vec3) {
-	const [ox, oy, oz] = position(loops[0][0]);
+	const origin = position(loops[0][0]);
 	let volume = 0;
 	for (const loop of loops) {
 		const start = fanAnchor(loop, position);
-		const [ax, ay, az] = position(loop[start]);
-		let [bx, by, bz] = position(loop[(start + 1) % loop.length]);
+		const a = position(loop[start]);
+		const ax = a[0] - origin[0],
+			ay = a[1] - origin[1],
+			az = a[2] - origin[2];
+		let b = position(loop[(start + 1) % loop.length]);
 		for (let i = 2; i < loop.length; i++) {
-			const [cx, cy, cz] = position(loop[(start + i) % loop.length]);
-			const [ux, uy, uz] = [bx - ox, by - oy, bz - oz];
-			const [vx, vy, vz] = [cx - ox, cy - oy, cz - oz];
+			const c = position(loop[(start + i) % loop.length]);
+			const ux = b[0] - origin[0],
+				uy = b[1] - origin[1],
+				uz = b[2] - origin[2];
+			const vx = c[0] - origin[0],
+				vy = c[1] - origin[1],
+				vz = c[2] - origin[2];
 			volume +=
-				((ax - ox) * (uy * vz - uz * vy) +
-					(ay - oy) * (uz * vx - ux * vz) +
-					(az - oz) * (ux * vy - uy * vx)) /
+				(ax * (uy * vz - uz * vy) + ay * (uz * vx - ux * vz) + az * (ux * vy - uy * vx)) /
 				/* Exact arithmetic: signed tetrahedron volume denominator. */ 6;
-			bx = cx;
-			by = cy;
-			bz = cz;
+			b = c;
 		}
 	}
 	return volume;
@@ -55,8 +58,15 @@ export function prismFaces<T>(bottom: readonly T[], top: readonly T[]) {
 export function cleanFaces<T extends Joint>(faces: readonly (readonly T[])[]) {
 	const clean = [];
 	for (const face of faces) {
-		const repeated = (joint: T, i: number) => joint.id === face.at(i - 1)?.id;
-		const loop = face.some(repeated) ? face.filter((joint, i) => !repeated(joint, i)) : face;
+		let remaining: T[] | undefined;
+		let previous = face[face.length - 1];
+		for (let i = 0; i < face.length; i++) {
+			const joint = face[i];
+			if (joint.id === previous.id) remaining ??= face.slice(0, i);
+			else remaining?.push(joint);
+			previous = joint;
+		}
+		const loop = remaining ?? face;
 		if (loop.length >= 3) clean.push(loop);
 	}
 	return clean;
@@ -72,6 +82,16 @@ export function closeSolid(
 	planCells?: readonly string[]
 ) {
 	const inward = signedVolume(faces, ({ position }) => position) < 0;
+	return woundSolid(id, bay, faces, inward, planCells);
+}
+
+function woundSolid(
+	id: string,
+	bay: string,
+	faces: readonly (readonly Joint[])[],
+	inward: boolean,
+	planCells?: readonly string[]
+) {
 	const wound = faces.map((face) => {
 		const ids = face.map((joint) => joint.id);
 		return Object.freeze(inward ? ids.reverse() : ids);
@@ -84,12 +104,16 @@ export function closeSolid(
 	});
 }
 
+/** Keeps the volume calculated to close a solid when publication preserves its face order. */
+export function closeMeasuredSolid(id: string, bay: string, faces: readonly (readonly Joint[])[]) {
+	const volume = signedVolume(faces, ({ position }) => position);
+	const inward = volume < 0;
+	return { solid: woundSolid(id, bay, faces, inward), volume: inward ? undefined : volume };
+}
+
 /** Signed volume in m³ of a closed, outward-wound solid. */
 export function solidVolume(solid: LatticeSolid, position: (id: string) => Vec3) {
-	return signedVolume(
-		solid.faces.map((face) => face.map(position)),
-		(point) => point
-	);
+	return signedVolume(solid.faces, position);
 }
 
 /** Counts solid edges incident to more than two faces and edges with inconsistent winding. */

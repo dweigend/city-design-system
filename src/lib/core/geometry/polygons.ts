@@ -119,8 +119,13 @@ function exactTurn(a: Vec2, b: Vec2, c: Vec2): number {
 }
 
 function turn(a: Vec2, b: Vec2, c: Vec2): number {
-	const left = (b[0] - a[0]) * (c[1] - a[1]);
-	const right = (b[1] - a[1]) * (c[0] - a[0]);
+	const bx = b[0] - a[0];
+	const by = b[1] - a[1];
+	const cx = c[0] - a[0];
+	const cy = c[1] - a[1];
+	if ((bx === 0 || cy === 0) && (by === 0 || cx === 0)) return 0;
+	const left = bx * cy;
+	const right = by * cx;
 	const determinant = left - right;
 	const scale = Math.abs(left) + Math.abs(right);
 	if (Number.isFinite(scale) && Math.abs(determinant) > scale * orientFilterFactor)
@@ -128,13 +133,23 @@ function turn(a: Vec2, b: Vec2, c: Vec2): number {
 	return exactTurn(a, b, c);
 }
 
-function inSegmentBounds([x, y]: Vec2, [ax, ay]: Vec2, [bx, by]: Vec2): boolean {
+function inSegmentBounds(point: Vec2, a: Vec2, b: Vec2): boolean {
 	return (
-		x >= Math.min(ax, bx) && x <= Math.max(ax, bx) && y >= Math.min(ay, by) && y <= Math.max(ay, by)
+		point[0] >= Math.min(a[0], b[0]) &&
+		point[0] <= Math.max(a[0], b[0]) &&
+		point[1] >= Math.min(a[1], b[1]) &&
+		point[1] <= Math.max(a[1], b[1])
 	);
 }
 
 export function isSegmentIntersection(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+	if (
+		Math.max(a[0], b[0]) < Math.min(c[0], d[0]) ||
+		Math.max(c[0], d[0]) < Math.min(a[0], b[0]) ||
+		Math.max(a[1], b[1]) < Math.min(c[1], d[1]) ||
+		Math.max(c[1], d[1]) < Math.min(a[1], b[1])
+	)
+		return false;
 	const abC = turn(a, b, c);
 	const abD = turn(a, b, d);
 	const cdA = turn(c, d, a);
@@ -148,8 +163,8 @@ export function isSegmentIntersection(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boole
 
 function retraces(previous: Vec2, a: Vec2, b: Vec2): boolean {
 	return (
-		turn(previous, a, b) === 0 &&
-		(inSegmentBounds(previous, a, b) || inSegmentBounds(b, previous, a))
+		(inSegmentBounds(previous, a, b) || inSegmentBounds(b, previous, a)) &&
+		turn(previous, a, b) === 0
 	);
 }
 
@@ -179,6 +194,9 @@ export function isPointInsideSimpleRing(point: Vec2, ring: readonly Vec2[]): boo
 export function isSimpleRing(ring: readonly Vec2[]): boolean {
 	const count = ring.length;
 	if (ring.length < 3 || !Array.from(ring).every((point) => isFiniteVector(point, 2))) return false;
+	// A triangle is simple exactly when its vertices are noncollinear.
+	if (count === /* Exact arithmetic: a triangle has three vertices. */ 3)
+		return turn(ring[0], ring[1], ring[2]) !== 0;
 	for (let i = 0; i < count; i++) {
 		const a = ring[i];
 		const b = ring[(i + 1) % count];

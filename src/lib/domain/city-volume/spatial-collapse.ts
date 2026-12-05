@@ -1,7 +1,7 @@
 import { length, readLoopAreaVector } from '../../core/geometry';
 import { defaults } from '../../../config/address-space';
 import { liesOnBoundary, type SpatialJoint } from './spatial-joints';
-import { cleanFaces, closeSolid, type LatticeSolid } from './solid';
+import { cleanFaces, closeMeasuredSolid } from './solid';
 
 export type SpatialPiece = Readonly<{
 	id: string;
@@ -24,7 +24,7 @@ function contraction(a: SpatialJoint, b: SpatialJoint): JointPair | undefined {
 	if (a.id === b.id) return;
 	const [preferred, other] = [a, b].sort(compareAnchors);
 	const canKeep = (keep: SpatialJoint, drop: SpatialJoint) =>
-		[...drop.boundaries].every((boundary) => liesOnBoundary(keep.coordinate, boundary));
+		drop.boundaries.every((boundary) => liesOnBoundary(keep.coordinate, boundary));
 	if (canKeep(preferred, other)) return [preferred, other];
 	if (canKeep(other, preferred)) return [other, preferred];
 }
@@ -52,20 +52,27 @@ function shortestContraction(loop: readonly SpatialJoint[]) {
 }
 
 function readContractions(pieces: readonly SpatialPiece[]) {
-	const parents = new Map<string, SpatialJoint>();
+	const parents: (SpatialJoint | undefined)[] = [];
+	const areas = new WeakMap<readonly SpatialJoint[], number>();
 	function root(joint: SpatialJoint) {
 		let first = joint;
-		for (let parent = parents.get(first.id); parent; parent = parents.get(first.id)) first = parent;
+		for (let parent = parents[first.ordinal]; parent; parent = parents[first.ordinal])
+			first = parent;
 		return first;
 	}
+	function resolveFace(face: readonly SpatialJoint[]) {
+		if (!face.some(({ ordinal }) => parents[ordinal])) return face;
+		return cleanFaces([face.map(root)])[0];
+	}
 	function merge([keep, drop]: JointPair) {
-		for (const plane of drop.boundaries) keep.boundaries.add(plane);
-		parents.set(drop.id, keep);
+		for (const plane of drop.boundaries)
+			if (!keep.boundaries.includes(plane)) keep.boundaries.push(plane);
+		parents[drop.ordinal] = keep;
 	}
 	function shortEdges(loop: readonly SpatialJoint[]) {
 		let changed = false;
-		for (const [i, joint] of loop.entries()) {
-			const a = root(joint);
+		for (let i = 0; i < loop.length; i++) {
+			const a = root(loop[i]);
 			const b = root(loop[(i + 1) % loop.length]);
 			if (distanceSquared(a, b) > defaults.faceTurnToleranceM2) continue;
 			const pair = contraction(a, b);
@@ -76,20 +83,21 @@ function readContractions(pieces: readonly SpatialPiece[]) {
 		return changed;
 	}
 	function skinnyFace(face: readonly SpatialJoint[]) {
-		const [loop] = cleanFaces([face.map(root)]);
-		if (
-			!loop ||
-			length(readLoopAreaVector(loop.map(({ position }) => position))) >
-				defaults.faceTurnToleranceM2
-		)
-			return false;
+		const loop = resolveFace(face);
+		if (!loop) return false;
+		let area = areas.get(loop);
+		if (area === undefined) {
+			area = length(readLoopAreaVector(loop.map(({ position }) => position)));
+			if (loop === face) areas.set(face, area);
+		}
+		if (area > defaults.faceTurnToleranceM2) return false;
 		const pair = shortestContraction(loop);
 		if (!pair) return false;
 		merge(pair);
 		return true;
 	}
 	return {
-		root,
+		resolveFace,
 		contract(this: void) {
 			let found = false;
 			for (const { faces } of pieces)
@@ -110,7 +118,10 @@ function opposite(a: readonly SpatialJoint[], b: readonly SpatialJoint[]) {
 
 function removeFoldedFaces(faces: readonly (readonly SpatialJoint[])[]) {
 	const incidences = Map.groupBy(faces, (face) =>
-		JSON.stringify(face.map(({ id }) => id).toSorted())
+		face
+			.map(({ ordinal }) => ordinal)
+			.sort((a, b) => a - b)
+			.join(',')
 	);
 	return [...incidences.values()].flatMap((loops) => {
 		const [a, b] = loops;
@@ -122,16 +133,16 @@ function removeFoldedFaces(faces: readonly (readonly SpatialJoint[])[]) {
 
 /** Contracts short edges and undersized cut faces across all their incident loops.
  * The kept joint lies on every bay boundary touched by the removed joint. */
-export function closeSpatialPieces(pieces: readonly SpatialPiece[]): LatticeSolid[] {
-	const { root, contract } = readContractions(pieces);
-	if (!contract()) return pieces.map(({ id, bay, faces }) => closeSolid(id, bay, faces));
+export function closeSpatialPieces(pieces: readonly SpatialPiece[]) {
+	const { resolveFace, contract } = readContractions(pieces);
+	if (!contract()) return pieces.map(({ id, bay, faces }) => closeMeasuredSolid(id, bay, faces));
 	while (contract()) {
 		// A contraction can bring the endpoints of another cut edge within tolerance.
 	}
 	return pieces.flatMap(({ id, bay, faces }) => {
-		const loops = removeFoldedFaces(cleanFaces(faces.map((loop) => loop.map(root))));
+		const loops = removeFoldedFaces(faces.map(resolveFace).filter((loop) => loop !== undefined));
 		return loops.length < /* Exact arithmetic: minimum faces of a closed volume. */ 4
 			? []
-			: [closeSolid(id, bay, loops)];
+			: [closeMeasuredSolid(id, bay, loops)];
 	});
 }

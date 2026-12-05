@@ -29,6 +29,20 @@ export function encodePair(a: string | Key, b: string | Key): string {
 	return first < second ? `[${first},${second}]` : `[${second},${first}]`;
 }
 
+/** Encodes string pairs in the same order as encodePair while reusing escaped endpoints. */
+export function createStringPairEncoder(): (a: string, b: string) => string {
+	const known = new Map<string, string>();
+	function encode(value: string) {
+		let escaped = known.get(value);
+		if (escaped === undefined) {
+			escaped = JSON.stringify(value);
+			known.set(value, escaped);
+		}
+		return escaped;
+	}
+	return (a, b) => (a < b ? `[${encode(a)},${encode(b)}]` : `[${encode(b)},${encode(a)}]`);
+}
+
 // Exact arithmetic: serial format discriminator.
 const version = /* Exact arithmetic: reference codec version. */ 1;
 

@@ -1,5 +1,6 @@
 import {
 	crossProduct,
+	distance,
 	displacement,
 	dotProduct,
 	interpolation,
@@ -19,7 +20,14 @@ export type Polyhedron = readonly (readonly Vec3[])[];
 export type Plane = Readonly<{ origin: Vec3; normal: Vec3 }>;
 
 const { intersectionTolerance: tolerance } = spatialLatticeConfig;
-const samePoint = (a: Vec3, b: Vec3) => length(displacement(a, b)) <= tolerance;
+function samePoint(a: Vec3, b: Vec3) {
+	return (
+		Math.abs(a[0] - b[0]) <= tolerance &&
+		Math.abs(a[1] - b[1]) <= tolerance &&
+		Math.abs(a[2] - b[2]) <= tolerance &&
+		distance(a, b) <= tolerance
+	);
+}
 
 export function boxPolyhedron([x, y, z]: Vec3, [u, v, w]: Vec3): Polyhedron {
 	return prismFaces<Vec3>(
@@ -60,9 +68,8 @@ export function orderFace(points: readonly Vec3[], normal: Vec3): Vec3[] {
 	const u = unitVector(displacement(center, points[0]));
 	const v = crossProduct(normal, u);
 	const basis = points.map((point) => {
-		const radial = displacement(center, point);
-		const x = dotProduct(radial, u);
-		const y = dotProduct(radial, v);
+		const x = measureOffsetDot(u, center, point);
+		const y = measureOffsetDot(v, center, point);
 		const half = y < 0 || (y === 0 && x > 0) ? 0 : 1;
 		return { point, x, y, half };
 	});
@@ -70,29 +77,67 @@ export function orderFace(points: readonly Vec3[], normal: Vec3): Vec3[] {
 	return basis.sort((a, b) => a.half - b.half || b.x * a.y - b.y * a.x).map(({ point }) => point);
 }
 
-function clipLoop(loop: readonly Vec3[], distance: (point: Vec3) => number) {
-	const kept: Vec3[] = [];
-	for (const [i, a] of loop.entries()) {
-		const b = loop[(i + 1) % loop.length];
-		const da = distance(a);
-		const db = distance(b);
-		if (da <= 0) kept.push(a);
-		if ((da < 0 && db > 0) || (da > 0 && db < 0)) kept.push(interpolation(a, b, da / (da - db)));
+function clipLoop(loop: readonly Vec3[], distance: (point: Vec3) => number, boundary: Vec3[]) {
+	if (!loop.length) return loop;
+	let kept: Vec3[] | undefined;
+	const firstDistance = distance(loop[0]);
+	let da = firstDistance;
+	for (let i = 0; i < loop.length; i++) {
+		const a = loop[i];
+		const next = i + 1 < loop.length;
+		const b = next ? loop[i + 1] : loop[0];
+		const db = next ? distance(b) : firstDistance;
+		const crosses = (da < 0 && db > 0) || (da > 0 && db < 0);
+		if (!kept && (!(da <= 0) || crosses)) kept = loop.slice(0, i);
+		if (da <= 0) kept?.push(a);
+		if (da === 0) boundary.push(a);
+		if (crosses) {
+			const cut = interpolation(a, b, da / (da - db));
+			kept?.push(cut);
+			boundary.push(cut);
+		}
+		da = db;
 	}
-	return kept;
+	return kept ?? loop;
 }
 
 function hasArea(loop: readonly Vec3[]) {
 	if (loop.length < 3) return false;
+	const vector = readLoopAreaVector(loop);
+	const origin = loop[0];
+	let bound = 0;
+	for (const point of loop)
+		bound = Math.max(
+			bound,
+			Math.abs(point[0] - origin[0]) +
+				Math.abs(point[1] - origin[1]) +
+				Math.abs(point[2] - origin[2])
+		);
+	// Twice the L1 bound also covers rounding. Resolve thin cuts with the same
+	// Euclidean test as before, including inputs near the area threshold.
+	const largest = Math.max(Math.abs(vector[0]), Math.abs(vector[1]), Math.abs(vector[2]));
+	if (largest > tolerance * bound * 2) return true;
+	const area = length(vector);
+	if (area === 0) return false;
 	let extent = 0;
-	for (const point of loop) extent = Math.max(extent, length(displacement(loop[0], point)));
-	return length(readLoopAreaVector(loop)) > tolerance * extent;
+	for (const point of loop) extent = Math.max(extent, distance(loop[0], point));
+	return area > tolerance * extent;
 }
 
-function readSide(faces: Polyhedron, { origin, normal }: Plane) {
+type AreaCache = WeakMap<readonly Vec3[], boolean>;
+
+function hasCachedArea(loop: readonly Vec3[], cache?: AreaCache) {
+	const known = cache?.get(loop);
+	if (known !== undefined) return known;
+	const valid = hasArea(loop);
+	cache?.set(loop, valid);
+	return valid;
+}
+
+function readSide(loops: Iterable<Iterable<Vec3>>, { origin, normal }: Plane) {
 	let inside = false;
 	let outside = false;
-	for (const loop of faces)
+	for (const loop of loops)
 		for (const point of loop) {
 			const d = measureOffsetDot(normal, origin, point);
 			inside ||= d < -tolerance;
@@ -102,8 +147,15 @@ function readSide(faces: Polyhedron, { origin, normal }: Plane) {
 	return outside ? 'outside' : 'inside';
 }
 
+function addCapPoint(cap: Vec3[], point: Vec3) {
+	for (const other of cap) if (samePoint(point, other)) return;
+	cap.push(point);
+}
+
 function readBoundsSide({ min, max }: Bounds3, { origin, normal }: Plane) {
-	const [x, y, z] = normal;
+	const x = normal[0];
+	const y = normal[1];
+	const z = normal[2];
 	const upper =
 		x * ((x < 0 ? min[0] : max[0]) - origin[0]) +
 		y * ((y < 0 ? min[1] : max[1]) - origin[1]) +
@@ -116,34 +168,36 @@ function readBoundsSide({ min, max }: Bounds3, { origin, normal }: Plane) {
 	if (lower > tolerance) return 'outside';
 }
 
-function readDistances(faces: Polyhedron, { origin, normal }: Plane) {
-	const values = new Map<Vec3, number>();
-	for (const loop of faces)
-		for (const point of loop) {
-			if (values.has(point)) continue;
-			const d = measureOffsetDot(normal, origin, point);
-			values.set(point, Math.abs(d) <= tolerance ? 0 : d);
-		}
-	return (point: Vec3) => values.get(point) ?? 0;
-}
-
 /** Intersects an outward-wound convex shell with the inner half-space of an outward plane. */
-export function clipPolyhedron(faces: Polyhedron, plane: Plane, extent?: Bounds3): Polyhedron {
+export function clipPolyhedron(
+	faces: Polyhedron,
+	plane: Plane,
+	extent?: Bounds3,
+	vertices?: ReadonlySet<Vec3>,
+	areaCache?: AreaCache
+): Polyhedron {
 	if (!faces.length) return faces;
+	// Voronoi clips test many planes on the same shell and can reuse its distinct vertices.
+	const loops = vertices ? [vertices] : faces;
 	// An extent encloses the input and remains conservative after earlier cuts.
-	const side = (extent && readBoundsSide(extent, plane)) ?? readSide(faces, plane);
+	const side = (extent && readBoundsSide(extent, plane)) ?? readSide(loops, plane);
 	if (side === 'inside') return faces;
 	if (side === 'outside') return [];
-	const distance = readDistances(faces, plane);
+	const distance = (point: Vec3) => {
+		const d = measureOffsetDot(plane.normal, plane.origin, point);
+		return Math.abs(d) <= tolerance ? 0 : d;
+	};
 	const cap: Vec3[] = [];
-	const cut = faces.flatMap((loop) => {
-		const kept = clipLoop(loop, distance);
-		if (!hasArea(kept)) return [];
+	const boundary: Vec3[] = [];
+	const cut: (readonly Vec3[])[] = [];
+	for (const loop of faces) {
+		boundary.length = /* Exact arithmetic: reuse the empty boundary buffer. */ 0;
+		const kept = clipLoop(loop, distance, boundary);
+		if (!hasCachedArea(kept, areaCache)) continue;
 		// A face that shrinks to an edge cannot subdivide the new cap boundary.
-		for (const point of kept)
-			if (distance(point) === 0 && !cap.some((other) => samePoint(point, other))) cap.push(point);
-		return [kept];
-	});
+		for (const point of boundary) addCapPoint(cap, point);
+		cut.push(kept);
+	}
 	if (cap.length >= 3) cut.push(orderFace(cap, plane.normal));
 	return cut;
 }
@@ -153,4 +207,25 @@ export function bisect(center: Vec3, peer: Vec3): Plane {
 		origin: interpolation(center, peer, /* Exact arithmetic: midpoint fraction. */ 0.5),
 		normal: unitVector(displacement(center, peer))
 	};
+}
+
+/** Rejects an excluded source shell before constructing its first cap. */
+export function clipToBay(
+	faces: Polyhedron,
+	extent: Bounds3,
+	planes: readonly Plane[],
+	areaCache: AreaCache
+): Polyhedron {
+	const cuts: Plane[] = [];
+	for (const plane of planes) {
+		const side = readBoundsSide(extent, plane);
+		if (side === 'outside') return [];
+		if (side !== 'inside') cuts.push(plane);
+	}
+	let clipped = faces;
+	for (const plane of cuts) {
+		clipped = clipPolyhedron(clipped, plane, undefined, undefined, areaCache);
+		if (!clipped.length) break;
+	}
+	return clipped;
 }

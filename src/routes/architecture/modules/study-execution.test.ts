@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { defaultPlanGrid, defaults } from '../../../config/module-study';
-import { createExample } from './example';
+import { readStudyPreset } from './example';
 import { projectStudy, readStudyGeometry } from './projection';
 import { readCanonicalOccupied, runOccupiedStudy } from './study-execution';
 import { createStudyDoc, type StudyParameters } from './study-graph';
@@ -72,7 +72,8 @@ test.each([
 		const addressed = runner.readSite(doc, plan);
 		if (!addressed.ok) throw new Error(addressed.message);
 		const site = readStudySite(addressed.value, plan.value, lattice);
-		const state = steps ? { occupancy: new Map(), placed: [], counter: 1 } : createExample(site);
+		const preset = steps ? undefined : readStudyPreset(site);
+		const state = preset?.state ?? { occupancy: new Map(), placed: [], counter: 1 };
 		const { occupancy, placed } = state;
 		const edits = new Map();
 		const bindings = {
@@ -82,7 +83,13 @@ test.each([
 			placed: { revision: runner.readRevision(placed), value: placed }
 		};
 		const view = { ...settings, guide: true, generated: steps > 0 };
-		const occupied = readCanonicalOccupied(addressed.value, occupancy, edits, steps);
+		const occupied = readCanonicalOccupied(
+			addressed.value,
+			occupancy,
+			edits,
+			steps,
+			preset?.bodies
+		);
 		if (!occupied) throw new Error('Expected canonical occupancy');
 		const fitted = runOccupiedStudy(occupied, placed, view);
 		const geometry = readStudyGeometry(site, fitted.occupancy, fitted.bodies);

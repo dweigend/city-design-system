@@ -7,6 +7,7 @@ import {
 import type { AddressLatticeVariant } from '../../domain/city-volume';
 import {
 	createArchitectureSite,
+	createArchitectureSiteBuilder,
 	type ArchitectureSite,
 	type ArchitectureSiteResult,
 	type ArchitectureSizing,
@@ -75,6 +76,23 @@ const addressCheckpoint = {
 	}
 };
 
+function buildSite(
+	build: typeof createArchitectureSite,
+	input: PlanInput,
+	{ lattice, sizing, storeys, basement }: AddressSpaceParameters
+): ArchitectureSiteResult {
+	return build(input, lattice, {
+		...sizing,
+		storeys: storeys ?? sizing.storeys,
+		basement: basement === true
+	});
+}
+
+/** Runs addressing for independent sites while keeping the most recent seeded source tiles. */
+export function createAddressSpaceRunner() {
+	return buildSite.bind(undefined, createArchitectureSiteBuilder());
+}
+
 /** Builds columns, lattice and addresses for the supplied lattice solids from a plan. */
 export const addressSpaceOp = Object.freeze({
 	id: 'address-space' as const,
@@ -85,12 +103,7 @@ export const addressSpaceOp = Object.freeze({
 		outputs: [{ name: 'site', kind: 'site' }]
 	},
 	checkpoint: addressCheckpoint,
-	run: (input, { lattice, sizing, storeys, basement }) =>
-		createArchitectureSite(input, lattice, {
-			...sizing,
-			storeys: storeys ?? sizing.storeys,
-			basement: basement === true
-		})
+	run: (input, parameters) => buildSite(createArchitectureSite, input, parameters)
 } satisfies Op<
 	PlanInput,
 	ArchitectureSite,

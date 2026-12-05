@@ -19,10 +19,11 @@ const [interiorRank, edgeRank, cornerRank] = /* Exact arithmetic: ordered plan f
 
 export type SpatialJoint = LatticePoint &
 	Readonly<{
+		ordinal: number;
 		coordinate: Vec3;
 		planRank: number;
 		onLevel: boolean;
-		boundaries: Set<Plane>;
+		boundaries: Plane[];
 	}>;
 
 /** Tests a normalized joint against a bay boundary before interning or contracting it. */
@@ -31,7 +32,9 @@ export function liesOnBoundary(point: Vec3, { origin, normal }: Plane) {
 }
 
 function addBoundaries(joint: SpatialJoint, point: Vec3, planes: readonly Plane[]) {
-	for (const plane of planes) if (liesOnBoundary(point, plane)) joint.boundaries.add(plane);
+	for (const plane of planes)
+		if (!joint.boundaries.includes(plane) && liesOnBoundary(point, plane))
+			joint.boundaries.push(plane);
 }
 
 type JointScope = Readonly<{ id: string; rank: number }>;
@@ -39,6 +42,10 @@ type JointEntry = { point: Vec3; joint: SpatialJoint };
 type JointHeights = Map<number, JointEntry[]>;
 type JointColumns = Map<number, JointHeights>;
 type JointRows = Map<number, JointColumns>;
+
+function axisGap(value: number, min: number, max: number) {
+	return value < min ? min - value : value - max;
+}
 
 /** Resolves points on the column's addressed plan corners and edges before interning coordinates. */
 export function readJointScope(column: StructuralColumn, normalize: (p: Vec3) => Vec3) {
@@ -48,20 +55,36 @@ export function readJointScope(column: StructuralColumn, normalize: (p: Vec3) =>
 	});
 	const sides = column.corners.map(({ id }, i) => {
 		const j = (i + 1) % corners.length;
+		const from = corners[i].position;
+		const to = corners[j].position;
+		// The metric uses from + t * (to - from). Include its actual rounded
+		// endpoint so that the fast bounds test cannot discard a matching side.
+		const x = from[0] + (to[0] - from[0]);
+		const y = from[1] + (to[1] - from[1]);
 		return {
-			from: corners[i].position,
-			to: corners[j].position,
+			from,
+			to,
+			minX: Math.min(from[0], x),
+			maxX: Math.max(from[0], x),
+			minY: Math.min(from[1], y),
+			maxY: Math.max(from[1], y),
 			scope: { id: encodeKey(['edge', planEdgeId(id, column.corners[j].id)]), rank: edgeRank }
 		};
 	});
 	const interior = { id: encodeKey(['column', column.planCellId]), rank: interiorRank };
 	return ([x, y]: Vec3): JointScope => {
-		const corner = corners.find(({ position: [u, v] }) => Math.hypot(x - u, y - v) <= tolerance);
-		if (corner) return corner.scope;
-		const side = sides.find(
-			({ from, to }) => measurePointSegmentDistance([x, y], from, to) <= tolerance
-		);
-		return side?.scope ?? interior;
+		for (const { position, scope } of corners) {
+			const dx = x - position[0];
+			const dy = y - position[1];
+			if (Math.abs(dx) <= tolerance && Math.abs(dy) <= tolerance && Math.hypot(dx, dy) <= tolerance)
+				return scope;
+		}
+		const point: Vec2 = [x, y];
+		for (const { from, to, scope, minX, maxX, minY, maxY } of sides) {
+			if (axisGap(x, minX, maxX) > tolerance || axisGap(y, minY, maxY) > tolerance) continue;
+			if (measurePointSegmentDistance(point, from, to) <= tolerance) return scope;
+		}
+		return interior;
 	};
 }
 
@@ -103,41 +126,58 @@ function addJoint(rows: JointRows, [x, y, z]: Vec3, entry: JointEntry) {
 export function spatialJoints(denormalize: (p: Vec3) => Vec3, pitchLevels: number) {
 	const scopes = new Map<string, JointRows>();
 	const nodes = new Map<string, SpatialJoint>();
+	function intern(point: Vec3, grounded: boolean, scope: JointScope, planes: readonly Plane[]) {
+		const bucket: Vec3 = [
+			Math.round(point[0] / tolerance),
+			Math.round(point[1] / tolerance),
+			Math.round(point[2] / tolerance)
+		];
+		if (!bucket.every((index) => Number.isSafeInteger(Math.abs(index) + 1)))
+			throw new RangeError('Spatial joints lie outside the safe address range');
+		let rows = scopes.get(scope.id);
+		if (!rows) scopes.set(scope.id, (rows = new Map<number, JointColumns>()));
+		const entry = readJoint(rows, bucket, point);
+		if (entry) {
+			addBoundaries(entry.joint, point, planes);
+			if (grounded && !entry.joint.groundContact) {
+				entry.joint = { ...entry.joint, groundContact: true };
+				nodes.set(entry.joint.id, entry.joint);
+			}
+			return entry;
+		}
+		const id = `space/vertex/${scope.id}/${bucket.join(',')}`;
+		const joint: SpatialJoint = {
+			id,
+			ordinal: nodes.get(id)?.ordinal ?? nodes.size,
+			position: Object.freeze(denormalize(point)),
+			coordinate: point,
+			boundaries: [],
+			planRank: scope.rank,
+			onLevel: Math.abs(point[2] - Math.round(point[2] * pitchLevels) / pitchLevels) <= tolerance,
+			groundContact: grounded ? true : undefined
+		};
+		addBoundaries(joint, point, planes);
+		const added = { point, joint };
+		addJoint(rows, bucket, added);
+		nodes.set(id, joint);
+		return added;
+	}
 	return {
 		nodes,
 		intern(point: Vec3, grounded: boolean, scope: JointScope, planes: readonly Plane[]) {
-			const bucket: Vec3 = [
-				Math.round(point[0] / tolerance),
-				Math.round(point[1] / tolerance),
-				Math.round(point[2] / tolerance)
-			];
-			if (!bucket.every((index) => Number.isSafeInteger(Math.abs(index) + 1)))
-				throw new RangeError('Spatial joints lie outside the safe address range');
-			let rows = scopes.get(scope.id);
-			if (!rows) scopes.set(scope.id, (rows = new Map<number, JointColumns>()));
-			const entry = readJoint(rows, bucket, point);
-			if (entry) {
-				addBoundaries(entry.joint, point, planes);
-				if (grounded && !entry.joint.groundContact) {
-					entry.joint = Object.freeze({ ...entry.joint, groundContact: true });
-					nodes.set(entry.joint.id, entry.joint);
-				}
+			return intern(point, grounded, scope, planes).joint;
+		},
+		readBoundary(ground: Plane, scope: (point: Vec3) => JointScope, planes: readonly Plane[]) {
+			const exact = new Map<Vec3, JointEntry>();
+			return (point: Vec3) => {
+				const known = exact.get(point);
+				if (known) return known.joint;
+				const entry = intern(point, liesOnBoundary(point, ground), scope(point), planes);
+				// Matching a neighbor bucket can change as new joints are added. The original
+				// coordinate already owns a slot in its preferred bucket.
+				if (entry.point === point) exact.set(point, entry);
 				return entry.joint;
-			}
-			const id = `space/vertex/${scope.id}/${bucket.join(',')}`;
-			const joint = Object.freeze({
-				id,
-				position: Object.freeze(denormalize(point)),
-				coordinate: point,
-				boundaries: new Set<Plane>(),
-				planRank: scope.rank,
-				onLevel: Math.abs(point[2] - Math.round(point[2] * pitchLevels) / pitchLevels) <= tolerance,
-				...(grounded && { groundContact: true as const })
-			});
-			addBoundaries(joint, point, planes);
-			addJoint(rows, bucket, { point, joint });
-			nodes.set(id, joint);
-			return joint;
+			};
 		}
 	};
 }

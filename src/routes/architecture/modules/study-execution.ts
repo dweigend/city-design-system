@@ -27,18 +27,20 @@ function readBodySnapshot(bodies: readonly ModuleBody[]) {
 	return snapshot;
 }
 
-/** Runs the canonical growth node and shares its occupied bodies with the projection. */
+/** Runs canonical growth and shares its occupied bodies with the projection. The caller can
+ * supply bodies from the same site when growth, edits and basements leave occupancy intact. */
 export function readCanonicalOccupied(
 	site: ArchitectureSite,
 	occupancy: Occupancy,
 	edits: OccupancyEdits,
-	steps: number
+	steps: number,
+	presetBodies?: readonly ModuleBody[]
 ) {
 	const grown = growAlongAxisOp.run(
 		{ site, occupancy, edits },
 		{ steps, branchStoreys: defaults.growthBranchStoreys }
 	);
-	return grown.ok ? createOccupiedSite({ site, occupancy: grown.value }) : undefined;
+	return grown.ok ? createOccupiedSite({ site, occupancy: grown.value }, presetBodies) : undefined;
 }
 
 /** Runs the canonical downstream operations on the already prepared bodies. */
