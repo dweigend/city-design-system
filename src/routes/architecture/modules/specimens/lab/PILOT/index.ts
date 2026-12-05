@@ -3,6 +3,7 @@ import { buildArmH } from './arm-h';
 import { buildArmK } from './arm-k';
 import { buildArmR } from './arm-r';
 import { VARIANT_IDS, type PilotArmBuilder, type VariantId } from './measure';
+import { buildTransferTh18 } from './transfer-th18';
 
 const arms: Readonly<Record<string, PilotArmBuilder>> = {
 	'pilot-k': buildArmK,
@@ -10,7 +11,7 @@ const arms: Readonly<Record<string, PilotArmBuilder>> = {
 	'pilot-h': buildArmH
 };
 
-export const pilotLabEntries = new Map(
+export const pilotLabEntries = new Map<string, { build: PilotArmBuilder; variant: VariantId }>(
 	Object.entries(arms).flatMap(
 		([id, build]) =>
 			[
@@ -19,6 +20,7 @@ export const pilotLabEntries = new Map(
 			] as const
 	)
 );
+pilotLabEntries.set('pilot-th18', { build: buildTransferTh18, variant: 'base' });
 
 export function readPilotLab(id: string): LabScene | undefined {
 	const entry: { build: PilotArmBuilder; variant: VariantId } | undefined = pilotLabEntries.get(id);
