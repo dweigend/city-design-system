@@ -43,11 +43,7 @@ for (const [label, matches] of [
 				await open(page, route);
 				if (!count) return;
 				await expectPixels(page, count);
-				const hero = page.getByRole('main').locator(':scope > .chapter-header + .chapter-hero');
-				await expect(hero).toHaveCount(1);
-				await expect(hero.getByRole('complementary')).toHaveCount(1);
-				await expect(hero.getByRole('button', { name: 'Reset view' })).toBeEnabled();
-				await expectNoMeasurements(hero);
+				await expectChapterHero(page);
 				if (route === '/architecture/structure')
 					await page.locator('.chapter-hero').screenshot({
 						path: journeys.info().outputPath('structure-sidebar.png')
@@ -75,6 +71,7 @@ journeys('presents the first Town frame while the rest of Town is building', asy
 		});
 	});
 	const canvas = await openStage(page, '/town');
+	await expectChapterHero(page);
 	await expect(canvas).toHaveAttribute('data-town-first-frame-pending', 'true');
 	const firstDrawables = Number(await canvas.getAttribute('data-town-first-frame-drawables'));
 	expect(firstDrawables).toBeGreaterThan(0);
@@ -82,6 +79,16 @@ journeys('presents the first Town frame while the rest of Town is building', asy
 	expect(Number(await canvas.getAttribute('data-stage-drawables'))).toBeGreaterThan(firstDrawables);
 	await expect.poll(() => distinctPixels(canvas), { timeout: townSwiftShaderTimeoutMs }).toBe(true);
 });
+
+async function expectChapterHero(page: Page) {
+	const main = page.getByRole('main');
+	await expect(main.locator(':scope > .chapter-hero')).toHaveCount(1);
+	const hero = main.locator(':scope > .chapter-header + .chapter-hero');
+	await expect(hero).toHaveCount(1);
+	await expect(hero.getByRole('complementary')).toHaveCount(1);
+	await expect(hero.getByRole('button', { name: 'Reset view' })).toBeEnabled();
+	await expectNoMeasurements(hero);
+}
 
 async function expectPixels(page: Page, count: number) {
 	for (const canvas of await (await readyStages(page, count)).all())
