@@ -154,6 +154,63 @@ export class Builder {
 		return this.add({ kind: 'mesh', positions, indices }, look, 1.2);
 	}
 
+	/** Frustum (or cone) between two points with end radii r0 at a and r1 at b. */
+	cone(a: Vec3, b: Vec3, r0: number, r1: number, look: Look, n = 24) {
+		const w = sub(b, a);
+		const wn = unit(w);
+		const [u, v] = frame(wn);
+		const positions: number[] = [];
+		for (const [c, r] of [
+			[a, r0],
+			[b, r1]
+		] as const)
+			for (let i = 0; i < n; i++) {
+				const t = (i / n) * Math.PI * 2;
+				const [cu, sv] = [Math.cos(t) * r, Math.sin(t) * r];
+				positions.push(c[0] + u[0] * cu + v[0] * sv, c[1] + u[1] * cu + v[1] * sv, c[2] + u[2] * cu + v[2] * sv);
+			}
+		const indices: number[] = [];
+		for (let i = 1; i < n - 1; i++) indices.push(0, i + 1, i, n, n + i, n + i + 1);
+		for (let i = 0; i < n; i++) {
+			const j = (i + 1) % n;
+			indices.push(i, j, n + j, i, n + j, n + i);
+		}
+		return this.add({ kind: 'mesh', positions, indices }, look, 0.9);
+	}
+
+	/** Closed ring of radius R around axis through c, drawn as a thin tube of radius r. */
+	ring(c: Vec3, axis: Vec3, R: number, r: number, look: Look, n = 24) {
+		const [u, v] = frame(unit(axis));
+		const path = Array.from({ length: n + 1 }, (_, i): Vec3 => {
+			const t = (i / n) * Math.PI * 2;
+			return add(c, add(scale(u, Math.cos(t) * R), scale(v, Math.sin(t) * R)));
+		});
+		return this.tube(path, r, look, 6);
+	}
+
+	/** Box from a to b along its axis with square section side s (a beam, leg or strut). */
+	beam(a: Vec3, b: Vec3, s: number, look: Look) {
+		const w = sub(b, a);
+		const length = norm(w);
+		const wn = scale(w, 1 / length);
+		const [u, v] = frame(wn);
+		const h = s / 2;
+		return this.extrude(
+			[
+				[-h, -h],
+				[h, -h],
+				[h, h],
+				[-h, h]
+			],
+			a,
+			u,
+			v,
+			wn,
+			length,
+			look
+		);
+	}
+
 	/** Thin disc on a wall: an opening, porthole or graphic, facing along normal. */
 	disc(c: Vec3, normal: Vec3, r: number, depth: number, look: Look, n = 20) {
 		const a = sub(c, scale(normal, depth / 2));
@@ -255,3 +312,31 @@ export const look = (color: string, extra: Omit<Look, 'color'> = {}): Look => ({
 	color: `--lab-${color}`,
 	...extra
 });
+
+/** Convex rounded rectangle centred on the origin. */
+export function roundRect(w: number, h: number, r: number, n = 4): Vec2[] {
+	const out: Vec2[] = [];
+	const corners: [number, number, number][] = [
+		[w / 2 - r, h / 2 - r, 0],
+		[-w / 2 + r, h / 2 - r, Math.PI / 2],
+		[-w / 2 + r, -h / 2 + r, Math.PI],
+		[w / 2 - r, -h / 2 + r, (Math.PI * 3) / 2]
+	];
+	for (const [cx, cy, a0] of corners)
+		for (let i = 0; i <= n; i++) {
+			const a = a0 + (Math.PI / 2) * (i / n);
+			out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+		}
+	return out;
+}
+
+/** Small seeded random stream (mulberry32) for lab placement. */
+export function rng(seed: number) {
+	let t = seed >>> 0;
+	return () => {
+		t = (t + 0x6d2b79f5) >>> 0;
+		let x = Math.imul(t ^ (t >>> 15), 1 | t);
+		x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+		return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+	};
+}
