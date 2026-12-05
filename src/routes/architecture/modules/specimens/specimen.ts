@@ -1,6 +1,6 @@
 import type { SpecimenMassSlot } from '../../../../lib/scene/architecture-projection';
 import type { GraphDoc } from '../../../../lib/core/dataflow';
-import { readVertexMean } from '../../../../lib/core/geometry';
+import { readVertexMean, type Bounds3 } from '../../../../lib/core/geometry';
 import { required } from '../../../../lib/core/invariant';
 import { readBayCells, type CellRef } from '../../../../lib/domain/address-space';
 import type { Parcel } from '../../../../lib/domain/cell-space';
@@ -21,6 +21,7 @@ import {
 	type StairStop
 } from '../../../../lib/world/architecture-graph';
 import type { ArchitectureSite, PlanInput } from '../../../../lib/world/architecture-site';
+import type { Drawable } from '../../../../lib/scene/surface';
 import type { Site } from '../study-site';
 
 /** A box of plan cells and storeys owned by one module. Cell indices count plan cells from the
@@ -80,7 +81,17 @@ type SpecimenCore = Readonly<{
 	docks: readonly SpecimenDock[];
 }>;
 
-/** One fixed test-house example with its plan, massing, camera and optional stair. */
+/** What a specimen's extra hooks may read: the evaluated (or prepared) site and its seated
+ * module bodies in world space. */
+export type SpecimenExtraContext = Readonly<{
+	site: Site;
+	occupancy: Occupancy;
+	bodies: readonly ModuleBody[];
+}>;
+
+/** One fixed test-house example with its plan, massing, camera and optional stair. Lab
+ * specimens may add drawables around the massing, widen the camera focus for them, or hide
+ * the base massing and stair to show only their own drawables. */
 export type StudySpecimen = Readonly<{
 	id: string;
 	title: string;
@@ -102,6 +113,9 @@ export type StudySpecimen = Readonly<{
 		zoom: number;
 		marginM: number;
 	}>;
+	extraDrawables?: (context: SpecimenExtraContext) => readonly Drawable[];
+	extraFocusBounds?: (context: SpecimenExtraContext) => Bounds3 | undefined;
+	hideBaseMassing?: boolean;
 }>;
 
 const parcelId = 'specimen';

@@ -1,5 +1,6 @@
 import type { GraphDoc } from '../../../../lib/core/dataflow';
 import { bounds, type Bounds3 } from '../../../../lib/core/geometry';
+import { readModuleBodies } from '../../../../lib/domain/module-body';
 import {
 	projectExternalStair,
 	projectSpecimenMassing
@@ -12,7 +13,7 @@ import { readStudyFocus } from '../study-camera';
 import { readStudyDiagnostic } from '../study-editor';
 import { setNodeParameter } from '../study-graph';
 import { prepareSpecimen, type SpecimenRun } from './run';
-import { readSpecimenMassing, type StudySpecimen } from './specimen';
+import { readSpecimenMassing, type SpecimenExtraContext, type StudySpecimen } from './specimen';
 
 const stairNode = 'external-stair';
 const coreNode = 'core-dock';
@@ -21,15 +22,17 @@ function record(value: unknown): Readonly<Record<string, unknown>> {
 	return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
-/** The camera frames the massing and the whole stair, with the specimen's margin. */
+/** The camera frames the massing, the whole stair and any extra focus, with the specimen's
+ * margin. */
 function readSpecimenFocus(
 	specimen: StudySpecimen,
 	massing: Bounds3 | undefined,
-	run: SpecimenRun | undefined
+	run: SpecimenRun | undefined,
+	extra?: Bounds3
 ): Bounds3 | undefined {
 	const pad = specimen.camera.marginM;
 	const stair = run?.route && bounds(run.route);
-	const all = [massing, stair].filter((box): box is Bounds3 => box !== undefined);
+	const all = [massing, stair, extra].filter((box): box is Bounds3 => box !== undefined);
 	if (!all.length) return undefined;
 	const corners = all.flatMap(({ min, max }) => [min, max]);
 	const box = bounds(corners);
@@ -88,21 +91,43 @@ export class SpecimenStudy {
 	readonly rail = $derived(this.#stair.rail === true);
 
 	readonly #view: StudyView = { system: 'stack', suggestions: false, guide: false };
-	readonly drawables = $derived.by((): Drawable[] => {
+	readonly #geometry = $derived.by(() => {
 		const run = this.run;
-		if (!run) return [];
-		const { site, occupancy, placed } = run;
-		const geometry = {
-			...readStudyGeometry(site, occupancy, undefined, run.foundations),
+		if (!run) return undefined;
+		return {
+			...readStudyGeometry(run.site, run.occupancy, undefined, run.foundations),
 			growth: []
 		};
+	});
+	/** Read only by specimens with extra hooks; base specimens never build it. */
+	readonly #extraContext = $derived.by((): SpecimenExtraContext | undefined => {
+		const { extraDrawables, extraFocusBounds } = this.specimen;
+		if (!extraDrawables && !extraFocusBounds) return undefined;
+		const { site, occupancy } = this.run ?? this.#prepared;
+		return {
+			site,
+			occupancy,
+			bodies: this.#geometry?.bodies ?? readModuleBodies(site, occupancy)
+		};
+	});
+	readonly #extraDrawables = $derived.by((): readonly Drawable[] => {
+		const context = this.#extraContext;
+		return (context && this.specimen.extraDrawables?.(context)) ?? [];
+	});
+	readonly drawables = $derived.by((): Drawable[] => {
+		const run = this.run;
+		const geometry = this.#geometry;
+		const extra = this.#extraDrawables;
+		if (!run || !geometry || this.specimen.hideBaseMassing) return [...extra];
+		const { site, occupancy, placed } = run;
 		const state = { occupancy, placed, counter: 1 };
 		const view = { ...this.#view, system: this.specimen.system };
 		const parts = projectStudy(site, state, view, run, geometry);
 		const { massSlots } = this.specimen;
 		return [
 			...(massSlots ? projectSpecimenMassing(parts, geometry.bodies, massSlots, run.docks) : parts),
-			...(run.stair ? projectExternalStair(run.stair, this.specimen.stair?.tone) : [])
+			...(run.stair ? projectExternalStair(run.stair, this.specimen.stair?.tone) : []),
+			...extra
 		];
 	});
 
@@ -110,8 +135,11 @@ export class SpecimenStudy {
 	readonly fit = $derived.by((): ViewFit => {
 		const run = this.run;
 		const { site, occupancy } = run ?? this.#prepared;
-		const massing = readStudyFocus(site, occupancy, run?.foundations);
-		const next = readSpecimenFocus(this.specimen, massing, run);
+		const hide = this.specimen.hideBaseMassing === true;
+		const massing = hide ? undefined : readStudyFocus(site, occupancy, run?.foundations);
+		const context = this.#extraContext;
+		const extra = context && this.specimen.extraFocusBounds?.(context);
+		const next = readSpecimenFocus(this.specimen, massing, hide ? undefined : run, extra);
 		if (JSON.stringify(next) !== JSON.stringify(this.#focus)) this.#focus = next;
 		const { bearingRad, elevationRad, fill, zoom } = this.specimen.camera;
 		return {
