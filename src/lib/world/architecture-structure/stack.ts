@@ -14,13 +14,20 @@ import {
 } from '../../domain/module-body';
 import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
 
-const baseZ = /* Exact arithmetic: origin of the schematic stack. */ 0;
 const bodyJoint = (module: string) => `body/${module}`;
+
+function stackDatum({ datumZ, basementLevel }: StructureSite['site']['lattice']) {
+	return basementLevel === undefined
+		? /* Exact arithmetic: origin of the schematic stack without a basement. */ 0
+		: datumZ;
+}
 
 /** Bearings through floor faces or tree feet, and direct terrain contacts. */
 function readBearings(site: StructureSite['site'], occupancy: Occupancy) {
 	const rests = new Set<string>();
-	const grounded = new Set<string>();
+	const grounded = new Map<string, number>();
+	const { levelHeightM, basementLevel } = site.lattice;
+	const baseZ = stackDatum(site.lattice);
 	const terrain = new Set(
 		site.lattice.nodes.flatMap(({ id, groundContact }) => (groundContact ? [id] : []))
 	);
@@ -32,7 +39,11 @@ function readBearings(site: StructureSite['site'], occupancy: Occupancy) {
 	for (const [cell, module] of occupancy) {
 		const address = site.space.cell(cell);
 		if (!address) continue;
-		if (address.groundJoints.some((joint) => terrain.has(joint))) grounded.add(module);
+		if (address.groundJoints.some((joint) => terrain.has(joint))) {
+			const bearingZ =
+				address.level === basementLevel ? baseZ - address.depth * levelHeightM : baseZ;
+			grounded.set(module, Math.min(grounded.get(module) ?? baseZ, bearingZ));
+		}
 		for (const { across, normal } of address.faces)
 			if (across !== null && readFacing(normal) === 'floor') restOn(module, across);
 		for (const cap of caps.get(cell) ?? []) restOn(module, cap);
@@ -116,14 +127,20 @@ export const stack: StructuralSystem = {
 	id: 'stack',
 	layout({ site, occupancy, bodies }) {
 		const { rests, grounded } = readBearings(site, occupancy);
+		const baseZ = stackDatum(site.lattice);
 		const joints = bodies.flatMap(({ id, patches }): StructuralJoint[] => {
 			const [x, y] = readLoopCenter(patches.flatMap(({ loop }) => loop));
-			const body = { id: bodyJoint(id), position: [x, y, baseZ] as Vec3, support: 'free' as const };
-			if (!grounded.has(id)) return [body];
-			return [body, { id: `ground/${id}`, position: [x, y, baseZ], support: 'pinned' }];
+			const body = {
+				id: bodyJoint(id),
+				position: [x, y, baseZ] as Vec3,
+				support: 'free' as const
+			};
+			const bearingZ = grounded.get(id);
+			if (bearingZ === undefined) return [body];
+			return [body, { id: `ground/${id}`, position: [x, y, bearingZ], support: 'pinned' }];
 		});
 		const members = [
-			...[...grounded].map((id) => bearing(bodyJoint(id), `ground/${id}`)),
+			...[...grounded.keys()].map((id) => bearing(bodyJoint(id), `ground/${id}`)),
 			...rests.map(([upper, lower]) => bearing(bodyJoint(upper), bodyJoint(lower)))
 		];
 		return {
@@ -153,10 +170,11 @@ export const stack: StructuralSystem = {
 			rests,
 			grounded
 		);
+		const baseZ = stackDatum(site.lattice);
 		const joints = layout.joints.map((joint) => {
 			if (joint.support !== 'free') return joint;
 			const [x, y] = joint.position;
-			const z = ((ranks.get(joint.id) ?? 0) + 1) * site.lattice.levelHeightM;
+			const z = baseZ + ((ranks.get(joint.id) ?? 0) + 1) * site.lattice.levelHeightM;
 			return { ...joint, position: [x, y, z] as Vec3 };
 		});
 		const directed = members.filter(

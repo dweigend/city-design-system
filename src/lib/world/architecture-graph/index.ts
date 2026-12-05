@@ -70,3 +70,10 @@ export type {
 	/** Settings for the plan, connection, and bearing stages. */
 	ArchitecturePipelineParameters
 } from './pipeline';
+
+export {
+	/** Mirrors each occupied ground floor into its attached basement cells. */
+	readFoundedOccupancy,
+	/** Derives the foundation slots from the lowest occupied footprints. */
+	readFoundations
+} from './foundations';

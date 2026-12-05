@@ -5,10 +5,12 @@ import {
 	type GraphOptions,
 	type Op
 } from '../../core/dataflow';
+import type { Part } from '../../core/object';
 import { readModuleBodies, type Occupancy } from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
 import type { StructureSite } from '../architecture-structure';
 import type { AddressSpaceParameters } from './address-space';
+import { readFoundedOccupancy, readFoundations } from './foundations';
 import { operations } from './operations';
 import { growAlongAxisOp, type GrowthParameters } from './grow-along-axis';
 
@@ -17,20 +19,27 @@ type OccupiedSite = Readonly<{
 	connectionSite: StructureSite;
 	structureSite: StructureSite;
 	occupancy: Occupancy;
+	foundations: readonly Part[];
 }>;
 
 /** Builds the shared connection and structure views of an occupied architecture site. */
 export function createOccupiedSite(
-	{ site, occupancy }: OccupiedSiteInput,
+	{ site, occupancy: seed }: OccupiedSiteInput,
 	bodies?: StructureSite['bodies']
 ): OccupiedSite {
+	const occupancy = readFoundedOccupancy(site, seed);
 	const moduleSite = { ...site, rights: site.rights ?? [] };
 	const occupied = {
 		site: moduleSite,
 		occupancy,
 		bodies: bodies ?? readModuleBodies(moduleSite, occupancy)
 	};
-	return { connectionSite: occupied, structureSite: occupied, occupancy };
+	return {
+		connectionSite: occupied,
+		structureSite: occupied,
+		occupancy,
+		foundations: readFoundations(site, occupancy)
+	};
 }
 
 // The pipeline composes existing addressed cells and occupancy before the connector and bearing ops.
@@ -39,9 +48,9 @@ export const occupiedSiteOp = Object.freeze({
 	id: 'occupied-site' as const,
 	ports: {
 		inputs: ['site', 'occupancy'],
-		outputs: ['connectionSite', 'structureSite', 'occupancy']
+		outputs: ['connectionSite', 'structureSite', 'occupancy', 'foundations']
 	},
-	version: '2',
+	version: '3',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'site' },
@@ -50,7 +59,8 @@ export const occupiedSiteOp = Object.freeze({
 		outputs: [
 			{ name: 'connectionSite', kind: 'connection-site' },
 			{ name: 'structureSite', kind: 'structure-site' },
-			{ name: 'occupancy', kind: 'occupancy' }
+			{ name: 'occupancy', kind: 'occupancy' },
+			{ name: 'foundations', kind: 'parts' }
 		]
 	},
 	run: (input) => ({ ok: true, value: createOccupiedSite(input) }),
@@ -157,7 +167,8 @@ export function createArchitecturePipelineDoc({
 		],
 		outputs: {
 			site: { node: 'address-space', port: 'site' },
-			...(growth && { occupancy: { node: 'occupied-site', port: 'occupancy' } }),
+			occupancy: { node: 'occupied-site', port: 'occupancy' },
+			foundations: { node: 'bear', port: 'foundations' },
 			placed: { node: 'connect', port: 'placed' },
 			connections: { node: 'connect', port: 'connections' },
 			placement: { node: 'connect', port: 'placement' },

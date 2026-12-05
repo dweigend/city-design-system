@@ -19,6 +19,8 @@ import {
 	type ConnectionLayout
 } from '../architecture-connections';
 import { addressSpaceOp } from './address-space';
+import type { Part } from '../../core/object';
+import { readFoundations } from './foundations';
 
 /** One module owner and one outer face on which to define an aperture. */
 export type DefinePortInput = Readonly<{
@@ -120,16 +122,17 @@ export type BearInput = Readonly<{
 }>;
 
 /** The layout and graph to which the system assigns the occupied-cell loads. */
-export type BearResult = StructuralLoadCase & Readonly<{ layout: BearingLayout }>;
+export type BearResult = StructuralLoadCase &
+	Readonly<{ layout: BearingLayout; foundations: readonly Part[] }>;
 
 /** Lays out the selected bearings and resolves the graph and its load case. */
 export const bearOp = Object.freeze({
 	id: 'bear' as const,
 	ports: Object.freeze({
 		inputs: Object.freeze(['site', 'connections']),
-		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers'])
+		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers', 'foundations'])
 	}),
-	version: '1',
+	version: '2',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },
@@ -139,7 +142,8 @@ export const bearOp = Object.freeze({
 			{ name: 'layout', kind: 'bearing-layout' },
 			{ name: 'graph', kind: 'member-graph' },
 			{ name: 'loads', kind: 'loads' },
-			{ name: 'transfers', kind: 'transfers', optional: true }
+			{ name: 'transfers', kind: 'transfers', optional: true },
+			{ name: 'foundations', kind: 'parts' }
 		]
 	},
 	checkpoint: {
@@ -164,7 +168,15 @@ export const bearOp = Object.freeze({
 		const layout = structuralSystems.layoutBearings(system, site);
 		return {
 			ok: true,
-			value: { layout, ...structuralSystems.resolveStructure(system, layout, connections, site) }
+			value: {
+				layout,
+				...structuralSystems.resolveStructure(system, layout, connections, site),
+				foundations: readFoundations(
+					site.site,
+					site.occupancy,
+					system === 'frame' ? layout : undefined
+				)
+			}
 		};
 	}
 } satisfies Op<BearInput, BearResult, { system: string }, 'unknown-system'>);

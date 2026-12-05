@@ -1,12 +1,81 @@
 import { expect, test } from 'bun:test';
-import { readGraphDoc, encodeGraphDoc, type GraphContinuation } from '../../core/dataflow';
+import {
+	createGraphEvaluator,
+	createOpRegistry,
+	readGraphDoc,
+	encodeGraphDoc,
+	type GraphContinuation
+} from '../../core/dataflow';
 import { required } from '../../core/invariant';
 import { runGravity } from '../../domain/structure';
 import { architectureConnections } from '../architecture-connections';
 import { type ArchitectureSite } from '../architecture-site';
 import { readLoadPath, structuralSystems } from '../architecture-structure';
-import { connectionExample, example, pipelineExample } from './example';
-import { addressSpaceOp, architectureGraph, createArchitectureGraphEvaluator } from './index';
+import { addressSpace, connectionExample, example, pipelineExample, plan } from './example';
+import {
+	addressSpaceOp,
+	architectureGraph,
+	architecturePipelineRegistry,
+	createArchitecturePipelineDoc,
+	createArchitectureGraphEvaluator,
+	readFoundations
+} from './index';
+
+test('a version 3 address checkpoint lacking the basement level is rejected', () => {
+	const sizing = { ...addressSpace, basement: true };
+	const doc = createArchitecturePipelineDoc({
+		addressSpace: sizing,
+		suggestions: false,
+		system: 'frame'
+	});
+	const current = addressSpaceOp.run(plan, sizing);
+	if (!current.ok) throw new Error(current.message);
+	const ground = required(
+		current.value.space.cells.find(({ level }) => level === 0),
+		'ground cell'
+	);
+	const options = {
+		inputs: {
+			plan: { revision: 'plan', value: plan },
+			occupancy: { revision: 'ground', value: new Map([[ground.id, 'm1']]) },
+			placed: { revision: 'empty', value: [] }
+		}
+	};
+	const legacyAddress = {
+		...addressSpaceOp,
+		version: '3',
+		checkpoint: {
+			...addressSpaceOp.checkpoint,
+			save(site: ArchitectureSite) {
+				const snapshot = addressSpaceOp.checkpoint.save(site);
+				const lattice = { ...snapshot.lattice };
+				delete lattice.basementLevel;
+				return { ...snapshot, lattice };
+			}
+		}
+	};
+	const legacy = createGraphEvaluator(
+		createOpRegistry(
+			architecturePipelineRegistry.ids.map((id) =>
+				id === legacyAddress.id
+					? legacyAddress
+					: required(architecturePipelineRegistry.get(id), 'pipeline operation')
+			)
+		)
+	);
+	const budget = { stepLimit: doc.nodes.length, sliceSteps: 1 };
+	const paused = legacy.advanceGraph(doc, budget, options);
+	if (paused.status !== 'paused') throw new Error('Expected the address-space checkpoint');
+	const saved: GraphContinuation = JSON.parse(JSON.stringify(paused.continuation));
+	const evaluator = createArchitectureGraphEvaluator();
+	const resumed = evaluator.advanceGraph(doc, budget, options, saved);
+	expect(resumed.status).toBe('error');
+	if (resumed.status === 'error') expect(resumed.code).toBe('invalid-continuation');
+	const result = evaluator.evaluateGraph(doc, options);
+	if (!result.ok) throw new Error(result.message);
+	expect(result.value.outputs.occupancy).toBeInstanceOf(Map);
+	expect((result.value.outputs.occupancy as ReadonlyMap<string, string>).size).toBe(2);
+});
 
 test('the first registered operation exposes the shared plan-to-site pipeline', () => {
 	expect(architectureGraph.ids[0]).toBe('address-space');
@@ -156,6 +225,7 @@ test('the serialized architecture pipeline agrees with direct site, connection, 
 		direct
 	);
 	const gravity = runGravity(bearing.graph, bearing.loads, bearing.transfers);
+	const foundations = readFoundations(direct.site, direct.occupancy);
 	expect(connections.connections.length).toBeGreaterThan(0);
 	expect(gravity.reactedKN).toBeGreaterThan(0);
 
@@ -176,7 +246,8 @@ test('the serialized architecture pipeline agrees with direct site, connection, 
 			for (const finished of [evaluation.value, result.output]) {
 				expectMatchingSite(finished.outputs.site as ArchitectureSite, siteResult.value);
 				expect(finished.nodes.connect).toStrictEqual(connections);
-				expect(finished.nodes.bear).toStrictEqual({ layout, ...bearing });
+				expect(finished.nodes.bear).toStrictEqual({ layout, ...bearing, foundations });
+				expect(finished.outputs.foundations).toStrictEqual(foundations);
 				expect(finished.outputs.gravity).toStrictEqual(gravity);
 			}
 			return;

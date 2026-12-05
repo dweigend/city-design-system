@@ -1,3 +1,4 @@
+import type { AddressSpace } from '../../../lib/domain/address-space';
 import type { Occupancy } from '../../../lib/domain/module-body';
 import type { OccupancyEdits } from '../../../lib/world/architecture-graph';
 
@@ -5,11 +6,14 @@ import type { OccupancyEdits } from '../../../lib/world/architecture-graph';
 export function recordStudyEdits(
 	edits: OccupancyEdits,
 	before: Occupancy,
-	after: Occupancy
+	after: Occupancy,
+	space?: AddressSpace
 ): OccupancyEdits {
 	if (before === after) return edits;
 	const next = new Map(edits);
-	for (const cell of before.keys()) if (!after.has(cell)) next.set(cell, null);
-	for (const [cell, owner] of after) if (before.get(cell) !== owner) next.set(cell, owner);
+	const editable = (cell: string) => !space?.cell(cell)?.depth;
+	for (const cell of before.keys()) if (editable(cell) && !after.has(cell)) next.set(cell, null);
+	for (const [cell, owner] of after)
+		if (editable(cell) && before.get(cell) !== owner) next.set(cell, owner);
 	return next;
 }

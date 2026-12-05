@@ -1,0 +1,82 @@
+import { columnFootingWidthM, foundationDepthM } from '../../../config/architecture-growth';
+import type { Vec2 } from '../../core/geometry';
+import type { Part } from '../../core/object';
+import { encodeKey } from '../../core/ref';
+import { liesOnLevel } from '../../domain/city-volume';
+import type { Occupancy } from '../../domain/module-body';
+import type { ArchitectureSite } from '../architecture-site';
+import type { BearingLayout, StructureSite } from '../architecture-structure';
+
+/** Mirrors each occupied datum floor into its attached basement, with the same owner.
+ * The basement is derived anew from the ground footprint after every occupancy edit. */
+export function readFoundedOccupancy({ space, lattice }: ArchitectureSite, occupancy: Occupancy) {
+	const result = new Map(occupancy);
+	const { basementLevel } = lattice;
+	if (basementLevel === undefined) return result;
+	for (const id of occupancy.keys()) if (space.cell(id)?.level === basementLevel) result.delete(id);
+	for (const [id, owner] of occupancy) {
+		const cell = space.cell(id);
+		if (!cell) continue;
+		if (cell.level !== 0) continue;
+		for (const { across } of cell.faces)
+			if (across !== null && space.cell(across)?.level === basementLevel) result.set(across, owner);
+	}
+	return result;
+}
+
+/** Bearing pads follow the exposed lowest footprints (FORM-8, FORM-14). */
+export function readFoundations(
+	{ space, lattice }: Pick<StructureSite['site'], 'space' | 'lattice'>,
+	occupancy: Occupancy,
+	frame?: BearingLayout
+): Part[] {
+	const { datumZ, levelHeightM } = lattice;
+	const parts: Part[] = [];
+	const coveredFeet = frame && new Set<string>();
+	for (const id of occupancy.keys()) {
+		const cell = space.cell(id);
+		if (!cell || cell.level > 0) continue;
+		const top = datumZ - cell.depth * levelHeightM;
+		for (const face of cell.faces) {
+			if (
+				face.normal[2] >= 0 ||
+				(face.across !== null && occupancy.has(face.across)) ||
+				!face.loop.every((point) => liesOnLevel(point[2], top, levelHeightM))
+			)
+				continue;
+			if (coveredFeet) for (const joint of face.vertices) coveredFeet.add(joint);
+			const polygon = face.loop.toReversed().map(([x, y]): Vec2 => [x, y]);
+			parts.push({
+				id: encodeKey(['foundation', id, face.id]),
+				slot: 'foundation',
+				shape: { kind: 'prism', polygon, base: top - foundationDepthM, top }
+			});
+		}
+	}
+	if (frame && coveredFeet) parts.push(...readColumnFootings(frame, coveredFeet));
+	return parts;
+}
+
+function readColumnFootings(frame: BearingLayout, coveredFeet: ReadonlySet<string>) {
+	const parts: Part[] = [];
+	const half = columnFootingWidthM / /* Exact arithmetic: half the footing width. */ 2;
+	for (const {
+		id,
+		position: [x, y, top],
+		support
+	} of frame.joints) {
+		if (support === 'free' || coveredFeet.has(id)) continue;
+		const polygon = [
+			[x - half, y - half],
+			[x + half, y - half],
+			[x + half, y + half],
+			[x - half, y + half]
+		] as const;
+		parts.push({
+			id: encodeKey(['foundation', 'column', id]),
+			slot: 'foundation',
+			shape: { kind: 'prism', polygon, base: top - foundationDepthM, top }
+		});
+	}
+	return parts;
+}

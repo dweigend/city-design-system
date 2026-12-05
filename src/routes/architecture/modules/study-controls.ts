@@ -70,6 +70,14 @@ export function readAddressGroup(
 					]
 				: []),
 			{
+				id: 'basement',
+				label: 'Basement',
+				kind: 'boolean',
+				default: false,
+				value: study.basement,
+				onChange: (value: boolean) => study.setParameter('basement', value)
+			},
+			{
 				id: 'guide',
 				label: 'Grid guide',
 				kind: 'boolean',

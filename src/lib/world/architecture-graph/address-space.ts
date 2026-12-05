@@ -19,6 +19,8 @@ export type AddressSpaceParameters = Readonly<{
 	sizing: ArchitectureSizing;
 	/** Whole storeys above the plan, overriding its nominal height. */
 	storeys?: number;
+	/** Extends the occupied ground footprint by one addressed storey. */
+	basement?: boolean;
 }>;
 
 type AddressCheckpoint = Omit<ArchitectureSite, 'space'> & { provenance: SolidProvenance };
@@ -77,14 +79,18 @@ const addressCheckpoint = {
 export const addressSpaceOp = Object.freeze({
 	id: 'address-space' as const,
 	ports: Object.freeze({ inputs: Object.freeze(['plan']), outputs: Object.freeze(['site']) }),
-	version: '2',
+	version: '4',
 	portSpecs: {
 		inputs: [{ name: 'plan', kind: 'plan' }],
 		outputs: [{ name: 'site', kind: 'site' }]
 	},
 	checkpoint: addressCheckpoint,
-	run: (input, { lattice, sizing, storeys }) =>
-		createArchitectureSite(input, lattice, { ...sizing, storeys: storeys ?? sizing.storeys })
+	run: (input, { lattice, sizing, storeys, basement }) =>
+		createArchitectureSite(input, lattice, {
+			...sizing,
+			storeys: storeys ?? sizing.storeys,
+			basement: basement === true
+		})
 } satisfies Op<
 	PlanInput,
 	ArchitectureSite,

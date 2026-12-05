@@ -17,6 +17,8 @@ import { cleanFaces, closeSolid, prismFaces, type LatticeSolid } from './solid';
 export type CityLattice = Readonly<{
 	datumZ: number;
 	levelHeightM: number;
+	/** The optional band extruded from datum floor faces. Existing level labels stay independent. */
+	basementLevel?: number;
 	cells: readonly LatticeBay[];
 	faces: readonly BayFace[];
 	bayCorners: readonly LatticePoint[];

@@ -13,6 +13,10 @@ test('the module study paints every slot with a model material token', () => {
 	const slots = Object.entries(moduleStudySurfaces);
 	expect(slots.map(([slot]) => slot)).toEqual([
 		'plinth',
+		'upper-stratum',
+		'lower-stratum',
+		'foundation',
+		'basement',
 		'module',
 		'selected',
 		'unsupported',

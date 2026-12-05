@@ -1,3 +1,4 @@
+import type { Part } from '../../../lib/core/object';
 import type { FacePatch } from '../../../lib/domain/address-space';
 import { encodePair } from '../../../lib/core/ref';
 import { latticeVariants } from '../../../lib/domain/city-volume';
@@ -24,10 +25,14 @@ import {
 	type PortRef
 } from '../../../lib/domain/module-body';
 import { readStudyConnections } from './study-connections';
-import { createStudyObject } from './parts';
+import { createStudyObject, seatStudyBodies } from './parts';
 import type { Site } from './study-site';
 import { required } from '../../../lib/core/invariant';
-import { architectureGraph, type BearResult } from '../../../lib/world/architecture-graph';
+import {
+	architectureGraph,
+	readFoundations,
+	type BearResult
+} from '../../../lib/world/architecture-graph';
 import type { ConnectionSpec, FittedConnection } from '../../../lib/domain/module-connection';
 import type { GravityResult } from '../../../lib/domain/structure';
 import { readUnsupportedModules } from '../../../lib/world/architecture-structure';
@@ -49,6 +54,7 @@ export type StudyView = Readonly<{
 /** Connections, bearings and gravity of the built state, as the architecture pipeline returns them. */
 export type StudyRun = Readonly<{
 	connections: readonly FittedConnection[];
+	foundations?: readonly Part[];
 	layout: BearResult['layout'];
 	graph: BearResult['graph'];
 	loads: BearResult['loads'];
@@ -60,7 +66,7 @@ function spatialLattice(site: Site) {
 }
 
 function readStudyGrowth(site: Site, occupancy: Occupancy) {
-	const offered = readGrowthCells(site, occupancy);
+	const offered = readGrowthCells(site, occupancy).filter((id) => site.space.cell(id)?.depth === 0);
 	if (!spatialLattice(site)) return offered.map((cell) => readBodyPatches(site, [cell]));
 	return offered.map((cell) =>
 		site.space.boundary(cell).map((patch) => ({ ...patch, cell, inset: patch.loop }))
@@ -72,7 +78,7 @@ export function runStudy(
 	connectionSite: Parameters<typeof bear.run>[0]['site'],
 	state: Pick<StudyState, 'placed'>,
 	view: Pick<StudyView, 'suggestions' | 'system'>
-): StudyRun & { placed: readonly ConnectionSpec[] } {
+): StudyRun & { placed: readonly ConnectionSpec[]; foundations: BearResult['foundations'] } {
 	const { connections, placed } = readStudyConnections(
 		{ site: connectionSite, placed: state.placed },
 		view.suggestions
@@ -86,9 +92,14 @@ export function runStudy(
 export function readStudyGeometry(
 	site: Site,
 	occupancy: Occupancy,
-	bodies: readonly ModuleBody[] = readModuleBodies(site, occupancy)
+	bodies: readonly ModuleBody[] = readModuleBodies(site, occupancy),
+	foundations: readonly Part[] = readFoundations(site, occupancy)
 ) {
-	return { bodies, growth: readStudyGrowth(site, occupancy) };
+	return {
+		bodies: seatStudyBodies(bodies, foundations, site.lattice),
+		foundations,
+		growth: readStudyGrowth(site, occupancy)
+	};
 }
 
 type StudyGeometry = ReturnType<typeof readStudyGeometry>;
@@ -101,13 +112,14 @@ export function readStudy(
 	state: StudyState,
 	view: StudyView,
 	run?: StudyRun,
-	geometry = readStudyGeometry(site, state.occupancy)
+	geometry?: StudyGeometry
 ) {
 	const { occupancy } = state;
-	const { bodies, growth } = geometry;
-	const connectionSite = { site, occupancy, bodies };
-	const { connections, layout, graph, loads, gravity } =
+	const bodiesForStructure = geometry?.bodies ?? readModuleBodies(site, occupancy);
+	const connectionSite = { site, occupancy, bodies: bodiesForStructure };
+	const { connections, layout, graph, loads, gravity, foundations } =
 		run ?? runStudy(connectionSite, state, view);
+	const drawing = geometry ?? readStudyGeometry(site, occupancy, bodiesForStructure, foundations);
 	const loadPath = {
 		system: view.system,
 		graph,
@@ -115,7 +127,13 @@ export function readStudy(
 		gravity,
 		unsupported: readUnsupportedModules(layout, occupancy, gravity)
 	};
-	return { bodies, growth, connections, connectionSite, loadPath };
+	return {
+		...drawing,
+		foundations: foundations ?? drawing.foundations,
+		connections,
+		connectionSite,
+		loadPath
+	};
 }
 
 /** The lattice edges as endpoint pairs for the construction guide (GRID-8). */
@@ -165,9 +183,18 @@ function projectStudyFrame(
 	detail?: 'spatial'
 ) {
 	if (view.system !== 'frame') return [];
-	return detail === 'spatial'
-		? projectSpatialModuleFrame(study.loadPath.graph, study.bodies)
-		: projectStructure(study.loadPath.graph, { supportPlacement: 'above-ground' });
+	const { datumZ } = study.connectionSite.site.lattice;
+	const frame =
+		detail === 'spatial'
+			? projectSpatialModuleFrame(study.loadPath.graph, study.bodies)
+			: projectStructure(study.loadPath.graph, { supportPlacement: 'above-ground' });
+	// The section uses the solid basement envelope to show the subgrade load path.
+	if (!study.foundations.some(({ shape }) => shape.kind === 'prism' && shape.top < datumZ))
+		return frame;
+	return frame.map((part): Drawable => ({
+		...part,
+		section: { normal: [0, 0, -1], constant: datumZ }
+	}));
 }
 
 /** Frame members (frame system only), plinths, bodies, growth cells, connections, port
@@ -186,6 +213,10 @@ export function projectStudy(
 	const port = (ref?: PortRef) => (ref ? ports?.get(readPortKey(ref)) : undefined);
 	const object = createStudyObject({
 		parcels: site.parcels,
+		space: site.space,
+		datumZ: site.lattice.datumZ,
+		focusGround: site.kind === 'carrier' && !view.guide,
+		foundations: study.foundations,
 		bodies: study.bodies,
 		selected: view.selected,
 		unsupported: study.loadPath.unsupported,

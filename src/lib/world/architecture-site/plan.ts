@@ -35,6 +35,8 @@ export type ArchitectureSizing = Readonly<{
 	maxLevels?: number;
 	/** Unsigned seed of the spatial fields. */
 	spatialSeed?: number;
+	/** Adds a full addressed storey beneath the datum floor. */
+	basement?: boolean;
 }>;
 
 export type ArchitecturePlan = Readonly<{

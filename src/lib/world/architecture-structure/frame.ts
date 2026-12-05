@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../core/geometry';
-import { readLatticeBay, type CityLattice } from '../../domain/city-volume';
-import { createMemberGraph } from '../../domain/structure';
+import { liesOnLevel, readLatticeBay, type CityLattice } from '../../domain/city-volume';
+import { createMemberGraph, type StructuralMember } from '../../domain/structure';
 import { createCityStructure } from '../city-structure';
 import { defaults } from '../../../config/architecture-structure';
 import { readBayCells, type CellRef } from '../../domain/address-space';
@@ -30,37 +30,111 @@ function floorJoints(
 	);
 }
 
+/** The connected cellar deck transfers its grade contacts to the basement feet. */
+function readUnderpinning(
+	{ datumZ, levelHeightM, basementLevel }: CityLattice,
+	positions: ReadonlyMap<string, Vec3>,
+	members: readonly StructuralMember[],
+	deckMembers: ReadonlySet<string>
+) {
+	const below = datumZ + (basementLevel ?? 0) * levelHeightM;
+	const gradeJoints = new Set<string>();
+	const columns = new Set<string>();
+	const deck = new Map<string, string[]>();
+	const addDeckNeighbor = (from: string, to: string) => {
+		const neighbors = deck.get(from);
+		if (neighbors) neighbors.push(to);
+		else deck.set(from, [to]);
+	};
+	for (const { id, from, to } of members) {
+		const a = positions.get(from);
+		const b = positions.get(to);
+		if (!a || !b) continue;
+		const fromGrade = liesOnLevel(a[2], datumZ, levelHeightM);
+		const toGrade = liesOnLevel(b[2], datumZ, levelHeightM);
+		if (fromGrade && toGrade && deckMembers.has(id)) {
+			addDeckNeighbor(from, to);
+			addDeckNeighbor(to, from);
+		} else if (fromGrade && liesOnLevel(b[2], below, levelHeightM)) {
+			gradeJoints.add(from);
+			columns.add(id);
+		} else if (toGrade && liesOnLevel(a[2], below, levelHeightM)) {
+			gradeJoints.add(to);
+			columns.add(id);
+		}
+	}
+	// Set iteration also visits each newly reached deck joint.
+	for (const joint of gradeJoints)
+		for (const neighbor of deck.get(joint) ?? []) gradeJoints.add(neighbor);
+	return { gradeJoints, columns };
+}
+
+function readFrameColumns(
+	{ space, lattice }: StructureSite['site'],
+	occupancy: StructureSite['occupancy']
+) {
+	const top = new Map<string, number>();
+	const deckPlans = new Set<string>();
+	for (const id of occupancy.keys()) {
+		const cell = space.cell(id);
+		if (!cell) continue;
+		for (const plan of cell.planCells) {
+			top.set(plan, Math.max(top.get(plan) ?? -Infinity, cell.level));
+			if (cell.level === lattice.basementLevel) deckPlans.add(plan);
+		}
+	}
+	return { top, deckPlans };
+}
+
+function readUpperMembers(
+	site: StructureSite['site'],
+	bay: string,
+	top: ReadonlyMap<string, number>
+) {
+	const retained = new Set<string>();
+	const excluded = new Set<string>();
+	for (const cell of readBayCells(site.space, bay)) {
+		const inside = cell.planCells.every((plan) => cell.level <= (top.get(plan) ?? -Infinity));
+		for (const joint of cell.joints) (inside ? retained : excluded).add(joint);
+	}
+	const crossesExcluded = (joint: string) => excluded.has(joint) && !retained.has(joint);
+	return readLatticeBay(site.lattice, bay).members.filter(
+		({ from, to }) => !crossesExcluded(from) && !crossesExcluded(to)
+	);
+}
+
+function readFrameMembers(site: StructureSite['site'], occupancy: StructureSite['occupancy']) {
+	const { top, deckPlans } = readFrameColumns(site, occupancy);
+	const memberIds = new Set<string>();
+	const deckMembers = new Set<string>();
+	for (const { id, planCellId, level } of site.lattice.cells) {
+		if (level > (top.get(planCellId) ?? -Infinity)) continue;
+		if (level !== site.lattice.basementLevel) {
+			const aboveBasement = level === 0 && deckPlans.has(planCellId);
+			for (const member of readUpperMembers(site, id, top)) {
+				memberIds.add(member.id);
+				if (aboveBasement) deckMembers.add(member.id);
+			}
+			continue;
+		}
+		// A frame can carry a raised module on grade without excavating an empty basement.
+		const rooms = readBayCells(site.space, id).filter((cell) => occupancy.has(cell.id));
+		if (!rooms.length) continue;
+		const joints = new Set(rooms.flatMap((cell) => cell.joints));
+		for (const member of readLatticeBay(site.lattice, id).members)
+			if (joints.has(member.from) && joints.has(member.to)) memberIds.add(member.id);
+	}
+	return { memberIds, deckMembers, hasBasement: deckPlans.size > 0 };
+}
+
 /** Frame: the lattice members of every plan column holding a module, from the ground up to
  * its highest module (interpretation `frame`). Columns and module rims are primary (FORM-6);
  * ground joints are pinned feet (FORM-8). Modules rest on the joints under their cells. */
 export const frame: StructuralSystem = {
 	id: 'frame',
 	layout({ site, occupancy, bodies }) {
-		const { lattice, space } = site;
-		const top = new Map<string, number>();
-		for (const id of occupancy.keys()) {
-			const cell = space.cell(id);
-			if (!cell) continue;
-			for (const plan of cell.planCells)
-				top.set(plan, Math.max(top.get(plan) ?? -Infinity, cell.level));
-		}
-		const memberIds = new Set<string>();
-		for (const { id, planCellId, level } of lattice.cells) {
-			if (level > (top.get(planCellId) ?? -Infinity)) continue;
-			const bayCells = readBayCells(space, id);
-			const retainedJoints = new Set<string>();
-			const excludedJoints = new Set<string>();
-			for (const cell of bayCells) {
-				const retained = cell.planCells.every((plan) => cell.level <= (top.get(plan) ?? -Infinity));
-				for (const joint of cell.joints) (retained ? retainedJoints : excludedJoints).add(joint);
-			}
-			for (const member of readLatticeBay(lattice, id).members) {
-				const crossesExcluded =
-					(excludedJoints.has(member.from) && !retainedJoints.has(member.from)) ||
-					(excludedJoints.has(member.to) && !retainedJoints.has(member.to));
-				if (!crossesExcluded) memberIds.add(member.id);
-			}
-		}
+		const { lattice } = site;
+		const { memberIds, deckMembers, hasBasement } = readFrameMembers(site, occupancy);
 		const rims = new Set(
 			bodies.flatMap(({ patches }) =>
 				patches.flatMap(({ vertices }) =>
@@ -69,17 +143,26 @@ export const frame: StructuralSystem = {
 			)
 		);
 		const { graph } = readCityStructure(lattice);
-		const members = graph.members
-			.filter(({ id }) => memberIds.has(id))
-			.map((member) => {
-				const rim = rims.has(pairKey(member.from, member.to));
-				const primary = member.role === 'column' || rim;
-				return { ...member, primary, section: primary ? 'heavy' : 'light' };
-			});
-		const used = new Set(members.flatMap(({ from, to }) => [from, to]));
 		const positions = new Map(lattice.nodes.map(({ id, position }) => [id, position]));
+		const selected = graph.members.filter(({ id }) => memberIds.has(id));
+		const underpinned = hasBasement
+			? readUnderpinning(lattice, positions, selected, deckMembers)
+			: undefined;
+		const members = selected.map((member) => {
+			const role = underpinned?.columns.has(member.id) ? 'column' : member.role;
+			const primary = role === 'column' || rims.has(pairKey(member.from, member.to));
+			return { ...member, role, primary, section: primary ? 'heavy' : 'light' };
+		});
+		const used = new Set(members.flatMap(({ from, to }) => [from, to]));
 		return {
-			joints: graph.joints.filter(({ id }) => used.has(id)),
+			joints: graph.joints
+				.filter(({ id }) => used.has(id))
+				.map((joint) => {
+					if (!underpinned?.gradeJoints.has(joint.id)) return joint;
+					// Clipping roundoff must not tilt horizontal routes across the deck.
+					const [x, y] = joint.position;
+					return { ...joint, position: [x, y, lattice.datumZ] as Vec3, support: 'free' };
+				}),
 			members,
 			cellJoints: new Map(
 				[...occupancy.keys()].map((cell) => [cell, floorJoints(site, positions, cell)])

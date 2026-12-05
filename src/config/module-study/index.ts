@@ -110,11 +110,23 @@ export const settings = defineSettings({
 		meaning: 'Thickness of the port marker in front of its face',
 		rationale: 'A thin tab that reads as a socket on the body, not as a part.'
 	},
-	plinthDepthM: {
+	carrierSectionMarginM: {
+		value: 6,
+		unit: 'm',
+		meaning: 'Ground shown around either side of the occupied carrier footprint',
+		rationale: 'Keeps subsurface details readable at model scale on broad carrier grids.'
+	},
+	bearingStratumDepthM: {
 		value: 0.6,
 		unit: 'm',
-		meaning: 'Depth of the parcel plinth below the ground',
-		principle: 'FORM-8'
+		meaning: 'Thickness of the upper soil band beneath the pads',
+		principle: 'MAT-16'
+	},
+	lowerStratumDepthM: {
+		value: 0.85,
+		unit: 'm',
+		meaning: 'Thickness of the darker soil band beneath the bearing stratum',
+		principle: 'MAT-16'
 	},
 	clickSlopPx: {
 		value: 6,

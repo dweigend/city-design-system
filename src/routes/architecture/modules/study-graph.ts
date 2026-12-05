@@ -12,6 +12,7 @@ import { studySizing } from './study-site';
 export type StudyParameters = Readonly<{
 	lattice: AddressLatticeVariant;
 	storeys: number;
+	basement?: boolean;
 	steps: number;
 	suggestions: boolean;
 	system: string;
@@ -21,6 +22,7 @@ export type StudyParameters = Readonly<{
 export const parameterOps = Object.freeze({
 	lattice: 'address-space',
 	storeys: 'address-space',
+	basement: 'address-space',
 	steps: 'grow-along-axis',
 	suggestions: 'connect',
 	system: 'bear'
@@ -30,12 +32,13 @@ export const parameterOps = Object.freeze({
 export function createStudyDoc({
 	lattice,
 	storeys,
+	basement = false,
 	steps,
 	suggestions,
 	system
 }: StudyParameters): GraphDoc {
 	return createArchitecturePipelineDoc({
-		addressSpace: { lattice, sizing: studySizing, storeys },
+		addressSpace: { lattice, sizing: studySizing, storeys, basement },
 		growth: { steps, branchStoreys: defaults.growthBranchStoreys },
 		suggestions,
 		system
@@ -58,15 +61,36 @@ function withStudyLevelCap(node: GraphNode): GraphNode {
 	};
 }
 
-/** Restores the study's height cap on imported addressing nodes that predate it. */
+/** Restores the study height cap and upgrades foundation outputs of saved studies. */
 export function normalizeStudyDoc(doc: GraphDoc): GraphDoc {
-	return { ...doc, nodes: doc.nodes.map(withStudyLevelCap) };
+	const output = doc.outputs.foundations;
+	const layout = doc.outputs.layout;
+	const legacyFoundation =
+		!output ||
+		(output.port === 'foundations' &&
+			doc.nodes.some(({ id, op }) => id === output.node && op === 'occupied-site') &&
+			doc.edges.some(
+				({ from, to }) =>
+					from.node === output.node &&
+					from.port === 'structureSite' &&
+					to.node === layout?.node &&
+					to.port === 'site'
+			));
+	const bearingLayout =
+		layout?.port === 'layout' &&
+		doc.nodes.some(({ id, op }) => id === layout.node && op === 'bear');
+	const outputs =
+		legacyFoundation && bearingLayout
+			? { ...doc.outputs, foundations: { node: layout.node, port: 'foundations' } }
+			: doc.outputs;
+	return { ...doc, nodes: doc.nodes.map(withStudyLevelCap), outputs };
 }
 
 /** Study output that each shared setting shapes. */
 const parameterOutputs = Object.freeze({
 	lattice: 'site',
 	storeys: 'site',
+	basement: 'site',
 	steps: 'occupancy',
 	suggestions: 'connections',
 	system: 'layout'
@@ -98,6 +122,7 @@ export function readStudyParameters(
 ): StudyParameters {
 	const lattice = readSetting(doc, 'lattice');
 	const suggestions = readSetting(doc, 'suggestions');
+	const basement = readSetting(doc, 'basement');
 	const system = readSetting(doc, 'system');
 	return {
 		storeys: readNumber('storeys', readSetting(doc, 'storeys'), fallback.storeys),
@@ -105,6 +130,7 @@ export function readStudyParameters(
 		lattice: choices.lattices.includes(lattice as string)
 			? (lattice as AddressLatticeVariant)
 			: fallback.lattice,
+		basement: typeof basement === 'boolean' ? basement : (fallback.basement ?? false),
 		suggestions: typeof suggestions === 'boolean' ? suggestions : fallback.suggestions,
 		system: choices.systems.includes(system as string) ? (system as string) : fallback.system
 	};
@@ -125,7 +151,12 @@ export type ParameterChoices = Readonly<
 	Record<'lattice' | 'system', readonly Readonly<{ value: string; label: string }>[]>
 >;
 
-const parameterLabels = { lattice: 'Lattice', suggestions: 'Suggestions', system: 'Structure' };
+const parameterLabels = {
+	lattice: 'Lattice',
+	basement: 'Basement',
+	suggestions: 'Suggestions',
+	system: 'Structure'
+};
 
 /** Shared slider ranges for the sidebar and the graph node inspector. */
 export const studyNumberControls = {
@@ -169,7 +200,7 @@ export function readNodeParameters(
 				return [{ ...control, value: readNumber(key, params[key], control.default) }];
 			}
 			const label = parameterLabels[key];
-			if (key === 'suggestions')
+			if (key === 'suggestions' || key === 'basement')
 				return [{ id: key, label, kind: 'boolean', value: params[key] === true }];
 			return [
 				{ id: key, label, kind: 'choice', value: String(params[key]), options: choices[key] }

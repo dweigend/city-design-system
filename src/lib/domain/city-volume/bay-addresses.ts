@@ -27,8 +27,8 @@ export type BayRings = Readonly<{
 }>;
 
 export const bayId = (cell: string, level: number) => `${cell}/level/${level}`;
-const capId = (cell: string, level: number) => `cap/${bayId(cell, level)}`;
-const sideId = (edge: string, level: number) => `side/${edge}/level/${level}`;
+export const capId = (cell: string, level: number) => `cap/${bayId(cell, level)}`;
+export const sideId = (edge: string, level: number) => `side/${edge}/level/${level}`;
 
 /** Builds the canonical addresses and visits their ground-clamped rings in plan order. */
 export function bayAddresses(

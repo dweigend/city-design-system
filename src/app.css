@@ -298,6 +298,12 @@
 	--model-acrylic: var(--neutral-50);
 	--model-glow: var(--amber-50);
 	--model-ground: var(--neutral-50);
+	--model-section-grade: color-mix(in oklab, var(--ground-sand) 45%, var(--paper));
+	--model-section-upper: color-mix(in oklab, var(--ground-sand) 52%, var(--paper-3));
+	--model-section-lower: color-mix(in oklab, var(--sediment-bedrock) 42%, var(--paper-3));
+	--model-section-pad: color-mix(in oklab, var(--paper-3) 49%, var(--ink-3));
+	--model-section-room: color-mix(in oklab, var(--model-white) 76%, var(--sediment-bedrock));
+	--model-section-edge: var(--ink-3);
 	--model-lawn: oklch(from var(--leaf-200) l calc(c * 0.45) h);
 	--model-canopy: oklch(from var(--leaf-500) l calc(c * 0.45) h);
 	--alpha-acrylic: 0.72;
@@ -443,6 +449,12 @@
 	--model-acrylic: var(--neutral-400);
 	--model-glow: var(--amber-100);
 	--model-ground: var(--neutral-800);
+	--model-section-grade: var(--neutral-500);
+	--model-section-upper: var(--neutral-800);
+	--model-section-lower: var(--neutral-850);
+	--model-section-pad: color-mix(in oklab, var(--neutral-400) 70%, var(--neutral-500));
+	--model-section-room: color-mix(in oklab, var(--neutral-600) 75%, var(--neutral-700));
+	--model-section-edge: var(--neutral-150);
 	--model-lawn: oklch(from var(--leaf-500) l calc(c * 0.45) h);
 	--model-canopy: oklch(from var(--leaf-700) l calc(c * 0.45) h);
 	--step-1: calc(l + (0.25 - l) * 1) calc(c * 0.3) h;

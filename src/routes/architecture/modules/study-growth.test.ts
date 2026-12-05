@@ -154,7 +154,7 @@ test('manual address edits override growth and survive temporary clipping and gr
 	if (!decoded.ok) throw new Error(decoded.message);
 	expect(
 		readStudyParameters(decoded.value, settings, { lattices: ['box'], systems: ['frame'] })
-	).toEqual({ ...settings, storeys: 2 });
+	).toEqual({ ...settings, storeys: 2, basement: false });
 });
 
 test('a nested plan grows from a named column and keeps a seed owner at the same cell', () => {

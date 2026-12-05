@@ -103,7 +103,7 @@ function readCells(
 			id,
 			bay,
 			level: owner.level,
-			depth: /* Exact arithmetic: above-ground cells have zero bands below ground. */ 0,
+			depth: Math.max(0, -owner.level),
 			faces: patches.value,
 			joints: ids,
 			planCells: Object.freeze([...source.planCells]),

@@ -3,6 +3,7 @@ import { spatialLatticeConfig } from '../../../config/spatial-lattice';
 import { createCatalog } from '../../core/catalog';
 import type { Vec3 } from '../../core/geometry';
 import { antiprism } from './antiprism';
+import { addBasementBand } from './basement';
 import { validateColumns, type StructuralColumn } from './columns';
 import { diagrid } from './diagrid';
 import { columnPlanes, levelHeight, requireLevelSpacing } from './foundation';
@@ -88,18 +89,22 @@ export function createCityLattice(
 	{
 		levelHeightM = levelHeight,
 		maxLevels = cityVolumeConfig.maximumColumnLevels,
-		spatialSeed = spatialLatticeConfig.spatialSeed
+		spatialSeed = spatialLatticeConfig.spatialSeed,
+		basement = false
 	}: Readonly<{
 		levelHeightM?: number;
 		maxLevels?: number;
 		spatialSeed?: number;
+		/** Adds one storey below the exposed floors at the datum. */
+		basement?: boolean;
 	}> = {}
 ): CityLattice {
 	if (!Number.isFinite(datumZ)) throw new RangeError('Expected a finite city datum');
 	requireLevelSpacing(levelHeightM);
 	validateColumns(columns, maxLevels);
 	for (const column of columns) columnPlanes(column, datumZ, levelHeightM);
-	if (isSpatialLatticeVariant(variant))
-		return createSpatialLattice(columns, datumZ, variant, levelHeightM, spatialSeed);
-	return createLattice(columns, datumZ, variant, levelHeightM);
+	const lattice = isSpatialLatticeVariant(variant)
+		? createSpatialLattice(columns, datumZ, variant, levelHeightM, spatialSeed)
+		: createLattice(columns, datumZ, variant, levelHeightM);
+	return basement ? addBasementBand(lattice) : lattice;
 }

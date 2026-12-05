@@ -229,6 +229,25 @@ export const settings = defineSettings({
 		meaning: 'Membrane side light offset',
 		rationale: 'Retains a quiet membrane color.'
 	},
+	sectionFillOpacity: {
+		value: 0.12,
+		unit: 'ratio',
+		meaning: 'Opacity of the grade and excavated soil envelope',
+		principle: 'MAT-16',
+		rationale: 'The datum stays legible while the basement and bearing pads show through it.'
+	},
+	sectionStrokeOpacity: {
+		value: 0.55,
+		unit: 'ratio',
+		meaning: 'Opacity of the edge along the exposed ground datum',
+		principle: 'MAT-6'
+	},
+	sectionStrokePx: {
+		value: 1,
+		unit: 'px',
+		meaning: 'Fine edge weight of the ground datum and soil strata',
+		principle: 'MAT-4'
+	},
 	moduleGhostOpacity: {
 		value: 0.12,
 		unit: 'ratio',
@@ -411,3 +430,13 @@ export const tubeSupports = [
 	['east-abutment', [13.5, 0, 2.35], [3, 5, 4.7]],
 	['center-pier', [0, 1.6, 1.9], [0.65, 0.65, 3.8]]
 ] as const;
+
+/** Theme palette tokens for the ground section and its structures (MAT-1, MAT-16). */
+export const moduleSectionPalette = {
+	grade: '--model-section-grade',
+	upper: '--model-section-upper',
+	lower: '--model-section-lower',
+	foundation: '--model-section-pad',
+	basement: '--model-section-room',
+	edge: '--model-section-edge'
+} as const;

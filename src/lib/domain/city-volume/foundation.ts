@@ -1,5 +1,6 @@
 import type { Vec3 } from '../../core/geometry';
 import { cityVolumeConfig } from '../../../config/city-volume';
+import { spatialLatticeConfig } from '../../../config/spatial-lattice';
 
 /** Default number of fine storeys per structural level. */
 export const storeysPerLevel = cityVolumeConfig.storeysPerLevel;
@@ -80,6 +81,11 @@ export function requireLevelSpacing(levelHeightM: number) {
 /** Elevation of one level on the common grid. */
 export function planeElevation(datumZ: number, level: number, levelHeightM: number) {
 	return datumZ + levelHeightM * level;
+}
+
+/** Whether an elevation lies on a level plane to the lattice clipping tolerance. */
+export function liesOnLevel(z: number, elevation: number, levelHeightM: number) {
+	return Math.abs(z - elevation) <= spatialLatticeConfig.intersectionTolerance * levelHeightM;
 }
 
 /** Interns ground-clamped corners by plan vertex and level for one lattice build. */

@@ -2,6 +2,7 @@ import {
 	crossProduct,
 	displacement,
 	dotProduct,
+	bounds,
 	scaled,
 	sum,
 	type Vec3
@@ -12,15 +13,20 @@ import {
 	type ObjectPort,
 	type Part
 } from '../../../lib/core/object';
+import { liesOnLevel, type CityLattice } from '../../../lib/domain/city-volume';
 import type { Parcel } from '../../../lib/domain/cell-space';
 import { defaults } from '../../../config/module-study';
-import { readLoopCenter } from '../../../lib/domain/address-space';
+import { readLoopCenter, type AddressSpace } from '../../../lib/domain/address-space';
 import type { FittedConnection } from '../../../lib/domain/module-connection';
 import type { BodyPatch, ModuleBody, PortRole } from '../../../lib/domain/module-body';
 
 /** Geometry slots of the study; scene-side surfaces assign color and material. */
 export const moduleSlots = [
 	'plinth',
+	'upper-stratum',
+	'lower-stratum',
+	'foundation',
+	'basement',
 	'module',
 	'selected',
 	'unsupported',
@@ -42,9 +48,7 @@ function addFan(mesh: Mesh, loop: readonly Vec3[]) {
 }
 
 /** The outward faces of a body as one mesh. */
-export function bodyMesh(
-	patches: readonly Pick<BodyPatch, 'inset' | 'vertices' | 'triangles'>[]
-): Mesh {
+export function bodyMesh(patches: readonly BodyPatch[]): Mesh {
 	const mesh: Mesh = { positions: [], indices: [] };
 	for (const { inset, vertices, triangles } of patches) {
 		const start = mesh.positions.length / 3;
@@ -96,6 +100,10 @@ const meshPart = (id: string, slot: Slot, { positions, indices }: Mesh): Part =>
  * markers. */
 export type StudyScene = Readonly<{
 	parcels: readonly Parcel[];
+	space: AddressSpace;
+	datumZ: number;
+	focusGround: boolean;
+	foundations: readonly Part[];
 	bodies: readonly ModuleBody[];
 	selected?: string;
 	unsupported: ReadonlySet<string>;
@@ -110,23 +118,91 @@ function bodySlot(scene: StudyScene, id: string): Slot {
 	return id === scene.selected ? 'selected' : 'module';
 }
 
-/** Plinths, module bodies, growth cells, connections and port markers as one placeable object
- * with named slots. */
+function groundSection(scene: StudyScene) {
+	const bearingZ = scene.foundations.reduce(
+		(z, part) => (part.shape.kind === 'prism' ? Math.min(z, part.shape.base) : z),
+		scene.datumZ - defaults.bearingStratumDepthM
+	);
+	const seamZ = bearingZ - defaults.bearingStratumDepthM;
+	const bands = [
+		['plinth', bearingZ, scene.datumZ],
+		['upper-stratum', seamZ, bearingZ],
+		['lower-stratum', seamZ - defaults.lowerStratumDepthM, seamZ]
+	] as const;
+	const occupied = scene.focusGround
+		? bounds(scene.bodies.flatMap(({ patches }) => patches.flatMap(({ loop }) => loop)))
+		: undefined;
+	return scene.parcels.flatMap(({ id, corners }) => {
+		const ring = corners.map(({ position }) => position);
+		const x = ring.map(([x]) => x);
+		const y = ring.map(([, y]) => y);
+		const margin = defaults.carrierSectionMarginM;
+		const polygon = occupied
+			? rectangle(
+					Math.max(Math.min(...x), occupied.min[0] - margin),
+					Math.max(Math.min(...y), occupied.min[1] - margin),
+					Math.min(Math.max(...x), occupied.max[0] + margin),
+					Math.min(Math.max(...y), occupied.max[1] + margin)
+				)
+			: ring;
+		return bands.map(([slot, base, top]): Part => ({
+			id: `${slot}/${id}`,
+			slot,
+			shape: { kind: 'prism', polygon, base, top }
+		}));
+	});
+}
+
+function rectangle(west: number, south: number, east: number, north: number) {
+	return [
+		[west, south],
+		[east, south],
+		[east, north],
+		[west, north]
+	] as const;
+}
+
+function bodyParts(scene: StudyScene, { id, patches }: ModuleBody) {
+	const below: BodyPatch[] = [];
+	const above: BodyPatch[] = [];
+	for (const patch of patches)
+		((scene.space.cell(patch.cell)?.depth ?? 0) > 0 ? below : above).push(patch);
+	return [
+		...(above.length ? [meshPart(`module/${id}`, bodySlot(scene, id), bodyMesh(above))] : []),
+		...(below.length ? [meshPart(`basement/${id}`, 'basement', bodyMesh(below))] : [])
+	];
+}
+
+/** Seats the shared drawing and picking geometry on its bearing planes. */
+export function seatStudyBodies(
+	bodies: readonly ModuleBody[],
+	foundations: readonly Part[],
+	{ datumZ, levelHeightM }: Pick<CityLattice, 'datumZ' | 'levelHeightM'>
+): readonly ModuleBody[] {
+	if (!foundations.length) return bodies;
+	const planes = new Set([datumZ]);
+	for (const { shape } of foundations) if (shape.kind === 'prism') planes.add(shape.top);
+	const elevations = [...planes];
+	return bodies.map((body) => ({
+		...body,
+		patches: body.patches.map((patch) => ({
+			...patch,
+			inset: patch.inset.map((point, index): Vec3 => {
+				const z = elevations.find((plane) =>
+					liesOnLevel(patch.loop[index][2], plane, levelHeightM)
+				);
+				return z === undefined ? point : [point[0], point[1], z];
+			})
+		}))
+	}));
+}
+
+/** Soil strata, founded module bodies, growth cells, connections and port markers. */
 export function createStudyObject(scene: StudyScene) {
 	const parts: Part[] = [
-		...scene.parcels.map(({ id, corners, baseZ }) => ({
-			id: `plinth/${id}`,
-			slot: 'plinth' as const,
-			shape: {
-				kind: 'prism' as const,
-				polygon: corners.map(({ position }) => position),
-				base: baseZ - defaults.plinthDepthM,
-				top: baseZ
-			}
-		})),
-		...scene.bodies.map(({ id, patches }) =>
-			meshPart(`module/${id}`, bodySlot(scene, id), bodyMesh(patches))
-		),
+		...groundSection(scene),
+		...scene.foundations,
+		...scene.bodies.flatMap((body) => bodyParts(scene, body)),
 		...scene.growth.map((patches, i) => meshPart(`ghost/${i}`, 'ghost', bodyMesh(patches))),
 		...scene.connections.map(({ spec, fit }) =>
 			meshPart(spec.id, spec.kind === 'gangway' ? 'gangway' : 'collar', loftMesh(fit.from, fit.to))

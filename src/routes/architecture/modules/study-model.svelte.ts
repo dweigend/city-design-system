@@ -29,6 +29,7 @@ export const subdivisions = ['none', ...parcelSubdivisionChoices] as const;
 const initialParameters: StudyParameters = {
 	lattice: defaultLattice,
 	storeys: defaults.defaultStoreys,
+	basement: false,
 	steps: defaults.defaultGrowthSteps,
 	suggestions: true,
 	system: structuralSystems.ids[0]
@@ -70,6 +71,7 @@ export class ModuleStudy {
 
 	readonly parameters = $derived(readStudyParameters(this.doc, initialParameters, choices));
 	readonly lattice = $derived(this.parameters.lattice);
+	readonly basement = $derived(this.parameters.basement ?? false);
 	readonly system = $derived(this.parameters.system);
 	readonly suggestions = $derived(this.parameters.suggestions);
 	readonly #steps = $derived(this.parameters.steps);
@@ -102,8 +104,14 @@ export class ModuleStudy {
 	readonly #presetSite = $derived.by(() => {
 		if (this.#mode === 'grown') return undefined;
 		// Preset ownership is allocated at its design height, even when the view is clipped.
-		const doc = setStudyParameter(this.doc, 'storeys', defaults.defaultStoreys);
-		const canonical = setStudyParameter(this.canonicalDoc, 'storeys', defaults.defaultStoreys);
+		const presetDoc = (doc: GraphDoc) =>
+			setStudyParameter(
+				setStudyParameter(doc, 'storeys', defaults.defaultStoreys),
+				'basement',
+				false
+			);
+		const doc = presetDoc(this.doc);
+		const canonical = presetDoc(this.canonicalDoc);
 		const addressed = this.#runner.readSite(doc, this.#plan, canonical);
 		return addressed.ok ? addressed.value : this.#rawSite;
 	});
@@ -151,7 +159,9 @@ export class ModuleStudy {
 	});
 	readonly #occupancy = $derived(this.current.state.occupancy);
 	readonly #bodies = $derived(this.run?.bodies);
-	readonly geometry = $derived(readStudyGeometry(this.site, this.#occupancy, this.#bodies));
+	readonly geometry = $derived(
+		readStudyGeometry(this.site, this.#occupancy, this.#bodies, this.run?.foundations)
+	);
 	readonly diagnostics = $derived.by(() => {
 		if (!this.#liveSite.ok) return [readStudyDiagnostic(this.#liveSite)];
 		return this.#liveRun.ok ? [] : [readStudyDiagnostic(this.#liveRun)];
@@ -183,7 +193,12 @@ export class ModuleStudy {
 			key: this.#sessionKey,
 			[this.#mode]: {
 				selection,
-				edits: recordStudyEdits(this.#edits, previous.occupancy, state.occupancy),
+				edits: recordStudyEdits(
+					this.#edits,
+					previous.occupancy,
+					state.occupancy,
+					this.#rawSite.space
+				),
 				placed: state.placed === previous.placed ? this.#session?.placed : state.placed,
 				counter: state.counter
 			}

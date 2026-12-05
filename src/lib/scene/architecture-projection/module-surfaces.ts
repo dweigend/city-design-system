@@ -1,14 +1,35 @@
 import type { PlaceableObject } from '../../core/object';
 import { defaults as spatialDefaults } from '../../../config/spatial-module-presentation';
-import { defaults } from '../../../config/architecture-study';
+import { defaults, moduleSectionPalette } from '../../../config/architecture-study';
 import { resolveSurfaces, type Drawable, type SurfaceAssignment } from '../surface';
+
+const sectionStroke = {
+	color: moduleSectionPalette.edge,
+	width: defaults.sectionStrokePx,
+	opacity: defaults.sectionStrokeOpacity,
+	hidden: /* Exact arithmetic: an occluded section line has zero opacity. */ 0
+} as const;
 
 /** Color and finish of the module-study slots: a white module body, a yellow selected body, a
  * red body without bearing, a clear cell offered for growth, an orange collar at every placed
  * joint (FORM-5), a cork gangway, a blue port picked as the first end and a red port that did
  * not fit. */
 export const moduleStudySurfaces = {
-	plinth: { color: '--model-ground', finish: 'matte' },
+	plinth: { color: moduleSectionPalette.grade, finish: 'matte', stroke: sectionStroke },
+	'upper-stratum': {
+		color: moduleSectionPalette.upper,
+		finish: 'matte',
+		preserveColor: true,
+		stroke: sectionStroke
+	},
+	'lower-stratum': {
+		color: moduleSectionPalette.lower,
+		finish: 'matte',
+		preserveColor: true,
+		stroke: sectionStroke
+	},
+	foundation: { color: moduleSectionPalette.foundation, finish: 'matte', preserveColor: true },
+	basement: { color: moduleSectionPalette.basement, finish: 'matte', preserveColor: true },
 	module: { color: '--model-white', finish: 'matte', preserveColor: true },
 	selected: { color: '--model-yellow', finish: 'matte', preserveColor: true },
 	unsupported: { color: '--model-red', finish: 'matte', preserveColor: true },
@@ -21,10 +42,17 @@ export const moduleStudySurfaces = {
 
 /** Paints the module-study object: its slots get their surfaces and growth cells stay faint. */
 export function projectModuleStudyParts(object: PlaceableObject): Drawable[] {
-	const ghosts = new Set(object.parts.flatMap(({ id, slot }) => (slot === 'ghost' ? [id] : [])));
-	return resolveSurfaces(object, moduleStudySurfaces).map((part) =>
-		ghosts.has(part.id) ? { ...part, fillAlpha: defaults.moduleGhostOpacity } : part
+	const opacity = new Map(
+		object.parts.flatMap(({ id, slot }) => {
+			if (slot === 'ghost') return [[id, defaults.moduleGhostOpacity] as const];
+			if (slot === 'plinth') return [[id, defaults.sectionFillOpacity] as const];
+			return [];
+		})
 	);
+	return resolveSurfaces(object, moduleStudySurfaces).map((part) => {
+		const fillAlpha = opacity.get(part.id);
+		return fillAlpha === undefined ? part : { ...part, fillAlpha };
+	});
 }
 
 /** Draws the exposed boundary of adjacent empty spatial cells as a faint hairline. */

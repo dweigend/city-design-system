@@ -1,4 +1,5 @@
 import { readConnectionKey } from '../../../lib/domain/module-connection';
+import { readFoundedOccupancy } from '../../../lib/world/architecture-graph';
 import type { StudyState } from './example';
 import {
 	moduleOccupancy,
@@ -35,9 +36,20 @@ export function clickModule(site: Site, session: StudySession, hit?: StudyHit): 
 		return { state: settle(site, state, added), selected: added.module };
 	}
 	if (hit.module !== session.selected) return { state, selected: hit.module };
-	const removed = moduleOccupancy.removeCell(site, state.occupancy, hit.cell, state.counter);
-	const stays = [...removed.occupancy.values()].includes(hit.module);
-	return { state: settle(site, state, removed), selected: stays ? hit.module : undefined };
+	const cell = site.space.cell(hit.cell);
+	const editable = cell?.depth
+		? cell.faces.find(({ across }) => across !== null && site.space.cell(across)?.level === 0)
+				?.across
+		: hit.cell;
+	if (!editable) return session;
+	// A derived basement must disappear before removeCell decides which owners split.
+	const occupied = new Map(state.occupancy);
+	for (const { across } of site.space.boundary(editable))
+		if (across !== null && (site.space.cell(across)?.depth ?? 0) > 0) occupied.delete(across);
+	const removed = moduleOccupancy.removeCell(site, occupied, editable, state.counter);
+	const next = settle(site, state, removed);
+	const stays = [...next.occupancy.values()].includes(hit.module);
+	return { state: next, selected: stays ? hit.module : undefined };
 }
 
 /** The state after an occupancy change: placed connections that no longer fit are dropped at
@@ -45,8 +57,9 @@ export function clickModule(site: Site, session: StudySession, hit?: StudyHit): 
 function settle(
 	site: Site,
 	state: StudyState,
-	{ occupancy, counter }: Pick<StudyState, 'occupancy' | 'counter'>
+	{ occupancy: edited, counter }: Pick<StudyState, 'occupancy' | 'counter'>
 ): StudyState {
+	const occupancy = readFoundedOccupancy(site, edited);
 	const bodies = readModuleBodies(site, occupancy);
 	const { placed } = readStudyConnections({
 		site: { site, occupancy, bodies },

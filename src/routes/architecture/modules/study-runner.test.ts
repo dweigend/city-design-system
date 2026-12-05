@@ -91,6 +91,20 @@ test('a site output wired to a port of another kind is declared before any evalu
 	expect(study.draw).not.toThrow();
 });
 
+test('normalizing an import preserves a foundation output wired to occupancy', () => {
+	const doc = normalizeStudyDoc(rewire(canonical, 'foundations', 'occupied-site', 'occupancy'));
+	const { liveRun } = readStudy(doc);
+	expect(liveRun.ok).toBe(false);
+	if (liveRun.ok) return;
+	expect(liveRun).toMatchObject({
+		ok: false,
+		code: 'output-kind-mismatch',
+		outputName: 'foundations',
+		nodeId: 'occupied-site',
+		port: 'occupancy'
+	});
+});
+
 test('every study output wired to another kind falls back without throwing', () => {
 	for (const output of ['layout', 'graph', 'loads', 'gravity']) {
 		const study = readStudy(rewire(canonical, output, 'connect', 'connections'));

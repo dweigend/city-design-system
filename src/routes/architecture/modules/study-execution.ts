@@ -48,9 +48,11 @@ export function runOccupiedStudy(
 	view: Pick<StudyView, 'system' | 'suggestions'>
 ) {
 	const bodies = readBodySnapshot(structureSite.bodies);
+	const result = runStudy({ ...structureSite, bodies }, { placed: structuredClone(placed) }, view);
 	return {
-		...runStudy({ ...structureSite, bodies }, { placed: structuredClone(placed) }, view),
+		...result,
 		occupancy: new Map(occupancy),
+		foundations: structuredClone(result.foundations),
 		bodies
 	};
 }
