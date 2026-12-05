@@ -11,7 +11,7 @@ import {
 	type Occupancy
 } from '../../domain/module-body';
 import { carrierShowcaseOp, sculptPreset } from './showcase';
-import { connectOp } from './operations';
+import { connectOp } from '../architecture-graph';
 import type { Site } from './study-site';
 
 /** What the designer has built: the occupancy, the connections placed directly and the module
@@ -52,28 +52,33 @@ function occupyBay(
 		occupancy.set(id, module);
 }
 
+const grade = /* Exact arithmetic: grade level. */ 0;
+const firstStorey = /* Exact arithmetic: level above grade. */ 1;
+const secondStorey = /* Exact arithmetic: second level above grade. */ 2;
+
 function nestedExample(site: Site, occupancy: Map<CellRef, string>) {
 	const byId = new Map(site.columns.map((column) => [column.planCellId, column]));
 	for (const { planCellId: a, neighbors } of site.columns) {
 		const parcel = site.parcelsByPlanCell.get(a)?.[0];
 		const b = neighbors.find((id) => id !== null && site.parcelsByPlanCell.get(id)?.[0] !== parcel);
 		if (!b) continue;
-		occupyBay(site, occupancy, a, 0, 'm1');
-		occupyBay(site, occupancy, b, 0, 'm2');
-		for (const level of [1, 2]) {
+		occupyBay(site, occupancy, a, grade, 'm1');
+		occupyBay(site, occupancy, b, grade, 'm2');
+		for (const level of [firstStorey, secondStorey]) {
 			occupyBay(site, occupancy, a, level, 'm3');
 			occupyBay(site, occupancy, b, level, 'm3');
 		}
 		const hanging = neighbors.find(
 			(id) => id !== null && site.parcelsByPlanCell.get(id)?.[0] === parcel
 		);
-		if (hanging) occupyBay(site, occupancy, hanging, 1, 'm4');
+		if (hanging) occupyBay(site, occupancy, hanging, firstStorey, 'm4');
 		const tower = byId
 			.get(b)
 			?.neighbors.find(
 				(id) => id !== null && id !== a && site.parcelsByPlanCell.get(id)?.[0] !== parcel
 			);
-		if (tower) for (const level of [0, 1]) occupyBay(site, occupancy, tower, level, 'm5');
+		if (tower)
+			for (const level of [grade, firstStorey]) occupyBay(site, occupancy, tower, level, 'm5');
 		return;
 	}
 	for (const [id, owner] of readShowcase(site)) occupancy.set(id, owner);

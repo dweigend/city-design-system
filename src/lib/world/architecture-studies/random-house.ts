@@ -1,7 +1,7 @@
 import { randomHouse } from '../../../config/architecture-growth';
 import { defaults, defaultPlanGrid } from '../../../config/module-study';
 import type { Op } from '../../core/dataflow';
-import { bearOp } from './operations';
+import { bearOp } from '../architecture-graph';
 import { studyVersion } from './study-recipe';
 import { createStudyPlan, studySizing } from './study-site';
 import { required } from '../../core/invariant';
@@ -18,8 +18,8 @@ import {
 	addressSpaceOp,
 	createAddressSpaceRunner,
 	type AddressSpaceParameters
-} from './address-space';
-import { readAddressStoreyCap } from './address-budget';
+} from '../architecture-graph';
+import { readAddressStoreyCap } from '../architecture-graph';
 import { readHouse } from './house-bearing';
 import { drawAnchor, drawFootprint } from './house-footprint';
 

@@ -5,13 +5,12 @@ import {
 } from '../../../lib/domain/module-body';
 import type { GraphDoc } from '../../../lib/core/dataflow';
 import {
-	readHouseSeed,
 	readEditedOccupancy,
 	createBodyPlacementDoc,
-	readBodyPlacementEdit,
 	type BodyModelNode,
 	type OccupancyEdits
 } from '../../../lib/world/architecture-graph';
+import { readHouseSeed, readStudyPlacementEdit } from '../../../lib/world/architecture-studies';
 import { structuralSystems } from '../../../lib/world/architecture-structure';
 import {
 	latticeChoices,
@@ -308,17 +307,18 @@ export class ModuleStudy {
 	 * its calm model look, so the default target is not highlighted (#296). */
 	readonly markedBodyId = $derived.by(() => {
 		if (this.current.selected) return this.current.selected;
-		const ids = new Set(this.geometry.bodies.map(({ id }) => id));
-		return readPlacements(this.doc).findLast(({ body }) => ids.has(body))?.body;
+		const { bodies } = this.geometry;
+		return readPlacements(this.doc).findLast(({ body }) => bodies.some(({ id }) => id === body))
+			?.body;
 	});
-	readonly #graphNodes = $derived.by(() => {
+	readonly graphNodes = $derived.by(() => {
 		const run = this.#liveRun;
 		return run.ok && 'graphNodes' in run.value ? run.value.graphNodes : undefined;
 	});
 	readonly #bodyEdit = $derived(
 		this.bodyId === undefined
 			? undefined
-			: readBodyPlacementEdit(this.doc, this.bodyId, this.#graphNodes)
+			: readStudyPlacementEdit(this.doc, this.bodyId, this.graphNodes)
 	);
 	readonly bodyShape = $derived(this.#bodyEdit?.placement ?? bodyPlacementDefaults);
 	readonly bodyFrame = $derived(this.#bodyEdit?.frame);
@@ -333,7 +333,7 @@ export class ModuleStudy {
 	readFrameDoc(change: Partial<Pick<BodyFrameParameters, 'offsetM' | 'yawRad'>>): GraphDoc {
 		const body = this.geometry.bodies.find(({ id }) => id === this.bodyId);
 		if (!body) return this.doc;
-		return createFrameEditDoc(this.doc, body, this.bodyFrame, change, this.#graphNodes);
+		return createFrameEditDoc(this.doc, body, this.bodyFrame, change, this.graphNodes);
 	}
 
 	setBodyShape(shape: Pick<BodyPlacementParameters, 'fill' | 'setbackM'>) {

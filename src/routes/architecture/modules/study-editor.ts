@@ -12,10 +12,11 @@ import type {
 } from '../../../lib/ui/graph-editor';
 import { readConnectionIssue } from '../../../lib/ui/graph-editor';
 import {
-	architecturePipelineRegistry,
+	architectureStudyRegistry,
 	createArchitectureNode,
+	readNodeDescription,
 	readNodeLabel
-} from '../../../lib/world/architecture-graph';
+} from '../../../lib/world/architecture-studies';
 import { setEditorParameter } from './study-graph';
 import { readLiveNodes } from './study-runner';
 
@@ -178,7 +179,7 @@ export function applyStudyChange(doc: GraphDoc, change: GraphEditorChange, kinds
 }
 
 function readPorts(doc: GraphDoc, node: GraphNode) {
-	const op = architecturePipelineRegistry.get(node.op);
+	const op = architectureStudyRegistry.get(node.op);
 	const specs = op?.portSpecs;
 	if (specs) {
 		const showsDocks =
@@ -243,6 +244,7 @@ export function readEditorGraph(
 	const opNodes = doc.nodes.map((node): GraphEditorNode => ({
 		id: opNodeId(node.id),
 		label: readNodeLabel(node),
+		description: readNodeDescription(node.op)?.description,
 		op: node.op,
 		position: node.position,
 		...readPorts(doc, node),

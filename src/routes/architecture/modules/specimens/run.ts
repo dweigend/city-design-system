@@ -4,10 +4,8 @@ import type { PlaceableObject } from '../../../../lib/core/object';
 import { readModuleBodies, type Occupancy } from '../../../../lib/domain/module-body';
 import type { ConnectionSpec } from '../../../../lib/domain/module-connection';
 import type { MemberGraph } from '../../../../lib/domain/structure';
-import {
-	createArchitectureGraphEvaluator,
-	type BearResult
-} from '../../../../lib/world/architecture-graph';
+import { type BearResult } from '../../../../lib/world/architecture-graph';
+import { createArchitectureStudyEvaluator } from '../../../../lib/world/architecture-studies';
 import type { ResolvedDockBearing } from '../../../../lib/world/architecture-structure';
 import type { ArchitectureSite } from '../../../../lib/world/architecture-site';
 import type { StudyRun } from '../projection';
@@ -78,7 +76,7 @@ function readOutputNames(doc: GraphDoc, specimen: StudySpecimen) {
 /** Addresses the specimen plan through its own graph, occupies the massing and resolves the
  * stair's level ports, so the document carries concrete module and socket addresses. */
 export function prepareSpecimen(specimen: StudySpecimen): PreparedSpecimen {
-	const evaluator = createArchitectureGraphEvaluator();
+	const evaluator = createArchitectureStudyEvaluator();
 	const plan = { revision: specimen.id, value: createSpecimenPlan(specimen) };
 	const draft = readUpstreamDoc(createSpecimenDoc(specimen), 'site');
 	if (!draft) throw new RangeError('A specimen document needs a site output');

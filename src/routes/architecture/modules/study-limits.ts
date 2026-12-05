@@ -1,6 +1,6 @@
 import type { GraphDoc } from '../../../lib/core/dataflow';
 import type { GraphEditorChange } from '../../../lib/ui/graph-editor';
-import { readNodeParameters } from '../../../lib/world/architecture-graph';
+import { readNodeParameters } from '../../../lib/world/architecture-studies';
 import { applyStudyChange, readEditorRef } from './study-editor';
 
 /** The requested value when it is valid. Otherwise the valid value nearest to it on the step
@@ -34,14 +34,17 @@ export function applyLimitedChange(
 	doc: GraphDoc,
 	change: GraphEditorChange,
 	kinds: Parameters<typeof applyStudyChange>[2],
-	valid?: (doc: GraphDoc) => boolean
+	valid?: (doc: GraphDoc) => boolean,
+	results?: Readonly<Record<string, unknown>>
 ): GraphDoc {
 	const next = applyStudyChange(doc, change, kinds);
 	if (!valid || change.kind !== 'parameter' || typeof change.value !== 'number') return next;
 	if (next === doc || valid(next) || !valid(doc)) return next;
 	const ref = readEditorRef(change.nodeId);
 	const node = ref?.kind === 'op' ? doc.nodes.find(({ id }) => id === ref.id) : undefined;
-	const current = node && readNodeParameters(node).find(({ id }) => id === change.parameterId);
+	const current =
+		node &&
+		readNodeParameters(node, results?.[node.id]).find(({ id }) => id === change.parameterId);
 	if (current?.kind !== 'number') return next;
 	const edit = (value: number) => applyStudyChange(doc, { ...change, value }, kinds);
 	const from = current.value as number;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readClusters } from '../../../lib/domain/address-space';
 import { createConnectionFitter } from '../../../lib/domain/module-connection';
-import { readHouseSeed, readArchitectureGraph } from '../../../lib/world/architecture-graph';
+import { readHouseSeed, readArchitectureStudyGraph } from '../../../lib/world/architecture-studies';
 import { createStudyDoc } from './study-graph';
 import { generateStudyHouse } from './study-random-house';
 
@@ -141,7 +141,7 @@ describe('sandbox seeded houses', () => {
 			{ lattice, storeys, basement, suggestions, steps: growth.steps, system: run.system },
 			growth
 		);
-		const result = readArchitectureGraph(doc, {
+		const result = readArchitectureStudyGraph(doc, {
 			inputs: {
 				plan: { value: house.plan, revision: 'plan' },
 				occupancy: { value: house.base, revision: 'seed' },

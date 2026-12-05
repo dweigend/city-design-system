@@ -1,6 +1,11 @@
+import { readStudyBearings, readSupportJoints } from './study-bearings';
 import type { AcceptanceInput, PresenceOperation } from './types';
-import { readPierceStudy, readStudyInsertId, type PierceStudyParams } from '../architecture-graph';
-import { shellStudyBody as shellId } from '../architecture-graph';
+import {
+	readPierceStudy,
+	readStudyInsertId,
+	type PierceStudyParams
+} from '../architecture-studies';
+import { shellStudyBody as shellId } from '../architecture-studies';
 
 const datum = /* Exact arithmetic: origin of the level site. */ 0;
 
@@ -46,7 +51,7 @@ export function generate(seed: number, params: PierceStudyParams): AcceptanceInp
 		geometry,
 		revision,
 		gravity,
-		storeysM: { 0: datum },
+		storeysM: { [datum]: datum },
 		frames: [{ ...frame, version: 'body-model/1' }],
 		solids: [
 			...cut,
@@ -57,28 +62,9 @@ export function generate(seed: number, params: PierceStudyParams): AcceptanceInp
 			...(geometry.spanSolids ?? [])
 		],
 		operations,
-		bear: {
-			graph: bearing.graph,
-			bodyJoints: Object.fromEntries<readonly string[]>([
-				...bodies.map(
-					({ id }) =>
-						[
-							id,
-							[
-								...new Set(
-									[...occupancy].flatMap(([cell, body]) =>
-										body === id ? (bearing.layout.cellJoints.get(cell) ?? []) : []
-									)
-								)
-							]
-						] as const
-				),
-				[shellId, legs.map(({ id }) => `${id}/seat`)] as const,
-				...legs.map(({ id }) => [id, [`${id}/seat`, `${id}/foot`]] as const)
-			]),
-			foundationJoints: bearing.graph.joints
-				.filter(({ support }) => support !== 'free')
-				.map(({ id }) => id)
-		}
+		bear: readStudyBearings(bearing, bodies, occupancy, [
+			[shellId, legs.map(({ id }) => `${id}/seat`)],
+			...legs.map(readSupportJoints)
+		])
 	};
 }

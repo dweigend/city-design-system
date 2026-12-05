@@ -8,12 +8,16 @@ import {
 } from '../../../lib/domain/module-body';
 import {
 	createBodyPlacementDoc,
-	listArchitectureNodes,
-	readNodeParameters as readCatalogParameters,
 	type BodyModelGeometry
 } from '../../../lib/world/architecture-graph';
+import {
+	listArchitectureNodes,
+	readShellStudy,
+	readNodeParameters as readCatalogParameters
+} from '../../../lib/world/architecture-studies';
 import type { GraphEditorChange } from '../../../lib/ui/graph-editor';
 import { createExample } from './example';
+import { applyLimitedChange } from './study-limits';
 import { projectStudy, projectStudyAttachments, readStudyGeometry } from './projection';
 import {
 	applyStudyChange,
@@ -167,9 +171,13 @@ test('an imported input keeps its kind when its only wire moves, and an @ in its
 	expect(cut.inputs?.some(({ id }) => id === 'cells@v1')).toBe(false);
 });
 
-test('the palette adds every registered operation as an idle node that the delete action removes', () => {
-	for (const { op, label } of listArchitectureNodes()) {
+test('the palette adds operations with authorable parameters as an idle node that the delete action removes', () => {
+	for (const { op, label, requiresAddresses } of listArchitectureNodes()) {
 		const added = edit(canonical, { kind: 'add', op, position: { x: 1, y: 2 } });
+		if (requiresAddresses) {
+			expect(added).toBe(canonical);
+			continue;
+		}
 		const node = added.nodes.find(({ id }) => !canonical.nodes.some((old) => old.id === id));
 		expect(node).toMatchObject({ op, position: { x: 1, y: 2 } });
 		const shown = readEditorGraph(added, studyInputs, {}, describe).nodes.find(
@@ -285,4 +293,27 @@ test('the stage projects graph attachments beyond the module bodies', () => {
 		projectStudyAttachments({ geometry: { ...geometry, faces: [face('exterior', 'module')] } })
 	).toEqual([]);
 	expect(projectStudyAttachments({})).toEqual([]);
+});
+
+test('the slider limits a seeded recipe edit from the displayed value', () => {
+	const study = readShellStudy(19);
+	const node = study.doc.nodes.find(({ op }) => op === 'shell-ensemble');
+	if (!node) throw new Error('Expected a shell recipe');
+	const field = 'choices.offsetM';
+	const parameter = readCatalogParameters(node, study).find(({ id }) => id === field);
+	if (parameter?.kind !== 'number') throw new Error('Expected a numeric offset');
+	const start = study.choices.offsetM;
+	const accepted = start + parameter.step;
+	const invalid = start + 2 * parameter.step;
+	const readOffset = (doc: GraphDoc) =>
+		(doc.nodes.find(({ id }) => id === node.id)?.params as { choices?: { offsetM?: number } })
+			.choices?.offsetM ?? start;
+	const changed = applyLimitedChange(
+		study.doc,
+		{ kind: 'parameter', nodeId: opNodeId(node.id), parameterId: field, value: invalid },
+		new Map(),
+		(doc) => readOffset(doc) <= accepted,
+		{ [node.id]: study }
+	);
+	expect(readOffset(changed)).toBeCloseTo(accepted, 12);
 });

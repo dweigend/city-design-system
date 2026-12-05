@@ -11,12 +11,11 @@ import {
 	type ModuleBody,
 	type Occupancy
 } from '../../../lib/domain/module-body';
+import { addressSpaceOp, createOccupiedSite } from '../../../lib/world/architecture-graph';
 import {
-	addressSpaceOp,
-	createArchitectureGraphEvaluator,
-	createOccupiedSite,
-	readArchitectureGraph
-} from '../../../lib/world/architecture-graph';
+	createArchitectureStudyEvaluator,
+	readArchitectureStudyGraph
+} from '../../../lib/world/architecture-studies';
 import {
 	latticeChoices,
 	planGridChoices,
@@ -401,7 +400,7 @@ test('cached graph runs keep mutable occupancy, bodies and foundations isolated'
 		...canonical,
 		outputs: { ...canonical.outputs, occupied: { node: 'occupied-site', port: 'structureSite' } }
 	};
-	const evaluator = createArchitectureGraphEvaluator();
+	const evaluator = createArchitectureStudyEvaluator();
 	const options = {
 		inputs: {
 			plan: { value: plan, revision: 'plan' },
@@ -411,7 +410,7 @@ test('cached graph runs keep mutable occupancy, bodies and foundations isolated'
 		}
 	};
 	function run() {
-		const result = readArchitectureGraph(doc, options, evaluator);
+		const result = readArchitectureStudyGraph(doc, options, evaluator);
 		if (!result.ok) throw new Error(result.message);
 		return result.value.outputs as {
 			site: ArchitectureSite;

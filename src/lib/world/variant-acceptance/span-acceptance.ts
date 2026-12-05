@@ -1,7 +1,8 @@
+import { readStudyBearings, readSupportJoints } from './study-bearings';
 import { encodeKey } from '../../core/ref';
 import { readConnectionKey } from '../../domain/module-connection';
 import type { AcceptanceInput } from './types';
-import { readSpanStudy, type SpanStudyParams } from '../architecture-graph';
+import { readSpanStudy, type SpanStudyParams } from '../architecture-studies';
 /** Generates the measured seeded span ensemble, including the deliberate blocking case. */
 export function generate(seed: number, params: SpanStudyParams): AcceptanceInput {
 	const {
@@ -70,28 +71,9 @@ export function generate(seed: number, params: SpanStudyParams): AcceptanceInput
 			bearings
 		})),
 		walkablePorts: landings.map(({ port, door }) => ({ port, target: { door } })),
-		bear: {
-			graph: bearing.graph,
-			bodyJoints: Object.fromEntries<readonly string[]>([
-				...bodies.map(
-					({ id }) =>
-						[
-							id,
-							[
-								...new Set(
-									[...occupancy].flatMap(([cell, body]) =>
-										body === id ? (bearing.layout.cellJoints.get(cell) ?? []) : []
-									)
-								)
-							]
-						] as const
-				),
-				...spans.map(({ id, bearings }) => [id, bearings.map(({ joint }) => joint)] as const),
-				...supports.map(({ id }) => [id, [`${id}/seat`, `${id}/foot`]] as const)
-			]),
-			foundationJoints: bearing.graph.joints
-				.filter(({ support }) => support !== 'free')
-				.map(({ id }) => id)
-		}
+		bear: readStudyBearings(bearing, bodies, occupancy, [
+			...spans.map(({ id, bearings }) => [id, bearings.map(({ joint }) => joint)] as const),
+			...supports.map(readSupportJoints)
+		])
 	};
 }

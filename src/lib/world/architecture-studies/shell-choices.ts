@@ -76,7 +76,7 @@ export function readShellChoices(context: NodeExecutionContext, params: ShellStu
 					maxStoreys === 1
 						? 1
 						: draw('storeys', `wing-${side}`).number({
-								min: 1,
+								min: /* Exact arithmetic: first usable wing storey count. */ 1,
 								max: maxStoreys + 1,
 								integer: true
 							}),

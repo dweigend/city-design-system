@@ -2,7 +2,7 @@ import type { Op } from '../../core/dataflow';
 import { readPortRef, type ModuleBody } from '../../domain/module-body';
 import type { SpanParameters } from '../../domain/module-connection';
 import { readSpanCandidate } from '../architecture-connections';
-import type { BodyState } from './body-placement';
+import type { BodyState } from '../architecture-graph';
 import type { SelectedStudySpan, StudySpan } from './study-recipe';
 
 function readEnds(bodies: readonly ModuleBody[], mode: SpanParameters['mode'], maxSpanM: number) {
@@ -11,8 +11,9 @@ function readEnds(bodies: readonly ModuleBody[], mode: SpanParameters['mode'], m
 			.find((body) => body.id === id)
 			?.ports.filter(({ role }) => role.facing === 'side')
 			.toSorted((a, b) => direction * (b.frame.normal[0] - a.frame.normal[0]))[0];
-	const west = portTowards('west', 1);
-	const east = portTowards('east', -1);
+	const eastward = /* Exact arithmetic: positive X. */ 1;
+	const west = portTowards('west', eastward);
+	const east = portTowards('east', -eastward);
 	if (!west || !east) throw new RangeError('Study requires two opposing sockets');
 	// Try the AIR-style search on the two intended wings. Keep their authored pair when it
 	// fails so the graph can publish the clearance reason alongside the blocked ensemble.

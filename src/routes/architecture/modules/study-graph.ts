@@ -4,11 +4,13 @@ import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
 import {
 	addressSpaceOp,
 	createArchitecturePipelineDoc,
-	createEditedNode,
 	growthStepRange,
-	readNodeParameters as readCatalogParameters,
 	type GrowthParameters
 } from '../../../lib/world/architecture-graph';
+import {
+	createEditedNode,
+	readNodeParameters as readCatalogParameters
+} from '../../../lib/world/architecture-studies';
 import { defaults } from '../../../config/module-study';
 import { studySizing } from './study-site';
 
@@ -216,9 +218,10 @@ function isLive(node: GraphNode, id: string) {
 export function readNodeParameters(
 	node: GraphNode,
 	choices: ParameterChoices = {},
-	{ storeyCap, fixed }: ParameterLimits = {}
+	{ storeyCap, fixed }: ParameterLimits = {},
+	result?: unknown
 ): GraphEditorParameter[] {
-	const shown = readCatalogParameters(node).filter(
+	const shown = readCatalogParameters(node, result).filter(
 		({ id }) => isLive(node, id) && !fixed?.has(`${node.op}/${id}`)
 	);
 	return shown.map((parameter): GraphEditorParameter => {

@@ -4,4 +4,4 @@ export {
 	readStudySite,
 	studySizing,
 	type Site
-} from '../../../lib/world/architecture-graph';
+} from '../../../lib/world/architecture-studies';

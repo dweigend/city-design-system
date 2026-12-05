@@ -82,7 +82,7 @@
 		bind:view
 		{model}
 		doc={study?.doc}
-		openSections={['sink']}
+		openSections={[group.id]}
 	>
 		{#snippet sections(portalTo)}
 			<SidebarSection value={group.id} label={group.label}>

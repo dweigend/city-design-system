@@ -2,7 +2,7 @@
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import type { View } from '$lib/scene/stage';
 	import type { GroundPointer } from '$lib/scene/stage-view';
-	import { readHouseSeed } from '$lib/world/architecture-graph';
+	import { readHouseSeed } from '$lib/world/architecture-studies';
 	import { Button } from '$lib/ui/button';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { GraphDoc } from '$lib/core/dataflow';
@@ -276,6 +276,7 @@
 							canonical={study.canonicalDoc}
 							inputs={studyInputs}
 							diagnostics={study.diagnostics}
+							results={study.graphNodes}
 							{inputControls}
 							choices={parameterChoices}
 							storeyCap={study.storeyCap}

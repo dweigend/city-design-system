@@ -3,7 +3,14 @@ import { bounds } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { readCellVolume, readClusters, readNeighbors } from '../../domain/address-space';
 import { latticeVariants, latticeVolumes } from '../../domain/city-volume';
-import { readGrowthCells, readPorts, readPortRef } from '../../domain/module-body';
+import {
+	buildSinkInsertion,
+	clipBodyLanding,
+	readGrowthCells,
+	readPorts,
+	readPortRef,
+	worldBodyFrame
+} from '../../domain/module-body';
 import { TerrainGrid } from '../../domain/terrain-grid';
 import { architectureConnections } from '../architecture-connections';
 import { latticeChoices, type PlanInput } from '../architecture-site';
@@ -194,4 +201,44 @@ test('the spatial fields derive different geometry from different seeds', () => 
 		const parameters = (spatialSeed: number) => ({ lattice, sizing: { ...sizing, spatialSeed } });
 		expect(build(parameters(1)).lattice.nodes).not.toEqual(build(parameters(2)).lattice.nodes);
 	}
+});
+
+test('box cuts reject a hexagonal prism even when its host reference resolves', () => {
+	const site = build({ lattice: 'hex-prism', sizing });
+	const prisms = site.space.cells.filter(({ faces }) =>
+		faces.some(({ loop }) => loop.length === 6)
+	);
+	const [first, second] = prisms;
+	const { structureSite } = createOccupiedSite({
+		site,
+		occupancy: new Map([
+			[first.id, 'host'],
+			[second.id, 'guest']
+		])
+	});
+	const host = required(
+		structureSite.bodies.find(({ id }) => id === 'host'),
+		'host'
+	);
+	const guest = required(
+		structureSite.bodies.find(({ id }) => id === 'guest'),
+		'guest'
+	);
+	const wall = required(
+		host.patches.find(({ normal }) => normal[2] === 0),
+		'side wall'
+	);
+	const face = { body: host.id, face: wall.id };
+	for (const mode of ['sink', 'pierce'] as const) {
+		expect(() =>
+			buildSinkInsertion(guest, [{ body: host, frame: worldBodyFrame, face }], face, 0.5, {
+				mode,
+				clearanceM: 0,
+				cut: 'prism'
+			})
+		).toThrow(/Insertion needs .*box/);
+	}
+	expect(() => clipBodyLanding(host, worldBodyFrame, wall.id, 'landing', wall.inset)).toThrow(
+		/Insertion needs .*box/
+	);
 });

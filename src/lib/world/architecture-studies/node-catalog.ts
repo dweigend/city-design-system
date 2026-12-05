@@ -18,9 +18,9 @@ import {
 	defaults,
 	spanStudyDefaults
 } from '../../../config/module-study';
-import { architecturePipelineRegistry } from './pipeline';
-import { growthStepRange } from './grow-along-axis';
-import { externalStairFigures } from './external-stair';
+import { architectureStudyRegistry } from './registry';
+import { growthStepRange } from '../architecture-graph';
+import { externalStairFigures } from '../architecture-graph';
 import { frameRecipe, frameStudyRules } from './frame-study';
 import { sinkRanges, sinkRecipe } from './sink-study';
 import { defaultSpanMode, spanModes, spanRecipe } from './span-study';
@@ -52,6 +52,10 @@ export type NodeParameter = NodeParameterSpec &
 export type NodeDescription = Readonly<{
 	op: string;
 	label: string;
+	/** The editor cannot author all the addresses required by this operation. */
+	requiresAddresses?: true;
+	/** Geometric preconditions of the operation. */
+	description?: string;
 	/** Parameters of a node added from a palette. */
 	create: () => unknown;
 	parameters: readonly NodeParameterSpec[];
@@ -72,6 +76,8 @@ const storeyRange: Range = {
 	default: defaults.defaultStoreys
 };
 const axes = ['X', 'Y', 'Z'] as const;
+const boxInsertDescription =
+	'Sink and pierce anchors need axis-aligned box bodies. Host faces share one frame, and the cut poses the guest into that frame.';
 const builtSpanModes = spanModes.filter((mode) => mode !== 'off');
 
 const number = (path: Path, label: string, range: Range, unit?: string): NodeParameterSpec => ({
@@ -177,6 +183,7 @@ const descriptions: readonly NodeDescription[] = [
 	{
 		op: 'bear',
 		label: 'Structure',
+		description: 'Frame uses shared lattice joints and rejects non-identity body fits.',
 		create: () => ({ system: structuralSystems.ids[0] }),
 		parameters: [choice(['system'], 'System', structuralSystems.ids)]
 	},
@@ -234,7 +241,13 @@ const descriptions: readonly NodeDescription[] = [
 	]),
 	{ op: 'select-span-ports', label: 'Span ports', create: () => versioned, parameters: [] },
 	{ op: 'place-study-bodies', label: 'Study bodies', create: () => undefined, parameters: [] },
-	{ op: 'insert-study-guests', label: 'Study guests', create: () => undefined, parameters: [] },
+	{
+		op: 'insert-study-guests',
+		label: 'Study guests',
+		description: boxInsertDescription,
+		create: () => undefined,
+		parameters: []
+	},
 	{ op: 'gangway-end-bearings', label: 'Gangway seats', create: () => undefined, parameters: [] },
 	{
 		op: 'grow-along-axis',
@@ -258,6 +271,7 @@ const descriptions: readonly NodeDescription[] = [
 	{ op: 'occupied-site', label: 'Occupied site', create: () => undefined, parameters: [] },
 	{
 		op: 'external-stair',
+		requiresAddresses: true,
 		label: 'External stair',
 		create: () => ({ id: 'stair', figure: externalStairFigures[0], stops: [] }),
 		parameters: [
@@ -279,12 +293,14 @@ const descriptions: readonly NodeDescription[] = [
 	},
 	{
 		op: 'height-bands',
+		requiresAddresses: true,
 		label: 'Height bands',
 		create: () => ({ bands: [] }),
 		parameters: []
 	},
 	{
 		op: 'core-dock',
+		requiresAddresses: true,
 		label: 'Core dock',
 		create: () => ({ id: 'core', storeys: defaults.defaultStoreys, docks: [] }),
 		parameters: [number(['storeys'], 'Core storeys', storeyRange)],
@@ -314,6 +330,8 @@ const descriptions: readonly NodeDescription[] = [
 	},
 	{
 		op: 'body-placement',
+		requiresAddresses: true,
+		description: 'An occupied slot owns each placed body. This operation requires a slot address.',
 		label: 'Body',
 		create: () => ({
 			...versioned,
@@ -330,6 +348,7 @@ const descriptions: readonly NodeDescription[] = [
 	},
 	{
 		op: 'body-shell',
+		requiresAddresses: true,
 		label: 'Shell',
 		create: () => ({
 			...versioned,
@@ -350,6 +369,8 @@ const descriptions: readonly NodeDescription[] = [
 	},
 	{
 		op: 'body-insert',
+		description: boxInsertDescription,
+		requiresAddresses: true,
 		label: 'Insert',
 		create: () => ({
 			...versioned,
@@ -368,6 +389,8 @@ const descriptions: readonly NodeDescription[] = [
 	},
 	{
 		op: 'body-span',
+		description: 'Each landing cut needs an axis-aligned box in the same local frame as its cut.',
+		requiresAddresses: true,
 		label: 'Span',
 		create: () => ({ ...versioned, mode: defaultSpanMode, ends: [] }),
 		parameters: [
@@ -379,6 +402,7 @@ const descriptions: readonly NodeDescription[] = [
 	},
 	{
 		op: 'body-support',
+		requiresAddresses: true,
 		label: 'Support',
 		create: () => versioned,
 		parameters: [],
@@ -391,12 +415,12 @@ const byOp = new Map(descriptions.map((entry) => [entry.op, entry]));
 
 /** Every registered operation with its editor description, in registry order. */
 export function listArchitectureNodes(): readonly NodeDescription[] {
-	return architecturePipelineRegistry.ids.flatMap((id) => byOp.get(id) ?? []);
+	return architectureStudyRegistry.ids.flatMap((id) => byOp.get(id) ?? []);
 }
 
 /** The editor description of an operation, or undefined for an unregistered one. */
 export function readNodeDescription(op: string): NodeDescription | undefined {
-	return architecturePipelineRegistry.get(op) ? byOp.get(op) : undefined;
+	return architectureStudyRegistry.get(op) ? byOp.get(op) : undefined;
 }
 
 function record(value: unknown): Readonly<Record<string, unknown>> {
@@ -418,20 +442,28 @@ function accepts(spec: NodeParameterSpec, value: unknown): value is number | boo
 	return typeof value === 'number' && value >= spec.min && value <= spec.max;
 }
 
-function readValue(spec: NodeParameterSpec, raw: unknown): number | boolean | string {
+function readValue(spec: NodeParameterSpec, raw: unknown) {
 	const shown = spec.kind === 'number' && spec.radians && typeof raw === 'number';
 	const value = shown ? raw * degreesPerRadian : raw;
-	return accepts(spec, value) ? value : spec.default;
+	return accepts(spec, value) ? value : undefined;
 }
 
-/** The editable parameters of a node with their current values. Unset or out-of-range values
- * show the default, as an unset recipe choice is drawn from the seed. */
-export function readNodeParameters(node: GraphNode): NodeParameter[] {
-	return (readNodeDescription(node.op)?.parameters ?? []).map((spec) => ({
-		...spec,
-		id: spec.path.join('.'),
-		value: readValue(spec, readAt(node.params, spec.path))
-	}));
+/** Reads recipe choices from the evaluated node, then authored values and defaults. */
+export function readNodeParameters(node: GraphNode, result?: unknown): NodeParameter[] {
+	return (readNodeDescription(node.op)?.parameters ?? []).map((spec) => {
+		const authored = readAt(node.params, spec.path);
+		const isPierceChoice =
+			node.op === pierceRecipe.id && (spec.path[1] === 'core' || spec.path[1] === 'selection');
+		const resolved =
+			spec.path[0] === 'choices'
+				? readAt(result, isPierceChoice ? spec.path.slice(1) : spec.path)
+				: undefined;
+		return {
+			...spec,
+			id: spec.path.join('.'),
+			value: readValue(spec, resolved) ?? readValue(spec, authored) ?? spec.default
+		};
+	});
 }
 
 function writeAt(params: unknown, [key, ...rest]: Path, value: unknown): unknown {
@@ -471,7 +503,7 @@ export function readNodeLabel(node: GraphNode): string {
 /** A new node of a registered operation with its palette parameters. */
 export function createArchitectureNode(op: string, id: string): GraphNode | undefined {
 	const description = readNodeDescription(op);
-	if (!description) return undefined;
+	if (!description || description.requiresAddresses) return undefined;
 	const params = description.create();
 	return params === undefined ? { id, op } : { id, op, params };
 }

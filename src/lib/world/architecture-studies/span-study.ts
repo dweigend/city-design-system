@@ -1,4 +1,4 @@
-import { spanStudyDefaults as defaults } from '../../../config/module-study';
+import { spanStudyDefaults as defaults, spanStudyLayout } from '../../../config/module-study';
 import { bounds, type Vec2 } from '../../core/geometry';
 import type { NodeExecutionContext } from '../../core/dataflow';
 import { readLoopCenter } from '../../domain/address-space';
@@ -12,7 +12,7 @@ import {
 } from '../../domain/module-body';
 import { spanReach, spanStock } from '../../domain/module-connection';
 import { TerrainGrid } from '../../domain/terrain-grid';
-import { addressSpaceOp, type AddressSpaceParameters } from './address-space';
+import { addressSpaceOp, type AddressSpaceParameters } from '../architecture-graph';
 import type { PlanInput } from '../architecture-site';
 import { seededStudyOp, studyDraw } from './study-recipe';
 const version = '3';
@@ -30,16 +30,7 @@ const cellM = defaults.spanStudyCellM;
 const datum = /* Exact arithmetic: origin of the level site. */ 0;
 const half = /* Exact arithmetic: midpoint weight. */ 0.5;
 const siteId = 'span-site';
-// Grid addresses. The extra wing may occupy either of two vacant bays.
-const left = [1, 2] as const;
-const right = [2, 2] as const;
-const blockedWest = [0, 2] as const;
-const blocker = [1, 2] as const;
-const wingBays = [
-	[1, 3],
-	[2, 3]
-] as const;
-const farEdge = [3, 3] as const;
+const { left, right, blockedWest, blocker, wingBays, farEdge } = spanStudyLayout;
 const addressSpace: AddressSpaceParameters = {
 	lattice: 'box',
 	sizing: { datumZ: datum, levelHeightM: cellM }

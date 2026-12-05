@@ -10,7 +10,7 @@ import {
 	type Occupancy
 } from '../../domain/module-body';
 import { TerrainGrid } from '../../domain/terrain-grid';
-import { addressSpaceOp, type AddressSpaceParameters } from './address-space';
+import { addressSpaceOp, type AddressSpaceParameters } from '../architecture-graph';
 import type { PlanInput } from '../architecture-site';
 import { seededStudyOp } from './study-recipe';
 import type { NodeExecutionContext } from '../../core/dataflow';

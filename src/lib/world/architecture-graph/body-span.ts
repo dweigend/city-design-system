@@ -1,13 +1,17 @@
 import { readBodyMaterials } from './body-materials';
 import { bodyKeys, type BodyOperation } from './body-access';
 import { readPortIndex, readPortKey } from '../../domain/module-body';
-import { readConnectionKey, spanStock, type PortPair } from '../../domain/module-connection';
+import {
+	readConnectionKey,
+	spanStock,
+	type PortPair,
+	type SpanParameters
+} from '../../domain/module-connection';
 import { validateSpanSolid, buildBodySpan } from '../architecture-connections';
 import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode, ResolvedBodySpan } from './body-model';
 import { readSpanLandings } from './span-landings';
 import type { BodyState } from './body-placement';
-import type { SelectedStudySpan } from './study-recipe';
 import { readShellSolids } from './shell-state';
 import {
 	createSpanSeat,
@@ -17,7 +21,11 @@ import {
 } from './span-supports';
 
 type Params = Extract<BodyModelNode, { op: 'body-span' }>['params'];
-type Launch = Readonly<{ state: BodyState; site: StructureSite; span?: SelectedStudySpan }>;
+type Launch = Readonly<{
+	state: BodyState;
+	site: StructureSite;
+	span?: SpanParameters | Readonly<{ mode: 'off' }>;
+}>;
 
 export function readSpanAttachments(state: BodyState) {
 	return [

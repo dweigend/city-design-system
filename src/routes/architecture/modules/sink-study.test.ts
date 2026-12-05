@@ -3,9 +3,9 @@ import type { GraphDoc, GraphOptions } from '../../../lib/core/dataflow';
 import { readLoopAreaVector } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
 import {
-	createArchitectureGraphEvaluator,
-	readArchitectureGraph
-} from '../../../lib/world/architecture-graph';
+	createArchitectureStudyEvaluator,
+	readArchitectureStudyGraph
+} from '../../../lib/world/architecture-studies';
 import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
 import { generate, readSinkStudy, sinkRanges } from './sink-study';
 import { projectStudyAttachments } from './projection';
@@ -38,7 +38,7 @@ test('a placed connection referencing a rejected aperture fails the graph', () =
 		geometry.cutPorts.find(({ status }) => status === 'rejected'),
 		'cut socket'
 	);
-	const result = readArchitectureGraph(doc, {
+	const result = readArchitectureStudyGraph(doc, {
 		...options,
 		inputs: {
 			...options.inputs,
@@ -82,7 +82,7 @@ test('unordered inserts cannot write the same body', () => {
 		],
 		outputs: { ...doc.outputs, secondCut: { node: duplicate.id, port: 'state' } }
 	};
-	expect(readArchitectureGraph(conflict, options)).toMatchObject({
+	expect(readArchitectureStudyGraph(conflict, options)).toMatchObject({
 		ok: false,
 		code: 'invalid-parameters',
 		nodeId: duplicate.id,
@@ -92,7 +92,7 @@ test('unordered inserts cannot write the same body', () => {
 
 test('revising a depth retains face ordering on a warm evaluator and through checkpoint resume', () => {
 	const { doc, options } = study();
-	const evaluator = createArchitectureGraphEvaluator();
+	const evaluator = createArchitectureStudyEvaluator();
 	const edit: GraphDoc = {
 		...doc,
 		nodes: doc.nodes.map((node) =>
@@ -109,13 +109,13 @@ test('revising a depth retains face ordering on a warm evaluator and through che
 	};
 	expect(evaluator.evaluateGraph(doc, options).ok).toBe(true);
 	const expected = evaluator.evaluateGraph(edit, options);
-	const cold = readArchitectureGraph(edit, options);
+	const cold = readArchitectureStudyGraph(edit, options);
 	if (!expected.ok || !cold.ok) throw new Error('Expected the edited graph to resolve');
 	expect(expected.value.outputs.geometry).toEqual(cold.value.outputs.geometry);
 	const budget = { stepLimit: 100, sliceSteps: 8 };
-	const first = createArchitectureGraphEvaluator().advanceGraph(edit, budget, options);
+	const first = createArchitectureStudyEvaluator().advanceGraph(edit, budget, options);
 	if (first.status !== 'paused') throw new Error('Expected an intermediate checkpoint');
-	const resume = createArchitectureGraphEvaluator().advanceGraph(
+	const resume = createArchitectureStudyEvaluator().advanceGraph(
 		edit,
 		{ ...budget, sliceSteps: 100 },
 		options,
@@ -203,7 +203,7 @@ test('a later placement cannot overwrite one of the cut bodies', () => {
 			{ ...wire, from: { node: id, port: 'state' } }
 		]
 	};
-	expect(readArchitectureGraph(edited, options)).toMatchObject({
+	expect(readArchitectureStudyGraph(edited, options)).toMatchObject({
 		ok: false,
 		code: 'invalid-parameters',
 		nodeId: id,
@@ -248,7 +248,7 @@ test.each(['missing', 'cut-rejected'] as const)('a span with a %s port fails the
 			}
 		]
 	};
-	const result = readArchitectureGraph(graph, options);
+	const result = readArchitectureStudyGraph(graph, options);
 	expect(result.ok ? { ok: true } : result).toMatchObject({
 		ok: false,
 		code: 'cut-port-rejected',

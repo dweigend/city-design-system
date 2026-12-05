@@ -1,6 +1,6 @@
 # Body operations in the architecture graph
 
-Package #225 specifies the inputs and results for #227–232. The operation names below are reserved for implementation. Inspector edits, random-house recipes and specimens produce ordinary `dataflow/1` documents and revisioned external bindings for the same `createArchitectureGraphEvaluator`. A recipe records its resolved choices so a specimen can replay them.
+Inspector edits, random-house recipes and specimens produce ordinary `dataflow/1` documents and revisioned external bindings for the same `createArchitectureGraphEvaluator`. A recipe records its resolved choices so a specimen can replay them.
 
 ## Nodes and evaluation
 
@@ -17,21 +17,29 @@ Package #225 specifies the inputs and results for #227–232. The operation name
 
 Openings come from cuts: a pierce opens shell plates and a span landing opens the walls it reaches. No separate opening operation exists, because no recipe or inspector field draws a free opening and every port socket already records its aperture.
 
-Every registered operation carries an editor description: a readable label, the parameters of a node added from the palette, and the scalar parameters an editor may change, each with its path, unit and the range or choices its owning capability already defines. The editor derives node parameters only from these descriptions, and the contract test requires one for every registered operation.
+The study editor describes each registered operation with a readable label, the parameters of a node added from the palette, and the scalar parameters an editor may change, each with its path, unit and the range or choices its owning capability already defines. The editor displays resolved seed choices from the evaluated recipe. The palette offers operations whose required parameters the editor can author. Imported documents can still show and edit the supported fields of other operations.
 
 Frames and placement depend on the addressed site, parcel rights and founded occupancy (GRID-7/8/9, FORM-9/12). Slots continue to own addresses and nominal ports. Physical faces and apertures follow the placed bodies. One body can span multiple connected cells. A crossing into another occupied owner's space requires an explicit insertion and rights on every crossed parcel.
 
-World wires frame definitions before placement, core capture before shell, shell before cuts, and the final cut state before spans and supports. Sequence interacting cuts with explicit graph edges. Reject two unordered writers to the same body. Each geometric operation takes the previous immutable body state on input port `state` and returns the successor on output port `state` (kind `body-state`). The occupied-site adapter initializes that state. It contains the site, occupancy, frame and body tables, captured core geometry, and the accumulated measurements. The final adapter checks posed material after cuts and resolves occupied-slot crossings and parcel grants. A failed check rejects the candidate before faces, ports or links publish. On success it publishes `BodyModelGeometry` and passes the resolved sites and links to connect, bear and gravity.
+World wires frame definitions before placement, core capture before shell, shell before cuts, and the final cut state before spans and supports. Sequence interacting cuts with explicit graph edges. Reject two unordered writers to the same body. Each geometric operation takes the previous immutable body state on input port `state` and returns the successor on output port `state` (kind `body-state`). `body-state` initializes that state from `occupied-site`. It contains the site, occupancy, frame and body tables, captured core geometry, and the accumulated measurements. The final adapter checks posed material after cuts and resolves occupied-slot crossings and parcel grants. A failed check rejects the candidate before faces, ports or links publish. On success it publishes `BodyModelGeometry` and passes the resolved sites and links to connect, bear and gravity.
 
 In sink mode the expanded guest intersection leaves a pocket with a back wall. In pierce mode cut the full host plate thickness and retain the opening rim and collar. Depth sets the pose, clearance widens the cut tangentially. Reject a sink that breaks through, a pierce that fails to exit, an undeclared collision, or any failed host in the set. Validate the entire candidate before publishing faces, ports or links. A cut creates no bearing by itself (FORM-5/13/14).
 
 A pierce lists its box hosts first and its shell plates after them. The box hosts pose and anchor the guest exactly as in sink mode. Each named plate is then cut through its full thickness: the opening is the swept guest section on the plate widened by the clearance, the collar is a closed frame of four bars around it, and the opening ID is `encodeKey([nodeId, shell, plate])`. Reject a guest that crosses the plate too obliquely, fails to exit by the minimum protrusion, stops short of the inside continuation, leaves less than the corner margin to the plate edge or less than the opening gap to another opening on the same plate. The posed guest must then clear every remaining shell plate, collar, coping and leg. An inserted guest may bear on the pocket floor of a box host it names; that is the only rest an altered body gains from a cut. Acceptance checks a pierce by measurement: a hole with the rim boundary on the exit plane of the plate, the guest section inside the rim, its reach outside and inside, collar probes just inside every rim edge on both sides of the plate, the corner margin and the opening gap. Shell enclosure is measured at a height clear of every opening.
 
+## Preconditions and limits
+
+A sink needs a guest and one or more hosts with closed, axis-aligned box envelopes in their respective local coordinates. The host faces share one frame, and the operation poses the guest into that frame once. A pierce uses the same box and shared-frame preconditions for its anchors. The shell plates it then cuts may be angled. An axis-aligned union of cells qualifies if its combined envelope is a closed rectangular box.
+
+Each span landing needs a box aligned with the axes of its body frame. The opening rim and the host wall resolve together in that local frame. The span can join two different local frames and resolves the fit in world space (GRID-10). A non-box lattice body fails the box-material check.
+
+The Frame structural system uses the nominal lattice joints and rejects non-identity body fits, including a changed pose or envelope. Stack checks the fitted contacts (`46f3eeb6`). The graph creates placed bodies from occupied slots. Free bodies without a slot are open in [#310](https://github.com/dweigend/city-design-system/issues/310).
+
 ## Owners
 
-- Domain module-body owns local shape, frames, face rings, cut provenance and aperture validity. A future body-placement kernel may implement the local calculations behind these public types.
+- Domain module-body owns local shape, placement fits, frames, face rings, cut provenance and aperture validity.
 - Domain module-connection owns port compatibility, contact and geometric fit. World architecture-connections proposes pairs. World architecture-graph resolves references and transforms, validates rights and overlap, and composes fits with architecture-structure. Domain types take no world dependencies.
-- Scene architecture-projection consumes accepted geometry and assigns materials to slots. World owns study recipes. Routes own inspector state and unit conversion. UI supplies controls. The stage owns rendering.
+- Scene architecture-projection consumes accepted geometry and assigns materials to slots. `world/architecture-studies` adds the fixture operations to the library registry. Routes own inspector state and unit conversion. UI supplies controls. The stage owns rendering.
 
 ## Names that survive edits
 

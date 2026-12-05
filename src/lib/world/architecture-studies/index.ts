@@ -1,0 +1,136 @@
+/** Module: Composes seeded architecture fixtures and their editor on the body graph. */
+
+export {
+	/** Body graph registry extended with the sandbox study fixtures. */
+	architectureStudyRegistry,
+	/** Creates an evaluator for body operations and study fixtures. */
+	createArchitectureStudyEvaluator,
+	/** Evaluates a study document with the extended registry. */
+	readArchitectureStudyGraph
+} from './registry';
+
+export {
+	/** Applies an inspector edit to an explicit or recipe placement. */
+	createEditedStudyPlacementDoc,
+	/** Reads the effective body placement and frame for the study inspector. */
+	readStudyPlacementEdit
+} from './placement-edit';
+
+export {
+	/** Generates a detached house through the architecture graph operations. */
+	buildRandomHouse,
+	/** Maps decimal and text tokens to a reproducible 32-bit seed. */
+	readHouseSeed,
+	/** The plan factory, dimensions and budget of the host sandbox. */
+	type RandomHouseOptions,
+	/** Address, graph inputs and evaluated load case of one generated house. */
+	type RandomHouse
+} from './random-house';
+
+export {
+	/** Runs the sandbox house recipe for a decimal or text seed. */
+	buildStudyHouse,
+	/** Evaluates a seeded ensemble of locally framed bodies. */
+	readFrameStudy,
+	/** Evaluates the seeded pocket insertion study. */
+	readSinkStudy,
+	/** Evaluates the seeded span and its bearings. */
+	readSpanStudy,
+	/** Evaluates a seeded shell around captured cores. */
+	readShellStudy,
+	/** Evaluates seeded guests piercing a shell. */
+	readPierceStudy
+} from './run-body-study';
+export {
+	/** Supported local frame arrangements. */ frameStudyRules,
+	/** Inputs for the frame ensemble. */
+	type FrameStudyParams,
+	/** An arrangement of local frames. */
+	type FrameStudyRule
+} from './frame-study';
+export {
+	/** Insertion controls in metres. */ sinkRanges,
+	/** Depth, clearance and host choices for the sink study. */
+	type SinkStudyParams
+} from './sink-study';
+export {
+	/** Supported span modes. */ spanModes,
+	/** Initial span mode in the span study. */
+	defaultSpanMode,
+	/** Mode, reach and obstruction choices for the span study. */
+	type SpanStudyParams
+} from './span-study';
+export {
+	/** Stable body ID of the study shell. */
+	shellStudyBody,
+	/** Supported shell core layouts. */ shellCores,
+	/** A core layout for the shell. */
+	type ShellCore,
+	/** Layout, dimensions and guest choices for the shell. */
+	type ShellStudyParams
+} from './shell-study';
+export {
+	/** Supported pierce core layouts. */ pierceCores,
+	/** Available policies for selecting pierce guests. */
+	pierceSelections,
+	/** A core layout for the pierce study. */
+	type PierceCore,
+	/** Policy for selecting which guests pierce the shell. */
+	type PierceSelection,
+	/** Layout, dimensions and selection choices for the pierce study. */
+	type PierceStudyParams,
+	/** Resolved guest and its insertion intent. */
+	type PierceGuest
+} from './pierce-study';
+export {
+	/** Creates an addressed study site from grid and lattice choices. */
+	createSite,
+	/** Creates the plan used by the sandbox studies. */
+	createStudyPlan,
+	/** Identifies the sandbox parcels and reference bodies in an addressed site. */
+	readStudySite,
+	/** Address dimensions and level cap shared by the module studies. */
+	studySizing,
+	/** Addressed site and its study references. */
+	type Site
+} from './study-site';
+export {
+	/** Builds the sandbox preset for a fixed addressed site. */
+	createExample,
+	/** Reads the initial occupancy and connections for the sandbox. */
+	readStudyPreset,
+	/** Occupancy and connections of the initial sandbox preset. */
+	type StudyState
+} from './study-preset';
+export {
+	/** Addressed storeys in the frame study. */ frameLevels,
+	/** Frame study storey height in metres. */ frameStoreyM
+} from './frame-study';
+export { /** Sink study bay dimension in metres. */ sinkCellM } from './sink-study';
+
+/** Stable graph operation ID of a study guest insertion. */
+export { readStudyInsertId } from './study-layout';
+
+/** Whether a fitted gangway is high enough to require end seats in the frame study. */
+export { readGangwayRaised } from './gangway-bearings';
+
+export {
+	/** Every registered operation with its editor label, palette parameters and editable fields. */
+	listArchitectureNodes,
+	/** The editor description of one registered operation. */
+	readNodeDescription,
+	/** The editable parameters of a node with their current values. */
+	readNodeParameters,
+	/** A copy of a node with one validated parameter set. */
+	createEditedNode,
+	/** A readable node title from its operation label and subject. */
+	readNodeLabel,
+	/** A new node of a registered operation with its palette parameters. */
+	createArchitectureNode,
+	/** One editable scalar in a node's parameters, addressed by its path. */
+	type NodeParameterSpec,
+	/** A parameter spec with its ID and current value. */
+	type NodeParameter,
+	/** Label, palette parameters and editable fields of one operation. */
+	type NodeDescription
+} from './node-catalog';

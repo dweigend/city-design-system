@@ -1,5 +1,5 @@
 import { shellStudyDefaults } from '../../../config/module-study';
-import type { PierceGuest } from '../../../lib/world/architecture-graph';
+import type { PierceGuest } from '../../../lib/world/architecture-studies';
 
 export {
 	pierceCores,
@@ -9,7 +9,7 @@ export {
 	type PierceSelection,
 	type PierceStudyParams,
 	type PierceGuest
-} from '../../../lib/world/architecture-graph';
+} from '../../../lib/world/architecture-studies';
 
 const quarterTurn = /* Exact arithmetic: a quarter turn in radians. */ Math.PI / 2;
 const quarterTurns = /* Exact arithmetic: the four corners of the study plan. */ 4;

@@ -75,3 +75,18 @@ export const sinkStudySettings = defineSettings({
 	}
 });
 export const sinkStudyDefaults = settingValues(sinkStudySettings);
+
+// Grid addresses in XYZ. Roof guest uses an adjoining reserved cell for the two-host variant.
+export const sinkStudyLayout = {
+	hosts: [
+		{ id: 'west', cells: [[0, 1, 0]] },
+		{ id: 'middle', cells: [[1, 1, 0]] },
+		{ id: 'east', cells: [[2, 1, 0]] }
+	],
+	guests: [
+		{ id: 'roof-box', cells: [[0, 1, 1]], target: 'west', face: 'roof' },
+		{ id: 'wall-box', cells: [[1, 0, 0]], target: 'middle', face: 'wall' },
+		{ id: 'roof-studio', cells: [[2, 1, 1]], target: 'east', face: 'roof' }
+	],
+	extension: [0, 2, 1]
+} as const;

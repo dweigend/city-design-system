@@ -4,4 +4,4 @@ export {
 	readShellStudy,
 	type ShellCore,
 	type ShellStudyParams
-} from '../../../lib/world/architecture-graph';
+} from '../../../lib/world/architecture-studies';

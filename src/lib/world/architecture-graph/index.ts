@@ -101,17 +101,6 @@ export {
 } from './address-budget';
 
 export {
-	/** Generates a detached house through the architecture graph operations. */
-	buildRandomHouse,
-	/** Maps decimal and text tokens to a reproducible 32-bit seed. */
-	readHouseSeed,
-	/** The plan factory, dimensions and budget of the host sandbox. */
-	type RandomHouseOptions,
-	/** Address, graph inputs and evaluated load case of one generated house. */
-	type RandomHouse
-} from './random-house';
-
-export {
 	/** Occupies consecutive, independently addressed height bands. */
 	heightBandsOp,
 	/** Storey count and occupancy mask of one stable band. */
@@ -161,73 +150,45 @@ export {
 export {
 	/** Adapts occupancy to connections and structure. */ occupiedSiteOp
 } from './occupied-site';
-export {
-	buildStudyHouse,
-	readFrameStudy,
-	readSinkStudy,
-	readSpanStudy,
-	readShellStudy,
-	readPierceStudy
-} from './run-body-study';
-export {
-	/** Supported local frame arrangements. */ frameStudyRules,
-	type FrameStudyParams,
-	type FrameStudyRule
-} from './frame-study';
-export {
-	/** Insertion controls in metres. */ sinkRanges,
-	type SinkStudyParams
-} from './sink-study';
-export {
-	/** Supported span modes. */ spanModes,
-	defaultSpanMode,
-	type SpanStudyParams
-} from './span-study';
-export {
-	shellStudyBody,
-	/** Supported shell core layouts. */ shellCores,
-	type ShellCore,
-	type ShellStudyParams
-} from './shell-study';
-export {
-	/** Supported pierce core layouts. */ pierceCores,
-	pierceSelections,
-	type PierceCore,
-	type PierceSelection,
-	type PierceStudyParams,
-	type PierceGuest
-} from './pierce-study';
-export { createSite, createStudyPlan, readStudySite, studySizing, type Site } from './study-site';
-export { createExample, readStudyPreset, type StudyState } from './study-preset';
-export {
-	/** Addressed storeys in the frame study. */ frameLevels,
-	/** Frame study storey height in metres. */ frameStoreyM
-} from './frame-study';
-export { /** Sink study bay dimension in metres. */ sinkCellM } from './sink-study';
-
-/** Stable graph operation ID of a study guest insertion. */
-export { readStudyInsertId } from './study-layout';
-
-/** Whether a fitted gangway is high enough to require end seats in the frame study. */
-export { readGangwayRaised } from './gangway-bearings';
 
 export {
-	/** Every registered operation with its editor label, palette parameters and editable fields. */
-	listArchitectureNodes,
-	/** The editor description of one registered operation. */
-	readNodeDescription,
-	/** The editable parameters of a node with their current values. */
-	readNodeParameters,
-	/** A copy of a node with one validated parameter set. */
-	createEditedNode,
-	/** A readable node title from its operation label and subject. */
-	readNodeLabel,
-	/** A new node of a registered operation with its palette parameters. */
-	createArchitectureNode,
-	/** One editable scalar in a node's parameters, addressed by its path. */
-	type NodeParameterSpec,
-	/** A parameter spec with its ID and current value. */
-	type NodeParameter,
-	/** Label, palette parameters and editable fields of one operation. */
-	type NodeDescription
-} from './node-catalog';
+	/** Declares the bodies read and written by a state operation. */
+	type BodyOperation
+} from './body-access';
+
+export {
+	/** Starts the immutable body state from the occupied site. */
+	bodyStateOp,
+	/** Composes and records one local frame. */
+	bodyFrameOp,
+	/** Fits an occupied body within its addressed cells. */
+	bodyPlacementOp,
+	/** Validates the final body state and publishes geometry and resolved sites. */
+	placedSiteOp,
+	/** Immutable placed bodies, frames, cuts and attachments in a graph run. */
+	type BodyState
+} from './body-placement';
+
+export {
+	/** Applies one versioned insertion using its graph author ID. */
+	buildBodyInsertion,
+	/** Cuts a pocket or through opening for an inserted body. */
+	bodyInsertOp
+} from './body-insert';
+
+export {
+	/** Captures the selected bodies and builds an independent outer shell. */
+	bodyShellOp
+} from './body-shell';
+export {
+	/** Fits a deck, tube or stair, with landings and bearings. */
+	bodySpanOp
+} from './body-span';
+export {
+	/** Builds a vertical member between two resolved seats. */
+	bodySupportOp
+} from './body-support';
+export {
+	/** Tests overlap of two closed material meshes. */
+	readSolidOverlap
+} from './solid-clearance';

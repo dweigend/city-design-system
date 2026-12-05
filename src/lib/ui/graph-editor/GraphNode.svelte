@@ -28,6 +28,7 @@
 	data-idle={node.idle || undefined}
 	role="group"
 	aria-label={`${node.label}, ${node.op}`}
+	title={node.description}
 >
 	<header class="graph-node-header">
 		<span class="graph-node-title">{node.label}</span>

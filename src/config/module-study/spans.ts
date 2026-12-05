@@ -107,3 +107,16 @@ export const spanStudySettings = defineSettings({
 });
 
 export const spanStudyDefaults = settingValues(spanStudySettings);
+
+// Grid addresses. The extra wing may occupy either of two vacant bays.
+export const spanStudyLayout = {
+	left: [1, 2],
+	right: [2, 2],
+	blockedWest: [0, 2],
+	blocker: [1, 2],
+	wingBays: [
+		[1, 3],
+		[2, 3]
+	],
+	farEdge: [3, 3]
+} as const;

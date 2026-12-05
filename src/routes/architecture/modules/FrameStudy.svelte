@@ -9,7 +9,7 @@
 	import { readStudyFit, readStudyFocus } from './study-camera';
 	import { readFrameStudy, type FrameStudyRule } from './frame-study';
 	import { readFrameStudyGroup, readRaisedConnections, readSlotOutlines } from './frame-study-view';
-	import { readHouseSeed } from '$lib/world/architecture-graph';
+	import { readHouseSeed } from '$lib/world/architecture-studies';
 	import { InspectorControls, TextInput } from '$lib/ui/inspector';
 	import { SidebarSection } from '$lib/ui/sidebar';
 

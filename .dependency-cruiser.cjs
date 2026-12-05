@@ -11,7 +11,8 @@ const configOwners = {
 	'lib/domain/branching-growth': 'branching-growth',
 	'lib/domain/module-body': 'module-body',
 	'lib/domain/module-connection': 'module-connection',
-	'lib/world/architecture-graph': 'architecture-growth|module-study',
+	'lib/world/architecture-graph': 'architecture-growth',
+	'lib/world/architecture-studies': 'architecture-growth|module-study',
 	'lib/world/architecture-site': 'architecture-site',
 	'lib/world/architecture-structure': 'architecture-structure',
 	'lib/world/variant-acceptance': 'variant-acceptance',
@@ -131,8 +132,13 @@ module.exports = {
 		),
 		error(
 			'config-data-only',
-			{ path: '^src/config/([^/]+)/' },
+			{ path: '^src/config/([^/]+)/', pathNot: '^src/config/module-study/pierces\\.ts$' },
 			{ pathNot: '^src/config/(?:$1/|setting\\.ts$)' }
+		),
+		error(
+			'pierce-study-config-data-only',
+			{ path: '^src/config/module-study/pierces\\.ts$' },
+			{ pathNot: '^src/config/(?:module-study/|setting\\.ts$|variant-acceptance/index\\.ts$)' }
 		),
 		error(
 			'script-config-data-only',

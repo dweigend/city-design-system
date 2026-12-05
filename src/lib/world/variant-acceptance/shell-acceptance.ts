@@ -1,3 +1,4 @@
+import { readStudyBearings, readSupportJoints } from './study-bearings';
 import type { Vec3 } from '../../core/geometry';
 import type { BodyModelGeometry } from '../architecture-graph';
 import type { AcceptanceInput } from './types';
@@ -5,7 +6,7 @@ import {
 	readShellStudy,
 	shellStudyBody as shellId,
 	type ShellStudyParams
-} from '../architecture-graph';
+} from '../architecture-studies';
 
 const datum = /* Exact arithmetic: origin of the level site. */ 0;
 
@@ -30,7 +31,7 @@ export function generate(seed: number, params: ShellStudyParams): AcceptanceInpu
 		geometry,
 		revision,
 		gravity,
-		storeysM: { 0: datum },
+		storeysM: { [datum]: datum },
 		frames: [{ ...frame, version: 'body-model/1' }],
 		solids: [
 			...bodies.map(({ id, patches }) => ({ body: id, facesM: patches.map(({ inset }) => inset) })),
@@ -38,28 +39,9 @@ export function generate(seed: number, params: ShellStudyParams): AcceptanceInpu
 			...(geometry.spanSolids ?? [])
 		],
 		operations: [{ id: shellId, kind: 'shell', body: shellId, core: shell.core }],
-		bear: {
-			graph: bearing.graph,
-			bodyJoints: Object.fromEntries<readonly string[]>([
-				...bodies.map(
-					({ id }) =>
-						[
-							id,
-							[
-								...new Set(
-									[...occupancy].flatMap(([cell, body]) =>
-										body === id ? (bearing.layout.cellJoints.get(cell) ?? []) : []
-									)
-								)
-							]
-						] as const
-				),
-				[shellId, legs.map(({ id }) => `${id}/seat`)] as const,
-				...legs.map(({ id }) => [id, [`${id}/seat`, `${id}/foot`]] as const)
-			]),
-			foundationJoints: bearing.graph.joints
-				.filter(({ support }) => support !== 'free')
-				.map(({ id }) => id)
-		}
+		bear: readStudyBearings(bearing, bodies, occupancy, [
+			[shellId, legs.map(({ id }) => `${id}/seat`)],
+			...legs.map(readSupportJoints)
+		])
 	};
 }

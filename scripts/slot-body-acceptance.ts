@@ -24,11 +24,11 @@ import { TerrainGrid } from '../src/lib/domain/terrain-grid';
 import {
 	addressSpaceOp,
 	createArchitecturePipelineDoc,
-	readArchitectureGraph,
 	type AddressSpaceParameters,
 	type BearResult,
 	type BodyModelGeometry
 } from '../src/lib/world/architecture-graph';
+import { readArchitectureStudyGraph } from '../src/lib/world/architecture-studies';
 import type { PlanInput } from '../src/lib/world/architecture-site';
 import { readVariantAcceptance, type AcceptanceInput } from '../src/lib/world/variant-acceptance';
 import { house } from './config/slot-body-acceptance';
@@ -137,10 +137,17 @@ export function generate(seed: number, params: Params): AcceptanceInput {
 		system: params.system ?? 'stack'
 	});
 	const revision = {
-		recipe: JSON.stringify([recipeId, version, seed, footprint, placement, ...(seat ? [seat] : [])]),
+		recipe: JSON.stringify([
+			recipeId,
+			version,
+			seed,
+			footprint,
+			placement,
+			...(seat ? [seat] : [])
+		]),
 		config: JSON.stringify([house, defaults])
 	};
-	const result = readArchitectureGraph(doc, {
+	const result = readArchitectureStudyGraph(doc, {
 		seed,
 		inputs: {
 			plan: { value: plan, revision: revision.recipe },

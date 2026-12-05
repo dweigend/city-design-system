@@ -8,7 +8,7 @@ import {
 	type BodyPlacementParameters,
 	type ModuleBody
 } from '../../../lib/domain/module-body';
-import { createEditedPlacementDoc } from '../../../lib/world/architecture-graph';
+import { createEditedStudyPlacementDoc } from '../../../lib/world/architecture-studies';
 
 /** The body the Body and Frame controls edit until the reader picks one: the one with the
  * largest bounding volume, which no neighbour hides from the study camera (#296). */
@@ -31,7 +31,7 @@ export function createShapeEditDoc(doc: GraphDoc, body: string, current: Shape, 
 	const setbackChanged = shape.setbackM !== current.setbackM;
 	const fillChanged = shape.fill.some((ratio, axis) => ratio !== current.fill[axis]);
 	if (!setbackChanged && !fillChanged) return doc;
-	return createEditedPlacementDoc(doc, body, {
+	return createEditedStudyPlacementDoc(doc, body, {
 		...(setbackChanged && { setbackM: shape.setbackM }),
 		...(fillChanged && { fill: shape.fill })
 	});
@@ -61,7 +61,7 @@ export function createFrameEditDoc(
 		next.yawRad === worldBodyFrame.yawRad &&
 		next.offsetM.every((value) => value === 0);
 	if (identity && !current) return doc;
-	return createEditedPlacementDoc(
+	return createEditedStudyPlacementDoc(
 		doc,
 		body.id,
 		{ frame: identity ? worldBodyFrame.frame : next.frame },

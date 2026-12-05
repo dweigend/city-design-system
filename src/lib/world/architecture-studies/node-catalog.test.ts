@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
 import { bodyFrameRanges, bodyPlacementRanges } from '../../domain/module-body';
 import {
-	architecturePipelineRegistry,
+	architectureStudyRegistry,
 	createArchitectureNode,
 	createEditedNode,
 	listArchitectureNodes,
 	readNodeLabel,
+	readShellStudy,
 	readNodeParameters
 } from './index';
 
@@ -24,15 +25,19 @@ const placement = {
 
 test('every registered operation has an editor description with a readable label', () => {
 	const described = listArchitectureNodes();
-	expect(described.map(({ op }) => op)).toEqual([...architecturePipelineRegistry.ids]);
+	expect(described.map(({ op }) => op)).toEqual([...architectureStudyRegistry.ids]);
 	const labels = described.map(({ label }) => label);
 	expect(new Set(labels).size).toBe(labels.length);
 	for (const label of labels) expect(label).not.toMatch(/[[\]{}"]/);
 });
 
-test('a new node of every operation starts with parameters inside its declared ranges', () => {
-	for (const { op } of listArchitectureNodes()) {
+test('a new palette node starts with parameters inside its declared ranges', () => {
+	for (const { op, requiresAddresses } of listArchitectureNodes()) {
 		const node = createArchitectureNode(op, op);
+		if (requiresAddresses) {
+			expect(node).toBeUndefined();
+			continue;
+		}
 		expect(node?.op).toBe(op);
 		for (const parameter of readNodeParameters(node ?? { id: op, op })) {
 			if (parameter.kind !== 'number') continue;
@@ -83,4 +88,14 @@ test('labels name the operation and its subject instead of the encoded node ID',
 	).toBe('Frame m1');
 	expect(readNodeLabel({ id: 'grow-along-axis', op: 'grow-along-axis' })).toBe('Growth');
 	expect(readNodeLabel({ id: 'grow-along-axis-2', op: 'grow-along-axis' })).toBe('Growth 2');
+});
+
+test('unlocked recipe controls display the actual seeded choices', () => {
+	const study = readShellStudy(19);
+	const node = study.doc.nodes.find(({ op }) => op === 'shell-ensemble');
+	if (!node) throw new Error('Expected a shell recipe');
+	const parameters = readNodeParameters(node, study);
+	const offset = parameters.find(({ id }) => id === 'choices.offsetM');
+	expect(offset?.value).toBe(study.choices.offsetM);
+	expect(offset?.value).not.toBe(offset?.default);
 });

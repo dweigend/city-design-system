@@ -20,8 +20,15 @@ import { bodyInsertOp } from './body-insert';
 import { bodyShellOp } from './body-shell';
 import type { BodyModelNode } from './body-model';
 import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
-import { studyPlacementOp, type StudyPlacementEdits } from './study-layout';
-import type { StudyLayout } from './study-recipe';
+type PlacementLayout = Readonly<{
+	frames?: readonly BodyFrameParameters[];
+	placements: readonly BodyPlacementParameters[];
+}>;
+type PlacementEdits = Readonly<{
+	frames?: readonly BodyFrameParameters[];
+	placements?: readonly (Pick<BodyPlacementParameters, 'body'> &
+		Partial<BodyPlacementParameters>)[];
+}>;
 
 type PlacementParams = Extract<BodyModelNode, { op: 'body-placement' }>['params'];
 
@@ -290,8 +297,8 @@ function readInput<T>(
 	);
 }
 
-function studyEdits(node?: GraphNode): Required<StudyPlacementEdits> {
-	const params = node?.params as StudyPlacementEdits | undefined;
+function layoutEdits(node?: GraphNode): Required<PlacementEdits> {
+	const params = node?.params as PlacementEdits | undefined;
 	return {
 		placements: Array.isArray(params?.placements)
 			? params.placements.filter(
@@ -308,7 +315,8 @@ function isSharedFrame(
 	doc: GraphDoc,
 	body: string,
 	frame: string,
-	results?: Readonly<Record<string, unknown>>
+	results?: Readonly<Record<string, unknown>>,
+	layoutOp?: string
 ) {
 	return doc.nodes.some((node) => {
 		const { op, params } = node;
@@ -322,9 +330,9 @@ function isSharedFrame(
 				((params as BodyShellParameters | undefined)?.frame ??
 					readInput<BodyShellParameters>(doc, node, 'shell', results)?.frame) === frame
 			);
-		if (op !== studyPlacementOp.id) return false;
-		const edits = studyEdits(node);
-		const layout = readInput<StudyLayout>(doc, node, 'layout', results);
+		if (op !== layoutOp) return false;
+		const edits = layoutEdits(node);
+		const layout = readInput<PlacementLayout>(doc, node, 'layout', results);
 		return (
 			[...(layout?.frames ?? []), ...edits.frames].some(({ parent }) => parent === frame) ||
 			[...(layout?.placements ?? []), ...edits.placements].some(
@@ -334,16 +342,17 @@ function isSharedFrame(
 	});
 }
 
-/** Reads the addressed body's explicit or study-local inspector edits. */
+/** Reads the addressed body's explicit or layout-local inspector edits. */
 export function readBodyPlacementEdit(
 	doc: GraphDoc,
 	body: string,
-	results?: Readonly<Record<string, unknown>>
+	results?: Readonly<Record<string, unknown>>,
+	layoutOp?: string
 ) {
 	const { chain } = readPlacementChain(doc);
-	const study = chain.find(({ op }) => op === studyPlacementOp.id);
-	const edits = studyEdits(study);
-	const layout = study && readInput<StudyLayout>(doc, study, 'layout', results);
+	const layoutNode = chain.find(({ op }) => op === layoutOp);
+	const edits = layoutEdits(layoutNode);
+	const layout = layoutNode && readInput<PlacementLayout>(doc, layoutNode, 'layout', results);
 	const placement = {
 		...bodyPlacementDefaults,
 		...layout?.placements.find((entry) => entry.body === body),
@@ -372,29 +381,30 @@ export function createEditedPlacementDoc(
 	body: string,
 	change: Partial<Omit<BodyPlacementParameters, 'body'>>,
 	frame?: BodyFrameParameters,
-	results?: Readonly<Record<string, unknown>>
+	results?: Readonly<Record<string, unknown>>,
+	layoutOp?: string
 ): GraphDoc {
-	if (frame && isSharedFrame(doc, body, frame.frame, results)) {
+	if (frame && isSharedFrame(doc, body, frame.frame, results, layoutOp)) {
 		const ownFrame = encodeKey([frame.frame, 'body-edit', body]);
 		frame = { ...frame, frame: ownFrame };
 		change = { ...change, frame: ownFrame };
 	}
 	const { chain, publication, stateWires } = readPlacementChain(doc);
 	const current = readPlacementNode(chain, body);
-	const study = chain.find(({ op }) => op === studyPlacementOp.id);
-	if (!current && study) {
-		const params = studyEdits(study);
+	const layoutNode = chain.find(({ op }) => op === layoutOp);
+	if (!current && layoutNode) {
+		const params = layoutEdits(layoutNode);
 		const matches = (entry: { body: string }) => entry.body === body;
 		const placements = params.placements;
 		const next = { ...placements.find(matches), ...change, body };
 		return {
 			...doc,
 			nodes: doc.nodes.map((node) =>
-				node === study
+				node === layoutNode
 					? {
 							...node,
 							params: {
-								...(study.params as object | undefined),
+								...(layoutNode.params as object | undefined),
 								placements: replaceByKey(placements, next, matches),
 								...(frame && {
 									frames: replaceByKey(params.frames, frame, (entry) => entry.frame === frame.frame)

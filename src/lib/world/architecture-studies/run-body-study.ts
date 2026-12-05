@@ -3,11 +3,12 @@ import type { ModuleBody } from '../../domain/module-body';
 import type { GravityResult } from '../../domain/structure';
 import type { ConnectionLayout } from '../architecture-connections';
 import type { ArchitectureSite } from '../architecture-site';
-import type { AddressSpaceParameters } from './address-space';
-import type { BodyModelGeometry } from './body-model';
+import type { AddressSpaceParameters } from '../architecture-graph';
+import type { BodyModelGeometry } from '../architecture-graph';
 import { frameAddress, frameRecipe, type FrameStudyParams } from './frame-study';
-import type { BearResult } from './operations';
-import { createArchitecturePipelineDoc, readArchitectureGraph } from './pipeline';
+import type { BearResult } from '../architecture-graph';
+import { createArchitecturePipelineDoc } from '../architecture-graph';
+import { readArchitectureStudyGraph } from './registry';
 import { pierceRecipe, type PierceStudyParams } from './pierce-study';
 import { shellAddress, shellRecipe, type ShellStudyParams } from './shell-study';
 import { sinkAddress, sinkRecipe, type SinkStudyParams } from './sink-study';
@@ -148,7 +149,7 @@ function run<R extends Recipe>(
 		Object.entries(params).filter(([, value]) => value !== undefined)
 	) as RecipeParams<R>;
 	const doc = createBodyStudyDoc(recipe, choices, addressSpace, selectSpan);
-	const result = readArchitectureGraph(doc, { seed, inputs });
+	const result = readArchitectureStudyGraph(doc, { seed, inputs });
 	if (!result.ok) throw new RangeError(result.message);
 	const { nodes, outputs } = result.value;
 	const resolved = nodes[recipe.id] as RecipeOutput<R>;
@@ -224,7 +225,7 @@ export function buildStudyHouse(seed: string): RandomHouse {
 		edges: [],
 		outputs: { house: { node: op, port: 'house' } }
 	};
-	const result = readArchitectureGraph(doc, { seed: readHouseSeed(seed) });
+	const result = readArchitectureStudyGraph(doc, { seed: readHouseSeed(seed) });
 	if (!result.ok) throw new RangeError(result.message);
 	return result.value.outputs.house as RandomHouse;
 }

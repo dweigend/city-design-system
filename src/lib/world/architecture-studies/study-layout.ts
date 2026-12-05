@@ -1,12 +1,12 @@
-import type { BodyOperation } from './body-access';
+import type { BodyOperation } from '../architecture-graph';
 import {
 	bodyPlacementDefaults,
 	type BodyFrameParameters,
 	type BodyPlacementParameters
 } from '../../domain/module-body';
 import { encodeKey } from '../../core/ref';
-import { applyBodyInsert, bodyInsertOp } from './body-insert';
-import { bodyFrameOp, bodyPlacementOp, type BodyState } from './body-placement';
+import { buildBodyInsertion, bodyInsertOp } from '../architecture-graph';
+import { bodyFrameOp, bodyPlacementOp, type BodyState } from '../architecture-graph';
 import { studyVersion, type StudyLayout } from './study-recipe';
 
 type Input = Readonly<{ state: BodyState; layout: StudyLayout }>;
@@ -97,7 +97,7 @@ export const studyInsertsOp = {
 		for (const params of layout.inserts ?? []) {
 			const nodeId = readStudyInsertId(params.guest);
 			// The insert's stable author key is also used by explicit body-insert documents.
-			const result = applyBodyInsert(state, { ...params, version: studyVersion }, nodeId);
+			const result = buildBodyInsertion(state, { ...params, version: studyVersion }, nodeId);
 			if (!result.ok) return result;
 			state = result.value;
 		}

@@ -1,8 +1,9 @@
+import { readStudyBearings } from './study-bearings';
 import { encodeKey } from '../../core/ref';
 import { readModuleBodies } from '../../domain/module-body';
 import type { AcceptanceInput } from './types';
-import { readGangwayRaised, readFrameStudy, type FrameStudyParams } from '../architecture-graph';
-import { frameLevels as levels, frameStoreyM as storeyM } from '../architecture-graph';
+import { readGangwayRaised, readFrameStudy, type FrameStudyParams } from '../architecture-studies';
+import { frameLevels as levels, frameStoreyM as storeyM } from '../architecture-studies';
 const one = /* Exact arithmetic: lowest storey and loop step. */ 1;
 const two = /* Exact arithmetic: second adjoining volume. */ 2;
 export function generate(seed: number, params: FrameStudyParams): AcceptanceInput {
@@ -73,23 +74,6 @@ export function generate(seed: number, params: FrameStudyParams): AcceptanceInpu
 			frame,
 			source: nominal.get(body)
 		})),
-		bear: {
-			graph: bearing.graph,
-			bodyJoints: Object.fromEntries(
-				bodies.map(({ id }) => [
-					id,
-					[
-						...new Set(
-							[...occupancy].flatMap(([cell, body]) =>
-								body === id ? (bearing.layout.cellJoints.get(cell) ?? []) : []
-							)
-						)
-					]
-				])
-			),
-			foundationJoints: bearing.graph.joints
-				.filter(({ support }) => support !== 'free')
-				.map(({ id }) => id)
-		}
+		bear: readStudyBearings(bearing, bodies, occupancy)
 	};
 }

@@ -1,4 +1,4 @@
-import { sinkStudyDefaults as defaults } from '../../../config/module-study';
+import { sinkStudyDefaults as defaults, sinkStudyLayout } from '../../../config/module-study';
 import type { Vec2, Vec3 } from '../../core/geometry';
 import { encodeKey } from '../../core/ref';
 import { readLoopCenter } from '../../domain/address-space';
@@ -12,12 +12,13 @@ import {
 	type Occupancy
 } from '../../domain/module-body';
 import { TerrainGrid } from '../../domain/terrain-grid';
-import { addressSpaceOp, type AddressSpaceParameters } from './address-space';
+import { addressSpaceOp, type AddressSpaceParameters } from '../architecture-graph';
 import type { PlanInput } from '../architecture-site';
 import { seededStudyOp } from './study-recipe';
 import type { NodeExecutionContext } from '../../core/dataflow';
 const cellM = defaults.sinkStudyCellM;
 const datum = /* Exact arithmetic: origin of the level study. */ 0;
+const one = /* Exact arithmetic: first guest and upper unit interval bound. */ 1;
 const levels = /* Exact arithmetic: ground hosts and one reserved roof level. */ 2;
 const siteId = 'insertion-house';
 const version = '1';
@@ -46,13 +47,13 @@ function readChoices(params: SinkStudyParams, { deriveRandom }: NodeExecutionCon
 	const depthM = params.depthM ?? draw('insertion depth').number({ min, max });
 	// The range is half-open: drawings may select one, two or three of the listed guests.
 	const exclusive = guests.length + 1;
-	const count = draw('guest count').number({ min: 1, max: exclusive, integer: true });
+	const count = draw('guest count').number({ min: one, max: exclusive, integer: true });
 	return {
 		depthM,
 		clearanceM: params.clearanceM ?? sinkRanges.clearanceM.default,
 		twoHosts:
 			params.twoHosts ??
-			draw('two hosts').number({ min: 0, max: 1 }) < defaults.sinkStudyBridgeChance,
+			draw('two hosts').number({ min: datum, max: one }) < defaults.sinkStudyBridgeChance,
 		count
 	};
 }
@@ -62,18 +63,7 @@ const addressSpace: AddressSpaceParameters = {
 	sizing: { datumZ: datum, levelHeightM: cellM }
 };
 
-// Grid addresses in XYZ. Roof guest uses an adjoining reserved cell for the two-host variant.
-const hosts = [
-	{ id: 'west', cells: [[0, 1, 0]] },
-	{ id: 'middle', cells: [[1, 1, 0]] },
-	{ id: 'east', cells: [[2, 1, 0]] }
-] as const;
-const guests = [
-	{ id: 'roof-box', cells: [[0, 1, 1]], target: 'west', face: 'roof' },
-	{ id: 'wall-box', cells: [[1, 0, 0]], target: 'middle', face: 'wall' },
-	{ id: 'roof-studio', cells: [[2, 1, 1]], target: 'east', face: 'roof' }
-] as const;
-const extension = [0, 2, 1] as const;
+const { hosts, guests, extension } = sinkStudyLayout;
 const width = hosts.length * cellM;
 const outline: readonly Vec2[] = [
 	[datum, datum],

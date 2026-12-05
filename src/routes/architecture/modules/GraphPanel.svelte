@@ -10,7 +10,7 @@
 	} from '$lib/ui/graph-editor';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { InspectorControl } from '$lib/ui/inspector';
-	import { listArchitectureNodes } from '$lib/world/architecture-graph';
+	import { listArchitectureNodes } from '$lib/world/architecture-studies';
 	import { applyLimitedChange } from './study-limits';
 	import {
 		readEditorGraph,
@@ -26,6 +26,7 @@
 		canonical: GraphDoc;
 		/** External inputs of the study and their kinds. */
 		inputs: readonly Readonly<{ id: string; kind: string }>[];
+		results?: Readonly<Record<string, unknown>>;
 		diagnostics: readonly GraphEditorDiagnostic[];
 		/** The sidebar controls each external input node shows, keyed by input ID. */
 		inputControls: Readonly<Record<string, readonly InspectorControl[]>>;
@@ -45,6 +46,7 @@
 	let {
 		doc,
 		canonical,
+		results,
 		inputs,
 		diagnostics,
 		inputControls,
@@ -55,8 +57,9 @@
 		portalTo,
 		onDoc
 	}: Props = $props();
-	/** Every registered operation can be added from the palette. */
-	const palette = listArchitectureNodes().map(({ op, label }) => ({ op, label }));
+	const palette = listArchitectureNodes()
+		.filter(({ requiresAddresses }) => !requiresAddresses)
+		.map(({ op, label }) => ({ op, label }));
 	let issue = $state<GraphEditorDiagnostic>();
 	let status = $state('');
 	let selected = $state<string>();
@@ -66,7 +69,7 @@
 	const graph = $derived(
 		readEditorGraph(doc, inputs, inputPositions, {
 			input: (id) => (readOwnRecord(inputControls, id) ?? []).flatMap(toParameter),
-			node: (node) => readNodeParameters(node, choices, { storeyCap, fixed })
+			node: (node) => readNodeParameters(node, choices, { storeyCap, fixed }, results?.[node.id])
 		})
 	);
 
@@ -106,7 +109,7 @@
 		issue = refused ? { code: 'refused-wire', message: refused } : undefined;
 		if (refused) return;
 		if (change.kind === 'delete' && change.nodeId === selected) selected = undefined;
-		if (!editInput(change)) onDoc(applyLimitedChange(doc, change, kinds, validate));
+		if (!editInput(change)) onDoc(applyLimitedChange(doc, change, kinds, validate, results));
 	}
 
 	/** Input nodes live outside the document: their settings and positions stay on the page.

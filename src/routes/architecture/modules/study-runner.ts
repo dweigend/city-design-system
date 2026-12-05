@@ -2,11 +2,13 @@ import type { GraphDoc, GraphFailure, GraphInputs } from '../../../lib/core/data
 import { defaults } from '../../../config/module-study';
 import {
 	addressSpaceOp,
-	architecturePipelineRegistry,
 	createAddressSpaceRunner,
-	createArchitectureGraphEvaluator,
 	type AddressSpaceParameters
 } from '../../../lib/world/architecture-graph';
+import {
+	architectureStudyRegistry,
+	createArchitectureStudyEvaluator
+} from '../../../lib/world/architecture-studies';
 import type { ModuleBody, Occupancy } from '../../../lib/domain/module-body';
 import type { ConnectionSpec } from '../../../lib/domain/module-connection';
 import type { ArchitectureSite, PlanInput } from '../../../lib/world/architecture-site';
@@ -144,7 +146,7 @@ export function checkOutputKinds(
 		const end = doc.outputs[outputName];
 		if (!end) return { ...invalid(`Expected the ${outputName} output`), outputName };
 		const op = doc.nodes.find(({ id }) => id === end.node)?.op;
-		const specs = op === undefined ? undefined : architecturePipelineRegistry.get(op)?.portSpecs;
+		const specs = op === undefined ? undefined : architectureStudyRegistry.get(op)?.portSpecs;
 		const kind = specs?.outputs.find(({ name }) => name === end.port)?.kind;
 		const expected = outputKinds[outputName];
 		if (kind !== expected)
@@ -201,7 +203,7 @@ function createRecent<T>(capacity: number) {
  * and the built state stay put while the reader drags a node. Successful recent sites and runs
  * remain available when the reader switches back. */
 export function createStudyRunner() {
-	const evaluator = createArchitectureGraphEvaluator();
+	const evaluator = createArchitectureStudyEvaluator();
 	const addressSite = createAddressSpaceRunner();
 	const revisions = new WeakMap<object, string>();
 	let revisionCount = 0;

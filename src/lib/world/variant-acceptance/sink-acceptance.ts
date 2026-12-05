@@ -1,6 +1,8 @@
+import { readStudyBearings } from './study-bearings';
 import type { AcceptanceInput } from './types';
-import { readSinkStudy, readStudyInsertId, type SinkStudyParams } from '../architecture-graph';
-import { sinkCellM as cellM } from '../architecture-graph';
+import { readSinkStudy, readStudyInsertId, type SinkStudyParams } from '../architecture-studies';
+import { sinkCellM as cellM } from '../architecture-studies';
+const firstStorey = /* Exact arithmetic: first above-grade level. */ 1;
 const datum = /* Exact arithmetic: grade in metres. */ 0;
 /** Supplies measured post-cut solids and foundation paths to variant acceptance. */
 export function generate(seed: number, params: SinkStudyParams): AcceptanceInput {
@@ -14,7 +16,7 @@ export function generate(seed: number, params: SinkStudyParams): AcceptanceInput
 		geometry,
 		revision,
 		gravity,
-		storeysM: { 0: datum, 1: cellM },
+		storeysM: { [datum]: datum, [firstStorey]: cellM },
 		solids: [
 			...cutSolids,
 			...bodies
@@ -29,23 +31,6 @@ export function generate(seed: number, params: SinkStudyParams): AcceptanceInput
 			id: readStudyInsertId(insert.guest),
 			kind: 'insert-intent'
 		})),
-		bear: {
-			graph: bearing.graph,
-			bodyJoints: Object.fromEntries(
-				bodies.map(({ id }) => [
-					id,
-					[
-						...new Set(
-							[...occupancy].flatMap(([cell, body]) =>
-								body === id ? (bearing.layout.cellJoints.get(cell) ?? []) : []
-							)
-						)
-					]
-				])
-			),
-			foundationJoints: bearing.graph.joints
-				.filter(({ support }) => support !== 'free')
-				.map(({ id }) => id)
-		}
+		bear: readStudyBearings(bearing, bodies, occupancy)
 	};
 }

@@ -18,14 +18,14 @@ import {
 import { spanReach } from '../../../lib/domain/module-connection';
 import { structuralSystems } from '../../../lib/world/architecture-structure';
 import {
-	readArchitectureGraph,
-	readBodyPlacementEdit,
+	readArchitectureStudyGraph,
+	readStudyPlacementEdit,
 	readFrameStudy,
 	readPierceStudy,
 	readShellStudy,
 	readSinkStudy,
 	readSpanStudy
-} from '../../../lib/world/architecture-graph';
+} from '../../../lib/world/architecture-studies';
 import {
 	defaultLattice,
 	defaultPlanGrid,
@@ -160,7 +160,7 @@ describe('the open module study', () => {
 		);
 		expect(grounded.length).toBeGreaterThan(0);
 		for (const body of grounded) {
-			const { placement } = readBodyPlacementEdit(fittedStudy, body.id);
+			const { placement } = readStudyPlacementEdit(fittedStudy, body.id);
 			const doc = createShapeEditDoc(fittedStudy, body.id, placement, {
 				fill: [bodyPlacementRanges.fill.min, placement.fill[1], placement.fill[2]],
 				setbackM: placement.setbackM
@@ -178,7 +178,7 @@ describe('the open module study', () => {
 		() => {
 			if (!target) throw new Error('Expected a default edit target');
 			const nodes = openedStack.run.graphNodes;
-			const edit = readBodyPlacementEdit(fittedStudy, target.id, nodes);
+			const edit = readStudyPlacementEdit(fittedStudy, target.id, nodes);
 			const { fill, setbackM } = edit.placement;
 			const shape = (axis: number) => (ratio: number) => {
 				const next: [number, number, number] = [...fill];
@@ -240,7 +240,7 @@ describe('the open module study', () => {
 		() => {
 			if (!target) throw new Error('Expected a default edit target');
 			const nodes = openedStack.run.graphNodes;
-			const edit = readBodyPlacementEdit(fittedStudy, target.id, nodes);
+			const edit = readStudyPlacementEdit(fittedStudy, target.id, nodes);
 			const shaped = createShapeEditDoc(fittedStudy, target.id, edit.placement, {
 				fill: [bodyPlacementRanges.fill.max - bodyPlacementRanges.fill.step, 1, 1],
 				setbackM: edit.placement.setbackM
@@ -505,7 +505,7 @@ test.each(frameVariants)(
 				node.op === 'bear' ? { ...node, params: { system: 'frame' } } : node
 			)
 		};
-		const result = readArchitectureGraph(frame, { seed, inputs });
+		const result = readArchitectureStudyGraph(frame, { seed, inputs });
 		expect(result.ok ? 'accepted' : [result.code, result.message]).toEqual([
 			'invalid-bearing-layout',
 			expect.stringContaining('Choose Stack to use a fitted body.')

@@ -24,7 +24,9 @@ export type {
 	StructureSite
 } from './systems';
 
-export { readFittedGroundContact } from './frame-bearings';
+export {
+	/** Measures the fitted ground contact of a posed body. */ readFittedGroundContact
+} from './frame-bearings';
 
 const catalog = createCatalog<StructuralSystem>({ rows: [frame, stack] });
 

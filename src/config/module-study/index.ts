@@ -309,8 +309,8 @@ export const carrierShowcases: Readonly<Record<string, CarrierShowcase>> = {
 };
 
 export { frameStudySettings, frameStudyDefaults } from './frames';
-export { sinkStudyDefaults } from './sinks';
+export { sinkStudyDefaults, sinkStudyLayout } from './sinks';
 
-export { spanStudyDefaults, spanStudySettings } from './spans';
+export { spanStudyDefaults, spanStudySettings, spanStudyLayout } from './spans';
 export { shellStudyDefaults } from './shells';
 export { pierceStudyDefaults } from './pierces';

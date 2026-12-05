@@ -8,7 +8,7 @@ import type {
 	Occupancy
 } from '../../domain/module-body';
 import type { SpanParameters } from '../../domain/module-connection';
-import type { BodyModelGeometry } from './body-model';
+import type { BodyModelGeometry } from '../architecture-graph';
 import type { PlanInput } from '../architecture-site';
 
 export type StudyLayout = Readonly<{

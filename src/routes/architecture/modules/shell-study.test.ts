@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { study } from '../../../../scripts/config/shell-acceptance';
 import { encodeKey } from '../../../lib/core/ref';
 import { bodyShellRanges } from '../../../lib/domain/module-body';
-import { readArchitectureGraph } from '../../../lib/world/architecture-graph';
+import { readArchitectureStudyGraph } from '../../../lib/world/architecture-studies';
 import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
 import { generate, readShellOutline } from './shell-acceptance';
 import { readShellStudy, type ShellStudyParams } from './shell-study';
@@ -82,7 +82,7 @@ test('a shell that leaves out a wing standing through its plates is rejected', (
 				: node
 		)
 	};
-	const result = readArchitectureGraph(mainOnly, { seed: winged, inputs });
+	const result = readArchitectureStudyGraph(mainOnly, { seed: winged, inputs });
 	expect(result.ok ? '' : result.message).toContain('Shell plates cross body wing');
 });
 

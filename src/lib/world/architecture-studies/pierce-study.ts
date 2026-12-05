@@ -24,9 +24,9 @@ import {
 	type ShellStudyParams
 } from './shell-study';
 import { readShellChoices } from './shell-choices';
-import { addressSpaceOp } from './address-space';
-import { createOccupiedSite } from './occupied-site';
-import { bodyStateOp } from './body-placement';
+import { addressSpaceOp } from '../architecture-graph';
+import { createOccupiedSite } from '../architecture-graph';
+import { bodyStateOp } from '../architecture-graph';
 import { studyPlacementOp } from './study-layout';
 import { seededStudyOp, studyDraw } from './study-recipe';
 
@@ -53,13 +53,18 @@ export type PierceStudyParams = Pick<
 const siteId = 'pierce-site';
 const version = '3';
 const drawVersion = '1';
+const datum = /* Exact arithmetic: grade and zero displacement. */ 0;
+const one = /* Exact arithmetic: normalized endpoint and full fill. */ 1;
+const axes = /* Exact arithmetic: coordinate indices. */ [0, 1, 2] as const;
+const boxCorners = /* Exact arithmetic: three-bit corner indices. */ [0, 1, 2, 3, 4, 5, 6, 7];
+const [alongBit, acrossBit, heightBit] = /* Exact arithmetic: axis bit masks. */ [1, 2, 4];
 const half = /* Exact arithmetic: midpoint weight. */ 0.5;
 const shellCoreOf: Readonly<Record<PierceCore, ShellCore>> = {
 	flat: 'slab',
 	group: 'block',
 	tower: 'tower'
 };
-const unitFill: Vec3 = [1, 1, 1];
+const unitFill: Vec3 = [one, one, one];
 /** Two cells in a row along X, so a guest can span a wide gap between core and shell. */
 function parkCells(index: number) {
 	const [rows, level] = [defaults.pierceStudyParkRows, defaults.pierceStudyParkLevel];
@@ -95,7 +100,7 @@ export type PierceGuest = Readonly<{
 
 /** The plan axis of an exactly axis-aligned side face; box lattice cores have no other. */
 const axisOf = ([x, y, z]: Vec3): Vec3 | undefined =>
-	z === 0 && Math.abs(x) + Math.abs(y) === 1 && x * y === 0 ? [x, y, 0] : undefined;
+	z === datum && Math.abs(x) + Math.abs(y) === one && x * y === datum ? [x, y, datum] : undefined;
 
 /** Side faces of the captured cores, one per bay and storey, in ID order. */
 function readFaces(bodies: readonly ModuleBody[], cores: readonly string[]): Face[] {
@@ -106,7 +111,7 @@ function readFaces(bodies: readonly ModuleBody[], cores: readonly string[]): Fac
 				const axis = axisOf(normal);
 				const extent = bounds(inset);
 				if (!axis || !extent) return [];
-				const tangent: Vec3 = [-axis[1], axis[0], 0];
+				const tangent: Vec3 = [-axis[1], axis[0], datum];
 				const span = (vector: Vec3) =>
 					Math.abs(
 						vector[0] * (extent.max[0] - extent.min[0]) +
@@ -117,7 +122,7 @@ function readFaces(bodies: readonly ModuleBody[], cores: readonly string[]): Fac
 						id: JSON.stringify([body, patch]),
 						body,
 						patch,
-						centre: [0, 1, 2].map((i) => (extent.min[i] + extent.max[i]) * half) as unknown as Vec3,
+						centre: axes.map((i) => (extent.min[i] + extent.max[i]) * half) as unknown as Vec3,
 						normal: axis,
 						tangent,
 						width: span(tangent),
@@ -136,12 +141,12 @@ const at = (face: Face, along: number, across: number, z: number): Vec3 => [
 ];
 
 function corners(face: Face, depthM: number, lengthM: number, widthM: number, heightM: number) {
-	return [0, 1, 2, 3, 4, 5, 6, 7].map((bits) =>
+	return boxCorners.map((bits) =>
 		at(
 			face,
-			bits & 1 ? lengthM - depthM : -depthM,
-			(bits & 2 ? half : -half) * widthM,
-			(bits & 4 ? half : -half) * heightM
+			bits & alongBit ? lengthM - depthM : -depthM,
+			(bits & acrossBit ? half : -half) * widthM,
+			(bits & heightBit ? half : -half) * heightM
 		)
 	);
 }
@@ -165,14 +170,14 @@ const grow = ({ min, max }: Bounds3, by: number): Bounds3 => ({
 });
 
 function boxGap(a: Bounds3, b: Bounds3) {
-	return Math.hypot(...[0, 1, 2].map((i) => Math.max(0, a.min[i] - b.max[i], b.min[i] - a.max[i])));
+	return Math.hypot(...axes.map((i) => Math.max(0, a.min[i] - b.max[i], b.min[i] - a.max[i])));
 }
 
 /** Whether two parallel faces of the boxes sit neither flush nor clearly offset (acceptance L5). */
 function crowds(a: Bounds3, b: Bounds3) {
 	const [flush, readable] = defaults.pierceStudyReadableM;
-	return [0, 1, 2].some((axis) => {
-		const others = [0, 1, 2].filter((i) => i !== axis);
+	return axes.some((axis) => {
+		const others = axes.filter((i) => i !== axis);
 		const apart = Math.hypot(
 			...others.map((i) => Math.max(0, a.min[i] - b.max[i], b.min[i] - a.max[i]))
 		);
@@ -243,7 +248,7 @@ function tryPierce(
 	protrusion: number,
 	most: number
 ) {
-	const lateral = [half, -half].map((side) => at(face, 0, side * draws.width, 0));
+	const lateral = [half, -half].map((side) => at(face, datum, side * draws.width, datum));
 	const exit = readShellExit(shell, context.frame, lateral, face.normal);
 	if (!exit) return undefined;
 	// Protrusion is a share of the guest length: out = share × (reach + out).
@@ -282,7 +287,7 @@ function tryPierce(
 
 /** A guest that stays inside the shell, keeping the inside gap to every plate. */
 function tryInside(face: Face, draws: Draws, shell: ShellGeometry, context: Context) {
-	const lateral = [half, -half].map((side) => at(face, 0, side * draws.width, 0));
+	const lateral = [half, -half].map((side) => at(face, datum, side * draws.width, datum));
 	const exit = readShellExit(shell, context.frame, lateral, face.normal);
 	const [least, most] = defaults.pierceStudyInsideReachM;
 	const room = (exit?.innerM ?? 0) - defaults.pierceStudyInsideGapM;
@@ -502,7 +507,7 @@ function readPierceRecipe(params: PierceStudyParams, random: NodeExecutionContex
 	const coreBodies = bodies.filter(({ id }) => coreIds.includes(id));
 	const corePoints = coreBodies.map(({ patches }) => patches.flatMap(({ inset }) => inset));
 	const resolveShell = (facets: number) =>
-		buildShell({ ...base.shell, facets }, corePoints, frame, 0);
+		buildShell({ ...base.shell, facets }, corePoints, frame, datum);
 	const shell = resolveShell(choices.facets);
 	// Unlocked facets may fall back to wider stock plates without another draw.
 	function* coarserShells() {

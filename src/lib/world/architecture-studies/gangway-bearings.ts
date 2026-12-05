@@ -17,8 +17,8 @@ import { encodeKey } from '../../core/ref';
 import { readLoopCenter } from '../../domain/address-space';
 import { readSpanLoft, type FittedConnection } from '../../domain/module-connection';
 import type { StructureSite } from '../architecture-structure';
-import { boundSolid, solidsOverlap } from './solid-clearance';
-import type { BodyModelGeometry } from './body-model';
+import { readSolidOverlap } from '../architecture-graph';
+import type { BodyModelGeometry } from '../architecture-graph';
 
 const datum = /* Exact arithmetic: flat site datum in metres. */ 0;
 const one = /* Exact arithmetic: unit direction. */ 1;
@@ -115,7 +115,10 @@ export const gangwayBearingsOp = {
 			const host = site.bodies.find(({ id }) => id === bearing.lower);
 			if (
 				!host ||
-				!solidsOverlap(boundSolid(material), boundSolid(host.patches.map(({ inset }) => inset)))
+				!readSolidOverlap(
+					material,
+					host.patches.map(({ inset }) => inset)
+				)
 			)
 				return {
 					ok: false,

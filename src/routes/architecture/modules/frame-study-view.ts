@@ -1,6 +1,6 @@
 import { frameStudyDefaults as defaults } from '../../../config/module-study';
 import type { Occupancy } from '../../../lib/domain/module-body';
-import { readGangwayRaised } from '../../../lib/world/architecture-graph';
+import { readGangwayRaised } from '../../../lib/world/architecture-studies';
 import type { FittedConnection } from '../../../lib/domain/module-connection';
 import type { InspectorGroup } from '../../../lib/ui/inspector';
 import { frameStudyRules, type FrameStudyRule } from './frame-study';

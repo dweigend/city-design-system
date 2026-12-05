@@ -6,7 +6,7 @@ import { parcelEdgeId, type Parcel } from '../../domain/cell-space';
 import type { AddressLatticeVariant } from '../../domain/city-volume';
 import type { BuildingRights, ModuleSite } from '../../domain/module-body';
 import { TerrainGrid, type TerrainGridOptions } from '../../domain/terrain-grid';
-import { addressSpaceOp } from './address-space';
+import { addressSpaceOp } from '../architecture-graph';
 import {
 	planGridChoices,
 	type ArchitectureSite,
@@ -21,12 +21,14 @@ const {
 	studyStoreyHeightM: levelHeightM,
 	defaultStoreys: storeys
 } = defaults;
+const datum = /* Exact arithmetic: level site origin and elevation. */ 0;
+const half = /* Exact arithmetic: half width and half length. */ 0.5;
 const carrierSizing = { length: defaults.carrierLengthM, width: defaults.carrierWidthM };
 
 function studyParcel(id: string, x: number, ids: readonly string[]): Parcel {
 	const ring = [
-		[x, 0],
-		[x + width, 0],
+		[x, datum],
+		[x + width, datum],
 		[x + width, depth],
 		[x, depth]
 	] as const;
@@ -34,14 +36,14 @@ function studyParcel(id: string, x: number, ids: readonly string[]): Parcel {
 		id,
 		corners: ring.map((position, i) => ({ id: ids[i], position })),
 		frontage: [parcelEdgeId(ids[0], ids[1])],
-		baseZ: 0,
+		baseZ: datum,
 		storeyCount: storeys,
 		storeyHeightM: levelHeightM
 	};
 }
 
 const studyParcels = [
-	studyParcel('west', 0, ['west-front', 'seam-front', 'seam-rear', 'west-rear']),
+	studyParcel('west', datum, ['west-front', 'seam-front', 'seam-rear', 'west-rear']),
 	studyParcel('east', width, ['seam-front', 'east-front', 'east-rear', 'seam-rear'])
 ];
 const sharedRights = [studyParcels.map(({ id }) => id)];
@@ -49,13 +51,13 @@ const sharedRights = [studyParcels.map(({ id }) => id)];
 const carrierPlinth: Parcel = {
 	id: 'site',
 	corners: [
-		{ id: 'front-west', position: [-carrierSizing.length / 2, -carrierSizing.width / 2] },
-		{ id: 'front-east', position: [carrierSizing.length / 2, -carrierSizing.width / 2] },
-		{ id: 'rear-east', position: [carrierSizing.length / 2, carrierSizing.width / 2] },
-		{ id: 'rear-west', position: [-carrierSizing.length / 2, carrierSizing.width / 2] }
+		{ id: 'front-west', position: [-carrierSizing.length * half, -carrierSizing.width * half] },
+		{ id: 'front-east', position: [carrierSizing.length * half, -carrierSizing.width * half] },
+		{ id: 'rear-east', position: [carrierSizing.length * half, carrierSizing.width * half] },
+		{ id: 'rear-west', position: [-carrierSizing.length * half, carrierSizing.width * half] }
 	],
 	frontage: [],
-	baseZ: 0,
+	baseZ: datum,
 	storeyCount: storeys,
 	storeyHeightM: levelHeightM
 };
@@ -77,8 +79,8 @@ function carrierOptions(
 		variant,
 		seed: defaults.carrierSeed,
 		parameters: { cellSize },
-		site: { ...carrierSizing, origin: [0, 0], bearing: 0 },
-		heightAt: () => 0
+		site: { ...carrierSizing, origin: [datum, datum], bearing: datum },
+		heightAt: () => datum
 	};
 }
 
@@ -185,7 +187,7 @@ export function createStudyPlan(
 
 /** Uniform lattice sizing of the study. */
 export const studySizing = Object.freeze({
-	datumZ: 0,
+	datumZ: datum,
 	levelHeightM,
 	maxLevels: defaults.maxStoreys
 });

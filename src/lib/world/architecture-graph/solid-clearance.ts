@@ -63,12 +63,14 @@ function crossesFace(face: readonly Vec3[], plane: Plane, sample: Vec3, ray: Vec
  * edge at most two directions of [1,t,t²] hit it, so there is always a retry which avoids edges. */
 function contains({ faces, points }: Solid, planes: readonly Plane[], sample: Vec3) {
 	const tries = points.length + points.length + 1;
+	const leading = /* Exact arithmetic: first coordinate of the classification ray. */ 1;
 	for (let attempt = 1; attempt <= tries; attempt++) {
 		const t = 1 / attempt;
 		const hits = faces.map((face, index) =>
-			crossesFace(face, planes[index], sample, [1, t, t * t])
+			crossesFace(face, planes[index], sample, [leading, t, t * t])
 		);
-		if (!hits.includes(undefined)) return hits.filter(Boolean).length % 2 === 1;
+		if (!hits.includes(undefined))
+			return hits.filter(Boolean).length % /* Exact arithmetic: odd crossing parity. */ 2 === 1;
 	}
 	throw new RangeError('Cannot classify final solid material away from its edges');
 }
@@ -86,7 +88,7 @@ function hasOccupiedCell(
 	planes: readonly Plane[],
 	containsBoth: (point: Vec3) => boolean
 ) {
-	const pending = [{ region, index: 0 }];
+	const pending = [{ region, index: /* Exact arithmetic: first plane index. */ 0 }];
 	while (pending.length) {
 		const cell = pending.pop();
 		if (!cell?.region.length) continue;
@@ -105,7 +107,13 @@ function hasOccupiedCell(
 		if (Math.min(...distances) < -toleranceM && Math.max(...distances) > toleranceM) {
 			pending.push(
 				{ region: clipPolyhedron(cell.region, plane), index },
-				{ region: clipPolyhedron(cell.region, { origin, normal: scaled(normal, -1) }), index }
+				{
+					region: clipPolyhedron(cell.region, {
+						origin,
+						normal: scaled(normal, /* Exact arithmetic: reverse the plane normal. */ -1)
+					}),
+					index
+				}
 			);
 		} else pending.push({ region: cell.region, index });
 	}
@@ -136,4 +144,8 @@ export function solidsOverlap(a: Solid, b: Solid) {
 		partitions,
 		(point) => (aConvex || contains(a, aPlanes, point)) && (bConvex || contains(b, bPlanes, point))
 	);
+}
+
+export function readSolidOverlap(a: Polyhedron, b: Polyhedron) {
+	return solidsOverlap(boundSolid(a), boundSolid(b));
 }

@@ -6,6 +6,10 @@ import { required } from '../../core/invariant';
 import { readBayCells, type AddressCell, type CellRef } from '../../domain/address-space';
 import type { Site } from './study-site';
 
+const datum = /* Exact arithmetic: grade and the origin of coordinate sums. */ 0;
+const planAxes = /* Exact arithmetic: horizontal coordinate indices. */ [0, 1] as const;
+const axes = /* Exact arithmetic: XYZ indices. */ [0, 1, 2] as const;
+
 type Crown = NonNullable<CarrierShowcase['crown']>;
 
 /** Plan distance of a point from the origin, or its signed run along the crown axis. */
@@ -16,7 +20,7 @@ function crownRun([x, y]: Vec3, [ox, oy]: readonly number[], axis?: Crown['axis'
 /** Mean plan position of the corners of the site parcels: the datum on a carrier. */
 function readOrigin({ parcels }: Site) {
 	const corners = parcels.flatMap(({ corners }) => corners);
-	return [0, 1].map((axis) =>
+	return planAxes.map((axis) =>
 		corners.reduce((sum, { position }) => sum + position[axis] / corners.length, 0)
 	);
 }
@@ -26,10 +30,10 @@ function readCrown(site: Site, crown: Crown) {
 	const positions = new Map(site.lattice.nodes.map(({ id, position }) => [id, position]));
 	const origin = readOrigin(site);
 	return ({ joints }: AddressCell) => {
-		const centre: [number, number, number] = [0, 0, 0];
+		const centre: [number, number, number] = [datum, datum, datum];
 		for (const joint of joints) {
 			const position = required(positions.get(joint), 'showcase joint');
-			for (const axis of [0, 1, 2]) centre[axis] += position[axis] / joints.length;
+			for (const axis of axes) centre[axis] += position[axis] / joints.length;
 		}
 		const height = centre[2] - site.lattice.datumZ;
 		return height <= crown.peakM - crown.slope * crownRun(centre, origin, crown.axis);
@@ -39,7 +43,7 @@ function readCrown(site: Site, crown: Crown) {
 /** Tier of a plan column by the distance of its centre from the datum: core, ring or none. */
 function readTier(corners: readonly Readonly<{ position: Vec3 }>[]) {
 	const [x, y] = corners
-		.reduce((sum, { position }) => [sum[0] + position[0], sum[1] + position[1]], [0, 0])
+		.reduce((sum, { position }) => [sum[0] + position[0], sum[1] + position[1]], [datum, datum])
 		.map((value) => value / corners.length);
 	const distance = Math.hypot(x, y);
 	if (distance <= defaults.showcaseCoreReachM) return 0;

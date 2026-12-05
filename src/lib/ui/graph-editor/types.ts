@@ -31,6 +31,7 @@ export type GraphEditorParameter = Readonly<{ id: string; label: string }> &
 export type GraphEditorNode = Readonly<{
 	id: string;
 	label: string;
+	description?: string;
 	/** The operation or value kind shown as a badge. */
 	op: string;
 	role?: 'operation' | 'input';

@@ -18,7 +18,7 @@ import { heightBandsOp, type HeightBandsParameters } from './height-bands';
 import { coreDockOp, type CoreDockParameters } from './core-dock';
 import { externalStairOp, type ExternalStairParameters } from './external-stair';
 import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
-import { readBodyWriterConflict } from './body-access';
+import { readBodyWriterConflict, type BodyOperation } from './body-access';
 import { bodySupportOp } from './body-support';
 import type { SpanParameters, SupportParameters } from '../../domain/module-connection';
 import { bodySpanOp } from './body-span';
@@ -27,12 +27,10 @@ import { bodyShellOp } from './body-shell';
 import { createBodyPlacementDoc } from './placement-doc';
 
 import { occupiedSiteOp } from './occupied-site';
-import { bodyStudyOps } from './body-study-ops';
 
 /** Registry for the architecture pipeline, including its occupancy adapter. */
 export const architecturePipelineRegistry = createOpRegistry([
 	...operations,
-	...bodyStudyOps,
 	growAlongAxisOp,
 	occupiedSiteOp,
 	externalStairOp,
@@ -221,14 +219,20 @@ function readStairEdges() {
 	];
 }
 
-function readBodyAccess({ op, params }: GraphNode) {
-	const entry = architecturePipelineRegistry.get(op);
-	return entry && 'bodyAccess' in entry ? entry.bodyAccess(params) : undefined;
-}
+type ArchitectureRegistry = Omit<Parameters<typeof createGraphEvaluator>[0], 'get'> & {
+	get(op: string):
+		| (ReturnType<Parameters<typeof createGraphEvaluator>[0]['get']> & {
+				bodyAccess?: BodyOperation<never, unknown, never>['bodyAccess'];
+		  })
+		| undefined;
+};
 
 /** Creates an architecture evaluator with a caller-owned cache and checkpoint driver. */
-export function createArchitectureGraphEvaluator() {
-	const driver = createGraphEvaluator(architecturePipelineRegistry);
+export function createArchitectureGraphEvaluator(
+	registry: ArchitectureRegistry = architecturePipelineRegistry
+) {
+	const driver = createGraphEvaluator(registry);
+	const readBodyAccess = ({ op, params }: GraphNode) => registry.get(op)?.bodyAccess?.(params);
 	return Object.freeze({
 		evaluateGraph(doc: GraphDoc, options: GraphOptions = {}) {
 			const conflict = readBodyWriterConflict(doc, readBodyAccess);

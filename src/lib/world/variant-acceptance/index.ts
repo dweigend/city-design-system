@@ -110,12 +110,23 @@ export function readVariantAcceptance<Params>(options: {
 	};
 }
 
-export { generate as buildFrameStudy } from './frame-acceptance';
+export {
+	/** Builds the frame study and its reference measurements. */ generate as buildFrameStudy
+} from './frame-acceptance';
 
-export { generate as buildSinkStudy } from './sink-acceptance';
+export {
+	/** Builds the sink study and its pocket and bearing evidence. */ generate as buildSinkStudy
+} from './sink-acceptance';
 
-export { generate as buildSpanStudy } from './span-acceptance';
+export {
+	/** Builds the span study and its landing and support evidence. */ generate as buildSpanStudy
+} from './span-acceptance';
 
-export { generate as buildShellStudy, readShellOutline } from './shell-acceptance';
+export {
+	/** Builds the shell study and its enclosure evidence. */ generate as buildShellStudy,
+	/** Reads the reference outline for a shell core layout. */ readShellOutline
+} from './shell-acceptance';
 
-export { generate as buildPierceStudy } from './pierce-acceptance';
+export {
+	/** Builds the pierce study and its opening and collar evidence. */ generate as buildPierceStudy
+} from './pierce-acceptance';

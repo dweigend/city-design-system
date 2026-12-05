@@ -3,12 +3,14 @@ import { encodeGraphDoc, readGraphDoc } from '../../../lib/core/dataflow';
 import { bodyPlacementDefaults } from '../../../lib/domain/module-body';
 import {
 	createBodyPlacementDoc,
-	createEditedPlacementDoc,
-	readArchitectureGraph,
-	readPierceStudy,
-	readSpanStudy,
 	type BodyModelGeometry
 } from '../../../lib/world/architecture-graph';
+import {
+	createEditedStudyPlacementDoc,
+	readArchitectureStudyGraph,
+	readPierceStudy,
+	readSpanStudy
+} from '../../../lib/world/architecture-studies';
 import { createStudyDoc, normalizeStudyDoc } from './study-graph';
 
 function roundTrip(doc: Parameters<typeof encodeGraphDoc>[0]) {
@@ -33,7 +35,9 @@ test('importing and editing a body preserves attachment nodes and their wiring o
 		[pierce.shell]
 	);
 	const imported = normalizeStudyDoc(roundTrip(source));
-	const exported = roundTrip(createEditedPlacementDoc(imported, target.body, { setbackM: 0.1 }));
+	const exported = roundTrip(
+		createEditedStudyPlacementDoc(imported, target.body, { setbackM: 0.1 })
+	);
 	const attachmentOps = ['body-span', 'body-shell', 'body-insert', 'body-support'];
 	const attachments = imported.nodes.filter(({ op }) => attachmentOps.includes(op));
 	expect(new Set(attachments.map(({ op }) => op))).toEqual(new Set(attachmentOps));
@@ -51,12 +55,12 @@ test('a seeded span keeps its graph and its other placement settings when a body
 	const seed = 1;
 	const original = readSpanStudy(seed, { mode: 'deck' });
 	const imported = normalizeStudyDoc(roundTrip(original.doc));
-	const edited = roundTrip(createEditedPlacementDoc(imported, 'west', { setbackM: 0.05 }));
+	const edited = roundTrip(createEditedStudyPlacementDoc(imported, 'west', { setbackM: 0.05 }));
 	expect(edited.edges).toEqual(imported.edges);
 	expect(edited.nodes.filter(({ op }) => op !== 'place-study-bodies')).toEqual(
 		imported.nodes.filter(({ op }) => op !== 'place-study-bodies')
 	);
-	const run = readArchitectureGraph(edited, { seed, inputs: original.inputs });
+	const run = readArchitectureStudyGraph(edited, { seed, inputs: original.inputs });
 	if (!run.ok) throw new Error(run.message);
 	const geometry = run.value.outputs.geometry as BodyModelGeometry;
 	expect(geometry.links.find(({ role }) => role === 'deck')?.ends).toEqual(

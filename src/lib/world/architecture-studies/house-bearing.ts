@@ -5,9 +5,9 @@ import { readFoundationCaps, type Occupancy } from '../../domain/module-body';
 import type { ConnectionSpec } from '../../domain/module-connection';
 import type { ArchitectureSite } from '../architecture-site';
 import { readUnsupportedModules } from '../architecture-structure';
-import { growAlongAxisOp, type GrowthParameters, type OccupancyEdits } from './grow-along-axis';
-import { bearOp, connectOp, gravityOp } from './operations';
-import { createOccupiedSite } from './occupied-site';
+import { growAlongAxisOp, type GrowthParameters, type OccupancyEdits } from '../architecture-graph';
+import { bearOp, connectOp, gravityOp } from '../architecture-graph';
+import { createOccupiedSite } from '../architecture-graph';
 
 type System = 'stack' | 'frame';
 
