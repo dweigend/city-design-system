@@ -48,8 +48,35 @@ export const settings = defineSettings({
 	shellOutlineGapM: {
 		value: 0.15,
 		unit: 'm',
-		meaning: 'Minimum separation between at least one core and shell outline extremum',
+		meaning: 'Minimum clear gap between each core and the inner shell outline at figure height',
 		rationale: 'Requires the shell to have a discernibly different footprint.'
+	},
+	shellFigureShare: {
+		value: 0.2,
+		unit: 'ratio',
+		meaning:
+			'Height above its base, as a share of each core height, at which the shell must wrap it',
+		principle: 'FORM-16',
+		rationale: 'A parapet that only crowns the core stops above this line and fails (NEST3 R3).'
+	},
+	shellIndependentShare: {
+		value: 0.15,
+		unit: 'ratio',
+		meaning: 'Least share of the inner shell outline running in no core face direction',
+		principle: 'FORM-16',
+		rationale: 'Rejects a uniform offset copy of the core outline; a turn or a chamfer passes.'
+	},
+	shellDirectionRad: {
+		value: 0.05,
+		unit: 'rad',
+		meaning: 'Least angle between two face directions that count as different',
+		rationale: 'About three degrees, visibly turned at house scale.'
+	},
+	shellRimFaceWidthM: {
+		value: 0.6,
+		unit: 'm',
+		meaning: 'Narrowest raised outer face that counts as a rim facet',
+		rationale: 'The end of a thin plate reads as an edge, not as a facet.'
 	},
 	pierceProtrusionM: {
 		value: 0.45,

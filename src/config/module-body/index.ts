@@ -1,6 +1,7 @@
 import { defineSettings, joinSettings, settingValues } from '../setting';
 import { frameSettings } from './frames';
 import { placementSettings } from './placement';
+import { shellSettings } from './shell';
 
 /** Module body inset and port orientation. */
 const bodySettings = defineSettings({
@@ -61,5 +62,5 @@ const bodySettings = defineSettings({
 	}
 });
 
-export const settings = joinSettings(bodySettings, placementSettings, frameSettings);
+export const settings = joinSettings(bodySettings, placementSettings, frameSettings, shellSettings);
 export const defaults = settingValues(settings);

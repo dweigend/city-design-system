@@ -1,0 +1,96 @@
+import type { Op } from '../../core/dataflow';
+import { buildShell, worldBodyFrame, type SinkSolid } from '../../domain/module-body';
+import type { StructureSite } from '../architecture-structure';
+import type { BodyModelNode } from './body-model';
+import type { BodyState } from './body-placement';
+import { hasSpanOverlap } from '../../domain/module-connection';
+import { readShellMaterials, readShellPieceSolids, type ResolvedShell } from './shell-state';
+import { createSpanSeat, resolveSpanSupport, type ResolvedSpanSupport } from './span-supports';
+
+type Params = Extract<BodyModelNode, { op: 'body-shell' }>['params'];
+
+const invalid = (message: string) => ({ ok: false as const, code: 'invalid-shell', message });
+
+function readCoreFailure(state: BodyState, { core, frame }: Params) {
+	if (!Array.isArray(core) || !core.length) return 'Shell selects no core';
+	const missing = core.find((id) => !state.placed.includes(id));
+	if (missing) return `Shell core ${missing} is not placed`;
+	if (core.some((id) => state.placementFrames?.get(id) === frame))
+		return 'Shell frame must differ from every core frame';
+}
+
+function readFailure(state: BodyState, params: Params) {
+	const { body, frame } = params;
+	const taken =
+		state.bodies.some(({ id }) => id === body) ||
+		state.shells?.some(({ geometry }) => geometry.body === body);
+	if (taken) return `Duplicate shell body ${body}`;
+	const attached = [state.sinkMaterials, state.spans, state.supports].some((list) => list?.length);
+	if (attached) return 'Shell must capture its cores before any attachment';
+	if (frame === worldBodyFrame.frame || !state.frames?.has(frame))
+		return `Shell needs its own defined frame, not ${frame}`;
+	return readCoreFailure(state, params);
+}
+
+function resolve(state: BodyState, site: StructureSite, params: Params): ResolvedShell | string {
+	const failure = readFailure(state, params);
+	if (failure) return failure;
+	const frame = state.frames?.get(params.frame);
+	if (!frame) return `Unknown shell frame ${params.frame}`;
+	const cores = params.core.map((id) =>
+		(state.bodies.find((entry) => entry.id === id)?.patches ?? []).flatMap(({ inset }) => inset)
+	);
+	const geometry = buildShell(params, cores, frame, site.site.lattice.datumZ);
+	const occupied: SinkSolid[] = [
+		...state.bodies.map(({ id, patches }) => ({
+			body: id,
+			facesM: patches.map(({ inset }) => inset)
+		})),
+		...readShellMaterials(state.shells)
+	];
+	const blocked = readShellPieceSolids(geometry).flatMap((piece) =>
+		occupied.filter((solid) => hasSpanOverlap(piece.facesM, solid.facesM))
+	);
+	if (blocked.length) return `Shell plates cross body ${blocked[0].body}`;
+	const legs: ResolvedSpanSupport[] = [];
+	for (const [i, point] of geometry.legsM.entries()) {
+		const id = `${params.body}/leg/${i}`;
+		const seat = createSpanSeat(params.body, `leg/${i}`, params.body, point);
+		const leg = resolveSpanSupport(id, seat, { ...site, bodies: state.bodies }, [
+			...occupied,
+			...legs.map(({ material }) => material)
+		]);
+		if (typeof leg === 'string') return leg;
+		if (!leg.ground) return `Shell leg ${id} must stand on the ground`;
+		legs.push(leg);
+	}
+	if (!legs.length) return 'Shell has no legs';
+	return { geometry, core: [...params.core], legs };
+}
+
+/** Captures the selected placed cores before attachments and adds the shell body, its plates,
+ * coping and grounded legs. Guests added later never change the outline. */
+export const bodyShellOp = {
+	id: 'body-shell' as const,
+	version: '1',
+	ports: { inputs: ['state', 'site'], outputs: ['state'] },
+	portSpecs: {
+		inputs: [
+			{ name: 'state', kind: 'body-state' },
+			{ name: 'site', kind: 'structure-site' }
+		],
+		outputs: [{ name: 'state', kind: 'body-state' }]
+	},
+	run({ state, site }, params) {
+		if (params?.version !== 'body-model/1')
+			return invalid('Expected shell parameters body-model/1');
+		try {
+			const shell = resolve(state, site, params);
+			if (typeof shell === 'string') return invalid(shell);
+			return { ok: true, value: { ...state, shells: [...(state.shells ?? []), shell] } };
+		} catch (error) {
+			if (!(error instanceof RangeError)) throw error;
+			return invalid(error.message);
+		}
+	}
+} satisfies Op<Readonly<{ state: BodyState; site: StructureSite }>, BodyState, Params>;

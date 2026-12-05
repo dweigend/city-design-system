@@ -5,6 +5,7 @@ import {
 	type BodyFrameParameters,
 	type BodyInsertParameters,
 	type BodyPlacementParameters,
+	type BodyShellParameters,
 	type PortRef
 } from '../../domain/module-body';
 import { bodySupportOp } from './body-support';
@@ -15,6 +16,7 @@ import {
 	type SupportParameters
 } from '../../domain/module-connection';
 import { bodyInsertOp } from './body-insert';
+import { bodyShellOp } from './body-shell';
 import type { BodyModelNode } from './body-model';
 import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
 
@@ -63,6 +65,7 @@ function needsPublishedSite(doc: GraphDoc, replaced: ReadonlySet<string>) {
 		Object.entries(doc.outputs).some(([name, end]) => isPublished(end) && name !== end.port)
 	);
 }
+const shellNodeId = (body: string) => encodeKey([bodyShellOp.id, 'body', body]);
 const insertNodeId = (guest: string) => encodeKey([bodyInsertOp.id, 'guest', guest]);
 const supportNodeId = (params: SupportParameters) =>
 	encodeKey([bodySupportOp.id, readConnectionKey([params.seat, params.bearing])]);
@@ -108,17 +111,20 @@ export function createBodyPlacementDoc(
 	frames: readonly BodyFrameParameters[] = [],
 	inserts: readonly BodyInsertParameters[] = [],
 	spans: readonly SpanParameters[] = [],
-	supports: readonly SupportParameters[] = []
+	supports: readonly SupportParameters[] = [],
+	shells: readonly BodyShellParameters[] = []
 ): GraphDoc {
 	const replaced = new Set(
 		doc.nodes.flatMap(({ id, op, params }) => {
 			const body = (params as PlacementParams | undefined)?.body;
 			const frame = (params as FrameParams | undefined)?.frame;
 			const guest = (params as BodyInsertParameters | undefined)?.guest;
+			const shell = (params as BodyShellParameters | undefined)?.body;
 			return id === stateId ||
 				id === placedId ||
 				generatedAttachment(id, op, params) ||
 				(op === bodyInsertOp.id && typeof guest === 'string' && id === insertNodeId(guest)) ||
+				(op === bodyShellOp.id && typeof shell === 'string' && id === shellNodeId(shell)) ||
 				(op === bodyFrameOp.id && typeof frame === 'string' && id === frameNodeId(frame)) ||
 				(op === bodyPlacementOp.id && typeof body === 'string' && id === placementNodeId(body))
 				? [id]
@@ -131,6 +137,7 @@ export function createBodyPlacementDoc(
 		!inserts.length &&
 		!spans.length &&
 		!supports.length &&
+		!shells.length &&
 		!replaced.size
 	)
 		return doc;
@@ -143,6 +150,11 @@ export function createBodyPlacementDoc(
 		...placements.map((params): BodyModelNode => ({
 			id: placementNodeId(params.body),
 			op: bodyPlacementOp.id,
+			params: { ...params, version: 'body-model/1' }
+		})),
+		...shells.map((params): BodyModelNode => ({
+			id: shellNodeId(params.body),
+			op: bodyShellOp.id,
 			params: { ...params, version: 'body-model/1' }
 		})),
 		...inserts.map((params): BodyModelNode => ({
@@ -208,7 +220,9 @@ export function createBodyPlacementDoc(
 			link(stateId),
 			link(placedId),
 			...chain
-				.filter(({ op }) => op === bodySpanOp.id || op === bodySupportOp.id)
+				.filter(
+					({ op }) => op === bodySpanOp.id || op === bodySupportOp.id || op === bodyShellOp.id
+				)
 				.map(({ id }) => link(id)),
 			...path.slice(1).map((id, index) => stateEdge(path[index], id))
 		],

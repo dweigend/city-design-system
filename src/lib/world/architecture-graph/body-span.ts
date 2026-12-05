@@ -6,6 +6,7 @@ import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode, ResolvedBodySpan } from './body-model';
 import { readSpanLandings } from './span-landings';
 import type { BodyState } from './body-placement';
+import { readShellSolids } from './shell-state';
 import {
 	createSpanSeat,
 	readCantileverRatio,
@@ -32,7 +33,9 @@ export function readSpanAttachments(state: BodyState) {
 			...material,
 			...supports.map((support) => support.material)
 		]) ?? []),
-		...(state.supports?.map(({ material }) => material) ?? [])
+		...(state.supports?.map(({ material }) => material) ?? []),
+		...readShellSolids(state.shells),
+		...(state.shells?.flatMap(({ legs }) => legs.map(({ material }) => material)) ?? [])
 	];
 }
 

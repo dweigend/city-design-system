@@ -11,6 +11,7 @@ import {
 	type BodyFrameParameters,
 	type BodyInsertParameters,
 	type BodyPlacementParameters,
+	type BodyShellParameters,
 	type Occupancy
 } from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
@@ -28,6 +29,7 @@ import { bodySupportOp } from './body-support';
 import type { SpanParameters, SupportParameters } from '../../domain/module-connection';
 import { bodySpanOp } from './body-span';
 import { bodyInsertOp } from './body-insert';
+import { bodyShellOp } from './body-shell';
 import { createBodyPlacementDoc } from './placement-doc';
 
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
@@ -97,6 +99,7 @@ export const architecturePipelineRegistry = createOpRegistry([
 	bodyStateOp,
 	bodyFrameOp,
 	bodyPlacementOp,
+	bodyShellOp,
 	bodyInsertOp,
 	bodySpanOp,
 	bodySupportOp,
@@ -114,6 +117,8 @@ export type ArchitecturePipelineParameters = Readonly<{
 	bodyInserts?: readonly BodyInsertParameters[];
 	bodySpans?: readonly SpanParameters[];
 	bodySupports?: readonly SupportParameters[];
+	/** Clearance shells captured from placed cores before any attachment (#231). */
+	bodyShells?: readonly BodyShellParameters[];
 	/** An external stair laid along the facade between bearing and gravity (#205). */
 	stair?: ExternalStairParameters;
 	suggestions: boolean;
@@ -131,6 +136,7 @@ export function createArchitecturePipelineDoc({
 	bodyInserts,
 	bodySpans,
 	bodySupports,
+	bodyShells,
 	stair,
 	suggestions,
 	system
@@ -252,7 +258,8 @@ export function createArchitecturePipelineDoc({
 		bodyFrames,
 		bodyInserts,
 		bodySpans,
-		bodySupports
+		bodySupports,
+		bodyShells
 	);
 }
 

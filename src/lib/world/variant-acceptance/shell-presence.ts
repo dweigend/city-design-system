@@ -1,28 +1,156 @@
 import { defaults } from '../../../config/variant-acceptance';
-import { convexHull, interpolation, type Vec2, type Vec3 } from '../../core/geometry';
+import { distance, interpolation, type Vec2, type Vec3 } from '../../core/geometry';
+import type { TaggedBodyFace } from '../architecture-graph';
 import { failed, type Measurements } from './context';
-import { coversSegment, edges, insideOrOn, plane, ringGap } from './measurement-geometry';
+import { edges, plane, segmentGap } from './measurement-geometry';
+import { insideHole, readSectionHoles } from './shell-section';
 import type { AcceptanceFailure, PresenceOperation } from './types';
 
-const xy = ([x, y]: Vec3): Vec2 => [x, y];
+type Segment = readonly [Vec2, Vec2];
 
-function facetSegments(faces: readonly (readonly Vec3[])[], heightM: number) {
-	return faces.flatMap((face) =>
-		edges(face).flatMap(([a, b]) => {
-			if (a[2] >= heightM && b[2] >= heightM) return [[xy(a), xy(b)] as const];
-			if (a[2] < heightM && b[2] < heightM) return [];
-			const cut = interpolation(a, b, (heightM - a[2]) / (b[2] - a[2]));
-			return [[xy(cut), xy(a[2] > b[2] ? a : b)] as const];
-		})
-	);
+const none = /* Exact arithmetic: ray origin and segment parameter origin. */ 0;
+const half = /* Exact arithmetic: midpoint weight. */ 0.5;
+
+const xy = ([x, y]: Vec3): Vec2 => [x, y];
+const isSide = ({ outerM }: TaggedBodyFace) =>
+	Math.abs(plane(outerM).normal[2]) <= defaults.parallelTolerance;
+const heights = (faces: readonly TaggedBodyFace[]) =>
+	faces.flatMap(({ outerM }) => outerM.map((p) => p[2]));
+const lengthOf = (segments: readonly Segment[]) =>
+	segments.reduce((total, [a, b]) => total + distance(a, b), none);
+
+function planNormal({ outerM }: TaggedBodyFace): Vec2 {
+	const [x, y] = plane(outerM).normal;
+	const l = Math.hypot(x, y);
+	return [x / l, y / l];
 }
 
+/** The height at which a body must still be wrapped: a share of its height above its base. */
+function figureHeight(faces: readonly TaggedBodyFace[]) {
+	const zs = heights(faces);
+	const base = Math.min(...zs);
+	return base + defaults.shellFigureShare * (Math.max(...zs) - base);
+}
+
+/** The horizontal chord of a planar face at height z, if the face crosses it. */
+function chord(ring: readonly Vec3[], z: number): Segment | undefined {
+	const points = edges(ring).flatMap(([a, b]) =>
+		a[2] < z !== b[2] < z ? [xy(interpolation(a, b, (z - a[2]) / (b[2] - a[2])))] : []
+	);
+	let best: Segment | undefined;
+	for (const [i, a] of points.entries())
+		for (const b of points.slice(i + 1))
+			if (!best || distance(a, b) > distance(...best)) best = [a, b];
+	return best;
+}
+
+function chords(faces: readonly TaggedBodyFace[], z: number) {
+	return faces.flatMap((face) => {
+		const segment = chord(face.outerM, z);
+		return segment ? [segment] : [];
+	});
+}
+
+/** Whether a ray from the point in the direction meets a segment. A shared endpoint counts once
+ * whatever the segment orientation. */
+function meets(point: Vec2, [dx, dy]: Vec2, segments: readonly Segment[]) {
+	const local = ([x, y]: Vec2): Vec2 => {
+		const [px, py] = [x - point[0], y - point[1]];
+		return [px * dx + py * dy, dx * py - dy * px];
+	};
+	return segments.some((segment) => {
+		const [[au, av], [bu, bv]] = segment.map(local);
+		if (av > none === bv > none) return false;
+		return au + ((none - av) * (bu - au)) / (bv - av) > none;
+	});
+}
+
+const parallel = (a: Vec2, b: Vec2) =>
+	Math.abs(a[0] * b[1] - a[1] * b[0]) < Math.sin(defaults.shellDirectionRad);
+
+/** Every core sits inside the shell at its own figure height: each core corner lies in a hole
+ * of the united plate cut, and no plate comes closer than the outline gap. */
+function enclosure(
+	{ id, body }: Readonly<{ id: string; body: string }>,
+	sides: readonly TaggedBodyFace[],
+	cores: readonly TaggedBodyFace[][],
+	solids: Measurements['solids']
+) {
+	return cores.flatMap((faces) => {
+		const z = figureHeight(faces);
+		const core = chords(faces.filter(isSide), z);
+		const shell = chords(sides, z);
+		const holes = readSectionHoles(solids, body, z);
+		const open = core.flat().some((point) => !insideHole(point, holes));
+		if (!shell.length || !core.length || open)
+			return [failed('presence:shell', [id], 'Shell does not enclose its core at figure height')];
+		const gap = Math.min(
+			...core.flatMap(([a, b]) => shell.map(([c, d]) => segmentGap(a, b, c, d)))
+		);
+		return gap >= defaults.shellOutlineGapM
+			? []
+			: [failed('presence:shell', [id], 'Shell outline touches its core', gap)];
+	});
+}
+
+/** Share of the shell outline at figure height running in no core face direction. A uniform
+ * offset copy of the core outline measures zero; a turn or a chamfer raises it. */
+function independence(sides: readonly TaggedBodyFace[], coreFaces: readonly TaggedBodyFace[]) {
+	const directions = coreFaces.filter(isSide).map(planNormal);
+	const shell = chords(sides, figureHeight(coreFaces));
+	const free = shell.filter(([a, b]) => {
+		const along: Vec2 = [(b[0] - a[0]) / distance(a, b), (b[1] - a[1]) / distance(a, b)];
+		return !directions.some(([x, y]) => parallel([-y, x], along));
+	});
+	const total = lengthOf(shell);
+	return total > none ? lengthOf(free) / total : none;
+}
+
+/** Whether a ray along the face normal leaves the shell at height z: true for an outer face. */
+function facesOut(face: TaggedBodyFace, z: number, shell: readonly Segment[]) {
+	const segment = chord(face.outerM, z);
+	if (!segment) return false;
+	const normal = planNormal(face);
+	const [[ax, ay], [bx, by]] = segment;
+	const step = defaults.geometryToleranceM;
+	const start: Vec2 = [
+		ax + half * (bx - ax) + step * normal[0],
+		ay + half * (by - ay) + step * normal[1]
+	];
+	return !meets(start, normal, shell);
+}
+
+/** Distinct outward directions of wide outer faces whose top rises the rim height above the
+ * core. Outer faces are told apart from inner ones at figure height, where the ring is closed. */
+function raisedDirections(sides: readonly TaggedBodyFace[], coreFaces: readonly TaggedBodyFace[]) {
+	const rimZ = Math.max(...heights(coreFaces)) + defaults.shellRimHeightM;
+	const figureZ = figureHeight(coreFaces);
+	const shell = chords(sides, figureZ);
+	const same = Math.cos(defaults.shellDirectionRad);
+	const found: Vec2[] = [];
+	for (const face of sides) {
+		const rim = chord(face.outerM, rimZ);
+		const normal = planNormal(face);
+		if (
+			!rim ||
+			distance(...rim) < defaults.shellRimFaceWidthM ||
+			!facesOut(face, figureZ, shell) ||
+			found.some(([x, y]) => x * normal[0] + y * normal[1] >= same)
+		)
+			continue;
+		found.push(normal);
+	}
+	return found.length;
+}
+
+/** FORM-16: the shell is its own figure. It stands in its own frame, encloses each core at
+ * figure height with clearance, is no offset copy of the core outline and rises above the core
+ * on several outward faces. A parapet that stops short of the figure height fails. */
 export function shell(
 	{ id, body, core }: Extract<PresenceOperation, { kind: 'shell' }>,
-	{ bodyFaces }: Measurements
+	{ bodyFaces, solids }: Measurements
 ): AcceptanceFailure[] {
 	const shellFaces = bodyFaces.get(body)?.filter(({ role }) => role === 'shell') ?? [];
-	const coreFaces = core.flatMap((coreBody) => bodyFaces.get(coreBody) ?? []);
 	if (
 		!shellFaces.length ||
 		!core.length ||
@@ -31,35 +159,19 @@ export function shell(
 	) {
 		return [failed('presence:shell', [id], 'Shell or selected core has no tagged geometry')];
 	}
-	const corePoints = coreFaces.flatMap(({ outerM }) => outerM);
-	const coreTop = Math.max(...corePoints.map((point) => point[2]));
-	const exterior = shellFaces.filter(
-		({ outerM }) => Math.abs(plane(outerM).normal[2]) <= defaults.parallelTolerance
-	);
-	const sides = exterior.map(({ outerM }) => outerM);
-	const outline = convexHull(shellFaces.flatMap(({ outerM }) => outerM.map(xy)));
-	const inner = convexHull(corePoints.map(xy));
+	const cores = core.map((name) => bodyFaces.get(name) ?? []);
+	const coreFaces = cores.flat();
 	const coreFrames = new Set(coreFaces.map(({ frame }) => frame));
-	const boundary = edges(outline);
-	const below = facetSegments(sides, -Infinity);
-	const separate =
-		outline.length >= 3 &&
-		inner.length >= 3 &&
-		!shellFaces.some(({ frame }) => coreFrames.has(frame)) &&
-		inner.every((point) => insideOrOn(point, outline, defaults.geometryToleranceM)) &&
-		ringGap(inner, outline) >= defaults.shellOutlineGapM &&
-		boundary.every((edge) => coversSegment(edge, below));
-	const above = facetSegments(sides, coreTop + defaults.shellRimHeightM);
-	const raised = boundary.filter((edge) => coversSegment(edge, above)).length;
+	const sides = shellFaces.filter(isSide);
+	const share = independence(sides, coreFaces);
+	const raised = raisedDirections(sides, coreFaces);
 	return [
-		...(!separate
-			? [
-					failed(
-						'presence:shell',
-						[id],
-						'Shell has no independent enclosing outline in its own frame'
-					)
-				]
+		...(shellFaces.some(({ frame }) => coreFrames.has(frame))
+			? [failed('presence:shell', [id], 'Shell shares a frame with its core')]
+			: []),
+		...enclosure({ id, body }, sides, cores, solids),
+		...(share < defaults.shellIndependentShare
+			? [failed('presence:shell', [id], 'Shell outline is an offset copy of its core', share)]
 			: []),
 		...(raised < defaults.shellRimFaceCount
 			? [

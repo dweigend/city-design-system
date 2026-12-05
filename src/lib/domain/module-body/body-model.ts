@@ -30,6 +30,8 @@ export type BodyShellParameters = Readonly<{
 	offsetM: number;
 	thicknessM: number;
 	facets: number;
+	/** Rise of the rim above the tallest captured core. */
+	rimM: number;
 }>;
 
 /** Through-opening described by a simple ring in the host face's UV plane. */

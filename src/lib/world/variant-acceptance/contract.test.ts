@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { Vec3 } from '../../core/geometry';
 import { runVariantAcceptance, type AcceptanceInput } from './index';
 import { cleanSpecimen, variantAcceptanceExample } from './example';
 import { boxFaces, solidBox } from './box.evidence';
@@ -147,36 +148,84 @@ function evaluate(input: AcceptanceInput) {
 	}).report.variants[0].failures;
 }
 
-test('counts distinct raised exterior shell facets', () => {
+function shellFixture(
+	westM: number,
+	eastM: number,
+	options: { yawRad?: number; baseM?: number; slitM?: number } = {}
+) {
 	const clean = cleanSpecimen();
-	function shell(westM: number, eastM: number): AcceptanceInput {
-		const wings = [
-			[-1, -0.5, -1, 5, 0, westM],
-			[6.5, 7, -1, 5, 0, eastM],
-			[-0.5, 6.5, -1, -0.5, 0, 4.2],
-			[-0.5, 6.5, 4.5, 5, 0, 4.2]
-		] as const;
-		const shellFaces = wings.flatMap((wall, index) =>
-			boxFaces('shell', wall).map((face) => ({
-				...face,
-				id: { ...face.id, face: `${index}-${face.id.face}` },
-				role: 'shell' as const,
-				frame: 'shell-frame'
-			}))
-		);
-		return {
-			...clean,
-			geometry: { ...clean.geometry, faces: [...clean.geometry.faces, ...shellFaces] },
-			solids: [...clean.solids, ...wings.map((wall) => solidBox('shell', wall))],
-			bear: { ...clean.bear, bodyJoints: { ...clean.bear.bodyJoints, shell: ['house'] } },
-			operations: [{ id: 'shell-op', kind: 'shell', body: 'shell', core: ['house'] }]
-		};
-	}
-	const presence = (input: AcceptanceInput) =>
-		evaluate(input).filter(({ rule }) => rule === 'presence:shell');
-	expect(presence(shell(4.2, 4.2)).map(({ measured }) => measured)).toEqual([0]);
-	expect(presence(shell(5, 4.2)).map(({ measured }) => measured)).toEqual([1]);
-	expect(presence(shell(5, 5))).toEqual([]);
+	const { yawRad = 0, baseM = 0, slitM } = options;
+	const [c, s] = [Math.cos(yawRad), Math.sin(yawRad)];
+	const turn = ([x, y, z]: Vec3): Vec3 => [
+		3 + c * (x - 3) - s * (y - 2),
+		2 + s * (x - 3) + c * (y - 2),
+		z
+	];
+	// A slit splits the east wall at y = 2 into two walls that never meet.
+	const east =
+		slitM === undefined
+			? [[6.5, 7, -1, 5, baseM, eastM] as const]
+			: [
+					[6.5, 7, -1, 2 - slitM / 2, baseM, eastM] as const,
+					[6.5, 7, 2 + slitM / 2, 5, baseM, eastM] as const
+				];
+	const wings = [
+		[-1, -0.5, -1, 5, baseM, westM],
+		...east,
+		[-0.5, 6.5, -1, -0.5, baseM, 4.2],
+		[-0.5, 6.5, 4.5, 5, baseM, 4.2]
+	] as const;
+	const shellFaces = wings.flatMap((wall, index) =>
+		boxFaces('shell', wall).map((face) => ({
+			...face,
+			id: { ...face.id, face: `${index}-${face.id.face}` },
+			role: 'shell' as const,
+			frame: 'shell-frame',
+			outerM: face.outerM.map(turn)
+		}))
+	);
+	const solids = wings.map((wall) => solidBox('shell', wall));
+	return {
+		...clean,
+		geometry: { ...clean.geometry, faces: [...clean.geometry.faces, ...shellFaces] },
+		solids: [
+			...clean.solids,
+			...solids.map(({ body, facesM }) => ({ body, facesM: facesM.map((ring) => ring.map(turn)) }))
+		],
+		bear: { ...clean.bear, bodyJoints: { ...clean.bear.bodyJoints, shell: ['house'] } },
+		operations: [{ id: 'shell-op', kind: 'shell', body: 'shell', core: ['house'] }]
+	} satisfies AcceptanceInput;
+}
+
+const shellPresence = (input: AcceptanceInput) =>
+	evaluate(input).filter(({ rule }) => rule === 'presence:shell');
+
+test('counts distinct raised exterior shell facets', () => {
+	const rim = (input: AcceptanceInput) =>
+		shellPresence(input).filter(({ message }) => message.startsWith('Too few'));
+	expect(rim(shellFixture(4.2, 4.2)).map(({ measured }) => measured)).toEqual([0]);
+	expect(rim(shellFixture(5, 4.2)).map(({ measured }) => measured)).toEqual([1]);
+	expect(rim(shellFixture(5, 5))).toEqual([]);
+});
+
+test('rejects an offset copy and a parapet, and accepts a turned shell', () => {
+	expect(
+		shellPresence(shellFixture(5, 5)).map(({ message, measured }) => [message, measured])
+	).toEqual([['Shell outline is an offset copy of its core', 0]]);
+	expect(shellPresence(shellFixture(5, 5, { yawRad: 0.09 }))).toEqual([]);
+	expect(
+		shellPresence(shellFixture(5, 5, { yawRad: 0.09, baseM: 3 })).map(({ message }) => message)
+	).toEqual([
+		'Shell does not enclose its core at figure height',
+		'Shell outline is an offset copy of its core',
+		'Too few exterior shell facets rise above the core'
+	]);
+});
+
+test('rejects a shell with a narrow slit at figure height', () => {
+	expect(
+		shellPresence(shellFixture(5, 5, { yawRad: 0.09, slitM: 0.02 })).map(({ message }) => message)
+	).toEqual(['Shell does not enclose its core at figure height']);
 });
 
 test('rejects a bearing off the body and measures the overhang from a real contact', () => {

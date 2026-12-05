@@ -3,6 +3,7 @@ import { defineSettings, joinSettings, settingValues } from '../setting';
 import { frameStudySettings } from './frames';
 import { sinkStudySettings } from './sinks';
 import { spanStudySettings } from './spans';
+import { shellStudySettings } from './shells';
 
 /** Site and presentation defaults of the module study. */
 const studySettings = defineSettings({
@@ -223,7 +224,8 @@ export const settings = joinSettings(
 	studySettings,
 	frameStudySettings,
 	sinkStudySettings,
-	spanStudySettings
+	spanStudySettings,
+	shellStudySettings
 );
 export const defaults = settingValues(settings);
 
@@ -279,3 +281,4 @@ export { frameStudySettings, frameStudyDefaults } from './frames';
 export { sinkStudyDefaults } from './sinks';
 
 export { spanStudyDefaults, spanStudySettings } from './spans';
+export { shellStudyDefaults } from './shells';

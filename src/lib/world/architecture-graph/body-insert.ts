@@ -1,11 +1,29 @@
 import type { Op } from '../../core/dataflow';
-import { insert, sinkCrossesBody, worldBodyFrame, type ModuleBody } from '../../domain/module-body';
+import {
+	insert,
+	readSinkSolids,
+	sinkCrossesBody,
+	worldBodyFrame,
+	type ModuleBody,
+	type SinkMaterial
+} from '../../domain/module-body';
+import { hasSpanOverlap } from '../../domain/module-connection';
 import type { BodyModelNode } from './body-model';
 import type { BodyState } from './body-placement';
+import { readShellMaterials } from './shell-state';
 
 type Params = Extract<BodyModelNode, { op: 'body-insert' }>['params'];
 const port = { name: 'state', kind: 'body-state' };
 const invalid = (message: string) => ({ ok: false as const, code: 'invalid-parameters', message });
+
+/** A posed guest keeps clear of every shell plate, coping piece and leg. */
+function assertClearOfShells(state: BodyState, posed: SinkMaterial) {
+	const shells = readShellMaterials(state.shells);
+	const crossed = readSinkSolids(posed).flatMap(({ facesM }) =>
+		shells.filter((solid) => hasSpanOverlap(facesM, solid.facesM))
+	);
+	if (crossed.length) throw new RangeError(`Sink crosses shell ${crossed[0].body}`);
+}
 
 function resolve(state: BodyState, params: Params, id: string): BodyState {
 	const { guest, hosts, depthM, clearanceM, mode } = params;
@@ -54,6 +72,7 @@ function resolve(state: BodyState, params: Params, id: string): BodyState {
 		)
 			throw new RangeError(`Sink crosses undeclared body ${body.id}`);
 	}
+	assertClearOfShells(state, posed);
 	return {
 		...state,
 		bodies: state.bodies.map((body) => replaced.get(body.id) ?? body),

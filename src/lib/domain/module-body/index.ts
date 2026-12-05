@@ -117,3 +117,25 @@ export {
 	/** One convex post-cut volume for measurements. */
 	type SinkSolid
 } from './insert';
+
+export {
+	/** Inspector ranges for shell clearance, facets and rim. */
+	bodyShellRanges,
+	/** Fixed plate thickness of a shell in metres. */
+	bodyShellThicknessM,
+	/** Builds the plates, coping and leg seats of a shell around captured cores. */
+	buildShell,
+	/** One planar face of a shell piece. */
+	type ShellFace,
+	/** A convex plate or coping prism. */
+	type ShellPiece,
+	/** A resolved shell body. */
+	type ShellGeometry
+} from './shell';
+
+export {
+	/** Circumscribes points by equally spaced facet planes moved out by a clearance. */
+	readFacetOutline,
+	/** Joins per-core facet outlines into one plan with re-entrant notches. */
+	readShellOutline
+} from './shell-outline';

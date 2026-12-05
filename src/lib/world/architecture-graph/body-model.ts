@@ -67,6 +67,8 @@ export type BodyModelGeometry = Readonly<{
 	sinks?: readonly BodySinkEvidence[];
 	sinkSolids?: readonly SinkSolid[];
 	spanSolids?: readonly SinkSolid[];
+	/** Closed convex plate and coping pieces of every shell. */
+	shellSolids?: readonly SinkSolid[];
 	spanRejections?: readonly Readonly<{
 		id: string;
 		mode: SpanParameters['mode'];

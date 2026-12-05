@@ -32,6 +32,24 @@
 	import { spanReach } from '$lib/domain/module-connection';
 	import SpanStudy from './SpanStudy.svelte';
 	import { spanModes } from './span-study';
+	import ShellStudy from './ShellStudy.svelte';
+	import { shellCores } from './shell-study';
+	import { bodyFrameRanges, bodyShellRanges } from '$lib/domain/module-body';
+
+	const shellStudy = $derived(page.url.searchParams.get('shell'));
+	const shellFacets = $derived.by(() => {
+		const facets = measureParam(page.url.searchParams.get('facets'), bodyShellRanges.facets);
+		return Number.isInteger(facets) ? facets : undefined;
+	});
+	const shellParams = $derived({
+		offsetM: measureParam(page.url.searchParams.get('offset'), bodyShellRanges.offsetM),
+		facets: shellFacets,
+		rimM: measureParam(page.url.searchParams.get('rim'), bodyShellRanges.rimM),
+		yawDeg: measureParam(page.url.searchParams.get('yaw'), bodyFrameRanges.yawDeg),
+		yawMax: page.url.searchParams.get('yaw') === 'max' ? true : undefined,
+		core: shellCores.find((core) => core === page.url.searchParams.get('core')),
+		guest: page.url.searchParams.get('guest') === 'true' ? true : undefined
+	});
 
 	const spanStudy = $derived(page.url.searchParams.get('span'));
 	const spanParams = $derived({
@@ -171,6 +189,10 @@
 {#if lab}
 	{#key lab.id}
 		<LabStudy scene={lab} />
+	{/key}
+{:else if shellStudy === 'study' || shellStudy === 'tile'}
+	{#key page.url.search}
+		<ShellStudy seed={frameSeed} params={shellParams} tile={shellStudy === 'tile'} />
 	{/key}
 {:else if spanStudy === 'study' || spanStudy === 'tile'}
 	{#key page.url.search}
