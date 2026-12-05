@@ -132,8 +132,27 @@ export {
 	/** A convex plate or coping prism. */
 	type ShellPiece,
 	/** A resolved shell body. */
-	type ShellGeometry
+	type ShellGeometry,
+	/** One opening cut through a plate, in plate coordinates. */
+	type ShellOpening
 } from './shell';
+
+export {
+	/** Cuts a framed opening where a posed guest crosses an outer shell plate face. */
+	buildPiercedShell,
+	/** The plate index named by an outer plate face. */
+	readPierceablePlate,
+	/** Closed convex material of every shell piece, including cut plates and collars. */
+	readShellParts,
+	/** The plate a horizontal guest axis leaves the shell through, with face distances. */
+	readShellExit,
+	/** Collar, margin and protrusion settings and the inspector range of pierce. */
+	bodyPierceDefaults,
+	/** A guest box crossing a shell. */
+	type PierceGuest,
+	/** The resolved opening of one pierced plate. */
+	type PierceOpening
+} from './shell-pierce';
 
 export {
 	/** Circumscribes points by equally spaced facet planes moved out by a clearance. */

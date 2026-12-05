@@ -85,6 +85,41 @@ export const settings = defineSettings({
 		principle: 'FORM-15',
 		rationale: 'A pierce stays visible past the opening.'
 	},
+	pierceContinueM: {
+		value: 0.45,
+		unit: 'm',
+		meaning: 'Minimum guest reach inside the exit plane of a pierce',
+		principle: 'FORM-15',
+		rationale: 'Past the plate and its collar: the guest continues inside the shell.'
+	},
+	pierceCollarProbeM: {
+		value: 0.03,
+		unit: 'm',
+		meaning: 'Offset of the collar probes inside the rim and to either side of the exit plane',
+		principle: 'FORM-15',
+		rationale: 'Inside the cut no plate is left, so only a closed collar can fill every probe.'
+	},
+	pierceCollarSamples: {
+		value: [0.1, 0.5, 0.9],
+		unit: 'ratio',
+		meaning: 'Positions of the collar probes along each rim edge, as fractions of its length',
+		principle: 'FORM-15',
+		rationale: 'Both ends and the middle of every edge: a collar missing one bar fails all three.'
+	},
+	pierceCornerMarginM: {
+		value: 0.6,
+		unit: 'm',
+		meaning: 'Minimum plate left between a pierce opening and the edges of its plate',
+		principle: 'FORM-16',
+		rationale: 'Keeps a readable strip of plate at a shell corner, leg line and rim.'
+	},
+	pierceOpeningSpacingM: {
+		value: 0.6,
+		unit: 'm',
+		meaning: 'Minimum plate left between two pierce openings on one plate',
+		principle: 'FORM-15',
+		rationale: 'Two openings read as two bays.'
+	},
 	frameYawRad: {
 		value: 0.01,
 		unit: 'rad',

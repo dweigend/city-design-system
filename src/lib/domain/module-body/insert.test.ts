@@ -102,7 +102,7 @@ test('sink preserves the whole uncut ports and identifies the same remnants acro
 	expect(host.body.ports.some(({ socket }) => socket === host.face.face)).toBe(true);
 });
 
-test('one failed host rolls back the complete cut, and pierce parameters explicitly reject', () => {
+test('one failed host rolls back the complete cut in sink and pierce mode', () => {
 	const { guest, host, other } = setup();
 	const snapshot = JSON.stringify([guest, host, other]);
 	const reject = (mode: BodyInsertParameters['mode']) =>
@@ -112,7 +112,7 @@ test('one failed host rolls back the complete cut, and pierce parameters explici
 			cut: 'test-cut'
 		});
 	expect(() => reject('sink')).toThrow('misses the named face of host other');
-	expect(() => reject('pierce')).toThrow('Only sink insertion');
+	expect(() => reject('pierce')).toThrow('misses the named face of host other');
 	expect(JSON.stringify([guest, host, other])).toBe(snapshot);
 	expect(() =>
 		insert(smallGuest(guest), [host], host.face, 2.4, {

@@ -140,6 +140,8 @@ export {
 export type {
 	/** Measurement references for a resolved sink. */
 	BodySinkEvidence,
+	/** Measurement references for a resolved pierce. */
+	BodyPierceEvidence,
 	/** Serializable dataflow invocation with operation-specific versioned parameters. */
 	BodyModelNode,
 	/** One measured planar surface in world metres with ordered outer and hole loops. */

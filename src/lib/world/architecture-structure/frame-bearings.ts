@@ -91,8 +91,10 @@ export function readFrameRests(
 	);
 	const result = rests.filter(([upper, lower]) => !framed.has(upper) && !framed.has(lower));
 	const seen = new Set(result.map((pair) => JSON.stringify(pair)));
-	for (const { id, patches } of bodies) {
+	for (const { id, patches, insertHosts } of bodies) {
 		const changed = framed.has(id) || changedNominal.has(id);
+		// An inserted guest declares the hosts whose pocket floors it may bear on.
+		const declared = new Set(insertHosts);
 		if (grounded.has(id)) continue;
 		for (const floor of patches.filter(({ normal }) => readFacing(normal) === 'floor')) {
 			const seat = readLoopCenter(floor.inset);
@@ -101,7 +103,8 @@ export function readFrameRests(
 				if (roof.id === id) continue;
 				if (
 					(altered.has(id) || altered.has(roof.id)) &&
-					!nominal.has(JSON.stringify([id, roof.id]))
+					!nominal.has(JSON.stringify([id, roof.id])) &&
+					!declared.has(roof.id)
 				)
 					continue;
 				const height =

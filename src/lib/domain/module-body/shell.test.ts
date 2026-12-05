@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
 import type { Vec2, Vec3 } from '../../core/geometry';
-import { buildShell, readFacetOutline, readShellOutline, worldBodyFrame } from './index';
+import {
+	buildPiercedShell,
+	buildShell,
+	readFacetOutline,
+	readShellExit,
+	readShellOutline,
+	worldBodyFrame
+} from './index';
 
 const box: Vec2[] = [
 	[0, 0],
@@ -75,4 +82,73 @@ test('rejects plates that would cross in a notch narrower than the plate', () =>
 	expect(() => buildShell({ ...notched, thicknessM: 0.6 }, cores, frame, 0)).toThrow(
 		'Shell plates cross in a narrow notch'
 	);
+});
+
+/** A box guest from x0 to x1 across the +X plate, at mid width and mid height of the core. */
+const guestBox = (
+	x0: number,
+	x1: number,
+	y: readonly [number, number] = [0.5, 1.5],
+	z: readonly [number, number] = [2, 3.5]
+) => ({
+	cornersM: [x0, x1].flatMap((x) => y.flatMap((yy) => z.map((zz): Vec3 => [x, yy, zz]))),
+	axis: [1, 0, 0] as Vec3
+});
+
+test('a guest that exits a plate cuts a hole framed by a four-bar collar', () => {
+	const core = [...lift(box, 0), ...lift(box, 6)];
+	const shell = buildShell({ ...params, offsetM: 1.5 }, [core], frame, 0);
+	const guest = guestBox(3.4, 7.5);
+	const exit = readShellExit(shell, frame, guest.cornersM, guest.axis);
+	if (!exit) throw new Error('The +X plate is missing');
+	const { shell: cut, opening } = buildPiercedShell(shell, frame, exit.face, guest, {
+		cut: 'pierce',
+		clearanceM: 0.03
+	});
+	expect(cut.openings).toHaveLength(1);
+	const collar = cut.pieces.find(({ kind }) => kind === 'collar');
+	expect(collar?.partsM).toHaveLength(4);
+	const plate = cut.pieces.find(({ id }) => `${id}/outer` === exit.face);
+	expect(plate?.facesM.some(({ holesM }) => holesM?.length)).toBe(true);
+	expect(opening.protrusionM).toBeGreaterThan(1.5);
+	expect(opening.rimM).toHaveLength(4);
+});
+
+test('rejects a guest that stops inside the shell or crowds the plate edge', () => {
+	const core = [...lift(box, 0), ...lift(box, 6)];
+	const shell = buildShell({ ...params, offsetM: 1.5 }, [core], frame, 0);
+	const options = { cut: 'pierce', clearanceM: 0.03 };
+	const face = readShellExit(shell, frame, guestBox(3.4, 7.5).cornersM, [1, 0, 0])?.face ?? '';
+	expect(() => buildPiercedShell(shell, frame, face, guestBox(3.4, 5.2), options)).toThrow(
+		'fails to exit'
+	);
+	expect(() =>
+		buildPiercedShell(shell, frame, face, guestBox(3.4, 7.5, [-1.4, 0]), options)
+	).toThrow('misses the margins');
+});
+
+test('two openings one above the other leave plate material only around both', () => {
+	const core = [...lift(box, 0), ...lift(box, 6)];
+	const shell = buildShell({ ...params, offsetM: 1.5 }, [core], frame, 0);
+	const options = { clearanceM: 0.03 };
+	const low = guestBox(3.4, 7.5);
+	const face = readShellExit(shell, frame, low.cornersM, low.axis)?.face ?? '';
+	const first = buildPiercedShell(shell, frame, face, low, { ...options, cut: 'low' });
+	const high = guestBox(3.4, 7.5, [0.5, 1.5], [4.6, 5.8]);
+	const second = buildPiercedShell(first.shell, frame, face, high, { ...options, cut: 'high' });
+	const plate = second.shell.pieces.find(({ id }) => `${id}/outer` === face);
+	const centres = [first.opening, second.opening].map(({ rimM }) =>
+		[0, 1, 2].map((i) => rimM.reduce((total, point) => total + point[i], 0) / rimM.length)
+	);
+	for (const part of plate?.partsM ?? []) {
+		const points = part.flat();
+		const holds = (centre: number[]) =>
+			[0, 1, 2].every(
+				(i) =>
+					Math.min(...points.map((point) => point[i])) < centre[i] &&
+					Math.max(...points.map((point) => point[i])) > centre[i]
+			);
+		expect(centres.some(holds)).toBe(false);
+	}
+	expect(plate?.partsM).toHaveLength(5);
 });

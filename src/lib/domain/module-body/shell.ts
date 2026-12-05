@@ -4,14 +4,35 @@ import { at, cross, half, minFacets, one, readShellOutline } from './shell-outli
 import type { BodyShellParameters } from './body-model';
 import { readBodyFramePoint, rotateBodyDirection, type ResolvedBodyFrame } from './local-frame';
 
-/** One planar face of a shell piece in world metres, wound outward. */
-export type ShellFace = Readonly<{ face: string; outerM: readonly Vec3[]; exposed: boolean }>;
+/** One planar face of a shell piece in world metres, wound outward. Holes wind the other way;
+ * cuts name the pierce nodes that opened them, in order. */
+export type ShellFace = Readonly<{
+	face: string;
+	outerM: readonly Vec3[];
+	exposed: boolean;
+	holesM?: readonly (readonly Vec3[])[];
+	cuts?: readonly string[];
+}>;
 
-/** A convex plate or coping prism. Hidden faces close the solid for measurement. */
+/** A plate, coping or collar. An uncut piece is one convex prism whose hidden faces close it.
+ * A pierced plate or a collar lists its convex parts for measurement. */
 export type ShellPiece = Readonly<{
 	id: string;
-	kind: 'plate' | 'coping';
+	kind: 'plate' | 'coping' | 'collar';
 	facesM: readonly ShellFace[];
+	/** Closed convex parts, each as outward-wound face loops, when the piece is not convex. */
+	partsM?: readonly (readonly (readonly Vec3[])[])[];
+	/** Pierce opening that a collar frames. */
+	opening?: string;
+}>;
+
+/** One opening in a plate, in plate coordinates: metres along the inner edge and world height.
+ * The ranges hold the collar's outer edge, which is also the cut through the plate. */
+export type ShellOpening = Readonly<{
+	cut: string;
+	plate: number;
+	uM: readonly [number, number];
+	zM: readonly [number, number];
 }>;
 
 /** The resolved shell: inner outline, plates, coping and the leg seats beneath the plates. */
@@ -20,20 +41,23 @@ export type ShellGeometry = Readonly<{
 	frame: string;
 	/** Inner clearance outline in shell coordinates, counterclockwise. */
 	outlineLocal: readonly Vec2[];
+	thicknessM: number;
 	baseZ: number;
 	rimZ: number;
 	pieces: readonly ShellPiece[];
 	/** Top contact of each leg at the underside of the plates, in world metres. */
 	legsM: readonly Vec3[];
+	/** Openings cut by piercing guests, in cut order. */
+	openings: readonly ShellOpening[];
 }>;
 
-function outwardNormal(a: Vec2, b: Vec2): Vec2 {
+export function outwardNormal(a: Vec2, b: Vec2): Vec2 {
 	const l = distance(a, b);
 	return [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
 }
 
 /** Moves a counterclockwise ring outward by d along mitred bisectors. */
-function offsetRing(ring: readonly Vec2[], d: number) {
+export function offsetRing(ring: readonly Vec2[], d: number) {
 	return ring.map((point, i): Vec2 => {
 		const [ax, ay] = outwardNormal(at(ring, i - 1), point);
 		const [bx, by] = outwardNormal(point, at(ring, i + 1));
@@ -43,7 +67,7 @@ function offsetRing(ring: readonly Vec2[], d: number) {
 }
 
 /** Closed outward-wound faces of a vertical prism over a counterclockwise convex base. */
-function prism(
+export function prism(
 	base: readonly Vec2[],
 	z0: number,
 	z1: number,
@@ -77,9 +101,9 @@ export const bodyShellRanges = Object.freeze({
 	rimM: range(defaults.shellRimRangeM, defaults.shellRimStepM)
 });
 
-const plateFaces = new Set(['outer', 'inner', 'bottom']);
+export const plateFaces = new Set(['outer', 'inner', 'bottom']);
 const copingFaces = new Set(['outer', 'inner', 'top', 'bottom']);
-const sides = ['outer', 'end-b', 'inner', 'end-a'];
+export const plateSides = ['outer', 'end-b', 'inner', 'end-a'];
 
 function readLegs(ring: readonly Vec2[], seats: readonly Vec2[]) {
 	const legs: Vec2[] = [];
@@ -125,12 +149,12 @@ function readPieces(
 			{
 				id: `plate/${i}`,
 				kind: 'plate',
-				facesM: prism(plate, baseZ, rimZ, sides, plateFaces, place)
+				facesM: prism(plate, baseZ, rimZ, plateSides, plateFaces, place)
 			},
 			{
 				id: `coping/${i}`,
 				kind: 'coping',
-				facesM: prism(coping, rimZ, copingZ, sides, copingFaces, place)
+				facesM: prism(coping, rimZ, copingZ, plateSides, copingFaces, place)
 			}
 		];
 	});
@@ -165,9 +189,11 @@ export function buildShell(
 		body,
 		frame: frame.frame,
 		outlineLocal: ring,
+		thicknessM,
 		baseZ: baseZ + oz,
 		rimZ: rimZ + oz,
 		pieces: readPieces(ring, thicknessM, [baseZ, rimZ], place),
-		legsM: readLegs(ring, seats).map(([x, y]) => place([x, y, baseZ]))
+		legsM: readLegs(ring, seats).map(([x, y]) => place([x, y, baseZ])),
+		openings: []
 	};
 }

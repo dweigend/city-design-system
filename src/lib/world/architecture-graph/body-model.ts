@@ -58,6 +58,17 @@ export type BodySinkEvidence = Readonly<{
 	envelopes: readonly SinkSolid[];
 }>;
 
+/** Measurement references for one resolved pierce: its anchor faces before the cut, the anchor
+ * envelopes and the shell openings it cut, in order. */
+export type BodyPierceEvidence = Readonly<{
+	id: string;
+	guest: string;
+	shell: string;
+	anchors: readonly Readonly<{ face: BodyFaceRef; outerM: readonly Vec3[] }>[];
+	envelopes: readonly SinkSolid[];
+	openings: readonly string[];
+}>;
+
 /** Headless geometry and design references consumed by projections and acceptance checks. */
 export type BodyModelGeometry = Readonly<{
 	slots: readonly string[];
@@ -65,6 +76,7 @@ export type BodyModelGeometry = Readonly<{
 	ports: readonly ModulePort[];
 	cutPorts: readonly CutPortRecord[];
 	sinks?: readonly BodySinkEvidence[];
+	pierces?: readonly BodyPierceEvidence[];
 	sinkSolids?: readonly SinkSolid[];
 	spanSolids?: readonly SinkSolid[];
 	/** Closed convex plate and coping pieces of every shell. */

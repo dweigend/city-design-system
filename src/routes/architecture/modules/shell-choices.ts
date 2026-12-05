@@ -31,6 +31,8 @@ export type ShellStudyParams = Readonly<{
 	core?: ShellCore;
 	/** Adds a guest body on the core roof, after the shell has captured the core. */
 	guest?: boolean;
+	/** Fewest and most wings, replacing the configured range for the same single draw. */
+	wingRange?: readonly [number, number];
 }>;
 
 type Wing = Readonly<{ id: string; side: Side; cell: Vec2; storeys: number; fill: number }>;
@@ -50,7 +52,7 @@ export function readShellChoices(seed: number, params: ShellStudyParams) {
 	const draw = (field: string) => stream.derive(field);
 	const core = params.core ?? draw('core').sample(shellCores)[0];
 	const [w, d, storeys] = layouts[core];
-	const [fewest, most] = defaults.shellStudyWingCount;
+	const [fewest, most] = params.wingRange ?? defaults.shellStudyWingCount;
 	const count = draw('wing count').number({ min: fewest, max: most + 1, integer: true });
 	const order = sides.map((side) => ({ side, key: draw(`wing side ${side}`).number() }));
 	const chosen = order.toSorted((a, b) => a.key - b.key).slice(0, count);

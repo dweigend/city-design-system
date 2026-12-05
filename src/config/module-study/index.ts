@@ -4,6 +4,7 @@ import { frameStudySettings } from './frames';
 import { sinkStudySettings } from './sinks';
 import { spanStudySettings } from './spans';
 import { shellStudySettings } from './shells';
+import { pierceStudySettings } from './pierces';
 
 /** Site and presentation defaults of the module study. */
 const studySettings = defineSettings({
@@ -234,7 +235,8 @@ export const settings = joinSettings(
 	frameStudySettings,
 	sinkStudySettings,
 	spanStudySettings,
-	shellStudySettings
+	shellStudySettings,
+	pierceStudySettings
 );
 export const defaults = settingValues(settings);
 
@@ -291,3 +293,4 @@ export { sinkStudyDefaults } from './sinks';
 
 export { spanStudyDefaults, spanStudySettings } from './spans';
 export { shellStudyDefaults } from './shells';
+export { pierceStudyDefaults } from './pierces';

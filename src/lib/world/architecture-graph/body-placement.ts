@@ -13,10 +13,12 @@ import {
 import { readSpanFooting, readSupportLink, type ResolvedSpanSupport } from './span-supports';
 import { readShellSolids, type ResolvedShell } from './shell-state';
 import type { Part } from '../../core/object';
+import { encodeKey } from '../../core/ref';
 import type { StructureSite } from '../architecture-structure';
 import type {
 	BodyModelGeometry,
 	BodyModelNode,
+	BodyPierceEvidence,
 	BodySinkEvidence,
 	ResolvedBodySpan,
 	TaggedBodyFace
@@ -34,6 +36,7 @@ export type BodyState = Readonly<{
 	sinkMaterials?: readonly SinkMaterial[];
 	cutPorts?: readonly CutPortRecord[];
 	sinks?: readonly BodySinkEvidence[];
+	pierces?: readonly BodyPierceEvidence[];
 	spans?: readonly ResolvedBodySpan[];
 	supports?: readonly ResolvedSpanSupport[];
 	spanRejections?: BodyModelGeometry['spanRejections'];
@@ -151,25 +154,29 @@ export const bodyPlacementOp = {
 const bodySlot = 'module';
 
 const guestSlot = 'guest';
-const shellSlots = { plate: 'shell', coping: 'coping' } as const;
+const shellSlots = { plate: 'shell', coping: 'coping', collar: 'collar' } as const;
 
+/** Exposed shell faces. A cut plate face keeps its source and names its cuts; collar faces
+ * carry the opening they frame. */
 function readShellFaces(shells: readonly ResolvedShell[]): TaggedBodyFace[] {
 	return shells.flatMap(({ geometry: { body, frame, pieces } }) =>
-		pieces.flatMap(({ id: piece, kind, facesM }) =>
+		pieces.flatMap(({ id: piece, kind, facesM, opening }) =>
 			facesM
 				.filter(({ exposed }) => exposed)
-				.map(({ face, outerM }) => {
-					const id = { body, face: `${piece}/${face}` };
+				.map(({ face, outerM, holesM, cuts }) => {
+					const source = { body, face: `${piece}/${face}` };
+					const id = cuts?.length ? { body, face: encodeKey([source.face, ...cuts]) } : source;
 					return {
 						id,
-						source: id,
+						source,
 						parent: body,
 						slot: shellSlots[kind],
-						role: 'shell' as const,
+						role: kind === 'collar' ? ('collar' as const) : ('shell' as const),
 						frame,
-						opening: null,
+						opening: opening ?? null,
+						...(cuts?.length && { cut: cuts.at(-1) }),
 						outerM,
-						holesM: []
+						holesM: holesM ?? []
 					};
 				})
 		)
@@ -184,13 +191,14 @@ function readGeometry(state: BodyState): BodyModelGeometry {
 		sinkMaterials,
 		cutPorts,
 		sinks,
+		pierces,
 		spans,
 		supports: authored,
 		openings,
 		spanRejections,
 		shells
 	} = state;
-	const guests = new Set(sinks?.map(({ guest }) => guest));
+	const guests = new Set([...(sinks ?? []), ...(pierces ?? [])].map(({ guest }) => guest));
 	const entrances = new Set(openings?.map(({ id }) => id));
 	const materials = new Map(sinkMaterials?.map((material) => [material.id, material]));
 	const faces = bodies.flatMap(({ id: body, patches }): readonly TaggedBodyFace[] => {
@@ -239,11 +247,12 @@ function readGeometry(state: BodyState): BodyModelGeometry {
 	return {
 		slots: [
 			bodySlot,
-			...(sinks ? [guestSlot] : []),
+			...(sinks || pierces ? [guestSlot] : []),
 			...(sinkMaterials?.length ? [pocketSlot] : []),
 			...(spanSolids.length ? ['span'] : []),
 			...(supports.length ? ['support'] : []),
-			...(shells?.length ? Object.values(shellSlots) : [])
+			...(shells?.length ? ['shell', 'coping'] : []),
+			...(shells?.some(({ geometry }) => geometry.openings.length) ? ['collar'] : [])
 		],
 		faces: [
 			...faces,
@@ -263,6 +272,7 @@ function readGeometry(state: BodyState): BodyModelGeometry {
 		],
 		cutPorts: cutPorts ?? [],
 		...(sinks && { sinks }),
+		...(pierces && { pierces }),
 		...(sinkMaterials && { sinkSolids: sinkMaterials.flatMap(readSinkSolids) }),
 		...(spanRejections && { spanRejections }),
 		...(shells?.length ? { shellSolids: readShellSolids(shells) } : {}),

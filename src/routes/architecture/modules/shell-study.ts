@@ -1,11 +1,12 @@
 import { shellStudyDefaults as defaults } from '../../../config/module-study';
-import type { Vec2 } from '../../../lib/core/geometry';
+import type { Vec2, Vec3 } from '../../../lib/core/geometry';
 import { readLoopCenter } from '../../../lib/domain/address-space';
 import {
 	bodyPlacementDefaults,
 	bodyShellRanges,
 	bodyShellThicknessM,
 	type BodyFrameParameters,
+	type BodyInsertParameters,
 	type BodyPlacementParameters,
 	type BodyShellParameters,
 	type ModuleBody,
@@ -30,6 +31,16 @@ import {
 } from './shell-choices';
 
 export { shellCores, type ShellCore, type ShellStudyParams } from './shell-choices';
+
+/** Guests parked in free cells and the insert nodes that pose them after the shell (#232). */
+export type ShellStudyExtension = Readonly<{
+	guests: readonly Readonly<{
+		id: string;
+		cells: readonly (readonly [number, number, number])[];
+		fill: Vec3;
+	}>[];
+	inserts: readonly BodyInsertParameters[];
+}>;
 
 const cellM = defaults.shellStudyCellM;
 const datum = /* Exact arithmetic: origin of the level site. */ 0;
@@ -73,7 +84,13 @@ function planAt(seed: number): { plan: PlanInput; pitch: number } {
 	};
 }
 
-function readOccupancy(plan: PlanInput, pitch: number, choices: ShellChoices, guest: boolean) {
+function readOccupancy(
+	plan: PlanInput,
+	pitch: number,
+	choices: ShellChoices,
+	guest: boolean,
+	extension?: ShellStudyExtension
+) {
 	const addressed = addressSpaceOp.run(plan, addressSpace);
 	if (!addressed.ok) throw new RangeError(addressed.message);
 	const site = { ...addressed.value, rights: [[siteId]] };
@@ -86,6 +103,8 @@ function readOccupancy(plan: PlanInput, pitch: number, choices: ShellChoices, gu
 	for (const { id, cell, storeys: wingStoreys } of choices.wings)
 		for (let z = 0; z < wingStoreys; z++) owners.set([...cell, z].join(), id);
 	if (guest) owners.set([x0, y0, storeys].join(), 'guest');
+	for (const { id, cells } of extension?.guests ?? [])
+		for (const cell of cells) owners.set(cell.join(), id);
 	const occupancy: Occupancy = new Map(
 		site.space.cells.flatMap((cell) => {
 			const [x, y] = readLoopCenter(cell.faces.flatMap(({ loop }) => loop));
@@ -124,11 +143,16 @@ function readFrame(choices: ShellChoices, pitch: number): BodyFrameParameters {
 	};
 }
 
-/** Resolves a seeded core, its shell and the real downstream load case. */
-export function readShellStudy(seed: number, params: ShellStudyParams = {}) {
+/** Resolves a seeded core, its shell and the real downstream load case. An extension adds
+ * parked guests and the insert nodes that pose them after the shell. */
+export function readShellStudy(
+	seed: number,
+	params: ShellStudyParams = {},
+	extension?: ShellStudyExtension
+) {
 	const choices = readShellChoices(seed, params);
 	const { plan, pitch } = planAt(seed);
-	const occupancy = readOccupancy(plan, pitch, choices, params.guest ?? false);
+	const occupancy = readOccupancy(plan, pitch, choices, params.guest ?? false, extension);
 	const core = ['main', ...choices.wings.map(({ id }) => id)] as const;
 	const shell: BodyShellParameters = {
 		body: shellId,
@@ -143,13 +167,27 @@ export function readShellStudy(seed: number, params: ShellStudyParams = {}) {
 	const doc = createArchitecturePipelineDoc({
 		addressSpace,
 		bodyFrames: [frame],
-		bodyPlacements: readPlacements(choices),
+		bodyPlacements: [
+			...readPlacements(choices),
+			...(extension?.guests ?? []).map(({ id, fill }): BodyPlacementParameters => ({
+				...bodyPlacementDefaults,
+				body: id,
+				fill
+			}))
+		],
 		bodyShells: [shell],
+		...(extension && { bodyInserts: extension.inserts }),
 		suggestions: false,
 		system: 'stack'
 	});
 	const revision = {
-		recipe: JSON.stringify(['shell-study/1', seed, choices, params.guest ?? false]),
+		recipe: JSON.stringify([
+			'shell-study/1',
+			seed,
+			choices,
+			params.guest ?? false,
+			...(extension ? [extension] : [])
+		]),
 		config: JSON.stringify([defaults, bodyShellRanges])
 	};
 	const inputs = {

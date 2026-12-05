@@ -1,7 +1,12 @@
 import type { Bounds3, Vec2, Vec3 } from '../../core/geometry';
 import type { PortRef, BodyFaceRef } from '../../domain/module-body';
 import type { GravityResult, MemberGraph } from '../../domain/structure';
-import type { BodyModelGeometry, BodyModelNode, BodySinkEvidence } from '../architecture-graph';
+import type {
+	BodyModelGeometry,
+	BodyModelNode,
+	BodyPierceEvidence,
+	BodySinkEvidence
+} from '../architecture-graph';
 
 /** A closed convex portion of occupied material in world metres. Face loops wind outward. */
 export type AcceptanceSolid = Readonly<{ body: string; facesM: readonly (readonly Vec3[])[] }>;
@@ -25,7 +30,7 @@ export type PresenceOperation = Readonly<{ id: string }> &
 		  }
 		| { kind: 'shell'; body: string; core: readonly string[] }
 		| ({ kind: 'sink' } & Omit<BodySinkEvidence, 'id'>)
-		| { kind: 'pierce'; guest: string; openings: readonly string[] }
+		| ({ kind: 'pierce' } & Omit<BodyPierceEvidence, 'id'>)
 		| { kind: 'frame'; frame: string }
 		| {
 				kind: 'canopy' | 'span';

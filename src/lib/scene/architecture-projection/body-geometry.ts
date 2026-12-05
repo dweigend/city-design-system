@@ -26,7 +26,8 @@ const surfaces = {
 		opacity: '--alpha-acrylic',
 		preserveColor: true
 	},
-	coping: { color: '--model-acrylic', finish: 'matte', preserveColor: true }
+	coping: { color: '--model-acrylic', finish: 'matte', preserveColor: true },
+	collar: { color: '--model-acrylic', finish: 'matte', preserveColor: true }
 } as const satisfies SurfaceAssignment;
 
 function triangulate({ outerM, holesM }: TaggedBodyFace) {

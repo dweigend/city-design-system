@@ -1,5 +1,6 @@
 import { defineSettings, joinSettings, settingValues } from '../setting';
 import { frameSettings } from './frames';
+import { pierceSettings } from './pierce';
 import { placementSettings } from './placement';
 import { shellSettings } from './shell';
 
@@ -62,5 +63,11 @@ const bodySettings = defineSettings({
 	}
 });
 
-export const settings = joinSettings(bodySettings, placementSettings, frameSettings, shellSettings);
+export const settings = joinSettings(
+	bodySettings,
+	placementSettings,
+	frameSettings,
+	shellSettings,
+	pierceSettings
+);
 export const defaults = settingValues(settings);

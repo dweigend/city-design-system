@@ -356,7 +356,9 @@ function resolveHost(body: ModuleBody, resolved: SinkMaterial): ModuleBody {
 }
 
 /** Places one rectangular guest once and carves every named box host in an immutable transaction.
- * Metres are resolved in the host frame. The operation rejects invalid geometry and pierce mode. */
+ * Metres are resolved in the host frame. The box hosts become the bodies the guest may bear on
+ * through its pocket floors. In pierce mode they anchor the guest exactly as in sink mode; the
+ * shell cuts follow separately (buildPiercedShell). The operation rejects invalid geometry. */
 export function insert(
 	guest: ModuleBody,
 	hosts: readonly Readonly<{ body: ModuleBody; frame: ResolvedBodyFrame; face: BodyFaceRef }>[],
@@ -366,7 +368,8 @@ export function insert(
 		Readonly<{ cut: string; guestFrame?: ResolvedBodyFrame; previous?: readonly SinkMaterial[] }>
 ): SinkInsertion {
 	const { clearanceM, mode, cut, guestFrame = worldBodyFrame, previous = [] } = options;
-	if (mode !== 'sink') throw new RangeError('Only sink insertion is supported');
+	if (mode !== 'sink' && mode !== 'pierce')
+		throw new RangeError(`Unknown insertion mode ${String(mode)}`);
 	if (
 		!Number.isFinite(depthM) ||
 		depthM <= epsilon ||
@@ -393,7 +396,10 @@ export function insert(
 	});
 	const first = originals[0].entry;
 	const pose = poseGuest(material(guest, guestFrame), first, depthM);
-	const placed = moveGuest(guest, guestFrame, primary.frame, pose);
+	const placed: ModuleBody = {
+		...moveGuest(guest, guestFrame, primary.frame, pose),
+		insertHosts: hosts.map(({ body }) => body.id)
+	};
 	const placedBox = { ...material(placed, primary.frame), authoredBy: cut };
 	const replacements = originals.map(({ box, entry }) =>
 		appendCut(box, entry, placedBox.box, clearanceM, cut)

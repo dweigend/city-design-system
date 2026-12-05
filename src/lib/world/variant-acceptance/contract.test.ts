@@ -50,7 +50,15 @@ test('rejects a declared frame with identity yaw and a pierce with no guest prot
 		...clean,
 		operations: [
 			{ id: 'turned-house', kind: 'frame', frame: 'turned' },
-			{ id: 'through-wall', kind: 'pierce', guest: 'missing', openings: ['front-window'] }
+			{
+				id: 'through-wall',
+				kind: 'pierce',
+				guest: 'missing',
+				shell: 'house',
+				anchors: [],
+				envelopes: [],
+				openings: ['front-window']
+			}
 		],
 		frames: [
 			{
@@ -78,7 +86,17 @@ test('rejects an engulfed solid even when a pierce is declared for the same gues
 		...clean,
 		geometry: { ...clean.geometry, faces: [...clean.geometry.faces, ...boxFaces('nested', item)] },
 		solids: [...clean.solids, solidBox('nested', item)],
-		operations: [{ id: 'pierced', kind: 'pierce', guest: 'nested', openings: ['front-window'] }]
+		operations: [
+			{
+				id: 'pierced',
+				kind: 'pierce',
+				guest: 'nested',
+				shell: 'house',
+				anchors: [],
+				envelopes: [],
+				openings: ['front-window']
+			}
+		]
 	};
 	expect(evaluate(input).filter(({ rule }) => rule === 'clipping')[0].subjects).toEqual([
 		'house',
@@ -86,7 +104,7 @@ test('rejects an engulfed solid even when a pierce is declared for the same gues
 	]);
 });
 
-test('measures a cut pierce without confusing a valid opening with material overlap', () => {
+test('a guest through a bare window is no pierce: it lacks a collar and an anchoring body', () => {
 	const clean = cleanSpecimen();
 	const guestBox = [2.4, 3.6, -1.5, 1.5, 1.3, 2.7] as const;
 	const input: AcceptanceInput = {
@@ -98,9 +116,24 @@ test('measures a cut pierce without confusing a valid opening with material over
 		},
 		solids: [...clean.solids, solidBox('guest', guestBox)],
 		bear: { ...clean.bear, bodyJoints: { ...clean.bear.bodyJoints, guest: ['house'] } },
-		operations: [{ id: 'pierced', kind: 'pierce', guest: 'guest', openings: ['front-window'] }]
+		operations: [
+			{
+				id: 'pierced',
+				kind: 'pierce',
+				guest: 'guest',
+				shell: 'house',
+				anchors: [],
+				envelopes: [],
+				openings: ['front-window']
+			}
+		]
 	};
-	expect(evaluate(input)).toEqual([]);
+	const messages = (variant: AcceptanceInput) => evaluate(variant).map(({ message }) => message);
+	expect(evaluate(input).map(({ rule }) => rule)).toEqual(['presence:pierce', 'presence:pierce']);
+	expect(messages(input)).toEqual([
+		'Guest does not continue into its anchoring body',
+		'Collar does not close around the opening'
+	]);
 	const falseCut: AcceptanceInput = {
 		...input,
 		geometry: {
@@ -121,7 +154,7 @@ test('measures a cut pierce without confusing a valid opening with material over
 			)
 		}
 	};
-	expect(evaluate(falseCut).map(({ rule }) => rule)).toEqual(['presence:pierce']);
+	expect(messages(falseCut)).toContain('Shell plate has no cut for the opening');
 });
 
 test('continues a batch when a seed fails to generate', () => {

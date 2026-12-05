@@ -46,6 +46,8 @@ export type ModuleBody = Readonly<{
 	placement?: BodyPlacementParameters;
 	/** A guest physically repositioned by the body-insert operation. */
 	inserted?: true;
+	/** Box hosts of the insertion, whose pocket floors the guest may bear on. */
+	insertHosts?: readonly string[];
 	/** Host carrying the physical surfaces of a sink pocket. */
 	carved?: true;
 }>;

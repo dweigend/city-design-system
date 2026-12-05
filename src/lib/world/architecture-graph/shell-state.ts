@@ -1,4 +1,4 @@
-import type { ShellGeometry, SinkSolid } from '../../domain/module-body';
+import { readShellParts, type ShellGeometry, type SinkSolid } from '../../domain/module-body';
 import type { ResolvedSpanSupport } from './span-supports';
 
 /** A shell, the core IDs it was captured from and the legs that carry it to the ground. */
@@ -8,9 +8,9 @@ export type ResolvedShell = Readonly<{
 	legs: readonly ResolvedSpanSupport[];
 }>;
 
-/** Closed convex material of each plate and coping piece of one shell, in world metres. */
-export function readShellPieceSolids({ body, pieces }: ShellGeometry): SinkSolid[] {
-	return pieces.map(({ facesM }) => ({ body, facesM: facesM.map(({ outerM }) => outerM) }));
+/** Closed convex material of each plate, coping and collar of one shell, in world metres. */
+export function readShellPieceSolids(geometry: ShellGeometry): SinkSolid[] {
+	return readShellParts(geometry).map((facesM) => ({ body: geometry.body, facesM }));
 }
 
 /** Closed convex material of every shell piece, in world metres. */

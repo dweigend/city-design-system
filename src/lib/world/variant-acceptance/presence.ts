@@ -2,65 +2,16 @@ import { readPortPoint } from '../../core/object';
 import { defaults } from '../../../config/variant-acceptance';
 import { bounds, dotProduct, isSimpleRing, measurePolygon, type Vec3 } from '../../core/geometry';
 import { faceKey, failed, type Measurements } from './context';
-import { insideOrOn, plane, sameBoundary, section } from './measurement-geometry';
+import { insideOrOn, plane } from './measurement-geometry';
 import { sink } from './sink-presence';
 import { shell } from './shell-presence';
+import { pierce } from './pierce-presence';
 import type { AcceptanceFailure, PresenceOperation } from './types';
 
 type Check<Op extends PresenceOperation> = (
 	operation: Op,
 	context: Measurements
 ) => AcceptanceFailure[];
-
-const pierce: Check<Extract<PresenceOperation, { kind: 'pierce' }>> = (operation, context) => {
-	const { id, guest, openings } = operation;
-	if (!openings.length)
-		return [failed('presence:pierce', [id], 'Pierce declares no exit openings')];
-	return openings.flatMap((openingId) => {
-		const opening = context.openings.find((candidate) => candidate.id === openingId);
-		if (!opening?.plane || opening.kind !== 'pierce' || opening.host.body === guest)
-			return [failed('presence:pierce', [id, openingId], 'Pierce has no resolved exit opening')];
-		const exit = opening.plane;
-		const rim = opening.rimM.map(exit.project);
-		const epsilon = defaults.geometryToleranceM;
-		const hostKey = faceKey(opening.host);
-		const aperture = context.bodyFaces
-			.get(opening.host.body)
-			?.some(
-				(face) =>
-					(faceKey(face.id) === hostKey || faceKey(face.source) === hostKey) &&
-					face.outerM.every((point) => Math.abs(exit.depth(point)) <= epsilon) &&
-					face.holesM.some(
-						(hole) =>
-							sameBoundary(hole.map(exit.project), rim) &&
-							hole.every((point) => Math.abs(exit.depth(point)) <= epsilon)
-					)
-			);
-		if (!aperture)
-			return [failed('presence:pierce', [id, openingId], 'Host has no cut for the exit opening')];
-		const extensions = context.solids.flatMap((solid) => {
-			if (solid.body !== guest) return [];
-			const depths = solid.points.map(exit.depth);
-			if (Math.min(...depths) >= -epsilon || Math.max(...depths) <= epsilon) return [];
-			const crossSection = section(solid, exit);
-			return measurePolygon(crossSection).area > epsilon ** 2 &&
-				crossSection.every((point) => insideOrOn(point, rim, epsilon))
-				? [Math.max(...depths)]
-				: [];
-		});
-		const protrusion = Math.max(0, ...extensions);
-		return protrusion >= defaults.pierceProtrusionM
-			? []
-			: [
-					failed(
-						'presence:pierce',
-						[id, openingId],
-						'Guest protrusion past the cut falls short',
-						protrusion
-					)
-				];
-	});
-};
 
 const frame: Check<Extract<PresenceOperation, { kind: 'frame' }>> = (
 	{ id, frame },

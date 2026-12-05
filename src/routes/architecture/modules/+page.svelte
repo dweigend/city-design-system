@@ -35,7 +35,9 @@
 	import { spanModes } from './span-study';
 	import ShellStudy from './ShellStudy.svelte';
 	import { shellCores } from './shell-study';
-	import { bodyFrameRanges, bodyShellRanges } from '$lib/domain/module-body';
+	import { bodyFrameRanges, bodyPierceDefaults, bodyShellRanges } from '$lib/domain/module-body';
+	import PierceStudy from './PierceStudy.svelte';
+	import { pierceCores, pierceSelections } from './pierce-study';
 
 	const shellStudy = $derived(page.url.searchParams.get('shell'));
 	const shellFacets = $derived.by(() => {
@@ -50,6 +52,18 @@
 		yawMax: page.url.searchParams.get('yaw') === 'max' ? true : undefined,
 		core: shellCores.find((core) => core === page.url.searchParams.get('core')),
 		guest: page.url.searchParams.get('guest') === 'true' ? true : undefined
+	});
+
+	const pierceStudy = $derived(page.url.searchParams.get('pierce'));
+	const pierceParams = $derived({
+		core: pierceCores.find((core) => core === page.url.searchParams.get('core')),
+		selection: pierceSelections.find((value) => value === page.url.searchParams.get('selection')),
+		protrusion: measureParam(
+			page.url.searchParams.get('protrusion'),
+			bodyPierceDefaults.protrusion
+		),
+		facets: shellFacets,
+		marked: page.url.searchParams.get('marked')?.split(',').filter(Boolean)
 	});
 
 	const spanStudy = $derived(page.url.searchParams.get('span'));
@@ -201,6 +215,10 @@
 {:else if shellStudy === 'study' || shellStudy === 'tile'}
 	{#key page.url.search}
 		<ShellStudy seed={frameSeed} params={shellParams} tile={shellStudy === 'tile'} />
+	{/key}
+{:else if pierceStudy === 'study' || pierceStudy === 'tile'}
+	{#key page.url.search}
+		<PierceStudy seed={frameSeed} params={pierceParams} tile={pierceStudy === 'tile'} />
 	{/key}
 {:else if spanStudy === 'study' || spanStudy === 'tile'}
 	{#key page.url.search}

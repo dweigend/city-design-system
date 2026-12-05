@@ -68,16 +68,41 @@ function meets(point: Vec2, [dx, dy]: Vec2, segments: readonly Segment[]) {
 const parallel = (a: Vec2, b: Vec2) =>
 	Math.abs(a[0] * b[1] - a[1] * b[0]) < Math.sin(defaults.shellDirectionRad);
 
+type Band = readonly [number, number];
+
+/** The figure height, or the nearest height on the core that no declared opening of the shell
+ * spans: a pierce cuts the plate ring only over its own height. */
+function clearHeight(faces: readonly TaggedBodyFace[], cuts: readonly Band[]) {
+	const z = figureHeight(faces);
+	const zs = heights(faces);
+	const [base, top] = [Math.min(...zs), Math.max(...zs)];
+	const step = defaults.positionToleranceM;
+	const open = (height: number) => cuts.every(([low, high]) => height < low || height > high);
+	const candidates = [z, ...cuts.flatMap(([low, high]) => [low - step, high + step])].filter(
+		(height) => height > base && height < top && open(height)
+	);
+	return candidates.reduce(
+		(best, height) => (Math.abs(height - z) < Math.abs(best - z) ? height : best),
+		candidates[0] ?? z
+	);
+}
+
 /** Every core sits inside the shell at its own figure height: each core corner lies in a hole
  * of the united plate cut, and no plate comes closer than the outline gap. */
 function enclosure(
 	{ id, body }: Readonly<{ id: string; body: string }>,
 	sides: readonly TaggedBodyFace[],
 	cores: readonly TaggedBodyFace[][],
-	solids: Measurements['solids']
+	{ solids, openings }: Pick<Measurements, 'solids' | 'openings'>
 ) {
+	const cuts = openings
+		.filter(({ host }) => host.body === body)
+		.map(({ rimM }): Band => {
+			const zs = rimM.map((point) => point[2]);
+			return [Math.min(...zs), Math.max(...zs)];
+		});
 	return cores.flatMap((faces) => {
-		const z = figureHeight(faces);
+		const z = clearHeight(faces, cuts);
 		const core = chords(faces.filter(isSide), z);
 		const shell = chords(sides, z);
 		const holes = readSectionHoles(solids, body, z);
@@ -148,8 +173,9 @@ function raisedDirections(sides: readonly TaggedBodyFace[], coreFaces: readonly 
  * on several outward faces. A parapet that stops short of the figure height fails. */
 export function shell(
 	{ id, body, core }: Extract<PresenceOperation, { kind: 'shell' }>,
-	{ bodyFaces, solids }: Measurements
+	measurements: Measurements
 ): AcceptanceFailure[] {
+	const { bodyFaces } = measurements;
 	const shellFaces = bodyFaces.get(body)?.filter(({ role }) => role === 'shell') ?? [];
 	if (
 		!shellFaces.length ||
@@ -169,7 +195,7 @@ export function shell(
 		...(shellFaces.some(({ frame }) => coreFrames.has(frame))
 			? [failed('presence:shell', [id], 'Shell shares a frame with its core')]
 			: []),
-		...enclosure({ id, body }, sides, cores, solids),
+		...enclosure({ id, body }, sides, cores, measurements),
 		...(share < defaults.shellIndependentShare
 			? [failed('presence:shell', [id], 'Shell outline is an offset copy of its core', share)]
 			: []),
