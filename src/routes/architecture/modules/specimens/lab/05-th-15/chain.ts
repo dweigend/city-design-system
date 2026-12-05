@@ -1,7 +1,7 @@
 import { ShapeUtils, Vector2 } from 'three/webgpu';
 import { required } from '../../../../../../lib/core/invariant';
 import { intersect, offsetLine, type Point2 } from './dims';
-import type { Solid } from './mesh';
+import type { FaceKind, Solid } from './mesh';
 
 /** A face region of one panel in (d, y): d runs along the outer section line in meters from the
  * segment start, y along the extrusion axis. Holes are openings through the panel. */
@@ -55,13 +55,15 @@ class SolidBuilder {
 	readonly positions: number[] = [];
 	readonly caps: number[] = [];
 	readonly sides: number[] = [];
+	readonly capKinds: FaceKind[] = [];
+	readonly sideKinds: FaceKind[] = [];
 
 	vertex(p: Vec3): number {
 		this.positions.push(...p);
 		return this.positions.length / 3 - 1;
 	}
 
-	tri(into: number[], [a, b, c]: Tri, outward: Vec3) {
+	tri(into: number[], [a, b, c]: Tri, outward: Vec3, kind: FaceKind) {
 		const p = (i: number): Vec3 => [
 			this.positions[i * 3],
 			this.positions[i * 3 + 1],
@@ -74,11 +76,16 @@ class SolidBuilder {
 		if (Math.hypot(n[0], n[1], n[2]) < 1e-12) return;
 		const dot = n[0] * outward[0] + n[1] * outward[1] + n[2] * outward[2];
 		into.push(...(dot >= 0 ? [a, b, c] : [a, c, b]));
+		(into === this.caps ? this.capKinds : this.sideKinds).push(kind);
 	}
 
 	/** Caps come first, so a shared edge between two panel faces registers the two real faces. */
 	solid(): Solid {
-		return { positions: this.positions, indices: [...this.caps, ...this.sides] };
+		return {
+			positions: this.positions,
+			indices: [...this.caps, ...this.sides],
+			kinds: [...this.capKinds, ...this.sideKinds]
+		};
 	}
 }
 
@@ -101,13 +108,16 @@ function prepare(region: Region) {
 
 /** Extrudes regions in a 2D parameter plane into one slab. `map(p, side)` places a parameter point
  * on the outer (0) or inner (1) face; `outward(side)` and `edgeOut(dir)` give the outside
- * directions of the caps and of a side face whose loop edge runs along `dir`. */
+ * directions of the caps and of a side face whose loop edge runs along `dir`. `capKind` and
+ * `edgeKind` tag the faces by exposure. */
 function extrude(
 	out: SolidBuilder,
 	regions: readonly Region[],
 	map: (p: Vector2, side: 0 | 1) => Vec3,
 	capOut: (side: 0 | 1) => Vec3,
 	edgeOut: (dir: Vector2) => Vec3,
+	capKind: (side: 0 | 1) => FaceKind,
+	edgeKind: (p: Vector2, q: Vector2) => FaceKind,
 	skipEdge: (p: Vector2, q: Vector2) => boolean = () => false
 ) {
 	for (const region of regions) {
@@ -116,8 +126,8 @@ function extrude(
 		const outerIds = flat.map((p) => out.vertex(map(p, 0)));
 		const innerIds = flat.map((p) => out.vertex(map(p, 1)));
 		for (const [a, b, c] of faces) {
-			out.tri(out.caps, [outerIds[a], outerIds[b], outerIds[c]], capOut(0));
-			out.tri(out.caps, [innerIds[a], innerIds[b], innerIds[c]], capOut(1));
+			out.tri(out.caps, [outerIds[a], outerIds[b], outerIds[c]], capOut(0), capKind(0));
+			out.tri(out.caps, [innerIds[a], innerIds[b], innerIds[c]], capOut(1), capKind(1));
 		}
 		let base = 0;
 		for (const loop of loops) {
@@ -132,8 +142,9 @@ function extrude(
 					innerIds[base + i],
 					innerIds[base + j]
 				];
-				out.tri(out.sides, [op, oq, iq], o);
-				out.tri(out.sides, [op, iq, ip], o);
+				const kind = edgeKind(p, q);
+				out.tri(out.sides, [op, oq, iq], o, kind);
+				out.tri(out.sides, [op, iq, ip], o, kind);
 			}
 			base += loop.length;
 		}
@@ -156,12 +167,22 @@ function innerCorners(chain: Chain): Point2[] {
 	});
 }
 
+/** The least y of all panel contours: the plane of the shell's front section face. */
+function frontY(chain: Chain): number {
+	return Math.min(...chain.panels.flat().flatMap((r) => r.contour.map(([, y]) => y)));
+}
+
 /** One welded solid for a whole shell section: every panel is a single slab with its openings
  * cut as real holes, and joints are mitered without internal faces, so the stage only draws
- * true corners, eaves, ridges and reveals. */
+ * true corners, eaves, ridges and reveals. Outer caps are `outer`, inner caps `inner`, edges on
+ * the front section plane `front`, every other edge (reveals, cut thickness) `side`. */
 export function chainSolid(chain: Chain): Solid {
 	const { outer, closed, thickness } = chain;
 	const inner = innerCorners(chain);
+	const y0 = frontY(chain);
+	const capKind = (side: 0 | 1): FaceKind => (side ? 'inner' : 'outer');
+	const edgeKind = (p: Vector2, q: Vector2): FaceKind =>
+		Math.abs(p.y - y0) < EPS && Math.abs(q.y - y0) < EPS ? 'front' : 'side';
 	const n = outer.length;
 	const count = closed ? n : n - 1;
 	const out = new SolidBuilder();
@@ -188,12 +209,13 @@ export function chainSolid(chain: Chain): Solid {
 		const atJoint = (p: Vector2, q: Vector2) =>
 			(hasPrev && Math.abs(p.x) < EPS && Math.abs(q.x) < EPS) ||
 			(hasNext && Math.abs(p.x - len) < EPS && Math.abs(q.x - len) < EPS);
-		extrude(out, chain.panels[i], map, capOut, edgeOut, atJoint);
+		extrude(out, chain.panels[i], map, capOut, edgeOut, capKind, edgeKind, atJoint);
 	}
 	return out.solid();
 }
 
-/** Extrudes an XZ polygon (convex or not) along Y into one solid. */
+/** Extrudes an XZ polygon (convex or not) along Y into one solid; its y0 cap is `front`, its y1
+ * cap `back`, its sides `side`. */
 export function extrudeY(polygon: readonly Point2[], y0: number, y1: number): Solid {
 	const out = new SolidBuilder();
 	extrude(
@@ -201,7 +223,9 @@ export function extrudeY(polygon: readonly Point2[], y0: number, y1: number): So
 		[{ contour: polygon }],
 		({ x, y }, side) => [x, side ? y1 : y0, y],
 		(side) => [0, side ? 1 : -1, 0],
-		(dir) => [dir.x, 0, dir.y]
+		(dir) => [dir.x, 0, dir.y],
+		(side) => (side ? 'back' : 'front'),
+		() => 'side'
 	);
 	return out.solid();
 }

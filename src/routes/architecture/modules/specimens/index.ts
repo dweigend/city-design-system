@@ -2,7 +2,7 @@ import type { StudySpecimen } from './specimen';
 import { th14 } from './th-14';
 import { th26 } from './th-26';
 import { th24 } from './th-24';
-import { th15Assemblies, th15Segments } from './lab/05-th-15';
+import { th15Assemblies, th15Finals, th15Segments } from './lab/05-th-15';
 
 export {
 	createSpecimenDoc,
@@ -23,7 +23,8 @@ export const studySpecimens: readonly StudySpecimen[] = [
 	th26,
 	th24,
 	...th15Segments,
-	...th15Assemblies
+	...th15Assemblies,
+	...th15Finals
 ];
 
 /** The registered specimen with this id, or nothing for an unknown or missing id. */

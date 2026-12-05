@@ -4,7 +4,7 @@ import { readFocus } from './mesh';
 import { buildSegA } from './seg-a';
 import { buildSegB } from './seg-b';
 import { buildSegC } from './seg-c';
-import { buildHouse } from './house';
+import { buildHouse, buildHouseR3, buildHouseSurface } from './house';
 import type { Drawable } from '../../../../../../lib/scene/surface';
 
 /** Lab run 05 (th-15, segments first) under the shared camera. The pipeline fields are a minimal
@@ -42,5 +42,12 @@ export const th15Assemblies: readonly StudySpecimen[] = [
 		...buildSegB(),
 		...buildSegC()
 	]),
-	specimen('05-th-15', 'th-15 · twin gables around a courtyard', buildHouse)
+	specimen('05-th-15-r2b', 'th-15 · welded clean assembly', buildHouse)
+];
+
+/** Round 3: the calibrated proportions and openings with outlines, and the same plan in three
+ * concrete tones by exposure without outlines. */
+export const th15Finals: readonly StudySpecimen[] = [
+	specimen('05-th-15-r3a', 'th-15 · calibrated openings', buildHouseR3),
+	specimen('05-th-15', 'th-15 · twin gables around a courtyard', buildHouseSurface)
 ];

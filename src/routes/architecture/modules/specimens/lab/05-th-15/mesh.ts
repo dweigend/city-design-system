@@ -1,9 +1,13 @@
 import type { Bounds3, Vec3 } from '../../../../../../lib/core/geometry';
-import type { Drawable } from '../../../../../../lib/scene/surface';
+import type { Drawable, Surface } from '../../../../../../lib/scene/surface';
 import { lineZ, MATERIAL, offsetLine, type Point2 } from './dims';
 
-/** One closed convex solid as indexed triangles with outward winding. */
-export type Solid = Readonly<{ positions: number[]; indices: number[] }>;
+/** How a shell face is exposed: the outer skin, the inner skin, the section face on the front
+ * plane, the back cap of a prism, or an edge face (reveal, jamb, cut thickness). */
+export type FaceKind = 'outer' | 'inner' | 'front' | 'back' | 'side';
+
+/** One closed solid as indexed triangles with outward winding; `kinds` tags each triangle. */
+export type Solid = Readonly<{ positions: number[]; indices: number[]; kinds?: FaceKind[] }>;
 
 /** Extrudes a convex XZ section polygon along Y into a closed solid with outward faces. */
 export function prismY(section: readonly Point2[], y0: number, y1: number): Solid {
@@ -112,6 +116,56 @@ export function toDrawable(id: string, solids: readonly Solid[]): Drawable {
 		indices.push(...solid.indices.map((i) => i + base));
 	}
 	return { ...MATERIAL, id, shape: { kind: 'mesh', positions, indices } };
+}
+
+type V3 = readonly [number, number, number];
+
+/** Picks the exposure zone of one triangle from its face kind, unit outward normal and centroid. */
+export type ZoneOf<Z extends string> = (kind: FaceKind, normal: V3, centroid: V3) => Z;
+
+/** One solid with the rule that zones its triangles. */
+export type ZonedSolid<Z extends string> = Readonly<{ solid: Solid; zone: ZoneOf<Z> }>;
+
+function triFrame(p: readonly number[], a: number, b: number, c: number) {
+	const at = (i: number, k: number) => p[i * 3 + k];
+	const u = [0, 1, 2].map((k) => at(b, k) - at(a, k));
+	const v = [0, 1, 2].map((k) => at(c, k) - at(a, k));
+	const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+	const l = Math.hypot(n[0], n[1], n[2]);
+	const centroid = [0, 1, 2].map((k) => (at(a, k) + at(b, k) + at(c, k)) / 3);
+	return {
+		normal: [n[0] / l, n[1] / l, n[2] / l] as V3,
+		centroid: centroid as unknown as V3
+	};
+}
+
+/** Splits solids into one drawable per exposure zone, each zone with its own surface, so tone
+ * changes fall only on real corners of the shell. Every zone mesh keeps the shared positions. */
+export function toZonedDrawables<Z extends string>(
+	id: string,
+	parts: readonly ZonedSolid<Z>[],
+	surfaces: Readonly<Record<Z, Surface>>
+): Drawable[] {
+	const positions: number[] = [];
+	const byZone = new Map<Z, number[]>();
+	for (const { solid, zone: zoneOf } of parts) {
+		const base = positions.length / 3;
+		positions.push(...solid.positions);
+		const { indices, kinds } = solid;
+		for (let t = 0; t < indices.length; t += 3) {
+			const [a, b, c] = [indices[t] + base, indices[t + 1] + base, indices[t + 2] + base];
+			const { normal, centroid } = triFrame(positions, a, b, c);
+			const zone = zoneOf(kinds?.[t / 3] ?? 'outer', normal, centroid);
+			const list = byZone.get(zone) ?? [];
+			list.push(a, b, c);
+			byZone.set(zone, list);
+		}
+	}
+	return [...byZone].map(([zone, indices]) => ({
+		...surfaces[zone],
+		id: `${id}-${zone}`,
+		shape: { kind: 'mesh', positions, indices }
+	}));
 }
 
 /** Bounds of all drawable mesh vertices, padded in plan and on top. */

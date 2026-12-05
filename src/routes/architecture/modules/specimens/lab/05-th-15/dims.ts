@@ -120,3 +120,33 @@ export const CAMERA = {
 
 /** Calm, light, monochrome model concrete. */
 export const MATERIAL: Surface = { color: '--model-white', finish: 'matte' };
+
+/** Fine even concrete grain of the Round 3 shells (MAT-8). */
+const CONCRETE_GRAIN = { amount: 0.018, cellM: 0.03 } as const;
+
+/** Round 3 calibration: calm matte light concrete with the stage's standard outlines. */
+export const CONCRETE: Surface = {
+	color: '--lab-concrete',
+	finish: 'matte',
+	grain: CONCRETE_GRAIN
+};
+
+/** Round 3 surface: three concrete tones by exposure, no ink outlines, so the forms read through
+ * light and shadow alone. */
+const quiet = (color: `--${string}`): Surface => ({
+	color,
+	finish: 'matte',
+	grain: CONCRETE_GRAIN,
+	stroke: { color, width: 1, opacity: 0 }
+});
+
+export const CONCRETE_ZONES = {
+	/** Sunlit outer roofs, outer walls and front section faces. */
+	outer: quiet('--lab-concrete'),
+	/** Reveals, soffits, cut thickness, porch walls and floors. */
+	reveal: quiet('--lab-concrete-reveal'),
+	/** The deep hollow of A, its ceilings, the door passage and the pocket under B's overhang. */
+	cavity: quiet('--lab-concrete-cavity')
+} as const satisfies Record<string, Surface>;
+
+export type ConcreteZone = keyof typeof CONCRETE_ZONES;

@@ -284,6 +284,10 @@
 	   configured Oklab distance from every flow colour */
 	--model-white: var(--neutral-50);
 	--model-cream: oklch(from var(--amber-100) l calc(c * 0.45) h);
+	/* Lab run 05 (th-15): matte architectural concrete in three exposure steps */
+	--lab-concrete: oklch(0.97 0.003 160);
+	--lab-concrete-reveal: oklch(0.8 0.004 160);
+	--lab-concrete-cavity: oklch(0.58 0.005 160);
 	--model-chocolate: oklch(from var(--amber-800) l calc(c * 0.5) h);
 	--model-grey: var(--neutral-300);
 	--model-cork: oklch(from var(--amber-500) l calc(c * 0.6) h);
@@ -435,6 +439,9 @@
 	--body-living: oklch(from var(--cobalt-400) l calc(c * 0.7) h);
 	--model-white: var(--neutral-300);
 	--model-cream: oklch(from var(--amber-300) l calc(c * 0.45) h);
+	--lab-concrete: oklch(0.8 0.003 160);
+	--lab-concrete-reveal: oklch(0.64 0.004 160);
+	--lab-concrete-cavity: oklch(0.46 0.005 160);
 	--model-chocolate: oklch(from var(--amber-900) l calc(c * 0.5) h);
 	--model-grey: var(--neutral-500);
 	--model-cork: oklch(from var(--amber-600) l calc(c * 0.6) h);
