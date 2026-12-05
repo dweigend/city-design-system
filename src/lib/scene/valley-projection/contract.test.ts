@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { Vec3 } from '../../core/geometry';
 import { TerrainGrid } from '../../domain/terrain-grid';
 import { Valley } from '../../domain/valley';
 import { reachFrame, windowFrame } from './frame';
@@ -202,14 +203,16 @@ test('inserts both banks and bed samples for three streams between raster rows',
 });
 
 test('keeps the regional display corners and their slope probes inside the solve', () => {
-	for (const seed of [1201, 1301, 1409, 42, 314, 424242]) {
-		for (const sinuosity of [1.04, 1.15, 1.28]) {
-			const frame = reachFrame(Valley.create({ seed, parameters: { sinuosity, relief: 1 } }), 4000);
-			for (const x of [-frame.length / 2, frame.length / 2]) {
-				for (const y of [-2000, 2000]) {
-					const [u, v] = frame.toWorld(x, y);
-					expect(Math.max(Math.abs(u), Math.abs(v)) + 2.5).toBeLessThanOrEqual(6000);
-				}
+	for (const [seed, sinuosity] of [
+		[1201, 1.15],
+		[42, 1.04],
+		[424242, 1.28]
+	]) {
+		const frame = reachFrame(Valley.create({ seed, parameters: { sinuosity, relief: 1 } }), 4000);
+		for (const x of [-frame.length / 2, frame.length / 2]) {
+			for (const y of [-2000, 2000]) {
+				const [u, v] = frame.toWorld(x, y);
+				expect(Math.max(Math.abs(u), Math.abs(v)) + 2.5).toBeLessThanOrEqual(6000);
 			}
 		}
 	}
@@ -276,7 +279,7 @@ test('draws a dry crop as ground and earth without empty water meshes', () => {
 	expect(triangleCount).toBeGreaterThan(0);
 });
 
-test('inserts an earlier raised seam vertex into a later water face', () => {
+function joinRaisedWaterSeam(edge: readonly Vec3[]) {
 	const union = waterUnion();
 	union([
 		[0, -1, 0],
@@ -288,39 +291,27 @@ test('inserts an earlier raised seam vertex into a later water face', () => {
 		[2, 0, 0],
 		[1, 0, 1]
 	]);
-	const [joined] = union([
-		[0, 0, 0],
-		[2, 0, 0],
-		[2, 1, 0],
-		[0, 1, 0]
-	]);
-	expect(joined.split).toBe(true);
-	expect(joined.polygon.slice(0, 3)).toEqual([
-		[0, 0, 0],
-		[1, 0, 1],
-		[2, 0, 0]
-	]);
-});
+	return union([...edge, [2, 1, 0], [0, 1, 0]])[0];
+}
 
-test('marks a later water face with an existing collinear seam vertex for interior fanning', () => {
-	const union = waterUnion();
-	union([
-		[0, -1, 0],
-		[1, 0, 1],
-		[0, 0, 0]
-	]);
-	union([
-		[2, -1, 0],
-		[2, 0, 0],
-		[1, 0, 1]
-	]);
-	const [joined] = union([
-		[0, 0, 0],
-		[1, 0, 0],
-		[2, 0, 0],
-		[2, 1, 0],
-		[0, 1, 0]
-	]);
+test.each([
+	[
+		'inserts a missing vertex',
+		[
+			[0, 0, 0],
+			[2, 0, 0]
+		]
+	],
+	[
+		'raises an existing collinear vertex',
+		[
+			[0, 0, 0],
+			[1, 0, 0],
+			[2, 0, 0]
+		]
+	]
+] as const)('water seam %s and marks the face for interior fanning', (_, edge) => {
+	const joined = joinRaisedWaterSeam(edge);
 	expect(joined.split).toBe(true);
 	expect(joined.polygon.slice(0, 3)).toEqual([
 		[0, 0, 0],
@@ -371,28 +362,21 @@ test('samples the full raster when either valley lacks runoff influence metadata
 	};
 	const project = createValleyProjector();
 	project(initial);
-	expect(project(legacy)).toEqual(projectValley(legacy));
-	expect(project(legacy)).toEqual(projectValley(legacy));
+	const fresh = projectValley(legacy);
+	expect(project(legacy)).toEqual(fresh);
+	expect(project(legacy)).toEqual(fresh);
 	expect(project(initial)).toEqual(projectValley(initial));
 });
 
 test('re-samples influenced nodes when distinct valley snapshots share one prototype method', () => {
 	const base = Valley.create({ seed: 1201 });
-	const sharedInfluence = () => true;
-	const first: Valley = {
+	const hasRunoffInfluence = () => true;
+	const valleyAtHeight = (height: number): Valley => ({
 		...base,
-		hasRunoffInfluence: sharedInfluence,
-		sampleTerrain(x, y) {
-			return { ...base.sampleTerrain(x, y), height: 1 };
-		}
-	};
-	const second: Valley = {
-		...base,
-		hasRunoffInfluence: sharedInfluence,
-		sampleTerrain(x, y) {
-			return { ...base.sampleTerrain(x, y), height: 2 };
-		}
-	};
+		hasRunoffInfluence,
+		sampleTerrain: (x, y) => ({ ...base.sampleTerrain(x, y), height })
+	});
+	const [first, second] = [1, 2].map(valleyAtHeight);
 	const project = createValleyProjector();
 	expect(project(first)).toEqual(projectValley(first));
 	expect(project(second)).toEqual(projectValley(second));

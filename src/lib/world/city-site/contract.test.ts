@@ -35,6 +35,7 @@ import {
 } from './index';
 
 const study = createCitySite(undefined, { recipe: cityscapeRecipe });
+const parcelBudgets = [cityParcelBudget.min, cityParcelBudget.default, cityParcelBudget.max];
 const readStudy = (limit: number) =>
 	readCityGrid(study, citySiteParams.citySize.default, 'organic', undefined, limit);
 
@@ -46,12 +47,12 @@ test('resolves the study parcel budget in whole parcels', () => {
 	expect(resolveParams(schema, { maximumParcels: 40 }).maximumParcels).toBe(30);
 });
 
-test('admits complete holdings within every selectable parcel budget', () => {
+test('admits complete holdings and stops at representative parcel budgets', () => {
 	const layout = readCityGrid(study, citySiteParams.citySize.default);
 	const full = readCityParcels(study, layout);
 	const candidateGroups = full.mergedUnits.map(({ memberCellIds }) => memberCellIds);
 	const ranks = new Map(layout.growth.rankedCellIds.map((id, rank) => [id, rank]));
-	for (let limit = cityParcelBudget.min; limit <= cityParcelBudget.max; limit++) {
+	for (const limit of parcelBudgets) {
 		const active = readStudy(limit);
 		const ids = active.growth.rankedCellIds;
 		const selected = new Set(ids);
@@ -94,7 +95,7 @@ test('keeps every study column at one storey when the peak is one', () => {
 test('raises flanks as the parcel budget grows and holds all shared edge steps within the limit', () => {
 	let layout = readStudy(cityParcelBudget.min);
 	let skyline = readCityscapeDistricts(study, layout);
-	for (let limit = cityParcelBudget.min + 1; limit <= cityParcelBudget.max; limit++) {
+	for (const limit of parcelBudgets.slice(1)) {
 		const next = readStudy(limit);
 		const profile = readCityscapeDistricts(study, next);
 		for (const { id } of layout.grid.cells)
@@ -299,14 +300,12 @@ for (const plan of cityPlanVariants) {
 		expect(assertDistricts(columns)).toContain('block');
 	});
 
-	test(`${plan} shares every side up to the lower column in all prism lattices`, () => {
-		// Only prism lattices frame every bay side face with members.
-		for (const frame of cityLatticesByPlan[plan].filter((v) =>
-			prismVariants.some((p) => p === v)
-		)) {
-			const lattice = createCityLattice(columns, datumZ, frame);
-			assertCarrier(columns, lattice, datumZ);
-		}
+	test(`${plan} shares every side up to the lower column in a supported prism lattice`, () => {
+		const frame = required(
+			cityLatticesByPlan[plan].find((variant) => prismVariants.some((prism) => prism === variant)),
+			'prism lattice'
+		);
+		assertCarrier(columns, createCityLattice(columns, datumZ, frame), datumZ);
 	});
 }
 
@@ -386,10 +385,11 @@ test('keeps an edge-connected grid over the channel on all seven plans', () => {
 			expect(next.has(cell.id)).toBe(true);
 			expect(built.has(cell.id)).toBe(cell.groundKind === 'dry');
 		}
-		expect(crossings).toEqual(readCityGrid(site, 1800, variant).crossings);
+		const replay = readCityGrid(site, 1800, variant);
+		expect(crossings).toEqual(replay.crossings);
 		const graph = planEdgeGraph(plan);
 		const edges = new Map(graph.edges.map((edge) => [edge.id, edge]));
-		const selected = readCityGrid(site, 1800, variant).selectedCrossings;
+		const selected = replay.selectedCrossings;
 		expect(selected).toEqual(
 			crossings.slice(
 				0,

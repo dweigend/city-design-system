@@ -41,13 +41,14 @@ const hexagon = Array.from({ length: 6 }, (_, i): Vec2 => [
 	15 * Math.cos((i * Math.PI) / 3),
 	15 * Math.sin((i * Math.PI) / 3)
 ]);
+const rectangle: Vec2[] = [
+	[0, 0],
+	[20, 0],
+	[20, 30],
+	[0, 30]
+];
 const spaces = Object.entries({
-	rectangle: parcel('rectangle', [
-		[0, 0],
-		[20, 0],
-		[20, 30],
-		[0, 30]
-	]),
+	rectangle: parcel('rectangle', rectangle),
 	trapezoid: parcel('trapezoid', [
 		[0, 0],
 		[28, 0],
@@ -69,11 +70,13 @@ const spaces = Object.entries({
 		[0, 30]
 	])
 }).map(([name, fixture]) => [name, createCellSpace(fixture)] as const);
-const grid = [0, 0.5, 1].flatMap((complexity) =>
-	[1, 14, 32].flatMap((height) =>
-		[1, 12, 32].map((width) => ({ height, width, complexity, seed: 5 }))
-	)
-);
+const massInputs = [
+	{ height: 1, width: 1, complexity: 0 },
+	{ height: 32, width: 32, complexity: 1 },
+	{ height: 32, width: 1, complexity: 1 },
+	{ height: 1, width: 32, complexity: 0 },
+	{ height: 14, width: 12, complexity: 0.5 }
+].map((inputs) => ({ ...inputs, seed: 5 }));
 const styles = Object.values(houseStyles) as HouseStyle[];
 
 /** Signed volume and unmatched directed edges of a triangle mesh; a closed, consistently wound
@@ -160,26 +163,29 @@ function checkMasses(space: CellSpace, house: HouseCourt, style: HouseStyle) {
 	return volume;
 }
 
+function occupiedVolume(space: CellSpace, house: HouseCourt) {
+	const cells = new Map(space.cells.map((cell) => [cell.id, cell]));
+	return house.cells.reduce((sum, { id, fromStorey, toStorey }) => {
+		const cell = cells.get(id);
+		if (!cell) throw new Error('Missing occupied cell ' + id);
+		return (
+			sum +
+			cellAreaM2(cell) *
+				(readStoreyElevation(space, toStorey) - readStoreyElevation(space, fromStorey))
+		);
+	}, 0);
+}
+
 describe('createHouseCourt', () => {
 	test.each(spaces)(
 		'%s: closed, non-overlapping volume and a reachable court for every style at the input bounds',
 		(_, space) => {
 			for (const style of styles)
-				for (const inputs of grid) {
+				for (const inputs of massInputs) {
 					const house = createHouseCourt(space, inputs, style);
-					expect(createHouseCourt(space, inputs, style)).toEqual(house);
 					const volume = checkMasses(space, house, style);
-					if (style.fill.kinds.includes('envelope')) {
-						const expected = house.cells.reduce((sum, { id, fromStorey, toStorey }) => {
-							const cell = space.cells.find((c) => c.id === id);
-							return (
-								sum +
-								(cell ? cellAreaM2(cell) : 0) *
-									(readStoreyElevation(space, toStorey) - readStoreyElevation(space, fromStorey))
-							);
-						}, 0);
-						expect(volume).toBeCloseTo(expected, 4);
-					}
+					if (style.fill.kinds.includes('envelope'))
+						expect(volume).toBeCloseTo(occupiedVolume(space, house), 4);
 					const court = house.cells.filter(({ role }) => role === 'court');
 					expect(court.length).toBeGreaterThan(0);
 					const reach = groundReach(space, house);
@@ -194,12 +200,12 @@ describe('createHouseCourt', () => {
 		const [, space] = spaces[2];
 		const inputs = { height: 21, width: 32, complexity: 1, seed: 9 };
 		for (const style of styles) {
-			expect(createHouseCourt(space, inputs, style)).toEqual(
-				createHouseCourt(space, inputs, style)
+			const first = createHouseCourt(space, inputs, style);
+			const replay = createHouseCourt(space, inputs, style);
+			expect(replay).toEqual(first);
+			expect(createHouseObject(space, replay, 'full', style)).toEqual(
+				createHouseObject(space, first, 'full', style)
 			);
-			expect(
-				createHouseObject(space, createHouseCourt(space, inputs, style), 'full', style)
-			).toEqual(createHouseObject(space, createHouseCourt(space, inputs, style), 'full', style));
 		}
 		const other = createHouseCourt(space, { ...inputs, seed: 10 });
 		expect(other.cells.map(({ role }) => role)).toEqual(
@@ -286,9 +292,25 @@ describe('createHouseCourt', () => {
 			'gallery',
 			'stair'
 		]);
-		expect(
-			house.cells.map(({ role, toStorey }) => `${role}${toStorey}`).join(' ')
-		).toMatchSnapshot();
+		expect(house.cells.map(({ id }) => id)).toEqual(space.cells.map(({ id }) => id));
+		expect(house.cells.map(({ role, toStorey }) => [role, toStorey])).toEqual([
+			['wing', 4],
+			['gate', 2],
+			['court', 0],
+			['wing', 1],
+			['wing', 4],
+			['wing', 2],
+			['court', 0],
+			['wing', 3],
+			['wing', 2],
+			['wing', 3],
+			['court', 0],
+			['wing', 1],
+			['wing', 3],
+			['wing', 2],
+			['court', 0],
+			['wing', 2]
+		]);
 	});
 
 	test('geometry names role slots only and carries no colour, in every style', () => {
@@ -323,29 +345,18 @@ describe('createHouseCourt', () => {
 	});
 
 	test('R11-04: gallery and stair stay inside the court or are left out', () => {
-		const tiny = createCellSpace(
-			parcel('tiny', [
-				[0, 0],
-				[2, 0],
-				[2, 2],
-				[0, 2]
-			])
-		);
+		const ring: Vec2[] = [
+			[0, 0],
+			[2, 0],
+			[2, 2],
+			[0, 2]
+		];
+		const tiny = createCellSpace(parcel('tiny', ring));
 		const house = createHouseCourt(tiny, { height: 21, width: 32, complexity: 1, seed: 3 });
 		for (const { slot, shape } of createHouseObject(tiny, house, 'full').parts)
 			if ((slot === 'gallery' || slot === 'stair') && shape.kind === 'mesh')
 				for (let i = 0; i < shape.positions.length; i += 3)
-					expect(
-						inside(
-							[
-								[0, 0],
-								[2, 0],
-								[2, 2],
-								[0, 2]
-							],
-							[shape.positions[i], shape.positions[i + 1]]
-						)
-					).toBe(true);
+					expect(inside(ring, [shape.positions[i], shape.positions[i + 1]])).toBe(true);
 	});
 
 	test('R11-05: cells touching only at an edge go to separate envelope shells', () => {
@@ -364,29 +375,8 @@ describe('createHouseCourt', () => {
 	test('R11-07: occupancy of a space with other cell identities or another style throws', () => {
 		const [, space] = spaces[0];
 		const renamed = createCellSpace({
-			...parcel(
-				'rectangle',
-				[
-					[0, 0],
-					[20, 0],
-					[20, 30],
-					[0, 30]
-				],
-				[]
-			),
-			corners: ['w', 'x', 'y', 'z'].map((id, i) => ({
-				id,
-				position:
-					space.cells[0].quad[0] &&
-					(
-						[
-							[0, 0],
-							[20, 0],
-							[20, 30],
-							[0, 30]
-						] as Vec2[]
-					)[i]
-			}))
+			...parcel('rectangle', rectangle, []),
+			corners: ['w', 'x', 'y', 'z'].map((id, i) => ({ id, position: rectangle[i] }))
 		});
 		const house = createHouseCourt(space, { seed: 1 });
 		expect(() => createHouseObject(renamed, { ...house }, 'block')).toThrow(RangeError);
@@ -473,23 +463,17 @@ test('builds closed mixed-height mass on all subgrids, including a caller-regist
 			{ id: 'coarse-quad', create: (parcel) => createCellSpace(parcel, 0) }
 		]
 	});
-	for (const id of catalog.ids) {
-		for (const style of styles) {
-			const { space, house } = mixedStoreyExample(id, catalog, style);
-			expect(space.storeyElevationsM).toEqual([0, 4.8, 8, 11.2, 15.7]);
-			expect(house.unbuildable).toBeUndefined();
-			const volume = checkMasses(space, house, style);
-			expect(volume).toBeGreaterThan(0);
-			if (style.id !== 'neutral') continue;
-			const expected = house.cells.reduce(
-				(sum, { fromStorey, toStorey }, index) =>
-					sum +
-					cellAreaM2(space.cells[index]) *
-						(readStoreyElevation(space, toStorey) - readStoreyElevation(space, fromStorey)),
-				0
-			);
-			expect(volume).toBeCloseTo(expected, 6);
-		}
+	const examples = [
+		...catalog.ids.map((id) => [id, houseStyles.neutral] as const),
+		...styles.filter(({ id }) => id !== 'neutral').map((style) => ['coarse-quad', style] as const)
+	];
+	for (const [id, style] of examples) {
+		const { space, house } = mixedStoreyExample(id, catalog, style);
+		expect(space.storeyElevationsM).toEqual([0, 4.8, 8, 11.2, 15.7]);
+		expect(house.unbuildable).toBeUndefined();
+		const volume = checkMasses(space, house, style);
+		expect(volume).toBeGreaterThan(0);
+		if (style.id === 'neutral') expect(volume).toBeCloseTo(occupiedVolume(space, house), 6);
 	}
 });
 

@@ -84,39 +84,28 @@ test('the palette is complete for every family, slot, tone and display, in light
 	}
 });
 
+function expectColourDistance(theme: string, a: string, b: string, fallback = false) {
+	const colour = (token: string) =>
+		oklab(theme, token) ?? (fallback ? oklab(lightTheme, token) : undefined);
+	const first = colour(a);
+	const second = colour(b);
+	if (!first || !second) throw new Error(`Missing palette color ${!first ? a : b}`);
+	const distance = Math.hypot(...first.map((component, i) => component - second[i]));
+	expect(distance, `${a} vs ${b}`).toBeGreaterThanOrEqual(functionColourDistance);
+}
+
 test('every model tone stays the configured distance from every flow colour in both themes', () => {
-	for (const theme of [lightTheme, dark]) {
-		const flowColours = flows.map((token) => oklab(theme, token));
-		for (const token of tones('--model-ink').filter((name) => name !== '--model-ink')) {
-			const tone = oklab(theme, token);
-			expect({ token, resolved: tone !== undefined }).toEqual({ token, resolved: true });
-			for (const [i, flow] of flowColours.entries()) {
-				if (!tone || !flow) throw new Error(`Missing ${token} or ${flows[i]}`);
-				const distance = Math.hypot(tone[0] - flow[0], tone[1] - flow[1], tone[2] - flow[2]);
-				expect({ token, flow: flows[i], apart: distance >= functionColourDistance }).toEqual({
-					token,
-					flow: flows[i],
-					apart: true
-				});
-			}
-		}
-	}
+	for (const theme of [lightTheme, dark])
+		for (const tone of modelTones)
+			for (const flow of flows) expectColourDistance(theme, `--model-${tone}`, flow);
 });
 
 test('public-space focus stays distinct from path pink, flow colors and model surfaces', () => {
 	expect(lightTheme).toMatch(/--path:\s*var\(--cat-business\)/);
 	for (const theme of [lightTheme, dark]) {
-		const own = oklab(theme, '--house-public');
-		if (!own) throw new Error('Expected a resolvable public-space color');
-		for (const token of [...flows, ...tones('--body-living'), '--cat-foliage']) {
-			const other = oklab(theme, token) ?? oklab(lightTheme, token);
-			if (!other) throw new Error('Missing palette token ' + token);
-			expect({
-				token,
-				apart:
-					Math.hypot(...own.map((component, i) => component - other[i])) >= functionColourDistance
-			}).toEqual({ token, apart: true });
-		}
+		expect(oklab(theme, '--house-public')).toBeDefined();
+		for (const token of [...flows, ...tones('--body-living'), '--cat-foliage'])
+			expectColourDistance(theme, '--house-public', token, true);
 	}
 });
 

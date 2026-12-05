@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { supportedFrameExample } from './example';
+import { example, supportedFrameExample } from './example';
 import { defaults } from '../../../config/structure';
 import { encodeKey } from '../../core/ref';
 import {
@@ -335,6 +335,14 @@ test('spans two grounded stock roofs and transfers the middle bay to terrain pie
 	);
 });
 
+const roofOutline = (halfWidth: number) =>
+	[
+		[-2, -halfWidth],
+		[10, -halfWidth],
+		[10, halfWidth],
+		[-2, halfWidth]
+	] as const;
+
 const shortSpan = {
 	id: 'short',
 	start: [0, 0],
@@ -350,34 +358,12 @@ test('rejects ungrounded and insufficiently wide roof pads without falling throu
 		id: 'roof',
 		hostId: 'a',
 		roofZ: 5,
-		outline: [
-			[-2, -2],
-			[10, -2],
-			[10, 2],
-			[-2, 2]
-		] as const,
+		outline: roofOutline(2),
 		foundationZ: -1
 	};
-	const valid = {
-		...shortSpan,
-		roofs: [
-			{
-				...seat,
-				outline: [
-					[-2, -3],
-					[10, -3],
-					[10, 3],
-					[-2, 3]
-				] as const
-			}
-		]
-	};
-	expect(createSupportedFrame(valid).status).toBe('supported');
-	for (const roof of [
-		seat,
-		{ ...valid.roofs[0], foundationZ: 1 },
-		{ ...valid.roofs[0], foundationZ: null }
-	]) {
+	const wide = { ...seat, outline: roofOutline(3) };
+	expect(createSupportedFrame({ ...shortSpan, roofs: [wide] }).status).toBe('supported');
+	for (const roof of [seat, { ...wide, foundationZ: 1 }, { ...wide, foundationZ: null }]) {
 		expect(createSupportedFrame({ ...shortSpan, roofs: [roof], allowPiers: true })).toEqual({
 			status: 'rejected',
 			reason: 'no-grounded-bearing',
@@ -708,4 +694,15 @@ describe('mixed route cycles and shared members', () => {
 			});
 		}
 	);
+});
+
+test('builds the standalone frame and an addressed subset with metric support anchors', () => {
+	const { frame, oneMember } = example();
+	expect(frame.parts.map(({ slot }) => slot)).toContain('column/heavy');
+	expect(frame.anchors.every(({ position }) => position[2] === 0)).toBe(true);
+	expect(frame.anchors.length).toBeGreaterThan(0);
+	expect(oneMember.parts).toHaveLength(1);
+	expect(() =>
+		createFrameBayObject('bad', portalExample().graph, { memberIds: ['missing'] })
+	).toThrow(RangeError);
 });

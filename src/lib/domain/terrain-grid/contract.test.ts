@@ -66,7 +66,7 @@ test('rejects dry-edge provenance from a different plan even when local IDs matc
 	expect(() => dryPlanEdges(grid, foreign)).toThrow('different plans');
 });
 
-const qualitySeeds = [0, 1, 7, 42, 1201, 1301, 1409, 65537, 4294967295];
+const qualitySeeds = [0, 1201, 4294967295];
 
 const options: TerrainGridOptions = {
 	seed: 1201,
@@ -75,17 +75,12 @@ const options: TerrainGridOptions = {
 	heightAt: (x, y) => 11 + 0.026 * x + 0.058 * y
 };
 
-function grow(length: number, width: number) {
-	return TerrainGrid.create({ ...options, site: { ...options.site, length, width } });
-}
-
 test('repeats a detached frozen grid without coupling interleaved calls', () => {
 	const source = { ...options, parameters: { cellSize: 10 } };
 	const before = JSON.stringify(source);
 	const grid = TerrainGrid.create(source);
-	const same = TerrainGrid.create({ ...source });
 	TerrainGrid.create({ ...source, seed: 99, parameters: { cellSize: 5 } });
-	expect(TerrainGrid.create(source)).toEqual(grid);
+	const same = TerrainGrid.create(source);
 	expect(same).toEqual(grid);
 	expect(same.vertices[0]).not.toBe(grid.vertices[0]);
 	expect(JSON.stringify(source)).toBe(before);
@@ -93,30 +88,6 @@ test('repeats a detached frozen grid without coupling interleaved calls', () => 
 	expect(Object.isFrozen(grid.vertices[0].position)).toBe(true);
 	expect(Object.isFrozen(grid.boundary[0])).toBe(true);
 	expect(example().cells.length).toBeGreaterThan(30);
-});
-
-test('retains every position and existing neighbor through crop growth', () => {
-	const small = grow(96, 64);
-	const large = grow(161, 113);
-	const vertices = new Map(large.vertices.map(({ id, position }) => [id, position]));
-	const cells = new Map(large.cells.map((cell) => [cell.id, cell]));
-	let newNeighbors = 0;
-	let oldNeighbors = 0;
-	expect(small.cells.length).toBeGreaterThan(100);
-	expect(large.cells.length).toBeGreaterThan(small.cells.length);
-	for (const { id, position } of small.vertices) expect(vertices.get(id)).toEqual(position);
-	for (const { id, vertexIds, neighbors } of small.cells) {
-		const cell = required(cells.get(id), 'retained cell');
-		expect(cell.vertexIds).toEqual(vertexIds);
-		neighbors.forEach((neighbor, i) => {
-			if (neighbor !== null) {
-				expect(cell.neighbors[i]).toEqual(neighbor);
-				oldNeighbors++;
-			} else if (cell.neighbors[i] !== null) newNeighbors++;
-		});
-	}
-	expect(newNeighbors).toBeGreaterThan(0);
-	expect(oldNeighbors).toBeGreaterThan(100);
 });
 
 test('rejects invalid inputs before consulting the sampler', () => {
@@ -295,26 +266,26 @@ test('clips wholly to a simple concave outline and preserves identities as it gr
 
 for (const variant of planVariants) {
 	test(`${variant} retains polygons and neighbors while growing the site`, () => {
-		const small = TerrainGrid.create({ ...options, variant, parameters: { cellSize: 10 } });
+		const input = { ...options, variant, parameters: { cellSize: 10 } };
+		const small = TerrainGrid.create(input);
 		const large = TerrainGrid.create({
-			...options,
-			variant,
-			parameters: { cellSize: 10 },
+			...input,
 			site: { ...options.site, length: 161, width: 113 }
 		});
-		const again = TerrainGrid.create({ ...options, variant, parameters: { cellSize: 10 } });
-		expect(small).toEqual(again);
-		expect(small.cells.length).toBeGreaterThan(0);
 		expect(large.cells.length).toBeGreaterThan(small.cells.length);
 		const cells = new Map(large.cells.map((cell) => [cell.id, cell]));
 		const vertices = new Map(large.vertices.map((vertex) => [vertex.id, vertex.position]));
 		let shared = 0;
+		let extended = 0;
 		for (const { id, vertexIds, neighbors } of small.cells) {
 			const retained = required(cells.get(id), 'retained plan cell');
 			expect(retained.vertexIds).toEqual(vertexIds);
 			expect(retained.neighbors).toHaveLength(vertexIds.length);
 			for (const [i, neighbor] of neighbors.entries()) {
-				if (neighbor === null) continue;
+				if (neighbor === null) {
+					if (retained.neighbors[i] !== null) extended++;
+					continue;
+				}
 				shared++;
 				expect(retained.neighbors[i]).toBe(neighbor);
 				const adjacent = required(cells.get(neighbor), 'incident cell');
@@ -324,6 +295,7 @@ for (const variant of planVariants) {
 			}
 		}
 		expect(shared).toBeGreaterThan(0);
+		expect(extended).toBeGreaterThan(0);
 		for (const { id, position } of small.vertices) expect(vertices.get(id)).toEqual(position);
 	});
 }

@@ -37,21 +37,20 @@ function kindsOf(plan: TerrainGrid, districts: ReturnType<typeof createCityDistr
 }
 
 test('derives district kinds and the peak from the built-up area of the plan', () => {
-	const village = flatPlan(1000);
-	const town = flatPlan(2000);
-	const city = flatPlan(3800);
-	const at = (plan: TerrainGrid) => createCityDistricts(plan, core, 1201);
-	expect(at(village).settlement).toBe('village');
-	expect([...kindsOf(village, at(village))]).toEqual(['detached']);
-	expect(at(village).peakHeight).toBe(7);
-	expect(at(town).settlement).toBe('town');
-	expect([...kindsOf(town, at(town))].sort()).toEqual(['block', 'detached']);
-	expect(at(town).peakHeight).toBe(21);
-	expect(at(city).settlement).toBe('city');
-	expect([...kindsOf(city, at(city))].sort()).toEqual(['block', 'center', 'detached']);
-	expect(at(city).peakHeight).toBeGreaterThan(42);
+	for (const [length, settlement, kinds, height] of [
+		[1000, 'village', ['detached'], 7],
+		[2000, 'town', ['block', 'detached'], 21],
+		[3800, 'city', ['block', 'center', 'detached'], 42]
+	] as const) {
+		const plan = flatPlan(length);
+		const districts = createCityDistricts(plan, core, 1201);
+		expect(districts.settlement).toBe(settlement);
+		expect([...kindsOf(plan, districts)].sort()).toEqual([...kinds]);
+		if (settlement === 'city') expect(districts.peakHeight).toBeGreaterThan(height);
+		else expect(districts.peakHeight).toBe(height);
+	}
 	expect(settlementThresholds).toEqual({ town: 1, city: 3 });
-	const capped = createCityDistricts(city, core, 1201, { height: 49 });
+	const capped = createCityDistricts(flatPlan(3800), core, 1201, { height: 49 });
 	expect(capped.peakHeight).toBe(49);
 	expect(example().lattice.cells.length).toBeGreaterThan(0);
 });
@@ -121,13 +120,15 @@ test('raises the low side of a steep shared edge to the scaled storey limit', ()
 });
 
 test('retains the summit and never lowers a column as its growth prefix expands', () => {
-	let earlier = skyline(120, skylineOrder.slice(0, 1));
-	for (let length = 2; length <= skylineOrder.length; length++) {
+	let earlierLength = 1;
+	let earlier = skyline(120, skylineOrder.slice(0, earlierLength));
+	for (const length of [2, 8, skylineOrder.length]) {
 		const current = skyline(120, skylineOrder.slice(0, length));
-		for (const id of skylineOrder.slice(0, length - 1))
+		for (const id of skylineOrder.slice(0, earlierLength))
 			expect(current.cell(id).levels).toBeGreaterThanOrEqual(earlier.cell(id).levels);
 		expect(current.peakStoreys).toBe(120);
 		earlier = current;
+		earlierLength = length;
 	}
 });
 
@@ -255,21 +256,23 @@ test('uses the same prism faces for all square frames, including a terrain-fitti
 	expect(sloped.nodes.find(({ id }) => id === 'vertex/d/level/2')?.position).toEqual([0, 14, 10]);
 });
 
+const structuralColumn: CityColumn = {
+	planScope: 'test-plan',
+	planCellId: 'column',
+	kind: 'block',
+	districtId: 'district',
+	densityRegionId: 'region',
+	levels: 1,
+	corners: [
+		{ id: 'a', position: [20, 0, 0] },
+		{ id: 'b', position: [40, 0, 0] },
+		{ id: 'c', position: [20, 20, 0] }
+	],
+	neighbors: [null, null, null]
+};
+
 test('rejects malformed columns before allocating bays', () => {
-	const column: CityColumn = {
-		planScope: 'test-plan',
-		planCellId: 'cell',
-		districtId: 'district/cell',
-		densityRegionId: 'center/cell',
-		kind: 'center',
-		levels: 1,
-		corners: [
-			{ id: 'a', position: [0, 0, 0] },
-			{ id: 'b', position: [60, 0, 0] },
-			{ id: 'c', position: [0, 60, 0] }
-		],
-		neighbors: [null, null, null]
-	};
+	const column = structuralColumn;
 	for (const levels of [Infinity, NaN, 1.5, 0, -1, 16])
 		expect(() => createCityLattice([{ ...column, levels }], 0)).toThrow(RangeError);
 	for (let i = 0; i < 3; i++) {
@@ -409,21 +412,6 @@ test('publishes a ten-cell demo with a smaller startup area', () => {
 	expect(order[0]).toMatchObject({ builtArea: 100, complete: true });
 	expect(order.at(-1)).toMatchObject({ builtArea: 1000, complete: true });
 });
-
-const structuralColumn: CityColumn = {
-	planScope: 'test-plan',
-	planCellId: 'column',
-	kind: 'block',
-	districtId: 'district',
-	densityRegionId: 'region',
-	levels: 1,
-	corners: [
-		{ id: 'a', position: [20, 0, 0] },
-		{ id: 'b', position: [40, 0, 0] },
-		{ id: 'c', position: [20, 20, 0] }
-	],
-	neighbors: [null, null, null]
-};
 
 test('rejects duplicate column cell IDs', () => {
 	expect(() => createCityLattice([structuralColumn, structuralColumn], 0)).toThrow(

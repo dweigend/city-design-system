@@ -177,38 +177,29 @@ test('keeps the original carrier for an isolated channel narrower than the snap 
 	expect(morphed).toEqual(base);
 });
 
-test('a 3 m setback does not make a 20 m channel wide enough to align', () => {
-	const waterClearanceAt = (x: number) => Math.abs(x) - 10;
-	const clearanceAt = (x: number) => waterClearanceAt(x) - 3;
-	const options: TerrainGridOptions = {
-		seed: 1201,
-		variant: 'square',
-		site: { origin: [30, 0], bearing: 0, length: 300, width: 300 },
-		parameters: { cellSize: 60 },
-		heightAt: () => 0,
-		shore: { clearanceAt, minimumEdge, minimumArea }
-	};
-	const cover = ([x]: Vec2) => (waterClearanceAt(x) < 0 ? 'river' : 'dry');
-	const base = TerrainGrid.createPlan(options, cover);
-	const shore = { clearanceAt, waterClearanceAt, minimumEdge, minimumArea, align: true };
-	const aligned = TerrainGrid.createPlan({ ...options, shore }, cover);
-	expect(positions(aligned.plan)).toEqual(positions(base.plan));
-});
-
-test('a second channel beyond a 2 m dry strip does not make a 20 m channel wide enough to align', () => {
-	const waterClearanceAt = (x: number) => Math.min(Math.abs(x) - 10, Math.abs(x - 22) - 10);
-	const clearanceAt = (x: number) => waterClearanceAt(x) - 3;
-	const options: TerrainGridOptions = {
-		seed: 1201,
-		variant: 'square',
-		site: { origin: [-30, 0], bearing: 0, length: 300, width: 300 },
-		parameters: { cellSize: 60 },
-		heightAt: () => 0,
-		shore: { clearanceAt, minimumEdge, minimumArea }
-	};
-	const cover = ([x]: Vec2) => (waterClearanceAt(x) < 0 ? 'river' : 'dry');
-	const base = TerrainGrid.createPlan(options, cover);
-	const shore = { clearanceAt, waterClearanceAt, minimumEdge, minimumArea, align: true };
-	const aligned = TerrainGrid.createPlan({ ...options, shore }, cover);
-	expect(positions(aligned.plan)).toEqual(positions(base.plan));
-});
+test.each([
+	['a 3 m setback', 30, (x: number) => Math.abs(x) - 10],
+	[
+		'a second channel beyond a 2 m dry strip',
+		-30,
+		(x: number) => Math.min(Math.abs(x) - 10, Math.abs(x - 22) - 10)
+	]
+] as const)(
+	'%s does not make a 20 m channel wide enough to align',
+	(_, originX, waterClearanceAt) => {
+		const clearanceAt = (x: number) => waterClearanceAt(x) - 3;
+		const options: TerrainGridOptions = {
+			seed: 1201,
+			variant: 'square',
+			site: { origin: [originX, 0], bearing: 0, length: 300, width: 300 },
+			parameters: { cellSize: 60 },
+			heightAt: () => 0,
+			shore: { clearanceAt, minimumEdge, minimumArea }
+		};
+		const cover = ([x]: Vec2) => (waterClearanceAt(x) < 0 ? 'river' : 'dry');
+		const base = TerrainGrid.createPlan(options, cover);
+		const shore = { clearanceAt, waterClearanceAt, minimumEdge, minimumArea, align: true };
+		const aligned = TerrainGrid.createPlan({ ...options, shore }, cover);
+		expect(positions(aligned.plan)).toEqual(positions(base.plan));
+	}
+);

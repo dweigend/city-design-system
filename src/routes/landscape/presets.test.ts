@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test';
 import { resolveInput } from '$lib/core/params';
-import { createDemoRunner } from '../_inspector/demo-runner';
 import { readPresetModule } from '../_inspector/preset-modules.js';
 import { readPresetEntries } from '../_inspector/preset-path';
-import { loadEditedModule } from '../_inspector/transpile';
+import { testPresetFiles } from '../_inspector/preset-contract.test';
 import * as overview from './presets/1-overview';
 import * as meander from './presets/2-meander';
 import * as relief from './presets/3-relief';
@@ -13,17 +12,12 @@ const codeFormat = (await Bun.file(
 	new URL('../../config/code-editor/format.json', import.meta.url)
 ).json()) as { codeTabSize: number; codeColumns: number };
 
-const modules = {
+testPresetFiles(new URL('./presets/', import.meta.url), {
 	'1-overview': overview,
 	'2-meander': meander,
 	'3-relief': relief,
 	'4-side-lake': sideLake
-};
-
-const importLibrary = async (path: string) => {
-	if (!readPresetModule(path)) return;
-	return import(path) as Promise<Record<string, unknown>>;
-};
+});
 
 test('the preset registry skips non-preset paths', () => {
 	expect(
@@ -55,37 +49,6 @@ test('the sidebar width matches the preset formatter', async () => {
 	const css = await Bun.file(new URL('../../app.css', import.meta.url)).text();
 	expect(css).toContain(`--code-columns: ${codeFormat.codeColumns};`);
 });
-
-for (const [id, module] of Object.entries(modules)) {
-	test(`${id} source fits the editor and produces the same validated frame when linked`, async () => {
-		const source = await Bun.file(new URL(`./presets/${id}.ts`, import.meta.url)).text();
-		expect(Object.keys(module).sort()).toEqual(['default', 'inputs', 'label']);
-		expect(source.split('\n')[1]).toStartWith('// Try: ');
-		expect(source.match(/^\/\/ [1-4] \w+$/gm)).toEqual([
-			'// 1 Imports',
-			'// 2 Variables',
-			'// 3 Inputs',
-			'// 4 Visualization'
-		]);
-		for (const line of source.split('\n')) {
-			expect(line.replaceAll('\t', ' '.repeat(codeFormat.codeTabSize)).length).toBeLessThanOrEqual(
-				codeFormat.codeColumns
-			);
-		}
-		const run = createDemoRunner(
-			async () => module,
-			(source) => loadEditedModule(source, importLibrary)
-		);
-		const request = { preset: id, revision: 1, values: {}, inputKinds: {} };
-		const { reply: shipped } = await run(request);
-		const { reply: linked } = await run({ ...request, source });
-		expect(shipped.ok && linked.ok).toBe(true);
-		if (!shipped.ok || !linked.ok) return;
-		expect(linked.inputs).toEqual(shipped.inputs);
-		expect(linked.stage).toEqual(shipped.stage);
-		expect(linked.frame).toEqual(shipped.frame);
-	});
-}
 
 test('meander isolates the trunk and measures the longer bend', () => {
 	const input = resolveInput(meander.inputs);

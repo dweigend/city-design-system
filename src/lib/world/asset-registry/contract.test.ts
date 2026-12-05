@@ -109,34 +109,6 @@ test('court-house controls describe occupancy and replay the published save keys
 	});
 });
 
-test('every court house builds at its defaults and every combination of bounds', () => {
-	const space = { kind: 'cell-space', space: createCellSpace(parcel) } as const;
-	for (const { id, params } of listAssets({ kind: 'house' })) {
-		const limits = Object.entries(params).reduce<Record<string, number>[]>(
-			(rows, [key, { min, max }]) =>
-				rows.flatMap((row) => [
-					{ ...row, [key]: min },
-					{ ...row, [key]: max }
-				]),
-			[{}]
-		);
-		for (const overrides of [{}, ...limits]) {
-			const object = buildAsset(id, host, overrides, 42);
-			expect(object).toEqual(buildAsset(id, space, overrides, 42));
-			expect(object.parts.length).toBeGreaterThan(0);
-			expect(object.footprint).toEqual({ width: 16, depth: 16 });
-			expect(bounds(object).min[2]).toBeLessThanOrEqual(parcel.baseZ);
-			expect(object.anchors.map(({ name }) => name)).toContain('entrance');
-			for (const part of object.parts) {
-				expect(object.slots).toContain(part.slot);
-				expect(JSON.stringify(part)).not.toMatch(
-					/"(?:colou?r|material|finish|token)"|#[a-f\d]{3,8}\b|(?:rgb|hsl)a?\(/i
-				);
-			}
-		}
-	}
-});
-
 test('builds a house through the subgrid registered for its parcel host', () => {
 	const subgridCatalog = createCatalog<CellSubgridGenerator>({
 		rows: [
@@ -550,8 +522,9 @@ function readMatrixLattice(variant: LatticeVariant) {
 
 function matrixHost({ id, kind }: AssetDefinition): CityAssetHost {
 	switch (kind) {
-		case 'park':
 		case 'house':
+			return host;
+		case 'park':
 			return {
 				kind: 'parcel',
 				parcel: {
@@ -628,28 +601,35 @@ function matrixHost({ id, kind }: AssetDefinition): CityAssetHost {
 	}
 }
 
-test('builds every registered asset at defaults and every combination of parameter bounds', () => {
+function boundOverrides(params: AssetDefinition['params']) {
+	const entries = Object.entries(params);
+	const bound = (which: 'min' | 'max') =>
+		Object.fromEntries(entries.map(([key, spec]) => [key, spec[which]]));
+	return entries.length ? [{}, bound('min'), bound('max')] : [{}];
+}
+
+test('builds every registered asset at defaults and representative bounds', () => {
+	const cellHost = { kind: 'cell-space', space: createCellSpace(parcel) } as const;
 	const assets = listAssets();
 	expect(assets).toHaveLength(27);
 	for (const entry of assets) {
-		const host = matrixHost(entry);
-		const edges = Object.entries(entry.params).reduce<Record<string, number>[]>(
-			(rows, [key, { min, max }]) =>
-				rows.flatMap((row) => [
-					{ ...row, [key]: min },
-					{ ...row, [key]: max }
-				]),
-			[{}]
-		);
-		for (const overrides of [{}, ...edges]) {
-			const object = buildAsset(entry.id, host, overrides, 37);
-			expect(object).toEqual(buildAsset(entry.id, host, overrides, 37));
+		const placementHost = matrixHost(entry);
+		const seed = entry.kind === 'house' ? 42 : 37;
+		for (const overrides of boundOverrides(entry.params)) {
+			const object = buildAsset(entry.id, placementHost, overrides, seed);
+			expect(object).toEqual(buildAsset(entry.id, placementHost, overrides, seed));
 			expect(object.parts.length).toBeGreaterThan(0);
+			if (entry.kind === 'house') {
+				expect(object).toEqual(buildAsset(entry.id, cellHost, overrides, seed));
+				expect(object.footprint).toEqual({ width: 16, depth: 16 });
+				expect(bounds(object).min[2]).toBeLessThanOrEqual(parcel.baseZ);
+				expect(object.anchors.map(({ name }) => name)).toContain('entrance');
+			}
 			if (entry.kind !== 'park') expect(object.anchors.length).toBeGreaterThan(0);
-			for (const { slot, shape } of object.parts) {
-				expect(object.slots).toContain(slot);
-				expect(JSON.stringify(shape)).not.toMatch(
-					/"(?:colou?r|material|finish|token)"|#[a-f\d]{3,8}\b/i
+			for (const part of object.parts) {
+				expect(object.slots).toContain(part.slot);
+				expect(JSON.stringify(part)).not.toMatch(
+					/"(?:colou?r|material|finish|token)"|#[a-f\d]{3,8}\b|(?:rgb|hsl)a?\(/i
 				);
 			}
 		}

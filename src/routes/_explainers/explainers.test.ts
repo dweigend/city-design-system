@@ -291,3 +291,12 @@ test('closing the client drops scenes that have not arrived', () => {
 	expect(received).toEqual([]);
 	expect(worker.terminated).toBe(true);
 });
+
+test('the course-derived section contains the river and four exposed sediment bands', () => {
+	const { layers } = createLandscapeScenes().strip();
+	const river = layers.strip.find(({ id }) => id === 'river');
+	expect(river?.shape.kind === 'mesh' && river.shape.indices.length).toBeGreaterThan(0);
+	expect(layers.strip.map(({ id }) => id)).toEqual(
+		expect.arrayContaining(['earth', 'limestone', 'sandstone', 'humus'])
+	);
+});

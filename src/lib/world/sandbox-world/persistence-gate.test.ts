@@ -2,26 +2,9 @@ import { expect, test } from 'bun:test';
 import { required } from '../../core/invariant';
 import { readHousePartRefs } from '../../domain/house-court';
 import { SandboxDataError } from '../../domain/sandbox-document';
-import { example } from './example';
+import { placeableHouse } from './placement.test-fixture';
 
-const houseAsset = 'house/court-neutral';
 const playerAsset = 'park/grove';
-
-function placeableHouse() {
-	const { world, parcels } = example();
-	const document = world.createDocument();
-	for (const { id, publicUse } of parcels) {
-		if (publicUse) continue;
-		const host = { kind: 'parcel', id } as const;
-		const edit = world.place(houseAsset, host);
-		document.apply([edit]);
-		const record = required(document.readPlacement(host), 'initial placement');
-		const placed = world.resolveHouse(record);
-		if (placed?.status === 'placed') return { world, document, host, edit, record, placed };
-		document.undo();
-	}
-	throw new Error('Expected a buildable town house');
-}
 
 test('overwrites generated stock and recovers its exact geometry after erasure, undo, redo and reload', () => {
 	const { world, host, edit } = placeableHouse();

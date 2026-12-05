@@ -5,10 +5,10 @@ import type { Part } from '../../core/object';
 import { fineCellWidth, minimumParcelEdgeM, minimumStripWidthM } from '../../domain/cell-space';
 import { houseStyles, type HouseStyle, type HouseStyleName } from '../../domain/house-court';
 import type { AddressedParcel, ParcelBlock } from '../../domain/parcels';
-import { createParcelHouse, createParcelHouseObject, createTownHouseStudy } from './index';
+import { placeTownParcel, readPlacementFailures } from './town-sweep.evidence';
+import { createParcelHouseObject, createTownHouseStudy } from './index';
 
 const tolerance = 1e-6;
-const inputs = { height: 14, width: 28, complexity: 0.6, seed: 3 };
 const closedSlots = new Set([
 	'plot',
 	'court',
@@ -53,7 +53,7 @@ function planPoints({ shape }: Part): Vec2[] {
 }
 
 const study = createTownHouseStudy();
-const { blocks, parcelsByBlock, portals, columns, layout, holdings, groundAt } = study;
+const { blocks, parcelsByBlock, portals, holdings } = study;
 
 /** The study blocks, then further perimeter blocks until at least 60 parcels, with the smallest
  * private parcel and a triangle (a wedge) among them. */
@@ -84,24 +84,31 @@ function sample(): { block: ParcelBlock; parcel: AddressedParcel }[] {
 
 const parcels = sample();
 
-function place(block: ParcelBlock, parcel: AddressedParcel, style: HouseStyle, ground = groundAt) {
-	const placed = createParcelHouse(
-		{
-			parcel,
-			portal: required(portals.get(parcel.portalId), 'portal'),
-			block,
-			columns,
-			datumZ: layout.datumZ,
-			linearToleranceM: holdings.linearToleranceM,
-			groundAt: ground,
-			scale: 'by-area'
-		},
-		inputs,
-		style
-	);
+function place(block: ParcelBlock, parcel: AddressedParcel, style: HouseStyle) {
+	const placed = placeTownParcel(study, parcel, block, style);
 	if (placed.status === 'unbuildable') throw Error(placed.reason);
 	return placed;
 }
+
+test('neighbouring blocks share a lane and placed houses sit on normal relief', () => {
+	const town = createTownHouseStudy({ relief: 0.5 });
+	const { block, neighbour } = town.blocks;
+	expect(block.laneIds.some((id) => neighbour.laneIds.includes(id))).toBe(true);
+	let built = 0;
+	for (const site of [block, neighbour]) {
+		for (const parcel of town.parcelsByBlock.get(site.id) ?? []) {
+			if (parcel.publicUse) continue;
+			const placed = placeTownParcel(town, parcel, site);
+			if (placed.status === 'unbuildable') {
+				expect(placed.reason).toBeTruthy();
+				continue;
+			}
+			built++;
+			expect(readPlacementFailures(parcel.id, placed, town.groundAt)).toEqual([]);
+		}
+	}
+	expect(built).toBeGreaterThan(0);
+}, 60_000);
 
 describe('houses on the parcels of the default town', () => {
 	test('the sample holds at least 60 parcels, a wedge and the smallest parcel', () => {
@@ -190,20 +197,7 @@ describe('ground contact on relief 0 and 0.5', () => {
 			const town = createTownHouseStudy({ relief });
 			for (const block of [town.blocks.block, town.blocks.neighbour])
 				for (const parcel of town.parcelsByBlock.get(block.id) ?? []) {
-					const placed = createParcelHouse(
-						{
-							parcel,
-							portal: required(town.portals.get(parcel.portalId), 'portal'),
-							block,
-							columns: town.columns,
-							datumZ: town.layout.datumZ,
-							linearToleranceM: town.holdings.linearToleranceM,
-							groundAt: town.groundAt,
-							scale: 'by-area'
-						},
-						inputs,
-						houseStyles.memphis
-					);
+					const placed = placeTownParcel(town, parcel, block, houseStyles.memphis);
 					if (placed.status === 'unbuildable') throw Error(placed.reason);
 					const object = createParcelHouseObject(placed, 'full');
 					const ground = Math.min(

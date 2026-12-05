@@ -152,28 +152,22 @@ test('skips an aborted queued job and keeps the warm worker', async () => {
 test('isolates edited sources and keeps a worker warm for repeated values', async () => {
 	const client = openDemoWorker();
 	const signal = new AbortController().signal;
-	const first = client.request(initial, signal);
-	const [worker] = TestWorker.instances;
-	worker.reply(1, 'initial');
-	await first;
-	const edit = client.request({ ...initial, revision: 2, source: 'edited' }, signal);
-	const firstEdit = TestWorker.instances[1];
-	expect(worker.terminated).toBe(true);
-	firstEdit.reply(2, 'edit');
-	await edit;
-	const slider = client.request({ ...latest, source: 'edited' }, signal);
-	expect(TestWorker.instances).toHaveLength(2);
-	firstEdit.reply(3, 'slider');
-	await slider;
-	const nextEdit = client.request({ ...initial, revision: 4, source: 'next edit' }, signal);
-	const secondEdit = TestWorker.instances[2];
-	expect(firstEdit.terminated).toBe(true);
-	secondEdit.reply(4, 'edit');
-	await nextEdit;
-	const reset = client.request({ ...initial, revision: 5 }, signal);
-	expect(secondEdit.terminated).toBe(true);
-	TestWorker.instances[3].reply(5, 'reset');
-	await reset;
+	for (const [revision, source, workerIndex] of [
+		[1, undefined, 0],
+		[2, 'edited', 1],
+		[3, 'edited', 1],
+		[4, 'next edit', 2],
+		[5, undefined, 3]
+	] as const) {
+		const request = client.request(
+			{ ...(revision === 3 ? latest : initial), revision, source },
+			signal
+		);
+		expect(TestWorker.instances).toHaveLength(workerIndex + 1);
+		if (workerIndex) expect(TestWorker.instances[workerIndex - 1].terminated).toBe(true);
+		TestWorker.instances[workerIndex].reply(revision, 'done');
+		await request;
+	}
 	client.close();
 });
 

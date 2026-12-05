@@ -53,24 +53,10 @@ describe('dated city growth', () => {
 
 	test('milestone batches, single-year batches and a fresh valley replay byte-for-byte', () => {
 		const initial = founded();
-		const whole = advanceCityGrowth(initial, 2030);
-		let milestones = initial;
-		for (const year of [1960, 1970, 1980, 1990, 2000, 2010, 2020, 2030])
-			milestones = advanceCityGrowth(milestones, year);
-		let annual = initial;
-		for (let year = recipe.startYear + 1; year <= 2030; year++)
-			annual = advanceCityGrowth(annual, year);
-		const fresh = advanceCityGrowth(
-			createCityGrowth(createCitySite(undefined, { seed }), recipe, seed),
-			2030
+		const whole = compareGrowthBatches(
+			() => createCityGrowth(createCitySite(undefined, { seed }), recipe, seed),
+			initial
 		);
-
-		const bytes = JSON.stringify(whole.events);
-		const snapshot = JSON.stringify(readCitySnapshot(whole));
-		for (const result of [milestones, annual, fresh]) {
-			expect(JSON.stringify(result.events)).toBe(bytes);
-			expect(JSON.stringify(readCitySnapshot(result))).toBe(snapshot);
-		}
 		expect(whole.events.length).toBeGreaterThan(initial.events.length);
 		expect(whole.events).toHaveLength(recipe.maximumActiveHoldings);
 		expect(initial.events).toHaveLength(recipe.minimumFoundingHoldings);
@@ -623,12 +609,7 @@ describe('stock continuity', () => {
 				{ kind: 'extend', year: 2021, storeys: 1 }
 			]
 		};
-		const initial = createCityGrowth(site, input, seed);
-		const whole = advanceCityGrowth(initial, 2030);
-		let annual = initial;
-		for (let year = initial.throughYear + 1; year <= 2030; year++)
-			annual = advanceCityGrowth(annual, year);
-		expect(JSON.stringify(annual.events)).toBe(JSON.stringify(whole.events));
+		const whole = compareGrowthBatches(() => createCityGrowth(site, input, seed));
 		expect([...new Set(whole.events.map(({ kind }) => kind))]).toEqual([
 			'holding-settled',
 			'building-infill',
@@ -639,15 +620,6 @@ describe('stock continuity', () => {
 		]);
 		for (const [index, event] of whole.events.entries()) {
 			const exact = readCitySnapshot(whole, { kind: 'event', index });
-			expect(exact.lastEvent).toBe(event);
-			expect(exact.eventCount).toBe(index + 1);
-			expect(Object.isFrozen(exact.buildings)).toBe(true);
-			expect(JSON.stringify(exact)).toBe(
-				JSON.stringify(readCitySnapshot(annual, { kind: 'event', index }))
-			);
-			const previous = whole.events[index - 1];
-			if (previous) expect(event.year).toBeGreaterThanOrEqual(previous.year);
-			expect(event.sequence).toBe(previous?.year === event.year ? previous.sequence + 1 : 0);
 			const additions = exact.buildings.flatMap(({ parts }) =>
 				parts.filter(({ phase }) => phase === 'addition')
 			);
@@ -662,11 +634,6 @@ describe('stock continuity', () => {
 				default:
 					expect(additions).toEqual([]);
 			}
-			const byYear = readCitySnapshot(whole, { kind: 'year', year: event.year });
-			expect(JSON.stringify(byYear)).toBe(
-				JSON.stringify(readCitySnapshot(annual, { kind: 'year', year: event.year }))
-			);
-			if (whole.events[index + 1]?.year !== event.year) expect(byYear.lastEvent).toBe(event);
 			if (event.kind === 'building-retired') {
 				const previous = readCitySnapshot(whole, { kind: 'event', index: index - 1 });
 				const earlier = activeBuilding(previous, event.holdingId);
@@ -733,8 +700,15 @@ function expectFrozen(value: unknown) {
 	for (const child of Object.values(value)) expectFrozen(child);
 }
 
-function compareGrowthBatches(make: () => ReturnType<typeof createCityGrowth>) {
-	const initial = make();
+function expectEventOrder(events: ReturnType<typeof createCityGrowth>['events']) {
+	for (const [index, event] of events.entries()) {
+		const previous = events[index - 1];
+		if (previous) expect(event.year).toBeGreaterThanOrEqual(previous.year);
+		expect(event.sequence).toBe(previous?.year === event.year ? previous.sequence + 1 : 0);
+	}
+}
+
+function compareGrowthBatches(make: () => ReturnType<typeof createCityGrowth>, initial = make()) {
 	const whole = advanceCityGrowth(initial, 2030);
 	let annual = initial;
 	let milestones = initial;
@@ -745,19 +719,26 @@ function compareGrowthBatches(make: () => ReturnType<typeof createCityGrowth>) {
 	}
 	const fresh = advanceCityGrowth(make(), 2030);
 	const history = JSON.stringify(whole.events);
-	for (const result of [annual, milestones, fresh])
+	const snapshot = JSON.stringify(readCitySnapshot(whole));
+	for (const result of [annual, milestones, fresh]) {
 		expect(JSON.stringify(result.events)).toBe(history);
+		expect(JSON.stringify(readCitySnapshot(result))).toBe(snapshot);
+	}
+	expectEventOrder(whole.events);
 	for (const [index, event] of whole.events.entries()) {
 		const cursor = { kind: 'event', index } as const;
 		const exact = readCitySnapshot(whole, cursor);
 		expect(exact.lastEvent).toBe(event);
-		expect(JSON.stringify(exact)).toBe(JSON.stringify(readCitySnapshot(fresh, cursor)));
-		const previous = whole.events[index - 1];
-		expect(event.sequence).toBe(previous?.year === event.year ? previous.sequence + 1 : 0);
-		const byYear = { kind: 'year', year: event.year } as const;
-		expect(JSON.stringify(readCitySnapshot(whole, byYear))).toBe(
-			JSON.stringify(readCitySnapshot(annual, byYear))
-		);
+		expect(exact.eventCount).toBe(index + 1);
+		expect(Object.isFrozen(exact.buildings)).toBe(true);
+		for (const result of [annual, fresh])
+			expect(JSON.stringify(readCitySnapshot(result, cursor))).toBe(JSON.stringify(exact));
+		if (whole.events[index + 1]?.year !== event.year) {
+			const byYear = { kind: 'year', year: event.year } as const;
+			const dated = readCitySnapshot(whole, byYear);
+			expect(dated.lastEvent).toBe(event);
+			expect(JSON.stringify(readCitySnapshot(annual, byYear))).toBe(JSON.stringify(dated));
+		}
 		expectFrozen(event);
 	}
 	return whole;

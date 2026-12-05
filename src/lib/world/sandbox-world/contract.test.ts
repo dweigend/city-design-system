@@ -30,6 +30,8 @@ import { readAsset } from '../asset-registry';
 import { resolveParams } from '../../core/params';
 import { createPlacementCache, createSandboxWorld, UnavailableHostError } from './index';
 import { example } from './example';
+import { required } from '../../core/invariant';
+import { placeableHouse } from './placement.test-fixture';
 
 function columnMap(site: CitySite, layout: CityGrid) {
 	return new Map(
@@ -50,16 +52,19 @@ const testWorld = {
 
 test('connects a painted Town house to its frontage lane and replays its active and undone states', () => {
 	const { world, parcels } = example();
-	const parcel = parcels.find(({ splitPath }) => splitPath.join('/') === '0/0/1/1');
-	if (!parcel) throw new Error('Expected the Town corner parcel');
+	const parcel = required(
+		parcels.find(({ splitPath }) => splitPath.join('/') === '0/0/1/1'),
+		'Town corner parcel'
+	);
 	const host = { kind: 'parcel', id: parcel.id } as const;
 	const document = world.createDocument();
 	const edit = world.place('house/court-neutral', host);
 	document.apply([{ ...edit, seed: 1 }]);
-	const house = document.readPlacement(host);
-	if (!house) throw new Error('Expected a painted house');
-	const entrance = world.build(house).anchors.find(({ name }) => name === 'entrance')?.position;
-	if (!entrance) throw new Error('Expected a painted house entrance');
+	const house = required(document.readPlacement(host), 'painted house');
+	const { position: entrance } = required(
+		world.build(house).anchors.find(({ name }) => name === 'entrance'),
+		'house entrance'
+	);
 	expect(world.placeHouseConnection(document, parcel.id)).toBe('connected');
 	const [connection] = world.buildHouseConnections(document);
 	const network = world.readMovementNetwork(document);
@@ -107,8 +112,10 @@ test('connects a painted Town house to its frontage lane and replays its active 
 
 test('rejects a Town landing that overlaps a built cell and preserves the saved redo tail', () => {
 	const { world, parcels } = example();
-	const parcel = parcels.find(({ splitPath }) => splitPath.join('/') === '0/0/0/0');
-	if (!parcel) throw new Error('Expected the Town frontage parcel');
+	const parcel = required(
+		parcels.find(({ splitPath }) => splitPath.join('/') === '0/0/0/0'),
+		'Town frontage parcel'
+	);
 	const host = { kind: 'parcel', id: parcel.id } as const;
 	const document = world.createDocument();
 	const edit = world.place('house/court-neutral', host);
@@ -487,14 +494,15 @@ test('stores registry parameters in placed, replaced and imported records', () =
 	document.apply([{ kind: 'place', assetId, host, params: { height: 999999 } }]);
 	expect(document.readPlacement(host)?.params).toEqual(expected);
 	const id = readPlacementId(world.world, host);
+	const replaceHeight = { kind: 'replace', id, params: { height: 999999 } } as const;
 	document.apply([{ kind: 'replace', id, params: { height: 3 } }]);
-	document.apply([{ kind: 'replace', id, params: { height: 999999 } }]);
+	document.apply([replaceHeight]);
 	expect(document.readPlacement(host)?.params).toEqual(expected);
 	expect(document.serialize()).not.toContain('999999');
 
 	const raw = createSandboxDocument(world.world);
 	raw.apply([{ kind: 'place', assetId, host, params: { height: 3 } }]);
-	raw.apply([{ kind: 'replace', id, params: { height: 999999 } }]);
+	raw.apply([replaceHeight]);
 	raw.undo();
 	const restored = world.restore(raw.serialize());
 	expect(restored.readPlacement(host)?.params).toEqual(
@@ -587,7 +595,8 @@ test('owns each placement cache by document even when worlds and placement IDs c
 });
 
 test('keeps parcel host resolution tied to its original column inputs', () => {
-	const { town, parcels } = example();
+	const town = createTownHouseStudy();
+	const parcel = required(town.parcelsByBlock.get(town.blocks.block.id)?.[0], 'Town parcel');
 	const columns = new Map(town.columns);
 	const [id, source] = [...columns][0];
 	const [x, y, z] = source.corners[0].position;
@@ -596,7 +605,7 @@ test('keeps parcel host resolution tied to its original column inputs', () => {
 	const column = { ...source, corners: [corner, ...source.corners.slice(1)] };
 	columns.set(id, column);
 	const world = createSandboxWorld(town.site, town.layout, columns);
-	const host = { kind: 'parcel', id: parcels[0].id } as const;
+	const host = { kind: 'parcel', id: parcel.id } as const;
 	const resolved = world.resolveHost(host);
 	if (resolved.kind !== 'parcel' || !('site' in resolved))
 		throw new Error('Expected a parcel site');
@@ -658,26 +667,16 @@ test('passes adjoining walls to the builder in code-unit placement order', () =>
 });
 
 test('persists mixed house and grove placement geometry through erasure and sandbox/4 replay', () => {
-	const { world, parcels } = example();
-	const document = world.createDocument();
-	const host = (id: string) => ({ kind: 'parcel', id }) as const;
-	const houses = parcels.map(({ id }) => world.place('house/court-neutral', host(id)));
-	for (const edit of houses) {
-		document.apply([edit]);
-		const placed = document.readPlacement(edit.host);
-		if (placed && world.resolveHouse(placed)?.status === 'placed') break;
-		document.undo();
-	}
-	const house = document.readPlacements()[0];
-	if (house?.host.kind !== 'parcel') throw new Error('Expected a built house');
+	const { world, parcels, document, record: house, host } = placeableHouse();
 	const oldSave = document.serialize().replace('"city-assets/4"', '"city-assets/2"');
 	const upgraded = world.restore(oldSave);
 	expect(upgraded.world.registryRevision).toBe('city-assets/4');
 	expect(upgraded.readPlacements().map(world.build)).toEqual([world.build(house)]);
-	const houseParcel = house.host.id;
-	const garden = parcels.find(({ id }) => id !== houseParcel);
-	if (!garden) throw new Error('Expected a second parcel');
-	const groveHost = host(garden.id);
+	const garden = required(
+		parcels.find(({ id }) => id !== host.id),
+		'second parcel'
+	);
+	const groveHost = { kind: 'parcel', id: garden.id } as const;
 	document.apply([world.place('park/grove', groveHost, { density: 5, height: 8 })]);
 	const both = document.readPlacements().map(world.build);
 	expect(both.map(({ id }) => id)).toContain('park/grove');
