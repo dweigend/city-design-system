@@ -325,7 +325,7 @@ export class AirAssembly {
 					const ports = gapPorts(ba, bc);
 					const zTop = Math.min(ba[5], bc[5]);
 					const z = style.zFrom ?? Math.max(ba[4], bc[4]);
-					if (!ports || ports[3] < 0.2 || ports[3] > maxGap || ports[4] < (style.widthM ?? 1.8) || z >= zTop) continue;
+					if (!ports || ports[3] < 0.2 || ports[3] > maxGap || ports[4] < (style.widthM ?? 1.8) || z >= zTop || z < Math.max(ba[4], bc[4])) continue;
 					emitBridge(b, style, [ports[0][0], ports[0][1], z], [ports[1][0], ports[1][1], z]);
 				}
 		return bounds;
