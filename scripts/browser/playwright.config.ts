@@ -1,16 +1,19 @@
 import { defineConfig } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
-import { rendererOptions } from './renderer';
+import { basename, join, resolve } from 'node:path';
+import { rendererName, rendererOptions } from './renderer';
 
 const ci = process.env.CI === 'true';
 const project = join(import.meta.dirname, '../..');
 
 requireHeavySlot();
-if (!ci && !existsSync('/dev/dri/renderD128')) {
-	throw new Error('Local browser tests require the AMD render device /dev/dri/renderD128');
+// Profiles, artifacts and preview files can exhaust the shared /tmp quota even when df shows space.
+if (!process.env.TMPDIR || resolve(process.env.TMPDIR) === '/tmp') {
+	const temp = join(project, '_lokal', 'playwright-tmp');
+	mkdirSync(temp, { recursive: true });
+	process.env.TMPDIR = temp;
 }
 
 const reuseBuild =
@@ -21,7 +24,7 @@ const build = reuseBuild
 
 export default defineConfig({
 	testDir: '.',
-	testMatch: ['flows.browser.ts', 'hatching.browser.ts'],
+	testMatch: '*.browser.ts',
 	outputDir: '../../_lokal/browser-tests',
 	forbidOnly: ci,
 	timeout: 90_000,
@@ -34,7 +37,7 @@ export default defineConfig({
 		viewport: { width: 1366, height: 900 },
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure',
-		launchOptions: rendererOptions(ci)
+		launchOptions: rendererOptions(rendererName() === 'swiftshader')
 	},
 	webServer: {
 		cwd: project,
@@ -63,6 +66,6 @@ function requireHeavySlot() {
 		pid = Number(readFileSync(proc + '/status', 'utf8').match(/^PPid:\s+(\d+)/m)?.[1]);
 	}
 	throw new Error(
-		'Run heavy-slot --exclusive --mem 4G --wait 900 -- bun run test:browser scripts/browser/flows.browser.ts'
+		'Run heavy-slot --exclusive --mem 4G --wait 900 -- bun run test:browser scripts/browser/*.browser.ts'
 	);
 }

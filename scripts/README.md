@@ -22,14 +22,16 @@ The [architecture rules](../docs/standards/ARCHITECTURE.md#rules) name the check
 
 `bun run test:browser` starts a Vite preview on a free loopback port and stops it when Playwright exits. Local runs build the app before starting the preview. Set `CITY_BROWSER_SKIP_BUILD=1` to reuse an existing build; GitHub Actions (`GITHUB_ACTIONS=true`) reuses the output from `bun run verify` and builds if missing.
 
-Local runs require Chrome and the AMD render device `/dev/dri/renderD128`. On the shared server, use the slot wrapper with the explicit test file path for both Radeon and CI-mode runs.
+Run all five suites or pass a filename to focus on smoke, chapters, stage, sandbox or editor.
 
 ```sh
-heavy-slot --exclusive --mem 4G --wait 900 -- bun run test:browser scripts/browser/flows.browser.ts
-heavy-slot --exclusive --mem 4G --wait 900 -- env CI=true bun run test:browser scripts/browser/flows.browser.ts
+heavy-slot --exclusive --mem 4G --wait 900 -- bun run test:browser scripts/browser/*.browser.ts
+heavy-slot --exclusive --mem 4G --wait 900 -- env CI=true bun run test:browser scripts/browser/stage.browser.ts
 ```
 
-CI uses Playwright Chromium, installed with `bunx playwright install --with-deps chromium`. It uses SwiftShader for Vulkan and WebGPU. The suite requires a rendered stage in both modes.
+Local runs use Chrome with native Radeon WebGPU when the process can open `/dev/dri/renderD128`. CI and local runs without access to the device use Playwright Chromium with SwiftShader. Install it with `bunx playwright install --with-deps chromium`. Both modes require a rendered stage. When `TMPDIR` is unset or points to `/tmp`, the runner uses `_lokal/playwright-tmp` for temporary files.
+
+If Playwright hits `EDQUOT` while loading its config, create `_lokal/playwright-tmp` and export its absolute path as `TMPDIR` before starting the command. Playwright initializes its TypeScript cache before loading the config.
 
 ## Capture the preview
 
