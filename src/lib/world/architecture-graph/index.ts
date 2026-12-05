@@ -136,3 +136,12 @@ export {
 	/** The world-axis direction of a side port. */
 	type DockDirection
 } from './core-dock';
+
+export type {
+	/** Serializable dataflow invocation with operation-specific versioned parameters. */
+	BodyModelNode,
+	/** One measured planar surface in world metres with ordered outer and hole loops. */
+	TaggedBodyFace,
+	/** Headless geometry and design references consumed by projections and acceptance checks. */
+	BodyModelGeometry
+} from './body-model';

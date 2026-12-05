@@ -38,3 +38,10 @@ export type {
 	/** Two oriented ports in fit order. */
 	PortPair
 } from './types';
+
+export type {
+	/** Straight circulation link fitted between two addressed apertures. */
+	SpanParameters,
+	/** Vertical load member from an actual seat to a named bearing below. */
+	SupportParameters
+} from './span';

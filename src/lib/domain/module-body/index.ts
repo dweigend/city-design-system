@@ -54,3 +54,20 @@ export type {
 	/** Address space, rights, optional foundation marks and an opaque passport slot. */
 	ModuleSite
 } from './site';
+
+export type {
+	/** A face in its body's stable address space. */
+	BodyFaceRef,
+	/** Local shape applied to the occupied slots of one module. */
+	BodyPlacementParameters,
+	/** Rigid transform from a named child frame to its parent. */
+	BodyFrameParameters,
+	/** One guest pose and the ordered entry faces of its atomic cut. */
+	BodyInsertParameters,
+	/** Plates around the pre-attachment extent of the selected core bodies. */
+	BodyShellParameters,
+	/** Through-opening described by a simple ring in the host face's UV plane. */
+	BodyOpeningParameters,
+	/** Original aperture identity and its unique surviving face, or its rejection. */
+	CutPortRecord
+} from './body-model';
