@@ -74,6 +74,25 @@ export type {
 } from './pipeline';
 
 export {
+	/** Lays an external stair (V2) between level ports and joins its load case. */
+	externalStairOp,
+	/** Figures of an external stair in display order. */
+	externalStairFigures,
+	/** Resolves an external stair from its level ports and adds it to the load case. */
+	buildExternalStair,
+	/** A side port of a module and the level of its face that a stair lands on. */
+	type StairStop,
+	/** A straight flight between two level ports or a zigzag through every stop. */
+	type ExternalStairFigure,
+	/** Stops, figure, width, plinth and rail of an external stair node. */
+	type ExternalStairParameters,
+	/** The occupied site, bearing layout and load case the stair joins. */
+	type ExternalStairInput,
+	/** The drawn run, its centerline and the extended load case. */
+	type ExternalStairResult
+} from './external-stair';
+
+export {
 	/** Mirrors each occupied ground floor into its attached basement cells. */
 	readFoundedOccupancy,
 	/** Derives the foundation slots from the lowest occupied footprints. */

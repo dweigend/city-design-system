@@ -20,6 +20,9 @@
 	import { readStudyFit } from './study-camera';
 	import { readAddressGroup, latticeItems } from './study-controls';
 	import { ModuleStudy, studyInputs } from './study-model.svelte';
+	import { page } from '$app/state';
+	import { readStudySpecimen } from './specimens';
+	import SpecimenStudy from './specimens/SpecimenStudy.svelte';
 
 	const items = (values: readonly string[], labels: Record<string, string>) =>
 		values.map((value) => ({ value, label: labels[value] }));
@@ -28,6 +31,8 @@
 	const click = createClickTracker(defaults.clickSlopPx);
 	const parameterChoices = { lattice: latticeItems, system: systemItems };
 	const study = new ModuleStudy();
+	// A fixed test-house example replaces the open study when the address names one (#205).
+	const specimen = $derived(readStudySpecimen(page.url.searchParams.get('specimen')));
 
 	let seed = $state('');
 	let tool = $state('module');
@@ -117,79 +122,92 @@
 	</div>
 {/snippet}
 
-<DemoShell
-	heroLabel="Module study"
-	bind:view
-	bind:settingsOpen={() => panel === 'settings', (open) => (panel = open ? 'settings' : undefined)}
-	openSections={['grid']}
->
-	{#snippet stage(portalTo, quickBar)}
-		<div class="module-graph-split" data-graph-open={panel === 'graph' || undefined}>
-			<StageViewer
-				{drawables}
-				{view}
-				display="normal"
-				{fit}
-				flushOnShow
-				dragSlopPx={defaults.clickSlopPx}
-				onGroundPointer={pick}
-				label="Module bodies, their connections and the structure that carries them"
-			/>
-			{@render quickBar?.()}
-			{#if panel === 'graph' && graphPanel}
-				{#await graphPanel}
-					{@render graphStatus('Loading graph…')}
-				{:then { default: GraphPanel }}
-					<GraphPanel
-						doc={study.effectiveDoc}
-						canonical={study.canonicalDoc}
-						inputs={studyInputs}
-						diagnostics={study.diagnostics}
-						{inputControls}
-						choices={parameterChoices}
-						{portalTo}
-						onDoc={(next: GraphDoc) => (study.doc = next)}
-					/>
-				{:catch}
+{#if specimen}
+	{#key specimen.id}
+		<SpecimenStudy {specimen} />
+	{/key}
+{:else}
+	<DemoShell
+		heroLabel="Module study"
+		bind:view
+		bind:settingsOpen={
+			() => panel === 'settings', (open) => (panel = open ? 'settings' : undefined)
+		}
+		openSections={['grid']}
+	>
+		{#snippet stage(portalTo, quickBar)}
+			<div class="module-graph-split" data-graph-open={panel === 'graph' || undefined}>
+				<StageViewer
+					{drawables}
+					{view}
+					display="normal"
+					{fit}
+					flushOnShow
+					dragSlopPx={defaults.clickSlopPx}
+					onGroundPointer={pick}
+					label="Module bodies, their connections and the structure that carries them"
+				/>
+				{@render quickBar?.()}
+				{#if panel === 'graph' && graphPanel}
+					{#await graphPanel}
+						{@render graphStatus('Loading graph…')}
+					{:then { default: GraphPanel }}
+						<GraphPanel
+							doc={study.effectiveDoc}
+							canonical={study.canonicalDoc}
+							inputs={studyInputs}
+							diagnostics={study.diagnostics}
+							{inputControls}
+							choices={parameterChoices}
+							{portalTo}
+							onDoc={(next: GraphDoc) => (study.doc = next)}
+						/>
+					{:catch}
+						{@render graphStatus('Could not load the graph editor.')}
+					{/await}
+				{:else if panel === 'graph'}
 					{@render graphStatus('Could not load the graph editor.')}
-				{/await}
-			{:else if panel === 'graph'}
-				{@render graphStatus('Could not load the graph editor.')}
-			{/if}
-		</div>
-	{/snippet}
-	{#snippet quick()}
-		<IconButton icon="workflow" label="Graph" expanded={panel === 'graph'} onclick={toggleGraph} />
-	{/snippet}
-	{#snippet primary()}
-		<form class="module-seed-controls" onsubmit={submitSeed}>
-			<TextInput name="seed" label="Seed" value={seed} onInput={setSeed} />
-			<Button label="Random house" onclick={randomize} />
-		</form>
-		<div class="cluster sidebar-row">
-			<ToggleGroup label="Tool" items={toolItems} bind:value={tool} />
-			<ToggleGroup
-				label="Structure"
-				items={systemItems}
-				bind:value={() => study.system, (value: string) => study.setSystem(value)}
+				{/if}
+			</div>
+		{/snippet}
+		{#snippet quick()}
+			<IconButton
+				icon="workflow"
+				label="Graph"
+				expanded={panel === 'graph'}
+				onclick={toggleGraph}
 			/>
-		</div>
-		<div class="cluster sidebar-row">
-			<Switch
-				label="Suggestions"
-				bind:checked={
-					() => study.suggestions, (value: boolean) => study.setParameter('suggestions', value)
-				}
-			/>
-			<Button label="Reset" onclick={() => study.reset()} />
-			<span class="quick-bar-twin">
-				<IconButton icon="workflow" label={graphLabel} onclick={toggleGraph} />
-			</span>
-		</div>
-	{/snippet}
-	{#snippet sections(portalTo)}
-		<SidebarSection value={addressGroup.id} label={addressGroup.label}>
-			<InspectorControls group={addressGroup} {portalTo} />
-		</SidebarSection>
-	{/snippet}
-</DemoShell>
+		{/snippet}
+		{#snippet primary()}
+			<form class="module-seed-controls" onsubmit={submitSeed}>
+				<TextInput name="seed" label="Seed" value={seed} onInput={setSeed} />
+				<Button label="Random house" onclick={randomize} />
+			</form>
+			<div class="cluster sidebar-row">
+				<ToggleGroup label="Tool" items={toolItems} bind:value={tool} />
+				<ToggleGroup
+					label="Structure"
+					items={systemItems}
+					bind:value={() => study.system, (value: string) => study.setSystem(value)}
+				/>
+			</div>
+			<div class="cluster sidebar-row">
+				<Switch
+					label="Suggestions"
+					bind:checked={
+						() => study.suggestions, (value: boolean) => study.setParameter('suggestions', value)
+					}
+				/>
+				<Button label="Reset" onclick={() => study.reset()} />
+				<span class="quick-bar-twin">
+					<IconButton icon="workflow" label={graphLabel} onclick={toggleGraph} />
+				</span>
+			</div>
+		{/snippet}
+		{#snippet sections(portalTo)}
+			<SidebarSection value={addressGroup.id} label={addressGroup.label}>
+				<InspectorControls group={addressGroup} {portalTo} />
+			</SidebarSection>
+		{/snippet}
+	</DemoShell>
+{/if}

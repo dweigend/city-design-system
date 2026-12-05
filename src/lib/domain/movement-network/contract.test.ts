@@ -1,6 +1,12 @@
 import { expect, test } from 'bun:test';
-import { createMovementNetwork, type MovementLink, type MovementNode } from './index';
-import { movementExample } from './example';
+import {
+	createExternalStairObject,
+	createMovementNetwork,
+	readStairFlight,
+	type MovementLink,
+	type MovementNode
+} from './index';
+import { externalStairExample, movementExample } from './example';
 
 test('orders equal costs by settled node and stable link IDs', () => {
 	const nodes: MovementNode[] = [
@@ -91,4 +97,51 @@ test('orders links by UTF-16 ID and rejects duplicate IDs before measuring links
 	expect(() => createMovementNetwork(nodes, [{ ...invalid, id: '' }])).toThrow(
 		'Invalid movement IDs'
 	);
+});
+
+test('fits a flight with the fewest risers and treads no longer than walkable', () => {
+	expect(readStairFlight(3, 20)).toEqual({ risers: 17, goingM: 17 * 0.34, treadM: 0.34 });
+	const tight = readStairFlight(3, 5);
+	expect(tight?.risers).toBe(17);
+	expect(tight?.goingM).toBeCloseTo(5, 9);
+	expect(readStairFlight(3, 4)).toBeUndefined();
+	expect(readStairFlight(0, 4)).toBeUndefined();
+});
+
+test('an external run draws treads, plinth and rail in their own slots with end anchors', () => {
+	const stair = externalStairExample();
+	expect(stair.parts.map(({ slot }) => slot)).toEqual(['stairs', 'stair-plinth', 'stair-rail']);
+	expect(stair.anchors.map(({ name }) => name)).toEqual(['start', 'end']);
+	const heights = stair.parts
+		.filter(({ slot }) => slot === 'stair-plinth')
+		.flatMap(({ shape }) =>
+			shape.kind === 'mesh' ? shape.positions.filter((_, i) => i % 3 === 2) : []
+		);
+	expect(Math.min(...heights)).toBe(0);
+	expect(Math.max(...heights)).toBeCloseTo(3, 9);
+});
+
+test('a run without plinth and rail keeps only treads, and ground pieces stay undrawn', () => {
+	const bare = createExternalStairObject({
+		id: 'bare',
+		points: [
+			[0, 0, 0],
+			[4, 0, 0],
+			[8, 0, 2.2]
+		],
+		widthM: 1.2,
+		groundZ: 0
+	});
+	expect(bare.parts.map(({ slot }) => slot)).toEqual(['stairs']);
+	expect(() =>
+		createExternalStairObject({
+			id: 'vertical',
+			points: [
+				[0, 0, 0],
+				[0, 0, 3]
+			],
+			widthM: 1,
+			groundZ: 0
+		})
+	).toThrow(RangeError);
 });

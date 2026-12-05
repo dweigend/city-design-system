@@ -13,6 +13,7 @@ import type { AddressSpaceParameters } from './address-space';
 import { readFoundedOccupancy, readFoundations } from './foundations';
 import { operations } from './operations';
 import { growAlongAxisOp, type GrowthParameters } from './grow-along-axis';
+import { externalStairOp, type ExternalStairParameters } from './external-stair';
 
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
 type OccupiedSite = Readonly<{
@@ -74,13 +75,16 @@ export const occupiedSiteOp = Object.freeze({
 export const architecturePipelineRegistry = createOpRegistry([
 	...operations,
 	growAlongAxisOp,
-	occupiedSiteOp
+	occupiedSiteOp,
+	externalStairOp
 ]);
 
 /** Settings for the plan, connection, and bearing stages in the shared pipeline. */
 export type ArchitecturePipelineParameters = Readonly<{
 	addressSpace: AddressSpaceParameters;
 	growth?: GrowthParameters;
+	/** An external stair laid along the facade between bearing and gravity (#205). */
+	stair?: ExternalStairParameters;
 	suggestions: boolean;
 	system: string;
 }>;
@@ -89,9 +93,11 @@ export type ArchitecturePipelineParameters = Readonly<{
 export function createArchitecturePipelineDoc({
 	addressSpace,
 	growth,
+	stair,
 	suggestions,
 	system
 }: ArchitecturePipelineParameters): GraphDoc {
+	const load = stair ? 'external-stair' : 'bear';
 	return {
 		format: 'dataflow/1',
 		nodes: [
@@ -100,6 +106,7 @@ export function createArchitecturePipelineDoc({
 			{ id: 'occupied-site', op: 'occupied-site' },
 			{ id: 'connect', op: 'connect', params: { suggestions } },
 			{ id: 'bear', op: 'bear', params: { system } },
+			...(stair ? [{ id: 'external-stair', op: 'external-stair', params: stair }] : []),
 			{ id: 'gravity', op: 'gravity' }
 		],
 		inputs: [
@@ -149,19 +156,20 @@ export function createArchitecturePipelineDoc({
 				from: { node: 'connect', port: 'connections' },
 				to: { node: 'bear', port: 'connections' }
 			},
+			...(stair ? readStairEdges() : []),
 			{
 				id: 'member-graph',
-				from: { node: 'bear', port: 'graph' },
+				from: { node: load, port: 'graph' },
 				to: { node: 'gravity', port: 'graph' }
 			},
 			{
 				id: 'loads',
-				from: { node: 'bear', port: 'loads' },
+				from: { node: load, port: 'loads' },
 				to: { node: 'gravity', port: 'loads' }
 			},
 			{
 				id: 'transfers',
-				from: { node: 'bear', port: 'transfers' },
+				from: { node: load, port: 'transfers' },
 				to: { node: 'gravity', port: 'transfers' }
 			}
 		],
@@ -176,9 +184,30 @@ export function createArchitecturePipelineDoc({
 			graph: { node: 'bear', port: 'graph' },
 			loads: { node: 'bear', port: 'loads' },
 			transfers: { node: 'bear', port: 'transfers' },
-			gravity: { node: 'gravity', port: 'gravity' }
+			gravity: { node: 'gravity', port: 'gravity' },
+			...(stair && {
+				stair: { node: 'external-stair', port: 'stair' },
+				route: { node: 'external-stair', port: 'route' },
+				loadGraph: { node: 'external-stair', port: 'graph' }
+			})
 		}
 	};
+}
+
+/** The bearing site, layout and load case the external stair joins. */
+function readStairEdges() {
+	const into = (port: string, from: Readonly<{ node: string; port: string }>) => ({
+		id: `stair-${port}`,
+		from,
+		to: { node: 'external-stair', port }
+	});
+	return [
+		into('site', { node: 'occupied-site', port: 'structureSite' }),
+		into('layout', { node: 'bear', port: 'layout' }),
+		into('graph', { node: 'bear', port: 'graph' }),
+		into('loads', { node: 'bear', port: 'loads' }),
+		into('transfers', { node: 'bear', port: 'transfers' })
+	];
 }
 
 /** Creates an architecture evaluator with a caller-owned cache and checkpoint driver. */

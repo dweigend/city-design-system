@@ -1,4 +1,5 @@
 import {
+	createExternalStairObject,
 	createMovementNetwork,
 	createStairObject,
 	createWalkwayObject,
@@ -29,4 +30,22 @@ export function example() {
 		deck: createWalkwayObject({ ...deck, supports: [{ base: [0, 0, -2], top: [0, 0, 0] }] }),
 		stair: createStairObject(stair)
 	};
+}
+
+/** A 3 m external flight along a facade: ground run, 17 risers, an upper landing, a plinth and
+ * a rail on the open left side. */
+export function externalStairExample() {
+	return createExternalStairObject({
+		id: 'facade-stair',
+		points: [
+			[0, 0, 0],
+			[2, 0, 0],
+			[7.78, 0, 3],
+			[10.18, 0, 3]
+		],
+		widthM: 1.6,
+		groundZ: 0,
+		plinth: true,
+		rail: 'left'
+	});
 }

@@ -149,6 +149,30 @@ export const settings = defineSettings({
 		rationale: 'Separates a pick from an orbit drag, as on the material board.',
 		bounds: { min: 0 }
 	},
+	stairControlWidthM: {
+		value: 1.6,
+		unit: 'm',
+		meaning: 'Width an external stair node shows when its own width is missing or out of range',
+		rationale: 'Matches the default external stair width (#205).'
+	},
+	stairControlMinM: {
+		value: 1,
+		unit: 'm',
+		meaning: 'Narrowest external stair the node inspector offers',
+		rationale: 'One person passes; narrower flights stop reading as a stair.'
+	},
+	stairControlMaxM: {
+		value: 3,
+		unit: 'm',
+		meaning: 'Widest external stair the node inspector offers',
+		rationale: 'Wider runs read as a terrace, not as a stair beside the facade.'
+	},
+	stairControlStepM: {
+		value: 0.1,
+		unit: 'm',
+		meaning: 'Editing increment of the external stair width',
+		rationale: 'Fine enough to fit a stair against a facade.'
+	},
 	cameraBearingRad: {
 		value: Math.PI / 2 - Math.PI / 7,
 		unit: 'rad',

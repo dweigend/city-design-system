@@ -83,3 +83,12 @@ export {
 
 /** Draws the spatial module frame as depth-tested strokes. */
 export { projectSpatialModuleFrame } from './module-frame';
+
+export {
+	/** Paints an external stair object in its tone. */
+	projectExternalStair,
+	/** Slot surfaces of the external stair per tone. */
+	externalStairSurfaces,
+	/** Path, ink or ochre finish of an external stair. */
+	type ExternalStairTone
+} from './external-stair';

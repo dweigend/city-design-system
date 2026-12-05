@@ -1,7 +1,9 @@
 import { defineSettings, joinSettings, settingValues } from '../setting';
 import { randomHouseSettings } from './random-house';
+import { externalStairSettings } from './external-stair';
 
 export { randomHouse } from './random-house';
+export { externalStair } from './external-stair';
 
 /** Bounds on the work requested by the core growth operation and the form of the grown tower. */
 const growthSettings = defineSettings({
@@ -96,7 +98,7 @@ const growthSettings = defineSettings({
 	}
 });
 
-export const settings = joinSettings(growthSettings, randomHouseSettings);
+export const settings = joinSettings(growthSettings, randomHouseSettings, externalStairSettings);
 const values = settingValues(growthSettings);
 export const growthStepRange = Object.freeze({ min: values.minSteps, max: values.maxSteps });
 

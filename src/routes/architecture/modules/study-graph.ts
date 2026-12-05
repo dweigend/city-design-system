@@ -3,6 +3,7 @@ import type { GraphEditorParameter } from '../../../lib/ui/graph-editor';
 import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
 import {
 	createArchitecturePipelineDoc,
+	externalStairFigures,
 	growthStepRange,
 	type GrowthParameters
 } from '../../../lib/world/architecture-graph';
@@ -198,12 +199,50 @@ function readNumber(key: keyof typeof studyNumberControls, value: unknown, fallb
 		: fallback;
 }
 
+/** Width range of an external stair in the node inspector, in meters. */
+export const stairWidthControl = {
+	kind: 'number',
+	label: 'Width',
+	id: 'widthM',
+	default: defaults.stairControlWidthM,
+	min: defaults.stairControlMinM,
+	max: defaults.stairControlMaxM,
+	step: defaults.stairControlStepM
+} as const;
+
+const figureLabels = { straight: 'Straight', zigzag: 'Zigzag' } as const;
+
+/** The editable parameters of an external stair node (#205): figure, width, plinth and rail. */
+function readStairParameters(params: Readonly<Record<string, unknown>>): GraphEditorParameter[] {
+	const width = params.widthM;
+	const { min, max } = stairWidthControl;
+	return [
+		{
+			id: 'figure',
+			label: 'Figure',
+			kind: 'choice',
+			value: String(params.figure),
+			options: externalStairFigures.map((value) => ({ value, label: figureLabels[value] }))
+		},
+		{
+			...stairWidthControl,
+			value:
+				typeof width === 'number' && width >= min && width <= max
+					? width
+					: stairWidthControl.default
+		},
+		{ id: 'plinth', label: 'Plinth', kind: 'boolean', value: params.plinth === true },
+		{ id: 'rail', label: 'Rail', kind: 'boolean', value: params.rail === true }
+	];
+}
+
 /** The editable parameters of one document node, read from that node's own parameters. */
 export function readNodeParameters(
 	node: GraphNode,
 	choices: ParameterChoices
 ): GraphEditorParameter[] {
 	const params = record(node.params);
+	if (node.op === 'external-stair') return readStairParameters(params);
 	return (Object.keys(parameterOps) as (keyof StudyParameters)[]).flatMap(
 		(key): GraphEditorParameter[] => {
 			if (parameterOps[key] !== node.op) return [];

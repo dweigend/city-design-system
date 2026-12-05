@@ -150,3 +150,17 @@ export {
 	/** Geometry required from a measured graph edge or a resolved plan edge. */
 	type AccessEdge
 } from './object';
+
+/** External stair runs along a facade, with landings, plinth and rail. */
+export {
+	/** Builds one external run with treads, landings, stringers, an optional plinth and rail. */
+	createExternalStairObject,
+	/** Fits the risers and treads of one flight to its rise within a facade length. */
+	readStairFlight,
+	/** A centerline run whose level pieces are landings and inclined pieces flights. */
+	type ExternalStairRun,
+	/** Risers, tread and going of one fitted flight in meters. */
+	type StairFlight,
+	/** The open side of a run in its direction of travel. */
+	type StairRailSide
+} from './external-stair';
