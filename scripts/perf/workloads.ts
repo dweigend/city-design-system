@@ -45,9 +45,7 @@ async function sandbox(
 	fixtures: ReturnType<typeof townFixtures>
 ) {
 	await page.getByRole('radio', { name: 'Plan', exact: true }).click();
-	await page.waitForFunction(() =>
-		Boolean(document.querySelector('canvas[data-stage-view="plan"]'))
-	);
+	await canvas.and(page.locator('[data-stage-view="plan"]')).waitFor();
 	await canvas.scrollIntoViewIfNeeded();
 	const box = await canvas.boundingBox();
 	if (!box) throw new Error('Missing sandbox canvas bounds');
@@ -63,7 +61,8 @@ async function sandbox(
 	await page.keyboard.press('v');
 	const pan = await driveGestures(page, (i) => page.mouse.move(x + (i % 2 ? 4 : -4), y), {
 		async begin() {
-			await page.mouse.move(x, y);
+			// The first 8 px step must cross Sandbox's click tolerance before it can pan.
+			await page.mouse.move(x + 4, y);
 			await page.mouse.down();
 		},
 		end: () => page.mouse.up()

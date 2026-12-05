@@ -21,8 +21,8 @@ declare global {
 
 /** Consume stage and sandbox mutations in DOM order. A pending draw can precede a queue update
  * within a single observer batch and must retain its earlier publication. */
-export async function observeFrames(page: Page) {
-	await page.addInitScript(() => {
+export async function observeFrames(page: Page, stageCanvas: string) {
+	await page.addInitScript((stageCanvas) => {
 		window.perfFrames = [];
 		window.perfPublication = { placements: 0, waiting: 0, revision: 0 };
 		new MutationObserver((records) => {
@@ -39,7 +39,11 @@ export async function observeFrames(page: Page) {
 				later.set(attributeName, oldValue);
 			}
 			for (const [index, { target, attributeName }] of records.entries()) {
-				if (attributeName === 'data-stage-frames' && target instanceof HTMLCanvasElement) {
+				if (
+					attributeName === 'data-stage-frames' &&
+					target instanceof HTMLCanvasElement &&
+					target.matches(stageCanvas)
+				) {
 					const { stageFrameCpuMs, stageDrawCalls, stageChunkBuilds } = target.dataset;
 					window.perfFrames.push({
 						at: performance.now(),
@@ -66,7 +70,7 @@ export async function observeFrames(page: Page) {
 			attributeOldValue: true,
 			attributeFilter: ['data-stage-frames', 'data-sandbox-placements', 'data-sandbox-waiting']
 		});
-	});
+	}, stageCanvas);
 }
 
 export async function startFrames(page: Page) {

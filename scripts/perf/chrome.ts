@@ -16,6 +16,9 @@ const args = [
 ];
 const viewport = { width: 1366, height: 900 };
 const deviceScaleFactor = 1;
+const stageView = '.demo-stage .stage-view';
+// Inspector pages can submit an empty frame while the requested scene is being built.
+const stageCanvas = `${stageView} canvas[data-stage-drawables]:not([data-stage-drawables="0"])`;
 
 export async function openChrome() {
 	closeSync(openSync(device, 'r+'));
@@ -73,12 +76,14 @@ export async function openRoute(browser: Browser, url: URL) {
 		await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
 			route.fulfill({ status: 200, body: '' })
 		);
-		await observeFrames(page);
+		await observeFrames(page, stageCanvas);
 		const response = await page.goto(url.href);
 		if (!response?.ok())
 			throw new Error(`Preview failed for ${url.pathname}: ${response?.status()}`);
-		const canvas = page.locator('canvas[data-stage-ready="true"]');
-		const fallback = page.getByText('Use a browser with WebGPU to see this view.', { exact: true });
+		const canvas = page.locator(`${stageCanvas}[data-stage-ready="true"]:visible`);
+		const fallback = page
+			.locator(stageView)
+			.getByText('Use a browser with WebGPU to see this view.', { exact: true });
 		await canvas.or(fallback).first().waitFor({ state: 'visible' });
 		if (await fallback.isVisible())
 			throw new Error(`${url.pathname} could not open its WebGPU stage`);
