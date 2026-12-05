@@ -1,8 +1,14 @@
 import type { LabScene } from '../../../lab/kit';
+import { buildArmH } from './arm-h';
 import { buildArmK } from './arm-k';
+import { buildArmR } from './arm-r';
 import { VARIANT_IDS, type PilotArmBuilder, type VariantId } from './measure';
 
-const arms: Readonly<Record<string, PilotArmBuilder>> = { 'pilot-k': buildArmK };
+const arms: Readonly<Record<string, PilotArmBuilder>> = {
+	'pilot-k': buildArmK,
+	'pilot-r': buildArmR,
+	'pilot-h': buildArmH
+};
 
 export const pilotLabEntries = new Map(
 	Object.entries(arms).flatMap(
