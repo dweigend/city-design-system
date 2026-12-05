@@ -435,10 +435,10 @@ const grid: DesignPrinciple[] = [
 		id: 'GRID-8',
 		page: 'grid',
 		title: 'The grid is a reference, not a part',
-		rule: 'The grid provides internal addresses and spatial limits and appears on request as a construction guide.',
+		rule: 'The grid provides internal addresses and spatial limits and appears on request as a construction guide; without the guide, one faint outline shows how high its address space reaches.',
 		reason:
-			'Modules, connectors and structures take their positions from the grid but never draw it as their own frame. The guide is off by default and shows faint lines when switched on.',
-		decided: '2026-12-04',
+			'Modules, connectors and structures take their positions from the grid but never draw it as their own frame. The guide is off by default and shows faint lines when switched on. The storey setting changes only the height of the address space, so its top would stay invisible until a body reaches it; four posts and a top ring above the plinth show that limit without drawing a single cell.',
+		decided: '2026-12-05',
 		demo: { route: '/architecture/modules', label: 'Switch on the grid guide' }
 	},
 	{

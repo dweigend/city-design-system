@@ -8,11 +8,19 @@
 	import { projectStudy, readStudyGeometry } from './projection';
 	import { readStudyFit, readStudyFocus } from './study-camera';
 	import { readFrameStudy, type FrameStudyRule } from './frame-study';
-	import { readRaisedConnections, readSlotOutlines } from './frame-study-view';
+	import { readFrameStudyGroup, readRaisedConnections, readSlotOutlines } from './frame-study-view';
+	import { readHouseSeed } from '$lib/world/architecture-graph';
+	import { InspectorControls, TextInput } from '$lib/ui/inspector';
+	import { SidebarSection } from '$lib/ui/sidebar';
 
 	let { seed, rule }: { seed: number; rule: FrameStudyRule } = $props();
 	let view = $state<View>('iso');
-	const study = $derived(readFrameStudy(seed, { rule }));
+	let chosenRule = $state<FrameStudyRule>();
+	let seedText = $state<string>();
+	const activeRule = $derived(chosenRule ?? rule);
+	const activeSeed = $derived(seedText?.trim() ? readHouseSeed(seedText) : seed);
+	const study = $derived(readFrameStudy(activeSeed, { rule: activeRule }));
+	const group = $derived(readFrameStudyGroup(activeRule, (next) => (chosenRule = next)));
 	const geometry = $derived({
 		...readStudyGeometry(study.site, study.occupancy, study.bodies, study.bearing.foundations),
 		growth: []
@@ -63,8 +71,26 @@
 		display="normal"
 		flushOnShow
 		dragSlopPx={defaults.clickSlopPx}
-		label={`Local frame ensemble, seed ${seed}, ${rule}`}
+		label={`Local frame ensemble, seed ${activeSeed}, ${activeRule}`}
 	/>
 {/snippet}
 
-<BodyStudyShell heroLabel={`Local frames · ${seed}`} bind:view {model} doc={study.doc} />
+<BodyStudyShell
+	heroLabel={`Local frames · ${activeSeed}`}
+	bind:view
+	{model}
+	doc={study.doc}
+	openSections={[group.id]}
+>
+	{#snippet sections(portalTo)}
+		<SidebarSection value={group.id} label={group.label}>
+			<TextInput
+				name="seed"
+				label="Seed"
+				value={seedText ?? String(seed)}
+				onInput={(value: string) => (seedText = value)}
+			/>
+			<InspectorControls {group} {portalTo} />
+		</SidebarSection>
+	{/snippet}
+</BodyStudyShell>

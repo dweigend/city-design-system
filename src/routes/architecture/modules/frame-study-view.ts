@@ -2,6 +2,8 @@ import { frameStudyDefaults as defaults } from '../../../config/module-study';
 import type { Occupancy } from '../../../lib/domain/module-body';
 import { readGangwayRaised } from '../../../lib/world/architecture-graph';
 import type { FittedConnection } from '../../../lib/domain/module-connection';
+import type { InspectorGroup } from '../../../lib/ui/inspector';
+import { frameStudyRules, type FrameStudyRule } from './frame-study';
 import type { Site } from './study-site';
 
 // What the local-frame ensemble shows beside its bodies: raised gangways, their end bearings and
@@ -30,4 +32,39 @@ export function readSlotOutlines(site: Site, occupancy: Occupancy): number[] {
 			return [point[0], point[1], floor + lift, next[0], next[1], floor + lift];
 		});
 	});
+}
+
+const ruleLabels: Readonly<Record<FrameStudyRule, string>> = {
+	individual: 'Individual',
+	zero: 'Zero',
+	maximum: 'Maximum',
+	polar: 'Polar',
+	twist: 'Twist'
+};
+
+/** The controls of the local-frame ensemble: the rule that turns and shifts each frame (#300). */
+export function readFrameStudyGroup(
+	rule: FrameStudyRule,
+	setRule: (rule: FrameStudyRule) => void
+): InspectorGroup {
+	return {
+		id: 'frames',
+		label: 'Frames',
+		controls: [
+			{
+				id: 'rule',
+				label: 'Frame rule',
+				description:
+					'Individual: a seeded turn per volume. Zero: shift only. Maximum: the largest turn. Polar: around each pivot. Twist: a steady turn along the chain.',
+				kind: 'choice',
+				default: frameStudyRules[0],
+				value: rule,
+				options: frameStudyRules.map((value) => ({ value, label: ruleLabels[value] })),
+				onChange: (value) => {
+					const next = frameStudyRules.find((entry) => entry === value);
+					if (next) setRule(next);
+				}
+			}
+		]
+	};
 }

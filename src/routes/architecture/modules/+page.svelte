@@ -19,7 +19,13 @@
 	import { projectStudy } from './projection';
 	import { readStudyFit, readStudyFocus } from './study-camera';
 	import type { Bounds3 } from '$lib/core/geometry';
-	import { readAddressGroup, readBodyGroup, readFrameGroup, latticeItems } from './study-controls';
+	import {
+		readAddressGroup,
+		readBodyGroup,
+		readFrameGroup,
+		latticeItems,
+		suggestionTools
+	} from './study-controls';
 	import { ModuleStudy, studyInputs } from './study-model.svelte';
 	import { page } from '$app/state';
 	import { readStudySpecimen } from './specimens';
@@ -135,7 +141,9 @@
 		generated: study.parameters.steps > 0,
 		connecting: tool === 'connection',
 		guide,
-		selected: study.current.selected,
+		envelope: true,
+		// The body the sidebar edits shows as selected, also before the reader picks one (#296).
+		selected: study.bodyId,
 		picked: study.current.picked,
 		rejected: study.current.rejected
 	});
@@ -149,7 +157,9 @@
 		if (JSON.stringify(next) !== JSON.stringify(focus)) focus = next;
 		return focus;
 	}
-	const fit = $derived(readStudyFit(holdFocus(readStudyFocus(study.site, study.geometry, guide))));
+	const fit = $derived(
+		readStudyFit(holdFocus(readStudyFocus(study.site, study.geometry, guide, true)))
+	);
 
 	function setSeed(value: string) {
 		seed = value;
@@ -268,6 +278,7 @@
 							{inputControls}
 							choices={parameterChoices}
 							storeyCap={study.storeyCap}
+							validate={(next: GraphDoc) => study.isValid(next)}
 							{portalTo}
 							onDoc={(next: GraphDoc) => (study.doc = next)}
 						/>
@@ -301,12 +312,15 @@
 				/>
 			</div>
 			<div class="cluster sidebar-row">
-				<Switch
-					label="Suggestions"
-					bind:checked={
-						() => study.suggestions, (value: boolean) => study.setParameter('suggestions', value)
-					}
-				/>
+				<!-- Suggested passages show only while connecting, so the switch lives with that tool (#296). -->
+				{#if suggestionTools.includes(tool)}
+					<Switch
+						label="Suggestions"
+						bind:checked={
+							() => study.suggestions, (value: boolean) => study.setParameter('suggestions', value)
+						}
+					/>
+				{/if}
 				<Button label="Reset" onclick={() => study.reset()} />
 				<span class="quick-bar-twin">
 					<IconButton icon="workflow" label={graphLabel} onclick={toggleGraph} />

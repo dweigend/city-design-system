@@ -154,6 +154,20 @@ const studySettings = defineSettings({
 		meaning: 'Thickness of the darker soil band beneath the bearing stratum',
 		principle: 'MAT-16'
 	},
+	addressEnvelopeOpacity: {
+		value: 0.3,
+		unit: 'ratio',
+		meaning: 'Line opacity of the outline that shows the height of the address space',
+		principle: 'GRID-8',
+		rationale:
+			'A little stronger than the grid guide, so the storey limit reads above the house without competing with it (#296).'
+	},
+	addressEnvelopeStrokePx: {
+		value: 1,
+		unit: 'px',
+		meaning: 'Line width of the address height outline',
+		principle: 'GRID-8'
+	},
 	clickSlopPx: {
 		value: 6,
 		unit: 'px',

@@ -12,7 +12,12 @@ import {
 import { spanReach } from '../../domain/module-connection';
 import { latticeChoices, planGridChoices } from '../architecture-site';
 import { structuralSystems } from '../architecture-structure';
-import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
+import {
+	defaultLattice,
+	defaultPlanGrid,
+	defaults,
+	spanStudyDefaults
+} from '../../../config/module-study';
 import { architecturePipelineRegistry } from './pipeline';
 import { growthStepRange } from './grow-along-axis';
 import { externalStairFigures } from './external-stair';
@@ -208,7 +213,12 @@ const descriptions: readonly NodeDescription[] = [
 	]),
 	recipe(spanRecipe, 'Span study', [
 		choice(['mode'], 'Mode', spanModes, defaultSpanMode),
-		number(['maxSpanM'], 'Reach', spanReach, 'm'),
+		number(
+			['maxSpanM'],
+			'Reach',
+			{ ...spanReach, default: spanStudyDefaults.spanStudyReachDefaultM },
+			'm'
+		),
 		toggle(['blocked'], 'Blocked')
 	]),
 	recipe(shellRecipe, 'Shell study', [

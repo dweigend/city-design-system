@@ -502,10 +502,10 @@ function readPierceRecipe(params: PierceStudyParams, random: NodeExecutionContex
 	const resolveShell = (facets: number) =>
 		buildShell({ ...base.shell, facets }, corePoints, frame, 0);
 	const shell = resolveShell(choices.facets);
-	// A locked facet count is part of the authored fixture. Otherwise try the next wider
-	// stock plates only when the drawn outline cannot accommodate a single pierce.
+	// Try the next wider stock plates only when the drawn or chosen outline cannot accommodate a
+	// single pierce. The study reports the facet count it drew, so a chosen count that leaves no
+	// plate wide enough stays visible instead of failing (#300).
 	function* coarserShells() {
-		if (params.facets !== undefined) return;
 		for (const facets of defaults.pierceStudyFacets.toReversed())
 			if (facets < choices.facets) yield [facets, resolveShell(facets)] as const;
 	}

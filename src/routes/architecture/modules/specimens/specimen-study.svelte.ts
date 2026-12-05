@@ -50,6 +50,11 @@ export class SpecimenStudy {
 	#lastGood: SpecimenRun | undefined;
 	readonly #outcome = $derived.by(() => this.#prepared.evaluate(this.doc));
 
+	/** Whether the specimen evaluates this document. */
+	isValid(doc: GraphDoc): boolean {
+		return this.#prepared.evaluate(doc).ok;
+	}
+
 	constructor(specimen: StudySpecimen) {
 		this.specimen = specimen;
 		this.#prepared = prepareSpecimen(specimen);

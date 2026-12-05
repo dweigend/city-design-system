@@ -2,7 +2,9 @@ import type { Part } from '../../../lib/core/object';
 import type { FacePatch } from '../../../lib/domain/address-space';
 import { encodePair } from '../../../lib/core/ref';
 import { latticeVariants } from '../../../lib/domain/city-volume';
-import { measurePolygon, type Vec3 } from '../../../lib/core/geometry';
+import { measurePolygon, type Bounds3, type Vec2, type Vec3 } from '../../../lib/core/geometry';
+import { defaults } from '../../../config/module-study';
+import { readAddressEnvelope, readStudyGround } from './study-camera';
 import { projectStructure } from '../../../lib/scene/structure-projection';
 import {
 	projectBodyGeometry,
@@ -50,6 +52,8 @@ export type StudyView = Readonly<{
 	generated?: boolean;
 	/** The connect tool is active: suggested passages show as well. */
 	connecting?: boolean;
+	/** Without the guide, outline the height of the address space (the open module study). */
+	envelope?: boolean;
 	selected?: string;
 	picked?: PortRef;
 	rejected?: PortRef;
@@ -237,6 +241,41 @@ export function projectStudyAttachments({ geometry }: Pick<StudyRun, 'geometry'>
 	return geometry && faces.length ? projectBodyGeometry({ ...geometry, faces }, []) : [];
 }
 
+/** The edges of a box above its base: the four posts and the top ring. */
+function readEnvelopeSegments({ min, max }: Bounds3) {
+	const corners: Vec2[] = [
+		[min[0], min[1]],
+		[max[0], min[1]],
+		[max[0], max[1]],
+		[min[0], max[1]]
+	];
+	return corners.flatMap(([x, y], i) => {
+		const [nx, ny] = corners[(i + 1) % corners.length];
+		return [x, y, min[2], x, y, max[2], x, y, max[2], nx, ny, max[2]];
+	});
+}
+
+/** Without the grid guide, one faint outline shows how high the address space reaches, so the
+ * storey setting reads even where no body fills it (GRID-8, #296). */
+function projectAddressEnvelope(
+	site: Site,
+	study: Pick<ReturnType<typeof readStudy>, 'bodies' | 'foundations'>,
+	view: StudyView
+): Drawable | undefined {
+	const envelope = readAddressEnvelope(site, readStudyGround(site, study, view.guide));
+	if (!envelope) return undefined;
+	const guide = projectModuleGuide(readEnvelopeSegments(envelope));
+	return {
+		...guide,
+		id: 'module-study-envelope',
+		stroke: {
+			...required(guide.stroke, 'guide stroke'),
+			width: defaults.addressEnvelopeStrokePx,
+			opacity: defaults.addressEnvelopeOpacity
+		}
+	};
+}
+
 /** Frame members (frame system only), plinths, bodies, growth cells, connections, port
  * markers and, when switched on, the grid guide. */
 export function projectStudy(
@@ -275,7 +314,10 @@ export function projectStudy(
 		const growth = readGrowthOutline(study.growth, state.occupancy);
 		if (growth.length) parts.push(projectSpatialModuleGrowth(growth));
 	}
-	if (!view.guide) return parts;
+	if (!view.guide) {
+		const envelope = view.envelope ? projectAddressEnvelope(site, study, view) : undefined;
+		return envelope ? [...parts, envelope] : parts;
+	}
 	const segments = spatial ? readSpatialGuideSegments(site) : readGuideSegments(site);
 	return [...parts, projectModuleGuide(segments, detail)];
 }

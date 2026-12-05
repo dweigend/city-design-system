@@ -1,6 +1,5 @@
 import {
 	bodyPlacementDefaults,
-	worldBodyFrame,
 	type BodyFrameParameters,
 	type BodyPlacementParameters
 } from '../../../lib/domain/module-body';
@@ -9,7 +8,6 @@ import {
 	readHouseSeed,
 	readEditedOccupancy,
 	createBodyPlacementDoc,
-	createEditedPlacementDoc,
 	readBodyPlacementEdit,
 	type BodyModelNode,
 	type OccupancyEdits
@@ -40,8 +38,8 @@ import { createStudyRunner, readExecutionKey } from './study-runner';
 import { createStudyPlan, readStudySite } from './study-site';
 import { clampStudyStoreys, createStoreyCaps } from './study-height';
 import { generateStudyHouse } from './study-random-house';
-import { encodeKey } from '../../../lib/core/ref';
-import { readLoopCenter } from '../../../lib/domain/address-space';
+import { limitNumberEdit } from './study-limits';
+import { createFrameEditDoc, createShapeEditDoc, readDefaultBody } from './study-target';
 
 /** Subdivision choices of a carrier grid, led by none. */
 export const subdivisions = ['none', ...parcelSubdivisionChoices] as const;
@@ -87,8 +85,6 @@ function readFrames(doc: GraphDoc): BodyFrameParameters[] {
 			: []
 	);
 }
-
-const editFrameId = (body: string) => encodeKey(['module-study', 'frame', body]);
 
 function usedFrames(
 	frames: readonly BodyFrameParameters[],
@@ -303,7 +299,14 @@ export class ModuleStudy {
 		return this.#liveRun.ok ? [] : [readStudyDiagnostic(this.#liveRun)];
 	});
 
-	readonly bodyId = $derived(this.current.selected ?? this.geometry.bodies[0]?.id);
+	/** The body the Body and Frame controls edit: the picked one, else the body edited last, so
+	 * shrinking it keeps it the target, else the largest. */
+	readonly bodyId = $derived.by(() => {
+		if (this.current.selected) return this.current.selected;
+		const ids = new Set(this.geometry.bodies.map(({ id }) => id));
+		const edited = readPlacements(this.doc).findLast(({ body }) => ids.has(body))?.body;
+		return edited ?? readDefaultBody(this.geometry.bodies)?.id;
+	});
 	readonly #graphNodes = $derived.by(() => {
 		const run = this.#liveRun;
 		return run.ok && 'graphNodes' in run.value ? run.value.graphNodes : undefined;
@@ -316,41 +319,48 @@ export class ModuleStudy {
 	readonly bodyShape = $derived(this.#bodyEdit?.placement ?? bodyPlacementDefaults);
 	readonly bodyFrame = $derived(this.#bodyEdit?.frame);
 
-	setBodyShape(shape: Pick<BodyPlacementParameters, 'fill' | 'setbackM'>) {
+	/** The document with the edited body's fill and setback changed. */
+	readShapeDoc(shape: Pick<BodyPlacementParameters, 'fill' | 'setbackM'>): GraphDoc {
 		const id = this.bodyId;
-		if (id === undefined) return;
-		const setbackChanged = shape.setbackM !== this.bodyShape.setbackM;
-		const fillChanged = shape.fill.some((ratio, axis) => ratio !== this.bodyShape.fill[axis]);
-		if (!setbackChanged && !fillChanged) return;
-		this.doc = createEditedPlacementDoc(this.doc, id, {
-			...(setbackChanged && { setbackM: shape.setbackM }),
-			...(fillChanged && { fill: shape.fill })
-		});
+		return id === undefined ? this.doc : createShapeEditDoc(this.doc, id, this.bodyShape, shape);
+	}
+
+	/** The document with the edited body's frame turned or shifted. */
+	readFrameDoc(change: Partial<Pick<BodyFrameParameters, 'offsetM' | 'yawRad'>>): GraphDoc {
+		const body = this.geometry.bodies.find(({ id }) => id === this.bodyId);
+		if (!body) return this.doc;
+		return createFrameEditDoc(this.doc, body, this.bodyFrame, change, this.#graphNodes);
+	}
+
+	setBodyShape(shape: Pick<BodyPlacementParameters, 'fill' | 'setbackM'>) {
+		this.doc = this.readShapeDoc(shape);
 	}
 
 	setBodyFrame(change: Partial<Pick<BodyFrameParameters, 'offsetM' | 'yawRad'>>) {
-		const body = this.geometry.bodies.find(({ id }) => id === this.bodyId);
-		if (!body) return;
-		const editable = this.bodyFrame ?? {
-			frame: editFrameId(body.id),
-			parent: worldBodyFrame.frame,
-			pivotM: readLoopCenter(body.patches.flatMap(({ loop }) => loop)),
-			offsetM: worldBodyFrame.originM,
-			yawRad: worldBodyFrame.yawRad
-		};
-		const next = { ...editable, ...change };
-		const identity =
-			next.frame === editFrameId(body.id) &&
-			next.yawRad === worldBodyFrame.yawRad &&
-			next.offsetM.every((value) => value === 0);
-		if (identity && !this.bodyFrame) return;
-		this.doc = createEditedPlacementDoc(
-			this.doc,
-			body.id,
-			{ frame: identity ? worldBodyFrame.frame : next.frame },
-			identity ? undefined : next,
-			this.#graphNodes
+		this.doc = this.readFrameDoc(change);
+	}
+
+	/** Whether the study evaluates this document over the current site and built state, as the
+	 * stage would after the edit. */
+	isValid(doc: GraphDoc): boolean {
+		const effective = clampStudyStoreys(doc, this.#capOf);
+		return (
+			this.#runner.readSite(effective, this.#plan).ok &&
+			this.#runner.readRun(effective, this.#bindings).ok
 		);
+	}
+
+	/** Moves one number setting from its current value toward the request and stops at the last
+	 * value the validity checks accept (#300). A study that already fails takes the request. */
+	setLimited(from: number, to: number, step: number, build: (value: number) => GraphDoc) {
+		const next = build(to);
+		if (next === this.doc) return;
+		if (this.diagnostics.length || this.isValid(next)) {
+			this.doc = next;
+			return;
+		}
+		const value = limitNumberEdit(from, to, step, (candidate) => this.isValid(build(candidate)));
+		if (value !== from) this.doc = build(value);
 	}
 
 	#readRun(doc: GraphDoc) {

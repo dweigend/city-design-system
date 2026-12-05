@@ -124,6 +124,13 @@ function specimenParcel({ site, storeys, levelHeightM }: StudySpecimen): Parcel 
 	};
 }
 
+/** Node parameters a specimen fixes: its massing fills the address height of its plan and its
+ * core, so a lower height loses bodies and the plan allows no higher one (#300). */
+export const specimenFixedParameters: ReadonlySet<string> = new Set([
+	'address-space/storeys',
+	'core-dock/storeys'
+]);
+
 /** The specimen's carrier plan: a square grid on one plot, built from the specimen seed. */
 export function createSpecimenPlan(specimen: StudySpecimen): PlanInput {
 	const { site, seed, storeys } = specimen;

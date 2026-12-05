@@ -11,8 +11,8 @@
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { InspectorControl } from '$lib/ui/inspector';
 	import { listArchitectureNodes } from '$lib/world/architecture-graph';
+	import { applyLimitedChange } from './study-limits';
 	import {
-		applyStudyChange,
 		readEditorGraph,
 		readEditorRef,
 		readOwnRecord,
@@ -33,6 +33,10 @@
 		choices: ParameterChoices;
 		/** Tallest address space the study's cell budget allows. */
 		storeyCap?: number;
+		/** Node parameters the study fixes, as `op/parameter`; the editor leaves them out. */
+		fixed?: ReadonlySet<string>;
+		/** Whether the study evaluates a document; a number edit stops at the last valid value. */
+		validate?: (doc: GraphDoc) => boolean;
 		/** Where floating menus open, such as the fullscreen root of the demo. */
 		portalTo?: HTMLElement;
 		onDoc: (doc: GraphDoc) => void;
@@ -46,6 +50,8 @@
 		inputControls,
 		choices,
 		storeyCap,
+		fixed,
+		validate,
 		portalTo,
 		onDoc
 	}: Props = $props();
@@ -60,7 +66,7 @@
 	const graph = $derived(
 		readEditorGraph(doc, inputs, inputPositions, {
 			input: (id) => (readOwnRecord(inputControls, id) ?? []).flatMap(toParameter),
-			node: (node) => readNodeParameters(node, choices, { storeyCap })
+			node: (node) => readNodeParameters(node, choices, { storeyCap, fixed })
 		})
 	);
 
@@ -100,7 +106,7 @@
 		issue = refused ? { code: 'refused-wire', message: refused } : undefined;
 		if (refused) return;
 		if (change.kind === 'delete' && change.nodeId === selected) selected = undefined;
-		if (!editInput(change)) onDoc(applyStudyChange(doc, change, kinds));
+		if (!editInput(change)) onDoc(applyLimitedChange(doc, change, kinds, validate));
 	}
 
 	/** Input nodes live outside the document: their settings and positions stay on the page.

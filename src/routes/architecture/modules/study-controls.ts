@@ -20,6 +20,10 @@ export const latticeItems = latticeChoices.map((id) => ({
 	label: id === 'bcc' || id === 'fcc' || id === 'voronoi-3d' ? latticeLabels[id] : choiceLabel(id)
 }));
 
+/** Tools whose picture the Suggestions switch changes: suggested passages show only while the
+ * reader connects, so only that tool offers the switch (#296). */
+export const suggestionTools: readonly string[] = ['connection'];
+
 export function readAddressGroup(
 	study: ModuleStudy,
 	guide: boolean,
@@ -99,7 +103,8 @@ export function readAddressGroup(
 	};
 }
 
-/** Edits the selected module, or the first occupied body before a module is selected. */
+/** Edits the selected module, or the largest body before a module is selected. Each setting
+ * stops at the last value the validity checks accept. */
 export function readBodyGroup(study: ModuleStudy): InspectorGroup {
 	const { fill, setbackM } = study.bodyShape;
 	const fillLabels = ['Fill X', 'Fill Y', 'Fill Z'];
@@ -114,11 +119,12 @@ export function readBodyGroup(study: ModuleStudy): InspectorGroup {
 				...bodyPlacementRanges.fill,
 				value: fill[axis],
 				commit: 'release' as const,
-				onChange: (value: number) => {
-					const next: [number, number, number] = [...fill];
-					next[axis] = value;
-					study.setBodyShape({ fill: next, setbackM });
-				}
+				onChange: (value: number) =>
+					study.setLimited(fill[axis], value, bodyPlacementRanges.fill.step, (ratio) => {
+						const next: [number, number, number] = [...fill];
+						next[axis] = ratio;
+						return study.readShapeDoc({ fill: next, setbackM });
+					})
 			})),
 			{
 				id: 'setbackM',
@@ -128,13 +134,17 @@ export function readBodyGroup(study: ModuleStudy): InspectorGroup {
 				...bodyPlacementRanges.setbackM,
 				value: setbackM,
 				commit: 'release',
-				onChange: (value: number) => study.setBodyShape({ fill, setbackM: value })
+				onChange: (value: number) =>
+					study.setLimited(setbackM, value, bodyPlacementRanges.setbackM.step, (metres) =>
+						study.readShapeDoc({ fill, setbackM: metres })
+					)
 			}
 		]
 	};
 }
 
-/** Edits the parent-relative pose of the selected body in metres and degrees. */
+/** Edits the parent-relative pose of the selected body in metres and degrees, up to the last
+ * pose the validity checks accept. */
 export function readFrameGroup(study: ModuleStudy): InspectorGroup {
 	const { yawRad, offsetM } = study.bodyFrame ?? {
 		yawRad: worldBodyFrame.yawRad,
@@ -152,7 +162,13 @@ export function readFrameGroup(study: ModuleStudy): InspectorGroup {
 				...bodyFrameRanges.yawDeg,
 				value: yawRad / radiansPerDegree,
 				commit: 'release',
-				onChange: (value: number) => study.setBodyFrame({ yawRad: value * radiansPerDegree })
+				onChange: (value: number) =>
+					study.setLimited(
+						yawRad / radiansPerDegree,
+						value,
+						bodyFrameRanges.yawDeg.step,
+						(degrees) => study.readFrameDoc({ yawRad: degrees * radiansPerDegree })
+					)
 			},
 			...['Offset X', 'Offset Y'].map((label, axis) => ({
 				id: label,
@@ -162,11 +178,12 @@ export function readFrameGroup(study: ModuleStudy): InspectorGroup {
 				...bodyFrameRanges.offsetM,
 				value: offsetM[axis],
 				commit: 'release' as const,
-				onChange: (value: number) => {
-					const next: [number, number, number] = [...offsetM];
-					next[axis] = value;
-					study.setBodyFrame({ offsetM: next });
-				}
+				onChange: (value: number) =>
+					study.setLimited(offsetM[axis], value, bodyFrameRanges.offsetM.step, (metres) => {
+						const next: [number, number, number] = [...offsetM];
+						next[axis] = metres;
+						return study.readFrameDoc({ offsetM: next });
+					})
 			}))
 		]
 	};

@@ -237,9 +237,11 @@ test('editor parameters derive from the registry for every node, with readable t
 	const graph = readEditorGraph(doc, studyInputs, {}, describe);
 	for (const node of doc.nodes) {
 		const shown = graph.nodes.find(({ id }) => id === opNodeId(node.id));
-		expect(shown?.parameters?.map(({ id }) => id)).toEqual(
-			readCatalogParameters(node).map(({ id }) => id)
+		// The branch height shows only while the tower grows; the canonical study does not.
+		const live = readCatalogParameters(node).filter(
+			({ id }) => node.op !== 'grow-along-axis' || id !== 'branchStoreys'
 		);
+		expect(shown?.parameters?.map(({ id }) => id)).toEqual(live.map(({ id }) => id));
 		expect(shown?.label).not.toMatch(/[[\]{}"]/);
 	}
 	expect(graph.nodes.find(({ op }) => op === 'body-placement')?.label).toBe(`Body ${owner}`);

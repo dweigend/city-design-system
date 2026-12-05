@@ -1,6 +1,5 @@
 import type { GraphDoc, GraphEdge, GraphInputs, GraphNode } from '../../core/dataflow';
 import type { ModuleBody } from '../../domain/module-body';
-import { spanReach } from '../../domain/module-connection';
 import type { GravityResult } from '../../domain/structure';
 import type { ConnectionLayout } from '../architecture-connections';
 import type { ArchitectureSite } from '../architecture-site';
@@ -12,7 +11,13 @@ import { createArchitecturePipelineDoc, readArchitectureGraph } from './pipeline
 import { pierceRecipe, type PierceStudyParams } from './pierce-study';
 import { shellAddress, shellRecipe, type ShellStudyParams } from './shell-study';
 import { sinkAddress, sinkRecipe, type SinkStudyParams } from './sink-study';
-import { defaultSpanMode, spanAddress, spanRecipe, type SpanStudyParams } from './span-study';
+import {
+	defaultSpanMode,
+	readDefaultReach,
+	spanAddress,
+	spanRecipe,
+	type SpanStudyParams
+} from './span-study';
 import { studyVersion, type SelectedStudySpan } from './study-recipe';
 import { readStudySite } from './study-site';
 import { randomHouseConfigRevision, readHouseSeed, type RandomHouse } from './random-house';
@@ -183,7 +188,8 @@ export function readSinkStudy(seed: number, params: SinkStudyParams) {
 
 /** Resolves the span ensemble and selects ports on the placed bodies. */
 export function readSpanStudy(seed: number, params: SpanStudyParams = {}) {
-	const { mode = defaultSpanMode, maxSpanM = spanReach.default, blocked = false } = params;
+	const { mode = defaultSpanMode, blocked = false } = params;
+	const maxSpanM = params.maxSpanM ?? readDefaultReach(blocked);
 	const result = run(seed, spanRecipe, { mode, maxSpanM, blocked }, spanAddress, mode !== 'off');
 	return { ...result, mode, maxSpanM, frames: result.layout.frames };
 }

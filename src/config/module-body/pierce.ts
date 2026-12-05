@@ -73,11 +73,12 @@ export const pierceSettings = defineSettings({
 		rationale: 'Most guests pierce; some stay visible inside the shell.'
 	},
 	pierceProtrusionRange: {
-		value: [0.2, 0.32, 0.45],
+		value: [0.22, 0.32, 0.45],
 		unit: 'ratio',
 		meaning: 'Minimum, default and maximum protrusion as a share of the guest length',
 		principle: 'FORM-15',
-		rationale: 'From a stub past the collar to almost half the guest outside.'
+		rationale:
+			'From a stub past the collar to almost half the guest outside. Below 0.22 the end face of a narrow tower guest crowds its plate, and the rule finds no pierce on some seeds (#300).'
 	},
 	pierceProtrusionStep: {
 		value: 0.01,

@@ -11,6 +11,7 @@
 	import {
 		pierceCores,
 		pierceSelections,
+		readPierceBearing,
 		readPierceStudy,
 		type PierceCore,
 		type PierceSelection,
@@ -44,13 +45,20 @@
 	);
 	const fit: ViewFit | undefined = $derived(
 		study && {
-			bearing: shellStudyDefaults.shellStudyBearingRad,
+			bearing: readPierceBearing(study.guests),
 			elevation: shellStudyDefaults.shellStudyElevationRad,
 			fill: shellStudyDefaults.shellStudyFit,
 			focus: bounds(study.geometry.faces.flatMap(({ outerM }): Vec3[] => [...outerM]))
 		}
 	);
 	const pierced = $derived(study?.guests.filter((guest) => guest.pierces).length ?? 0);
+	// A chosen facet count whose plates leave no room for a pierce falls back to wider plates.
+	const requestedFacets = $derived(facets ?? params.facets);
+	const facetNote = $derived(
+		study && requestedFacets !== undefined && requestedFacets !== study.choices.facets
+			? ` · ${requestedFacets} facets leave no plate for a pierce`
+			: ''
+	);
 	const range = bodyPierceDefaults.protrusion;
 	const group: InspectorGroup = $derived({
 		id: 'pierce',
@@ -138,7 +146,7 @@
 				<p role="status">
 					{result.error ??
 						(study
-							? `${study.core} core · ${study.choices.facets} facets · ${pierced} of ${study.guests.length} guests pierce`
+							? `${study.core} core · ${study.choices.facets} facets · ${pierced} of ${study.guests.length} guests pierce${facetNote}`
 							: '')}
 				</p>
 			</SidebarSection>

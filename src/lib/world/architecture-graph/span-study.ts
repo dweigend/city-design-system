@@ -15,7 +15,7 @@ import { TerrainGrid } from '../../domain/terrain-grid';
 import { addressSpaceOp, type AddressSpaceParameters } from './address-space';
 import type { PlanInput } from '../architecture-site';
 import { seededStudyOp, studyDraw } from './study-recipe';
-const version = '2';
+const version = '3';
 const drawVersion = '1';
 export const spanModes = ['off', 'deck', 'tube', 'stair'] as const;
 /** The study opens on a visible deck, so its operation shows at first sight (#267). */
@@ -68,9 +68,22 @@ function planAt(seed: number, pitch: number): PlanInput {
 	};
 }
 
+/** The reach the study opens with. The blocked fixture keeps its fixed run past the blocker bay,
+ * so it opens on the stock reach. */
+export function readDefaultReach(blocked = false) {
+	return blocked ? spanReach.default : defaults.spanStudyReachDefaultM;
+}
+
+/** The pair stands as far apart as the reach allows, so the bridge follows the reach control
+ * (#300), but never closer than two turned volumes can stand. */
+function readSpanGap(reach: number) {
+	return Math.max(defaults.spanStudyMinGapM, reach * defaults.spanStudyReachShare);
+}
+
 function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 	const seed = context.runKey.seed;
 	const { mode = defaultSpanMode, blocked = false } = params;
+	const reach = params.maxSpanM ?? readDefaultReach(blocked);
 	const draw = (field: string, subject = siteId) => studyDraw(context, drawVersion, field, subject);
 	const wing = draw('extra wing').number() < defaults.spanStudyOptionalBodyChance;
 	const records = new Map([
@@ -119,7 +132,7 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 		if (!extent) throw new RangeError(`Missing study body ${id}`);
 		const pivotM = readLoopCenter([extent.min, extent.max]);
 		const halfSizeX = half * (extent.max[0] - extent.min[0]);
-		const gap = blocked ? defaults.spanStudyBlockedGapM : defaults.spanStudyGapM;
+		const gap = blocked ? defaults.spanStudyBlockedGapM : readSpanGap(reach);
 		const spacing = blocked ? pitch + pitch : pitch;
 		const dx =
 			id === 'blocker' || id === 'wing' ? datum : side * (halfSizeX + half * (gap - spacing));
@@ -137,7 +150,7 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 			landingM: datum + (extent.max[2] - extent.min[2]) * half - spanStock.landingLiftM
 		};
 	});
-	const spanSettings = { mode, maxSpanM: params.maxSpanM ?? spanReach.default };
+	const spanSettings = { mode, maxSpanM: reach };
 	return {
 		plan,
 		occupancy,

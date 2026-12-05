@@ -43,11 +43,29 @@ export const spanStudySettings = defineSettings({
 		meaning: 'Seeded horizontal shift off the nominal alignment',
 		principle: 'GRID-10'
 	},
-	spanStudyGapM: {
-		value: 4.35,
+	spanStudyReachDefaultM: {
+		value: 5,
 		unit: 'm',
-		meaning: 'Nominal bridge gap between paired faces',
-		principle: 'FORM-5'
+		meaning: 'Maximum reach the span study opens with',
+		principle: 'FORM-5',
+		rationale:
+			'Opens on the 4.35 m bridge gap of #233 and leaves the upper half of the reach control to widen it.'
+	},
+	spanStudyReachShare: {
+		value: 0.87,
+		unit: 'ratio',
+		meaning: 'Bridge gap between paired faces as a share of the maximum reach',
+		principle: 'FORM-5',
+		rationale:
+			'The pair stands as far apart as the reach allows, so every reach draws its own bridge; the rest absorbs the seeded yaw and shift of the faces.'
+	},
+	spanStudyMinGapM: {
+		value: 2,
+		unit: 'm',
+		meaning: 'Narrowest bridge gap between paired faces',
+		principle: 'FORM-5',
+		rationale:
+			'Two volumes turned by the largest seeded yaw keep clear of each other; a shorter reach than this gap leaves the pair unbridged.'
 	},
 	spanStudyStairRiseM: {
 		value: 0.85,

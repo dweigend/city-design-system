@@ -200,17 +200,28 @@ function readChoiceLabel(value: string) {
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Limits the study applies to node parameters: the address height its cell budget allows. */
-export type ParameterLimits = Readonly<{ storeyCap?: number }>;
+/** Limits the study applies to node parameters: the address height its cell budget allows and
+ * the parameters it fixes, as `op/parameter`. */
+export type ParameterLimits = Readonly<{ storeyCap?: number; fixed?: ReadonlySet<string> }>;
+
+/** Whether a parameter changes the picture in the node's current state: the branch height
+ * shapes only a growing tower (#296). */
+function isLive(node: GraphNode, id: string) {
+	return !(node.op === 'grow-along-axis' && id === 'branchStoreys' && !record(node.params).steps);
+}
 
 /** The editable parameters of one document node, as the operation registry describes them.
- * Choices the sidebar names keep its labels; the address height stops at the study's cap. */
+ * Choices the sidebar names keep its labels; the address height stops at the study's cap.
+ * Parameters the study fixes, or that cannot change the picture now, are left out. */
 export function readNodeParameters(
 	node: GraphNode,
 	choices: ParameterChoices = {},
-	{ storeyCap }: ParameterLimits = {}
+	{ storeyCap, fixed }: ParameterLimits = {}
 ): GraphEditorParameter[] {
-	return readCatalogParameters(node).map((parameter): GraphEditorParameter => {
+	const shown = readCatalogParameters(node).filter(
+		({ id }) => isLive(node, id) && !fixed?.has(`${node.op}/${id}`)
+	);
+	return shown.map((parameter): GraphEditorParameter => {
 		const { id, label } = parameter;
 		if (parameter.kind === 'boolean')
 			return { id, label, kind: 'boolean', value: parameter.value as boolean };

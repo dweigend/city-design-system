@@ -13,7 +13,7 @@
 	import { studyInputs } from '../study-model.svelte';
 	import { latticeItems } from '../study-controls';
 	import { SpecimenStudy } from './specimen-study.svelte';
-	import type { StudySpecimen } from './specimen';
+	import { specimenFixedParameters, type StudySpecimen } from './specimen';
 
 	let { specimen }: { specimen: StudySpecimen } = $props();
 
@@ -66,6 +66,8 @@
 						diagnostics={study.diagnostics}
 						inputControls={{}}
 						{choices}
+						fixed={specimenFixedParameters}
+						validate={(next: GraphDoc) => study.isValid(next)}
 						{portalTo}
 						onDoc={(next: GraphDoc) => (study.doc = next)}
 					/>
