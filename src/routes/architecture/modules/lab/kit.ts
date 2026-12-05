@@ -328,6 +328,20 @@ export class Builder {
 		return this;
 	}
 
+	/** Many flat quads merged into one mesh; each quad [a,b,c,d] is wound to face along normal n. */
+	quads(list: readonly (readonly [Vec3, Vec3, Vec3, Vec3, Vec3])[], look: Look) {
+		const positions: number[] = [];
+		const indices: number[] = [];
+		for (const [a, b, c, d, n] of list) {
+			const k = positions.length / 3;
+			positions.push(...a, ...b, ...c, ...d);
+			const flip = dot(cross(sub(b, a), sub(c, a)), n) < 0;
+			indices.push(...(flip ? [k, k + 2, k + 1, k, k + 3, k + 2] : [k, k + 1, k + 2, k, k + 2, k + 3]));
+		}
+		if (positions.length) this.add({ kind: 'mesh', positions, indices }, look, 0.2);
+		return this;
+	}
+
 	bounds(pad = 1): Bounds3 {
 		const min: [number, number, number] = [Infinity, Infinity, Infinity];
 		const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
@@ -375,9 +389,10 @@ export function arc(r: number, n: number, from = 0, to = Math.PI): Vec2[] {
 export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const scale = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
-const norm = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
-const unit = (a: Vec3) => scale(a, 1 / (norm(a) || 1));
-const cross = (a: Vec3, b: Vec3): Vec3 => [
+export const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const norm = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
+export const unit = (a: Vec3) => scale(a, 1 / (norm(a) || 1));
+export const cross = (a: Vec3, b: Vec3): Vec3 => [
 	a[1] * b[2] - a[2] * b[1],
 	a[2] * b[0] - a[0] * b[2],
 	a[0] * b[1] - a[1] * b[0]
