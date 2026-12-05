@@ -92,7 +92,7 @@ export type GraphNode = Readonly<{
 /** One writer from an output port to an input port. */
 export type GraphEdge = Readonly<{ id: string; from: Endpoint; to: Endpoint }>;
 
-/** A named external input bound to a specific node port. */
+/** A named external input bound to a specific node port. One ID may feed several ports. */
 export type GraphInputSpec = Readonly<{ id: string; to: Endpoint; kind?: string }>;
 
 /** Versioned graph wiring and parameters. Nodes, edges, and input declarations are unordered. */

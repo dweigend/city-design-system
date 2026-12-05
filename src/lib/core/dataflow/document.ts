@@ -1,4 +1,4 @@
-import type { Endpoint, GraphDoc, GraphDocErrorCode, GraphFailure } from './types';
+import type { Endpoint, GraphDoc, GraphDocErrorCode, GraphFailure, GraphInputSpec } from './types';
 
 export function compareText(a: string, b: string): number {
 	return a < b ? -1 : Number(a !== b);
@@ -199,6 +199,16 @@ export function ordered<T extends { id: string }>(entries: readonly T[]): T[] {
 	return [...entries].sort((a, b) => compareText(a.id, b.id));
 }
 
+/** Input declarations by ID, then by target, so a fanned-out input encodes canonically. */
+export function orderedInputs(inputs: readonly GraphInputSpec[]): GraphInputSpec[] {
+	return [...inputs].sort(
+		(a, b) =>
+			compareText(a.id, b.id) ||
+			compareText(a.to.node, b.to.node) ||
+			compareText(a.to.port, b.to.port)
+	);
+}
+
 export function encodeGraphDoc(doc: GraphDoc): string {
 	const parsed = readGraphDoc(doc);
 	if (!parsed.ok) throw new TypeError(parsed.message);
@@ -210,6 +220,6 @@ export function encodeValidatedDoc({ nodes, edges, inputs, ...rest }: GraphDoc):
 		...rest,
 		nodes: ordered(nodes),
 		edges: ordered(edges),
-		...(inputs && { inputs: ordered(inputs) })
+		...(inputs && { inputs: orderedInputs(inputs) })
 	});
 }

@@ -1,4 +1,4 @@
-import { ordered, readGraphDoc } from './document';
+import { ordered, orderedInputs, readGraphDoc } from './document';
 import { createReadyHeap } from './ready-heap';
 import type {
 	Endpoint,
@@ -99,11 +99,16 @@ function bindEdges(doc: GraphDoc, nodes: ReadonlyMap<string, PlannedNode>) {
 }
 
 function bindInputs(doc: GraphDoc, nodes: ReadonlyMap<string, PlannedNode>) {
-	const ids = new Set<string>();
-	for (const { id, to, kind } of ordered(doc.inputs ?? [])) {
+	// One input ID may feed several ports, but each port once and always with one kind.
+	const kinds = new Map<string, string | undefined>();
+	const targets = new Set<string>();
+	for (const { id, to, kind } of orderedInputs(doc.inputs ?? [])) {
 		const address = { inputId: id, nodeId: to.node, port: to.port };
-		if (ids.has(id)) return error('duplicate-input', 'Duplicate graph input ID', address);
-		ids.add(id);
+		const key = JSON.stringify([id, to.node, to.port]);
+		if (targets.has(key) || (kinds.has(id) && kinds.get(id) !== kind))
+			return error('duplicate-input', 'Duplicate graph input ID', address);
+		targets.add(key);
+		kinds.set(id, kind);
 		const target = nodes.get(to.node);
 		if (!target) return error('dangling-endpoint', 'Unknown input target node', address);
 		const failure = bind(target, { port: to.port, external: id }, kind, address);

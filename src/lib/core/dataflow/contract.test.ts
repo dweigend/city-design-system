@@ -61,6 +61,29 @@ test('graph documents round-trip canonically and reject non-JSON parameters at t
 	}
 });
 
+test('one external input feeds several ports and encodes canonically', () => {
+	const fanned: GraphDoc = {
+		...doc,
+		nodes: [...doc.nodes, { id: 'c', op: 'add', params: { by: 1 } }],
+		inputs: [
+			{ id: 'initial', to: { node: 'c', port: 'number' }, kind: 'number' },
+			...doc.inputs
+		],
+		outputs: { ...doc.outputs, side: { node: 'c', port: 'sum' } }
+	};
+	const result = createGraphEvaluator(registry).evaluateGraph(fanned, {
+		inputs: { initial: { revision: 'fixed', value: 2 } }
+	});
+	expect(result).toMatchObject({ ok: true, value: { outputs: { sum: 10, side: 3 } } });
+	const reversed = { ...fanned, inputs: [...fanned.inputs].reverse() };
+	expect(encodeGraphDoc(reversed)).toBe(encodeGraphDoc(fanned));
+	const conflicting = { ...fanned, inputs: [{ ...fanned.inputs[0], kind: 'text' }, doc.inputs[0]] };
+	expect(resolveGraph(conflicting, registry)).toMatchObject({
+		ok: false,
+		code: 'duplicate-input'
+	});
+});
+
 test('graph validation addresses bad wiring, operations and port kinds', () => {
 	const edge = doc.edges[0];
 	const input = doc.inputs[0];
