@@ -1,0 +1,31 @@
+name: Bug report
+description: Report a reproducible defect in the design bible, library, or sandbox.
+labels: [bug]
+body:
+  - type: dropdown
+    id: lane
+    attributes:
+      label: Affected lane
+      options:
+        - rebuild
+        - main
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the page or module, commit or version, and any seed or saved state needed.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Environment and evidence
+      description: Add relevant browser, device, renderer, errors, or screenshots.

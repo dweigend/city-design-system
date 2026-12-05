@@ -1,0 +1,29 @@
+name: Work package
+description: Define a bounded package with one goal and a verifiable result.
+labels: [work-package, rebuild]
+body:
+  - type: input
+    id: goal
+    attributes:
+      label: Goal
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Name the affected pages or modules, dependencies, and boundaries.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: State observable results and the checks that will demonstrate them.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Design rules and references
+      description: Include relevant principle IDs and the approved reference image for visual work.
