@@ -80,7 +80,8 @@ test('a version 3 address checkpoint lacking the basement level is rejected', ()
 test.each([
 	['2', 'the line hierarchy'],
 	['3', 'the lattice-following frame'],
-	['4', 'span support load paths']
+	['4', 'span support load paths'],
+	['6', 'physical placement bearings']
 ])('a version %s bearing checkpoint from before %s is rejected (PD-11)', (version) => {
 	const doc = createArchitecturePipelineDoc({ addressSpace, suggestions: false, system: 'frame' });
 	const current = addressSpaceOp.run(plan, addressSpace);
@@ -97,7 +98,7 @@ test.each([
 		}
 	};
 	const bear = required(architecturePipelineRegistry.get('bear'), 'bear operation');
-	expect(bear.version).toBe('6');
+	expect(bear.version).toBe('7');
 	const legacy = createGraphEvaluator(
 		createOpRegistry(
 			architecturePipelineRegistry.ids.map((id) =>

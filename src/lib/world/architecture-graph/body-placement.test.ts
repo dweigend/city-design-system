@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
 import { createGraphEvaluator, createOpRegistry, type Op } from '../../core/dataflow';
-import { bounds, measureOffsetDot, size } from '../../core/geometry';
+import { bounds, measureOffsetDot, size, type Vec3 } from '../../core/geometry';
+import { buildBoxPolyhedron } from '../../domain/city-volume';
+import type { StructureSite } from '../architecture-structure';
 import { required } from '../../core/invariant';
 import {
 	bodyPlacementDefaults,
+	fitModuleBody,
 	type BodyPlacementParameters,
 	type ModuleBody
 } from '../../domain/module-body';
@@ -17,6 +20,7 @@ import {
 	type BodyModelGeometry
 } from './index';
 import { connectionExample, pipelineExample } from './example';
+import { createSpanSeat } from './span-supports';
 
 const identity = { ...bodyPlacementDefaults, body: 'm1' } satisfies BodyPlacementParameters;
 const partial = {
@@ -329,4 +333,118 @@ test.each([
 			}
 		})
 	).toMatchObject(expected);
+});
+
+test('frame rejects fitted body geometry with a readable diagnostic', () => {
+	const { doc, options } = readExample();
+	const frame = {
+		...doc,
+		nodes: doc.nodes.map((node) =>
+			node.op === 'bear' ? { ...node, params: { system: 'frame' } } : node
+		)
+	};
+	expect(readArchitectureGraph(createBodyPlacementDoc(frame, [identity]), options).ok).toBe(true);
+	expect(readArchitectureGraph(createBodyPlacementDoc(frame, [partial]), options)).toMatchObject({
+		ok: false,
+		code: 'invalid-bearing-layout',
+		message: 'Frame uses shared lattice joints. Choose Stack to use a fitted body. Body: m1.'
+	});
+});
+
+function placementFixture() {
+	const { evaluation } = readExample();
+	const { structureSite: site } = evaluation.nodes['occupied-site'] as {
+		structureSite: StructureSite;
+	};
+	const place = required(architecturePipelineRegistry.get('placed-site'), 'placed-site');
+	const bear = required(architecturePipelineRegistry.get('bear'), 'bear');
+	return { site, place, bear };
+}
+
+function obstacle(body: string, seatM: Vec3, cell: string) {
+	const [x, y, z] = seatM;
+	const radius = 0.1;
+	const footM: Vec3 = [x, y, z - radius];
+	const material = {
+		body,
+		facesM: buildBoxPolyhedron([x - radius, y - radius, z - radius], [x + radius, y + radius, z])
+	};
+	const seat = createSpanSeat(body, 'seat', cell, seatM);
+	const bearing = createSpanSeat(body, 'foot', cell, footM);
+	return {
+		span: {
+			owner: body,
+			link: {
+				id: body,
+				role: 'deck',
+				ends: [
+					{ module: body, socket: 'seat' },
+					{ module: body, socket: 'foot' }
+				],
+				contactsM: [seatM, footM]
+			},
+			axis: [1, 0],
+			material: [material],
+			supports: []
+		} as const,
+		support: {
+			id: body,
+			owner: body,
+			seat,
+			bearing,
+			material,
+			contacts: [seatM, footM],
+			patchM: material.facesM[0],
+			ground: false
+		} as const
+	};
+}
+
+test.each(['span', 'support'] as const)(
+	'publication tests a fitted body against %s material',
+	(kind) => {
+		const { site, place } = placementFixture();
+		const [first, ...others] = site.bodies;
+		const fitted = fitModuleBody(first, partial);
+		const { min, max } = required(
+			bounds(fitted.patches.flatMap(({ inset }) => inset)),
+			'body extent'
+		);
+		const [x, y, z] = min.map((value, i) => (value + max[i]) / 2);
+		const { span, support } = obstacle(kind, [x, y, z], fitted.cells[0]);
+		const state = {
+			bodies: [fitted, ...others],
+			placed: [fitted.id],
+			...(kind === 'span' ? { spans: [span] } : { supports: [support] })
+		};
+		const result = place.run({ site, state });
+		expect(result.ok ? 'accepted' : result.message).toBe(`Final bodies m1 and ${kind} overlap`);
+	}
+);
+
+test('frame rejects added span material crossing a lattice member', () => {
+	const { site, place, bear } = placementFixture();
+	const base = bear.run({ site, connections: [] }, { system: 'frame' });
+	if (!base.ok) throw new Error(base.message);
+	const member = required(
+		base.value.graph.members.find(({ role }) => role === 'column'),
+		'frame column'
+	);
+	const [a, b] = [member.from, member.to].map(
+		(id) =>
+			required(
+				base.value.graph.joints.find((joint) => joint.id === id),
+				'frame joint'
+			).position
+	);
+	const middle: Vec3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+	const { span } = obstacle('span', middle, site.bodies[0].cells[0]);
+	const published = place.run({ site, state: { bodies: site.bodies, placed: [], spans: [span] } });
+	if (!published.ok) throw new Error(published.message);
+	const input = { site: published.value.structureSite, connections: [] };
+	expect(bear.run(input, { system: 'stack' }).ok).toBe(true);
+	const result = bear.run(input, { system: 'frame' });
+	expect(result.ok ? 'accepted' : result.message).toBe(
+		`Final body span overlaps frame member ${member.id}`
+	);
 });

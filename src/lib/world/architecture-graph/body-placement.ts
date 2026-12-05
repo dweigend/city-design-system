@@ -1,3 +1,4 @@
+import { readBodyMaterials } from './body-materials';
 import { readPlacementConflict } from './placement-clearance';
 import { bodyKeys, type BodyOperation } from './body-access';
 import type { Op } from '../../core/dataflow';
@@ -10,6 +11,7 @@ import {
 	type ModuleBody,
 	type CutPortRecord,
 	type SinkMaterial,
+	type SinkSolid,
 	type ResolvedBodyFrame
 } from '../../domain/module-body';
 import { readSpanFooting, readSupportLink, type ResolvedSpanSupport } from './span-supports';
@@ -322,11 +324,32 @@ function readGeometry(state: BodyState): BodyModelGeometry {
 
 type PublishInput = Readonly<{ site: StructureSite; state: BodyState }>;
 
-function publishSite(site: StructureSite, state: BodyState) {
+function readAttachments(state: BodyState): SinkSolid[] {
+	return [
+		...readShellMaterials(state.shells),
+		...(state.spans?.flatMap(({ material, supports }) => [
+			...material,
+			...supports.map((support) => support.material)
+		]) ?? []),
+		...(state.supports?.map(({ material }) => material) ?? [])
+	];
+}
+
+function publishSite(
+	site: StructureSite,
+	state: BodyState,
+	attachments: readonly SinkSolid[] = readAttachments(state)
+) {
 	const { bodies, supports: authored, cutPorts } = state;
 	const supports = readAllSupports(state);
+	const inserted = state.bodies.filter(({ inserted }) => inserted);
+	const placementSolids = [
+		...(inserted.length ? readBodyMaterials({ ...state, bodies: inserted }) : []),
+		...attachments
+	];
 	return {
 		...site,
+		...(placementSolids.length && { placementSolids }),
 		bodies,
 		...(cutPorts && { cutPorts }),
 		...(supports.length && {
@@ -341,8 +364,8 @@ function publishSite(site: StructureSite, state: BodyState) {
 	};
 }
 
-function publish({ site, state }: PublishInput) {
-	const placedSite = publishSite(site, state);
+function publish({ site, state }: PublishInput, attachments: readonly SinkSolid[]) {
+	const placedSite = publishSite(site, state, attachments);
 	return {
 		structureSite: placedSite,
 		connectionSite: placedSite,
@@ -353,7 +376,7 @@ function publish({ site, state }: PublishInput) {
 
 export const placedSiteOp = {
 	id: 'placed-site' as const,
-	version: '4',
+	version: '5',
 	ports: {
 		inputs: ['site', 'state'],
 		outputs: ['structureSite', 'connectionSite', 'bodies', 'geometry']
@@ -369,12 +392,9 @@ export const placedSiteOp = {
 	},
 	run(input) {
 		try {
-			const conflict = readPlacementConflict(
-				input.site,
-				input.state,
-				readShellMaterials(input.state.shells)
-			);
-			return conflict ? invalid(conflict) : { ok: true, value: publish(input) };
+			const attachments = readAttachments(input.state);
+			const conflict = readPlacementConflict(input.site, input.state, attachments);
+			return conflict ? invalid(conflict) : { ok: true, value: publish(input, attachments) };
 		} catch (error) {
 			if (!(error instanceof RangeError)) throw error;
 			return invalid(error.message);

@@ -5,6 +5,7 @@ import type { Occupancy } from '../../domain/module-body';
 import type { FittedConnection } from '../../domain/module-connection';
 import { runGravity, type GravityResult } from '../../domain/structure';
 import { frame } from './frame';
+
 import { stack } from './stack';
 import type { BearingLayout, StructuralSystem, StructureSite } from './systems';
 
@@ -22,6 +23,8 @@ export type {
 	/** Addressed lattice, occupation and bodies on which a system operates. */
 	StructureSite
 } from './systems';
+
+export { readFittedGroundContact } from './frame-bearings';
 
 const catalog = createCatalog<StructuralSystem>({ rows: [frame, stack] });
 

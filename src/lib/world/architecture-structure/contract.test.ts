@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
+import { required } from '../../core/invariant';
 import { createAddressSpace, readBayCells, readNeighbors } from '../../domain/address-space';
+import { bodyPlacementDefaults, fitModuleBody, type ModuleBody } from '../../domain/module-body';
 import { architectureConnections } from '../architecture-connections';
 import { antiprismSite, example, squareSite, structureSite } from './example';
 import { readLoadPath, structuralSystems } from './index';
@@ -201,4 +203,99 @@ test('stack reports a floating bearing cycle as unsupported without zero-length 
 	const symmetric = readLoadPath('stack', structureSite(site, mutualGround), []);
 	expect([...symmetric.unsupported]).toEqual([]);
 	expect(symmetric.gravity.reactedKN).toBeCloseTo(symmetric.gravity.appliedKN);
+});
+
+test.each([0.5, -0.5])('grounded box offset by %s m loses its ground bearing', (offsetZ) => {
+	const site = squareSite('box');
+	const ground = required(site.space.cells.find(({ level }) => level === 0), 'ground cell');
+	const modules = structureSite(site, new Map([[ground.id, 'lower']]));
+	const body = fitModuleBody(
+		modules.bodies[0],
+		{ ...bodyPlacementDefaults, body: 'lower', frame: 'offset' },
+		{ frame: 'offset', originM: [0, 0, offsetZ], yawRad: 0 }
+	);
+	const loadPath = readLoadPath('stack', { ...modules, bodies: [body] }, []);
+	expect([...loadPath.unsupported]).toEqual(['lower']);
+	expect(loadPath.gravity.reactedKN).toBe(0);
+});
+
+test.each(['box', 'cell-union'] as const)(
+	'half height leaves the upper of two stacked boxes without a bearing (%s)',
+	(profile) => {
+		const site = squareSite('box');
+		const ground = required(site.space.cells.find(({ level }) => level === 0), 'ground cell');
+		const upper = required(
+			site.space.cells.find(
+				({ level, planCells }) => level === 1 && planCells[0] === ground.planCells[0]
+			),
+			'upper cell'
+		);
+		const modules = structureSite(
+			site,
+			new Map([
+				[ground.id, 'lower'],
+				[upper.id, 'upper']
+			])
+		);
+		const fit = (body: ModuleBody) =>
+			body.id === 'upper'
+				? fitModuleBody(body, {
+						...bodyPlacementDefaults,
+						body: body.id,
+						profile,
+						fill: [1, 1, 0.5]
+					})
+				: body;
+		const fitted = { ...modules, bodies: modules.bodies.map(fit) };
+		const { connections } = architectureConnections.connect(
+			{ site: fitted, placed: [] },
+			{ suggestions: true }
+		);
+		const loadPath = readLoadPath('stack', fitted, connections);
+		expect([...loadPath.unsupported]).toEqual(['upper']);
+		expect(loadPath.gravity.unreactedKN).toBeGreaterThan(0);
+		expect(connections.some(({ fit }) => fit.role === 'load')).toBe(false);
+	}
+);
+
+test('a fitted ground body clear of its bearing footprint has no nominal reaction', () => {
+	const site = squareSite('box');
+	const ground = required(site.space.cells.find(({ level }) => level === 0), 'ground cell');
+	const modules = structureSite(site, new Map([[ground.id, 'lower']]));
+	const body = fitModuleBody(
+		modules.bodies[0],
+		{ ...bodyPlacementDefaults, body: 'lower', frame: 'offset' },
+		{ frame: 'offset', originM: [6, 0, 0], yawRad: 0 }
+	);
+	expect([...readLoadPath('stack', { ...modules, bodies: [body] }, []).unsupported]).toEqual([
+		'lower'
+	]);
+});
+
+test('a fitted upper floor bears on a roof across a strip outside the floor centre', () => {
+	const site = squareSite('box');
+	const ground = required(site.space.cells.find(({ level }) => level === 0), 'ground cell');
+	const upper = required(
+		site.space.cells.find(
+			({ level, planCells }) => level === 1 && planCells[0] === ground.planCells[0]
+		),
+		'upper cell'
+	);
+	const modules = structureSite(
+		site,
+		new Map([
+			[ground.id, 'lower'],
+			[upper.id, 'upper']
+		])
+	);
+	const bodies = modules.bodies.map((body) =>
+		body.id === 'upper'
+			? fitModuleBody(
+					body,
+					{ ...bodyPlacementDefaults, body: body.id, frame: 'offset' },
+					{ frame: 'offset', originM: [3, 0, 0], yawRad: 0 }
+				)
+			: body
+	);
+	expect([...readLoadPath('stack', { ...modules, bodies }, []).unsupported]).toEqual([]);
 });

@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../core/geometry';
 import type { Part } from '../../core/object';
-import type { CutPortRecord } from '../../domain/module-body';
+import type { CutPortRecord, SinkSolid } from '../../domain/module-body';
 import type {
 	JointLoad,
 	MemberGraph,
@@ -46,6 +46,8 @@ export type StructureSite = Readonly<{
 	occupancy: Occupancy;
 	bodies: readonly ModuleBody[];
 	cutPorts?: readonly CutPortRecord[];
+	/** Final material added beyond the occupied infill, for clearance against the frame. */
+	placementSolids?: readonly SinkSolid[];
 	docks?: readonly ResolvedDockBearing[];
 	spanBearings?: readonly Readonly<{
 		id: string;

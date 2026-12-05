@@ -9,7 +9,6 @@ import {
 } from '../../core/geometry';
 import { readLoopCenter } from '../../domain/address-space';
 import {
-	hasLocalBodyFrame,
 	directBearingGapM,
 	readFacing,
 	type BodyPatch,
@@ -42,18 +41,36 @@ function roofHit({ inset, normal, holes }: BodyPatch, [x, y, z]: Vec3) {
 		: undefined;
 }
 
-function sinkContact(floor: BodyPatch, roof: BodyPatch) {
+function floorRange(patches: readonly BodyPatch[], surface: 'loop' | 'inset') {
+	const heights = patches.flatMap((patch) => patch[surface].map(([, , z]) => z));
+	return heights.length ? [Math.min(...heights), Math.max(...heights)] : undefined;
+}
+
+/** Tests the fitted floor against the ground and the original inset bearing seat.
+ * A floor can sit directly on the ground or on the stock clearance above it. */
+export function readFittedGroundContact(
+	placed: readonly BodyPatch[],
+	nominal: readonly BodyPatch[],
+	cell: string
+): boolean {
+	const isCellFloor = (patch: BodyPatch) =>
+		patch.cell === cell && readFacing(patch.normal) === 'floor';
+	const floors = placed.filter(isCellFloor);
+	const seats = nominal.filter(isCellFloor);
+	const floor = floorRange(floors, 'inset');
+	const ground = floorRange(seats, 'loop');
+	const seat = floorRange(seats, 'inset');
+	if (!floor || !ground || !seat) return false;
 	const tolerance = defaults.frameBearingToleranceM;
-	const z = roof.inset[0][2];
-	const gap = floor.inset[0][2] - z;
-	if (
-		gap < -tolerance ||
-		gap > directBearingGapM ||
-		floor.inset.some((point) => Math.abs(point[2] - floor.inset[0][2]) > tolerance) ||
-		roof.inset.some((point) => Math.abs(point[2] - z) > tolerance)
-	)
-		return undefined;
+	return (
+		floor.every((z, i) => z >= ground[i] - tolerance && z <= seat[i] + tolerance) &&
+		floors.some((patch) => seats.some((bearing) => hasContactArea(patch, bearing, bearing.loop)))
+	);
+}
+
+function hasContactArea(floor: BodyPatch, roof: BodyPatch, outer = roof.inset) {
 	const [x0, y0] = floor.inset[0];
+	const tolerance = defaults.frameBearingToleranceM;
 	const ring = (points: readonly Vec3[]) =>
 		points.map(([x, y]) => ({
 			x: Math.round((x - x0) / tolerance),
@@ -61,22 +78,40 @@ function sinkContact(floor: BodyPatch, roof: BodyPatch) {
 		}));
 	const overlap = intersect(
 		[ring(floor.inset), ...(floor.holes ?? []).map(ring)],
-		[ring(roof.inset), ...(roof.holes ?? []).map(ring)],
+		[ring(outer), ...(roof.holes ?? []).map(ring)],
 		FillRule.NonZero
 	);
-	return areaPaths(overlap) > 0 ? z : undefined;
+	return areaPaths(overlap) > 0;
 }
 
-/** Tests the centre of each physical floor patch against the highest eligible roof below it. */
+function isLevel({ inset }: BodyPatch) {
+	return inset.every(
+		(point) => Math.abs(point[2] - inset[0][2]) <= defaults.frameBearingToleranceM
+	);
+}
+
+function levelContact(floor: BodyPatch, roof: BodyPatch) {
+	const z = roof.inset[0][2];
+	const gap = floor.inset[0][2] - z;
+	if (gap < -defaults.frameBearingToleranceM || gap > directBearingGapM) return;
+	return hasContactArea(floor, roof) ? z : undefined;
+}
+
+function readContact(floor: BodyPatch, roof: BodyPatch, seat: Vec3, altered: boolean) {
+	if (isLevel(floor) && isLevel(roof)) return levelContact(floor, roof);
+	if (altered) return;
+	const height = roofHit(roof, seat);
+	return height !== undefined && hasContactArea(floor, roof) ? height : undefined;
+}
+
+/** Tests each physical floor patch against the highest eligible roof below it. */
 export function readFrameRests(
 	bodies: readonly ModuleBody[],
 	rests: readonly [string, string][],
 	grounded: ReadonlyMap<string, number>
 ): [string, string][] {
 	const framed = new Set(
-		bodies
-			.filter((body) => body.inserted || body.carved || hasLocalBodyFrame(body))
-			.map(({ id }) => id)
+		bodies.filter((body) => body.inserted || body.carved || body.placement).map(({ id }) => id)
 	);
 	if (!framed.size) return [...rests];
 	const altered = new Set(
@@ -101,16 +136,9 @@ export function readFrameRests(
 			let best: { id: string; height: number } | undefined;
 			for (const roof of roofs) {
 				if (roof.id === id) continue;
-				if (
-					(altered.has(id) || altered.has(roof.id)) &&
-					!nominal.has(JSON.stringify([id, roof.id])) &&
-					!declared.has(roof.id)
-				)
-					continue;
-				const height =
-					altered.has(id) || altered.has(roof.id)
-						? sinkContact(floor, roof.patch)
-						: roofHit(roof.patch, seat);
+				const cut = altered.has(id) || altered.has(roof.id);
+				if (cut && !nominal.has(JSON.stringify([id, roof.id])) && !declared.has(roof.id)) continue;
+				const height = readContact(floor, roof.patch, seat, cut);
 				if (height !== undefined && (!best || height > best.height)) best = { id: roof.id, height };
 			}
 			if (!best || (!changed && !framed.has(best.id))) continue;

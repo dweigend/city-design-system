@@ -359,11 +359,13 @@ export class ModuleStudy {
 	setLimited(from: number, to: number, step: number, build: (value: number) => GraphDoc) {
 		const next = build(to);
 		if (next === this.doc) return;
-		if (this.diagnostics.length || this.isValid(next)) {
+		const fits = (doc: GraphDoc) =>
+			this.isValid(this.system === 'frame' ? setStudyParameter(doc, 'system', 'stack') : doc);
+		if (this.diagnostics.length || fits(next)) {
 			this.doc = next;
 			return;
 		}
-		const value = limitNumberEdit(from, to, step, (candidate) => this.isValid(build(candidate)));
+		const value = limitNumberEdit(from, to, step, (candidate) => fits(build(candidate)));
 		if (value !== from) this.doc = build(value);
 	}
 

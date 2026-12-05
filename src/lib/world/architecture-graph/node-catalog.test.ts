@@ -50,11 +50,13 @@ test('parameters derive from the node itself, with defaults for unset or invalid
 	const frame = {
 		id: 'f',
 		op: 'body-frame',
-		params: { yawRad: Math.PI / 6, offsetM: [1, 2, 'x'] }
+		params: { yawRad: Math.PI / 6, offsetM: [1, 'x', 2] }
 	};
 	const values = Object.fromEntries(readNodeParameters(frame).map(({ id, value }) => [id, value]));
 	expect(values.yawRad).toBeCloseTo(30);
-	expect(values['offsetM.2']).toBe(bodyFrameRanges.offsetM.default);
+	expect(values['offsetM.0']).toBe(1);
+	expect(values['offsetM.1']).toBe(bodyFrameRanges.offsetM.default);
+	expect(values).not.toHaveProperty('offsetM.2');
 	expect(readNodeParameters({ id: 'g', op: 'gravity' })).toEqual([]);
 });
 

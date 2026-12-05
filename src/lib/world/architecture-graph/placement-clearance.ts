@@ -1,4 +1,8 @@
-import { hasLocalBodyFrame, moduleOccupancy, type SinkSolid } from '../../domain/module-body';
+import type { Vec3 } from '../../core/geometry';
+import { required } from '../../core/invariant';
+import { squareSegment } from '../../core/mesh';
+import { readMemberSection, type MemberGraph } from '../../domain/structure';
+import { moduleOccupancy, type SinkSolid } from '../../domain/module-body';
 import type { StructureSite } from '../architecture-structure';
 import { readBodyMaterials, type BodyMaterials } from './body-materials';
 import { boundSolid, solidsOverlap } from './solid-clearance';
@@ -10,7 +14,7 @@ export function readPlacementConflict(
 	attachments: readonly SinkSolid[]
 ) {
 	const changed = new Set(
-		state.bodies.filter((body) => body.inserted || hasLocalBodyFrame(body)).map(({ id }) => id)
+		state.bodies.filter((body) => body.inserted || body.placement).map(({ id }) => id)
 	);
 	if (!changed.size) return;
 	const solids = [...readBodyMaterials(state), ...attachments].map(({ body, facesM }) => ({
@@ -43,5 +47,31 @@ export function readPlacementConflict(
 		}
 		if (!moduleOccupancy.hasBuildingRights(site.site, crossed))
 			return `Missing building rights in slots crossed by ${body.id}`;
+	}
+}
+
+/** Checks added material against the selected lattice, excluding the existing occupied infill. */
+export function readFrameConflict(graph: MemberGraph, material: readonly SinkSolid[]) {
+	if (!material.length) return;
+	const joints = new Map(graph.joints.map(({ id, position }) => [id, position]));
+	const solids = material.map(({ body, facesM }) => ({ body, ...boundSolid(facesM) }));
+	for (const { id, from, to, section } of graph.members) {
+		const { positions, indices } = squareSegment(
+			required(joints.get(from), 'frame joint'),
+			required(joints.get(to), 'frame joint'),
+			readMemberSection(graph, section).widthM
+		);
+		const triangleSize = /* Exact arithmetic: a triangle has three vertices. */ 3;
+		const coordinates = /* Exact arithmetic: XYZ components in a mesh vertex. */ 3;
+		const point = (index: number): Vec3 => {
+			const offset = index * coordinates;
+			return [positions[offset], positions[offset + 1], positions[offset + 2]];
+		};
+		const faces: Vec3[][] = [];
+		for (let i = 0; i < indices.length; i += triangleSize)
+			faces.push(indices.slice(i, i + triangleSize).map(point));
+		const frame = boundSolid(faces);
+		const conflict = solids.find((solid) => solidsOverlap(solid, frame));
+		if (conflict) return `Final body ${conflict.body} overlaps frame member ${id}`;
 	}
 }

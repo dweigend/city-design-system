@@ -190,6 +190,11 @@ function isPrimary(
 export const frame: StructuralSystem = {
 	id: 'frame',
 	layout({ site, occupancy, bodies }) {
+		const fitted = bodies.find(({ placement }) => placement);
+		if (fitted)
+			throw new RangeError(
+				`Frame uses shared lattice joints. Choose Stack to use a fitted body. Body: ${fitted.id}.`
+			);
 		const { lattice } = site;
 		const index = readLatticeIndex(lattice);
 		const { memberIds, deckMembers, hasBasement } = readFrameMembers(site, index, occupancy);

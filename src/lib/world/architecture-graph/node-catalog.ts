@@ -304,7 +304,11 @@ const descriptions: readonly NodeDescription[] = [
 		}),
 		parameters: [
 			yaw(['yawRad'], 'Yaw'),
-			...perAxis('offsetM', 'Offset', bodyFrameRanges.offsetM, 'm')
+			...axes
+				.slice(0, -1)
+				.map((axis, index) =>
+					number(['offsetM', index], `Offset ${axis}`, bodyFrameRanges.offsetM, 'm')
+				)
 		],
 		subject: ({ frame }) => text(frame)
 	},

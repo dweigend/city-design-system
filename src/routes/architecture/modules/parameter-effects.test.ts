@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { study as frameAcceptance } from '../../../../scripts/config/local-frame-acceptance';
 import { study as pierceAcceptance } from '../../../../scripts/config/pierce-acceptance';
 import { study as shellAcceptance } from '../../../../scripts/config/shell-acceptance';
 import { study as sinkAcceptance } from '../../../../scripts/config/sink-acceptance';
+import { house as slotAcceptance } from '../../../../scripts/config/slot-body-acceptance';
 import { study as spanAcceptance } from '../../../../scripts/config/span-acceptance';
+import { generate as generateSlotBody } from '../../../../scripts/slot-body-acceptance';
 import type { GraphDoc } from '../../../lib/core/dataflow';
 import { bounds } from '../../../lib/core/geometry';
 import {
@@ -15,6 +18,7 @@ import {
 import { spanReach } from '../../../lib/domain/module-connection';
 import { structuralSystems } from '../../../lib/world/architecture-structure';
 import {
+	readArchitectureGraph,
 	readBodyPlacementEdit,
 	readFrameStudy,
 	readPierceStudy,
@@ -105,7 +109,9 @@ function drawModuleStudy(doc: GraphDoc, view: Partial<StudyView> = {}) {
 	return read;
 }
 
+const fittedStudy = setStudyParameter(canonical, 'system', 'stack');
 const opened = drawModuleStudy(canonical);
+const openedStack = drawModuleStudy(fittedStudy, { system: 'stack' });
 const target = readDefaultBody(opened.geometry.bodies);
 
 /** What the page does for a sidebar number: stop at the last valid value toward the request. */
@@ -154,8 +160,8 @@ describe('the open module study', () => {
 		);
 		expect(grounded.length).toBeGreaterThan(0);
 		for (const body of grounded) {
-			const { placement } = readBodyPlacementEdit(canonical, body.id);
-			const doc = createShapeEditDoc(canonical, body.id, placement, {
+			const { placement } = readBodyPlacementEdit(fittedStudy, body.id);
+			const doc = createShapeEditDoc(fittedStudy, body.id, placement, {
 				fill: [bodyPlacementRanges.fill.min, placement.fill[1], placement.fill[2]],
 				setbackM: placement.setbackM
 			});
@@ -171,16 +177,16 @@ describe('the open module study', () => {
 		'every Body and Frame control on the default target changes the picture within valid limits',
 		() => {
 			if (!target) throw new Error('Expected a default edit target');
-			const nodes = opened.run.graphNodes;
-			const edit = readBodyPlacementEdit(canonical, target.id, nodes);
+			const nodes = openedStack.run.graphNodes;
+			const edit = readBodyPlacementEdit(fittedStudy, target.id, nodes);
 			const { fill, setbackM } = edit.placement;
 			const shape = (axis: number) => (ratio: number) => {
 				const next: [number, number, number] = [...fill];
 				next[axis] = ratio;
-				return createShapeEditDoc(canonical, target.id, edit.placement, { fill: next, setbackM });
+				return createShapeEditDoc(fittedStudy, target.id, edit.placement, { fill: next, setbackM });
 			};
 			const frame = (change: Parameters<typeof createFrameEditDoc>[3]) =>
-				createFrameEditDoc(canonical, target, edit.frame, change, nodes);
+				createFrameEditDoc(fittedStudy, target, edit.frame, change, nodes);
 			const offset = (axis: number) => (metres: number) => {
 				const next: [number, number, number] = [0, 0, 0];
 				next[axis] = metres;
@@ -198,7 +204,7 @@ describe('the open module study', () => {
 					range: bodyPlacementRanges.setbackM,
 					from: setbackM,
 					build: (metres: number) =>
-						createShapeEditDoc(canonical, target.id, edit.placement, { fill, setbackM: metres })
+						createShapeEditDoc(fittedStudy, target.id, edit.placement, { fill, setbackM: metres })
 				},
 				{
 					label: 'Frame yaw',
@@ -213,12 +219,12 @@ describe('the open module study', () => {
 					build: offset(axis)
 				}))
 			];
-			const base = print(opened.drawables);
+			const base = print(openedStack.drawables);
 			for (const { label, range, from, build } of controls) {
 				const prints = [range.min, range.max].map((value) => {
 					const doc = setLimited(from, value, range.step, build);
 					expect(`${label} ${value}: ${readValid(doc)}`).toBe(`${label} ${value}: true`);
-					return [value, print(drawModuleStudy(doc).drawables)] as const;
+					return [value, print(drawModuleStudy(doc, { system: 'stack' }).drawables)] as const;
 				});
 				const moved = prints.filter(([, value]) => value !== base);
 				expect(`${label}: ${moved.length} of 2 ends change the picture`).not.toBe(
@@ -233,9 +239,9 @@ describe('the open module study', () => {
 		'every number on every graph node changes the picture between its valid ends',
 		() => {
 			if (!target) throw new Error('Expected a default edit target');
-			const nodes = opened.run.graphNodes;
-			const edit = readBodyPlacementEdit(canonical, target.id, nodes);
-			const shaped = createShapeEditDoc(canonical, target.id, edit.placement, {
+			const nodes = openedStack.run.graphNodes;
+			const edit = readBodyPlacementEdit(fittedStudy, target.id, nodes);
+			const shaped = createShapeEditDoc(fittedStudy, target.id, edit.placement, {
 				fill: [bodyPlacementRanges.fill.max - bodyPlacementRanges.fill.step, 1, 1],
 				setbackM: edit.placement.setbackM
 			});
@@ -273,7 +279,6 @@ describe('the open module study', () => {
 					'address-space/storeys',
 					'body-frame/offsetM.0',
 					'body-frame/offsetM.1',
-					'body-frame/offsetM.2',
 					'body-frame/yawRad',
 					'body-placement/fill.0',
 					'body-placement/fill.1',
@@ -469,4 +474,45 @@ describe('the body study sidebars', () => {
 		},
 		sweepMs
 	);
+});
+
+const frameVariants = [
+	[
+		'local frame',
+		frameAcceptance.frameChangeSeed,
+		(seed) => readFrameStudy(seed, { rule: 'maximum' })
+	],
+	['sink', sinkAcceptance.sinkChangeSeed, (seed) => readSinkStudy(seed, {})],
+	['span', spanAcceptance.spanChangeSeed, (seed) => readSpanStudy(seed)],
+	['shell', shellAcceptance.shellChangeSeed, (seed) => readShellStudy(seed)],
+	['pierce', pierceAcceptance.pierceChangeSeed, (seed) => readPierceStudy(seed, { core: 'tower' })]
+] as const satisfies readonly (readonly [
+	string,
+	number,
+	(seed: number) => Pick<ReturnType<typeof readFrameStudy>, 'doc' | 'inputs'>
+])[];
+
+test.each(frameVariants)(
+	'%s reports a fitted-body diagnostic when run under Frame',
+	(_, seed, run) => {
+		const { doc, inputs } = run(seed);
+		const frame = {
+			...doc,
+			nodes: doc.nodes.map((node) =>
+				node.op === 'bear' ? { ...node, params: { system: 'frame' } } : node
+			)
+		};
+		const result = readArchitectureGraph(frame, { seed, inputs });
+		expect(result.ok ? 'accepted' : [result.code, result.message]).toEqual([
+			'invalid-bearing-layout',
+			expect.stringContaining('Choose Stack to use a fitted body.')
+		]);
+	}
+);
+
+test('slot body reports a fitted-body diagnostic when run under Frame', () => {
+	const { min, max } = bodyPlacementRanges.fill;
+	expect(() =>
+		generateSlotBody(slotAcceptance.slotHouseChangeSeed, { fill: [min, max, max], system: 'frame' })
+	).toThrow('Choose Stack to use a fitted body.');
 });

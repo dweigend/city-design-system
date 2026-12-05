@@ -4,13 +4,17 @@ import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import { readLevelMatch } from '../../domain/city-volume';
 import {
-	hasLocalBodyFrame,
+	readBodyPatches,
 	readFacing,
 	type ModuleBody,
 	type Occupancy
 } from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
-import type { BearingLayout, StructureSite } from '../architecture-structure';
+import {
+	readFittedGroundContact,
+	type BearingLayout,
+	type StructureSite
+} from '../architecture-structure';
 
 /** Mirrors each occupied datum floor into its attached basement, with the same owner.
  * The basement is derived anew from the ground footprint after every occupancy edit. */
@@ -38,10 +42,17 @@ export function readFoundations(
 ): Part[] {
 	const { datumZ, levelHeightM } = lattice;
 	const parts: Part[] = [];
-	const framed = new Map(
+	const placed = new Map(
 		bodies
-			.filter((body) => body.inserted || hasLocalBodyFrame(body))
-			.map((body) => [body.id, Map.groupBy(body.patches, ({ cell }) => cell)])
+			.filter((body) => body.inserted || body.placement)
+			.map(({ id, cells, patches, placement }) => [
+				id,
+				{
+					patches,
+					floors: Map.groupBy(patches, ({ cell }) => cell),
+					nominal: placement ? readBodyPatches({ space, rights: [] }, cells) : undefined
+				}
+			])
 	);
 	const coveredFeet = frame && new Set<string>();
 	for (const id of occupancy.keys()) {
@@ -57,11 +68,12 @@ export function readFoundations(
 				continue;
 			if (coveredFeet) for (const joint of face.vertices) coveredFeet.add(joint);
 			const owner = occupancy.get(id);
-			const placed = owner === undefined ? undefined : framed.get(owner);
-			const bottom = placed
-				?.get(id)
+			const fitted = owner === undefined ? undefined : placed.get(owner);
+			if (fitted?.nominal && !readFittedGroundContact(fitted.patches, fitted.nominal, id)) continue;
+			const bottom = fitted?.floors
+				.get(id)
 				?.find((patch) => patch.id === face.id || readFacing(patch.normal) === 'floor');
-			if (placed && !bottom) continue;
+			if (fitted && !bottom) continue;
 			const ring = bottom?.inset ?? face.loop;
 			const polygon = ring.toReversed().map(([x, y]): Vec2 => [x, y]);
 			const contact = bottom ? Math.min(...ring.map(([, , z]) => z)) : top;

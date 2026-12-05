@@ -12,6 +12,10 @@ import { required } from '../src/lib/core/invariant';
 import { encodeKey } from '../src/lib/core/ref';
 import {
 	bodyPlacementDefaults,
+	fitModuleBody,
+	readModuleBodies,
+	worldBodyFrame,
+	type BodyFrameParameters,
 	type ModuleBody,
 	type Occupancy
 } from '../src/lib/domain/module-body';
@@ -30,7 +34,12 @@ import { readVariantAcceptance, type AcceptanceInput } from '../src/lib/world/va
 import { house } from './config/slot-body-acceptance';
 import { renderVariantContactSheet } from './variant-acceptance';
 
-type Params = Readonly<{ fill?: Vec3; setbackM?: number; rectangular?: boolean }>;
+type Params = Readonly<{
+	fill?: Vec3;
+	setbackM?: number;
+	rectangular?: boolean;
+	system?: 'frame' | 'stack';
+}>;
 const body = 'house';
 const version = '1';
 const recipeId = 'slot-house';
@@ -65,6 +74,25 @@ const recipeDoc = {
 	outputs: { footprint: { node: recipeId, port: 'footprint' } }
 } satisfies GraphDoc;
 
+/** Height changes keep the sample house on its original bearing plane. */
+function readFloorSeat(
+	site: Extract<ReturnType<typeof addressSpaceOp.run>, { ok: true }>['value'],
+	occupancy: Occupancy,
+	placement: Parameters<typeof fitModuleBody>[1]
+): BodyFrameParameters {
+	const [nominal] = readModuleBodies({ ...site, rights: site.rights ?? [] }, occupancy);
+	const fitted = fitModuleBody(nominal, placement);
+	const floor = ({ patches }: ModuleBody) =>
+		Math.min(...patches.flatMap(({ inset }) => inset.map(([, , z]) => z)));
+	return {
+		frame: 'house-floor',
+		parent: worldBodyFrame.frame,
+		pivotM: worldBodyFrame.originM,
+		offsetM: [origin, origin, floor(nominal) - floor(fitted)],
+		yawRad: worldBodyFrame.yawRad
+	};
+}
+
 /** Runs one fixed, reproducible small-house recipe through placement, bearing and gravity. */
 export function generate(seed: number, params: Params): AcceptanceInput {
 	const drawn = recipe.evaluateGraph(recipeDoc, { seed });
@@ -97,14 +125,19 @@ export function generate(seed: number, params: Params): AcceptanceInput {
 		fill: params.fill ?? bodyPlacementDefaults.fill,
 		setbackM: params.setbackM ?? bodyPlacementDefaults.setbackM
 	};
+	const seat =
+		placement.fill[2] < defaults.bodyFillDefault
+			? readFloorSeat(addressed.value, occupancy, placement)
+			: undefined;
 	const doc = createArchitecturePipelineDoc({
 		addressSpace,
-		bodyPlacements: [placement],
+		bodyFrames: seat ? [seat] : [],
+		bodyPlacements: [seat ? { ...placement, frame: seat.frame } : placement],
 		suggestions: false,
-		system: 'stack'
+		system: params.system ?? 'stack'
 	});
 	const revision = {
-		recipe: JSON.stringify([recipeId, version, seed, footprint, placement]),
+		recipe: JSON.stringify([recipeId, version, seed, footprint, placement, ...(seat ? [seat] : [])]),
 		config: JSON.stringify([house, defaults])
 	};
 	const result = readArchitectureGraph(doc, {
@@ -163,10 +196,10 @@ export function runSlotBodyAcceptance() {
 		generate,
 		seeds: [house.slotHouseChangeSeed],
 		paramChanges: [
-			{ label: 'Half fill', params: { fill: [half, half, half] } },
+			{ label: 'Seated half fill', params: { fill: [half, half, half] } },
 			{ label: 'Full fill', params: { fill: [full, full, full] } },
 			{ label: 'Maximum setback', params: { setbackM: defaults.bodySetbackMaxM } },
-			{ label: 'Non-square grid', params: { rectangular: true, fill: [half, full, half] } }
+			{ label: 'Seated non-square grid', params: { rectangular: true, fill: [half, full, half] } }
 		]
 	});
 	return {

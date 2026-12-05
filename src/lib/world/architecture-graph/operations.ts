@@ -1,3 +1,4 @@
+import { readFrameConflict } from './placement-clearance';
 import { readDockContact } from './dock-bearing';
 import { createOpRegistry, type Op } from '../../core/dataflow';
 import { createMemberGraph, runGravity, type GravityResult } from '../../domain/structure';
@@ -106,7 +107,7 @@ export const connectOp = Object.freeze({
 		inputs: Object.freeze(['site', 'placed', 'ends']),
 		outputs: Object.freeze(['placed', 'connections', 'placement'])
 	}),
-	version: '1',
+	version: '2',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'connection-site' },
@@ -166,7 +167,7 @@ export const bearOp = Object.freeze({
 		inputs: Object.freeze(['site', 'connections', 'docks']),
 		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers', 'foundations'])
 	}),
-	version: '6',
+	version: '7',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },
@@ -230,8 +231,22 @@ export const bearOp = Object.freeze({
 			resolved.push({ id, core, port, ...contact });
 		}
 		const occupied = resolved.length ? { ...site, docks: resolved } : site;
-		const layout = structuralSystems.layoutBearings(system, occupied);
+		let layout: BearingLayout;
+		try {
+			layout = structuralSystems.layoutBearings(system, occupied);
+		} catch (error) {
+			if (!(error instanceof RangeError)) throw error;
+			return {
+				ok: false as const,
+				code: 'invalid-bearing-layout' as const,
+				message: error.message
+			};
+		}
 		const base = structuralSystems.resolveStructure(system, layout, connections, occupied);
+		const collision =
+			system === 'frame' && readFrameConflict(base.graph, site.placementSolids ?? []);
+		if (collision)
+			return { ok: false as const, code: 'frame-collision' as const, message: collision };
 		const result = appendSpanBearings(site, layout, base);
 		if (typeof result === 'string')
 			return { ok: false as const, code: 'invalid-span-bearing' as const, message: result };
@@ -257,7 +272,11 @@ export const bearOp = Object.freeze({
 	BearInput,
 	BearResult,
 	{ system: string },
-	'unknown-system' | 'invalid-dock-bearing' | 'invalid-span-bearing'
+	| 'unknown-system'
+	| 'invalid-dock-bearing'
+	| 'invalid-span-bearing'
+	| 'invalid-bearing-layout'
+	| 'frame-collision'
 >);
 
 /** Routes loads on a member graph, honoring explicit transfers if supplied. */

@@ -1,4 +1,4 @@
-import { readFrameRests } from './frame-bearings';
+import { readFittedGroundContact, readFrameRests } from './frame-bearings';
 import { readPortPoint } from '../../core/object';
 import type { Vec3 } from '../../core/geometry';
 import {
@@ -9,12 +9,11 @@ import {
 } from '../../domain/structure';
 import { readLoopCenter } from '../../domain/address-space';
 import {
-	hasLocalBodyFrame,
+	readBodyPatches,
 	readFoundationCaps,
 	readFacing,
 	readPortKey,
-	readPortIndex,
-	type Occupancy
+	readPortIndex
 } from '../../domain/module-body';
 import {
 	cellLoads,
@@ -33,7 +32,12 @@ function stackDatum({ datumZ, basementLevel }: StructureSite['site']['lattice'])
 }
 
 /** Bearings through floor faces or tree feet, and direct terrain contacts. */
-function readBearings(site: StructureSite['site'], occupancy: Occupancy, baseZ: number) {
+function readBearings({ site, occupancy, bodies }: StructureSite, baseZ: number) {
+	const fitted = new Map(
+		bodies
+			.filter(({ placement }) => placement)
+			.map(({ id, cells, patches }) => [id, { patches, nominal: readBodyPatches(site, cells) }])
+	);
 	const rests = new Set<string>();
 	const grounded = new Map<string, number>();
 	const { levelHeightM, basementLevel } = site.lattice;
@@ -48,7 +52,11 @@ function readBearings(site: StructureSite['site'], occupancy: Occupancy, baseZ: 
 	for (const [cell, module] of occupancy) {
 		const address = site.space.cell(cell);
 		if (!address) continue;
-		if (address.groundJoints.some((joint) => terrain.has(joint))) {
+		const body = fitted.get(module);
+		if (
+			address.groundJoints.some((joint) => terrain.has(joint)) &&
+			(!body || readFittedGroundContact(body.patches, body.nominal, cell))
+		) {
 			const bearingZ =
 				address.level === basementLevel ? baseZ - address.depth * levelHeightM : baseZ;
 			grounded.set(module, Math.min(grounded.get(module) ?? baseZ, bearingZ));
@@ -134,13 +142,14 @@ function readRanks(
  * only ever run down a bearing. */
 export const stack: StructuralSystem = {
 	id: 'stack',
-	layout({ site, occupancy, bodies, docks }) {
+	layout(input) {
+		const { site, occupancy, bodies, docks } = input;
 		const baseZ = docks?.length ? site.lattice.datumZ : stackDatum(site.lattice);
-		const { rests, grounded } = readBearings(site, occupancy, baseZ);
+		const { rests, grounded } = readBearings(input, baseZ);
 		const docked = new Set(docks?.map(({ id }) => id));
 		const joints = bodies.flatMap((entry): StructuralJoint[] => {
 			const { id, patches } = entry;
-			const placed = entry.inserted || hasLocalBodyFrame(entry);
+			const placed = entry.inserted || entry.placement;
 			const [x, y] = readLoopCenter(patches.flatMap(({ loop, inset }) => (placed ? inset : loop)));
 			const body = {
 				id: bodyJoint(id),

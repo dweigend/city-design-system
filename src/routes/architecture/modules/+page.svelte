@@ -128,6 +128,7 @@
 	}
 	const bodyIssue = $derived(readIssue('body-placement'));
 	const frameIssue = $derived(readIssue('body-frame'));
+	const bearingIssue = $derived(readIssue('bear'));
 	const addressGroup = $derived(readAddressGroup(study, guide, (value) => (guide = value)));
 
 	// The plan input node shows the sidebar settings that shape the plan.
@@ -310,6 +311,9 @@
 					items={systemItems}
 					bind:value={() => study.system, (value: string) => study.setSystem(value)}
 				/>
+				{#if bearingIssue}
+					<p class="small" role="status">{bearingIssue.message}</p>
+				{/if}
 			</div>
 			<div class="cluster sidebar-row">
 				<!-- Suggested passages show only while connecting, so the switch lives with that tool (#296). -->
