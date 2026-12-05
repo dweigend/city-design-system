@@ -44,14 +44,6 @@ export const hostBox = (core: Nest3Core, id: string): Box3 => {
 	return host.box;
 };
 
-/** What a shell rule tells the placement: where its inner face S_in lies along a face from a
- * sample point, and how to keep a non-piercing box inside it. */
-export type ShellProbe = Readonly<{
-	/** The inner shell face along `face` for a ray from `point`, or undefined without a wall. */
-	wallAt: (face: Face, point: readonly [number, number, number]) => number | undefined;
-	clampInside: (box: Box3, face: Face) => Box3;
-}>;
-
 export type PlacedVolume = Readonly<{
 	spec: VolumeSpec;
 	box: Box3;
@@ -61,60 +53,6 @@ export type PlacedVolume = Readonly<{
 	/** The box the shell opening is cut for (the chute: its section at the wall). */
 	cutBox?: Box3;
 }>;
-
-/** The pierce rule: declarative by face, role and head length. */
-export function selectsPierce(spec: VolumeSpec, p: Nest2Params): boolean {
-	const rule = p.pierceSelection;
-	return (
-		rule.faces.includes(spec.face) && rule.roles.includes(spec.role) && spec.headM >= rule.minHeadM
-	);
-}
-
-/** The sample point of a volume: its section centre across the face axis, its base for a
- * horizontal face (volumes rest on their base), on the host face along the axis. */
-function samplePoint(spec: VolumeSpec, hostFace: number): [number, number, number] {
-	const [ax] = faceAxis(spec.face);
-	const point: [number, number, number] = [0, 0, 0];
-	for (let a = 0; a < 3; a++) point[a] = (lo(spec.section, a) + hi(spec.section, a)) / 2;
-	if (ax !== 2) point[2] = lo(spec.section, 2) + 1e-3;
-	point[ax] = hostFace;
-	return point;
-}
-
-/** Regelblatt step 3: a piercing volume ends `pierceRatio · head` beyond S_in; its inner end
- * sits `insertDepthM` in its host (deeper when needed to keep the head length). Non-piercing
- * volumes reach `head` beyond the core and are clamped inside S_in. */
-export function placeVolumes(core: Nest3Core, p: Nest2Params, probe: ShellProbe): PlacedVolume[] {
-	const B = coreBounds(core);
-	return core.volumes.map((spec) => {
-		const [ax, s] = faceAxis(spec.face);
-		const host = hostBox(core, spec.host);
-		const hostFace = s > 0 ? hi(host, ax) : lo(host, ax);
-		const sIn = probe.wallAt(spec.face, samplePoint(spec, hostFace));
-		const pierce = selectsPierce(spec, p) && sIn !== undefined;
-		let inner = hostFace - s * (spec.depthM ?? p.insertDepthM);
-		let outer: number;
-		if (pierce) {
-			outer = sIn! + s * p.pierceRatio * spec.headM;
-			if (spec.kind !== 'chute' && s * (outer - inner) < spec.headM) inner = outer - s * spec.headM;
-		} else {
-			outer = (ax === 2 ? hostFace : s > 0 ? hi(B, ax) : lo(B, ax)) + s * spec.headM;
-		}
-		let box = withAxis(spec.section, ax, Math.min(inner, outer), Math.max(inner, outer));
-		if (!pierce) {
-			box = probe.clampInside(box, spec.face);
-			return { spec, box, pierce };
-		}
-		const cutBox = spec.kind === 'chute' ? chuteCutAt(box, sIn!, p.wallThicknessM) : box;
-		return { spec, box, pierce, sIn, cutBox };
-	});
-}
-
-function chuteCutAt(box: Box3, sIn: number, t: number): Box3 {
-	const { floorAt } = chuteLine(box);
-	const top = Math.max(floorAt(sIn), floorAt(sIn - t)) + 0.45;
-	return [box[0], box[1], sIn - t - 0.3, sIn + 0.3, -0.2, top];
-}
 
 /** Regelblatt step 3 (drawing): hosts carved by every inserted volume with a shadow seam, the
  * recesses with dark backs, and the volumes themselves. */
