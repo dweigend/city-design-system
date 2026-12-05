@@ -16,6 +16,7 @@
 	import { clickConnection, clickModule } from './interaction';
 	import { pickStudy } from './pick';
 	import { projectStudy } from './projection';
+	import { readStudyFit } from './study-camera';
 	import { readAddressGroup, latticeItems } from './study-controls';
 	import { ModuleStudy, studyInputs } from './study-model.svelte';
 
@@ -23,11 +24,6 @@
 		values.map((value) => ({ value, label: labels[value] }));
 	const systemItems = items(structuralSystems.ids, { frame: 'Frame', stack: 'Stack' });
 	const toolItems = items(['module', 'connection'], { module: 'Module', connection: 'Connect' });
-	const fit = {
-		bearing: defaults.cameraBearingRad,
-		elevation: defaults.cameraElevationRad,
-		fill: defaults.fitFill
-	};
 	const click = createClickTracker(defaults.clickSlopPx);
 	const parameterChoices = { lattice: latticeItems, system: systemItems };
 	const study = new ModuleStudy();
@@ -51,6 +47,7 @@
 		system: study.system,
 		suggestions: study.suggestions,
 		generated: study.parameters.steps > 0,
+		connecting: tool === 'connection',
 		guide,
 		selected: study.current.selected,
 		picked: study.current.picked,
@@ -59,6 +56,7 @@
 	const drawables = $derived(
 		projectStudy(study.site, study.current.state, studyView, study.run, study.geometry)
 	);
+	const fit = $derived(readStudyFit(study.focus));
 
 	function toggleGraph() {
 		panel = panel === 'graph' ? undefined : 'graph';
@@ -123,7 +121,7 @@
 					{@render graphStatus('Loading graph…')}
 				{:then { default: GraphPanel }}
 					<GraphPanel
-						doc={study.doc}
+						doc={study.effectiveDoc}
 						canonical={study.canonicalDoc}
 						inputs={studyInputs}
 						diagnostics={study.diagnostics}

@@ -173,8 +173,9 @@ test('a nested plan grows from a named column and keeps a seed owner at the same
 	if (!result.ok) throw new Error(result.message);
 	expect(result.value.get(seed.id)).toBe('m1');
 	expect(occupancy.size).toBe(1);
+	const cells = [...result.value.keys()].map((id) => required(site.space.cell(id), 'grown cell'));
 	expect(
-		[...result.value.keys()].map((id) => required(site.space.cell(id), 'grown cell').level)
+		cells.filter(({ planCells }) => planCells.includes(anchor.planCellId)).map((c) => c.level)
 	).toEqual(Array.from({ length: 30 }, (_, level) => level));
 });
 

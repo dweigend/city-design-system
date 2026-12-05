@@ -44,6 +44,14 @@ export const settings = defineSettings({
 		meaning: 'Tallest address space above the parcels',
 		principle: 'GRID-8'
 	},
+	maxAddressCells: {
+		value: 24000,
+		unit: 'count',
+		meaning: 'Largest number of addressed cells the study builds at once',
+		rationale:
+			'Hex × BCC at 32 storeys builds 38 720 cells in 3.2 GB and blanks the browser tab; free-quad × octet at 4 storeys (29 256 cells) still rendered.',
+		bounds: { min: 1 }
+	},
 	defaultGrowthSteps: {
 		value: 0,
 		unit: 'count',
@@ -110,6 +118,12 @@ export const settings = defineSettings({
 		meaning: 'Thickness of the port marker in front of its face',
 		rationale: 'A thin tab that reads as a socket on the body, not as a part.'
 	},
+	connectorEmbedM: {
+		value: 0.05,
+		unit: 'm',
+		meaning: 'Depth a connector or port marker reaches into the body it touches',
+		rationale: 'Keeps connector ends out of the face planes, which removes seam flicker.'
+	},
 	carrierSectionMarginM: {
 		value: 6,
 		unit: 'm',
@@ -147,10 +161,17 @@ export const settings = defineSettings({
 		meaning: 'Camera elevation of the study',
 		rationale: 'High enough to see across the seam into both parcels.'
 	},
+	focusMarginM: {
+		value: 3,
+		unit: 'm',
+		meaning: 'Margin around the occupied cells that the camera frames',
+		rationale: 'Keeps the plinth edge under the house in view without framing the whole plot.',
+		bounds: { min: 0 }
+	},
 	fitFill: {
 		value: 0.82,
 		unit: 'ratio',
-		meaning: 'Framing fill of the parcels on the stage',
+		meaning: 'Framing fill of the occupied bodies on the stage',
 		rationale: 'Leaves room above the top storey.'
 	}
 });

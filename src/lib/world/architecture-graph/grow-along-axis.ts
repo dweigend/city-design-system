@@ -5,10 +5,12 @@ import type { AddressSpace, CellRef } from '../../domain/address-space';
 import { moduleOccupancy, type Occupancy } from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
 import { splitDisconnectedOwners } from './growth-components';
+import { planTower } from './tower-form';
 
 export { growthStepRange };
 
-/** Growth advances the core by one storey per step. Branches start later and stop earlier. */
+/** Growth advances the core by one storey per step. Branches start later and stop earlier. Above
+ * the slenderness cap the core widens, steps back in tiers and docks plates (FORM-2, FORM-4). */
 export type GrowthParameters = Readonly<{
 	steps: number;
 	branchStoreys: number;
@@ -57,22 +59,34 @@ function readCore({ columns }: ArchitectureSite) {
 	return core;
 }
 
-function readGrowth(
+/** Owner of every planned level, by plan column. Plates belong to the core; earlier spans win. */
+function readPlannedOwners(
 	site: ArchitectureSite,
 	core: ArchitectureSite['columns'][number],
 	{ steps, branchStoreys }: GrowthParameters
 ) {
-	const heights = new Map<string, number>([[core.planCellId, steps]]);
-	for (const neighbor of new Set(core.neighbors)) {
-		if (neighbor === null) continue;
-		const rank = heights.size;
-		heights.set(neighbor, Math.min(steps - rank, branchStoreys - rank + 1));
+	const owners = new Map<string, Map<number, string>>();
+	const spans = planTower(site, core, Math.min(steps, core.levels), branchStoreys);
+	for (const { planCellId, from, to, core: docked } of spans) {
+		const levels = owners.get(planCellId) ?? new Map<number, string>();
+		const owner = `growth/${docked ? core.planCellId : planCellId}`;
+		for (let level = from; level < to; level++) if (!levels.has(level)) levels.set(level, owner);
+		owners.set(planCellId, levels);
 	}
+	return owners;
+}
+
+function readGrowth(
+	site: ArchitectureSite,
+	core: ArchitectureSite['columns'][number],
+	parameters: GrowthParameters
+) {
+	const owners = readPlannedOwners(site, core, parameters);
 	const planned = new Map<CellRef, string>();
 	for (const { id, planCellId, level } of site.lattice.cells) {
-		const height = heights.get(planCellId);
-		if (height === undefined || level < 0 || level >= height) continue;
-		for (const cell of site.space.bayCells(id)) planned.set(cell.id, `growth/${planCellId}`);
+		const owner = owners.get(planCellId)?.get(level);
+		if (owner === undefined) continue;
+		for (const cell of site.space.bayCells(id)) planned.set(cell.id, owner);
 	}
 	return moduleOccupancy.applyOccupancy({ ...site, rights: site.rights ?? [] }, planned).occupancy;
 }
@@ -88,8 +102,10 @@ function validGrowth(parameters: GrowthParameters) {
 	);
 }
 
-/** Grows whole addressed bays from the ground, keeping the input fills and applying optional
- * explicit edits last. Zero steps keeps the in-range input cells. If an overlay divides a
+/** Grows whole addressed bays from the ground into a tower: a core widened under the
+ * configured slenderness cap with stepped tiers, a grounded base around it and plates docked to
+ * the core every few storeys, all owned by the core. The input fills stay and optional explicit
+ * edits apply last. Zero steps keeps the in-range input cells. If an overlay divides a
  * body, its first surviving seed component keeps the original owner. Other components get
  * address-derived IDs. Steps must be in growthStepRange and branch height must be a nonnegative
  * whole storey count. The available bays bound the detached result.
@@ -98,7 +114,7 @@ function validGrowth(parameters: GrowthParameters) {
 export const growAlongAxisOp = Object.freeze({
 	id: 'grow-along-axis' as const,
 	ports: { inputs: ['site', 'occupancy', 'edits'], outputs: ['occupancy'] },
-	version: '2',
+	version: '3',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'site' },

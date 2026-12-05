@@ -10,7 +10,7 @@ import {
 } from './batch';
 import { verticalTransform } from './dissection';
 import type { strokeMaterials } from './edges';
-import { projectGround } from './ground';
+import { castHull, projectGround } from './ground';
 import { individualMaterials } from './individual-materials';
 import { projectPart, replaceTerrain, setPartWarp, styleIndividual } from './part';
 import { batchMaterials, createRows, type PartLook } from './rows';
@@ -179,6 +179,50 @@ export function createContent(
 		ground = undefined;
 	}
 
+	type CastSource = Readonly<{ positions: ArrayLike<number>; version: number }>;
+	const castHulls = new WeakMap<
+		ArrayLike<number>,
+		Readonly<{ version: number; hull: ReturnType<typeof castHull> }>
+	>();
+	let castParts: readonly CastSource[] = [];
+
+	/** The positions a part casts from, with the version of an attribute updated in place. */
+	function readCastSource(part: Part): CastSource | undefined {
+		if (part.arrays)
+			return {
+				positions: part.arrays.positions,
+				version: /* Exact arithmetic: plain arrays never change in place. */ 0
+			};
+		const attribute = part.fill?.mesh.geometry.getAttribute('position');
+		if (!attribute) return undefined;
+		const version = 'version' in attribute ? attribute.version : attribute.data.version;
+		return { positions: attribute.array, version };
+	}
+
+	/** The cast outline of each part's positions, kept while the positions stay the same. A
+	 * terrain replaced in place keeps its array but bumps its version, which recasts it. */
+	function readCastHulls() {
+		const sources = parts.flatMap((part) => {
+			const source = part.bounds.isEmpty() ? undefined : readCastSource(part);
+			return source ? [source] : [];
+		});
+		const same =
+			sources.length === castParts.length &&
+			sources.every(
+				(source, i) =>
+					source.positions === castParts[i].positions && source.version === castParts[i].version
+			);
+		castParts = sources;
+		const hulls = sources.map(({ positions, version }) => {
+			const cached = castHulls.get(positions);
+			if (cached?.version === version) return cached.hull;
+			const hull = castHull(positions);
+			castHulls.set(positions, { version, hull });
+			return hull;
+		});
+		return { hulls, same };
+	}
+
 	function fitGround() {
 		const nextBox = new Box3();
 		const nextFootprint = new Box3();
@@ -186,7 +230,8 @@ export function createContent(
 		for (const part of parts) {
 			if (part.bounds.min.z === nextBox.min.z) nextFootprint.union(part.bounds);
 		}
-		if (box.equals(nextBox) && footprint.equals(nextFootprint)) return;
+		const { hulls, same } = readCastHulls();
+		if (box.equals(nextBox) && footprint.equals(nextFootprint) && same) return;
 		box.copy(nextBox);
 		footprint.copy(nextFootprint);
 		if (footprint.isEmpty()) {
@@ -196,10 +241,10 @@ export function createContent(
 		const bounds = toBounds(box);
 		const base = toBounds(footprint);
 		if (ground) {
-			ground.update(bounds, base);
+			ground.update(bounds, base, hulls);
 			return;
 		}
-		ground = projectGround(bounds, base, strokes.ground);
+		ground = projectGround(bounds, base, strokes.ground, hulls);
 		ground.outline.visible = !landscape;
 		group.add(ground.shadow, ground.outline);
 	}

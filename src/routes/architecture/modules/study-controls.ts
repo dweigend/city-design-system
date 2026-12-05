@@ -55,17 +55,20 @@ export function readAddressGroup(
 			},
 			{
 				...studyNumberControls.storeys,
+				max: study.storeyCap,
 				value: study.parameters.storeys,
 				commit: 'release',
-				onChange: (value: number) => study.setParameter('storeys', value)
+				onChange: (value: number) => study.setStoreys(value)
 			},
 			...(study.doc.nodes.some(({ op }) => op === 'grow-along-axis')
 				? [
 						{
-							...studyNumberControls.steps,
-							value: study.parameters.steps,
-							commit: 'release' as const,
-							onChange: (value: number) => study.setParameter('steps', value)
+							id: 'grow',
+							label: 'Grow tower',
+							kind: 'boolean' as const,
+							default: false,
+							value: study.parameters.steps > 0,
+							onChange: (value: boolean) => study.setGrowth(value)
 						}
 					]
 				: []),

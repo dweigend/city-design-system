@@ -3,6 +3,7 @@ import {
 	displacement,
 	dotProduct,
 	bounds,
+	length,
 	scaled,
 	sum,
 	type Vec3
@@ -80,14 +81,31 @@ export function loftMesh(from: readonly Vec3[], to: readonly Vec3[]): Mesh {
 	return mesh;
 }
 
-/** A thin tab on a port: its aperture scaled about the centre and lifted off the face. */
+/** A thin tab on a port: its aperture scaled about the centre, rooted just inside the face
+ * and lifted off it, so no side of the tab lies in the face plane. */
 export function portMarker(port: ObjectPort<PortRole>): Mesh {
 	const ratio = defaults.portMarkerRatio;
 	const loop = port.aperture.map(([u, v]) => readPortPoint(port.frame, [u * ratio, v * ratio]));
+	const root = loop.map((point) =>
+		sum(point, scaled(port.frame.normal, -defaults.connectorEmbedM))
+	);
 	const lifted = loop.map((point) =>
 		sum(point, scaled(port.frame.normal, defaults.portMarkerDepthM))
 	);
-	return loftMesh(loop, lifted);
+	return loftMesh(root, lifted);
+}
+
+/** A connector loft reaching a little into both bodies, so its end caps never share a plane
+ * with a body face and cannot flicker on the seam (FORM-5). */
+export function connectorMesh(from: readonly Vec3[], to: readonly Vec3[]): Mesh {
+	const axis = displacement(readLoopCenter(from), readLoopCenter(to));
+	const span = length(axis);
+	if (!span) return loftMesh(from, to);
+	const reach = scaled(axis, defaults.connectorEmbedM / span);
+	return loftMesh(
+		from.map((point) => sum(point, scaled(reach, -1))),
+		to.map((point) => sum(point, reach))
+	);
 }
 
 const meshPart = (id: string, slot: Slot, { positions, indices }: Mesh): Part => ({
@@ -205,7 +223,11 @@ export function createStudyObject(scene: StudyScene) {
 		...scene.bodies.flatMap((body) => bodyParts(scene, body)),
 		...scene.growth.map((patches, i) => meshPart(`ghost/${i}`, 'ghost', bodyMesh(patches))),
 		...scene.connections.map(({ spec, fit }) =>
-			meshPart(spec.id, spec.kind === 'gangway' ? 'gangway' : 'collar', loftMesh(fit.from, fit.to))
+			meshPart(
+				spec.id,
+				spec.kind === 'gangway' ? 'gangway' : 'collar',
+				connectorMesh(fit.from, fit.to)
+			)
 		),
 		...(scene.picked ? [meshPart('port/picked', 'port', portMarker(scene.picked))] : []),
 		...(scene.rejected ? [meshPart('port/rejected', 'rejected', portMarker(scene.rejected))] : [])

@@ -2,7 +2,7 @@ import type { Part } from '../../../lib/core/object';
 import type { FacePatch } from '../../../lib/domain/address-space';
 import { encodePair } from '../../../lib/core/ref';
 import { latticeVariants } from '../../../lib/domain/city-volume';
-import type { Vec3 } from '../../../lib/core/geometry';
+import { measurePolygon, type Vec3 } from '../../../lib/core/geometry';
 import { projectStructure } from '../../../lib/scene/structure-projection';
 import {
 	projectModuleGuide,
@@ -46,6 +46,8 @@ export type StudyView = Readonly<{
 	suggestions: boolean;
 	guide: boolean;
 	generated?: boolean;
+	/** The connect tool is active: suggested passages show as well. */
+	connecting?: boolean;
 	selected?: string;
 	picked?: PortRef;
 	rejected?: PortRef;
@@ -197,6 +199,32 @@ function projectStudyFrame(
 	}));
 }
 
+const pairKey = ({ spec: { ends } }: FittedConnection) =>
+	encodePair(ends[0].module, ends[1].module);
+/** Plan area of a joint fragment; load joints sit in floor faces, so plan area ranks them. */
+const loopArea = ({ fit }: FittedConnection) => Math.abs(measurePolygon(fit.from).area);
+
+/** Placed connectors always show, and every load-bearing joint shows one collar in both tools
+ * (FORM-5): on a lattice whose faces split one joint into many fragments, the largest fragment
+ * stands for it, so the seam does not break into dashes. A suggested passage is an offer, not a
+ * built joint; it shows only while the reader connects. */
+function readShownConnections(connections: readonly FittedConnection[], view: StudyView) {
+	const joints = new Map<string, FittedConnection>();
+	for (const connection of connections) {
+		if (connection.spec.source === 'placed' || connection.fit.role !== 'load') continue;
+		const key = pairKey(connection);
+		const held = joints.get(key);
+		if (!held || loopArea(connection) > loopArea(held)) joints.set(key, connection);
+	}
+	const chosen = new Set(joints.values());
+	return connections.filter(
+		(connection) =>
+			connection.spec.source === 'placed' ||
+			chosen.has(connection) ||
+			(view.connecting === true && connection.fit.role !== 'load')
+	);
+}
+
 /** Frame members (frame system only), plinths, bodies, growth cells, connections, port
  * markers and, when switched on, the grid guide. */
 export function projectStudy(
@@ -221,7 +249,7 @@ export function projectStudy(
 		selected: view.selected,
 		unsupported: study.loadPath.unsupported,
 		growth: outlineGrowth ? [] : study.growth,
-		connections: study.connections,
+		connections: readShownConnections(study.connections, view),
 		picked: port(view.picked),
 		rejected: port(view.rejected)
 	});

@@ -1,10 +1,11 @@
-import type { Vec3 } from '../../core/geometry';
+import { dotProduct, type Vec3 } from '../../core/geometry';
 import { liesOnLevel, readLatticeBay, type CityLattice } from '../../domain/city-volume';
 import { createMemberGraph, type StructuralMember } from '../../domain/structure';
 import { readLatticeMemberRole } from '../city-structure';
 import { defaults } from '../../../config/architecture-structure';
 import { readBayCells, type CellRef } from '../../domain/address-space';
 import { required } from '../../core/invariant';
+import type { ModuleBody } from '../../domain/module-body';
 import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
 
 /** Lowest lattice joints of a cell: where its module rests on the frame. */
@@ -143,21 +144,46 @@ function readSelectedFrame(lattice: CityLattice, memberIds: ReadonlySet<string>)
 	});
 }
 
+/** Edges of the bodies' outer faces. Creases join two faces at an angle: corners and the rims
+ * of roofs and floors. Seams join two coplanar faces: storey lines and bay lines across a flat
+ * facade. Seams stay secondary, so a tall shaft reads by its silhouette, not as a barcode of
+ * slabs (FORM-6, MAT-6). */
+function readBodyEdges(bodies: readonly ModuleBody[]) {
+	const creases = new Set<string>();
+	const seams = new Set<string>();
+	for (const { patches } of bodies) {
+		const normals = new Map<string, Vec3>();
+		for (const { normal, vertices } of patches)
+			for (const [i, a] of vertices.entries()) {
+				const edge = pairKey(a, vertices[(i + 1) % vertices.length]);
+				const previous = normals.get(edge);
+				if (!previous) normals.set(edge, normal);
+				else if (dotProduct(previous, normal) < defaults.bodyCreaseCosine) creases.add(edge);
+				else seams.add(edge);
+			}
+	}
+	return { creases, seams };
+}
+
+/** Creases are primary; so are columns, unless they only divide a flat facade. */
+function isPrimary(
+	{ from, to, role }: Readonly<{ from: string; to: string; role: string }>,
+	{ creases, seams }: ReturnType<typeof readBodyEdges>
+) {
+	const key = pairKey(from, to);
+	return creases.has(key) || (role === 'column' && !seams.has(key));
+}
+
 /** Frame: the lattice members of every plan column holding a module, from the ground up to
- * its highest module (interpretation `frame`). Columns and module rims are primary (FORM-6);
+ * its highest module (interpretation `frame`). Body creases and the columns that stand free of a
+ * flat facade are primary (FORM-6);
  * ground joints are pinned feet (FORM-8). Modules rest on the joints under their cells. */
 export const frame: StructuralSystem = {
 	id: 'frame',
 	layout({ site, occupancy, bodies }) {
 		const { lattice } = site;
 		const { memberIds, deckMembers, hasBasement } = readFrameMembers(site, occupancy);
-		const rims = new Set(
-			bodies.flatMap(({ patches }) =>
-				patches.flatMap(({ vertices }) =>
-					vertices.map((a, i) => pairKey(a, vertices[(i + 1) % vertices.length]))
-				)
-			)
-		);
+		const edges = readBodyEdges(bodies);
 		// Module loads and rim classification come from occupancy. Only the occupied frame is needed.
 		const { joints, members: selected } = readSelectedFrame(lattice, memberIds);
 		const positions = new Map(lattice.nodes.map(({ id, position }) => [id, position]));
@@ -166,7 +192,7 @@ export const frame: StructuralSystem = {
 			: undefined;
 		const members = selected.map((member) => {
 			const role = underpinned?.columns.has(member.id) ? 'column' : member.role;
-			const primary = role === 'column' || rims.has(pairKey(member.from, member.to));
+			const primary = isPrimary({ ...member, role }, edges);
 			return { ...member, role, primary, section: primary ? 'heavy' : 'light' };
 		});
 		return {

@@ -22,6 +22,8 @@ export type PlanInput =
 			variant: string;
 			parcels: readonly Parcel[];
 			options?: CellSubgridOptions;
+			/** Parcel groups that one module may span. By default each parcel stands alone. */
+			rights?: BuildingRights;
 	  }>
 	| NestedPlan;
 
@@ -112,15 +114,14 @@ export function readPlan(
 	{ maxLevels, levelHeightM, storeys }: ArchitectureSizing
 ): ArchitecturePlan {
 	switch (input.kind) {
-		case 'subgrid':
+		case 'subgrid': {
+			const rights = input.rights && { rights: input.rights };
 			if (storeys === undefined)
-				return readSubgridColumns(input.parcels, input.variant, input.options);
+				return { ...readSubgridColumns(input.parcels, input.variant, input.options), ...rights };
 			validateLevels(storeys, maxLevels);
-			return readSubgridColumns(
-				input.parcels.map((parcel) => ({ ...parcel, storeyCount: storeys })),
-				input.variant,
-				input.options
-			);
+			const parcels = input.parcels.map((parcel) => ({ ...parcel, storeyCount: storeys }));
+			return { ...readSubgridColumns(parcels, input.variant, input.options), ...rights };
+		}
 		case 'nested': {
 			const nested = { ...input, levels: storeys ?? input.levels };
 			return readNestedPlan(readCarrierGrid(nested, maxLevels), nested, levelHeightM);

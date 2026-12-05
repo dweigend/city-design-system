@@ -77,6 +77,42 @@ test('a version 3 address checkpoint lacking the basement level is rejected', ()
 	expect((result.value.outputs.occupancy as ReadonlyMap<string, string>).size).toBe(2);
 });
 
+test('a version 2 bearing checkpoint from before the line hierarchy is rejected (PD-11)', () => {
+	const doc = createArchitecturePipelineDoc({ addressSpace, suggestions: false, system: 'frame' });
+	const current = addressSpaceOp.run(plan, addressSpace);
+	if (!current.ok) throw new Error(current.message);
+	const ground = required(
+		current.value.space.cells.find(({ level }) => level === 0),
+		'ground cell'
+	);
+	const options = {
+		inputs: {
+			plan: { revision: 'plan', value: plan },
+			occupancy: { revision: 'ground', value: new Map([[ground.id, 'm1']]) },
+			placed: { revision: 'empty', value: [] }
+		}
+	};
+	const bear = required(architecturePipelineRegistry.get('bear'), 'bear operation');
+	expect(bear.version).toBe('3');
+	const legacy = createGraphEvaluator(
+		createOpRegistry(
+			architecturePipelineRegistry.ids.map((id) =>
+				id === 'bear'
+					? { ...bear, version: '2' }
+					: required(architecturePipelineRegistry.get(id), 'pipeline operation')
+			)
+		)
+	);
+	const order = doc.nodes.map(({ id }) => id);
+	const budget = { stepLimit: order.indexOf('bear') + 1, sliceSteps: 1 };
+	const paused = legacy.advanceGraph(doc, budget, options);
+	if (paused.status !== 'paused') throw new Error('Expected the bearing checkpoint');
+	const saved: GraphContinuation = JSON.parse(JSON.stringify(paused.continuation));
+	const resumed = createArchitectureGraphEvaluator().advanceGraph(doc, budget, options, saved);
+	expect(resumed.status).toBe('error');
+	if (resumed.status === 'error') expect(resumed.code).toBe('invalid-continuation');
+});
+
 test('the first registered operation exposes the shared plan-to-site pipeline', () => {
 	expect(architectureGraph.ids[0]).toBe('address-space');
 	expect(architectureGraph.get('address-space')).toBe(addressSpaceOp);

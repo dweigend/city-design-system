@@ -66,7 +66,7 @@ function contentOf() {
 import { edgeGeometry } from './edges';
 import { shapeArrays } from '../surface';
 import { individualMaterials } from './individual-materials';
-import { shadowPolygon } from './ground';
+import { castHull, shadowPolygon } from './ground';
 import { readDisplay } from './material';
 import { stageState } from './state';
 import { openDemandRenderer } from './renderer';
@@ -488,6 +488,31 @@ test('casts the bounds outline 60 percent of its height away from the sun', () =
 	expect(projected.every((point) => point[2] === projected[0][2])).toBe(true);
 });
 
+test('a tower on a wide plinth casts a tapered strip, not its swept bounding box (MAT-2)', () => {
+	const box = (x0: number, y0: number, x1: number, y1: number, z0: number, z1: number) =>
+		[x0, x1].flatMap((x) => [y0, y1].flatMap((y) => [z0, z1].flatMap((z) => [x, y, z])));
+	const plinth = box(0, 0, 24, 18, -0.6, 0);
+	const tower = box(6, 0, 18, 12, 0, 90);
+	const bounds = { min: [0, 0, -0.6], max: [24, 18, 90] } as const;
+	const swept = shadowPolygon(bounds);
+	const cast = shadowPolygon(bounds, [castHull(plinth), castHull(tower)]);
+	const reach = (points: readonly (readonly number[])[]) =>
+		Math.max(...points.map(([x, y]) => Math.hypot(x - 12, y - 9)));
+	const area = (points: readonly (readonly number[])[]) =>
+		Math.abs(
+			points.reduce((total, [x, y], i) => {
+				const [nx, ny] = points[(i + 1) % points.length];
+				return total + x * ny - nx * y;
+			}, 0) / 2
+		);
+	// The full height still reaches the ground: the tower top casts 0.6 m per metre of height.
+	expect(reach(cast)).toBeGreaterThan(90.6 * defaults.stageShadowReachPerM);
+	expect(area(cast)).toBeLessThan(area(swept) * 0.75);
+	expect(cast.every((point) => point[2] === cast[0][2])).toBe(true);
+	// Interior points never change the outline.
+	expect(castHull([...tower, 12, 6, 45])).toEqual(castHull(tower));
+});
+
 test('keeps the world point under the wheel and releases its listener on deletion', () => {
 	const target = Object.assign(new EventTarget(), {
 		getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 })
@@ -905,6 +930,39 @@ test('updates a matching terrain window in place and releases its buffers on rep
 	expect(disposed).toBe(2);
 	content.delete();
 	expect(disposed).toBe(2);
+});
+
+test('a terrain replaced in place recasts its shadow from the new heights (MAT-2)', () => {
+	const field = { columns: 2, rows: 2, width: 2, depth: 2, samples: new Float32Array(16) };
+	const terrain = (height: number): Drawable => ({
+		id: 'ground',
+		color: '--paper',
+		finish: 'terrain',
+		shape: {
+			kind: 'mesh',
+			positions: [0, 0, height, 1, 0, height, 0, 1, height],
+			indices: [0, 1, 2]
+		},
+		terrainField: field
+	});
+	const shadowOf = (content: ReturnType<typeof contentOf>['content']) => {
+		let shadow: number[] | undefined;
+		content.group.traverse((child) => {
+			if (child instanceof Mesh && child.renderOrder === defaults.stageShadowOrder)
+				shadow = Array.from(child.geometry.getAttribute('position').array as ArrayLike<number>);
+		});
+		return required(shadow, 'ground shadow');
+	};
+	const replaced = contentOf().content;
+	replaced.show([terrain(0)]);
+	const geometry = required(replaced.parts[0].fill, 'terrain fill').mesh.geometry;
+	replaced.show([terrain(4)]);
+	expect(required(replaced.parts[0].fill, 'terrain fill').mesh.geometry).toBe(geometry);
+	const fresh = contentOf().content;
+	fresh.show([terrain(4)]);
+	expect(shadowOf(replaced)).toEqual(shadowOf(fresh));
+	replaced.delete();
+	fresh.delete();
 });
 
 test('reconciles a moving hover marker without reattaching fixed children', () => {

@@ -8,6 +8,12 @@ export const settings = defineSettings({
 		meaning: 'Largest offset at which two joint heights still count as level',
 		rationale: 'Allows the frame to spread a load among near-level floor joints.'
 	},
+	bodyCreaseCosine: {
+		value: 0.9999,
+		unit: 'ratio',
+		meaning: 'Smallest cosine between two face normals that still counts as one flat face',
+		principle: 'FORM-6'
+	},
 	cellLoadKN: {
 		value: 60,
 		unit: 'kN',

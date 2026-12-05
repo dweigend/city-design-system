@@ -69,7 +69,8 @@ const addressCheckpoint = {
 				columns: copy(columns),
 				lattice: copy(lattice),
 				parcelsByPlanCell: new Map(Array.from(provenance, ([id, plans]) => [id, copy(plans)])),
-				...(parcels && { parcels: copy(parcels), rights: copy(rights) }),
+				...(parcels && { parcels: copy(parcels) }),
+				...(rights && { rights: copy(rights) }),
 				space: restoreAddressSpace(copy(space.cells))
 			};
 		};

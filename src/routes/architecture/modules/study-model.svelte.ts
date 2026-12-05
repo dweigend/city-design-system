@@ -23,6 +23,9 @@ import {
 } from './study-graph';
 import { createStudyRunner, readExecutionKey } from './study-runner';
 import { createStudyPlan, readStudySite } from './study-site';
+import { clampStudyStoreys, createStoreyCaps } from './study-height';
+import { readStudyFocus } from './study-camera';
+import type { Bounds3 } from '../../../lib/core/geometry';
 
 /** Subdivision choices of a carrier grid, led by none. */
 export const subdivisions = ['none', ...parcelSubdivisionChoices] as const;
@@ -70,15 +73,8 @@ export class ModuleStudy {
 		}>
 	>();
 
-	readonly parameters = $derived(readStudyParameters(this.doc, initialParameters, choices));
-	readonly lattice = $derived(this.parameters.lattice);
-	readonly basement = $derived(this.parameters.basement ?? false);
-	readonly system = $derived(this.parameters.system);
-	readonly suggestions = $derived(this.parameters.suggestions);
-	readonly #steps = $derived(this.parameters.steps);
-	readonly canonicalDoc = $derived(
-		this.doc === this.#initialDoc ? this.#initialDoc : createStudyDoc(this.parameters)
-	);
+	readonly #requested = $derived(readStudyParameters(this.doc, initialParameters, choices));
+	readonly lattice = $derived(this.#requested.lattice);
 	readonly canSubdivide = $derived(
 		planGridChoices.some(({ id, kind }) => id === this.grid && kind === 'carrier')
 	);
@@ -89,11 +85,30 @@ export class ModuleStudy {
 		revision: `${this.grid}/${this.#planSubdivision ?? 'none'}`,
 		value: createStudyPlan(this.grid, undefined, this.#planSubdivision)
 	});
-	readonly #canonical = $derived(
-		this.doc === this.canonicalDoc ||
-			readExecutionKey(this.doc) === readExecutionKey(this.canonicalDoc)
+	/** Storey caps on this plan, measured once per lattice and basement choice. */
+	readonly #capOf = $derived(createStoreyCaps(this.#plan.value, choices.lattices));
+	/** Tallest address space the cell budget allows on this plan, lattice and basement. */
+	readonly storeyCap = $derived(this.#capOf(this.lattice, this.#requested.basement ?? false));
+	/** The document with every address node's height clamped to its cap. The stage, the
+	 * sidebar, the graph editor and the export all read it. */
+	readonly effectiveDoc = $derived(clampStudyStoreys(this.doc, this.#capOf));
+	readonly parameters = $derived(
+		readStudyParameters(this.effectiveDoc, initialParameters, choices)
 	);
-	readonly #liveSite = $derived(this.#runner.readSite(this.doc, this.#plan, this.canonicalDoc));
+	readonly basement = $derived(this.parameters.basement ?? false);
+	readonly system = $derived(this.parameters.system);
+	readonly suggestions = $derived(this.parameters.suggestions);
+	readonly #steps = $derived(this.parameters.steps);
+	readonly canonicalDoc = $derived(
+		this.effectiveDoc === this.#initialDoc ? this.#initialDoc : createStudyDoc(this.parameters)
+	);
+	readonly #canonical = $derived(
+		this.effectiveDoc === this.canonicalDoc ||
+			readExecutionKey(this.effectiveDoc) === readExecutionKey(this.canonicalDoc)
+	);
+	readonly #liveSite = $derived(
+		this.#runner.readSite(this.effectiveDoc, this.#plan, this.canonicalDoc)
+	);
 	readonly #rawSite = $derived.by(() => {
 		const addressed = this.#liveSite.ok
 			? this.#liveSite
@@ -120,11 +135,11 @@ export class ModuleStudy {
 		// Preset ownership is allocated at its design height, even when the view is clipped.
 		const presetDoc = (doc: GraphDoc) =>
 			setStudyParameter(
-				setStudyParameter(doc, 'storeys', defaults.defaultStoreys),
+				setStudyParameter(doc, 'storeys', Math.min(defaults.defaultStoreys, this.storeyCap)),
 				'basement',
 				false
 			);
-		const doc = presetDoc(this.doc);
+		const doc = presetDoc(this.effectiveDoc);
 		const canonical = presetDoc(this.canonicalDoc);
 		const addressed = this.#runner.readSite(doc, this.#plan, canonical);
 		return addressed.ok ? addressed.value : this.#rawSite;
@@ -171,7 +186,7 @@ export class ModuleStudy {
 			presetBodies
 		);
 	});
-	readonly #liveRun = $derived(this.#readRun(this.doc));
+	readonly #liveRun = $derived(this.#readRun(this.effectiveDoc));
 	readonly run = $derived.by(() => {
 		const evaluated = this.#liveRun.ok ? this.#liveRun : this.#readRun(this.canonicalDoc);
 		return evaluated.ok ? evaluated.value : undefined;
@@ -190,6 +205,14 @@ export class ModuleStudy {
 	readonly geometry = $derived(
 		readStudyGeometry(this.site, this.#occupancy, this.#bodies, this.run?.foundations)
 	);
+	#focus: Bounds3 | undefined;
+	/** What the camera frames: the occupied bodies plus a margin (#221). While their extent stays
+	 * the same this is the same object, so an edit does not reset the reader's orbit. */
+	readonly focus = $derived.by(() => {
+		const next = readStudyFocus(this.site, this.#occupancy, this.geometry.foundations);
+		if (JSON.stringify(next) !== JSON.stringify(this.#focus)) this.#focus = next;
+		return this.#focus;
+	});
 	readonly diagnostics = $derived.by(() => {
 		if (!this.#liveSite.ok) return [readStudyDiagnostic(this.#liveSite)];
 		return this.#liveRun.ok ? [] : [readStudyDiagnostic(this.#liveRun)];
@@ -249,6 +272,18 @@ export class ModuleStudy {
 
 	setParameter<K extends keyof StudyParameters>(key: K, value: StudyParameters[K]) {
 		this.doc = setStudyParameter(this.doc, key, value);
+	}
+
+	/** The one height control: sets the address space and, while the tower grows, its growth. */
+	setStoreys(value: number) {
+		const storeys = Math.min(value, this.storeyCap);
+		const doc = setStudyParameter(this.doc, 'storeys', storeys);
+		this.doc = this.parameters.steps > 0 ? setStudyParameter(doc, 'steps', storeys) : doc;
+	}
+
+	/** Grows the tower up to the current height, or returns to the manual preset. */
+	setGrowth(grow: boolean) {
+		this.setParameter('steps', grow ? this.parameters.storeys : 0);
 	}
 
 	setLattice(value: string | number) {

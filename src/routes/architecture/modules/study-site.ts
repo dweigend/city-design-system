@@ -128,13 +128,17 @@ export function createStudyPlan(
 			kind: 'subgrid',
 			variant: choice.id,
 			parcels: studyParcels,
+			rights: rights ?? sharedRights,
 			options: { refinementRounds: defaults.cornerQuadRounds }
 		};
 	if (subdivision) return nestedPlan(choice.id, subdivision, rights);
+	const carrier = TerrainGrid.create(carrierOptions(choice.id, defaults.carrierCellSizeM));
+	// The carrier study is one plot on one plinth, so one module may span any of its cells.
 	return {
 		kind: 'carrier',
-		grid: TerrainGrid.create(carrierOptions(choice.id, defaults.carrierCellSizeM)),
-		levels: storeys
+		grid: carrier,
+		levels: storeys,
+		parcelsByPlanCell: new Map(carrier.cells.map(({ id }) => [id, [carrierPlinth.id]]))
 	};
 }
 

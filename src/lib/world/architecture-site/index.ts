@@ -91,6 +91,11 @@ function readProvenance(
 	);
 }
 
+/** The plan's display parcels and building rights, each only where the plan names them. */
+function readParcelRights({ parcels, rights }: ArchitecturePlan) {
+	return { ...(parcels && { parcels }), ...(rights && { rights }) };
+}
+
 function buildArchitectureSite(
 	buildLattice: typeof createCityLattice,
 	input: PlanInput,
@@ -139,7 +144,7 @@ function buildArchitectureSite(
 						lattice,
 						space: space.value,
 						parcelsByPlanCell,
-						...(plan.parcels && { parcels: plan.parcels, rights: plan.rights })
+						...readParcelRights(plan)
 					}
 				}
 			: space;
