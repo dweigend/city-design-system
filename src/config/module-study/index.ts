@@ -191,9 +191,18 @@ const studySettings = defineSettings({
 		rationale: 'High enough to see across the seam into both parcels.'
 	},
 	focusMarginM: {
+		value: 1,
+		unit: 'm',
+		meaning:
+			'Margin around the resolved bodies, offered lattice cells and plinth that the camera frames',
+		rationale:
+			'Keeps roofs, lattice cells and the plinth edge off the stage border without framing the whole plot.',
+		bounds: { min: 0 }
+	},
+	cellFocusMarginM: {
 		value: 3,
 		unit: 'm',
-		meaning: 'Margin around the occupied cells that the camera frames',
+		meaning: 'Margin around the occupied cells that frames a test-house specimen',
 		rationale: 'Keeps the plinth edge under the house in view without framing the whole plot.',
 		bounds: { min: 0 }
 	},

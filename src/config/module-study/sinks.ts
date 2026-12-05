@@ -15,10 +15,12 @@ export const sinkStudySettings = defineSettings({
 		principle: 'FORM-15'
 	},
 	sinkStudyJointM: {
-		value: [0, 0.22, 0.28],
+		value: [0, 0.32, 0.4],
 		unit: 'm',
 		meaning: 'Minimum, default and maximum clearance per side',
-		principle: 'FORM-15'
+		principle: 'FORM-15',
+		rationale:
+			'The default joint stays several pixels wide at tile scale, so the pocket reads (#267).'
 	},
 	sinkStudyStepM: {
 		value: 0.01,
@@ -59,13 +61,14 @@ export const sinkStudySettings = defineSettings({
 		rationale: 'Shows the entry faces and the depth of the roof pockets.'
 	},
 	sinkStudyElevationRad: {
-		value: 0.62,
+		value: 0.82,
 		unit: 'rad',
 		meaning: 'Camera elevation above the joint',
-		rationale: 'Shows the far side of the roof joint beside the visible wall pocket.'
+		rationale:
+			'Looks down into the roof joints, so the pocket rim reads around the guest, beside the visible wall pocket (#267).'
 	},
 	sinkStudyFit: {
-		value: 0.9,
+		value: 0.84,
 		unit: 'ratio',
 		meaning: 'Camera fill around the resolved body vertices',
 		rationale: 'Frames the actual house closely enough to read the clearances.'

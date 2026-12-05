@@ -8,7 +8,7 @@ import type { ViewFit } from '../../../../lib/scene/stage';
 import type { Drawable } from '../../../../lib/scene/surface';
 import type { ExternalStairFigure } from '../../../../lib/world/architecture-graph';
 import { projectStudy, readStudyGeometry, type StudyView } from '../projection';
-import { readStudyFocus } from '../study-camera';
+import { readCellFocus } from '../study-camera';
 import { readStudyDiagnostic } from '../study-editor';
 import { setNodeParameter } from '../study-graph';
 import { prepareSpecimen, type SpecimenRun } from './run';
@@ -110,7 +110,7 @@ export class SpecimenStudy {
 	readonly fit = $derived.by((): ViewFit => {
 		const run = this.run;
 		const { site, occupancy } = run ?? this.#prepared;
-		const massing = readStudyFocus(site, occupancy, run?.foundations);
+		const massing = readCellFocus(site, occupancy, run?.foundations);
 		const next = readSpecimenFocus(this.specimen, massing, run);
 		if (JSON.stringify(next) !== JSON.stringify(this.#focus)) this.#focus = next;
 		const { bearingRad, elevationRad, fill, zoom } = this.specimen.camera;

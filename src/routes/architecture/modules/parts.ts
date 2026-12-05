@@ -140,7 +140,11 @@ function bodySlot(scene: StudyScene, id: string): Slot {
 	return id === scene.selected ? 'selected' : 'module';
 }
 
-function groundSection(scene: StudyScene) {
+/** The ground block under the study: plinth and two soil strata, cut to the occupied bodies plus
+ * a margin on a carrier site, or the whole parcels otherwise. */
+export function readGroundSection(
+	scene: Pick<StudyScene, 'parcels' | 'datumZ' | 'focusGround' | 'foundations' | 'bodies'>
+) {
 	const bearingZ = scene.foundations.reduce(
 		(z, part) => (part.shape.kind === 'prism' ? Math.min(z, part.shape.base) : z),
 		scene.datumZ - defaults.bearingStratumDepthM
@@ -226,7 +230,7 @@ export function seatStudyBodies(
 /** Soil strata, founded module bodies, growth cells, connections and port markers. */
 export function createStudyObject(scene: StudyScene) {
 	const parts: Part[] = [
-		...groundSection(scene),
+		...readGroundSection(scene),
 		...scene.foundations,
 		...scene.bodies.flatMap((body) => bodyParts(scene, body)),
 		...scene.growth.map((patches, i) => meshPart(`ghost/${i}`, 'ghost', bodyMesh(patches))),

@@ -8,7 +8,7 @@
 	import { defaults, spanStudyDefaults } from '../../../config/module-study';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
-	import { readSpanStudy, spanModes, type SpanStudyParams } from './span-study';
+	import { defaultSpanMode, readSpanStudy, spanModes, type SpanStudyParams } from './span-study';
 
 	let { seed, params, tile }: { seed: number; params: SpanStudyParams; tile: boolean } = $props();
 	let mode = $state<SpanStudyParams['mode']>();
@@ -44,7 +44,7 @@
 				id: 'mode',
 				label: 'Span mode',
 				kind: 'choice',
-				default: 'off',
+				default: defaultSpanMode,
 				value: study.mode,
 				options: spanModes.map((value) => ({ value, label: labels[value] })),
 				onChange: (value) => {

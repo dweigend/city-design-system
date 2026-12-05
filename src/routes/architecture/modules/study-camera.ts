@@ -1,14 +1,53 @@
-import { bounds, type Bounds3 } from '../../../lib/core/geometry';
+import { bounds, type Bounds3, type Vec3 } from '../../../lib/core/geometry';
 import type { Part } from '../../../lib/core/object';
-import type { Occupancy } from '../../../lib/domain/module-body';
+import type { BodyPatch, ModuleBody, Occupancy } from '../../../lib/domain/module-body';
 import type { ViewFit } from '../../../lib/scene/stage';
 import { defaults } from '../../../config/module-study';
+import { readGroundSection } from './parts';
 import type { Site } from './study-site';
 
-/** The occupied cells, down to the base of their foundations, plus a margin on every side but
- * the bottom: what the camera frames, so the house fills the stage instead of the whole plot or
- * its shadow (#221). Without bodies the stage fits all. */
+/** What the study draws around its bodies: the resolved bodies, the lattice cells offered for
+ * growth and the foundations. */
+export type StudyFocusGeometry = Readonly<{
+	bodies: readonly ModuleBody[];
+	growth: readonly (readonly BodyPatch[])[];
+	foundations: readonly Part[];
+}>;
+
+/** The resolved bodies, the offered lattice cells and the ground block under them, down to its
+ * lowest stratum, plus a margin on every side but the bottom: what the camera frames, so the
+ * house fills the stage without cutting a roof, a lattice cell or the plinth (#221, #271).
+ * With the grid guide the plinth spans the whole plot, as the projection draws it. Without bodies
+ * the stage fits all. */
 export function readStudyFocus(
+	site: Site,
+	geometry: StudyFocusGeometry,
+	guide = false
+): Bounds3 | undefined {
+	if (!geometry.bodies.length) return undefined;
+	const ground = readGroundSection({
+		parcels: site.parcels,
+		datumZ: site.lattice.datumZ,
+		focusGround: site.kind === 'carrier' && !guide,
+		foundations: geometry.foundations,
+		bodies: geometry.bodies
+	});
+	const box = bounds([
+		...geometry.bodies.flatMap(({ patches }) => patches.flatMap(({ inset }) => inset)),
+		...geometry.growth.flatMap((patches) => patches.flatMap(({ inset }) => inset)),
+		...[...ground, ...geometry.foundations].flatMap(readPrismCorners)
+	]);
+	if (!box) return undefined;
+	const pad = defaults.focusMarginM;
+	return {
+		min: [box.min[0] - pad, box.min[1] - pad, box.min[2]],
+		max: [box.max[0] + pad, box.max[1] + pad, box.max[2] + pad]
+	};
+}
+
+/** The occupied cells, down to the base of their foundations, plus the cell margin on every side
+ * but the bottom: the massing frame the test-house specimens are composed in (#205, #221). */
+export function readCellFocus(
 	site: Site,
 	occupancy: Occupancy,
 	foundations: readonly Part[] = []
@@ -18,14 +57,24 @@ export function readStudyFocus(
 	);
 	const box = bounds(corners);
 	if (!box) return undefined;
-	const pad = defaults.focusMarginM;
+	const pad = defaults.cellFocusMarginM;
+	const base = Math.min(
+		box.min[2],
+		...foundations.map(({ shape }) => (shape.kind === 'prism' ? shape.base : Infinity))
+	);
 	return {
-		min: [box.min[0] - pad, box.min[1] - pad, Math.min(box.min[2], ...foundations.map(readBase))],
+		min: [box.min[0] - pad, box.min[1] - pad, base],
 		max: [box.max[0] + pad, box.max[1] + pad, box.max[2] + pad]
 	};
 }
 
-const readBase = ({ shape }: Part) => (shape.kind === 'prism' ? shape.base : Infinity);
+function readPrismCorners({ shape }: Part): Vec3[] {
+	if (shape.kind !== 'prism') return [];
+	return shape.polygon.flatMap(([x, y]): Vec3[] => [
+		[x, y, shape.base],
+		[x, y, shape.top]
+	]);
+}
 
 /** The study camera: a fixed bearing and elevation, framing the focus when there is one (#221).
  * An unchanged focus object keeps the reader's orbit. */

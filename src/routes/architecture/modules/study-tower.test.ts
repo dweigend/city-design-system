@@ -7,7 +7,7 @@ import { encodeGraphDoc } from '../../../lib/core/dataflow';
 import { createStudyDoc, readStudyParameters, setStudyParameter } from './study-graph';
 import { clampStudyStoreys, readStoreyCap, type StoreyCap } from './study-height';
 import { createExample } from './example';
-import { projectStudy, readStudy } from './projection';
+import { projectStudy, readStudy, readStudyGeometry } from './projection';
 import { readStudyFocus } from './study-camera';
 import { createStudyRunner } from './study-runner';
 import { createSite, createStudyPlan, studySizing } from './study-site';
@@ -90,24 +90,28 @@ test('an imported sizing height is clamped like a storeys parameter', () => {
 	expect(readStudyParameters(clamped, settings, choices).storeys).toBe(cap);
 });
 
-test('the camera frames the occupied bodies, not the carrier plot (#221)', () => {
+test('the camera frames bodies, lattice cells and plinth, not the carrier plot (#221, #271)', () => {
 	const site = createSite('hex', 'box');
 	const [first, second] = site.space.cells;
-	const focus = required(
-		readStudyFocus(site, new Map([[first.id, 'm1']]).set(second.id, 'm1')),
-		'focus'
-	);
+	const geometry = readStudyGeometry(site, new Map([[first.id, 'm1']]).set(second.id, 'm1'));
+	const focus = required(readStudyFocus(site, geometry), 'focus');
 	const plot = site.parcels.flatMap(({ corners }) => corners.map(({ position }) => position[0]));
 	const plotWidth = Math.max(...plot) - Math.min(...plot);
 	expect(focus.max[0] - focus.min[0]).toBeLessThan(plotWidth / 2);
-	for (const { faces } of [first, second])
-		for (const { loop } of faces)
-			for (const [x, y, z] of loop) {
-				expect(x).toBeGreaterThan(focus.min[0]);
-				expect(y).toBeLessThan(focus.max[1]);
-				expect(z).toBeLessThan(focus.max[2]);
-			}
-	expect(readStudyFocus(site, new Map())).toBeUndefined();
+	const drawn = [
+		...geometry.bodies.flatMap(({ patches }) => patches.flatMap(({ inset }) => inset)),
+		...geometry.growth.flatMap((patches) => patches.flatMap(({ inset }) => inset))
+	];
+	expect(drawn.length).toBeGreaterThan(0);
+	for (const [x, y, z] of drawn) {
+		expect(x).toBeGreaterThan(focus.min[0]);
+		expect(x).toBeLessThan(focus.max[0]);
+		expect(y).toBeGreaterThan(focus.min[1]);
+		expect(y).toBeLessThan(focus.max[1]);
+		expect(z).toBeLessThan(focus.max[2]);
+	}
+	expect(focus.min[2]).toBeLessThan(site.lattice.datumZ);
+	expect(readStudyFocus(site, readStudyGeometry(site, new Map()))).toBeUndefined();
 });
 
 test('storey beams on a flat shaft are hairlines; the roof rim stays primary (FORM-6, MAT-6)', () => {

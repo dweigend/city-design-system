@@ -17,7 +17,8 @@
 	import { clickConnection, clickModule } from './interaction';
 	import { pickStudy } from './pick';
 	import { projectStudy } from './projection';
-	import { readStudyFit } from './study-camera';
+	import { readStudyFit, readStudyFocus } from './study-camera';
+	import type { Bounds3 } from '$lib/core/geometry';
 	import { readAddressGroup, readBodyGroup, readFrameGroup, latticeItems } from './study-controls';
 	import { ModuleStudy, studyInputs } from './study-model.svelte';
 	import { page } from '$app/state';
@@ -127,7 +128,14 @@
 	const drawables = $derived(
 		projectStudy(study.site, study.current.state, studyView, study.run, study.geometry)
 	);
-	const fit = $derived(readStudyFit(study.focus));
+	// The camera frames what is drawn: with the grid guide on, the plinth spans the whole plot.
+	// An unchanged extent keeps the same focus object, so an edit keeps the reader's orbit.
+	let focus: Bounds3 | undefined;
+	function holdFocus(next: Bounds3 | undefined) {
+		if (JSON.stringify(next) !== JSON.stringify(focus)) focus = next;
+		return focus;
+	}
+	const fit = $derived(readStudyFit(holdFocus(readStudyFocus(study.site, study.geometry, guide))));
 
 	function setSeed(value: string) {
 		seed = value;

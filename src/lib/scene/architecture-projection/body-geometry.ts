@@ -15,7 +15,8 @@ import { moduleStudySurfaces } from './module-surfaces';
 
 const surfaces = {
 	span: { color: '--model-orange', finish: 'matte', preserveColor: true },
-	support: { color: '--model-cork', finish: 'matte', preserveColor: true },
+	// A support reads as one built pier with its footing, in the footing's material (#267).
+	support: moduleStudySurfaces.foundation,
 	module: { color: '--model-pink', finish: 'matte', preserveColor: true },
 	guest: { color: '--model-yellow', finish: 'matte', preserveColor: true },
 	pocket: { color: '--cobalt-900', finish: 'matte', preserveColor: true },

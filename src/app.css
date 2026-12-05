@@ -1412,6 +1412,8 @@
 	.demo-quick-bar { display: none; }
 	@media (max-width: 720px) {
 		.demo-shell[data-quick] .quick-bar-twin,
+		/* A lead that holds only the view twins would leave an empty band above the first section. */
+		.demo-shell[data-quick] .sidebar-lead:not(:has(> :not(.quick-bar-twin))),
 		.demo-shell[data-quick] > .sidebar > .sidebar-head,
 		.demo-shell[data-quick]:not([data-settings-open]) > .sidebar { display: none; }
 		.demo-quick-bar {
@@ -1729,9 +1731,15 @@
 		white-space: normal;
 	}
 
-	/* Keep the study controls visible as the address controls grow beyond the stage height. */
+	/* Keep the study controls visible as the address controls grow beyond the stage height; the
+	   stage stays pinned under the site bar while the page scrolls along the longer inspector (#269).
+	   An open graph panel is taller than the view, so it scrolls with the page. */
 	@media (width > 720px) {
 		.demo-shell:not(:fullscreen):has(> .demo-stage > .module-graph-split) > .sidebar { max-block-size: none; }
+		.demo-shell:not(:fullscreen) > .demo-stage:has(> .module-graph-split:not([data-graph-open])) {
+			position: sticky;
+			inset-block-start: calc(var(--site-bar) + var(--space-3));
+		}
 	}
 	/* Module study: the graph panel sits beside the stage and stacks under it on narrow screens. */
 	.module-graph-split[data-graph-open] {

@@ -56,19 +56,20 @@ export const spanStudySettings = defineSettings({
 		principle: 'GRID-10'
 	},
 	spanStudyBearingRad: {
-		value: 0.13,
+		value: 0.38,
 		unit: 'rad',
 		meaning: 'Camera bearing for the span study',
-		rationale: 'Shows both landings and columns.'
+		rationale: 'Shows both landings and columns broadside, with the depth of the hosts.'
 	},
 	spanStudyElevationRad: {
-		value: 0.32,
+		value: Math.PI / 6,
 		unit: 'rad',
 		meaning: 'Camera elevation for the span study',
-		rationale: 'Shows space under the circulation.'
+		rationale:
+			'The module-study elevation: shows the deck from above and the space under it without a close, low perspective (#267).'
 	},
 	spanStudyFit: {
-		value: 0.87,
+		value: 0.8,
 		unit: 'ratio',
 		meaning: 'Projected ensemble share of the viewport',
 		rationale: 'Shows the full silhouette at tile scale.'

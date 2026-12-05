@@ -39,8 +39,6 @@ import { createStudyPlan, readStudySite } from './study-site';
 import { clampStudyStoreys, createStoreyCaps } from './study-height';
 import { generateStudyHouse } from './study-random-house';
 import { encodeKey } from '../../../lib/core/ref';
-import { readStudyFocus } from './study-camera';
-import type { Bounds3 } from '../../../lib/core/geometry';
 import { readLoopCenter } from '../../../lib/domain/address-space';
 
 /** Subdivision choices of a carrier grid, led by none. */
@@ -298,14 +296,6 @@ export class ModuleStudy {
 	readonly geometry = $derived(
 		readStudyGeometry(this.site, this.#occupancy, this.#bodies, this.run?.foundations)
 	);
-	#focus: Bounds3 | undefined;
-	/** What the camera frames: the occupied bodies plus a margin (#221). While their extent stays
-	 * the same this is the same object, so an edit does not reset the reader's orbit. */
-	readonly focus = $derived.by(() => {
-		const next = readStudyFocus(this.site, this.#occupancy, this.geometry.foundations);
-		if (JSON.stringify(next) !== JSON.stringify(this.#focus)) this.#focus = next;
-		return this.#focus;
-	});
 	readonly diagnostics = $derived.by(() => {
 		if (!this.#liveSite.ok) return [readStudyDiagnostic(this.#liveSite)];
 		return this.#liveRun.ok ? [] : [readStudyDiagnostic(this.#liveRun)];

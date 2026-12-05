@@ -89,7 +89,7 @@ const recipeOp = {
 			const id = encodeKey([ruleId, 'volume', String(index)]);
 			const axis = index / (count - one);
 			const sign = index % two === datum ? one : -one;
-			const storeys = draw('storeys', id, one, levels + one, true);
+			const storeys = draw('storeys', id, defaults.frameStudyMinStoreys, levels + one, true);
 			const shifted: Vec3 = [defaults.frameStudyOffsetM, defaults.frameStudyOffsetM, datum];
 			switch (rule) {
 				case 'zero':

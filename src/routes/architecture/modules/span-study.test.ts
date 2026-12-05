@@ -4,20 +4,22 @@ import { hasSpanPortFit, spanStock } from '../../../lib/domain/module-connection
 import { readPortKey, readPortRef } from '../../../lib/domain/module-body';
 import { createArchitecturePipelineDoc } from '../../../lib/world/architecture-graph';
 import { runVariantAcceptance } from '../../../lib/world/variant-acceptance';
-import { generate, readSpanStudy, type SpanStudyParams } from './span-study';
+import { defaultSpanMode, generate, readSpanStudy, type SpanStudyParams } from './span-study';
 
 const seed = study.spanChangeSeed;
 
+test('the study opens on a visible deck span (#267)', () => {
+	const opened = readSpanStudy(seed);
+	expect(opened.mode).toBe(defaultSpanMode);
+	expect(opened.doc).toEqual(readSpanStudy(seed, { mode: 'deck' }).doc);
+	expect(opened.geometry.spanBearings?.length).toBe(1);
+});
+
 test('span off preserves the previous graph and publishes no span outputs', () => {
-	const defaults = readSpanStudy(seed);
-	const explicit = readSpanStudy(seed, { mode: 'off' });
-	expect(defaults.doc).toEqual(explicit.doc);
-	expect(defaults.geometry).toEqual(explicit.geometry);
-	expect(defaults.doc.nodes.some(({ op }) => op === 'body-span' || op === 'body-support')).toBe(
-		false
-	);
-	expect(defaults.geometry.links).toEqual([]);
-	expect(defaults.geometry.spanSolids).toBeUndefined();
+	const off = readSpanStudy(seed, { mode: 'off' });
+	expect(off.doc.nodes.some(({ op }) => op === 'body-span' || op === 'body-support')).toBe(false);
+	expect(off.geometry.links).toEqual([]);
+	expect(off.geometry.spanSolids).toBeUndefined();
 
 	const input = {
 		addressSpace: { lattice: 'box', sizing: { datumZ: 0, levelHeightM: 4 } },

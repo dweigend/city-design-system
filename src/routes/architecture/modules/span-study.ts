@@ -30,6 +30,8 @@ import type { PlanInput } from '../../../lib/world/architecture-site';
 import type { AcceptanceInput } from '../../../lib/world/variant-acceptance';
 
 export const spanModes = ['off', 'deck', 'tube', 'stair'] as const;
+/** The study opens on a visible deck, so its operation shows at first sight (#267). */
+export const defaultSpanMode = 'deck' satisfies (typeof spanModes)[number];
 export type SpanStudyParams = Readonly<{
 	mode?: (typeof spanModes)[number];
 	maxSpanM?: number;
@@ -86,7 +88,7 @@ function drawRange(
 }
 
 function readLayout(seed: number, params: SpanStudyParams) {
-	const { mode = 'off', blocked = false } = params;
+	const { mode = defaultSpanMode, blocked = false } = params;
 	const stream = Random.create({ seed }).derive(siteId);
 	const wing = stream.derive('extra wing').number() < defaults.spanStudyOptionalBodyChance;
 	const records = new Map([
@@ -183,7 +185,7 @@ function readEnds(bodies: readonly ModuleBody[], mode: SpanParameters['mode'], m
 }
 
 export function readSpanStudy(seed: number, params: SpanStudyParams = {}) {
-	const { mode = 'off', maxSpanM = spanReach.default, blocked = false } = params;
+	const { mode = defaultSpanMode, maxSpanM = spanReach.default, blocked = false } = params;
 	const { plan, occupancy, placed } = readLayout(seed, params);
 	const bodies = placed.map(({ body }) => body);
 	const frames = placed.map(({ frame }) => frame);
