@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { defaults } from '../../../config/graph-editor';
 import { edges, example, nodes } from './example';
 import {
+	readConnectionIssue,
 	readDiagnosticAddress,
 	readGraphEditorView,
 	readStartViewport,
@@ -125,4 +126,30 @@ test('a small graph opens whole and centred, a large one at its start at a reada
 	expect(large.zoom).toBe(readableZoom);
 	expect(large.x - 40 * large.zoom).toBeCloseTo(fitPaddingPx);
 	expect(large.y + 20 * large.zoom).toBeCloseTo(fitPaddingPx);
+});
+
+test('a wire must join an output to an input of the same kind without closing a loop', () => {
+	const text: GraphEditorNode = {
+		id: 'label',
+		label: 'label',
+		op: 'text',
+		inputs: [{ name: 'value', kind: 'text' }],
+		outputs: [{ name: 'value', kind: 'text' }]
+	};
+	const all = [...nodes, text];
+	const wire = (from: string, out: string, to: string, port: string, moving?: string) =>
+		readConnectionIssue(all, edges, { node: from, port: out }, { node: to, port }, moving);
+	expect(wire('seed', 'value', 'total', 'b')).toBeUndefined();
+	// The new wire replaces the writer of total.a, so it closes no loop.
+	expect(wire('seed', 'value', 'total', 'a')).toBeUndefined();
+	expect(wire('double', 'value', 'label', 'value')).toBe(
+		'value takes text, but value gives number.'
+	);
+	expect(wire('double', 'value', 'double', 'value')).toBe('double cannot feed itself.');
+	expect(wire('total', 'sum', 'double', 'value')).toBe(
+		'total already depends on double; this wire would close a loop.'
+	);
+	expect(wire('total', 'sum', 'seed', 'value')).toBe('Connect an output to an input.');
+	// Moving the only wire out of double lifts the loop it would otherwise close.
+	expect(wire('total', 'sum', 'double', 'value', 'double-total')).toBeUndefined();
 });

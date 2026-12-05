@@ -40,7 +40,8 @@ const outputKinds = Object.freeze({
 	stair: 'object',
 	route: 'polyline',
 	loadGraph: 'member-graph',
-	docks: 'dock-bearings'
+	docks: 'dock-bearings',
+	geometry: 'body-geometry'
 });
 const studyOutputs = ['connections', 'layout', 'graph', 'loads', 'gravity'] as const;
 
@@ -66,9 +67,37 @@ export function readUpstreamDoc(doc: GraphDoc, output: string): GraphDoc | undef
 	};
 }
 
+/** The nodes that feed at least one named output of the document. */
+export function readLiveNodes(doc: GraphDoc): ReadonlySet<string> {
+	const live = new Set(Object.values(doc.outputs).map(({ node }) => node));
+	for (let grew = true; grew;) {
+		grew = false;
+		for (const { from, to } of doc.edges)
+			if (live.has(to.node) && !live.has(from.node)) {
+				live.add(from.node);
+				grew = true;
+			}
+	}
+	return live;
+}
+
+/** The document without the nodes that feed no output. A node added in the editor stays out of
+ * the run until it is wired toward a result, so the rest of the study keeps working. */
+export function readLiveDoc(doc: GraphDoc): GraphDoc {
+	const live = readLiveNodes(doc);
+	if (live.size === doc.nodes.length) return doc;
+	return {
+		...doc,
+		nodes: doc.nodes.filter(({ id }) => live.has(id)),
+		edges: doc.edges.filter(({ from, to }) => live.has(from.node) && live.has(to.node)),
+		inputs: (doc.inputs ?? []).filter(({ to }) => live.has(to.node))
+	};
+}
+
 function executionDoc(doc: GraphDoc) {
-	const nodes = doc.nodes.map((node) => ({ ...node, position: undefined }));
-	return { ...doc, nodes };
+	const live = readLiveDoc(doc);
+	const nodes = live.nodes.map((node) => ({ ...node, position: undefined }));
+	return { ...live, nodes };
 }
 
 /** Identifies the evaluation document, ignoring node positions in the editor. */
@@ -151,6 +180,7 @@ function checkStudyRunOutputs(doc: GraphDoc): GraphFailure<string> | undefined {
 	if (doc.outputs.bodies) required.push('bodies');
 	if (doc.outputs.placed) required.push('placed');
 	if (doc.outputs.foundations) required.push('foundations');
+	if (doc.outputs.geometry) required.push('geometry');
 	return checkOutputKinds(doc, required);
 }
 
@@ -185,7 +215,8 @@ export function createStudyRunner() {
 	}
 
 	function evaluate(doc: GraphDoc, bindings: Readonly<Record<string, StudyBinding>>) {
-		const result = evaluator.evaluateGraph(doc, { inputs: bound(doc, bindings) });
+		const live = readLiveDoc(doc);
+		const result = evaluator.evaluateGraph(live, { inputs: bound(live, bindings) });
 		return result.ok ? { ok: true as const, value: result.value } : result;
 	}
 

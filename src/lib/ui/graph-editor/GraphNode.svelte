@@ -9,7 +9,8 @@
 
 	function shown(parameter: NonNullable<GraphEditorNodeView['parameters']>[number]) {
 		if (parameter.kind === 'boolean') return parameter.value ? 'on' : 'off';
-		if (parameter.kind === 'number') return String(parameter.value);
+		if (parameter.kind === 'number')
+			return parameter.unit ? `${parameter.value} ${parameter.unit}` : String(parameter.value);
 		return (
 			parameter.options.find(({ value }) => value === parameter.value)?.label ?? parameter.value
 		);
@@ -24,6 +25,7 @@
 	class="graph-node"
 	data-role={node.role ?? 'operation'}
 	data-status={node.status}
+	data-idle={node.idle || undefined}
 	role="group"
 	aria-label={`${node.label}, ${node.op}`}
 >
@@ -87,6 +89,9 @@
 				</div>
 			{/each}
 		</dl>
+	{/if}
+	{#if node.idle}
+		<p class="graph-node-idle">Feeds no result</p>
 	{/if}
 	{#each node.messages as message, index (index)}
 		<p class="graph-node-message">{message}</p>

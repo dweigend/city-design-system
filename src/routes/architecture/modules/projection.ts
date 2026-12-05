@@ -5,6 +5,7 @@ import { latticeVariants } from '../../../lib/domain/city-volume';
 import { measurePolygon, type Vec3 } from '../../../lib/core/geometry';
 import { projectStructure } from '../../../lib/scene/structure-projection';
 import {
+	projectBodyGeometry,
 	projectModuleGuide,
 	projectModuleStudyParts,
 	projectSpatialModuleFrame,
@@ -31,7 +32,8 @@ import { required } from '../../../lib/core/invariant';
 import {
 	architectureGraph,
 	readFoundations,
-	type BearResult
+	type BearResult,
+	type BodyModelGeometry
 } from '../../../lib/world/architecture-graph';
 import type { ConnectionSpec, FittedConnection } from '../../../lib/domain/module-connection';
 import type { GravityResult } from '../../../lib/domain/structure';
@@ -61,6 +63,8 @@ export type StudyRun = Readonly<{
 	graph: BearResult['graph'];
 	loads: BearResult['loads'];
 	gravity: GravityResult;
+	/** Published body geometry, present once the graph places, shells, cuts or spans bodies. */
+	geometry?: BodyModelGeometry;
 }>;
 
 function spatialLattice(site: Site) {
@@ -225,6 +229,14 @@ function readShownConnections(connections: readonly FittedConnection[], view: St
 	);
 }
 
+/** The faces a graph adds beyond the module bodies the study draws itself: shells, spans,
+ * supports, pockets, reveals and collars. The bodies' own exterior faces stay with the study's
+ * pickable bodies. */
+export function projectStudyAttachments({ geometry }: Pick<StudyRun, 'geometry'> = {}): Drawable[] {
+	const faces = (geometry?.faces ?? []).filter(({ role }) => role !== 'exterior');
+	return geometry && faces.length ? projectBodyGeometry({ ...geometry, faces }, []) : [];
+}
+
 /** Frame members (frame system only), plinths, bodies, growth cells, connections, port
  * markers and, when switched on, the grid guide. */
 export function projectStudy(
@@ -254,7 +266,11 @@ export function projectStudy(
 		rejected: port(view.rejected)
 	});
 	const detail = spatial ? 'spatial' : undefined;
-	const parts = [...projectStudyFrame(study, view, detail), ...projectModuleStudyParts(object)];
+	const parts = [
+		...projectStudyFrame(study, view, detail),
+		...projectModuleStudyParts(object),
+		...projectStudyAttachments(run)
+	];
 	if (outlineGrowth) {
 		const growth = readGrowthOutline(study.growth, state.occupancy);
 		if (growth.length) parts.push(projectSpatialModuleGrowth(growth));

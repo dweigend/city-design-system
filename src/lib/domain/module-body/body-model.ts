@@ -1,4 +1,4 @@
-import type { Vec2, Vec3 } from '../../core/geometry';
+import type { Vec3 } from '../../core/geometry';
 import type { PortRef } from './body';
 
 /** A face in its body's stable address space. */
@@ -34,12 +34,8 @@ export type BodyShellParameters = Readonly<{
 	rimM: number;
 }>;
 
-/** Through-opening described by a simple ring in the host face's UV plane. */
-export type BodyOpeningParameters = Readonly<{
-	host: BodyFaceRef;
-	kind: 'window' | 'door' | 'vent';
-	loopM: readonly Vec2[];
-}>;
+/** Kind of a through-opening in a host face. */
+export type BodyOpeningKind = 'window' | 'door' | 'vent';
 
 /** Original aperture identity and its unique surviving face, or its rejection. */
 export type CutPortRecord = Readonly<{

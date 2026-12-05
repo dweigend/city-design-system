@@ -6,7 +6,7 @@ import type {
 	BodyFaceRef,
 	BodyFrameParameters,
 	BodyInsertParameters,
-	BodyOpeningParameters,
+	BodyOpeningKind,
 	BodyPlacementParameters,
 	BodyShellParameters,
 	CutPortRecord,
@@ -23,7 +23,6 @@ type Parameters = {
 	'body-span': SpanParameters;
 	'body-support': SupportParameters;
 	'body-shell': BodyShellParameters;
-	'body-opening': BodyOpeningParameters;
 };
 
 /** Serializable dataflow invocation with operation-specific versioned parameters. */
@@ -97,7 +96,7 @@ export type BodyModelGeometry = Readonly<{
 	openings: readonly Readonly<{
 		id: string;
 		host: BodyFaceRef;
-		kind: BodyOpeningParameters['kind'] | 'pierce';
+		kind: BodyOpeningKind | 'pierce';
 		rimM: readonly Vec3[];
 		bayAxisM: readonly [Vec3, Vec3];
 		group: string;

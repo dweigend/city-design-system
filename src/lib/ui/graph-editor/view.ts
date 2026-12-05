@@ -2,6 +2,7 @@ import { defaults } from '../../../config/graph-editor';
 import type {
 	GraphEditorDiagnostic,
 	GraphEditorEdge,
+	GraphEditorEndpoint,
 	GraphEditorNode,
 	GraphEditorPosition,
 	GraphEditorView
@@ -148,4 +149,59 @@ export function readStartViewport(bounds: Box, panel: Readonly<{ width: number; 
 		y: place(bounds.y, bounds.height, panel.height),
 		zoom
 	};
+}
+
+/** The nodes a node feeds, directly or through other nodes, along the given edges. */
+function readDownstream(edges: readonly GraphEditorEdge[], start: string): Set<string> {
+	const reached = new Set([start]);
+	const queue = [start];
+	for (let node = queue.pop(); node !== undefined; node = queue.pop())
+		for (const edge of edges)
+			if (edge.from.node === node && !reached.has(edge.to.node)) {
+				reached.add(edge.to.node);
+				queue.push(edge.to.node);
+			}
+	return reached;
+}
+
+/** The nodes and ports at both ends of a wire, when they all exist. */
+function readWireEnds(
+	nodes: readonly GraphEditorNode[],
+	from: GraphEditorEndpoint,
+	to: GraphEditorEndpoint
+) {
+	const source = nodes.find(({ id }) => id === from.node);
+	const target = nodes.find(({ id }) => id === to.node);
+	const output = source?.outputs.find(({ name }) => name === from.port);
+	const input = target?.inputs.find(({ name }) => name === to.port);
+	return source && target && output && input ? { source, target, output, input } : undefined;
+}
+
+/** Whether a wire may run from an output to an input, or the readable reason it may not: the
+ * ports must exist, their kinds must agree where both declare one, a node cannot feed itself and
+ * no wire may close a loop. The wire that already writes the input, and the wire being moved,
+ * are replaced and so do not count. */
+export function readConnectionIssue(
+	nodes: readonly GraphEditorNode[],
+	edges: readonly GraphEditorEdge[],
+	from: GraphEditorEndpoint,
+	to: GraphEditorEndpoint,
+	moving?: string
+): string | undefined {
+	const ends = readWireEnds(nodes, from, to);
+	if (!ends) return 'Connect an output to an input.';
+	const { source, target, output, input } = ends;
+	if (source === target) return `${source.label} cannot feed itself.`;
+	if (output.kind && input.kind && output.kind !== input.kind)
+		return `${input.name} takes ${input.kind}, but ${output.name} gives ${output.kind}.`;
+	const replaced = (edge: GraphEditorEdge) =>
+		edge.id === moving || (edge.to.node === to.node && edge.to.port === to.port);
+	if (
+		readDownstream(
+			edges.filter((edge) => !replaced(edge)),
+			to.node
+		).has(from.node)
+	)
+		return `${source.label} already depends on ${target.label}; this wire would close a loop.`;
+	return undefined;
 }

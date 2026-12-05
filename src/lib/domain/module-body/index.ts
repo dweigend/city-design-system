@@ -66,8 +66,8 @@ export type {
 	BodyInsertParameters,
 	/** Plates around the pre-attachment extent of the selected core bodies. */
 	BodyShellParameters,
-	/** Through-opening described by a simple ring in the host face's UV plane. */
-	BodyOpeningParameters,
+	/** Kind of a through-opening in a host face. */
+	BodyOpeningKind,
 	/** Original aperture identity and its unique surviving face, or its rejection. */
 	CutPortRecord
 } from './body-model';

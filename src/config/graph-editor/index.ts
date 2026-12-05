@@ -20,6 +20,12 @@ export const settings = defineSettings({
 		meaning: 'Vertical space between automatically placed nodes that share a rank',
 		rationale: 'Keeps the edges that enter a lower node apart from the node above.'
 	},
+	addGapPx: {
+		value: 40,
+		unit: 'flow px',
+		meaning: 'Horizontal space between the graph and a node added from the palette',
+		rationale: 'Places the new node in free space, so none of its handles hides under another node.'
+	},
 	bandGapPx: {
 		value: 40,
 		unit: 'flow px',

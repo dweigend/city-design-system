@@ -3397,3 +3397,66 @@ journeys(
 		await expect(page.locator(everyStage)).toHaveCount(2);
 	}
 );
+
+// The graph panel is a node editor: a node added from the palette can be wired, edited and
+// deleted, and its parameter reaches the picture (#297, #298, #299).
+journeys('adds, wires, edits and deletes a node in the architecture graph', async ({ page }) => {
+	const study = page.getByRole('region', { name: 'Module study' });
+	await open(page, '/architecture/modules', study);
+	const stage = (await readyStages(page, 1)).first();
+	await page.getByRole('button', { name: 'Show graph' }).click();
+	const graph = page.getByRole('region', { name: 'Architecture pipeline' }).last();
+	const node = (name: string) => graph.getByRole('group', { name });
+	await expect(node('Growth, grow-along-axis')).toBeVisible();
+
+	await graph.getByRole('combobox', { name: 'Operation' }).click();
+	await page.getByRole('option', { name: 'Growth', exact: true }).click();
+	await graph.getByRole('button', { name: 'Add node' }).click();
+	const added = node('Growth 2, grow-along-axis');
+	await expect(added).toBeVisible();
+	await expect(added.getByText('Feeds no result')).toBeVisible();
+	// The new node sits right of the graph; the whole graph in view keeps every handle reachable.
+	await graph.getByRole('button', { name: 'Fit graph' }).click();
+	await page.waitForTimeout(500);
+
+	const wire = async (from: Locator, to: Locator) => {
+		const a = required(await from.boundingBox(), 'source handle');
+		const b = required(await to.boundingBox(), 'target handle');
+		await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
+		await page.mouse.up();
+	};
+	const output = (group: Locator, port: string) =>
+		group.getByLabel(`Output ${port}`, { exact: false });
+	const input = (group: Locator, port: string) =>
+		group.getByLabel(`Input ${port}`, { exact: false });
+
+	// A wire of the wrong kind is refused with a reason.
+	await wire(output(node('Address space, address-space'), 'site'), input(added, 'occupancy'));
+	await expect(
+		graph.getByRole('status').filter({ hasText: 'occupancy takes occupancy' })
+	).toBeVisible();
+
+	await wire(output(node('Address space, address-space'), 'site'), input(added, 'site'));
+	await wire(output(node('occupancy, occupancy'), 'value'), input(added, 'occupancy'));
+	await wire(output(added, 'occupancy'), input(node('Occupied site, occupied-site'), 'occupancy'));
+	await expect(added.getByText('Feeds no result')).toHaveCount(0);
+	await expect(node('Growth, grow-along-axis').getByText('Feeds no result')).toBeVisible();
+
+	await added.click();
+	const steps = graph.getByRole('slider', { name: 'Growth steps' });
+	await expect(steps).toBeVisible();
+	const before = await stage.screenshot();
+	await steps.focus();
+	for (let press = 0; press < 6; press++) await page.keyboard.press('ArrowRight');
+	await page.keyboard.up('ArrowRight');
+	await expect.poll(async () => (await stage.screenshot()).equals(before)).toBe(false);
+
+	await graph.getByRole('button', { name: 'Delete selected node' }).click();
+	await expect(added).toHaveCount(0);
+	await expect(
+		node('Occupied site, occupied-site').getByText('Required port has no writer')
+	).toBeVisible();
+	await expect.poll(() => distinctPixels(stage)).toBe(true);
+});

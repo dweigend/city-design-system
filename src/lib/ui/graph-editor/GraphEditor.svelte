@@ -6,6 +6,7 @@
 		GraphEditorDiagnostic,
 		GraphEditorEdge,
 		GraphEditorNode,
+		GraphEditorPaletteEntry,
 		GraphEditorParameter
 	} from './types';
 	import { readDiagnosticAddress, readGraphEditorView } from './view';
@@ -21,6 +22,8 @@
 		selected?: string;
 		/** Receives every requested edit; the owner applies it to its document. */
 		onChange: (change: GraphEditorChange) => void;
+		/** Operations the reader can add as new nodes. */
+		palette?: readonly GraphEditorPaletteEntry[];
 		/** Owner actions placed before the view controls, such as copy and import. */
 		actions?: Snippet;
 		/** Portal container for choice menus, for example in fullscreen. */
@@ -33,6 +36,7 @@
 		edges,
 		diagnostics = [],
 		selected,
+		palette = [],
 		onChange,
 		actions,
 		portalTo
@@ -42,11 +46,16 @@
 		view: ReturnType<typeof readGraphEditorView>;
 		selected?: string;
 		label: string;
+		palette: readonly GraphEditorPaletteEntry[];
+		portalTo?: string | Element;
 		onChange: (change: GraphEditorChange) => void;
+		onRefuse: (message: string) => void;
 		actions?: Snippet;
 	};
 	let Canvas = $state.raw<Component<CanvasProps>>();
 	let failed = $state(false);
+	/** Why the last wire was refused; any later edit clears it. */
+	let refusal = $state('');
 	const view = $derived(readGraphEditorView(nodes, edges, diagnostics));
 	const node = $derived(view.nodes.find(({ id }) => id === selected));
 
@@ -82,12 +91,25 @@
 
 <section class="graph-editor" aria-label={label}>
 	{#if Canvas}
-		<Canvas {view} {selected} {label} {onChange} {actions} />
+		<Canvas
+			{view}
+			{selected}
+			{label}
+			{palette}
+			{portalTo}
+			{actions}
+			onChange={(change: GraphEditorChange) => {
+				if (change.kind !== 'select') refusal = '';
+				onChange(change);
+			}}
+			onRefuse={(message: string) => (refusal = message)}
+		/>
 	{:else}
 		<p class="graph-editor-status small" role="status">
 			{failed ? 'Could not load the graph editor.' : 'Loading graph…'}
 		</p>
 	{/if}
+	<p class="graph-editor-refusal small" role="status">{refusal}</p>
 	{#if node?.parameters?.length}
 		<div class="graph-editor-inspector">
 			<InspectorControls
@@ -99,6 +121,8 @@
 				{portalTo}
 			/>
 		</div>
+	{:else if node}
+		<p class="graph-editor-inspector small">{node.label} has no parameters.</p>
 	{/if}
 	{#if diagnostics.length}
 		<ul class="graph-editor-diagnostics small" aria-label="Graph diagnostics" aria-live="polite">

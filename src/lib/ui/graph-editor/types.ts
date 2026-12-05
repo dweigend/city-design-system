@@ -12,7 +12,14 @@ export type GraphEditorPort = Readonly<{
 export type GraphEditorParameter = Readonly<{ id: string; label: string }> &
 	(
 		| Readonly<{ kind: 'boolean'; value: boolean }>
-		| Readonly<{ kind: 'number'; value: number; min: number; max: number; step: number }>
+		| Readonly<{
+				kind: 'number';
+				value: number;
+				min: number;
+				max: number;
+				step: number;
+				unit?: string;
+		  }>
 		| Readonly<{
 				kind: 'choice';
 				value: string;
@@ -31,7 +38,12 @@ export type GraphEditorNode = Readonly<{
 	inputs: readonly GraphEditorPort[];
 	outputs: readonly GraphEditorPort[];
 	parameters?: readonly GraphEditorParameter[];
+	/** The node feeds no result of the graph, so its owner does not evaluate it. */
+	idle?: boolean;
 }>;
+
+/** An operation the reader can add from the palette. */
+export type GraphEditorPaletteEntry = Readonly<{ op: string; label: string }>;
 
 /** A port of a node. */
 export type GraphEditorEndpoint = Readonly<{ node: string; port: string }>;
@@ -57,6 +69,14 @@ export type GraphEditorChange =
 	| Readonly<{ kind: 'move'; nodeId: string; position: GraphEditorPosition }>
 	| Readonly<{ kind: 'connect'; from: GraphEditorEndpoint; to: GraphEditorEndpoint }>
 	| Readonly<{ kind: 'disconnect'; edgeId: string }>
+	| Readonly<{
+			kind: 'reconnect';
+			edgeId: string;
+			from: GraphEditorEndpoint;
+			to: GraphEditorEndpoint;
+	  }>
+	| Readonly<{ kind: 'add'; op: string; position?: GraphEditorPosition }>
+	| Readonly<{ kind: 'delete'; nodeId: string }>
 	| Readonly<{ kind: 'select'; nodeId?: string }>
 	| Readonly<{
 			kind: 'parameter';

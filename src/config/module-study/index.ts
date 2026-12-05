@@ -44,6 +44,12 @@ const studySettings = defineSettings({
 		meaning: 'Smallest address space above the parcels',
 		principle: 'GRID-8'
 	},
+	storeyStep: {
+		value: 1,
+		unit: 'storeys',
+		meaning: 'Step of every storey and growth-step control in the graph editor',
+		principle: 'GRID-8'
+	},
 	maxStoreys: {
 		value: 32,
 		unit: 'storeys',

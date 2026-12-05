@@ -22,6 +22,7 @@
 		Paintbrush,
 		Pause,
 		Play,
+		Plus,
 		Redo2,
 		Rotate3d,
 		RotateCcw,
@@ -76,7 +77,8 @@
 		workflow: Workflow,
 		copy: Copy,
 		'clipboard-paste': ClipboardPaste,
-		'circle-alert': CircleAlert
+		'circle-alert': CircleAlert,
+		plus: Plus
 	} satisfies Record<IconName, typeof X>;
 
 	interface Props {

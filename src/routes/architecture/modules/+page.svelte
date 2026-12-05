@@ -267,6 +267,7 @@
 							diagnostics={study.diagnostics}
 							{inputControls}
 							choices={parameterChoices}
+							storeyCap={study.storeyCap}
 							{portalTo}
 							onDoc={(next: GraphDoc) => (study.doc = next)}
 						/>

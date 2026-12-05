@@ -2,9 +2,11 @@ import type { GraphDoc, GraphNode } from '../../../lib/core/dataflow';
 import type { GraphEditorParameter } from '../../../lib/ui/graph-editor';
 import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
 import {
+	addressSpaceOp,
 	createArchitecturePipelineDoc,
-	externalStairFigures,
+	createEditedNode,
 	growthStepRange,
+	readNodeParameters as readCatalogParameters,
 	type GrowthParameters
 } from '../../../lib/world/architecture-graph';
 import { defaults } from '../../../config/module-study';
@@ -159,17 +161,10 @@ export function setStudyParameter<K extends keyof StudyParameters>(
 	return primary ? setNodeParameter(doc, primary.id, key, value) : doc;
 }
 
-/** Choice lists of the node parameters the study can edit. */
+/** Choice labels the sidebar already names, used for the same choices in the graph. */
 export type ParameterChoices = Readonly<
-	Record<'lattice' | 'system', readonly Readonly<{ value: string; label: string }>[]>
+	Record<string, readonly Readonly<{ value: string; label: string }>[]>
 >;
-
-const parameterLabels = {
-	lattice: 'Lattice',
-	basement: 'Basement',
-	suggestions: 'Suggestions',
-	system: 'Structure'
-};
 
 /** Shared slider ranges for the sidebar and the graph node inspector. */
 export const studyNumberControls = {
@@ -180,7 +175,7 @@ export const studyNumberControls = {
 		default: defaults.defaultStoreys,
 		min: defaults.minStoreys,
 		max: defaults.maxStoreys,
-		step: 1
+		step: defaults.storeyStep
 	},
 	steps: {
 		kind: 'number',
@@ -188,7 +183,7 @@ export const studyNumberControls = {
 		id: 'steps',
 		default: defaults.defaultGrowthSteps,
 		...growthStepRange,
-		step: 1
+		step: defaults.storeyStep
 	}
 } as const;
 
@@ -199,65 +194,68 @@ function readNumber(key: keyof typeof studyNumberControls, value: unknown, fallb
 		: fallback;
 }
 
-/** Width range of an external stair in the node inspector, in meters. */
-export const stairWidthControl = {
-	kind: 'number',
-	label: 'Width',
-	id: 'widthM',
-	default: defaults.stairControlWidthM,
-	min: defaults.stairControlMinM,
-	max: defaults.stairControlMaxM,
-	step: defaults.stairControlStepM
-} as const;
-
-const figureLabels = { straight: 'Straight', zigzag: 'Zigzag' } as const;
-
-/** The editable parameters of an external stair node (#205): figure, width, plinth and rail. */
-function readStairParameters(params: Readonly<Record<string, unknown>>): GraphEditorParameter[] {
-	const width = params.widthM;
-	const { min, max } = stairWidthControl;
-	return [
-		{
-			id: 'figure',
-			label: 'Figure',
-			kind: 'choice',
-			value: String(params.figure),
-			options: externalStairFigures.map((value) => ({ value, label: figureLabels[value] }))
-		},
-		{
-			...stairWidthControl,
-			value:
-				typeof width === 'number' && width >= min && width <= max
-					? width
-					: stairWidthControl.default
-		},
-		{ id: 'plinth', label: 'Plinth', kind: 'boolean', value: params.plinth === true },
-		{ id: 'rail', label: 'Rail', kind: 'boolean', value: params.rail === true }
-	];
+/** A choice value as words, such as `cell-union` → `Cell union`. */
+function readChoiceLabel(value: string) {
+	const words = value.replaceAll('-', ' ');
+	return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** The editable parameters of one document node, read from that node's own parameters. */
+/** Limits the study applies to node parameters: the address height its cell budget allows. */
+export type ParameterLimits = Readonly<{ storeyCap?: number }>;
+
+/** The editable parameters of one document node, as the operation registry describes them.
+ * Choices the sidebar names keep its labels; the address height stops at the study's cap. */
 export function readNodeParameters(
 	node: GraphNode,
-	choices: ParameterChoices
+	choices: ParameterChoices = {},
+	{ storeyCap }: ParameterLimits = {}
 ): GraphEditorParameter[] {
-	const params = record(node.params);
-	if (node.op === 'external-stair') return readStairParameters(params);
-	return (Object.keys(parameterOps) as (keyof StudyParameters)[]).flatMap(
-		(key): GraphEditorParameter[] => {
-			if (parameterOps[key] !== node.op) return [];
-			if (key === 'storeys' || key === 'steps') {
-				const control = studyNumberControls[key];
-				return [{ ...control, value: readNumber(key, params[key], control.default) }];
-			}
-			const label = parameterLabels[key];
-			if (key === 'suggestions' || key === 'basement')
-				return [{ id: key, label, kind: 'boolean', value: params[key] === true }];
-			return [
-				{ id: key, label, kind: 'choice', value: String(params[key]), options: choices[key] }
-			];
-		}
-	);
+	return readCatalogParameters(node).map((parameter): GraphEditorParameter => {
+		const { id, label } = parameter;
+		if (parameter.kind === 'boolean')
+			return { id, label, kind: 'boolean', value: parameter.value as boolean };
+		if (parameter.kind === 'choice')
+			return {
+				id,
+				label,
+				kind: 'choice',
+				value: parameter.value as string,
+				options: parameter.options.map(
+					(value) =>
+						choices[id]?.find((option) => option.value === value) ?? {
+							value,
+							label: readChoiceLabel(value)
+						}
+				)
+			};
+		const capped = node.op === addressSpaceOp.id && id === 'storeys' && storeyCap !== undefined;
+		const max = capped ? Math.min(parameter.max, storeyCap) : parameter.max;
+		return {
+			id,
+			label,
+			kind: 'number',
+			value: Math.min(parameter.value as number, max),
+			min: parameter.min,
+			max,
+			step: parameter.step,
+			...(parameter.unit && { unit: parameter.unit })
+		};
+	});
+}
+
+/** Writes one editor parameter into one document node through the registry's description. */
+export function setEditorParameter(
+	doc: GraphDoc,
+	nodeId: string,
+	parameterId: string,
+	value: unknown
+): GraphDoc {
+	return {
+		...doc,
+		nodes: doc.nodes.map((node) =>
+			node.id === nodeId ? withStudyLevelCap(createEditedNode(node, parameterId, value)) : node
+		)
+	};
 }
 
 /** Writes one parameter into one document node, leaving every other node untouched. */

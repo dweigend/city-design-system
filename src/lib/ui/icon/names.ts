@@ -35,4 +35,5 @@ export type IconName =
 	| 'workflow'
 	| 'copy'
 	| 'clipboard-paste'
-	| 'circle-alert';
+	| 'circle-alert'
+	| 'plus';

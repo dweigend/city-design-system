@@ -8,7 +8,9 @@ export {
 	/** Names where a diagnostic sits by node labels and ports, for example `total.b`. */
 	readDiagnosticAddress,
 	/** Frames a graph in a panel: whole when it fits at a readable zoom, otherwise from its start. */
-	readStartViewport
+	readStartViewport,
+	/** The readable reason a wire may not run between two ports, or undefined when it may. */
+	readConnectionIssue
 } from './view';
 
 export type {
@@ -16,7 +18,7 @@ export type {
 	GraphEditorNode,
 	/** A typed input or output handle of a node. */
 	GraphEditorPort,
-	/** An editable boolean or choice parameter of a node. */
+	/** An editable boolean, number or choice parameter of a node. */
 	GraphEditorParameter,
 	/** A wire from an output port to an input port. */
 	GraphEditorEdge,
@@ -24,8 +26,10 @@ export type {
 	GraphEditorEndpoint,
 	/** A declared message, addressed to a node, port or edge when known. */
 	GraphEditorDiagnostic,
-	/** A move, connect, disconnect, select or parameter edit requested by the reader. */
+	/** A move, connect, reconnect, disconnect, add, delete, select or parameter edit. */
 	GraphEditorChange,
+	/** An operation the reader can add from the palette. */
+	GraphEditorPaletteEntry,
 	/** A point in flow coordinates. */
 	GraphEditorPosition,
 	/** Placed nodes, annotated edges and unaddressed diagnostics. */

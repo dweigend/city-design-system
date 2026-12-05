@@ -154,7 +154,8 @@ test('steps just above the supported range are declined by the graph and use the
 	const node = doc.nodes.find(({ op }) => op === 'grow-along-axis');
 	if (!node) throw new Error('Expected the growth node');
 	expect(readNodeParameters(node, { lattice: [], system: [] })).toMatchObject([
-		{ id: 'steps', value: defaults.defaultGrowthSteps, max: 32 }
+		{ id: 'steps', value: defaults.defaultGrowthSteps, max: 32 },
+		{ id: 'branchStoreys' }
 	]);
 	const study = readStudy(doc, createStudyDoc(shown));
 	expect(study.liveRun).toMatchObject({

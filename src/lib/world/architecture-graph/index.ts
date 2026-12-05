@@ -210,3 +210,24 @@ export { readStudyInsertId } from './study-layout';
 
 /** Whether a fitted gangway is high enough to require end seats in the frame study. */
 export { hasRaisedGangway } from './gangway-bearings';
+
+export {
+	/** Every registered operation with its editor label, palette parameters and editable fields. */
+	listArchitectureNodes,
+	/** The editor description of one registered operation. */
+	readNodeDescription,
+	/** The editable parameters of a node with their current values. */
+	readNodeParameters,
+	/** A copy of a node with one validated parameter set. */
+	createEditedNode,
+	/** A readable node title from its operation label and subject. */
+	readNodeLabel,
+	/** A new node of a registered operation with its palette parameters. */
+	createArchitectureNode,
+	/** One editable scalar in a node's parameters, addressed by its path. */
+	type NodeParameterSpec,
+	/** A parameter spec with its ID and current value. */
+	type NodeParameter,
+	/** Label, palette parameters and editable fields of one operation. */
+	type NodeDescription
+} from './node-catalog';

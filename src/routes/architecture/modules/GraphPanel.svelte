@@ -10,7 +10,14 @@
 	} from '$lib/ui/graph-editor';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { InspectorControl } from '$lib/ui/inspector';
-	import { applyStudyChange, readEditorGraph, readEditorRef, readOwnRecord } from './study-editor';
+	import { listArchitectureNodes } from '$lib/world/architecture-graph';
+	import {
+		applyStudyChange,
+		readEditorGraph,
+		readEditorRef,
+		readOwnRecord,
+		readStudyConnectionIssue
+	} from './study-editor';
 	import { normalizeStudyDoc, readNodeParameters, type ParameterChoices } from './study-graph';
 
 	interface Props {
@@ -24,13 +31,26 @@
 		inputControls: Readonly<Record<string, readonly InspectorControl[]>>;
 		/** Choices of the node parameters, which each node reads from its own parameters. */
 		choices: ParameterChoices;
+		/** Tallest address space the study's cell budget allows. */
+		storeyCap?: number;
 		/** Where floating menus open, such as the fullscreen root of the demo. */
 		portalTo?: HTMLElement;
 		onDoc: (doc: GraphDoc) => void;
 	}
 
-	let { doc, canonical, inputs, diagnostics, inputControls, choices, portalTo, onDoc }: Props =
-		$props();
+	let {
+		doc,
+		canonical,
+		inputs,
+		diagnostics,
+		inputControls,
+		choices,
+		storeyCap,
+		portalTo,
+		onDoc
+	}: Props = $props();
+	/** Every registered operation can be added from the palette. */
+	const palette = listArchitectureNodes().map(({ op, label }) => ({ op, label }));
 	let issue = $state<GraphEditorDiagnostic>();
 	let status = $state('');
 	let selected = $state<string>();
@@ -40,7 +60,7 @@
 	const graph = $derived(
 		readEditorGraph(doc, inputs, inputPositions, {
 			input: (id) => (readOwnRecord(inputControls, id) ?? []).flatMap(toParameter),
-			node: (node) => readNodeParameters(node, choices)
+			node: (node) => readNodeParameters(node, choices, { storeyCap })
 		})
 	);
 
@@ -71,14 +91,27 @@
 	}
 
 	function edit(change: GraphEditorChange) {
-		if (change.kind !== 'select') status = '';
-		const input = 'nodeId' in change && change.nodeId ? readEditorRef(change.nodeId) : undefined;
-		if (change.kind === 'select') selected = change.nodeId;
-		else if (input?.kind !== 'in') onDoc(applyStudyChange(doc, change, kinds));
-		else if (change.kind === 'parameter')
-			setInputParameter(input.id, change.parameterId, change.value);
-		else if (change.kind === 'move')
-			inputPositions = { ...inputPositions, [input.id]: change.position };
+		if (change.kind === 'select') {
+			selected = change.nodeId;
+			return;
+		}
+		status = '';
+		const refused = readStudyConnectionIssue(doc, change, kinds);
+		issue = refused ? { code: 'refused-wire', message: refused } : undefined;
+		if (refused) return;
+		if (change.kind === 'delete' && change.nodeId === selected) selected = undefined;
+		if (!editInput(change)) onDoc(applyStudyChange(doc, change, kinds));
+	}
+
+	/** Input nodes live outside the document: their settings and positions stay on the page.
+	 * Returns whether the change belonged to an input node. */
+	function editInput(change: GraphEditorChange): boolean {
+		if (change.kind !== 'parameter' && change.kind !== 'move') return false;
+		const input = readEditorRef(change.nodeId);
+		if (input?.kind !== 'in') return false;
+		if (change.kind === 'parameter') setInputParameter(input.id, change.parameterId, change.value);
+		else inputPositions = { ...inputPositions, [input.id]: change.position };
+		return true;
 	}
 
 	function readText(text: string) {
@@ -145,6 +178,7 @@
 		edges={graph.edges}
 		diagnostics={shown}
 		{selected}
+		{palette}
 		{portalTo}
 		onChange={edit}
 	>

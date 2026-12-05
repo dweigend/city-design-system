@@ -5,6 +5,7 @@ import { createExample } from './example';
 import { projectStudy } from './projection';
 import {
 	applyStudyChange,
+	readStudyConnectionIssue,
 	bindingId,
 	edgeId,
 	inputNodeId,
@@ -115,20 +116,26 @@ test('a cut wire is a declared missing input on its port, and rewiring restores 
 	expect(runner.readRun(rewired, bindings).ok).toBe(true);
 });
 
-test('a wire between different kinds is reported on that wire', () => {
+test('the editor refuses a wire between different kinds, and an imported one is reported on that wire', () => {
 	const { runner, bindings } = setup();
-	const doc = applyStudyChange(
-		createStudyDoc(parameters),
-		{
-			kind: 'connect',
-			from: { node: opNodeId('bear'), port: 'loads' },
-			to: { node: opNodeId('gravity'), port: 'graph' }
-		},
-		kinds
+	const original = createStudyDoc(parameters);
+	const change = {
+		kind: 'connect',
+		from: { node: opNodeId('bear'), port: 'loads' },
+		to: { node: opNodeId('gravity'), port: 'graph' }
+	} as const;
+	expect(readStudyConnectionIssue(original, change, kinds)).toBe(
+		'graph takes member-graph, but loads gives loads.'
 	);
-	expect(doc.edges.filter(({ to }) => to.node === 'gravity' && to.port === 'graph')).toHaveLength(
-		1
-	);
+	expect(applyStudyChange(original, change, kinds)).toBe(original);
+	const doc = {
+		...original,
+		edges: original.edges.map((edge) =>
+			edge.to.node === 'gravity' && edge.to.port === 'graph'
+				? { ...edge, from: { node: 'bear', port: 'loads' } }
+				: edge
+		)
+	};
 	const failed = runner.readRun(doc, bindings);
 	expect(!failed.ok && readStudyDiagnostic(failed)).toMatchObject({ code: 'port-type-mismatch' });
 	expect(!failed.ok && readStudyDiagnostic(failed).edgeId).toStartWith('edge:');
