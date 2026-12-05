@@ -1,4 +1,4 @@
-import type { Vec2, Vec3 } from '../../core/geometry';
+import type { Bounds3, Vec2, Vec3 } from '../../core/geometry';
 import type { PortRef, BodyFaceRef } from '../../domain/module-body';
 import type { GravityResult, MemberGraph } from '../../domain/structure';
 import type { BodyModelGeometry, BodyModelNode } from '../architecture-graph';
@@ -15,6 +15,14 @@ export type WalkablePort = Readonly<{
 /** Geometry and evidence for the defining feature of a declared operation. */
 export type PresenceOperation = Readonly<{ id: string }> &
 	(
+		| {
+				kind: 'placement';
+				body: string;
+				slotBoundsM: Bounds3;
+				fullBodyBoundsM: Bounds3;
+				fill: Vec3;
+				setbackM: number;
+		  }
 		| { kind: 'shell'; body: string; core: readonly string[] }
 		| { kind: 'pierce'; guest: string; openings: readonly string[] }
 		| { kind: 'frame'; frame: string }
@@ -44,7 +52,7 @@ export type AcceptanceInput = Readonly<{
 	gravity: Pick<GravityResult, 'unsupported' | 'reactions' | 'balanced' | 'rejectedTransfers'>;
 	walkablePorts?: readonly WalkablePort[];
 	frames?: readonly Extract<BodyModelNode, { op: 'body-frame' }>['params'][];
-	/** Presence declarations emitted by the generator for each active shell, pierce, frame or span. */
+	/** Presence declarations emitted by the generator for each active body operation. */
 	operations: readonly PresenceOperation[];
 	/** Count from generator source when available. */
 	freeNumbers?: number;

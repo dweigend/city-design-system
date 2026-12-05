@@ -6,7 +6,11 @@ import {
 	type Op
 } from '../../core/dataflow';
 import type { Part } from '../../core/object';
-import { readModuleBodies, type Occupancy } from '../../domain/module-body';
+import {
+	readModuleBodies,
+	type BodyPlacementParameters,
+	type Occupancy
+} from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
 import type { StructureSite } from '../architecture-structure';
 import type { AddressSpaceParameters } from './address-space';
@@ -16,6 +20,8 @@ import { growAlongAxisOp, type GrowthParameters } from './grow-along-axis';
 import { heightBandsOp, type HeightBandsParameters } from './height-bands';
 import { coreDockOp, type CoreDockParameters } from './core-dock';
 import { externalStairOp, type ExternalStairParameters } from './external-stair';
+import { bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
+import { createBodyPlacementDoc } from './placement-doc';
 
 type OccupiedSiteInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
 type OccupiedSite = Readonly<{
@@ -80,7 +86,10 @@ export const architecturePipelineRegistry = createOpRegistry([
 	occupiedSiteOp,
 	externalStairOp,
 	heightBandsOp,
-	coreDockOp
+	coreDockOp,
+	bodyStateOp,
+	bodyPlacementOp,
+	placedSiteOp
 ]);
 
 /** Settings for the plan, connection, and bearing stages in the shared pipeline. */
@@ -89,6 +98,7 @@ export type ArchitecturePipelineParameters = Readonly<{
 	growth?: GrowthParameters;
 	heightBands?: HeightBandsParameters;
 	coreDock?: CoreDockParameters;
+	bodyPlacements?: readonly BodyPlacementParameters[];
 	/** An external stair laid along the facade between bearing and gravity (#205). */
 	stair?: ExternalStairParameters;
 	suggestions: boolean;
@@ -101,6 +111,7 @@ export function createArchitecturePipelineDoc({
 	growth,
 	heightBands,
 	coreDock,
+	bodyPlacements,
 	stair,
 	suggestions,
 	system
@@ -111,7 +122,7 @@ export function createArchitecturePipelineDoc({
 		...(heightBands ? [{ id: heightBandsOp.id, op: heightBandsOp.id, params: heightBands }] : []),
 		...(coreDock ? [{ id: coreDockOp.id, op: coreDockOp.id, params: coreDock }] : [])
 	];
-	return {
+	const doc: GraphDoc = {
 		format: 'dataflow/1',
 		nodes: [
 			{ id: 'address-space', op: 'address-space', params: addressSpace },
@@ -216,6 +227,7 @@ export function createArchitecturePipelineDoc({
 			})
 		}
 	};
+	return bodyPlacements?.length ? createBodyPlacementDoc(doc, bodyPlacements) : doc;
 }
 
 /** The bearing site, layout and load case the external stair joins. */

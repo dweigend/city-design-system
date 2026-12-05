@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test';
+import type { Vec3 } from '../../core/geometry';
 import type { AddressSpace, CellRef } from '../address-space';
 import { example, fixture } from './example';
 import {
+	bodyPlacementDefaults,
+	fitModuleBody,
 	modulePorts,
 	moduleOccupancy,
 	readGrowthCells,
+	readModuleBodies,
 	readModuleCells,
 	readPorts,
 	type ModuleSite
@@ -229,4 +233,46 @@ test('applyOccupancy relabels distinct modules without rescanning all site cells
 	const planned = new Map(base.space.cells.map(({ id }, index) => [id, `m${index + 1}`]));
 	applyOccupancy(site, planned);
 	expect(cellReads).toBeLessThanOrEqual(base.space.cells.length);
+});
+
+test('the legacy multi-cell shell and ordered aperture data retain their frozen bytes', () => {
+	const bodies = example();
+	const hash = new Bun.CryptoHasher('sha256').update(JSON.stringify(bodies)).digest('hex');
+	expect(hash).toBe('74a08c627df03309202300260098745b1dc91149922aeea20e3a4fe18f326c55');
+	const [body] = bodies;
+	expect(fitModuleBody(body, { ...bodyPlacementDefaults, body: body.id })).toBe(body);
+});
+
+test('a setback keeps a shared two-cell shell welded and rejects collapse', () => {
+	const [body] = example();
+	const settings = { ...bodyPlacementDefaults, body: body.id, fill: [0.5, 0.75, 0.6] as const };
+	const placed = fitModuleBody(body, { ...settings, setbackM: 0.2 });
+	const points = new Map<string, Vec3>();
+	for (const { vertices, inset } of placed.patches) {
+		vertices.forEach((key, index) => {
+			const previous = points.get(key);
+			if (previous) expect(inset[index]).toEqual(previous);
+			points.set(key, inset[index]);
+		});
+	}
+	expect(points.size).toBe(12);
+	expect(() => fitModuleBody(body, { ...settings, setbackM: 10 })).toThrow(/collapse|boundary/);
+});
+
+test('generated profiles keep stable named faces as the fill changes', () => {
+	const [body] = readModuleBodies(fixture(), new Map([['west', 'm1']]));
+	for (const profile of ['box', 'faceted-round'] as const) {
+		const params = { ...bodyPlacementDefaults, body: body.id, profile };
+		const full = fitModuleBody(body, params);
+		const partial = fitModuleBody(body, { ...params, fill: [0.5, 0.75, 0.6], setbackM: 0.2 });
+		expect(partial.cells).toEqual(body.cells);
+		expect(partial.ports.map(({ socket }) => socket)).toEqual(
+			full.ports.map(({ socket }) => socket)
+		);
+		expect(partial.ports.some(({ role }) => role.across === 'seam')).toBe(true);
+		expect(partial.patches.map(({ id }) => id)).toEqual(full.patches.map(({ id }) => id));
+		expect(partial.patches.map(({ inset }) => inset)).not.toEqual(
+			full.patches.map(({ inset }) => inset)
+		);
+	}
 });

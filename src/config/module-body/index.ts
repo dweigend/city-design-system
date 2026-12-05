@@ -1,7 +1,8 @@
-import { defineSettings, settingValues } from '../setting';
+import { defineSettings, joinSettings, settingValues } from '../setting';
+import { placementSettings } from './placement';
 
 /** Module body inset and port orientation. */
-export const settings = defineSettings({
+const bodySettings = defineSettings({
 	moduleInsetM: {
 		value: 0.35,
 		unit: 'm',
@@ -35,4 +36,5 @@ export const settings = defineSettings({
 	}
 });
 
+export const settings = joinSettings(bodySettings, placementSettings);
 export const defaults = settingValues(settings);

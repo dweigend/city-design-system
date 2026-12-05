@@ -87,21 +87,25 @@ function readStops(
 	const offset = externalStair.stairFacadeGapM + half(widthM);
 	const read = (stop: StairStop): Stop | Failure => {
 		const port = ports.get(readPortKey(stop));
-		const patch = site.bodies
-			.find(({ id }) => id === stop.module)
-			?.patches.find(({ id }) => id === stop.socket);
+		const body = site.bodies.find(({ id }) => id === stop.module);
+		const patch = body?.patches.find(({ id }) => id === stop.socket);
 		if (!port || !patch || port.role.facing !== 'side')
 			return fail('invalid-stop', `No exposed side port ${stop.module}/${stop.socket}`);
-		if (port.role.across !== null && site.occupancy.has(port.role.across))
+		const across = port.role.across === null ? undefined : site.occupancy.get(port.role.across);
+		if (
+			across !== undefined &&
+			!site.bodies.some(({ id, placement }) => id === across && placement)
+		)
 			return fail(
 				'unreachable-stop',
 				`The face at ${stop.module}/${stop.socket} is blocked by an occupied cell`
 			);
-		const heights = patch.loop.map((point) => point[2]);
+		const loop = body?.placement ? patch.inset : patch.loop;
+		const heights = loop.map((point) => point[2]);
 		const normal = unit([port.frame.normal[0], port.frame.normal[1]]);
 		const [x, y] = port.frame.origin;
-		const [faceX, faceY] = readVertexMean(patch.loop);
-		// Ports sit on inset bodies. Keep the stair clear of the full occupied cell envelope.
+		const [faceX, faceY] = readVertexMean(loop);
+		// Legacy stops use the nominal envelope. Explicit stops use the resolved surface.
 		const faceOffset = dot(minus([faceX, faceY], [x, y]), normal);
 		return {
 			port,

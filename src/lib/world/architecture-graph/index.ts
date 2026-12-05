@@ -145,3 +145,8 @@ export type {
 	/** Headless geometry and design references consumed by projections and acceptance checks. */
 	BodyModelGeometry
 } from './body-model';
+
+export {
+	/** Wires explicit body placements into the shared pipeline. */
+	createBodyPlacementDoc
+} from './placement-doc';

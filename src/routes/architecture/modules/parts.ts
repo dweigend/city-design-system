@@ -201,18 +201,22 @@ export function seatStudyBodies(
 	const planes = new Set([datumZ]);
 	for (const { shape } of foundations) if (shape.kind === 'prism') planes.add(shape.top);
 	const elevations = [...planes];
-	return bodies.map((body) => ({
-		...body,
-		patches: body.patches.map((patch) => ({
-			...patch,
-			inset: patch.inset.map((point, index): Vec3 => {
-				const z = elevations.find((plane) =>
-					readLevelMatch(patch.loop[index][2], plane, levelHeightM)
-				);
-				return z === undefined ? point : [point[0], point[1], z];
-			})
-		}))
-	}));
+	return bodies.map((body) =>
+		body.placement
+			? body
+			: {
+					...body,
+					patches: body.patches.map((patch) => ({
+						...patch,
+						inset: patch.inset.map((point, index): Vec3 => {
+							const z = elevations.find((plane) =>
+								readLevelMatch(patch.loop[index][2], plane, levelHeightM)
+							);
+							return z === undefined ? point : [point[0], point[1], z];
+						})
+					}))
+				}
+	);
 }
 
 /** Soil strata, founded module bodies, growth cells, connections and port markers. */

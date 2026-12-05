@@ -12,6 +12,7 @@ import { defaults } from '../../../config/module-body';
 import { readLoopCenter, readLoopNormal, type CellRef, type FacePatch } from '../address-space';
 import { readModuleCells, type Occupancy } from './occupancy';
 import type { ModuleSite } from './site';
+import type { BodyPlacementParameters } from './placement-types';
 
 /** Where a port faces: a side, the floor or the roof of its body. */
 export type PortFacing = 'side' | 'floor' | 'roof';
@@ -24,7 +25,7 @@ export type ModulePort = ObjectPort<PortRole>;
 /** Default inset from an address face to its module body, in meters. */
 export const moduleInsetM: number = defaults.moduleInsetM;
 
-/** An outer face of a module body: the cell face and the inset loop the body shows. */
+/** An outer face of a module body: the nominal loop and the resolved surface loop. */
 export type BodyPatch = FacePatch & Readonly<{ cell: CellRef; inset: readonly Vec3[] }>;
 
 /** One module: its cells, the outer faces of their union and one named port per outer face.
@@ -34,6 +35,8 @@ export type ModuleBody = Readonly<{
 	cells: readonly CellRef[];
 	patches: readonly BodyPatch[];
 	ports: readonly ModulePort[];
+	/** Explicit non-identity placement. Legacy bodies retain their original data shape. */
+	placement?: BodyPlacementParameters;
 }>;
 
 const dimensions = /* Exact arithmetic: matrix axes in three dimensions. */ [0, 1, 2] as const;
@@ -47,7 +50,7 @@ export function readFacing([, , z]: Vec3): PortFacing {
 }
 
 /** Distinct directions among unit normals, by `normalMergeCosine`. */
-function distinct(normals: readonly Vec3[]) {
+export function distinct(normals: readonly Vec3[]) {
 	const kept: Vec3[] = [];
 	for (const normal of normals)
 		if (!kept.some((other) => dotProduct(other, normal) >= defaults.normalMergeCosine))
@@ -57,7 +60,10 @@ function distinct(normals: readonly Vec3[]) {
 
 /** Solves Σ n nᵀ d = −inset Σ n for the corner shift d, so every face meeting at the corner
  * moves inward by the inset. Damped where fewer than three directions meet. */
-function cornerShift(normals: readonly Vec3[]): Vec3 {
+export function cornerShift(
+	normals: readonly Vec3[],
+	inset: (normal: Vec3) => number = () => moduleInsetM
+): Vec3 {
 	const a = dimensions.map((row) =>
 		dimensions.map(
 			(column) =>
@@ -65,7 +71,7 @@ function cornerShift(normals: readonly Vec3[]): Vec3 {
 				(row === column ? defaults.insetRegularization : 0)
 		)
 	);
-	const b = dimensions.map((row) => normals.reduce((total, n) => total - moduleInsetM * n[row], 0));
+	const b = dimensions.map((row) => normals.reduce((total, n) => total - inset(n) * n[row], 0));
 	const det = ([r0, r1, r2]: number[][]) =>
 		dotProduct([r0[0], r0[1], r0[2]], crossProduct([r1[0], r1[1], r1[2]], [r2[0], r2[1], r2[2]]));
 	const whole = det(a);

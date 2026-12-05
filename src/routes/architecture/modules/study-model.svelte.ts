@@ -1,7 +1,13 @@
+import {
+	bodyPlacementDefaults,
+	type BodyPlacementParameters
+} from '../../../lib/domain/module-body';
 import type { GraphDoc } from '../../../lib/core/dataflow';
 import {
 	readHouseSeed,
 	readEditedOccupancy,
+	createBodyPlacementDoc,
+	type BodyModelNode,
 	type OccupancyEdits
 } from '../../../lib/world/architecture-graph';
 import { structuralSystems } from '../../../lib/world/architecture-structure';
@@ -57,6 +63,16 @@ type SessionEdits = Readonly<{
 	counter: number;
 	selection: Omit<StudySession, 'state'>;
 }>;
+
+type PlacementNode = Extract<BodyModelNode, { op: 'body-placement' }>;
+
+function readPlacements(doc: GraphDoc): BodyPlacementParameters[] {
+	return doc.nodes.flatMap((node) =>
+		node.op === 'body-placement' && (node as PlacementNode).params?.version === 'body-model/1'
+			? [(node as PlacementNode).params]
+			: []
+	);
+}
 
 const emptyEdits: OccupancyEdits = new Map();
 const emptyState: StudyState = { occupancy: new Map(), placed: [], counter: 1 };
@@ -266,6 +282,21 @@ export class ModuleStudy {
 		return this.#liveRun.ok ? [] : [readStudyDiagnostic(this.#liveRun)];
 	});
 
+	readonly bodyId = $derived(this.current.selected ?? this.geometry.bodies[0]?.id);
+	readonly bodyShape = $derived(
+		readPlacements(this.doc).find(({ body }) => body === this.bodyId) ?? bodyPlacementDefaults
+	);
+
+	setBodyShape(shape: Pick<BodyPlacementParameters, 'fill' | 'setbackM'>) {
+		const body = this.bodyId;
+		if (body === undefined) return;
+		const placements = readPlacements(this.doc);
+		const index = placements.findIndex((entry) => entry.body === body);
+		const next = { ...this.bodyShape, ...shape, body };
+		if (index < 0) placements.push(next);
+		else placements[index] = next;
+		this.doc = createBodyPlacementDoc(this.doc, placements);
+	}
 	#readRun(doc: GraphDoc) {
 		return this.#runner.readRun(doc, this.#bindings, () => {
 			if (!this.#canonical) return;
@@ -286,6 +317,12 @@ export class ModuleStudy {
 	setSession({ state, ...selection }: StudySession) {
 		const sessions = this.#sessions?.key === this.#sessionKey ? this.#sessions : {};
 		const previous = this.current.state;
+		if (state.occupancy !== previous.occupancy) {
+			const owners = [...state.occupancy.values()];
+			const placements = readPlacements(this.doc);
+			const kept = placements.filter(({ body }) => owners.includes(body));
+			if (kept.length !== placements.length) this.doc = createBodyPlacementDoc(this.doc, kept);
+		}
 		this.#sessions = {
 			...sessions,
 			key: this.#sessionKey,
@@ -334,6 +371,7 @@ export class ModuleStudy {
 	}
 
 	reset() {
+		this.doc = createBodyPlacementDoc(this.doc, []);
 		if (this.#sessions?.key !== this.#sessionKey) return;
 		this.#sessions = { ...this.#sessions, [this.#mode]: undefined };
 	}
@@ -350,6 +388,7 @@ export class ModuleStudy {
 		const next = planGridChoices.find((choice) => choice.id === value)?.id;
 		if (next && next !== this.grid) {
 			this.#clearGeneratedPlan();
+			this.doc = createBodyPlacementDoc(this.doc, []);
 			this.grid = next;
 		}
 	}
@@ -358,6 +397,7 @@ export class ModuleStudy {
 		const next = subdivisions.find((choice) => choice === value);
 		if (next && next !== this.subdivision) {
 			this.#clearGeneratedPlan();
+			this.doc = createBodyPlacementDoc(this.doc, []);
 			this.subdivision = next;
 		}
 	}
@@ -375,12 +415,16 @@ export class ModuleStudy {
 
 	/** Grows the tower up to the current height, or returns to the manual preset. */
 	setGrowth(grow: boolean) {
+		this.doc = createBodyPlacementDoc(this.doc, []);
 		this.setParameter('steps', grow ? this.parameters.storeys : 0);
 	}
 
 	setLattice(value: string | number) {
 		const next = latticeChoices.find((choice) => choice === value);
-		if (next) this.setParameter('lattice', next);
+		if (next && next !== this.lattice) {
+			this.doc = createBodyPlacementDoc(this.doc, []);
+			this.setParameter('lattice', next);
+		}
 	}
 
 	setSystem(value: string | number) {

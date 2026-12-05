@@ -1,5 +1,5 @@
 import { defaults } from '../../../config/variant-acceptance';
-import { isSimpleRing, measurePolygon, type Vec3 } from '../../core/geometry';
+import { bounds, isSimpleRing, measurePolygon, type Vec3 } from '../../core/geometry';
 import { faceKey, failed, type Measurements } from './context';
 import { insideOrOn, plane, sameBoundary, section } from './measurement-geometry';
 import { shell } from './shell-presence';
@@ -154,8 +154,38 @@ const overhang: Check<SpanOperation> = ({ id, kind, body, axis, bearings }, cont
 		: [failed(rule, [id, body], 'Cantilever exceeds the allowed ratio to its bearing span', ratio)];
 };
 
+const placement: Check<Extract<PresenceOperation, { kind: 'placement' }>> = (
+	{ id, body, slotBoundsM, fullBodyBoundsM, fill, setbackM },
+	{ solids }
+) => {
+	const extent = bounds(
+		solids.filter((solid) => solid.body === body).flatMap(({ points }) => points)
+	);
+	const rule = 'presence:placement';
+	if (!extent) return [failed(rule, [id, body], 'Placement has no resolved material')];
+	const tolerance = defaults.geometryToleranceM;
+	const vertical = /* Exact arithmetic: index of the Z axis. */ 2;
+	const axes = ['X', 'Y', 'Z'];
+	return fill.flatMap((ratio, axis) => {
+		const min = extent.min[axis];
+		const max = extent.max[axis];
+		if (min < slotBoundsM.min[axis] - tolerance || max > slotBoundsM.max[axis] + tolerance)
+			return [failed(rule, [id, body], `Body crosses the slot on ${axes[axis]}`)];
+		const expectedAir = ratio < 1 || (axis !== vertical && setbackM > 0);
+		const air = fullBodyBoundsM.max[axis] - fullBodyBoundsM.min[axis] - (max - min);
+		return expectedAir && air <= tolerance
+			? [failed(rule, [id, body], `Placement leaves no additional air on ${axes[axis]}`, air)]
+			: [];
+	});
+};
+
 /** Ordered presence check registry. A future operation adds a typed entry to this list. */
 export const operationPresenceChecks = [
+	{
+		kind: 'placement',
+		check: (op: PresenceOperation, context: Measurements) =>
+			op.kind === 'placement' ? placement(op, context) : []
+	},
 	{
 		kind: 'shell',
 		check: (op: PresenceOperation, context: Measurements) =>

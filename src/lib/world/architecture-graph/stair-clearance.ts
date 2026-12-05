@@ -52,15 +52,26 @@ function overlaps(a: Shell, b: Shell) {
 	);
 }
 
-/** Reads the first occupied cell penetrated by any flight, approach or landing envelope. */
-export function readStairObstruction({ site, occupancy }: StructureSite, run: ExternalStairRun) {
+/** Reads the occupied address of the first obstruction. Explicit bodies contribute their
+ * resolved convex shell. Legacy bodies retain the original cell clearance. */
+export function readStairObstruction(
+	{ site, occupancy, bodies }: StructureSite,
+	run: ExternalStairRun
+) {
 	const sections = readExternalStairEnvelopes(run).map((faces) => {
 		const shell = readShell(faces);
 		return { shell, extent: required(bounds(shell.points), 'stair envelope') };
 	});
-	for (const cell of occupancy.keys()) {
-		const faces = site.space.boundary(cell);
-		const loops = faces.map(({ loop }) => loop);
+	const explicit = new Map(
+		bodies.flatMap((body) => (body.placement ? [[body.id, body] as const] : []))
+	);
+	const checked = new Set<string>();
+	for (const [cell, owner] of occupancy) {
+		const body = explicit.get(owner);
+		if (body && checked.has(owner)) continue;
+		if (body) checked.add(owner);
+		const faces = body?.patches ?? site.space.boundary(cell);
+		const loops = body ? body.patches.map(({ inset }) => inset) : faces.map(({ loop }) => loop);
 		const extent = bounds(loops.flat());
 		if (!extent) continue;
 		const candidates = sections.filter(({ extent: { min, max } }) =>

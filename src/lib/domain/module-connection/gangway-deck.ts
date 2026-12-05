@@ -9,6 +9,7 @@ import {
 	unitVector,
 	type Vec3
 } from '../../core/geometry';
+import { readPortPoint } from '../../core/object';
 import { hasDockClearance } from '../face-dock';
 import { moduleInsetM, type ModulePort } from '../module-body';
 import { hasPortOpening } from './opening';
@@ -16,8 +17,10 @@ import type { ConnectionGeometry, ConnectionSite, PortPair } from './types';
 
 const up: Vec3 = /* Exact arithmetic: world Z basis. */ [0, 0, 1];
 
-/** Inset floor height of the cell owning a port. */
-function floorZ({ site }: ConnectionSite, port: ModulePort) {
+/** Physical aperture floor, with the original slot-based datum for legacy bodies. */
+function floorZ({ site, bodies }: ConnectionSite, port: ModulePort) {
+	if (bodies.some(({ id, placement }) => id === port.owner && placement))
+		return Math.min(...port.aperture.map((point) => readPortPoint(port.frame, point)[2]));
 	const loops = site.space.boundary(port.role.cell).flatMap(({ loop }) => loop);
 	return Math.min(...loops.map(([, , z]) => z)) + moduleInsetM;
 }
@@ -71,13 +74,19 @@ export function buildGangwayDeck([a, b]: PortPair, context: ConnectionSite) {
 export function readGangwayClearance(
 	[a, b]: PortPair,
 	{ from, to }: ConnectionGeometry,
-	{ site, occupancy }: ConnectionSite
+	{ site, occupancy, bodies }: ConnectionSite
 ) {
 	const gap = a.role.across;
-	if (gap !== null && occupancy.has(gap)) {
+	const owner = gap === null ? undefined : occupancy.get(gap);
+	if (gap !== null && owner !== undefined) {
 		const deck = bounds([...from, ...to]);
-		const reserved = bounds(site.space.boundary(gap).flatMap(({ loop }) => loop));
-		if (!deck || !reserved || !hasDockClearance(deck, [reserved])) return 'no shared empty gap';
+		const body = bodies.find(({ id, placement }) => id === owner && placement);
+		const obstacle = bounds(
+			body
+				? body.patches.flatMap(({ inset }) => inset)
+				: site.space.boundary(gap).flatMap(({ loop }) => loop)
+		);
+		if (!deck || !obstacle || !hasDockClearance(deck, [obstacle])) return 'no shared empty gap';
 	}
 	if (
 		!hasPortOpening(a, from, defaults.apertureToleranceM) ||

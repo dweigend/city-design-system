@@ -4,15 +4,6 @@ import type { PortRef } from './body';
 /** A face in its body's stable address space. */
 export type BodyFaceRef = Readonly<{ body: string; face: string }>;
 
-/** Local shape applied to the occupied slots of one module. */
-export type BodyPlacementParameters = Readonly<{
-	body: string;
-	frame: string;
-	profile: 'cell-union' | 'box' | 'faceted-round';
-	fill: Vec3;
-	setbackM: number;
-}>;
-
 /** Rigid transform from a named child frame to its parent. */
 export type BodyFrameParameters = Readonly<{
 	frame: string;

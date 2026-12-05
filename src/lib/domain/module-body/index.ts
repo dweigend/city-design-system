@@ -58,8 +58,6 @@ export type {
 export type {
 	/** A face in its body's stable address space. */
 	BodyFaceRef,
-	/** Local shape applied to the occupied slots of one module. */
-	BodyPlacementParameters,
 	/** Rigid transform from a named child frame to its parent. */
 	BodyFrameParameters,
 	/** One guest pose and the ordered entry faces of its atomic cut. */
@@ -71,3 +69,14 @@ export type {
 	/** Original aperture identity and its unique surviving face, or its rejection. */
 	CutPortRecord
 } from './body-model';
+
+export type { BodyPlacementParameters } from './placement-types';
+
+export {
+	/** Inspector ranges for fill and additional side setback. */
+	bodyPlacementRanges,
+	/** World-frame cell-union defaults. */
+	bodyPlacementDefaults,
+	/** Resolves the shape and ports of a body within its occupied slots. */
+	fitModuleBody
+} from './placement';

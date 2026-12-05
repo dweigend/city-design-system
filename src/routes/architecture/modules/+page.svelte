@@ -18,7 +18,7 @@
 	import { pickStudy } from './pick';
 	import { projectStudy } from './projection';
 	import { readStudyFit } from './study-camera';
-	import { readAddressGroup, latticeItems } from './study-controls';
+	import { readAddressGroup, readBodyGroup, latticeItems } from './study-controls';
 	import { ModuleStudy, studyInputs } from './study-model.svelte';
 	import { page } from '$app/state';
 	import { readStudySpecimen } from './specimens';
@@ -47,6 +47,12 @@
 	let graphPanel = $state.raw<Promise<typeof import('./GraphPanel.svelte')>>();
 	const graphLabel = $derived(panel === 'graph' ? 'Hide graph' : 'Show graph');
 
+	const bodyGroup = $derived(readBodyGroup(study));
+	const bodyIssue = $derived(
+		study.diagnostics.find(({ nodeId }) =>
+			study.doc.nodes.some(({ id, op }) => op === 'body-placement' && nodeId === `op:${id}`)
+		)
+	);
 	const addressGroup = $derived(readAddressGroup(study, guide, (value) => (guide = value)));
 
 	// The plan input node shows the sidebar settings that shape the plan.
@@ -141,7 +147,7 @@
 		bind:settingsOpen={
 			() => panel === 'settings', (open) => (panel = open ? 'settings' : undefined)
 		}
-		openSections={['grid']}
+		openSections={['grid', 'body']}
 	>
 		{#snippet stage(portalTo, quickBar)}
 			<div class="module-graph-split" data-graph-open={panel === 'graph' || undefined}>
@@ -213,6 +219,12 @@
 			</div>
 		{/snippet}
 		{#snippet sections(portalTo)}
+			{#if study.bodyId}
+				<SidebarSection value={bodyGroup.id} label={`Body · ${study.bodyId}`}>
+					<InspectorControls group={bodyGroup} {portalTo} />
+					{#if bodyIssue}<p class="small" role="status">{bodyIssue.message}</p>{/if}
+				</SidebarSection>
+			{/if}
 			<SidebarSection value={addressGroup.id} label={addressGroup.label}>
 				<InspectorControls group={addressGroup} {portalTo} />
 			</SidebarSection>

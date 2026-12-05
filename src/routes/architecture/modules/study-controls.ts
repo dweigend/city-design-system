@@ -1,3 +1,4 @@
+import { bodyPlacementRanges } from '../../../lib/domain/module-body';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import type { InspectorGroup } from '../../../lib/ui/inspector';
 import { latticeChoices, planGridChoices } from '../../../lib/world/architecture-site';
@@ -87,6 +88,41 @@ export function readAddressGroup(
 				default: false,
 				value: guide,
 				onChange: setGuide
+			}
+		]
+	};
+}
+
+/** Edits the selected module, or the first occupied body before a module is selected. */
+export function readBodyGroup(study: ModuleStudy): InspectorGroup {
+	const { fill, setbackM } = study.bodyShape;
+	const fillLabels = ['Fill X', 'Fill Y', 'Fill Z'];
+	return {
+		id: 'body',
+		label: 'Body',
+		controls: [
+			...fillLabels.map((label, axis) => ({
+				id: label,
+				label,
+				kind: 'number' as const,
+				...bodyPlacementRanges.fill,
+				value: fill[axis],
+				commit: 'release' as const,
+				onChange: (value: number) => {
+					const next: [number, number, number] = [...fill];
+					next[axis] = value;
+					study.setBodyShape({ fill: next, setbackM });
+				}
+			})),
+			{
+				id: 'setbackM',
+				label: 'Setback',
+				unit: 'm',
+				kind: 'number',
+				...bodyPlacementRanges.setbackM,
+				value: setbackM,
+				commit: 'release',
+				onChange: (value: number) => study.setBodyShape({ fill, setbackM: value })
 			}
 		]
 	};

@@ -27,6 +27,7 @@ type StudyResult = StudyRun &
  * with a value of another shape. */
 const outputKinds = Object.freeze({
 	site: 'site',
+	bodies: 'module-bodies',
 	occupancy: 'occupancy',
 	foundations: 'parts',
 	placed: 'connection-specs',
@@ -150,6 +151,7 @@ function hasDirectOccupancy(doc: GraphDoc): boolean {
 function checkStudyRunOutputs(doc: GraphDoc): GraphFailure<string> | undefined {
 	const required: (keyof typeof outputKinds)[] = ['site', ...studyOutputs];
 	if (doc.outputs.occupancy || !hasDirectOccupancy(doc)) required.push('occupancy');
+	if (doc.outputs.bodies) required.push('bodies');
 	if (doc.outputs.placed) required.push('placed');
 	if (doc.outputs.foundations) required.push('foundations');
 	return checkOutputKinds(doc, required);
