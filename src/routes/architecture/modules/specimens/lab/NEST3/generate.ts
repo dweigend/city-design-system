@@ -26,7 +26,14 @@ import {
 } from './bays';
 import { renderCore, type Nest3Core, type PlacedVolume } from './nest-core';
 import { random, type Rng } from './random';
-import { buildShell, chamferConvex, shellPlan, shellWalls } from './rule-m3';
+import {
+	buildShell,
+	chamferConvex,
+	localRim,
+	shellPlan,
+	shellWalls,
+	splitAtHosts
+} from './rule-m3';
 import { innerOf, placeBridge, placeCanopy, placeChute, spanningRule } from './spanning';
 
 /** The generator's ranges: every seed draws inside them, nothing is tuned per seed. */
@@ -47,11 +54,13 @@ export const generatorRanges = {
 	upperSpanRatio: [0.4, 0.7],
 	upperRiseM: [0.8, 2.0],
 	shellOffsetM: [0.3, 0.42],
-	rimRiseM: [0.2, 1.2],
-	rimStepM: [0, 1.2],
+	/** Rim above the block behind each wall, and the coping cap that finishes it. */
+	parapetM: [0.2, 0.45],
+	copingM: [0.05, 0.09],
+	copingLipM: [0.02, 0.05],
 	reentrantDepthRatio: [0.1, 0.28],
 	/** Share of the facade bays that carry a piercing volume (the bridge counts). */
-	pierceDensity: [0.1, 1],
+	pierceDensity: [0, 1.4],
 	/** Upper bound of piercing volumes, so bold volumes never crowd a facade. */
 	maxPiercing: 8,
 	bayWidthM: [2.4, 4.4],
@@ -69,9 +78,8 @@ export const generatorRanges = {
 	roofInsertM: 0.1,
 	lanternChance: 0.75,
 	lanternHeadM: [0.5, 1.3],
-	lanternSpanRatio: [0.4, 0.7],
-	lanternInsetM: 0.3,
-	lanternRimGapM: 0.25
+	lanternSpanRatio: [0.6, 0.85],
+	lanternInsetM: 0.3
 } as const;
 
 const hostPalette: readonly Token[] = [
@@ -139,9 +147,9 @@ function generateParams(seed: number, g: Rng) {
 		collarDepthM: 0.22,
 		insertDepthM: bayRule.insertDepthM,
 		shellOffsetM: g.range(R.shellOffsetM),
-		rimRiseM: g.range(R.rimRiseM),
-		rimStepM: g.range(R.rimStepM),
-		rimStepFace: g.pick(['-y', '+x', '-x', '+y'] as const),
+		parapetM: g.range(R.parapetM),
+		copingM: g.range(R.copingM),
+		copingLipM: g.range(R.copingLipM),
 		reentrantDepthRatio: g.range(R.reentrantDepthRatio),
 		pierceDensity: g.range(R.pierceDensity),
 		bayWidthM: g.range(R.bayWidthM),
@@ -153,11 +161,11 @@ function generateParams(seed: number, g: Rng) {
 
 export type Nest3Params = ReturnType<typeof generateParams>;
 
-/** Regelblatt step 4c: lanterns, interior roof blocks on low hosts that stay below the rim. */
+/** Regelblatt step 4c: lanterns, roof blocks on low hosts that rise through the open shell top;
+ * they stay inside the host footprint, so they never meet a wall. */
 function placeLanterns(
 	g: Rng,
 	hosts: readonly Host[],
-	rimMin: number,
 	placed: readonly PlacedVolume[],
 	colors: readonly Token[]
 ): PlacedVolume[] {
@@ -166,8 +174,7 @@ function placeLanterns(
 		if (g.next() > R.lanternChance) return;
 		const b = host.box;
 		const top = hi(b, 2);
-		const head = Math.min(g.range(R.lanternHeadM), rimMin - top - R.lanternRimGapM);
-		if (head < 0.35) return;
+		const head = g.range(R.lanternHeadM);
 		const k = g.range(R.lanternSpanRatio);
 		const w = (hi(b, 0) - lo(b, 0) - 2 * R.lanternInsetM) * k;
 		const d = (hi(b, 1) - lo(b, 1) - 2 * R.lanternInsetM) * k;
@@ -249,13 +256,16 @@ export function generateNest(seed: number) {
 		p.chamferM,
 		R.chamferMinEdgeM
 	);
-	const [stepAx, stepSign] = faceAxis(p.rimStepFace) as [0 | 1, 1 | -1];
-	const rimBase = H + o + p.rimRiseM;
-	const walls = shellWalls(polygon, (n) =>
-		Math.abs(n[stepAx] - stepSign) < 1e-6 ? rimBase + p.rimStepM : rimBase
+	const rimOf = localRim([...hosts], o, p.parapetM);
+	const walls = shellWalls(
+		splitAtHosts(
+			polygon,
+			hosts.map(({ box }) => box),
+			rimOf
+		),
+		rimOf
 	);
 	const rimMax = Math.max(...walls.map(({ rim }) => rim));
-	const rimMin = Math.min(...walls.map(({ rim }) => rim));
 	const xs = polygon.map(([x]) => x);
 	const ys = polygon.map(([, y]) => y);
 	const polygonBox: Box3 = [
@@ -304,10 +314,13 @@ export function generateNest(seed: number) {
 		add(placeBridge(vg, ctx, zones, coreEdge, obstacles, nextColor()));
 
 	const minBay = Math.max(bayRule.minSectionM, R.minVolumeRatio * coreEdge);
+	// Dense facades use narrower bays: the bay width runs from `bayWidthM` down to the floor.
+	const density = Math.min(1, p.pierceDensity);
+	const bayWidth = Math.max(minBay, p.bayWidthM + (minBay - p.bayWidthM) * density);
 	const visible = (z: Zone) => z.face === '-y' || z.face === '+x';
 	const cells = zones
 		.flatMap((zone) =>
-			bayCells(zone, p.bayWidthM, vg.next() < R.twoRowChance ? 2 : 1).map((cell) => ({
+			bayCells(zone, bayWidth, vg.next() < R.twoRowChance ? 2 : 1, minBay).map((cell) => ({
 				zone,
 				cell
 			}))
@@ -350,7 +363,7 @@ export function generateNest(seed: number) {
 		if (add(volume)) index++;
 	}
 	const lanternHosts = hosts.filter(({ id }) => id !== 'upper' && (id !== 'main' || !upper));
-	placed.push(...placeLanterns(vg, lanternHosts, rimMin, placed, vcolors.slice(3)));
+	placed.push(...placeLanterns(vg, lanternHosts, placed, vcolors.slice(3)));
 
 	const core: Nest3Core = {
 		id: `nest3-seed-${seed}`,

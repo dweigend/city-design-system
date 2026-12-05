@@ -242,20 +242,21 @@ export function pierceThrough(
 }
 
 /** Regelblatt step 3c: the bay grid of a zone. Columns follow a seeded bay width, rows split
- * tall zones; every cell keeps `volumeGapM` to its neighbours. */
+ * tall zones only when both rows still hold `minCellM`; every cell keeps `volumeGapM` to its neighbours. */
 export function bayCells(
 	zone: Zone,
 	bayWidthM: number,
-	rows: 1 | 2
+	rows: 1 | 2,
+	minCellM: number = bayRule.minSectionM
 ): { u: [number, number]; z: [number, number] }[] {
 	const R = bayRule;
 	const width = zone.u[1] - zone.u[0];
 	const height = zone.z[1] - zone.z[0];
 	const cols = Math.max(1, Math.round(width / bayWidthM));
-	const rowCount = rows === 2 && height >= 2 * R.minSectionM + R.volumeGapM ? 2 : 1;
+	const rowCount = rows === 2 && height >= 2 * minCellM + R.volumeGapM ? 2 : 1;
 	const cw = (width - (cols - 1) * R.volumeGapM) / cols;
 	const ch = (height - (rowCount - 1) * R.volumeGapM) / rowCount;
-	if (cw < R.minSectionM || ch < R.minSectionM) return [];
+	if (cw < minCellM || ch < minCellM) return [];
 	const cells: { u: [number, number]; z: [number, number] }[] = [];
 	for (let r = 0; r < rowCount; r++)
 		for (let c = 0; c < cols; c++) {
