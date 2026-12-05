@@ -4,13 +4,14 @@ import { readFocus } from './mesh';
 import { buildSegA } from './seg-a';
 import { buildSegB } from './seg-b';
 import { buildSegC } from './seg-c';
+import { buildHouse } from './house';
 import type { Drawable } from '../../../../../../lib/scene/surface';
 
-/** Lab run 05 (th-15, segments first): the three signature segments, each alone on the stage
- * under the shared camera. The pipeline fields are a minimal placeholder; `custom` draws. */
-function segment(id: string, title: string, build: () => Drawable[]): StudySpecimen {
+/** Lab run 05 (th-15, segments first) under the shared camera. The pipeline fields are a minimal
+ * placeholder; `custom` draws. */
+function specimen(id: string, title: string, build: () => Drawable[]): StudySpecimen {
 	return {
-		id: `05-th-15-${id}`,
+		id,
 		title,
 		seed: 15,
 		site: { lengthM: 10, widthM: 10, cellSizeM: 5 },
@@ -27,8 +28,19 @@ function segment(id: string, title: string, build: () => Drawable[]): StudySpeci
 	};
 }
 
+/** Round 1: the three signature segments, each alone on the stage. */
 export const th15Segments: readonly StudySpecimen[] = [
-	segment('seg-a', 'Segment A · tall steep gable', buildSegA),
-	segment('seg-b', 'Segment B · low wide gable with courtyard', buildSegB),
-	segment('seg-c', 'Segment C · valley bridges and clerestory', buildSegC)
+	specimen('05-th-15-seg-a', 'Segment A · tall steep gable', buildSegA),
+	specimen('05-th-15-seg-b', 'Segment B · low wide gable with courtyard', buildSegB),
+	specimen('05-th-15-seg-c', 'Segment C · valley bridges and clerestory', buildSegC)
+];
+
+/** Round 2: the raw union of the unmodified segments, and the cleaned welded assembly. */
+export const th15Assemblies: readonly StudySpecimen[] = [
+	specimen('05-th-15-r2a', 'th-15 · raw segment union', () => [
+		...buildSegA(),
+		...buildSegB(),
+		...buildSegC()
+	]),
+	specimen('05-th-15', 'th-15 · twin gables around a courtyard', buildHouse)
 ];
