@@ -3,6 +3,7 @@ import { th14 } from './th-14';
 import { th26 } from './th-26';
 import { th24 } from './th-24';
 import { nestSpecimens } from './lab/NEST/registry';
+import { nest2Specimens } from './lab/NEST2/registry';
 
 export {
 	createSpecimenDoc,
@@ -22,5 +23,5 @@ export const studySpecimens: readonly StudySpecimen[] = [th14, th26, th24];
 
 /** The registered specimen with this id, or nothing for an unknown or missing id. */
 export function readStudySpecimen(id: string | null | undefined): StudySpecimen | undefined {
-	return [...studySpecimens, ...nestSpecimens].find((specimen) => specimen.id === id);
+	return [...studySpecimens, ...nestSpecimens, ...nest2Specimens].find((specimen) => specimen.id === id);
 }
