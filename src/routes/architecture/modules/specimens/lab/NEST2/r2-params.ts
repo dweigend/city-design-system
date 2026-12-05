@@ -15,6 +15,8 @@ export type R2Params = Nest2Params &
 		/** Height legs fold from, as a share of the core height. */
 		skirtRatio: number;
 		seed: number;
+		/** Closes the shell with a lid at the rim, so +z volumes cut framed openings in it. */
+		lidded?: boolean;
 		/** Collar width around an opening and its reach to each side of the wall. */
 		collarM: number;
 		collarDepthM: number;

@@ -109,7 +109,8 @@ export const facetedInsertShell: R2ShellRule = (core, p) => {
 		const k = (z - waist) / (tt - waist);
 		return lower.map((q, i) => lerp2(q, upper[i], k));
 	};
-	const rimOf = (a: Vec2, b: Vec2) => rimLow + (dot2(rightNormal(a, b), pd) < -0.2 ? ov : 0);
+	const rimOf = (a: Vec2, b: Vec2) =>
+		rimLow + (!p.lidded && dot2(rightNormal(a, b), pd) < -0.2 ? ov : 0);
 
 	const probe = {
 		wallAt: (face: Face, point: readonly [number, number, number]) => {
@@ -136,7 +137,8 @@ export const facetedInsertShell: R2ShellRule = (core, p) => {
 			let limit = s > 0 ? Infinity : -Infinity;
 			for (const u of [lo(box, other) + 0.02, (lo(box, other) + hi(box, other)) / 2, hi(box, other) - 0.02])
 				for (const z of [lo(box, 2) + 0.02, hi(box, 2) - 0.02]) {
-					const from: Vec2 = ax === 0 ? [(lo(box, 0) + hi(box, 0)) / 2, u] : [u, (lo(box, 1) + hi(box, 1)) / 2];
+					const base = s > 0 ? lo(box, ax) + 0.01 : hi(box, ax) - 0.01;
+					const from: Vec2 = ax === 0 ? [base, u] : [u, base];
 					const hit = rayExit(polyAt(z), from, faceNormal(face));
 					if (hit) limit = s > 0 ? Math.min(limit, hit[ax] - g) : Math.max(limit, hit[ax] + g);
 				}
@@ -169,6 +171,7 @@ export const facetedInsertShell: R2ShellRule = (core, p) => {
 			const rim = rimOf(a, b);
 			plates.push({ id: `m2-up-${i}`, outline: [at(a, tt), at(b, tt), at(b, rim), at(a, rim)], normal: n2(a, b) });
 		});
+		if (p.lidded) plates.push({ id: 'm2-lid', outline: notched.map((q) => at(q, rimLow)), normal: [0, 0, 1] });
 		plates.push({ id: 'm2-ledge', outline: [at(P1, tt), at(V, tt), at(P2, tt), at(N, tt)], normal: [0, 0, -1] });
 		const guests = placed.filter((v) => v.pierce && v.cutBox).map((v) => v.cutBox!);
 		const shell = plates.flatMap((plate) =>
