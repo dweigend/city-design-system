@@ -93,11 +93,22 @@ function plinth(b: Builder, p: Th17) {
 	b.column(0, 0, p.skirtR0 + 1.6, 0.8, 3.6, C.glass, 32);
 	b.column(0, 0, p.skirtR0 + 2.2, 3.6, 4.2, C.deck, 40);
 	b.cone([0, 0, 4.2], [0, 0, 4.2 + p.skirtH], p.skirtR0, p.skirtR1, C.skirt, 36);
-	if (p.sideCone) b.cone([p.skirtR0 + 0.5, -3, 4.2], [p.skirtR0 + 0.5, -3, 10.5], 4.8, 1.2, C.skirt, 24);
+	if (p.sideCone)
+		b.cone([p.skirtR0 + 0.5, -3, 4.2], [p.skirtR0 + 0.5, -3, 10.5], 4.8, 1.2, C.skirt, 24);
 	if (!p.stairs) return;
 	// Diagonal stair cut into the front of the skirt, climbing to the right.
 	const z0 = 4.2;
-	b.steps([3, -p.skirtR0 - 1, z0], [0.45, 0.89], p.skirtH * 0.9, p.skirtH * 0.75, p.stairW, 16, C.tread, 0.4, true);
+	b.steps(
+		[3, -p.skirtR0 - 1, z0],
+		[0.45, 0.89],
+		p.skirtH * 0.9,
+		p.skirtH * 0.75,
+		p.stairW,
+		16,
+		C.tread,
+		0.4,
+		true
+	);
 	// Small stair on the left skirt.
 	b.steps([-10, -9.5, z0], [0.45, 0.89], 5, 4, 1.4, 8, C.tread, 0.3, true);
 }
@@ -114,8 +125,14 @@ function gantry(b: Builder, p: Th17) {
 	b.beam(footL, apexL, p.legM, C.gantry);
 	if (p.twinLeg) {
 		const off: Vec3 = [2.6, 0, -1];
-		b.beam(add(footL, off), along(add(footL, off), add(apexL, [1.6, 0, -2]), 0.92), p.legM * 0.7, C.gantry);
-		for (let t = 0.12; t < 0.9; t += 0.12) b.beam(along(footL, apexL, t), add(along(footL, apexL, t), [2.6, 0, -1]), 0.35, C.gantry);
+		b.beam(
+			add(footL, off),
+			along(add(footL, off), add(apexL, [1.6, 0, -2]), 0.92),
+			p.legM * 0.7,
+			C.gantry
+		);
+		for (let t = 0.12; t < 0.9; t += 0.12)
+			b.beam(along(footL, apexL, t), add(along(footL, apexL, t), [2.6, 0, -1]), 0.35, C.gantry);
 	}
 	b.beam(footR, apexR, p.legM * 1.2, C.gantry);
 	b.beam(footM, along(footR, apexR, 0.55), p.legM * 0.8, C.gantry);
@@ -135,7 +152,15 @@ function sphere(b: Builder, p: Th17, at: Vec3) {
 	b.disc(add(at, [0.6, -p.sphereR + 0.05, -1.2]), [0, 1, 0], 0.85, 0.3, C.hole, 20);
 	// Boxy hatch on the left of the sphere.
 	b.box(at[0] - p.sphereR - 2, at[0] - p.sphereR + 1.2, -1.4, 1.4, at[2] + 0.8, at[2] + 3, C.white);
-	b.box(at[0] - p.sphereR - 1.6, at[0] - p.sphereR + 1, -1.2, 1.2, at[2] - 1.4, at[2] + 0.6, C.white);
+	b.box(
+		at[0] - p.sphereR - 1.6,
+		at[0] - p.sphereR + 1,
+		-1.2,
+		1.2,
+		at[2] - 1.4,
+		at[2] + 0.6,
+		C.white
+	);
 }
 
 function fairing(b: Builder, p: Th17, top: Vec3) {
@@ -143,7 +168,14 @@ function fairing(b: Builder, p: Th17, top: Vec3) {
 	const bottom = add(top, scale(dir, p.fairLen));
 	b.cone(top, bottom, p.fairTop, p.fairBottom, C.shroud, 32);
 	b.ring(bottom, dir, p.fairBottom + 0.1, 0.3, C.white, 32);
-	b.disc(add(along(top, bottom, 0.55), [0, -p.fairBottom * 0.7, 0]), [0, 1, 0], 0.3, 0.2, C.hole, 10);
+	b.disc(
+		add(along(top, bottom, 0.55), [0, -p.fairBottom * 0.7, 0]),
+		[0, 1, 0],
+		0.3,
+		0.2,
+		C.hole,
+		10
+	);
 	// Dark core column under the fairing.
 	b.column(bottom[0] - 2, 0, 2.2, 4.2 + p.skirtH, bottom[2], C.core, 20);
 }
@@ -206,19 +238,209 @@ export const th17Variants: Record<string, Partial<Th17>> = {
 	v1e: { sphereR: 6.5, facets: 8, deckLow: 19, deckHigh: 29 },
 	v1f: { bearing: -0.4, elevation: 0.2, fairBottom: 8 },
 	// Round 2: parents v1c (stronger lean) and v1d (wide skirt).
-	v2a: { skirtR0: 17, skirtR1: 6, skirtH: 9, spread: 22, lean: -8, apexZ: 54, fairLen: 20, baseR: 22, elevation: 0.07 },
-	v2b: { skirtR0: 18, skirtR1: 5, skirtH: 10, spread: 22, lean: -9, apexZ: 54, fairLen: 21, baseR: 23, deckR: 10.5, elevation: 0.07 },
-	v2c: { skirtR0: 17, skirtR1: 6, skirtH: 9, spread: 24, lean: -7, apexZ: 52, sphereR: 6, facets: 9, deckLow: 20, deckHigh: 30, baseR: 22, elevation: 0.07, bearing: -0.2 },
+	v2a: {
+		skirtR0: 17,
+		skirtR1: 6,
+		skirtH: 9,
+		spread: 22,
+		lean: -8,
+		apexZ: 54,
+		fairLen: 20,
+		baseR: 22,
+		elevation: 0.07
+	},
+	v2b: {
+		skirtR0: 18,
+		skirtR1: 5,
+		skirtH: 10,
+		spread: 22,
+		lean: -9,
+		apexZ: 54,
+		fairLen: 21,
+		baseR: 23,
+		deckR: 10.5,
+		elevation: 0.07
+	},
+	v2c: {
+		skirtR0: 17,
+		skirtR1: 6,
+		skirtH: 9,
+		spread: 24,
+		lean: -7,
+		apexZ: 52,
+		sphereR: 6,
+		facets: 9,
+		deckLow: 20,
+		deckHigh: 30,
+		baseR: 22,
+		elevation: 0.07,
+		bearing: -0.2
+	},
 	// Wild: very low, steep tent skirt, frame lean exaggerated.
-	v2d: { skirtR0: 20, skirtR1: 3, skirtH: 14, spread: 26, lean: -12, apexZ: 56, fairLen: 22, fairBottom: 7.5, baseR: 24, elevation: 0.04 },
+	v2d: {
+		skirtR0: 20,
+		skirtR1: 3,
+		skirtH: 14,
+		spread: 26,
+		lean: -12,
+		apexZ: 56,
+		fairLen: 22,
+		fairBottom: 7.5,
+		baseR: 24,
+		elevation: 0.04
+	},
 	// Round 3: parents v2b and v2d; bold legs, ladder-truss left leg, big upper deck, wide stair.
-	v3a: { skirtR0: 18, skirtR1: 5, skirtH: 10, spread: 22, lean: -9, apexZ: 54, fairLen: 19, fairBottom: 6.2, baseR: 23, deckR: 10.5, elevation: 0.07, legM: 2, twinLeg: true, upperShare: 0.85, upperX: -6, stairW: 4.5, zoom: 1.2 },
-	v3b: { skirtR0: 20, skirtR1: 3.5, skirtH: 13, spread: 26, lean: -11, apexZ: 56, fairLen: 20, fairBottom: 6.5, baseR: 24, elevation: 0.05, legM: 2, twinLeg: true, upperShare: 0.85, upperX: -6.5, stairW: 4.5, deckLow: 23, deckHigh: 33, zoom: 1.2 },
-	v3c: { skirtR0: 18, skirtR1: 5, skirtH: 10, spread: 22, lean: -9, apexZ: 54, fairLen: 19, fairBottom: 6.2, baseR: 23, deckR: 10.5, elevation: 0.1, bearing: -0.25, legM: 2.2, twinLeg: true, upperShare: 0.9, upperX: -6, stairW: 5, sphereR: 6, facets: 9, zoom: 1.2 },
+	v3a: {
+		skirtR0: 18,
+		skirtR1: 5,
+		skirtH: 10,
+		spread: 22,
+		lean: -9,
+		apexZ: 54,
+		fairLen: 19,
+		fairBottom: 6.2,
+		baseR: 23,
+		deckR: 10.5,
+		elevation: 0.07,
+		legM: 2,
+		twinLeg: true,
+		upperShare: 0.85,
+		upperX: -6,
+		stairW: 4.5,
+		zoom: 1.2
+	},
+	v3b: {
+		skirtR0: 20,
+		skirtR1: 3.5,
+		skirtH: 13,
+		spread: 26,
+		lean: -11,
+		apexZ: 56,
+		fairLen: 20,
+		fairBottom: 6.5,
+		baseR: 24,
+		elevation: 0.05,
+		legM: 2,
+		twinLeg: true,
+		upperShare: 0.85,
+		upperX: -6.5,
+		stairW: 4.5,
+		deckLow: 23,
+		deckHigh: 33,
+		zoom: 1.2
+	},
+	v3c: {
+		skirtR0: 18,
+		skirtR1: 5,
+		skirtH: 10,
+		spread: 22,
+		lean: -9,
+		apexZ: 54,
+		fairLen: 19,
+		fairBottom: 6.2,
+		baseR: 23,
+		deckR: 10.5,
+		elevation: 0.1,
+		bearing: -0.25,
+		legM: 2.2,
+		twinLeg: true,
+		upperShare: 0.9,
+		upperX: -6,
+		stairW: 5,
+		sphereR: 6,
+		facets: 9,
+		zoom: 1.2
+	},
 	// Round 4: v3b framed whole, slightly lighter orb; v4b adds a larger upper deck.
-	v4a: { skirtR0: 20, skirtR1: 3.5, skirtH: 13, spread: 26, lean: -11, apexZ: 56, fairLen: 20, fairBottom: 6.5, baseR: 24, elevation: 0.05, legM: 2, twinLeg: true, upperShare: 0.85, upperX: -6.5, stairW: 4.5, deckLow: 23, deckHigh: 33, zoom: 1.05 },
-	v4b: { skirtR0: 20, skirtR1: 3.5, skirtH: 13, spread: 26, lean: -11, apexZ: 56, fairLen: 20, fairBottom: 6.5, baseR: 24, elevation: 0.06, legM: 2, twinLeg: true, upperShare: 1, upperX: -8, stairW: 5, deckLow: 23, deckHigh: 34, deckR: 10, sphereR: 5.8, facets: 9, zoom: 1.05 },
-	v4c: { skirtR0: 20, skirtR1: 3.5, skirtH: 13, spread: 26, lean: -11, apexZ: 56, fairLen: 20, fairBottom: 6.5, baseR: 24, elevation: 0.1, bearing: -0.3, legM: 2, twinLeg: true, upperShare: 1, upperX: -8, stairW: 5, deckLow: 23, deckHigh: 34, deckR: 10, sphereR: 5.8, facets: 9, zoom: 1.05 },
+	v4a: {
+		skirtR0: 20,
+		skirtR1: 3.5,
+		skirtH: 13,
+		spread: 26,
+		lean: -11,
+		apexZ: 56,
+		fairLen: 20,
+		fairBottom: 6.5,
+		baseR: 24,
+		elevation: 0.05,
+		legM: 2,
+		twinLeg: true,
+		upperShare: 0.85,
+		upperX: -6.5,
+		stairW: 4.5,
+		deckLow: 23,
+		deckHigh: 33,
+		zoom: 1.05
+	},
+	v4b: {
+		skirtR0: 20,
+		skirtR1: 3.5,
+		skirtH: 13,
+		spread: 26,
+		lean: -11,
+		apexZ: 56,
+		fairLen: 20,
+		fairBottom: 6.5,
+		baseR: 24,
+		elevation: 0.06,
+		legM: 2,
+		twinLeg: true,
+		upperShare: 1,
+		upperX: -8,
+		stairW: 5,
+		deckLow: 23,
+		deckHigh: 34,
+		deckR: 10,
+		sphereR: 5.8,
+		facets: 9,
+		zoom: 1.05
+	},
+	v4c: {
+		skirtR0: 20,
+		skirtR1: 3.5,
+		skirtH: 13,
+		spread: 26,
+		lean: -11,
+		apexZ: 56,
+		fairLen: 20,
+		fairBottom: 6.5,
+		baseR: 24,
+		elevation: 0.1,
+		bearing: -0.3,
+		legM: 2,
+		twinLeg: true,
+		upperShare: 1,
+		upperX: -8,
+		stairW: 5,
+		deckLow: 23,
+		deckHigh: 34,
+		deckR: 10,
+		sphereR: 5.8,
+		facets: 9,
+		zoom: 1.05
+	},
 	// Wild: twin leg off, giant sphere and fat fairing, lower decks.
-	v3d: { skirtR0: 19, skirtR1: 4, skirtH: 11, spread: 24, lean: -10, apexZ: 50, fairLen: 16, fairTop: 3.2, fairBottom: 7.5, baseR: 23, deckR: 11, deckLow: 19, deckHigh: 28, sphereR: 7, facets: 8, legM: 2.4, upperShare: 0.9, upperX: -7, stairW: 5, elevation: 0.05, zoom: 1.2 }
+	v3d: {
+		skirtR0: 19,
+		skirtR1: 4,
+		skirtH: 11,
+		spread: 24,
+		lean: -10,
+		apexZ: 50,
+		fairLen: 16,
+		fairTop: 3.2,
+		fairBottom: 7.5,
+		baseR: 23,
+		deckR: 11,
+		deckLow: 19,
+		deckHigh: 28,
+		sphereR: 7,
+		facets: 8,
+		legM: 2.4,
+		upperShare: 0.9,
+		upperX: -7,
+		stairW: 5,
+		elevation: 0.05,
+		zoom: 1.2
+	}
 };

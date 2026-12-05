@@ -2,7 +2,6 @@
 	// Lab D (#186): fast evolution of exoskeleton test houses th-06, th-09 and th-16 on the bare stage.
 	import { page } from '$app/state';
 	import StageViewer from '../../../StageViewer.svelte';
-	import { labStyle } from './kit';
 	import { labVariants } from './variants';
 
 	const id = $derived(page.url.searchParams.get('id') ?? 'th-06');
@@ -11,7 +10,7 @@
 
 <svelte:head><title>Lab D · {id}</title></svelte:head>
 
-<div class="lab-d" style={labStyle}>
+<div class="test-house-lab-stage lab-d">
 	{#key id}
 		<StageViewer
 			drawables={house.drawables}
@@ -23,11 +22,3 @@
 		/>
 	{/key}
 </div>
-
-<style>
-	.lab-d {
-		width: 100vw;
-		height: 100vh;
-		display: grid;
-	}
-</style>

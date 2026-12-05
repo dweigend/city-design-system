@@ -93,10 +93,20 @@ function tower(b: Builder, p: Th13) {
 			for (let i = 0; i < p.bays; i++) {
 				const z = l * p.floorM;
 				const lk = () => (r() < p.opaque ? C.acrylic : C.milk);
-				if (r() < 0.75) b.box(i * p.bayM + 0.1, (i + 1) * p.bayM - 0.1, 0.02, 0.08, z, z + p.floorM - 0.22, lk());
-				if (r() < 0.75) b.box(0.02, 0.08, i * p.bayM + 0.1, (i + 1) * p.bayM - 0.1, z, z + p.floorM - 0.22, lk());
+				if (r() < 0.75)
+					b.box(i * p.bayM + 0.1, (i + 1) * p.bayM - 0.1, 0.02, 0.08, z, z + p.floorM - 0.22, lk());
+				if (r() < 0.75)
+					b.box(0.02, 0.08, i * p.bayM + 0.1, (i + 1) * p.bayM - 0.1, z, z + p.floorM - 0.22, lk());
 			}
-		b.box(0.6, W - 0.6, 0.6, W - 0.6, 0, H, look('milk', { finish: 'glass', opacity: '--alpha-trace' }));
+		b.box(
+			0.6,
+			W - 0.6,
+			0.6,
+			W - 0.6,
+			0,
+			H,
+			look('milk', { finish: 'glass', opacity: '--alpha-trace' })
+		);
 	}
 }
 
@@ -131,7 +141,15 @@ function plugins(b: Builder, p: Th13) {
 					const cen: Vec3 = face === 'y' ? [mid, -out * 0.5, z + 1.3] : [-out * 0.5, mid, z + 1.3];
 					const w: Vec3 = face === 'y' ? [0, 1, 0] : [1, 0, 0];
 					const u: Vec3 = face === 'y' ? [-1, 0, 0] : [0, 1, 0];
-					b.extrude(roundRect(2.2, 2.2, 0.9, 4), [cen[0] - w[0] * out, cen[1] - w[1] * out, cen[2]], u, [0, 0, 1], w, out + 0.8, C.yellow);
+					b.extrude(
+						roundRect(2.2, 2.2, 0.9, 4),
+						[cen[0] - w[0] * out, cen[1] - w[1] * out, cen[2]],
+						u,
+						[0, 0, 1],
+						w,
+						out + 0.8,
+						C.yellow
+					);
 				}
 			}
 }
@@ -230,7 +248,9 @@ export function th13(p: Partial<Th13> = {}, id = 'th-13'): LabScene {
 		title: 'Plug-in tower with skytracks',
 		drawables: b.parts,
 		camera: { bearing: q.bearing, elevation: q.elevation, fill: 0.92, zoom: q.zoom },
-		focus: q.crop ? { min: [-12, -16, 0], max: [W + 8, W + 10, q.levels * q.floorM * q.crop] } : b.bounds(1)
+		focus: q.crop
+			? { min: [-12, -16, 0], max: [W + 8, W + 10, q.levels * q.floorM * q.crop] }
+			: b.bounds(1)
 	};
 }
 
@@ -243,18 +263,146 @@ export const th13Variants: Record<string, Partial<Th13>> = {
 	v1f: { bearing: -0.9, elevation: 0.45, cantilever: 2.2 },
 	// Round 2: parents v1b and v1e; tight crop on tower and tracks, wider bays, fatter pipes.
 	v2a: { crop: 0.85, bayM: 4.4, levels: 14, pipeR: 0.65, pipes: 5 },
-	v2b: { crop: 0.85, bayM: 4.4, levels: 14, pipeR: 0.65, pipes: 5, trackA: 16, trackB: 11, trackLen: 26, fill: 0.4, seed: 8 },
-	v2c: { crop: 0.75, bayM: 4.4, levels: 15, pipeR: 0.65, pipes: 5, fill: 0.42, cantilever: 1.8, infill: 'core', seed: 8 },
+	v2b: {
+		crop: 0.85,
+		bayM: 4.4,
+		levels: 14,
+		pipeR: 0.65,
+		pipes: 5,
+		trackA: 16,
+		trackB: 11,
+		trackLen: 26,
+		fill: 0.4,
+		seed: 8
+	},
+	v2c: {
+		crop: 0.75,
+		bayM: 4.4,
+		levels: 15,
+		pipeR: 0.65,
+		pipes: 5,
+		fill: 0.42,
+		cantilever: 1.8,
+		infill: 'core',
+		seed: 8
+	},
 	// Wild: two bays wide and very tall, steep view.
-	v2d: { crop: 0.8, bays: 2, bayM: 5.2, levels: 16, pipeR: 0.7, pipes: 5, fill: 0.5, cantilever: 2, elevation: 0.68, seed: 4 },
+	v2d: {
+		crop: 0.8,
+		bays: 2,
+		bayM: 5.2,
+		levels: 16,
+		pipeR: 0.7,
+		pipes: 5,
+		fill: 0.5,
+		cantilever: 2,
+		elevation: 0.68,
+		seed: 4
+	},
 	// Round 3: parents v2a and v2c; milky acrylic panels, sparser yellow, closer crop, longer tracks.
-	v3a: { bayM: 4.4, levels: 14, pipeR: 0.65, pipes: 5, fill: 0.26, cantilever: 1.8, opaque: 0.45, freeBelow: 2, trackLen: 40, zoom: 1.45 },
-	v3b: { bayM: 4.4, levels: 15, pipeR: 0.65, pipes: 5, fill: 0.3, cantilever: 1.8, opaque: 0.6, freeBelow: 2, trackLen: 40, trackA: 14, trackB: 9, seed: 8, zoom: 1.45 },
-	v3c: { bayM: 4.4, levels: 15, pipeR: 0.65, pipes: 5, fill: 0.34, cantilever: 2, infill: 'core', freeBelow: 2, trackLen: 40, seed: 8, zoom: 1.45 },
+	v3a: {
+		bayM: 4.4,
+		levels: 14,
+		pipeR: 0.65,
+		pipes: 5,
+		fill: 0.26,
+		cantilever: 1.8,
+		opaque: 0.45,
+		freeBelow: 2,
+		trackLen: 40,
+		zoom: 1.45
+	},
+	v3b: {
+		bayM: 4.4,
+		levels: 15,
+		pipeR: 0.65,
+		pipes: 5,
+		fill: 0.3,
+		cantilever: 1.8,
+		opaque: 0.6,
+		freeBelow: 2,
+		trackLen: 40,
+		trackA: 14,
+		trackB: 9,
+		seed: 8,
+		zoom: 1.45
+	},
+	v3c: {
+		bayM: 4.4,
+		levels: 15,
+		pipeR: 0.65,
+		pipes: 5,
+		fill: 0.34,
+		cantilever: 2,
+		infill: 'core',
+		freeBelow: 2,
+		trackLen: 40,
+		seed: 8,
+		zoom: 1.45
+	},
 	// Wild: steep high view, very tall slim tower.
 	// Round 4: v3b and v3a cropped tight so the tower runs out of the top like the reference.
-	v4a: { bayM: 4.4, levels: 15, pipeR: 0.65, pipes: 5, fill: 0.3, cantilever: 1.8, opaque: 0.6, freeBelow: 2, trackLen: 40, trackA: 14, trackB: 9, seed: 8, crop: 0.72, zoom: 1.5 },
-	v4b: { bayM: 4.4, levels: 15, pipeR: 0.65, pipes: 5, fill: 0.3, cantilever: 1.8, opaque: 0.6, freeBelow: 2, trackLen: 40, trackA: 14, trackB: 9, seed: 8, crop: 0.85, zoom: 1.25 },
-	v4c: { bayM: 4.4, levels: 14, pipeR: 0.65, pipes: 5, fill: 0.26, cantilever: 1.8, opaque: 0.45, freeBelow: 2, trackLen: 40, crop: 0.8, zoom: 1.35, elevation: 0.6 },
-	v3d: { bayM: 4, levels: 20, pipeR: 0.6, pipes: 5, fill: 0.28, cantilever: 2, opaque: 0.5, freeBelow: 3, trackLen: 40, trackA: 15, trackB: 10, elevation: 0.62, bearing: -0.62, zoom: 1.5, seed: 21 }
+	v4a: {
+		bayM: 4.4,
+		levels: 15,
+		pipeR: 0.65,
+		pipes: 5,
+		fill: 0.3,
+		cantilever: 1.8,
+		opaque: 0.6,
+		freeBelow: 2,
+		trackLen: 40,
+		trackA: 14,
+		trackB: 9,
+		seed: 8,
+		crop: 0.72,
+		zoom: 1.5
+	},
+	v4b: {
+		bayM: 4.4,
+		levels: 15,
+		pipeR: 0.65,
+		pipes: 5,
+		fill: 0.3,
+		cantilever: 1.8,
+		opaque: 0.6,
+		freeBelow: 2,
+		trackLen: 40,
+		trackA: 14,
+		trackB: 9,
+		seed: 8,
+		crop: 0.85,
+		zoom: 1.25
+	},
+	v4c: {
+		bayM: 4.4,
+		levels: 14,
+		pipeR: 0.65,
+		pipes: 5,
+		fill: 0.26,
+		cantilever: 1.8,
+		opaque: 0.45,
+		freeBelow: 2,
+		trackLen: 40,
+		crop: 0.8,
+		zoom: 1.35,
+		elevation: 0.6
+	},
+	v3d: {
+		bayM: 4,
+		levels: 20,
+		pipeR: 0.6,
+		pipes: 5,
+		fill: 0.28,
+		cantilever: 2,
+		opaque: 0.5,
+		freeBelow: 3,
+		trackLen: 40,
+		trackA: 15,
+		trackB: 10,
+		elevation: 0.62,
+		bearing: -0.62,
+		zoom: 1.5,
+		seed: 21
+	}
 };

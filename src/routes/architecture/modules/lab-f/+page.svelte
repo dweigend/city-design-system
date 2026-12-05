@@ -2,7 +2,6 @@
 	// Lab F (#186): fast evolution of grid-module, carved-void and material-contrast test houses th-22, th-19 and th-18 on the bare stage.
 	import { page } from '$app/state';
 	import StageViewer from '../../../StageViewer.svelte';
-	import { labStyle } from './kit';
 	import { labVariants } from './variants';
 
 	const id = $derived(page.url.searchParams.get('id') ?? 'th-22');
@@ -11,7 +10,7 @@
 
 <svelte:head><title>Lab F · {id}</title></svelte:head>
 
-<div class="lab-f" style={labStyle}>
+<div class="test-house-lab-stage lab-f">
 	{#key id}
 		<StageViewer
 			drawables={house.drawables}
@@ -23,11 +22,3 @@
 		/>
 	{/key}
 </div>
-
-<style>
-	.lab-f {
-		width: 100vw;
-		height: 100vh;
-		display: grid;
-	}
-</style>

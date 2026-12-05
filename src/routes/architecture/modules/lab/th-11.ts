@@ -87,7 +87,15 @@ function arch(b: Builder, at: Vec3, normal: Vec3, w: number, h: number) {
 	const a: Vec3 = [at[0] - along[0] * half, at[1] - along[1] * half, at[2]];
 	const xs = [a[0], a[0] + along[0] * w, a[0] - nx * 0.04];
 	const ys = [a[1], a[1] + along[1] * w, a[1] - ny * 0.04];
-	b.box(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), at[2], at[2] + h - half, C.hole);
+	b.box(
+		Math.min(...xs),
+		Math.max(...xs),
+		Math.min(...ys),
+		Math.max(...ys),
+		at[2],
+		at[2] + h - half,
+		C.hole
+	);
 	b.disc([at[0] - nx * 0.02, at[1] - ny * 0.02, at[2] + h - half], normal, half, 0.04, C.hole, 16);
 }
 
@@ -107,7 +115,15 @@ function whiteBlock(b: Builder, q: Th11) {
 	arch(b, [-1.5 * u, o, 0], [0, -1, 0], 0.9, 1.9);
 	// Acrylic steps on the low terrace and at the foot.
 	for (let k = 0; k < 4; k++)
-		b.box(-0.9 * u, -0.5 * u, o + 0.15 * u + k * 0.25, o + 0.75 * u, L + k * 0.18, L + k * 0.18 + 0.1, C.acrylic);
+		b.box(
+			-0.9 * u,
+			-0.5 * u,
+			o + 0.15 * u + k * 0.25,
+			o + 0.75 * u,
+			L + k * 0.18,
+			L + k * 0.18 + 0.1,
+			C.acrylic
+		);
 	for (let k = 0; k < 4; k++)
 		b.box(-1.5 * u, -1.0 * u, o - 0.35 * u + k * 0.25, o, k * 0.18, k * 0.18 + 0.1, C.acrylic);
 }
@@ -115,21 +131,31 @@ function whiteBlock(b: Builder, q: Th11) {
 const crack = look('dark', { edge: false });
 
 /** Irregular hairline cracks on a face: (a, z) grid points jittered, joined by thin rods. */
-function crackFace(b: Builder, at: (a: number, z: number) => Vec3, w: number, h: number, seed: number) {
+function crackFace(
+	b: Builder,
+	at: (a: number, z: number) => Vec3,
+	w: number,
+	h: number,
+	seed: number
+) {
 	let s = seed;
-	const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+	const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
 	const cols = Math.max(2, Math.round(w / 1.6));
 	const rows = Math.max(2, Math.round(h / 1.6));
 	const pts = (i: number, j: number): [number, number] => [
 		(w * i) / cols + (i > 0 && i < cols ? (rnd() - 0.5) * 0.9 : 0),
 		(h * j) / rows + (j > 0 && j < rows ? (rnd() - 0.5) * 0.9 : 0)
 	];
-	const grid = Array.from({ length: cols + 1 }, (_, i) => Array.from({ length: rows + 1 }, (_, j) => pts(i, j)));
+	const grid = Array.from({ length: cols + 1 }, (_, i) =>
+		Array.from({ length: rows + 1 }, (_, j) => pts(i, j))
+	);
 	for (let i = 0; i <= cols; i++)
 		for (let j = 0; j <= rows; j++) {
 			const [a, z] = grid[i][j];
-			if (i < cols && j > 0 && j < rows && rnd() < 0.75) b.rod(at(a, z), at(...grid[i + 1][j]), 0.025, crack, 4);
-			if (j < rows && i > 0 && i < cols && rnd() < 0.75) b.rod(at(a, z), at(...grid[i][j + 1]), 0.025, crack, 4);
+			if (i < cols && j > 0 && j < rows && rnd() < 0.75)
+				b.rod(at(a, z), at(...grid[i + 1][j]), 0.025, crack, 4);
+			if (j < rows && i > 0 && i < cols && rnd() < 0.75)
+				b.rod(at(a, z), at(...grid[i][j + 1]), 0.025, crack, 4);
 		}
 }
 
@@ -150,9 +176,33 @@ function cage(b: Builder, q: Th11, x0: number, y0: number, z0: number) {
 		for (const c of g) {
 			// Bars along x, y and z through the 3x3 grid on the cube's faces.
 			if ((a === 0.5 && c === 0.5) || false) continue;
-			b.box(x0, x0 + u, y0 + a * u - t / 2, y0 + a * u + t / 2, z0 + c * u - t / 2, z0 + c * u + t / 2, C.cage);
-			b.box(x0 + a * u - t / 2, x0 + a * u + t / 2, y0, y0 + u, z0 + c * u - t / 2, z0 + c * u + t / 2, C.cage);
-			b.box(x0 + a * u - t / 2, x0 + a * u + t / 2, y0 + c * u - t / 2, y0 + c * u + t / 2, z0, z0 + u, C.cage);
+			b.box(
+				x0,
+				x0 + u,
+				y0 + a * u - t / 2,
+				y0 + a * u + t / 2,
+				z0 + c * u - t / 2,
+				z0 + c * u + t / 2,
+				C.cage
+			);
+			b.box(
+				x0 + a * u - t / 2,
+				x0 + a * u + t / 2,
+				y0,
+				y0 + u,
+				z0 + c * u - t / 2,
+				z0 + c * u + t / 2,
+				C.cage
+			);
+			b.box(
+				x0 + a * u - t / 2,
+				x0 + a * u + t / 2,
+				y0 + c * u - t / 2,
+				y0 + c * u + t / 2,
+				z0,
+				z0 + u,
+				C.cage
+			);
 		}
 	const balls: [number, number, number, boolean][] = [
 		[0.25, 0.75, 0.6, true],
@@ -200,7 +250,14 @@ function yellowBlock(b: Builder, q: Th11) {
 	b.disc([-0.42 * u, o + 0.2 * u, z0 + 0.5 * u], [0, -0.85, 0.5], 0.28 * u, 0.12, C.hole, 24);
 	for (let i = 0; i < 4; i++)
 		for (let j = 0; j < 4; j++)
-			b.disc([-u - 0.01, o + (0.4 + i * 0.17) * u, z0 + (0.15 + j * 0.22) * u], [-1, 0, 0], 0.07, 0.03, C.sun, 8);
+			b.disc(
+				[-u - 0.01, o + (0.4 + i * 0.17) * u, z0 + (0.15 + j * 0.22) * u],
+				[-1, 0, 0],
+				0.07,
+				0.03,
+				C.sun,
+				8
+			);
 	// Small ribbed orange chimney.
 	b.column(-0.45 * u, o + 0.7 * u, 0.32, z0 + u, z0 + u + 0.9, C.orange, 14);
 }
@@ -250,13 +307,25 @@ function tube(b: Builder, from: Vec3, to: Vec3, R: number) {
 		const dn: Vec3 = [d[0] / len, d[1] / len, d[2] / len];
 		const ring: Vec3[] = [];
 		const helper: Vec3 = [0, 0, 1];
-		const ux: Vec3 = [helper[1] * dn[2] - helper[2] * dn[1], helper[2] * dn[0] - helper[0] * dn[2], helper[0] * dn[1] - helper[1] * dn[0]];
+		const ux: Vec3 = [
+			helper[1] * dn[2] - helper[2] * dn[1],
+			helper[2] * dn[0] - helper[0] * dn[2],
+			helper[0] * dn[1] - helper[1] * dn[0]
+		];
 		const ul = Math.hypot(...ux);
 		const u1: Vec3 = [ux[0] / ul, ux[1] / ul, ux[2] / ul];
-		const v1: Vec3 = [dn[1] * u1[2] - dn[2] * u1[1], dn[2] * u1[0] - dn[0] * u1[2], dn[0] * u1[1] - dn[1] * u1[0]];
+		const v1: Vec3 = [
+			dn[1] * u1[2] - dn[2] * u1[1],
+			dn[2] * u1[0] - dn[0] * u1[2],
+			dn[0] * u1[1] - dn[1] * u1[0]
+		];
 		for (let i = 0; i <= 24; i++) {
 			const a = (i / 24) * Math.PI * 2;
-			ring.push([p[0] + (u1[0] * Math.cos(a) + v1[0] * Math.sin(a)) * R * 2, p[1] + (u1[1] * Math.cos(a) + v1[1] * Math.sin(a)) * R * 2, p[2] + (u1[2] * Math.cos(a) + v1[2] * Math.sin(a)) * R * 2]);
+			ring.push([
+				p[0] + (u1[0] * Math.cos(a) + v1[0] * Math.sin(a)) * R * 2,
+				p[1] + (u1[1] * Math.cos(a) + v1[1] * Math.sin(a)) * R * 2,
+				p[2] + (u1[2] * Math.cos(a) + v1[2] * Math.sin(a)) * R * 2
+			]);
 		}
 		b.tube(ring, 0.12, C.grey, 8);
 	}
@@ -270,7 +339,8 @@ function column(b: Builder, q: Th11) {
 	b.column(cx, cy, r, 0, h * 0.62, C.terrazzo, 28);
 	b.column(cx, cy, r, h * 0.62 + 0.05, h, C.terrazzo, 28);
 	// Slots on the front.
-	for (const z of [0.25, 0.55]) b.box(cx - r - 0.02, cx - r + 0.25, cy - 0.3, cy + 0.3, h * z, h * z + 1.2, C.hole);
+	for (const z of [0.25, 0.55])
+		b.box(cx - r - 0.02, cx - r + 0.25, cy - 0.3, cy + 0.3, h * z, h * z + 1.2, C.hole);
 	return { cx, cy, r, h };
 }
 
@@ -299,7 +369,15 @@ function props(b: Builder, q: Th11) {
 		[0.2, -1.3],
 		[-1.0, 1.7]
 	])
-		b.column(x * u, y * u, 0.12, y > 1 ? q.tall * u : 0, (y > 1 ? q.tall * u : 0) + 0.45, C.sun, 10);
+		b.column(
+			x * u,
+			y * u,
+			0.12,
+			y > 1 ? q.tall * u : 0,
+			(y > 1 ? q.tall * u : 0) + 0.45,
+			C.sun,
+			10
+		);
 }
 
 export function th11(p: Partial<Th11> = {}, id = 'th-11'): LabScene {
@@ -319,8 +397,22 @@ export function th11(p: Partial<Th11> = {}, id = 'th-11'): LabScene {
 	osbCube(b, q, -2 * u, (q.wy + 1) * u, q.tall * u, (q.barZ - q.tall) * u, [0, -1, 0]);
 	const bar = blueBar(b, q);
 	const col = column(b, q);
-	if (q.spring) spring(b, q, [-2 * u - 0.2, bar.y0 + 0.5 * u, q.tall * u + 0.3], q.springR, bar.z1 - q.tall * u, 5);
-	if (q.tube) tube(b, [bar.xb - 1.15, bar.y0 - 0.2, bar.z0 + 1.4], [col.cx - col.r * 0.6, col.cy + col.r * 0.6, bar.z0 + 0.6], q.tubeR);
+	if (q.spring)
+		spring(
+			b,
+			q,
+			[-2 * u - 0.2, bar.y0 + 0.5 * u, q.tall * u + 0.3],
+			q.springR,
+			bar.z1 - q.tall * u,
+			5
+		);
+	if (q.tube)
+		tube(
+			b,
+			[bar.xb - 1.15, bar.y0 - 0.2, bar.z0 + 1.4],
+			[col.cx - col.r * 0.6, col.cy + col.r * 0.6, bar.z0 + 0.6],
+			q.tubeR
+		);
 	if (q.props) props(b, q);
 	return {
 		id,
@@ -331,7 +423,15 @@ export function th11(p: Partial<Th11> = {}, id = 'th-11'): LabScene {
 	};
 }
 
-const r1 = { wy: 0, osbX: 0, tubeR: 0.42, springR: 0.75, zoom: 1, cracks: false, ball: 0.42 } as const;
+const r1 = {
+	wy: 0,
+	osbX: 0,
+	tubeR: 0.42,
+	springR: 0.75,
+	zoom: 1,
+	cracks: false,
+	ball: 0.42
+} as const;
 const r2 = { zoom: 1.5, cracks: false, ball: 0.42 } as const;
 
 export const th11Variants: Record<string, Partial<Th11>> = {
@@ -350,8 +450,23 @@ export const th11Variants: Record<string, Partial<Th11>> = {
 	// Round 3: parents v2b (lifted cage) and v2c (fat tube); cracks and bigger balls.
 	v3a: { cageZ: 0.35, columnH: 4.6, column: [1.8, -0.1] },
 	v3b: { cageZ: 0.35, column: [1.9, 0.2], barX: [-2, 0.8], tubeR: 0.9, elevation: 0.68 },
-	v3c: { cageZ: 0.35, columnH: 4.6, column: [1.6, -0.2], tubeR: 0.85, elevation: 0.66, springR: 0.95 },
+	v3c: {
+		cageZ: 0.35,
+		columnH: 4.6,
+		column: [1.6, -0.2],
+		tubeR: 0.85,
+		elevation: 0.66,
+		springR: 0.95
+	},
 	v3d: { cageZ: 1, columnH: 5.4, column: [2.2, 0.4], low: 1.1, tall: 2.1, barZ: 2.9 },
 	// Final: v3c (fat tube, lifted cage) slightly tighter framing.
-	v4a: { cageZ: 0.35, columnH: 4.6, column: [1.6, -0.2], tubeR: 0.85, elevation: 0.66, springR: 0.95, zoom: 1.3 }
+	v4a: {
+		cageZ: 0.35,
+		columnH: 4.6,
+		column: [1.6, -0.2],
+		tubeR: 0.85,
+		elevation: 0.66,
+		springR: 0.95,
+		zoom: 1.3
+	}
 };

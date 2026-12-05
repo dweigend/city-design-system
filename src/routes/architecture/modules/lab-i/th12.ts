@@ -1,36 +1,6 @@
 // th-12: nesting. A colourful core (salmon block, orange chute, perforated mustard deck, lavender boxes)
 // inside a thick clear folded acrylic envelope with an air gap; blue and sage hollow boxes pierce the shell.
-import {
-	Build,
-	acrylic,
-	deg,
-	discs,
-	extraTones,
-	hollow,
-	rng,
-	slab,
-	type LabHouse,
-	type V3
-} from './kit';
-
-Object.assign(extraTones, {
-	salmon: '#f0a395',
-	salmonDark: '#d98576',
-	chute: '#f28a3c',
-	mustard: '#e3bc45',
-	mustardHole: '#a9842a',
-	lavender: '#c7b5e6',
-	royal: '#3651cf',
-	royalIn: '#20339a',
-	sageBox: '#93b48c',
-	sageIn: '#6f9268',
-	acrylic: '#e4eef0',
-	edge: '#aebdc4',
-	terraWing: '#e2806e',
-	forest: '#4f7b5a',
-	poleY: '#d9b75c',
-	dark: '#3b3436'
-});
+import { Build, acrylic, deg, discs, hollow, rng, slab, type LabHouse, type V3 } from './kit';
 
 export type Th12 = {
 	bearing: number;
@@ -103,10 +73,31 @@ export function buildTh12(p: Th12): LabHouse {
 		b.box('lavender', [1.3, 1.2, z0 + H], [2.0, 2.4, 1.5]);
 		b.box('mustard', [-0.6, cd + 0.4, z0 + H - 0.6], [1.8, 1.0, 1.8]);
 		// terracotta wing to the north and sage wing to the south-east
-		slab(b, 'terraWing', [[-cw, cd], [-cw - 2.4, cd + 2.6], [cw - 0.5, cd + 2.6], [cw - 0.5, cd]], z0 + 3, z0 + 3.2);
+		slab(
+			b,
+			'terraWing',
+			[
+				[-cw, cd],
+				[-cw - 2.4, cd + 2.6],
+				[cw - 0.5, cd + 2.6],
+				[cw - 0.5, cd]
+			],
+			z0 + 3,
+			z0 + 3.2
+		);
 		b.box('poleY', [-cw - 1.6, cd + 1.8, z0], [0.12, 0.12, 3]);
 		b.box('sageBox', [cw - 0.4, -cd + 0.6, z0], [1.8, 2.0, 4.6]);
-		slab(b, 'forest', [[cw, -cd - 1.5], [cw + 2.2, -cd - 2.8], [cw + 2.2, -cd]], z0, z0 + 0.06);
+		slab(
+			b,
+			'forest',
+			[
+				[cw, -cd - 1.5],
+				[cw + 2.2, -cd - 2.8],
+				[cw + 2.2, -cd]
+			],
+			z0,
+			z0 + 0.06
+		);
 		// bollards and a lollipop on the apron
 		b.cyl('sageBox', [-cw - 3.2, 1.0, z0], 0.22, 1.3, 14);
 		b.cyl('lavender', [-cw - 3.0, 0.5, z0], 0.2, 0.5, 14);
@@ -115,14 +106,37 @@ export function buildTh12(p: Th12): LabHouse {
 	}
 	if (p.piercers) {
 		const reach = (p.shell ? p.gap : 0) + p.pierce;
-		hollow(b, 'royal', [-cw - reach / 2 + 0.4, 0.3, z0 + 4.7], 2.1, reach + 0.8, 0.22, '-x', 'royalIn');
-		hollow(b, 'sageBox', [-cw - reach / 2 + 0.4, -2.3, z0 + 2.9], 1.8, reach + 0.8, 0.2, '-x', 'sageIn');
+		hollow(
+			b,
+			'royal',
+			[-cw - reach / 2 + 0.4, 0.3, z0 + 4.7],
+			2.1,
+			reach + 0.8,
+			0.22,
+			'-x',
+			'royalIn'
+		);
+		hollow(
+			b,
+			'sageBox',
+			[-cw - reach / 2 + 0.4, -2.3, z0 + 2.9],
+			1.8,
+			reach + 0.8,
+			0.2,
+			'-x',
+			'sageIn'
+		);
 	}
 	if (p.shell) shell(b, p, cw, cd);
 	if (p.wild) {
 		// Wild: second, smaller acrylic shell nested inside the first around the upper boxes (double nesting).
 		const g = acrylic(p.alpha);
-		const x0 = -cw - 0.4, x1 = cw + 0.4, y0 = -cd - 0.3, y1 = 1.5, zb = z0 + H - 1.2, zt = z0 + H + 2.4;
+		const x0 = -cw - 0.4,
+			x1 = cw + 0.4,
+			y0 = -cd - 0.3,
+			y1 = 1.5,
+			zb = z0 + H - 1.2,
+			zt = z0 + H + 2.4;
 		b.box('acrylic', [(x0 + x1) / 2, (y0 + y1) / 2, zt], [x1 - x0, y1 - y0, 0.22], 0, 'glass', g);
 		b.box('acrylic', [x0, (y0 + y1) / 2, zb], [0.22, y1 - y0, zt - zb], 0, 'glass', g);
 		b.box('acrylic', [(x0 + x1) / 2, y0, zb], [x1 - x0, 0.22, zt - zb], 0, 'glass', g);
@@ -162,12 +176,20 @@ function deck(b: Build, p: Th12, cw: number, cd: number, z: number) {
 	const s = 0.2;
 	for (let x = x0 + s / 2; x < x1; x += s)
 		for (let y = y0 + s / 2; y < y1; y += s) {
-			if (holes.some((h) => x > h[0] - 0.08 && x < h[1] + 0.08 && y > h[2] - 0.08 && y < h[3] + 0.08)) continue;
+			if (
+				holes.some((h) => x > h[0] - 0.08 && x < h[1] + 0.08 && y > h[2] - 0.08 && y < h[3] + 0.08)
+			)
+				continue;
 			dots.push({ at: [x, y, z + t + 0.012], n: [0, 0, 1], r: 0.055 });
 		}
 	discs(b, 'mustardHole', dots, 6);
 	// hole liners (dark inner walls)
-	for (const h of holes) b.box('salmonDark', [(h[0] + h[1]) / 2, (h[2] + h[3]) / 2, z - 0.6], [h[1] - h[0], h[3] - h[2], 0.05]);
+	for (const h of holes)
+		b.box(
+			'salmonDark',
+			[(h[0] + h[1]) / 2, (h[2] + h[3]) / 2, z - 0.6],
+			[h[1] - h[0], h[3] - h[2], 0.05]
+		);
 	void p;
 }
 
@@ -199,7 +221,14 @@ function shell(b: Build, p: Th12, cw: number, cd: number) {
 	b.box('acrylic', [X0, (Y0 + Y1) / 2, Z - p.fascia], [t, Y1 - Y0, p.fascia], 0, 'glass', g);
 	b.box('acrylic', [X0, Y1 - 1.2, 0], [t, 2.4, Z - p.fascia], 0, 'glass', g);
 	// Roof: stepped flat roof, cantilevered over the west.
-	b.box('acrylic', [(X0 + X1) / 2 - 0.8, (Y0 + Y1) / 2 + 0.5, Z], [X1 - X0 + 1.6, Y1 - Y0 - 1, t], 0, 'glass', g);
+	b.box(
+		'acrylic',
+		[(X0 + X1) / 2 - 0.8, (Y0 + Y1) / 2 + 0.5, Z],
+		[X1 - X0 + 1.6, Y1 - Y0 - 1, t],
+		0,
+		'glass',
+		g
+	);
 	b.box('acrylic', [X1 - 1.6, Y1 - 2.2, Z + t], [3.2, 4.4, 1.2], 0, 'glass', g);
 	if (p.legs) {
 		// Angled ramp leg from the west wall down to the ground, north side.
@@ -210,9 +239,23 @@ function shell(b: Build, p: Th12, cw: number, cd: number) {
 	}
 	if (p.folds) {
 		// Folded X plates on the south-east: two crossing diagonals.
-		b.beam('acrylic', [X1 + 1.6, Y0 - 0.6, Z - 0.4], [X1 + 1.6, Y0 + 3.2, t + 0.2], 0.3, 2.4, 'glass');
+		b.beam(
+			'acrylic',
+			[X1 + 1.6, Y0 - 0.6, Z - 0.4],
+			[X1 + 1.6, Y0 + 3.2, t + 0.2],
+			0.3,
+			2.4,
+			'glass'
+		);
 		Object.assign(b.parts[b.parts.length - 1], g);
-		b.beam('acrylic', [X1 + 1.6, Y0 - 0.6, t + 2.6], [X1 + 1.6, Y0 + 3.2, Z - 1.8], 0.3, 2.4, 'glass');
+		b.beam(
+			'acrylic',
+			[X1 + 1.6, Y0 - 0.6, t + 2.6],
+			[X1 + 1.6, Y0 + 3.2, Z - 1.8],
+			0.3,
+			2.4,
+			'glass'
+		);
 		Object.assign(b.parts[b.parts.length - 1], g);
 		// pinwheel arm to the north-east
 		b.box('acrylic', [X1 + 1.4, Y1 - 1.2, Z - 2.6], [2.8, t, 2.6], 0, 'glass', g);

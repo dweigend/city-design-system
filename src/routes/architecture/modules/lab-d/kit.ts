@@ -3,69 +3,61 @@ import type { Drawable, Finish } from '$lib/scene/surface';
 import type { ViewFit } from '$lib/scene/stage';
 
 export type V3 = readonly [number, number, number];
-export type Tone = keyof typeof labTones;
+export type Tone =
+	| 'concrete'
+	| 'concreteDark'
+	| 'wood'
+	| 'white'
+	| 'solar'
+	| 'tube'
+	| 'orange'
+	| 'cobalt'
+	| 'teal'
+	| 'hedge'
+	| 'navy'
+	| 'sage'
+	| 'olive'
+	| 'butter'
+	| 'peach'
+	| 'terracotta'
+	| 'glass'
+	| 'paperWall'
+	| 'base'
+	| 'cyan'
+	| 'slate'
+	| 'mint'
+	| 'yellow'
+	| 'trunk'
+	| 'leaf'
+	| 'cream'
+	| 'red'
+	| 'crimson'
+	| 'steel'
+	| 'duct'
+	| 'ductDeep'
+	| 'pink'
+	| 'pinkSign'
+	| 'purple'
+	| 'violet'
+	| 'pale'
+	| 'pencil'
+	| 'black'
+	| 'charcoal'
+	| 'mintGlass'
+	| 'mintWall'
+	| 'earth'
+	| 'earthLight'
+	| 'earthDark'
+	| 'asphalt'
+	| 'paving'
+	| 'curtain'
+	| 'stage'
+	| 'water'
+	| 'awningBlue'
+	| 'louver'
+	| 'greenhouse'
+	| 'plant';
 export type LabHouse = Readonly<{ drawables: Drawable[]; fit: ViewFit; title: string }>;
-
-/** Lab colours, set as CSS custom properties on the stage wrapper. */
-export const labTones = {
-	concrete: '#d2cec6',
-	concreteDark: '#b9b4ab',
-	wood: '#d9b98a',
-	white: '#f4f2ee',
-	solar: '#2c3a5e',
-	tube: '#2a2a2c',
-	orange: '#ec6a2a',
-	cobalt: '#3443c9',
-	teal: '#3f9e9b',
-	hedge: '#4f8a3a',
-	navy: '#253c74',
-	sage: '#7fa264',
-	olive: '#6d9550',
-	butter: '#ecd774',
-	peach: '#e3aa9a',
-	terracotta: '#d3735c',
-	glass: '#a9c8e8',
-	paperWall: '#f1ede3',
-	base: '#e9e4d6',
-	cyan: '#55a9a8',
-	slate: '#4f6fa8',
-	mint: '#8ff0c8',
-	yellow: '#efce62',
-	trunk: '#8a6a4a',
-	leaf: '#7ba66a',
-	cream: '#efe4c4',
-	red: '#d8413a',
-	crimson: '#c3283a',
-	steel: '#4d6fa8',
-	duct: '#8fb4dc',
-	ductDeep: '#3557b8',
-	pink: '#eeb4bb',
-	pinkSign: '#f2c4c8',
-	purple: '#8a4fd0',
-	violet: '#a46ae0',
-	pale: '#eceae4',
-	pencil: '#c9c7c2',
-	black: '#2b2b2e',
-	charcoal: '#3a3b3f',
-	mintGlass: '#a8d8c4',
-	mintWall: '#9fbfae',
-	earth: '#9a6e52',
-	earthLight: '#c09a7c',
-	earthDark: '#7a5440',
-	asphalt: '#5c5856',
-	paving: '#9aa6a0',
-	curtain: '#c43a3a',
-	stage: '#b07a4a',
-	water: '#8cc7e0',
-	awningBlue: '#5a6aa8',
-	louver: '#5a7cc8',
-	greenhouse: '#9fd2b0',
-	plant: '#6f9a5a'
-} as const;
-
-export const labStyle = Object.entries(labTones)
-	.map(([key, value]) => `--lab-${key}: ${value}`)
-	.join('; ');
 
 export const deg = (value: number) => (value * Math.PI) / 180;
 const smooth = { creaseAngleRad: deg(40) };
@@ -88,7 +80,7 @@ export class Build {
 			finish,
 			...(finish === 'glass' ? { opacity: '--alpha-hull' } : {}),
 			...extra
-		} as Drawable);
+		});
 		return this;
 	}
 
@@ -307,7 +299,7 @@ export function rod(b: Build, tone: Tone, a: V3, c: V3, r = 0.12) {
 		...b.parts[last],
 		creaseAngleRad: deg(75),
 		stroke: { color: `--lab-${tone}`, width: 1, opacity: 0.85 }
-	} as Drawable;
+	};
 	return b;
 }
 
@@ -429,7 +421,7 @@ export function dome(
 		}
 	b.add(tone, { kind: 'mesh', positions, indices }, finish, {
 		creaseAngleRad: deg(50)
-	} as Partial<Drawable>);
+	});
 	if (ribs) {
 		for (let j = 0; j < 8; j++) {
 			const th = (j / 8) * Math.PI;

@@ -6,7 +6,14 @@ import { Builder, look, rng, roundRect, type LabScene, type Look } from './kit';
  * and hanging greenery. */
 export type Th10 = Readonly<{
 	/** Towers left to right: x offset, bays in x and y, levels above the stilts. */
-	towers: readonly Readonly<{ x: number; nx: number; ny: number; levels: number; lift?: number; y?: number }>[];
+	towers: readonly Readonly<{
+		x: number;
+		nx: number;
+		ny: number;
+		levels: number;
+		lift?: number;
+		y?: number;
+	}>[];
 	bayM: number;
 	floorM: number;
 	/** Height of the open stilt storey in m. */
@@ -80,7 +87,12 @@ const C = {
 	tread: look('metal', { edge: false })
 };
 
-const ends: Look[] = [look('burnt'), look('teal'), look('deep'), look('charcoal', { finish: 'gloss' })];
+const ends: Look[] = [
+	look('burnt'),
+	look('teal'),
+	look('deep'),
+	look('charcoal', { finish: 'gloss' })
+];
 
 type Tower = Th10['towers'][number];
 
@@ -101,7 +113,15 @@ function frame(b: Builder, p: Th10, t: Tower) {
 		if (!p.beams && l !== 0 && l !== t.levels && l % 2 === 1) continue;
 		const z = z0 + l * p.floorM;
 		for (let j = 0; j <= t.ny; j++)
-			b.box(t.x, t.x + t.nx * p.bayM, y0 + j * p.bayM - 0.1, y0 + j * p.bayM + 0.1, z - 0.22, z, C.beam);
+			b.box(
+				t.x,
+				t.x + t.nx * p.bayM,
+				y0 + j * p.bayM - 0.1,
+				y0 + j * p.bayM + 0.1,
+				z - 0.22,
+				z,
+				C.beam
+			);
 		for (let i = 0; i <= t.nx; i++) {
 			const x = t.x + i * p.bayM;
 			b.box(x - 0.1, x + 0.1, y0, y0 + t.ny * p.bayM, z - 0.22, z, C.beam);
@@ -110,7 +130,15 @@ function frame(b: Builder, p: Th10, t: Tower) {
 }
 
 /** Rounded off-white pod along axis (x or y) with ribbon windows and coloured end panels. */
-function pod(b: Builder, p: Th10, c: Vec3, axis: 'x' | 'y', len: number, endLook: Look, cockpit: boolean) {
+function pod(
+	b: Builder,
+	p: Th10,
+	c: Vec3,
+	axis: 'x' | 'y',
+	len: number,
+	endLook: Look,
+	cockpit: boolean
+) {
 	const w: Vec3 = axis === 'x' ? [1, 0, 0] : [0, 1, 0];
 	const u: Vec3 = axis === 'x' ? [0, 1, 0] : [-1, 0, 0];
 	const v: Vec3 = [0, 0, 1];
@@ -137,12 +165,28 @@ function pod(b: Builder, p: Th10, c: Vec3, axis: 'x' | 'y', len: number, endLook
 	}
 	// End panels: coloured rectangle at the start, cockpit glass or colour at the far end.
 	const panel = roundRect(p.podW * 0.72, h * 0.66, 0.35, 2);
-	b.extrude(panel, [origin[0] - w[0] * 0.06, origin[1] - w[1] * 0.06, origin[2]], u, v, w, 0.1, endLook);
+	b.extrude(
+		panel,
+		[origin[0] - w[0] * 0.06, origin[1] - w[1] * 0.06, origin[2]],
+		u,
+		v,
+		w,
+		0.1,
+		endLook
+	);
 	const far: Vec3 = [origin[0] + w[0] * (len - 0.04), origin[1] + w[1] * (len - 0.04), origin[2]];
 	b.extrude(panel, far, u, v, w, 0.1, cockpit ? C.window : endLook);
 }
 
-function greenery(b: Builder, p: Th10, x0: number, x1: number, y: number, z: number, r: () => number) {
+function greenery(
+	b: Builder,
+	p: Th10,
+	x0: number,
+	x1: number,
+	y: number,
+	z: number,
+	r: () => number
+) {
 	const n = Math.max(3, Math.round((x1 - x0) / 0.35));
 	for (let i = 0; i < n; i++) {
 		if (r() < 0.3) continue;
@@ -173,11 +217,29 @@ function pods(b: Builder, p: Th10, t: Tower, r: () => number, ti: number) {
 				const axis = r() < 0.5 ? 'x' : 'y';
 				const len = p.bayM * p.podLen * (0.85 + r() * 0.35);
 				// Cantilever outward on the facade bays.
-				const shiftX = axis === 'x' ? (i === 0 ? -1 : i === t.nx - 1 ? 1 : 0) * (len - p.bayM) * 0.6 : 0;
+				const shiftX =
+					axis === 'x' ? (i === 0 ? -1 : i === t.nx - 1 ? 1 : 0) * (len - p.bayM) * 0.6 : 0;
 				const shiftY = axis === 'y' && j === 0 ? -(len - p.bayM) * 0.7 : 0;
-				b.box(cx - p.bayM / 2, cx + p.bayM / 2, cy - p.bayM / 2, cy + p.bayM / 2, z - 0.05, z + 0.12, C.deck);
-				pod(b, p, [cx + shiftX, cy + shiftY, z + 0.12], axis, len, ends[Math.floor(r() * ends.length)], r() < 0.35);
-				if (j === 0 && r() < p.green) greenery(b, p, cx - p.bayM / 2, cx + p.bayM / 2, cy - p.bayM / 2 - 0.1 + shiftY, z, r);
+				b.box(
+					cx - p.bayM / 2,
+					cx + p.bayM / 2,
+					cy - p.bayM / 2,
+					cy + p.bayM / 2,
+					z - 0.05,
+					z + 0.12,
+					C.deck
+				);
+				pod(
+					b,
+					p,
+					[cx + shiftX, cy + shiftY, z + 0.12],
+					axis,
+					len,
+					ends[Math.floor(r() * ends.length)],
+					r() < 0.35
+				);
+				if (j === 0 && r() < p.green)
+					greenery(b, p, cx - p.bayM / 2, cx + p.bayM / 2, cy - p.bayM / 2 - 0.1 + shiftY, z, r);
 				void ti;
 			}
 }
@@ -186,7 +248,8 @@ function skytube(b: Builder, p: Th10, x0: number, x1: number, z: number, y: numb
 	const zc = z + p.tubeR + 0.25;
 	b.rod([x0, y, zc], [x1, y, zc], p.tubeR, C.glass, 18);
 	b.box(x0, x1, y - p.tubeR * 0.6, y + p.tubeR * 0.6, z, z + 0.25, C.deck);
-	for (let x = x0; x <= x1 + 1e-6; x += 1.4) b.ring([x, y, zc], [1, 0, 0], p.tubeR + 0.03, 0.07, C.rib, 14);
+	for (let x = x0; x <= x1 + 1e-6; x += 1.4)
+		b.ring([x, y, zc], [1, 0, 0], p.tubeR + 0.03, 0.07, C.rib, 14);
 	b.rod([x0, y, zc + p.tubeR * 0.7], [x1, y, zc + p.tubeR * 0.7], 0.06, C.rib, 6);
 }
 
@@ -230,7 +293,14 @@ export function th10(p: Partial<Th10> = {}, id = 'th-10'): LabScene {
 			if (l >= a.levels || l >= c.levels) continue;
 			skytube(b, q, a.x + a.nx * q.bayM - 0.3, c.x + 0.3, Math.max(levelZ(a), levelZ(c)), y);
 		}
-		skytube(b, q, last.x + last.nx * q.bayM - 0.3, last.x + last.nx * q.bayM + q.tubeOut, levelZ(last), y);
+		skytube(
+			b,
+			q,
+			last.x + last.nx * q.bayM - 0.3,
+			last.x + last.nx * q.bayM + q.tubeOut,
+			levelZ(last),
+			y
+		);
 	}
 	if (q.flights > 0 && q.towers[2]) stairs(b, q, q.towers[2].x - 2, q.flights);
 	if (q.flights > 0) stairs(b, q, q.towers[0].x + 1.5, 2);
@@ -257,10 +327,41 @@ export const th10Variants: Record<string, Partial<Th10>> = {
 	},
 	v1f: { bearing: -0.4, elevation: 0.3, fill: 0.6, seed: 21 },
 	// Round 2: parents v1b and v1d; bigger pods, sparse stilt level, lighter frame.
-	v2a: { podW: 3.5, podH: 2.8, floorM: 3.2, podLen: 1.45, ramp: 0.25, fill: 0.8, beams: false, colSide: 0.32, green: 0.3 },
-	v2b: { podW: 3.5, podH: 2.8, floorM: 3.2, podLen: 1.5, ramp: 0.2, fill: 0.85, beams: false, colSide: 0.32, stiltM: 7, seed: 7, green: 0.3 },
+	v2a: {
+		podW: 3.5,
+		podH: 2.8,
+		floorM: 3.2,
+		podLen: 1.45,
+		ramp: 0.25,
+		fill: 0.8,
+		beams: false,
+		colSide: 0.32,
+		green: 0.3
+	},
+	v2b: {
+		podW: 3.5,
+		podH: 2.8,
+		floorM: 3.2,
+		podLen: 1.5,
+		ramp: 0.2,
+		fill: 0.85,
+		beams: false,
+		colSide: 0.32,
+		stiltM: 7,
+		seed: 7,
+		green: 0.3
+	},
 	v2c: {
-		podW: 3.5, podH: 2.8, floorM: 3.2, podLen: 1.45, ramp: 0.25, fill: 0.8, beams: false, colSide: 0.32, green: 0.3, stiltM: 6,
+		podW: 3.5,
+		podH: 2.8,
+		floorM: 3.2,
+		podLen: 1.45,
+		ramp: 0.25,
+		fill: 0.8,
+		beams: false,
+		colSide: 0.32,
+		green: 0.3,
+		stiltM: 6,
 		towers: [
 			{ x: 0, nx: 2, ny: 2, levels: 6 },
 			{ x: 15, nx: 1, ny: 1, levels: 6, lift: 2, y: 4 },
@@ -270,7 +371,16 @@ export const th10Variants: Record<string, Partial<Th10>> = {
 	},
 	// Wild: two dense clusters, wide gap, long tubes on three levels, seen slightly from the left.
 	v2d: {
-		podW: 3.5, podH: 2.8, floorM: 3.2, podLen: 1.5, ramp: 0.15, fill: 0.9, beams: false, colSide: 0.32, green: 0.35, stiltM: 6,
+		podW: 3.5,
+		podH: 2.8,
+		floorM: 3.2,
+		podLen: 1.5,
+		ramp: 0.15,
+		fill: 0.9,
+		beams: false,
+		colSide: 0.32,
+		green: 0.35,
+		stiltM: 6,
 		towers: [
 			{ x: 0, nx: 2, ny: 2, levels: 7 },
 			{ x: 9.2, nx: 1, ny: 2, levels: 7, lift: 2, y: 3 },
@@ -282,74 +392,172 @@ export const th10Variants: Record<string, Partial<Th10>> = {
 	},
 	// Round 3: parents v2d (two clusters) and v2a; fatter pods nearly fill the bays.
 	v3a: {
-		bayM: 4.2, podW: 3.8, podH: 2.9, floorM: 3.2, podLen: 1.55, ramp: 0.15, fill: 0.92, beams: false, colSide: 0.3, green: 0.4, stiltM: 6,
+		bayM: 4.2,
+		podW: 3.8,
+		podH: 2.9,
+		floorM: 3.2,
+		podLen: 1.55,
+		ramp: 0.15,
+		fill: 0.92,
+		beams: false,
+		colSide: 0.3,
+		green: 0.4,
+		stiltM: 6,
 		towers: [
 			{ x: 0, nx: 2, ny: 2, levels: 6 },
 			{ x: 8.4, nx: 1, ny: 2, levels: 7, lift: 1, y: 3 },
 			{ x: 22, nx: 2, ny: 2, levels: 7, lift: 1 },
 			{ x: 30.4, nx: 2, ny: 2, levels: 6, y: -2 }
 		],
-		tubes: [1, 3], bearing: -0.25, zoom: 1.1
+		tubes: [1, 3],
+		bearing: -0.25,
+		zoom: 1.1
 	},
 	v3b: {
-		bayM: 4.2, podW: 3.8, podH: 2.9, floorM: 3.2, podLen: 1.55, ramp: 0.15, fill: 0.92, beams: false, colSide: 0.3, green: 0.4, stiltM: 6, seed: 4,
+		bayM: 4.2,
+		podW: 3.8,
+		podH: 2.9,
+		floorM: 3.2,
+		podLen: 1.55,
+		ramp: 0.15,
+		fill: 0.92,
+		beams: false,
+		colSide: 0.3,
+		green: 0.4,
+		stiltM: 6,
+		seed: 4,
 		towers: [
 			{ x: 0, nx: 2, ny: 2, levels: 6, lift: 1 },
 			{ x: 8.4, nx: 1, ny: 2, levels: 7, lift: 2, y: 3 },
 			{ x: 23, nx: 2, ny: 2, levels: 7, lift: 1 },
 			{ x: 31.4, nx: 2, ny: 2, levels: 7, y: -2 }
 		],
-		tubes: [1, 4], bearing: -0.2, elevation: 0.1, zoom: 1.1
+		tubes: [1, 4],
+		bearing: -0.2,
+		elevation: 0.1,
+		zoom: 1.1
 	},
 	v3c: {
-		bayM: 4.2, podW: 3.8, podH: 2.9, floorM: 3.2, podLen: 1.5, ramp: 0.2, fill: 0.85, beams: false, colSide: 0.3, green: 0.35, stiltM: 6, seed: 12,
+		bayM: 4.2,
+		podW: 3.8,
+		podH: 2.9,
+		floorM: 3.2,
+		podLen: 1.5,
+		ramp: 0.2,
+		fill: 0.85,
+		beams: false,
+		colSide: 0.3,
+		green: 0.35,
+		stiltM: 6,
+		seed: 12,
 		towers: [
 			{ x: 0, nx: 2, ny: 2, levels: 6 },
 			{ x: 13, nx: 1, ny: 2, levels: 6, lift: 2, y: 3 },
 			{ x: 21, nx: 2, ny: 2, levels: 7 },
 			{ x: 29.4, nx: 2, ny: 2, levels: 7, lift: 1, y: -2 }
 		],
-		tubes: [1, 3], bearing: -0.25, zoom: 1.1
+		tubes: [1, 3],
+		bearing: -0.25,
+		zoom: 1.1
 	},
 	// Round 4: v3c with tubes on three levels; v4b re-seeded; v4c v3a with v3c's greenery and seed.
 	v4a: {
-		bayM: 4.2, podW: 3.8, podH: 2.9, floorM: 3.2, podLen: 1.5, ramp: 0.2, fill: 0.85, beams: false, colSide: 0.3, green: 0.35, stiltM: 6, seed: 12,
+		bayM: 4.2,
+		podW: 3.8,
+		podH: 2.9,
+		floorM: 3.2,
+		podLen: 1.5,
+		ramp: 0.2,
+		fill: 0.85,
+		beams: false,
+		colSide: 0.3,
+		green: 0.35,
+		stiltM: 6,
+		seed: 12,
 		towers: [
 			{ x: 0, nx: 2, ny: 2, levels: 6 },
 			{ x: 13, nx: 1, ny: 2, levels: 6, lift: 2, y: 3 },
 			{ x: 21, nx: 2, ny: 2, levels: 7 },
 			{ x: 29.4, nx: 2, ny: 2, levels: 7, lift: 1, y: -2 }
 		],
-		tubes: [1, 3, 5], tubeOut: 9, bearing: -0.22, elevation: 0.1, zoom: 1.05
+		tubes: [1, 3, 5],
+		tubeOut: 9,
+		bearing: -0.22,
+		elevation: 0.1,
+		zoom: 1.05
 	},
 	v4b: {
-		bayM: 4.2, podW: 3.8, podH: 2.9, floorM: 3.2, podLen: 1.5, ramp: 0.2, fill: 0.85, beams: false, colSide: 0.3, green: 0.4, stiltM: 6, seed: 31,
+		bayM: 4.2,
+		podW: 3.8,
+		podH: 2.9,
+		floorM: 3.2,
+		podLen: 1.5,
+		ramp: 0.2,
+		fill: 0.85,
+		beams: false,
+		colSide: 0.3,
+		green: 0.4,
+		stiltM: 6,
+		seed: 31,
 		towers: [
 			{ x: 0, nx: 2, ny: 2, levels: 6 },
 			{ x: 13, nx: 1, ny: 2, levels: 6, lift: 2, y: 3 },
 			{ x: 21, nx: 2, ny: 2, levels: 7 },
 			{ x: 29.4, nx: 2, ny: 2, levels: 7, lift: 1, y: -2 }
 		],
-		tubes: [1, 3], tubeOut: 9, bearing: -0.22, elevation: 0.1, zoom: 1.05
+		tubes: [1, 3],
+		tubeOut: 9,
+		bearing: -0.22,
+		elevation: 0.1,
+		zoom: 1.05
 	},
 	v4c: {
-		bayM: 4.2, podW: 3.8, podH: 2.9, floorM: 3.2, podLen: 1.55, ramp: 0.15, fill: 0.92, beams: false, colSide: 0.3, green: 0.35, stiltM: 6, seed: 12,
+		bayM: 4.2,
+		podW: 3.8,
+		podH: 2.9,
+		floorM: 3.2,
+		podLen: 1.55,
+		ramp: 0.15,
+		fill: 0.92,
+		beams: false,
+		colSide: 0.3,
+		green: 0.35,
+		stiltM: 6,
+		seed: 12,
 		towers: [
 			{ x: 0, nx: 2, ny: 2, levels: 6 },
 			{ x: 8.4, nx: 1, ny: 2, levels: 7, lift: 1, y: 3 },
 			{ x: 22, nx: 2, ny: 2, levels: 7, lift: 1 },
 			{ x: 30.4, nx: 2, ny: 2, levels: 6, y: -2 }
 		],
-		tubes: [1, 3], tubeOut: 9, bearing: -0.22, elevation: 0.1, zoom: 1.05
+		tubes: [1, 3],
+		tubeOut: 9,
+		bearing: -0.22,
+		elevation: 0.1,
+		zoom: 1.05
 	},
 	// Wild: three clusters staggered in depth, higher view.
 	v3d: {
-		bayM: 4.2, podW: 3.8, podH: 2.9, floorM: 3.2, podLen: 1.55, ramp: 0.15, fill: 0.92, beams: false, colSide: 0.3, green: 0.4, stiltM: 6, seed: 9,
+		bayM: 4.2,
+		podW: 3.8,
+		podH: 2.9,
+		floorM: 3.2,
+		podLen: 1.55,
+		ramp: 0.15,
+		fill: 0.92,
+		beams: false,
+		colSide: 0.3,
+		green: 0.4,
+		stiltM: 6,
+		seed: 9,
 		towers: [
 			{ x: 0, nx: 2, ny: 2, levels: 6 },
 			{ x: 15, nx: 2, ny: 1, levels: 7, lift: 2, y: 5 },
 			{ x: 29, nx: 2, ny: 2, levels: 7, y: -1 }
 		],
-		tubes: [1, 3, 5], bearing: -0.3, elevation: 0.22, zoom: 1.1
+		tubes: [1, 3, 5],
+		bearing: -0.3,
+		elevation: 0.22,
+		zoom: 1.1
 	}
 };

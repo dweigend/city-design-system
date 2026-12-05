@@ -2,7 +2,6 @@
 	// Lab B (#186): fast evolution of test houses th-03, th-24 and th-23 on the bare stage.
 	import { page } from '$app/state';
 	import StageViewer from '../../../StageViewer.svelte';
-	import { labStyle } from './kit';
 	import { labVariants } from './variants';
 
 	const id = $derived(page.url.searchParams.get('id') ?? 'th-03');
@@ -11,7 +10,7 @@
 
 <svelte:head><title>Lab B · {id}</title></svelte:head>
 
-<div class="lab-b" style={labStyle}>
+<div class="test-house-lab-stage lab-b">
 	{#key id}
 		<StageViewer
 			drawables={house.drawables}
@@ -23,11 +22,3 @@
 		/>
 	{/key}
 </div>
-
-<style>
-	.lab-b {
-		width: 100vw;
-		height: 100vh;
-		display: grid;
-	}
-</style>

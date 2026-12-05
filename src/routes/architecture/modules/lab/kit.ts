@@ -17,7 +17,12 @@ export type Look = Readonly<{
 	inkColor?: `--${string}`;
 }>;
 
-export type LabCamera = Readonly<{ bearing: number; elevation: number; fill: number; zoom: number }>;
+export type LabCamera = Readonly<{
+	bearing: number;
+	elevation: number;
+	fill: number;
+	zoom: number;
+}>;
 
 export type LabScene = Readonly<{
 	id: string;
@@ -86,7 +91,15 @@ export class Builder {
 	}
 
 	/** Extrudes a convex 2D profile (u,v) placed at origin with axes u,v, along w by length. */
-	extrude(profile: readonly Vec2[], origin: Vec3, u: Vec3, v: Vec3, w: Vec3, length: number, look: Look) {
+	extrude(
+		profile: readonly Vec2[],
+		origin: Vec3,
+		u: Vec3,
+		v: Vec3,
+		w: Vec3,
+		length: number,
+		look: Look
+	) {
 		const n = profile.length;
 		const positions: number[] = [];
 		for (const end of [0, length])
@@ -129,7 +142,11 @@ export class Builder {
 				const a = (i / n) * Math.PI * 2;
 				const c = Math.cos(a) * r;
 				const s = Math.sin(a) * r;
-				positions.push(p[0] + u[0] * c + v[0] * s, p[1] + u[1] * c + v[1] * s, p[2] + u[2] * c + v[2] * s);
+				positions.push(
+					p[0] + u[0] * c + v[0] * s,
+					p[1] + u[1] * c + v[1] * s,
+					p[2] + u[2] * c + v[2] * s
+				);
 			}
 		});
 		for (let k = 0; k < path.length - 1; k++)
@@ -180,7 +197,11 @@ export class Builder {
 			for (let i = 0; i < n; i++) {
 				const t = (i / n) * Math.PI * 2;
 				const [cu, sv] = [Math.cos(t) * r, Math.sin(t) * r];
-				positions.push(c[0] + u[0] * cu + v[0] * sv, c[1] + u[1] * cu + v[1] * sv, c[2] + u[2] * cu + v[2] * sv);
+				positions.push(
+					c[0] + u[0] * cu + v[0] * sv,
+					c[1] + u[1] * cu + v[1] * sv,
+					c[2] + u[2] * cu + v[2] * sv
+				);
 			}
 		const indices: number[] = [];
 		for (let i = 1; i < n - 1; i++) indices.push(0, i + 1, i, n, n + i, n + i + 1);
@@ -252,9 +273,27 @@ export class Builder {
 			const s1 = s0 + tread;
 			const top = start[2] + (i + 1) * step;
 			const bottom = solid ? start[2] : top - step - thickness;
-			const xs = [start[0] + dx * s0, start[0] + dx * s1, start[0] + dx * s0 + px * width, start[0] + dx * s1 + px * width];
-			const ys = [start[1] + dy * s0, start[1] + dy * s1, start[1] + dy * s0 + py * width, start[1] + dy * s1 + py * width];
-			this.box(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), bottom, top, look);
+			const xs = [
+				start[0] + dx * s0,
+				start[0] + dx * s1,
+				start[0] + dx * s0 + px * width,
+				start[0] + dx * s1 + px * width
+			];
+			const ys = [
+				start[1] + dy * s0,
+				start[1] + dy * s1,
+				start[1] + dy * s0 + py * width,
+				start[1] + dy * s1 + py * width
+			];
+			this.box(
+				Math.min(...xs),
+				Math.max(...xs),
+				Math.min(...ys),
+				Math.max(...ys),
+				bottom,
+				top,
+				look
+			);
 		}
 		return this;
 	}
@@ -281,13 +320,29 @@ export class Builder {
 			const len = norm(d);
 			const count = Math.max(1, Math.round(len / ribM));
 			for (let i = 0; i <= count; i++)
-				this.ring(add(path[k], scale(d, i / count)), d, r + 0.03, Math.max(0.05, r * 0.05), rib, 14);
+				this.ring(
+					add(path[k], scale(d, i / count)),
+					d,
+					r + 0.03,
+					Math.max(0.05, r * 0.05),
+					rib,
+					14
+				);
 		}
 		return this;
 	}
 
 	/** Prism over a rounded rectangle centred at (cx, cy). */
-	roundBox(cx: number, cy: number, w: number, d: number, r: number, z0: number, z1: number, look: Look) {
+	roundBox(
+		cx: number,
+		cy: number,
+		w: number,
+		d: number,
+		r: number,
+		z0: number,
+		z1: number,
+		look: Look
+	) {
 		return this.prism(
 			roundRect(w, d, r).map(([x, y]): Vec2 => [cx + x, cy + y]),
 			z0,
@@ -297,7 +352,17 @@ export class Builder {
 	}
 
 	/** Open steel lattice box: corner posts, ring beams per level and one diagonal per face. */
-	lattice(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, levels: number, s: number, look: Look) {
+	lattice(
+		x0: number,
+		x1: number,
+		y0: number,
+		y1: number,
+		z0: number,
+		z1: number,
+		levels: number,
+		s: number,
+		look: Look
+	) {
 		const corners: Vec2[] = [
 			[x0, y0],
 			[x1, y0],
@@ -349,7 +414,9 @@ export class Builder {
 			const k = positions.length / 3;
 			positions.push(...a, ...b, ...c, ...d);
 			const flip = dot(cross(sub(b, a), sub(c, a)), n) < 0;
-			indices.push(...(flip ? [k, k + 2, k + 1, k, k + 3, k + 2] : [k, k + 1, k + 2, k, k + 2, k + 3]));
+			indices.push(
+				...(flip ? [k, k + 2, k + 1, k, k + 3, k + 2] : [k, k + 1, k + 2, k, k + 2, k + 3])
+			);
 		}
 		if (positions.length) this.add({ kind: 'mesh', positions, indices }, look, 0.2);
 		return this;
@@ -381,7 +448,10 @@ export class Builder {
 				for (let i = 0; i < shape.positions.length; i += 3)
 					take(shape.positions[i], shape.positions[i + 1], shape.positions[i + 2]);
 		}
-		return { min: [min[0] - pad, min[1] - pad, min[2]], max: [max[0] + pad, max[1] + pad, max[2] + pad] };
+		return {
+			min: [min[0] - pad, min[1] - pad, min[2]],
+			max: [max[0] + pad, max[1] + pad, max[2] + pad]
+		};
 	}
 }
 
@@ -469,10 +539,16 @@ export function plate(
 	l: Look
 ) {
 	const w = unit(scale(cross(u, v), -1));
-	const P = (a: number, bb: number, d: number): Vec3 => add(add(add(origin, scale(u, a)), scale(v, bb)), scale(w, d));
+	const P = (a: number, bb: number, d: number): Vec3 =>
+		add(add(add(origin, scale(u, a)), scale(v, bb)), scale(w, d));
 	const springs = holes.map((h) => (h.arch ? h.b1 - (h.a1 - h.a0) / 2 : h.b1));
-	const uniq = (xs: number[]) => [...new Set(xs.map((x) => Math.round(x * 1e4) / 1e4))].sort((p, q) => p - q);
-	const as = uniq([a0, a1, ...holes.flatMap((h) => [h.a0, h.a1, ...(h.arch ? [(h.a0 + h.a1) / 2] : [])])]);
+	const uniq = (xs: number[]) =>
+		[...new Set(xs.map((x) => Math.round(x * 1e4) / 1e4))].sort((p, q) => p - q);
+	const as = uniq([
+		a0,
+		a1,
+		...holes.flatMap((h) => [h.a0, h.a1, ...(h.arch ? [(h.a0 + h.a1) / 2] : [])])
+	]);
 	const bs = uniq([b0, b1, ...holes.flatMap((h, k) => [h.b0, h.b1, springs[k]])]);
 	/** 0 outside or in a hole, 1 solid, 2 arch spandrel (geometry made separately). */
 	const kind = (i: number, j: number) => {
@@ -520,7 +596,8 @@ export function plate(
 			for (let n = 0; n < 8; n++) tri(P(h.a0, h.b1, d), P(...pts[n], d), P(...pts[n + 1], d));
 			for (let n = 8; n < 16; n++) tri(P(h.a1, h.b1, d), P(...pts[n], d), P(...pts[n + 1], d));
 		}
-		for (let n = 0; n < 16; n++) quad(P(...pts[n], 0), P(...pts[n + 1], 0), P(...pts[n + 1], t), P(...pts[n], t));
+		for (let n = 0; n < 16; n++)
+			quad(P(...pts[n], 0), P(...pts[n + 1], 0), P(...pts[n + 1], t), P(...pts[n], t));
 	}
 	b.add({ kind: 'mesh', positions, indices }, l, 0.5);
 	return b;

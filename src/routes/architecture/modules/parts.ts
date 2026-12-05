@@ -21,8 +21,6 @@ import { readLoopCenter, type AddressSpace } from '../../../lib/domain/address-s
 import type { FittedConnection } from '../../../lib/domain/module-connection';
 import { type BodyPatch, type ModuleBody, type PortRole } from '../../../lib/domain/module-body';
 
-const half = /* Exact arithmetic: midpoint weight. */ 0.5;
-
 /** Geometry slots of the study; scene-side surfaces assign color and material. */
 export const moduleSlots = [
 	'plinth',

@@ -87,7 +87,8 @@ type Shell = Readonly<{
 
 /** Hollow gable shell: floor, two long walls, closed back gable, two roof slopes (with cuts). */
 function shell(b: Builder, s: Shell, t: number, c: ReturnType<typeof palette>) {
-	const P = (w: number, l: number, z: number): Vec3 => add(add(add(s.o, scale(s.ew, w)), scale(s.el, l)), [0, 0, z]);
+	const P = (w: number, l: number, z: number): Vec3 =>
+		add(add(add(s.o, scale(s.ew, w)), scale(s.el, l)), [0, 0, z]);
 	const inward = scale(s.ew, -1);
 	// Floor slab.
 	plate(b, P(0, 0, 0.3), s.ew, s.el, [0, s.W], [0, s.L], 0.3, [], c.concrete);
@@ -131,7 +132,10 @@ function span(p: Vec3, q: Vec3): [number, number, number, number, number, number
 
 function palette(q: Th15) {
 	return {
-		concrete: look('concrete-white', { ink: q.ink, ...(q.grain > 0 && { grain: { amount: q.grain, cellM: 0.3 } }) }),
+		concrete: look('concrete-white', {
+			ink: q.ink,
+			...(q.grain > 0 && { grain: { amount: q.grain, cellM: 0.3 } })
+		}),
 		shade: look(q.liner, { ink: q.ink }),
 		figure: look('concrete-shade', { edge: false })
 	};
@@ -206,7 +210,12 @@ export function th15(p: Partial<Th15> = {}, id = 'th-15'): LabScene {
 				leftWallHoles: []
 			};
 	if (q.cross)
-		low.leftWallHoles.push(cut([q.bL - 4.5, 2.6, 0.12, 0.62], q.bE), { a0: 1.4, a1: 3.4, b0: 0.9, b1: 2.7 });
+		low.leftWallHoles.push(cut([q.bL - 4.5, 2.6, 0.12, 0.62], q.bE), {
+			a0: 1.4,
+			a1: 3.4,
+			b0: 0.9,
+			b1: 2.7
+		});
 	shell(b, q.cross ? { ...low, rightHoles: [cut(q.cutB, bLen)] } : low, q.t, c);
 	// Scale figure in front.
 	const fx = q.aW * 0.75;
@@ -232,18 +241,121 @@ export const th15Variants: Record<string, Partial<Th15>> = {
 	// Round 2: parents v1a and v1d (thick shell); smooth concrete, the low shell pushed
 	// further into the tall one so the roofs collide, shaded interiors.
 	v2a: { grain: 0, bX: 4, bY: 3.2, lining: true, zoom: 1.3 },
-	v2b: { grain: 0, t: 0.55, bX: 3.8, bY: 3, bR: 6.4, cutA: [2.6, 3.4, 0.25, 0.8], lining: true, bearing: 0.84, zoom: 1.3 },
-	v2c: { grain: 0, bX: 4.4, bY: 2.4, bL: 14, aR: 8, cutB: [9.2, 3.2, 0.3, 0.95], lining: true, elevation: 0.5, zoom: 1.3 },
+	v2b: {
+		grain: 0,
+		t: 0.55,
+		bX: 3.8,
+		bY: 3,
+		bR: 6.4,
+		cutA: [2.6, 3.4, 0.25, 0.8],
+		lining: true,
+		bearing: 0.84,
+		zoom: 1.3
+	},
+	v2c: {
+		grain: 0,
+		bX: 4.4,
+		bY: 2.4,
+		bL: 14,
+		aR: 8,
+		cutB: [9.2, 3.2, 0.3, 0.95],
+		lining: true,
+		elevation: 0.5,
+		zoom: 1.3
+	},
 	// Wild: crossed shells with a deep overlap.
-	v2d: { grain: 0, cross: true, bX: 2.5, bY: 3, bL: 11, bR: 6.4, cutB: [1.6, 3, 0.25, 0.9], lining: true, zoom: 1.3 },
+	v2d: {
+		grain: 0,
+		cross: true,
+		bX: 2.5,
+		bY: 3,
+		bL: 11,
+		bR: 6.4,
+		cutB: [1.6, 3, 0.25, 0.9],
+		lining: true,
+		zoom: 1.3
+	},
 	// Round 3: parents v2a and v2b; open porch on the low shell, darker interior, the tall cut
 	// moved to where the low roof runs in.
-	v3a: { grain: 0, bX: 4, bY: 3.2, lining: true, fixOpen: true, liner: 'concrete-dark', cutA: [2.2, 2.6, 0.2, 0.62], zoom: 1.2 },
-	v3b: { grain: 0, t: 0.55, bX: 3.8, bY: 3, bR: 6.4, cutA: [2.0, 3.0, 0.22, 0.7], lining: true, fixOpen: true, liner: 'concrete-dark', bearing: 0.84, zoom: 1.2 },
-	v3c: { grain: 0, t: 0.5, bX: 4.2, bY: 1.6, bL: 13.5, bE: 3.6, cutA: [2.4, 2.8, 0.22, 0.7], cutB: [8.8, 3.2, 0.32, 0.96], lining: true, fixOpen: true, liner: 'concrete-dark', zoom: 1.2 },
+	v3a: {
+		grain: 0,
+		bX: 4,
+		bY: 3.2,
+		lining: true,
+		fixOpen: true,
+		liner: 'concrete-dark',
+		cutA: [2.2, 2.6, 0.2, 0.62],
+		zoom: 1.2
+	},
+	v3b: {
+		grain: 0,
+		t: 0.55,
+		bX: 3.8,
+		bY: 3,
+		bR: 6.4,
+		cutA: [2.0, 3.0, 0.22, 0.7],
+		lining: true,
+		fixOpen: true,
+		liner: 'concrete-dark',
+		bearing: 0.84,
+		zoom: 1.2
+	},
+	v3c: {
+		grain: 0,
+		t: 0.5,
+		bX: 4.2,
+		bY: 1.6,
+		bL: 13.5,
+		bE: 3.6,
+		cutA: [2.4, 2.8, 0.22, 0.7],
+		cutB: [8.8, 3.2, 0.32, 0.96],
+		lining: true,
+		fixOpen: true,
+		liner: 'concrete-dark',
+		zoom: 1.2
+	},
 	// Wild: the low shell slides far forward, both gables open side by side.
-	v3d: { grain: 0, bX: 5.2, bY: 0, bL: 15, cutA: [4, 3, 0.25, 0.75], cutB: [10, 3, 0.3, 0.95], lining: true, fixOpen: true, liner: 'concrete-dark', zoom: 1.15 },
+	v3d: {
+		grain: 0,
+		bX: 5.2,
+		bY: 0,
+		bL: 15,
+		cutA: [4, 3, 0.25, 0.75],
+		cutB: [10, 3, 0.3, 0.95],
+		lining: true,
+		fixOpen: true,
+		liner: 'concrete-dark',
+		zoom: 1.15
+	},
 	// Round 4: parent v3c; the tall cut slides up the slope, framed closer.
-	v4a: { grain: 0, t: 0.5, bX: 4.2, bY: 1.6, bL: 13.5, bE: 3.6, cutA: [2.0, 3.0, 0.3, 0.8], cutB: [8.8, 3.2, 0.32, 0.96], lining: true, fixOpen: true, liner: 'concrete-dark', zoom: 1.35 },
-	v4b: { grain: 0, t: 0.45, aR: 8.2, bX: 4.2, bY: 1.6, bL: 13.5, bE: 3.6, cutA: [2.2, 2.8, 0.28, 0.76], cutB: [8.8, 3.2, 0.32, 0.96], lining: true, fixOpen: true, liner: 'concrete-dark', bearing: 0.74, zoom: 1.35 }
+	v4a: {
+		grain: 0,
+		t: 0.5,
+		bX: 4.2,
+		bY: 1.6,
+		bL: 13.5,
+		bE: 3.6,
+		cutA: [2.0, 3.0, 0.3, 0.8],
+		cutB: [8.8, 3.2, 0.32, 0.96],
+		lining: true,
+		fixOpen: true,
+		liner: 'concrete-dark',
+		zoom: 1.35
+	},
+	v4b: {
+		grain: 0,
+		t: 0.45,
+		aR: 8.2,
+		bX: 4.2,
+		bY: 1.6,
+		bL: 13.5,
+		bE: 3.6,
+		cutA: [2.2, 2.8, 0.28, 0.76],
+		cutB: [8.8, 3.2, 0.32, 0.96],
+		lining: true,
+		fixOpen: true,
+		liner: 'concrete-dark',
+		bearing: 0.74,
+		zoom: 1.35
+	}
 };

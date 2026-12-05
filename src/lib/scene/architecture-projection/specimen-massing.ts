@@ -82,11 +82,13 @@ function dockShape({ core, contact, throughM }: ResolvedDockBearing): Shape {
 	const faces = readSpanLoft(loop(-embedM * half), loop(throughM + embedM * half));
 	return {
 		kind: 'mesh',
-		positions: faces.flat(2),
+		positions: faces.flat(/* Exact arithmetic: flatten faces and XYZ points into coordinates. */ 2),
 		// The loft has two quadrilateral caps and four quadrilateral sides.
 		indices: faces.flatMap((_, index) => {
-			const first = index * 4;
-			return [first, first + 1, first + 2, first, first + 2, first + 3];
+			const quadSize = /* Exact arithmetic: vertices per loft face. */ 4;
+			const first = index * quadSize;
+			const [, b, c, d] = /* Exact arithmetic: corner offsets in the face. */ [0, 1, 2, 3];
+			return [first, first + b, first + c, first, first + c, first + d];
 		})
 	};
 }

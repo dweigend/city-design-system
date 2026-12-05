@@ -82,7 +82,15 @@ const dir = (a: number, tilt = 0): Vec3 => [
 	Math.sin(tilt)
 ];
 
-function ball(b: Builder, p: Th07, c: Vec3, r: number, colour: Look, facing: number[], skylight = true) {
+function ball(
+	b: Builder,
+	p: Th07,
+	c: Vec3,
+	r: number,
+	colour: Look,
+	facing: number[],
+	skylight = true
+) {
 	b.sphere(c, r, colour, p.facets);
 	for (const a of facing) {
 		const n = dir(a, -0.1);
@@ -143,7 +151,6 @@ export function th07(p: Partial<Th07> = {}, id = 'th-07'): LabScene {
 	const P = (x: number, y: number, z: number): Vec3 => [x * s, y * s, z];
 	const R = q.ballR;
 
-
 	// Hollow chimney on the left.
 	const ch = P(-15, 4, 0);
 	shaft(b, ch[0], ch[1], q.chimneyR, 0.3, q.chimneyH);
@@ -180,7 +187,14 @@ export function th07(p: Partial<Th07> = {}, id = 'th-07'): LabScene {
 		// Lemon sphere low front on stubby legs.
 		const y = P(-1, -15, 5.4);
 		ball(b, q, y, R * 0.88, C.yellow, [-1.2, -0.4]);
-		for (const a of [0.5, 2.6, 4.6]) b.rod(add(y, [Math.cos(a) * 2, Math.sin(a) * 2, -5.4]), add(y, [Math.cos(a) * 2, Math.sin(a) * 2, -3]), 0.3, C.white, 8);
+		for (const a of [0.5, 2.6, 4.6])
+			b.rod(
+				add(y, [Math.cos(a) * 2, Math.sin(a) * 2, -5.4]),
+				add(y, [Math.cos(a) * 2, Math.sin(a) * 2, -3]),
+				0.3,
+				C.white,
+				8
+			);
 		// Cream cube-pod behind the front shaft.
 		b.roundBox(5 * s, -3 * s, 8, 7, 2.5, 0.3, 8.5, C.ball);
 		b.sphere([5 * s, -3 * s, 8.4], 3.3, C.ball, q.facets);
@@ -214,8 +228,24 @@ export function th07(p: Partial<Th07> = {}, id = 'th-07'): LabScene {
 		catwalk(b, add(cBack, [-R * 0.9, 0, -R * 0.6]), add(ch, [q.chimneyR, 0, q.hBack - 2]));
 		catwalk(b, P(5, -8, 8), P(12, -6, 8));
 		// Balcony boxes on spheres.
-		b.box(cRight[0] + R * 0.8, cRight[0] + R * 1.3, cRight[1] - 1.5, cRight[1] + 1.5, cRight[2] - 1.6, cRight[2] - 1.2, C.white);
-		b.box(cFront[0] + R * 0.5, cFront[0] + R * 1.1, cFront[1] - R * 0.9, cFront[1] - R * 0.4, cFront[2] - 2.6, cFront[2] - 2.2, C.white);
+		b.box(
+			cRight[0] + R * 0.8,
+			cRight[0] + R * 1.3,
+			cRight[1] - 1.5,
+			cRight[1] + 1.5,
+			cRight[2] - 1.6,
+			cRight[2] - 1.2,
+			C.white
+		);
+		b.box(
+			cFront[0] + R * 0.5,
+			cFront[0] + R * 1.1,
+			cFront[1] - R * 0.9,
+			cFront[1] - R * 0.4,
+			cFront[2] - 2.6,
+			cFront[2] - 2.2,
+			C.white
+		);
 	}
 	if (q.spiral) b.spiral(P(9, -12, 0.3), 2.2, 6.5, 1.25, C.white, 16);
 
@@ -237,17 +267,75 @@ export const th07Variants: Record<string, Partial<Th07>> = {
 	v1f: { bearing: -0.9, elevation: 0.7, chimneyH: 50 },
 	// Round 2: parents v1d (compact) and v1e (three tubes, frontal view).
 	v2a: { spread: 0.8, tubeR: 1.7, ballR: 6.6, bearing: -0.4, elevation: 0.6, zoom: 1.25 },
-	v2b: { spread: 0.85, tubes: 3, ballR: 6.8, hBack: 32, bearing: -0.3, elevation: 0.58, zoom: 1.25 },
+	v2b: {
+		spread: 0.85,
+		tubes: 3,
+		ballR: 6.8,
+		hBack: 32,
+		bearing: -0.3,
+		elevation: 0.58,
+		zoom: 1.25
+	},
 	v2c: { spread: 0.75, tubes: 3, ballR: 7.2, facets: 10, chimneyR: 4, bearing: -0.45, zoom: 1.25 },
 	// Wild: inverted height order, right sphere highest.
 	v2d: { hBack: 20, hRight: 32, hFront: 8, ballR: 7.5, spread: 0.9, tubes: 3, zoom: 1.2 },
 	// Round 3: parents v2b and v2a; edge-free shafts, brighter cream.
-	v3a: { spread: 0.85, tubes: 3, ballR: 6.8, hBack: 32, bearing: -0.3, elevation: 0.58, zoom: 1.1, tubeR: 1.9 },
-	v3b: { spread: 0.8, tubeR: 1.7, ballR: 6.6, bearing: -0.4, elevation: 0.6, zoom: 1.1, tubes: 3, hole: 0.2 },
-	v3c: { spread: 0.9, tubes: 3, ballR: 7.2, hBack: 32, hFront: 10, facets: 12, bearing: -0.35, elevation: 0.62, zoom: 1.1, tubeR: 1.8 },
+	v3a: {
+		spread: 0.85,
+		tubes: 3,
+		ballR: 6.8,
+		hBack: 32,
+		bearing: -0.3,
+		elevation: 0.58,
+		zoom: 1.1,
+		tubeR: 1.9
+	},
+	v3b: {
+		spread: 0.8,
+		tubeR: 1.7,
+		ballR: 6.6,
+		bearing: -0.4,
+		elevation: 0.6,
+		zoom: 1.1,
+		tubes: 3,
+		hole: 0.2
+	},
+	v3c: {
+		spread: 0.9,
+		tubes: 3,
+		ballR: 7.2,
+		hBack: 32,
+		hFront: 10,
+		facets: 12,
+		bearing: -0.35,
+		elevation: 0.62,
+		zoom: 1.1,
+		tubeR: 1.8
+	},
 	// Wild: fat tall chimney dominates, near-frontal view.
 	v3d: { chimneyR: 4.4, chimneyH: 52, spread: 0.95, ballR: 7, tubes: 3, bearing: -0.2, zoom: 1.05 },
 	// Round 4: open the cluster again so the tubes read between the spheres.
-	v4a: { spread: 1.05, ballR: 6.6, tubes: 3, hBack: 32, hRight: 22, bearing: -0.3, elevation: 0.6, tubeR: 1.8, zoom: 1.1 },
-	v4b: { spread: 1.15, ballR: 7, chimneyR: 4, tubes: 3, hBack: 32, hRight: 22, bearing: -0.3, elevation: 0.6, tubeR: 1.8, zoom: 1.1 }
+	v4a: {
+		spread: 1.05,
+		ballR: 6.6,
+		tubes: 3,
+		hBack: 32,
+		hRight: 22,
+		bearing: -0.3,
+		elevation: 0.6,
+		tubeR: 1.8,
+		zoom: 1.1
+	},
+	v4b: {
+		spread: 1.15,
+		ballR: 7,
+		chimneyR: 4,
+		tubes: 3,
+		hBack: 32,
+		hRight: 22,
+		bearing: -0.3,
+		elevation: 0.6,
+		tubeR: 1.8,
+		zoom: 1.1
+	}
 };

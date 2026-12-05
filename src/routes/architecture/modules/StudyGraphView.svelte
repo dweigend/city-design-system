@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { GraphDoc } from '$lib/core/dataflow';
-	import { GraphEditor } from '$lib/ui/graph-editor';
+	import { GraphEditor, type GraphEditorChange } from '$lib/ui/graph-editor';
 	import { applyStudyChange, readEditorGraph } from './study-editor';
 
 	let { doc }: { doc: GraphDoc } = $props();
@@ -16,7 +16,7 @@
 		nodes={graph.nodes}
 		edges={graph.edges}
 		{selected}
-		onChange={(change) => {
+		onChange={(change: GraphEditorChange) => {
 			if (change.kind === 'select') selected = change.nodeId;
 			if (change.kind === 'move')
 				positioned = { base: doc, draft: applyStudyChange(shown, change, new Map()) };

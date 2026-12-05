@@ -84,8 +84,14 @@ const base: Th05 = {
 };
 
 const ramp = ['gold', 'lavender', 'plum', 'indigo'] as const;
-const face = Object.fromEntries(ramp.map((c) => [c, look(c, { edge: false })])) as Record<(typeof ramp)[number], Look>;
-const hole = Object.fromEntries(ramp.map((c) => [c, look(`${c}-hole`, { edge: false })])) as Record<(typeof ramp)[number], Look>;
+const face = Object.fromEntries(ramp.map((c) => [c, look(c, { edge: false })])) as Record<
+	(typeof ramp)[number],
+	Look
+>;
+const hole = Object.fromEntries(ramp.map((c) => [c, look(`${c}-hole`, { edge: false })])) as Record<
+	(typeof ramp)[number],
+	Look
+>;
 const C = {
 	timber: look('timber', { edge: false }),
 	violet: look('violet-frame', { edge: false }),
@@ -128,7 +134,13 @@ function facetBox(b: Builder, c: Vec3, size: Vec3, ax: Axes, sun: Vec3, q: Th05)
 			const v = scale(ax[j], size[j] / 2);
 			const m = add(c, scale(n, size[k] / 2));
 			const tone = step(n, sun, q);
-			(quads[tone] ??= []).push([sub(sub(m, u), v), add(sub(m, v), u), add(add(m, u), v), sub(add(m, v), u), n]);
+			(quads[tone] ??= []).push([
+				sub(sub(m, u), v),
+				add(sub(m, v), u),
+				add(add(m, u), v),
+				sub(add(m, v), u),
+				n
+			]);
 			if (n[2] > 0.85) continue;
 			// Perforation grid: square holes on the pitch, kept clear of the edges.
 			const nu = Math.floor(size[i] / q.pitch) - 1;
@@ -142,18 +154,43 @@ function facetBox(b: Builder, c: Vec3, size: Vec3, ax: Axes, sun: Vec3, q: Th05)
 					const p = add(add(m, lift), add(scale(ax[i], pu), scale(ax[j], pv)));
 					const du = scale(ax[i], s);
 					const dv = scale(ax[j], s);
-					(holes[tone] ??= []).push([sub(sub(p, du), dv), add(sub(p, dv), du), add(add(p, du), dv), sub(add(p, dv), du), n]);
+					(holes[tone] ??= []).push([
+						sub(sub(p, du), dv),
+						add(sub(p, dv), du),
+						add(add(p, du), dv),
+						sub(add(p, dv), du),
+						n
+					]);
 				}
 		}
-	for (const [tone, list] of Object.entries(quads)) b.quads(list, face[tone as (typeof ramp)[number]]);
-	for (const [tone, list] of Object.entries(holes)) b.quads(list, hole[tone as (typeof ramp)[number]]);
+	for (const [tone, list] of Object.entries(quads))
+		b.quads(list, face[tone as (typeof ramp)[number]]);
+	for (const [tone, list] of Object.entries(holes))
+		b.quads(list, hole[tone as (typeof ramp)[number]]);
 }
 
 /** A cluster of rotated prisms between z0 and z0 + h around (cx, cy). */
-function cluster(b: Builder, q: Th05, cx: number, cy: number, z0: number, h: number, k: number, r: () => number, sun: Vec3) {
+function cluster(
+	b: Builder,
+	q: Th05,
+	cx: number,
+	cy: number,
+	z0: number,
+	h: number,
+	k: number,
+	r: () => number,
+	sun: Vec3
+) {
 	if (q.core > 0) {
 		const s = q.sizeMax * k * 0.9;
-		facetBox(b, [cx - 1, cy + 1.5, z0 + (h * q.core) / 2], [s, s * 0.8, h * q.core], axes(0.25, 0, 0), sun, q);
+		facetBox(
+			b,
+			[cx - 1, cy + 1.5, z0 + (h * q.core) / 2],
+			[s, s * 0.8, h * q.core],
+			axes(0.25, 0, 0),
+			sun,
+			q
+		);
 	}
 	for (let i = 0; i < q.count; i++) {
 		const t = i / Math.max(1, q.count - 1);
@@ -162,7 +199,11 @@ function cluster(b: Builder, q: Th05, cx: number, cy: number, z0: number, h: num
 		const tall = h * (q.tallMin + (q.tallMax - q.tallMin) * r());
 		const ang = i * 2.4 + r();
 		const rad = q.spread * k * (0.3 + 0.7 * r());
-		const c: Vec3 = [cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad * 0.7, z0 + tall / 2 + (h - tall) * t * 0.8];
+		const c: Vec3 = [
+			cx + Math.cos(ang) * rad,
+			cy + Math.sin(ang) * rad * 0.7,
+			z0 + tall / 2 + (h - tall) * t * 0.8
+		];
 		const ax = axes((r() - 0.5) * 2 * q.yaw, (r() - 0.5) * 2 * q.tilt, (r() - 0.5) * 2 * q.tilt);
 		facetBox(b, c, [w, d, tall], ax, sun, q);
 	}
@@ -175,7 +216,12 @@ function waist(b: Builder, q: Th05, r: () => number) {
 	// Crystalline nodes: low-poly spheres around the deck.
 	for (let i = 0; i < q.nodes; i++) {
 		const a = i * 2.1 + 0.4;
-		b.sphere([Math.cos(a) * 3.5, Math.sin(a) * 2.5 - 1, z + (i % 2 ? -1.6 : 2.4)], 3.4 - i * 0.4, C.crystal, 5);
+		b.sphere(
+			[Math.cos(a) * 3.5, Math.sin(a) * 2.5 - 1, z + (i % 2 ? -1.6 : 2.4)],
+			3.4 - i * 0.4,
+			C.crystal,
+			5
+		);
 	}
 	// Open frames: a timber lattice on the left and a violet one at the back of the waist.
 	if (q.frames > 0) b.lattice(-9, -4, -3, 2, z - 6, z + 5, 4, 0.35, C.timber);
@@ -186,7 +232,8 @@ function waist(b: Builder, q: Th05, r: () => number) {
 
 function base_(b: Builder, q: Th05) {
 	// Stepped concrete terraces wrapping the foot of the tower.
-	for (let i = 0; i < 4; i++) b.box(-14 + i * 1.2, 2 - i * 0.8, -15 + i * 1.4, -4, 0, 0.45 * (i + 1), C.concrete);
+	for (let i = 0; i < 4; i++)
+		b.box(-14 + i * 1.2, 2 - i * 0.8, -15 + i * 1.4, -4, 0, 0.45 * (i + 1), C.concrete);
 	b.steps([4, -16, 0], [1, 0], 6, 2, 4, 8, C.stone, 0.3, true);
 	b.box(2, 14, -12, -5, 0, 2, C.stone);
 	b.box(9, 14, -12, -8, 2, 4.2, C.osb);
@@ -224,19 +271,156 @@ export const th05Variants: Record<string, Partial<Th05>> = {
 	// Wild: few huge tilted slabs, low sun.
 	v1f: { count: 4, sizeMin: 10, sizeMax: 14, tilt: 0.55, sunElevation: 0.3, seed: 7 },
 	// Round 2: parents v1e (packed, three frames) and v1b; upright core, low camera.
-	v2a: { count: 8, sizeMin: 6, sizeMax: 10, spread: 6, frames: 3, core: 1, tilt: 0.3, elevation: 0.18 },
+	v2a: {
+		count: 8,
+		sizeMin: 6,
+		sizeMax: 10,
+		spread: 6,
+		frames: 3,
+		core: 1,
+		tilt: 0.3,
+		elevation: 0.18
+	},
 	v2b: { core: 1, sizeMin: 9, sizeMax: 13, spread: 4, elevation: 0.18 },
-	v2c: { count: 8, sizeMin: 6, sizeMax: 10, spread: 6, frames: 3, core: 1, seed: 3, upK: 0.85, shiftX: 3, elevation: 0.18 },
+	v2c: {
+		count: 8,
+		sizeMin: 6,
+		sizeMax: 10,
+		spread: 6,
+		frames: 3,
+		core: 1,
+		seed: 3,
+		upK: 0.85,
+		shiftX: 3,
+		elevation: 0.18
+	},
 	// Wild: many small crystalline prisms, strong tilt.
-	v2d: { count: 12, sizeMin: 5, sizeMax: 8, spread: 6, tilt: 0.5, core: 0.9, frames: 3, elevation: 0.18 },
+	v2d: {
+		count: 12,
+		sizeMin: 5,
+		sizeMax: 8,
+		spread: 6,
+		tilt: 0.5,
+		core: 0.9,
+		frames: 3,
+		elevation: 0.18
+	},
 	// Round 3: parents v2a and v2c; chunkier near-cubic prisms, stronger tilt, more gold.
-	v3a: { count: 8, sizeMin: 8, sizeMax: 12, spread: 6, frames: 3, core: 1, tilt: 0.4, tallMin: 0.45, tallMax: 0.65, gold: 0.35, lavender: 0.05, elevation: 0.18 },
-	v3b: { count: 8, sizeMin: 8, sizeMax: 12, spread: 6, frames: 3, core: 1, seed: 3, upK: 0.85, shiftX: 3, tilt: 0.4, tallMin: 0.45, tallMax: 0.65, gold: 0.35, lavender: 0.05, elevation: 0.18 },
-	v3c: { count: 6, sizeMin: 8, sizeMax: 12, spread: 6, frames: 3, core: 1, seed: 9, deckR: 11, tilt: 0.4, tallMin: 0.45, tallMax: 0.65, gold: 0.35, lavender: 0.05, elevation: 0.18 },
+	v3a: {
+		count: 8,
+		sizeMin: 8,
+		sizeMax: 12,
+		spread: 6,
+		frames: 3,
+		core: 1,
+		tilt: 0.4,
+		tallMin: 0.45,
+		tallMax: 0.65,
+		gold: 0.35,
+		lavender: 0.05,
+		elevation: 0.18
+	},
+	v3b: {
+		count: 8,
+		sizeMin: 8,
+		sizeMax: 12,
+		spread: 6,
+		frames: 3,
+		core: 1,
+		seed: 3,
+		upK: 0.85,
+		shiftX: 3,
+		tilt: 0.4,
+		tallMin: 0.45,
+		tallMax: 0.65,
+		gold: 0.35,
+		lavender: 0.05,
+		elevation: 0.18
+	},
+	v3c: {
+		count: 6,
+		sizeMin: 8,
+		sizeMax: 12,
+		spread: 6,
+		frames: 3,
+		core: 1,
+		seed: 9,
+		deckR: 11,
+		tilt: 0.4,
+		tallMin: 0.45,
+		tallMax: 0.65,
+		gold: 0.35,
+		lavender: 0.05,
+		elevation: 0.18
+	},
 	// Wild: three huge tumbling dice per cluster.
-	v3d: { count: 3, sizeMin: 12, sizeMax: 15, spread: 4, tilt: 0.6, core: 0.8, frames: 3, tallMin: 0.6, tallMax: 0.75, gold: 0.35, lavender: 0.05, elevation: 0.18 },
+	v3d: {
+		count: 3,
+		sizeMin: 12,
+		sizeMax: 15,
+		spread: 4,
+		tilt: 0.6,
+		core: 0.8,
+		frames: 3,
+		tallMin: 0.6,
+		tallMax: 0.75,
+		gold: 0.35,
+		lavender: 0.05,
+		elevation: 0.18
+	},
 	// Round 4: parents v3b and v3a; broader mass, stronger overhang, wider deck, lower eye.
-	v4a: { count: 8, sizeMin: 8, sizeMax: 13, spread: 7, frames: 3, core: 1, seed: 3, upK: 0.9, shiftX: 4, deckR: 12, tilt: 0.4, tallMin: 0.45, tallMax: 0.65, gold: 0.35, lavender: 0.1, elevation: 0.18 },
-	v4b: { count: 7, sizeMin: 8, sizeMax: 12, spread: 6, frames: 3, core: 1, seed: 3, upK: 1, shiftX: 4, tilt: 0.4, tallMin: 0.45, tallMax: 0.65, gold: 0.35, lavender: 0.05, elevation: 0.18 },
-	v4c: { count: 8, sizeMin: 8, sizeMax: 13, spread: 7, frames: 3, core: 1, seed: 3, upK: 0.9, shiftX: 4, deckR: 12, deckT: 0.2, tilt: 0.4, tallMin: 0.45, tallMax: 0.65, gold: 0.35, lavender: 0.1, elevation: 0.1 }
+	v4a: {
+		count: 8,
+		sizeMin: 8,
+		sizeMax: 13,
+		spread: 7,
+		frames: 3,
+		core: 1,
+		seed: 3,
+		upK: 0.9,
+		shiftX: 4,
+		deckR: 12,
+		tilt: 0.4,
+		tallMin: 0.45,
+		tallMax: 0.65,
+		gold: 0.35,
+		lavender: 0.1,
+		elevation: 0.18
+	},
+	v4b: {
+		count: 7,
+		sizeMin: 8,
+		sizeMax: 12,
+		spread: 6,
+		frames: 3,
+		core: 1,
+		seed: 3,
+		upK: 1,
+		shiftX: 4,
+		tilt: 0.4,
+		tallMin: 0.45,
+		tallMax: 0.65,
+		gold: 0.35,
+		lavender: 0.05,
+		elevation: 0.18
+	},
+	v4c: {
+		count: 8,
+		sizeMin: 8,
+		sizeMax: 13,
+		spread: 7,
+		frames: 3,
+		core: 1,
+		seed: 3,
+		upK: 0.9,
+		shiftX: 4,
+		deckR: 12,
+		deckT: 0.2,
+		tilt: 0.4,
+		tallMin: 0.45,
+		tallMax: 0.65,
+		gold: 0.35,
+		lavender: 0.1,
+		elevation: 0.1
+	}
 };

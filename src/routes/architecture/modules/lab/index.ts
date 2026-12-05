@@ -60,7 +60,8 @@ export function readLab(id: string | null): LabScene | undefined {
 		keyof typeof houses,
 		(typeof houses)[keyof typeof houses]
 	][]) {
-		if (id === house) return (build as (p: object, id: string) => LabScene)(variants[best[house]] ?? {}, id);
+		if (id === house)
+			return (build as (p: object, id: string) => LabScene)(variants[best[house]] ?? {}, id);
 		const variant = id.startsWith(`${house}-`) ? id.slice(house.length + 1) : undefined;
 		if (variant && variant in variants)
 			return (build as (p: object, id: string) => LabScene)(

@@ -76,7 +76,12 @@ const C = {
 
 /** Clips a convex polygon to the rectangle [0,w]×[0,h]. */
 function clip(poly: Vec2[], w: number, h: number): Vec2[] {
-	const edges: [(p: Vec2) => number][] = [[(p) => p[0]], [(p) => w - p[0]], [(p) => p[1]], [(p) => h - p[1]]];
+	const edges: [(p: Vec2) => number][] = [
+		[(p) => p[0]],
+		[(p) => w - p[0]],
+		[(p) => p[1]],
+		[(p) => h - p[1]]
+	];
 	let out = poly;
 	for (const [f] of edges) {
 		const next: Vec2[] = [];
@@ -99,7 +104,18 @@ function clip(poly: Vec2[], w: number, h: number): Vec2[] {
 
 /** Diagonal stripes on a face of size w×h, origin o with axes u (along w), v (along h), skin
  * thickness along n: alternating colours a and b. */
-function diagonal(bd: Builder, o: Vec3, u: Vec3, v: Vec3, n: Vec3, w: number, h: number, count: number, a: Look, b: Look) {
+function diagonal(
+	bd: Builder,
+	o: Vec3,
+	u: Vec3,
+	v: Vec3,
+	n: Vec3,
+	w: number,
+	h: number,
+	count: number,
+	a: Look,
+	b: Look
+) {
 	const step = (w + h) / count;
 	for (let i = 0; i < count; i++) {
 		const s0 = i * step;
@@ -111,7 +127,7 @@ function diagonal(bd: Builder, o: Vec3, u: Vec3, v: Vec3, n: Vec3, w: number, h:
 				[s1, 0],
 				[s1 - h * 2, h * 2],
 				[s0 - h * 2, h * 2]
-			].map(([x, y]): Vec2 => [x, y]) as Vec2[],
+			].map<Vec2>(([x, y]) => [x, y]),
 			w,
 			h
 		);
@@ -119,7 +135,17 @@ function diagonal(bd: Builder, o: Vec3, u: Vec3, v: Vec3, n: Vec3, w: number, h:
 	}
 }
 
-function box(b: Builder, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, l: Look, g: number) {
+function box(
+	b: Builder,
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	z0: number,
+	z1: number,
+	l: Look,
+	g: number
+) {
 	b.box(x0 * g, x1 * g, y0 * g, y1 * g, z0 * g, z1 * g, l);
 }
 
@@ -131,7 +157,15 @@ function build(b: Builder, q: Th20) {
 	B(0, 2.2, 0, 2.2, 0, q.pierH, C.black);
 	// 2×4 pale dots on the pier's front face near the base and a pink quarter-disc shelf on its right.
 	for (let i = 0; i < 2; i++)
-		for (let j = 0; j < 4; j++) b.disc([(0.6 + i * 0.6) * g, -0.01, (1.6 + j * 0.5) * g], [0, 1, 0], 0.13 * g, 0.04, C.dot, 10);
+		for (let j = 0; j < 4; j++)
+			b.disc(
+				[(0.6 + i * 0.6) * g, -0.01, (1.6 + j * 0.5) * g],
+				[0, 1, 0],
+				0.13 * g,
+				0.04,
+				C.dot,
+				10
+			);
 	const quarter: Vec2[] = [
 		[2.2 * g, 0],
 		...arc(q.pinkR * g, 10, -Math.PI / 2, 0).map(([x, y]): Vec2 => [2.2 * g + x, y])
@@ -156,9 +190,31 @@ function build(b: Builder, q: Th20) {
 	const iz1 = fz + S - t;
 	const iy0 = fy0 + 0.9;
 	B(ix0, ix1, iy0, 2.2, iz0, iz1, C.white);
-	diagonal(b, [ix0 * g, iy0 * g - 0.04, iz0 * g], [1, 0, 0], [0, 0, 1], [0, 1, 0], (ix1 - ix0) * g, (iz1 - iz0) * g, q.diag, C.magenta, C.white);
+	diagonal(
+		b,
+		[ix0 * g, iy0 * g - 0.04, iz0 * g],
+		[1, 0, 0],
+		[0, 0, 1],
+		[0, 1, 0],
+		(ix1 - ix0) * g,
+		(iz1 - iz0) * g,
+		q.diag,
+		C.magenta,
+		C.white
+	);
 	if (q.inset > 0)
-		diagonal(b, [ix1 * g + 0.04, 2.2 * g, iz0 * g], [0, -1, 0], [0, 0, 1], [-1, 0, 0], (2.2 - iy0) * g, (iz1 - iz0) * g, Math.round(q.diag * 0.7), C.magenta, C.white);
+		diagonal(
+			b,
+			[ix1 * g + 0.04, 2.2 * g, iz0 * g],
+			[0, -1, 0],
+			[0, 0, 1],
+			[-1, 0, 0],
+			(2.2 - iy0) * g,
+			(iz1 - iz0) * g,
+			Math.round(q.diag * 0.7),
+			C.magenta,
+			C.white
+		);
 
 	// Right wing: striped cube cantilevered over coloured cubes on a grey L-base.
 	B(2.2, 8, -1.2, 4.2, 0, 2.6, C.grey);
@@ -174,7 +230,15 @@ function build(b: Builder, q: Th20) {
 	for (let i = 0; i < q.bars * 2 - 1; i++) {
 		const y0 = -0.5 + (span * i) / (q.bars * 2 - 1);
 		const y1 = -0.5 + (span * (i + 1)) / (q.bars * 2 - 1);
-		b.box(face[0] - 0.08, face[0], y0 * g, y1 * g, (6.8 + L) * g, (11.0 + L) * g, i % 2 ? C.black : C.red);
+		b.box(
+			face[0] - 0.08,
+			face[0],
+			y0 * g,
+			y1 * g,
+			(6.8 + L) * g,
+			(11.0 + L) * g,
+			i % 2 ? C.black : C.red
+		);
 	}
 
 	// Upper right wing slab with a yellow block under it and a cobalt cube on it.
@@ -199,7 +263,15 @@ function build(b: Builder, q: Th20) {
 	B(-2.8, 3.6, -1.0, 3.0, top, top + 0.8, C.grey);
 	const r = q.vault * g;
 	const half: Vec2[] = arc(r, 16, 0, Math.PI);
-	b.extrude(half, [0.4 * g, -0.6 * g, (top + 0.8) * g], [1, 0, 0], [0, 0, 1], [0, 1, 0], 1.6 * g, C.red);
+	b.extrude(
+		half,
+		[0.4 * g, -0.6 * g, (top + 0.8) * g],
+		[1, 0, 0],
+		[0, 0, 1],
+		[0, 1, 0],
+		1.6 * g,
+		C.red
+	);
 }
 
 export function th20(p: Partial<Th20> = {}, id = 'th-20'): LabScene {
@@ -225,18 +297,164 @@ export const th20Variants: Record<string, Partial<Th20>> = {
 	v1f: { left: false, pierH: 19, lift: 1.4, vault: 1.8 },
 	// Round 2: parents v1b (big frame) and v1c (taller pier); the frame comes forward and the
 	// pier's dotted foot is freed.
-	v2a: { frameS: 6, bar: 1.3, reach: 1.6, frameY: -4, frameX: -2, blueLeft: true, pinkR: 2.2, elevation: 0.55, zoom: 1.3 },
-	v2b: { pierH: 18, frameZ: 7, frameS: 6, bar: 1.2, frameY: -4.2, frameX: -2.2, vault: 2.6, lift: 0.8, blueLeft: true, pinkR: 2.2, zoom: 1.3 },
-	v2c: { pierH: 18, frameZ: 7.4, frameS: 6.4, bar: 1.4, frameY: -3.6, frameX: -2.4, reach: 1.4, diag: 11, lift: 1, blueLeft: true, pinkR: 2.4, bearing: 0.72, zoom: 1.3 },
+	v2a: {
+		frameS: 6,
+		bar: 1.3,
+		reach: 1.6,
+		frameY: -4,
+		frameX: -2,
+		blueLeft: true,
+		pinkR: 2.2,
+		elevation: 0.55,
+		zoom: 1.3
+	},
+	v2b: {
+		pierH: 18,
+		frameZ: 7,
+		frameS: 6,
+		bar: 1.2,
+		frameY: -4.2,
+		frameX: -2.2,
+		vault: 2.6,
+		lift: 0.8,
+		blueLeft: true,
+		pinkR: 2.2,
+		zoom: 1.3
+	},
+	v2c: {
+		pierH: 18,
+		frameZ: 7.4,
+		frameS: 6.4,
+		bar: 1.4,
+		frameY: -3.6,
+		frameX: -2.4,
+		reach: 1.4,
+		diag: 11,
+		lift: 1,
+		blueLeft: true,
+		pinkR: 2.4,
+		bearing: 0.72,
+		zoom: 1.3
+	},
 	// Wild: a huge frame that swallows the pier's middle.
-	v2d: { pierH: 19, frameZ: 6, frameS: 8, bar: 1.6, frameY: -4.6, frameX: -3.2, diag: 13, lift: 1.6, blueLeft: true, pinkR: 2.4, zoom: 1.25 },
+	v2d: {
+		pierH: 19,
+		frameZ: 6,
+		frameS: 8,
+		bar: 1.6,
+		frameY: -4.6,
+		frameX: -3.2,
+		diag: 13,
+		lift: 1.6,
+		blueLeft: true,
+		pinkR: 2.4,
+		zoom: 1.25
+	},
 	// Round 3: parents v2c and v2b; the striped cube narrows so its second striped face shows.
-	v3a: { pierH: 18, frameZ: 7.4, frameS: 6.4, bar: 1.2, frameY: -3.6, frameX: -2.4, reach: 1.4, diag: 11, lift: 1, blueLeft: true, pinkR: 2.4, inset: 1.2, bars: 5, bearing: 0.72, zoom: 1.2 },
-	v3b: { pierH: 18, frameZ: 7, frameS: 6, bar: 1.1, frameY: -4.2, frameX: -2.2, vault: 2.6, lift: 0.8, blueLeft: true, pinkR: 2.2, inset: 1.1, bars: 6, zoom: 1.2 },
-	v3c: { pierH: 19, frameZ: 6.8, frameS: 6.6, bar: 1.2, frameY: -3.8, frameX: -2.4, reach: 1.8, diag: 12, lift: 1.4, blueLeft: true, pinkR: 2.6, inset: 1.4, bars: 5, vault: 2.6, bearing: 0.74, elevation: 0.56, zoom: 1.15 },
+	v3a: {
+		pierH: 18,
+		frameZ: 7.4,
+		frameS: 6.4,
+		bar: 1.2,
+		frameY: -3.6,
+		frameX: -2.4,
+		reach: 1.4,
+		diag: 11,
+		lift: 1,
+		blueLeft: true,
+		pinkR: 2.4,
+		inset: 1.2,
+		bars: 5,
+		bearing: 0.72,
+		zoom: 1.2
+	},
+	v3b: {
+		pierH: 18,
+		frameZ: 7,
+		frameS: 6,
+		bar: 1.1,
+		frameY: -4.2,
+		frameX: -2.2,
+		vault: 2.6,
+		lift: 0.8,
+		blueLeft: true,
+		pinkR: 2.2,
+		inset: 1.1,
+		bars: 6,
+		zoom: 1.2
+	},
+	v3c: {
+		pierH: 19,
+		frameZ: 6.8,
+		frameS: 6.6,
+		bar: 1.2,
+		frameY: -3.8,
+		frameX: -2.4,
+		reach: 1.8,
+		diag: 12,
+		lift: 1.4,
+		blueLeft: true,
+		pinkR: 2.6,
+		inset: 1.4,
+		bars: 5,
+		vault: 2.6,
+		bearing: 0.74,
+		elevation: 0.56,
+		zoom: 1.15
+	},
 	// Wild: extreme height, giant vault and frame.
-	v3d: { pierH: 21, frameZ: 7, frameS: 7.6, bar: 1.4, frameY: -4.4, frameX: -3, reach: 2, diag: 14, lift: 2.6, blueLeft: true, pinkR: 2.8, inset: 1.8, bars: 4, vault: 3.2, zoom: 1.1 },
+	v3d: {
+		pierH: 21,
+		frameZ: 7,
+		frameS: 7.6,
+		bar: 1.4,
+		frameY: -4.4,
+		frameX: -3,
+		reach: 2,
+		diag: 14,
+		lift: 2.6,
+		blueLeft: true,
+		pinkR: 2.8,
+		inset: 1.8,
+		bars: 4,
+		vault: 3.2,
+		zoom: 1.1
+	},
 	// Round 4: parents v3a and v3c; framed closer, the striped cube narrowed further.
-	v4a: { pierH: 18, frameZ: 7.4, frameS: 6.4, bar: 1.2, frameY: -3.6, frameX: -2.4, reach: 1.4, diag: 10, lift: 1, blueLeft: true, pinkR: 2.4, inset: 1.6, bars: 5, bearing: 0.72, zoom: 1.3 },
-	v4b: { pierH: 19, frameZ: 6.8, frameS: 6.6, bar: 1.2, frameY: -3.8, frameX: -2.4, reach: 1.8, diag: 11, lift: 1.4, blueLeft: true, pinkR: 2.6, inset: 1.6, bars: 5, vault: 2.6, bearing: 0.74, elevation: 0.56, zoom: 1.25 }
+	v4a: {
+		pierH: 18,
+		frameZ: 7.4,
+		frameS: 6.4,
+		bar: 1.2,
+		frameY: -3.6,
+		frameX: -2.4,
+		reach: 1.4,
+		diag: 10,
+		lift: 1,
+		blueLeft: true,
+		pinkR: 2.4,
+		inset: 1.6,
+		bars: 5,
+		bearing: 0.72,
+		zoom: 1.3
+	},
+	v4b: {
+		pierH: 19,
+		frameZ: 6.8,
+		frameS: 6.6,
+		bar: 1.2,
+		frameY: -3.8,
+		frameX: -2.4,
+		reach: 1.8,
+		diag: 11,
+		lift: 1.4,
+		blueLeft: true,
+		pinkR: 2.6,
+		inset: 1.6,
+		bars: 5,
+		vault: 2.6,
+		bearing: 0.74,
+		elevation: 0.56,
+		zoom: 1.25
+	}
 };

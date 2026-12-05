@@ -63,12 +63,31 @@ function blk(c: Ctx, at: V3, size: V3, tone: Tone = 'bone', tiles = true) {
 }
 
 /** Box from min/max corners. */
-function mm(c: Ctx, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, tone: Tone = 'bone', tiles = true) {
+function mm(
+	c: Ctx,
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	z0: number,
+	z1: number,
+	tone: Tone = 'bone',
+	tiles = true
+) {
 	blk(c, [(x0 + x1) / 2, (y0 + y1) / 2, z0], [x1 - x0, y1 - y0, z1 - z0], tone, tiles);
 }
 
 /** Thin dark panel on a face: plane normal axis and offset. */
-function panel(c: Ctx, face: '-y' | '+x' | '-x' | '+y', u0: number, u1: number, z0: number, z1: number, at: number, tone: Tone = 'abyss') {
+function panel(
+	c: Ctx,
+	face: '-y' | '+x' | '-x' | '+y',
+	u0: number,
+	u1: number,
+	z0: number,
+	z1: number,
+	at: number,
+	tone: Tone = 'abyss'
+) {
 	const t = 0.06;
 	if (face === '-y' || face === '+y') {
 		const y = face === '-y' ? at - t / 2 - 0.01 : at + t / 2 + 0.01;
@@ -80,7 +99,14 @@ function panel(c: Ctx, face: '-y' | '+x' | '-x' | '+y', u0: number, u1: number, 
 }
 
 /** Open-topped hollow cube shell with dark interior. */
-function shell(c: Ctx, [x, y, z]: V3, s: number, h: number, t = 0.4, darkSide: '+x' | '-y' | null = null) {
+function shell(
+	c: Ctx,
+	[x, y, z]: V3,
+	s: number,
+	h: number,
+	t = 0.4,
+	darkSide: '+x' | '-y' | null = null
+) {
 	const h2 = s / 2;
 	mm(c, x - h2, x + h2, y - h2, y - h2 + t, z, z + h);
 	mm(c, x - h2, x + h2, y + h2 - t, y + h2, z, z + h);
@@ -97,7 +123,8 @@ function redStair(c: Ctx, x0: number, x1: number, z0: number, z1: number, y0: nu
 	const n = Math.round((z1 - z0) / 0.4);
 	const run = (x1 - x0) / n;
 	const yc = y0 - w / 2;
-	for (let i = 0; i < n; i++) b.box('bone', [x0 + run * (i + 0.5), yc, z0 + (z1 - z0) * (i / n)], [run, w, (z1 - z0) / n]);
+	for (let i = 0; i < n; i++)
+		b.box('bone', [x0 + run * (i + 0.5), yc, z0 + (z1 - z0) * (i / n)], [run, w, (z1 - z0) / n]);
 	b.beam('boneShade', [x0, yc, z0], [x1, yc, z1 - 0.4], w, 0.5);
 	for (const s of [-1, 1]) {
 		const yy = yc + (s * w) / 2;
@@ -119,8 +146,10 @@ function entryStair(c: Ctx, [x, y, z]: V3, rise: number, w: number, along: 'x' |
 	const n = Math.round(rise / 0.35);
 	for (let i = 0; i < n; i++) {
 		const f = i / n;
-		if (along === 'y') c.b.box('bone', [x, y + f * n * 0.4, z], [w, n * 0.4 * (1 - f) + 0.4, (rise * (i + 1)) / n]);
-		else c.b.box('bone', [x + f * n * 0.4, y, z], [n * 0.4 * (1 - f) + 0.4, w, (rise * (i + 1)) / n]);
+		if (along === 'y')
+			c.b.box('bone', [x, y + f * n * 0.4, z], [w, n * 0.4 * (1 - f) + 0.4, (rise * (i + 1)) / n]);
+		else
+			c.b.box('bone', [x + f * n * 0.4, y, z], [n * 0.4 * (1 - f) + 0.4, w, (rise * (i + 1)) / n]);
 	}
 }
 
@@ -149,7 +178,16 @@ function core(c: Ctx, dz = 0) {
 	mm(c, -2, s + 2, s, s + 2, dz, p.backH + dz);
 	for (let i = 0; i < 3; i++)
 		for (let j = 0; j < 3; j++)
-			panel(c, '-y', 0.6 + i * 1.2, 1.3 + i * 1.2, H + 0.4 + j * 0.8 - 2.5, H + 0.9 + j * 0.8 - 2.5, s, 'ink');
+			panel(
+				c,
+				'-y',
+				0.6 + i * 1.2,
+				1.3 + i * 1.2,
+				H + 0.4 + j * 0.8 - 2.5,
+				H + 0.9 + j * 0.8 - 2.5,
+				s,
+				'ink'
+			);
 	// Abyss: dark shaft floor and dark inner faces.
 	c.b.box('abyss', [s / 2, s / 2, dz - 2], [s, s, 2.05]);
 	panel(c, '+x', 0, s, dz, H - 0.01, 0);
@@ -197,7 +235,17 @@ export function buildTh22(p: Th22): LabHouse {
 	if (p.chimneys) {
 		shell(c, [s + 4.5, s + 0.5, p.rightH], 3, 3.5, 0.4, '+x');
 		mm(c, s + 1, s + 6, s - 1.5, s - 1, p.rightH, p.rightH + 2.5);
-		for (let i = 0; i < 3; i++) panel(c, '-y', s + 1.5 + i * 0.9, s + 1.9 + i * 0.9, p.rightH + 0.2, p.rightH + 2.2, s - 1.5, 'ink');
+		for (let i = 0; i < 3; i++)
+			panel(
+				c,
+				'-y',
+				s + 1.5 + i * 0.9,
+				s + 1.9 + i * 0.9,
+				p.rightH + 0.2,
+				p.rightH + 2.2,
+				s - 1.5,
+				'ink'
+			);
 	}
 
 	if (p.pillar) {

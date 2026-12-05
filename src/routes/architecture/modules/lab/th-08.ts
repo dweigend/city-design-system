@@ -81,7 +81,16 @@ const C = {
 };
 
 /** Ring-banded cylinder: alternating solid rings and recessed dark window bands. */
-function drum(b: Builder, p: Th08, x: number, y: number, r: number, z0: number, z1: number, solid: Look = C.pale) {
+function drum(
+	b: Builder,
+	p: Th08,
+	x: number,
+	y: number,
+	r: number,
+	z0: number,
+	z1: number,
+	solid: Look = C.pale
+) {
 	const win = p.bandM * p.windowShare;
 	for (let z = z0; z < z1 - 0.01; z += p.bandM) {
 		const top = Math.min(z1, z + p.bandM);
@@ -150,7 +159,8 @@ function tHead(b: Builder, p: Th08) {
 	}
 	// Lower band and end details.
 	b.box(x0 - 0.2, x1 + 0.2, 3.6, 17.4, z0 - 0.2, z0 + 1.6, C.band);
-	for (const x of [x0 + 4, x0 + 9, x1 - 9, x1 - 4]) b.porthole([x, 4, z0 + 7], [0, -1, 0], 0.9, C.pale, C.hole);
+	for (const x of [x0 + 4, x0 + 9, x1 - 9, x1 - 4])
+		b.porthole([x, 4, z0 + 7], [0, -1, 0], 0.9, C.pale, C.hole);
 	b.pill([x1 - 1, 10, z0 + 5], [x1 + 3, 10, z0 + 5], 1.2, C.white);
 	for (const x of [cx - 2, cx + 4]) {
 		b.box(x - 1.4, x + 1.4, 9, 12, z1 + 1.5, z1 + 5, C.band);
@@ -175,9 +185,33 @@ function cockpit(b: Builder, x: number, y: number, z: number, len: number, k: nu
 		w * 0.92,
 		C.white
 	);
-	b.box(x - len / 2 - 2.4 * k, x - len / 2 - 0.4, y - w * 0.48, y + w * 0.48, z + 0.6, z + 1.6 * k, C.window);
-	b.box(x + len / 2 - 1.6, x + len / 2 + 0.2, y - w * 0.52, y + w * 0.52, z + 0.6, z + h * 0.86, C.red);
-	b.box(x - 2 * k, x + 1.5 * k, y - w / 2 - 0.05, y - w / 2 + 0.1, z + h * 0.35, z + h * 0.85, C.window);
+	b.box(
+		x - len / 2 - 2.4 * k,
+		x - len / 2 - 0.4,
+		y - w * 0.48,
+		y + w * 0.48,
+		z + 0.6,
+		z + 1.6 * k,
+		C.window
+	);
+	b.box(
+		x + len / 2 - 1.6,
+		x + len / 2 + 0.2,
+		y - w * 0.52,
+		y + w * 0.52,
+		z + 0.6,
+		z + h * 0.86,
+		C.red
+	);
+	b.box(
+		x - 2 * k,
+		x + 1.5 * k,
+		y - w / 2 - 0.05,
+		y - w / 2 + 0.1,
+		z + h * 0.35,
+		z + h * 0.85,
+		C.window
+	);
 }
 
 function frontPods(b: Builder, p: Th08) {
@@ -208,7 +242,15 @@ function frontPods(b: Builder, p: Th08) {
 	const py = -6;
 	for (let i = 0; i < 6; i++) {
 		const a = (i / 6) * Math.PI * 2;
-		b.column(px + Math.cos(a) * p.podR * 0.55, py + Math.sin(a) * p.podR * 0.55, 0.7, 0, p.podLift, C.concrete, 10);
+		b.column(
+			px + Math.cos(a) * p.podR * 0.55,
+			py + Math.sin(a) * p.podR * 0.55,
+			0.7,
+			0,
+			p.podLift,
+			C.concrete,
+			10
+		);
 	}
 	const top = p.podLift + 10;
 	drum(b, { ...p, bandM: 2.5, windowShare: 0.35 }, px, py, p.podR, p.podLift, top, C.white);
@@ -225,13 +267,34 @@ function tubes(b: Builder, p: Th08) {
 	const low = p.tubeLow;
 	const high = p.tubeHigh;
 	const paths: Vec3[][] = [
-		[[-20, 8, high], [-14, 13, high]],
-		[[-4, 17, high + 2], [3, 18, high + 2]],
-		[[-20, 6, low + 4], [-6, 2, low]],
-		[[6, 2, low], [10, -1, low]],
-		[[15, -4, low + 2], [21, 4, low + 2]],
-		[[-14, -8, low - 1], [-6, -6, low - 1]],
-		[[13, 18, high], [19, 12, high]]
+		[
+			[-20, 8, high],
+			[-14, 13, high]
+		],
+		[
+			[-4, 17, high + 2],
+			[3, 18, high + 2]
+		],
+		[
+			[-20, 6, low + 4],
+			[-6, 2, low]
+		],
+		[
+			[6, 2, low],
+			[10, -1, low]
+		],
+		[
+			[15, -4, low + 2],
+			[21, 4, low + 2]
+		],
+		[
+			[-14, -8, low - 1],
+			[-6, -6, low - 1]
+		],
+		[
+			[13, 18, high],
+			[19, 12, high]
+		]
 	];
 	for (const path of paths) b.ribbed(path, p.tubeR, C.glass, C.rib, 1.3);
 	// Ground-level blue pipe loop.
@@ -273,17 +336,123 @@ export const th08Variants: Record<string, Partial<Th08>> = {
 	v1f: { bearing: -0.2, elevation: 0.38, podR: 7, podLift: 9 },
 	// Round 2: parents v1b and v1f (bigger drum pod, lower view).
 	v2a: { cockpitK: 1.3, headSpan: 40, headShift: 4, zoom: 1.2, bearing: -0.35, elevation: 0.42 },
-	v2b: { cockpitK: 1.3, headSpan: 40, headShift: 4, podR: 7, podLift: 9, bearing: -0.25, elevation: 0.38, drum1H: 30, drum2H: 36, zoom: 1.2 },
-	v2c: { cockpitK: 1.4, headSpan: 42, headShift: 6, headH: 13, collars: 3, bandM: 1.8, zoom: 1.2, bearing: -0.35, elevation: 0.42 },
+	v2b: {
+		cockpitK: 1.3,
+		headSpan: 40,
+		headShift: 4,
+		podR: 7,
+		podLift: 9,
+		bearing: -0.25,
+		elevation: 0.38,
+		drum1H: 30,
+		drum2H: 36,
+		zoom: 1.2
+	},
+	v2c: {
+		cockpitK: 1.4,
+		headSpan: 42,
+		headShift: 6,
+		headH: 13,
+		collars: 3,
+		bandM: 1.8,
+		zoom: 1.2,
+		bearing: -0.35,
+		elevation: 0.42
+	},
 	// Wild: squat piers, giant head, fat drums.
-	v2d: { pierH: 22, headH: 16, headSpan: 46, headShift: 8, drumR: 7.5, drum1H: 34, drum2H: 40, slabH: 48, cockpitK: 1.5, zoom: 1.15 },
+	v2d: {
+		pierH: 22,
+		headH: 16,
+		headSpan: 46,
+		headShift: 8,
+		drumR: 7.5,
+		drum1H: 34,
+		drum2H: 40,
+		slabH: 48,
+		cockpitK: 1.5,
+		zoom: 1.15
+	},
 	// Round 3: parents v2b (tall drums, big pod) and v2c (three collars).
-	v3a: { cockpitK: 1.3, headSpan: 40, headShift: 4, podR: 7, podLift: 9, bearing: -0.25, elevation: 0.38, drum1H: 30, drum2H: 36, zoom: 1.1 },
-	v3b: { cockpitK: 1.3, headSpan: 42, headShift: 6, collars: 3, podR: 7, podLift: 9, bearing: -0.25, elevation: 0.38, drum1H: 30, drum2H: 36, zoom: 1.1 },
-	v3c: { cockpitK: 1.5, headSpan: 40, headShift: 4, podR: 7, podLift: 9, drumR: 6.5, tubeR: 1.3, bearing: -0.25, elevation: 0.42, drum1H: 30, drum2H: 36, zoom: 1.1 },
+	v3a: {
+		cockpitK: 1.3,
+		headSpan: 40,
+		headShift: 4,
+		podR: 7,
+		podLift: 9,
+		bearing: -0.25,
+		elevation: 0.38,
+		drum1H: 30,
+		drum2H: 36,
+		zoom: 1.1
+	},
+	v3b: {
+		cockpitK: 1.3,
+		headSpan: 42,
+		headShift: 6,
+		collars: 3,
+		podR: 7,
+		podLift: 9,
+		bearing: -0.25,
+		elevation: 0.38,
+		drum1H: 30,
+		drum2H: 36,
+		zoom: 1.1
+	},
+	v3c: {
+		cockpitK: 1.5,
+		headSpan: 40,
+		headShift: 4,
+		podR: 7,
+		podLift: 9,
+		drumR: 6.5,
+		tubeR: 1.3,
+		bearing: -0.25,
+		elevation: 0.42,
+		drum1H: 30,
+		drum2H: 36,
+		zoom: 1.1
+	},
 	// Wild: head slides far left over the slab, four collars.
-	v3d: { cockpitK: 1.3, headSpan: 48, headShift: 12, collars: 4, podR: 7, podLift: 9, bearing: -0.25, elevation: 0.38, drum1H: 30, drum2H: 36, zoom: 1.05 },
+	v3d: {
+		cockpitK: 1.3,
+		headSpan: 48,
+		headShift: 12,
+		collars: 4,
+		podR: 7,
+		podLift: 9,
+		bearing: -0.25,
+		elevation: 0.38,
+		drum1H: 30,
+		drum2H: 36,
+		zoom: 1.05
+	},
 	// Round 4: parent v3b; thicker tubes, larger front pods.
-	v4a: { cockpitK: 1.3, headSpan: 42, headShift: 6, collars: 3, podR: 7, podLift: 9, bearing: -0.25, elevation: 0.42, drum1H: 30, drum2H: 36, tubeR: 1.4, zoom: 1.1 },
-	v4b: { cockpitK: 1.5, headSpan: 42, headShift: 6, collars: 3, podR: 7.5, podLift: 9, bearing: -0.25, elevation: 0.42, drum1H: 30, drum2H: 36, tubeR: 1.4, zoom: 1.1 }
+	v4a: {
+		cockpitK: 1.3,
+		headSpan: 42,
+		headShift: 6,
+		collars: 3,
+		podR: 7,
+		podLift: 9,
+		bearing: -0.25,
+		elevation: 0.42,
+		drum1H: 30,
+		drum2H: 36,
+		tubeR: 1.4,
+		zoom: 1.1
+	},
+	v4b: {
+		cockpitK: 1.5,
+		headSpan: 42,
+		headShift: 6,
+		collars: 3,
+		podR: 7.5,
+		podLift: 9,
+		bearing: -0.25,
+		elevation: 0.42,
+		drum1H: 30,
+		drum2H: 36,
+		tubeR: 1.4,
+		zoom: 1.1
+	}
 };

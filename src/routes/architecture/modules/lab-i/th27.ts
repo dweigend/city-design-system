@@ -2,12 +2,10 @@
 // striped plinth, timber-lined window, terrazzo corner wrap, curved perforated silver screen.
 import {
 	Build,
-	add,
 	bands,
 	clip,
 	deg,
 	discs,
-	extraTones,
 	gradient,
 	polys,
 	quad,
@@ -16,21 +14,6 @@ import {
 	type Poly,
 	type V3
 } from './kit';
-
-Object.assign(extraTones, {
-	tStripeB: '#86b2de',
-	tStripeW: '#f3f5f7',
-	tWood: '#d7a46c',
-	tWoodDark: '#b98450',
-	tDoor: '#ee6a32',
-	tTerr: '#eeedea',
-	tChipG: '#8d8f94',
-	tChipP: '#e0a0a8',
-	tChipD: '#3d3f45',
-	tChipB: '#7fa0cf',
-	tSilver: '#c3c6ca',
-	tHole: '#5b5f66'
-});
 
 export type Th27 = {
 	bearing: number;
@@ -88,8 +71,6 @@ export const th27Base: Th27 = {
 	wild: false
 };
 
-let gid = 0;
-
 export function buildTh27(p: Th27): LabHouse {
 	const b = new Build();
 	const W = p.w / 2;
@@ -120,17 +101,43 @@ export function buildTh27(p: Th27): LabHouse {
 		const below = clip(gableW, [0, 0, 1], win.z0, false);
 		const above = clip(gableW, [0, 0, 1], win.z1, true);
 		const band = clip(clip(gableW, [0, 0, 1], win.z0, true), [0, 0, 1], win.z1, false);
-		faces.push(below, above, clip(band, [0, 1, 0], win.y1, true), clip(band, [0, 1, 0], win.y0, false));
+		faces.push(
+			below,
+			above,
+			clip(band, [0, 1, 0], win.y1, true),
+			clip(band, [0, 1, 0], win.y0, false)
+		);
 	} else faces.push(gableW);
 	faces.push(gableE);
 	faces.push(quad([-W, -D, 0], [2 * W, 0, 0], [0, 0, H])); // south wall (-y)
 	faces.push(quad([W, D, 0], [-2 * W, 0, 0], [0, 0, H])); // north wall
-	faces.push([[-W, -D, H], [W, -D, H], [W, 0, R], [-W, 0, R]]); // south roof
-	faces.push([[W, D, H], [-W, D, H], [-W, 0, R], [W, 0, R]]); // north roof
-	faces.push([[-W, -D, 0.001], [-W, D, 0.001], [W, D, 0.001], [W, -D, 0.001]]);
-	const tones = gradient(`g27_${gid++}_`, p.stops, p.n);
+	faces.push([
+		[-W, -D, H],
+		[W, -D, H],
+		[W, 0, R],
+		[-W, 0, R]
+	]); // south roof
+	faces.push([
+		[W, D, H],
+		[-W, D, H],
+		[-W, 0, R],
+		[W, 0, R]
+	]); // north roof
+	faces.push([
+		[-W, -D, 0.001],
+		[-W, D, 0.001],
+		[W, D, 0.001],
+		[W, -D, 0.001]
+	]);
+	const tones = gradient(p.stops, p.n);
 	const soft = p.faceSoft;
-	bands(b, faces, p.dir, tones, soft ? { faces: { top: 0.05 * soft, lit: 0.04 * soft, shadow: -0.05 * soft } } : {});
+	bands(
+		b,
+		faces,
+		p.dir,
+		tones,
+		soft ? { faces: { top: 0.05 * soft, lit: 0.04 * soft, shadow: -0.05 * soft } } : {}
+	);
 
 	if (p.window) {
 		const t = 0.06;
@@ -155,7 +162,9 @@ export function buildTh27(p: Th27): LabHouse {
 		// Wild: the gradient wraps a second, smaller twin offset on the plinth (gradient as a field).
 		const s = 0.45;
 		const o: V3 = [W + 2.6, D - 0.4, 0];
-		const twin = faces.slice(1).map((f) => f.map((q) => [o[0] + q[0] * s, o[1] + q[1] * s, q[2] * s] as V3));
+		const twin = faces
+			.slice(1)
+			.map((f) => f.map((q) => [o[0] + q[0] * s, o[1] + q[1] * s, q[2] * s] as V3));
 		twin.push(gableW.map((q) => [o[0] + q[0] * s, o[1] + q[1] * s, q[2] * s] as V3));
 		bands(b, twin, p.dir, tones);
 	}
@@ -175,13 +184,28 @@ function terrazzoWrap(b: Build, W: number, D: number, wild: boolean) {
 	b.box('tTerr', [-W - t / 2, -D + 1.15 - t, z0], [t, 2.3, h]); // west part
 	b.box('tTerr', [-W + 0.85 - t, -D - t / 2, z0], [1.7 + 0.0, t, h]); // south part
 	const r = rng(27);
-	const chips: Record<string, { at: V3; n: V3; r: number }[]> = { tChipG: [], tChipP: [], tChipD: [], tChipB: [] };
+	const chips: Record<string, { at: V3; n: V3; r: number }[]> = {
+		tChipG: [],
+		tChipP: [],
+		tChipD: [],
+		tChipB: []
+	};
 	const keys = Object.keys(chips);
 	for (let i = 0; i < (wild ? 260 : 170); i++) {
 		const k = keys[Math.floor(r() * keys.length)];
 		const rr = 0.03 + r() * 0.05;
-		if (r() < 0.55) chips[k].push({ at: [-W - t - 0.012, -D - t + r() * 2.3, z0 + 0.06 + r() * (h - 0.12)], n: [-1, 0, 0], r: rr });
-		else chips[k].push({ at: [-W - t + r() * 1.7, -D - t - 0.012, z0 + 0.06 + r() * (h - 0.12)], n: [0, -1, 0], r: rr });
+		if (r() < 0.55)
+			chips[k].push({
+				at: [-W - t - 0.012, -D - t + r() * 2.3, z0 + 0.06 + r() * (h - 0.12)],
+				n: [-1, 0, 0],
+				r: rr
+			});
+		else
+			chips[k].push({
+				at: [-W - t + r() * 1.7, -D - t - 0.012, z0 + 0.06 + r() * (h - 0.12)],
+				n: [0, -1, 0],
+				r: rr
+			});
 	}
 	for (const k of keys) discs(b, k, chips[k], 5);
 }
@@ -237,7 +261,10 @@ function screen(b: Build, p: Th27, W: number, D: number) {
 		cols.push(poly);
 		back.push([...poly].reverse());
 	}
-	polys(b, 'tSilver', [...cols, ...back], 'gloss', { strokeSegments: [], stroke: { color: '--lab-tHole', width: 1, opacity: 0 } });
+	polys(b, 'tSilver', [...cols, ...back], 'gloss', {
+		strokeSegments: [],
+		stroke: { color: '--lab-tHole', width: 1, opacity: 0 }
+	});
 	const dots: { at: V3; n: V3; r: number }[] = [];
 	const ds = p.dotStep;
 	let row = 0;
@@ -246,17 +273,23 @@ function screen(b: Build, p: Th27, W: number, D: number) {
 			const [lo, hi] = range(s);
 			if (v < lo + ds * 0.4 || v > hi - ds * 0.4) continue;
 			const { p: q, n } = at(s);
-			dots.push({ at: [q[0] + n[0] * 0.015, q[1] + n[1] * 0.015, z0 + v], n: [n[0], n[1], 0], r: p.dotR });
+			dots.push({
+				at: [q[0] + n[0] * 0.015, q[1] + n[1] * 0.015, z0 + v],
+				n: [n[0], n[1], 0],
+				r: p.dotR
+			});
 		}
 	discs(b, 'tHole', dots, 8);
 	// Two slim brackets to the wall.
-	for (const zz of [z0 + Hs * 0.3, z0 + Hs * 0.75]) b.box('tSilver', [x0 + 1.2, -D - g / 2, zz], [0.08, g, 0.08]);
+	for (const zz of [z0 + Hs * 0.3, z0 + Hs * 0.75])
+		b.box('tSilver', [x0 + 1.2, -D - g / 2, zz], [0.08, g, 0.08]);
 }
 
 function plinth(b: Build, W: number, D: number) {
 	const n = 7;
 	const h = 0.11;
-	for (let i = 0; i < n; i++) b.box(i % 2 ? 'tStripeW' : 'tStripeB', [0, 0, -h * (n - i)], [2 * W, 2 * D, h]);
+	for (let i = 0; i < n; i++)
+		b.box(i % 2 ? 'tStripeW' : 'tStripeB', [0, 0, -h * (n - i)], [2 * W, 2 * D, h]);
 	b.box('tStripeB', [0, 0, -0.005], [2 * W - 0.5, 2 * D - 0.5, 0.012]);
 	b.box('tStripeW', [0, 0, 0], [2 * W - 0.9, 2 * D - 0.9, 0.012]);
 }

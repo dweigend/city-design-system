@@ -6,105 +6,6 @@ export type V3 = readonly [number, number, number];
 export type Tone = string;
 export type LabHouse = Readonly<{ drawables: Drawable[]; fit: ViewFit; title: string }>;
 
-/** Lab colours, set as CSS custom properties on the stage wrapper. */
-export const labTones = {
-	concrete: '#d2cec6',
-	concreteDark: '#b9b4ab',
-	wood: '#d9b98a',
-	white: '#f4f2ee',
-	solar: '#2c3a5e',
-	tube: '#2a2a2c',
-	orange: '#ec6a2a',
-	cobalt: '#3443c9',
-	teal: '#3f9e9b',
-	hedge: '#4f8a3a',
-	navy: '#253c74',
-	sage: '#7fa264',
-	olive: '#6d9550',
-	butter: '#ecd774',
-	peach: '#e3aa9a',
-	terracotta: '#d3735c',
-	glass: '#a9c8e8',
-	paperWall: '#f1ede3',
-	base: '#e9e4d6',
-	cyan: '#55a9a8',
-	slate: '#4f6fa8',
-	mint: '#8ff0c8',
-	yellow: '#efce62',
-	trunk: '#8a6a4a',
-	leaf: '#7ba66a',
-	cream: '#efe4c4',
-	red: '#d8413a',
-	crimson: '#c3283a',
-	steel: '#4d6fa8',
-	duct: '#8fb4dc',
-	ductDeep: '#3557b8',
-	pink: '#eeb4bb',
-	pinkSign: '#f2c4c8',
-	purple: '#8a4fd0',
-	violet: '#a46ae0',
-	pale: '#eceae4',
-	pencil: '#c9c7c2',
-	black: '#2b2b2e',
-	charcoal: '#3a3b3f',
-	mintGlass: '#a8d8c4',
-	mintWall: '#9fbfae',
-	earth: '#9a6e52',
-	earthLight: '#c09a7c',
-	earthDark: '#7a5440',
-	asphalt: '#5c5856',
-	paving: '#9aa6a0',
-	curtain: '#c43a3a',
-	stage: '#b07a4a',
-	water: '#8cc7e0',
-	awningBlue: '#5a6aa8',
-	louver: '#5a7cc8',
-	greenhouse: '#9fd2b0',
-	plant: '#6f9a5a',
-	bone: '#ede8dd',
-	boneShade: '#d9d3c6',
-	abyss: '#1c1c20',
-	ink: '#1d1d22',
-	signal: '#d3312b',
-	prussian: '#1d4677',
-	prussianInk: '#123a6a',
-	paper: '#f3efe6',
-	navyTower: '#28366e',
-	tank: '#8fd3c6',
-	mustard: '#d3a43a',
-	hallConcrete: '#b4b2ad',
-	plinthConcrete: '#9d9b96',
-	skyRoof: '#8fb8de',
-	garage: '#3c3d40',
-	copper: '#c48c62',
-	cork: '#bf8457',
-	corkDark: '#a96f45',
-	strut: '#2f3034',
-	terrCream: '#ead8b8',
-	terrCharcoal: '#2c2d30',
-	stripeW: '#f2f0ea',
-	stripeB: '#1e1e21',
-	rust: '#8e8378',
-	pane: '#5c6a70'
-} as const;
-
-/** Generated tones (gradient bands) registered by the house modules at load time. */
-export const extraTones: Record<string, string> = {};
-
-/** Lab translucency tokens for acrylic and frosted glass. */
-export const labAlphas: Record<string, number> = {
-	shell: 0.16,
-	frost: 0.5,
-	amber: 0.62,
-	clear: 0.22
-};
-
-export const labStyle = () =>
-	[
-		...Object.entries({ ...labTones, ...extraTones }).map(([key, value]) => `--lab-${key}: ${value}`),
-		...Object.entries(labAlphas).map(([key, value]) => `--alpha-${key}: ${value}`)
-	].join('; ');
-
 export const deg = (value: number) => (value * Math.PI) / 180;
 const smooth = { creaseAngleRad: deg(40) };
 
@@ -135,7 +36,7 @@ export class Build {
 			...(finish === 'line' ? {} : this.look),
 			...(this.grain[tone] ? { grain: this.grain[tone] } : {}),
 			...extra
-		} as Drawable);
+		});
 		return this;
 	}
 
@@ -362,7 +263,7 @@ export function rod(b: Build, tone: Tone, a: V3, c: V3, r = 0.12) {
 		...b.parts[last],
 		creaseAngleRad: deg(75),
 		stroke: { color: `--lab-${tone}`, width: 1, opacity: 0.85 }
-	} as Drawable;
+	};
 	return b;
 }
 
@@ -484,7 +385,7 @@ export function dome(
 		}
 	b.add(tone, { kind: 'mesh', positions, indices }, finish, {
 		creaseAngleRad: deg(50)
-	} as Partial<Drawable>);
+	});
 	if (ribs) {
 		for (let j = 0; j < 8; j++) {
 			const th = (j / 8) * Math.PI;
@@ -596,11 +497,11 @@ const emptyMesh = { kind: 'mesh', positions: [], indices: [] } as const;
 /** Explicit line set (no fill), e.g. tile joints. */
 export function lines(b: Build, tone: Tone, segments: number[], width = 1, opacity = 0.9) {
 	if (!segments.length) return b;
-	return b.add(tone, emptyMesh as unknown as Drawable['shape'], 'line', {
+	return b.add(tone, emptyMesh, 'line', {
 		fillVisible: false,
 		strokeSegments: segments,
 		stroke: { color: `--lab-${tone}`, width, opacity }
-	} as Partial<Drawable>);
+	});
 }
 
 /** Tile joints on the side faces (and top) of an axis box given from its bottom centre. */
@@ -663,7 +564,13 @@ export function archProfile(w: number, h: number, steps = 10): [number, number][
 export type Poly = readonly V3[];
 
 /** Planar convex polygons (counter-clockwise seen from outside) fan-triangulated into one mesh. */
-export function polys(b: Build, tone: Tone, list: readonly Poly[], finish: Finish = 'matte', extra: Partial<Drawable> = {}) {
+export function polys(
+	b: Build,
+	tone: Tone,
+	list: readonly Poly[],
+	finish: Finish = 'matte',
+	extra: Partial<Drawable> = {}
+) {
 	const positions: number[] = [];
 	const indices: number[] = [];
 	for (const poly of list) {
@@ -694,21 +601,25 @@ function toHex(rgb: number[]) {
 	return (
 		'#' +
 		rgb
-			.map((v) => Math.round(Math.max(0, Math.min(1, v)) ** (1 / 2.2) * 255).toString(16).padStart(2, '0'))
+			.map((v) =>
+				Math.round(Math.max(0, Math.min(1, v)) ** (1 / 2.2) * 255)
+					.toString(16)
+					.padStart(2, '0')
+			)
 			.join('')
 	);
 }
 
-/** Registers n tones `${name}0..` sampled evenly (linear light) through the colour stops. */
-export function gradient(name: string, stops: readonly string[], n: number): Tone[] {
+/** Reads the palette tokens for the evenly sampled linear-light gradient. */
+export function gradient(stops: readonly string[], n: number): Tone[] {
 	const lin = stops.map(hex);
 	const out: Tone[] = [];
 	for (let i = 0; i < n; i++) {
 		const t = (i / Math.max(1, n - 1)) * (lin.length - 1);
 		const k = Math.min(lin.length - 2, Math.floor(t));
 		const f = t - k;
-		extraTones[`${name}${i}`] = toHex(lin[k].map((v, j) => v + (lin[k + 1][j] - v) * f));
-		out.push(`${name}${i}`);
+		const color = toHex(lin[k].map((v, j) => v + (lin[k + 1][j] - v) * f));
+		out.push(`gradient-${color.slice(1)}`);
 	}
 	return out;
 }
@@ -735,7 +646,13 @@ export function clip(poly: Poly, d: V3, c: number, keepAbove: boolean): V3[] {
 }
 
 /** Slices polygons into bands along direction `d`, one tone per band: a smooth banded gradient. */
-export function bands(b: Build, list: readonly Poly[], d: V3, tones: readonly Tone[], extra: Partial<Drawable> = {}) {
+export function bands(
+	b: Build,
+	list: readonly Poly[],
+	d: V3,
+	tones: readonly Tone[],
+	extra: Partial<Drawable> = {}
+) {
 	const ts = list.flatMap((p) => p.map((q) => dot(q, d)));
 	const lo = Math.min(...ts);
 	const hi = Math.max(...ts);
@@ -743,7 +660,9 @@ export function bands(b: Build, list: readonly Poly[], d: V3, tones: readonly To
 	for (let k = 0; k < n; k++) {
 		const c0 = lo + ((hi - lo) * k) / n - (k ? 1e-4 : 1);
 		const c1 = lo + ((hi - lo) * (k + 1)) / n + (k === n - 1 ? 1 : 1e-4);
-		const parts = list.map((p) => clip(clip(p, d, c0, true), d, c1, false)).filter((p) => p.length >= 3);
+		const parts = list
+			.map((p) => clip(clip(p, d, c0, true), d, c1, false))
+			.filter((p) => p.length >= 3);
 		polys(b, tones[k], parts, 'matte', {
 			strokeSegments: [],
 			stroke: { color: `--lab-${tones[k]}`, width: 1, opacity: 0 },
@@ -803,19 +722,33 @@ export function slab(
 	finish: Finish = 'matte',
 	extra: Partial<Drawable> = {}
 ) {
-	return b.add(tone, { kind: 'prism', polygon, base: z0, top: z1 } as Drawable['shape'], finish, extra);
+	return b.add(tone, { kind: 'prism', polygon, base: z0, top: z1 }, finish, extra);
 }
 
 /** Translucent slab look: alpha token and a bright edge stroke. */
-export function acrylic(alpha = '--alpha-shell', edge = 'edge', width = 1.4, opacity = 0.95): Partial<Drawable> {
+export function acrylic(
+	alpha = '--alpha-shell',
+	edge = 'edge',
+	width = 1.4,
+	opacity = 0.95
+): Partial<Drawable> {
 	return {
 		opacity: alpha as `--alpha-${string}`,
 		stroke: { color: `--lab-${edge}`, width, opacity }
-	} as Partial<Drawable>;
+	};
 }
 
 /** Open-fronted hollow box (five walls, open toward `open`), thickness t, from bottom centre. */
-export function hollow(b: Build, tone: Tone, [x, y, z]: V3, s: number, depth: number, t: number, open: '-x' | '-y', inner: Tone = tone) {
+export function hollow(
+	b: Build,
+	tone: Tone,
+	[x, y, z]: V3,
+	s: number,
+	depth: number,
+	t: number,
+	open: '-x' | '-y',
+	inner: Tone = tone
+) {
 	const alongX = open === '-x';
 	const w = alongX ? depth : s;
 	const d = alongX ? s : depth;

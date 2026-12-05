@@ -52,12 +52,30 @@ export const th19Base: Th19 = {
 
 type Face = '+x' | '-y';
 
-function mm(b: Build, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, tone: Tone = 'paper') {
+function mm(
+	b: Build,
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	z0: number,
+	z1: number,
+	tone: Tone = 'paper'
+) {
 	b.box(tone, [(x0 + x1) / 2, (y0 + y1) / 2, z0], [x1 - x0, y1 - y0, z1 - z0]);
 }
 
 /** Arch opening painted on a face: blue arch with a white reveal frame on its left side. */
-function arch(b: Build, face: Face, at: number, u: number, z: number, w: number, h: number, tone: Tone = 'prussian') {
+function arch(
+	b: Build,
+	face: Face,
+	at: number,
+	u: number,
+	z: number,
+	w: number,
+	h: number,
+	tone: Tone = 'prussian'
+) {
 	const prof = archProfile(w, h);
 	if (face === '+x') extrude(b, tone, prof, [at + 0.02, u, z], [0, 1, 0], [0, 0, 1], [0.06, 0, 0]);
 	else extrude(b, tone, prof, [u, at - 0.02, z], [1, 0, 0], [0, 0, 1], [0, -0.06, 0]);
@@ -69,7 +87,16 @@ function arch(b: Build, face: Face, at: number, u: number, z: number, w: number,
 	else b.box('paper', [u + j / 2, at - 0.06, z], [j, 0.06, h - w / 2]);
 }
 
-function rect(b: Build, face: Face, at: number, u0: number, u1: number, z0: number, z1: number, tone: Tone = 'prussian') {
+function rect(
+	b: Build,
+	face: Face,
+	at: number,
+	u0: number,
+	u1: number,
+	z0: number,
+	z1: number,
+	tone: Tone = 'prussian'
+) {
 	if (face === '+x') b.box(tone, [at + 0.04, (u0 + u1) / 2, z0], [0.08, u1 - u0, z1 - z0]);
 	else b.box(tone, [(u0 + u1) / 2, at - 0.04, z0], [u1 - u0, 0.08, z1 - z0]);
 }
@@ -91,8 +118,32 @@ export function buildTh19(p: Th19): LabHouse {
 	if (p.roof) {
 		// Pitched roof notch: gable house on the back end of the slab top.
 		const z = p.slabH;
-		extrude(b, 'paper', [[0, 0], [3.2, 0], [1.6, 2]], [-6.6, 3, z], [1, 0, 0], [0, 0, 1], [0, 4, 0]);
-		extrude(b, 'prussian', [[0, 0], [2.2, 0], [1.1, 1.3]], [-6.1, 2.96, z], [1, 0, 0], [0, 0, 1], [0, 0.06, 0]);
+		extrude(
+			b,
+			'paper',
+			[
+				[0, 0],
+				[3.2, 0],
+				[1.6, 2]
+			],
+			[-6.6, 3, z],
+			[1, 0, 0],
+			[0, 0, 1],
+			[0, 4, 0]
+		);
+		extrude(
+			b,
+			'prussian',
+			[
+				[0, 0],
+				[2.2, 0],
+				[1.1, 1.3]
+			],
+			[-6.1, 2.96, z],
+			[1, 0, 0],
+			[0, 0, 1],
+			[0, 0.06, 0]
+		);
 	}
 
 	// Back-right block with an arch on its -y face; blue inner side.
@@ -104,7 +155,8 @@ export function buildTh19(p: Th19): LabHouse {
 	const cz = p.rightH - 6;
 	mm(b, -4, 3, 3, 7, 0, cz + 2.5);
 	rect(b, '-y', 3, -2, 2.6, cz - 3, cz + 2.5, blue);
-	for (let i = 0; i < 3; i++) rect(b, '-y', 2.92, -1.4 + i * 1.3, -0.9 + i * 1.3, cz + 1, cz + 1.5, 'paper');
+	for (let i = 0; i < 3; i++)
+		rect(b, '-y', 2.92, -1.4 + i * 1.3, -0.9 + i * 1.3, cz + 1, cz + 1.5, 'paper');
 	if (p.arches) arch(b, '-y', 2.9, 0.2, cz - 3, 1.4, 2.8, 'paper');
 
 	// Court floor and its low parapet ring (L-balcony around the court).
@@ -130,7 +182,16 @@ export function buildTh19(p: Th19): LabHouse {
 		const cw = (rc + 6) / 3;
 		for (let i = 0; i < 3; i++)
 			for (let j = 0; j < 3; j++)
-				rect(b, '+x', 3.05, -6 + cw * (i + 0.3), -6 + cw * (i + 0.7), 1 + j * ((cz - 5) / 3), 1 + j * ((cz - 5) / 3) + cw * 0.4, 'paper');
+				rect(
+					b,
+					'+x',
+					3.05,
+					-6 + cw * (i + 0.3),
+					-6 + cw * (i + 0.7),
+					1 + j * ((cz - 5) / 3),
+					1 + j * ((cz - 5) / 3) + cw * 0.4,
+					'paper'
+				);
 	}
 
 	// Right lower block with the tall passage on its +x face.

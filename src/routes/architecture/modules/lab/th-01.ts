@@ -87,7 +87,16 @@ function blocks(b: Builder, list: Block[], p: Th01, r: () => number) {
 	}
 }
 
-function garden(b: Builder, x: number, y: number, z: number, w: number, d: number, p: Th01, r: () => number) {
+function garden(
+	b: Builder,
+	x: number,
+	y: number,
+	z: number,
+	w: number,
+	d: number,
+	p: Th01,
+	r: () => number
+) {
 	b.box(x + 0.3, x + w - 0.3, y + 0.3, y + d - 0.3, z, z + 0.35, C.terrace);
 	const n = Math.round(w * d * 0.06 * p.green);
 	for (let i = 0; i < n; i++) {
@@ -121,8 +130,10 @@ function backGroup(b: Builder, p: Th01, r: () => number) {
 	// Coral pylon: twin legs, cross beams, carrying the skybridge.
 	const px = m * 1.6;
 	const py = m * 1.2;
-	for (const dy of [-1.8, 1.8]) b.box(px - 0.8, px + 0.8, py + dy - 0.8, py + dy + 0.8, 0, p.pylonH, C.pylon);
-	for (let z = 8; z < p.pylonH; z += 8) b.box(px - 0.6, px + 0.6, py - 2.6, py + 2.6, z, z + 0.8, C.pylon);
+	for (const dy of [-1.8, 1.8])
+		b.box(px - 0.8, px + 0.8, py + dy - 0.8, py + dy + 0.8, 0, p.pylonH, C.pylon);
+	for (let z = 8; z < p.pylonH; z += 8)
+		b.box(px - 0.6, px + 0.6, py - 2.6, py + 2.6, z, z + 0.8, C.pylon);
 	b.box(px - 1, px + 1, py - 3, py + 3, p.pylonH, p.pylonH + 1.2, C.pylon);
 	return [px, py] as const;
 }
@@ -147,10 +158,29 @@ function frontGroup(b: Builder, p: Th01, r: () => number) {
 		for (let i = 0; i < 2; i++)
 			for (let j = 0; j < 2; j++) {
 				if (t > 0 && i === 1 && j === 0) continue; // open scaffold bay
-				list.push([gx + inset + i * w, gy + inset + j * d, z, w - 0.2, d - 0.2, s * 1.6, cols[i * 2 + j]]);
+				list.push([
+					gx + inset + i * w,
+					gy + inset + j * d,
+					z,
+					w - 0.2,
+					d - 0.2,
+					s * 1.6,
+					cols[i * 2 + j]
+				]);
 			}
 		blocks(b, list, p, r);
-		if (t > 0) b.lattice(gx + inset + w, gx + inset + 2 * w - 0.2, gy + inset, gy + inset + d - 0.2, z, z + s * 1.6, 2, 0.25, C.steel);
+		if (t > 0)
+			b.lattice(
+				gx + inset + w,
+				gx + inset + 2 * w - 0.2,
+				gy + inset,
+				gy + inset + d - 0.2,
+				z,
+				z + s * 1.6,
+				2,
+				0.25,
+				C.steel
+			);
 		top = z + s * 1.6;
 	}
 	// Rounded white overhanging roof pods with glazed noses.
@@ -165,7 +195,13 @@ function frontGroup(b: Builder, p: Th01, r: () => number) {
 		const zc = top + r0 + 0.6;
 		b.box(x - 0.8, x + 0.8, y - 0.8, y + 0.8, top, zc, C.steel);
 		b.pill([x + 3 * k, y, zc], [x - 4 * k, y - 2 * k, zc], r0, C.white, 14);
-		b.porthole([x - 4 * k - r0 * 0.7, y - 2 * k - r0 * 0.5, zc + 0.3], [-0.8, -0.6, 0.1], r0 * 0.45, C.white, C.window);
+		b.porthole(
+			[x - 4 * k - r0 * 0.7, y - 2 * k - r0 * 0.5, zc + 0.3],
+			[-0.8, -0.6, 0.1],
+			r0 * 0.45,
+			C.white,
+			C.window
+		);
 		b.box(x - 3 * k, x + 2 * k, y - r0 - 0.5 * k, y - r0 - 0.3 * k, zc - 0.2, zc + 0.9, C.window);
 	}
 	const domeSpots: [number, number][] = [
@@ -237,10 +273,54 @@ export const th01Variants: Record<string, Partial<Th01>> = {
 	// Round 3: parents v2b (side by side) and v2d (front group ahead).
 	v3a: { gapX: 22, gapY: -8, moduleM: 6.5, frontK: 1.35, bearing: -0.55, zoom: 1.05 },
 	v3b: { gapX: 16, gapY: -16, bridgeZ: 30, pylonH: 36, frontK: 1.5, bearing: -0.45, zoom: 1.05 },
-	v3c: { gapX: 14, gapY: -18, bridgeZ: 30, pylonH: 36, frontK: 1.5, tiers: 4, storeyM: 3.6, bearing: -0.45, zoom: 1.05 },
+	v3c: {
+		gapX: 14,
+		gapY: -18,
+		bridgeZ: 30,
+		pylonH: 36,
+		frontK: 1.5,
+		tiers: 4,
+		storeyM: 3.6,
+		bearing: -0.45,
+		zoom: 1.05
+	},
 	// Wild: steep high view from the side, everything green.
-	v3d: { gapX: 22, gapY: -8, moduleM: 6.5, frontK: 1.35, bearing: -0.9, elevation: 0.68, green: 1, radarH: 36, zoom: 1.05 },
+	v3d: {
+		gapX: 22,
+		gapY: -8,
+		moduleM: 6.5,
+		frontK: 1.35,
+		bearing: -0.9,
+		elevation: 0.68,
+		green: 1,
+		radarH: 36,
+		zoom: 1.05
+	},
 	// Round 4: parents v3c and v3b; calmer tubes, four tiers.
-	v4a: { gapX: 14, gapY: -18, bridgeZ: 30, pylonH: 36, frontK: 1.5, tiers: 4, storeyM: 3.6, bearing: -0.55, elevation: 0.6, ribM: 3, zoom: 1.05 },
-	v4b: { gapX: 16, gapY: -16, bridgeZ: 30, pylonH: 36, frontK: 1.5, tiers: 4, storeyM: 3.6, pods: 2, ribM: 3, bearing: -0.45, zoom: 1.05 }
+	v4a: {
+		gapX: 14,
+		gapY: -18,
+		bridgeZ: 30,
+		pylonH: 36,
+		frontK: 1.5,
+		tiers: 4,
+		storeyM: 3.6,
+		bearing: -0.55,
+		elevation: 0.6,
+		ribM: 3,
+		zoom: 1.05
+	},
+	v4b: {
+		gapX: 16,
+		gapY: -16,
+		bridgeZ: 30,
+		pylonH: 36,
+		frontK: 1.5,
+		tiers: 4,
+		storeyM: 3.6,
+		pods: 2,
+		ribM: 3,
+		bearing: -0.45,
+		zoom: 1.05
+	}
 };

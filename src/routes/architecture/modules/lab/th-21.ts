@@ -73,17 +73,46 @@ const Y: Vec3 = [0, 1, 0];
 const Z: Vec3 = [0, 0, 1];
 
 /** Wall along x at y (front face at y, thickness into +y). */
-function wallX(b: Builder, y: number, x0: number, x1: number, z0: number, z1: number, t: number, holes: Hole[], l = palette(base).slate) {
+function wallX(
+	b: Builder,
+	y: number,
+	x0: number,
+	x1: number,
+	z0: number,
+	z1: number,
+	t: number,
+	holes: Hole[],
+	l = palette(base).slate
+) {
 	plate(b, [0, y, 0], X, Z, [x0, x1], [z0, z1], t, holes, l);
 }
 
 /** Wall along y at x (visible face at x looking +x, thickness into -x). */
-function wallY(b: Builder, x: number, y0: number, y1: number, z0: number, z1: number, t: number, holes: Hole[], l = palette(base).slate) {
+function wallY(
+	b: Builder,
+	x: number,
+	y0: number,
+	y1: number,
+	z0: number,
+	z1: number,
+	t: number,
+	holes: Hole[],
+	l = palette(base).slate
+) {
 	plate(b, [x, 0, 0], Y, Z, [y0, y1], [z0, z1], t, holes, l);
 }
 
 /** Ramp slab rising by `rise` over `run` along a plan direction, `w` wide to the left of travel. */
-function ramp(b: Builder, start: Vec3, dir: Vec2, run: number, rise: number, w: number, t: number, l: P['ramp']) {
+function ramp(
+	b: Builder,
+	start: Vec3,
+	dir: Vec2,
+	run: number,
+	rise: number,
+	w: number,
+	t: number,
+	l: P['ramp']
+) {
 	const u: Vec3 = [dir[0], dir[1], 0];
 	b.extrude(
 		[
@@ -101,7 +130,16 @@ function ramp(b: Builder, start: Vec3, dir: Vec2, run: number, rise: number, w: 
 	);
 }
 
-function deck(b: Builder, x0: number, x1: number, y0: number, y1: number, z: number, q: Th21, l: P['cream']) {
+function deck(
+	b: Builder,
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	z: number,
+	q: Th21,
+	l: P['cream']
+) {
 	b.box(x0, x1, y0, y1, z - q.deck, z, l);
 }
 
@@ -131,18 +169,88 @@ function build(b: Builder, q: Th21) {
 	// Ramps: entrance (+y), middle (-x) and upper (+y): the folded ribbon.
 	const r0x = 5.6 * k;
 	ramp(b, [r0x + rw, 1.2 * k - q.reach, 0], [0, 1], q.reach, h, rw, q.deck, c.ramp);
-	ramp(b, [7.4 * k, 1.4 * k + rw, h], [-1, 0], 7.4 * k - 3.6 * k, h, rw, q.deck, q.midCream ? c.cream : c.ramp);
+	ramp(
+		b,
+		[7.4 * k, 1.4 * k + rw, h],
+		[-1, 0],
+		7.4 * k - 3.6 * k,
+		h,
+		rw,
+		q.deck,
+		q.midCream ? c.cream : c.ramp
+	);
 	ramp(b, [3.3 * k, 1.0 * k, 2 * h], [0, 1], 3.6 * k, h, rw, q.deck, c.ramp);
 	if (q.stair) b.steps([7 * k, 3.4 * k, 0], [-1, 0], 2.6 * k, h, 1.1, 10, c.cream, 0.18);
 
 	// Wall planes, slotted through the decks and running past them.
-	const door = (a: number, top: number, w = q.archW): Hole => ({ a0: a, a1: a + w, b0: top - 2.4, b1: top, arch: true });
-	const win = (a: number, z: number, w = 1.2, hh = 1.2): Hole => ({ a0: a, a1: a + w, b0: z, b1: z + hh });
-	wallX(b, 0, 0.6 * k, 3.6 * k, 0, 2 * h + ext, t, [door(1.0 * k, 2.4), win(1.0 * k + 1.3, h + 0.8, 1.0, 1.3)], c.slate);
-	wallY(b, 0, 0, 5.8 * k, -0.0, 2 * h, t, [win(1.0 * k, 1.1, 1.0, 1.3), win(3.6 * k, h + 0.9, 1.2, 1.2)], c.steel);
-	wallY(b, 3.6 * k, 3 * k, S + ext, h, top + ext, t, [door(0.6 * k + 3 * k, 2 * h + 2.4), win(6.4 * k, 2 * h + 0.9, 0.9, 1.2)], c.slate);
-	wallX(b, S, 3.6 * k, S, h, top + ext * 0.6, t, [win(5.4 * k, 2 * h + 0.9, 1.4 * q.winS, 1.1 * q.winS)], c.steel);
-	wallY(b, S, 1.4 * k, S - 0.6, -ext * 0.4, 2 * h + ext, t, [win(3.4 * k - (q.winS - 1), h + 0.9, 1.8 * q.winS, 0.9 * q.winS)], c.steel);
+	const door = (a: number, top: number, w = q.archW): Hole => ({
+		a0: a,
+		a1: a + w,
+		b0: top - 2.4,
+		b1: top,
+		arch: true
+	});
+	const win = (a: number, z: number, w = 1.2, hh = 1.2): Hole => ({
+		a0: a,
+		a1: a + w,
+		b0: z,
+		b1: z + hh
+	});
+	wallX(
+		b,
+		0,
+		0.6 * k,
+		3.6 * k,
+		0,
+		2 * h + ext,
+		t,
+		[door(1.0 * k, 2.4), win(1.0 * k + 1.3, h + 0.8, 1.0, 1.3)],
+		c.slate
+	);
+	wallY(
+		b,
+		0,
+		0,
+		5.8 * k,
+		-0.0,
+		2 * h,
+		t,
+		[win(1.0 * k, 1.1, 1.0, 1.3), win(3.6 * k, h + 0.9, 1.2, 1.2)],
+		c.steel
+	);
+	wallY(
+		b,
+		3.6 * k,
+		3 * k,
+		S + ext,
+		h,
+		top + ext,
+		t,
+		[door(0.6 * k + 3 * k, 2 * h + 2.4), win(6.4 * k, 2 * h + 0.9, 0.9, 1.2)],
+		c.slate
+	);
+	wallX(
+		b,
+		S,
+		3.6 * k,
+		S,
+		h,
+		top + ext * 0.6,
+		t,
+		[win(5.4 * k, 2 * h + 0.9, 1.4 * q.winS, 1.1 * q.winS)],
+		c.steel
+	);
+	wallY(
+		b,
+		S,
+		1.4 * k,
+		S - 0.6,
+		-ext * 0.4,
+		2 * h + ext,
+		t,
+		[win(3.4 * k - (q.winS - 1), h + 0.9, 1.8 * q.winS, 0.9 * q.winS)],
+		c.steel
+	);
 }
 
 export function th21(p: Partial<Th21> = {}, id = 'th-21'): LabScene {
@@ -175,10 +283,35 @@ export const th21Variants: Record<string, Partial<Th21>> = {
 	// Round 3: parents v2a and v2c; wider arches, stronger ink, steeper entrance ramp.
 	v3a: { archW: 1.4, ink: 0.9, inkW: 1.8, reach: 5, zoom: 1.15 },
 	v3b: { rampW: 2, h: 3.3, reach: 5.5, archW: 1.4, ink: 0.95, inkW: 2, zoom: 1.15 },
-	v3c: { rampW: 1.9, h: 3.2, reach: 5, archW: 1.5, ink: 0.95, inkW: 2, over: 2, ext: 1, bearing: 0.66, elevation: 0.54, zoom: 1.15 },
+	v3c: {
+		rampW: 1.9,
+		h: 3.2,
+		reach: 5,
+		archW: 1.5,
+		ink: 0.95,
+		inkW: 2,
+		over: 2,
+		ext: 1,
+		bearing: 0.66,
+		elevation: 0.54,
+		zoom: 1.15
+	},
 	// Wild: four storeys, the ribbon makes a second turn.
 	v3d: { storeys: 4, rampW: 1.8, archW: 1.4, ink: 0.95, inkW: 2, reach: 5, zoom: 1.05 },
 	// Round 4: parents v3c and v3b; bigger windows, framed closer.
-	v4a: { rampW: 1.9, h: 3.2, reach: 5, archW: 1.5, ink: 0.95, inkW: 2, over: 2, ext: 1, winS: 1.35, bearing: 0.66, elevation: 0.54, zoom: 1.3 },
+	v4a: {
+		rampW: 1.9,
+		h: 3.2,
+		reach: 5,
+		archW: 1.5,
+		ink: 0.95,
+		inkW: 2,
+		over: 2,
+		ext: 1,
+		winS: 1.35,
+		bearing: 0.66,
+		elevation: 0.54,
+		zoom: 1.3
+	},
 	v4b: { rampW: 2, h: 3.3, reach: 5.5, archW: 1.4, ink: 0.95, inkW: 2, winS: 1.3, zoom: 1.3 }
 };

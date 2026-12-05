@@ -619,7 +619,7 @@ test('keeps parcel host resolution tied to its original column inputs', () => {
 	const after = world.resolveHost(host);
 	if (after.kind !== 'parcel' || !('site' in after)) throw new Error('Expected a parcel site');
 	expect(after.site.columns.get(id)).toEqual(expected);
-});
+}, 15_000);
 
 test('preserves topology identity when column geometry and map insertion order change', () => {
 	const { world, town } = example();

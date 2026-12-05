@@ -207,7 +207,10 @@ test('stack reports a floating bearing cycle as unsupported without zero-length 
 
 test.each([0.5, -0.5])('grounded box offset by %s m loses its ground bearing', (offsetZ) => {
 	const site = squareSite('box');
-	const ground = required(site.space.cells.find(({ level }) => level === 0), 'ground cell');
+	const ground = required(
+		site.space.cells.find(({ level }) => level === 0),
+		'ground cell'
+	);
 	const modules = structureSite(site, new Map([[ground.id, 'lower']]));
 	const body = fitModuleBody(
 		modules.bodies[0],
@@ -223,7 +226,10 @@ test.each(['box', 'cell-union'] as const)(
 	'half height leaves the upper of two stacked boxes without a bearing (%s)',
 	(profile) => {
 		const site = squareSite('box');
-		const ground = required(site.space.cells.find(({ level }) => level === 0), 'ground cell');
+		const ground = required(
+			site.space.cells.find(({ level }) => level === 0),
+			'ground cell'
+		);
 		const upper = required(
 			site.space.cells.find(
 				({ level, planCells }) => level === 1 && planCells[0] === ground.planCells[0]
@@ -260,7 +266,10 @@ test.each(['box', 'cell-union'] as const)(
 
 test('a fitted ground body clear of its bearing footprint has no nominal reaction', () => {
 	const site = squareSite('box');
-	const ground = required(site.space.cells.find(({ level }) => level === 0), 'ground cell');
+	const ground = required(
+		site.space.cells.find(({ level }) => level === 0),
+		'ground cell'
+	);
 	const modules = structureSite(site, new Map([[ground.id, 'lower']]));
 	const body = fitModuleBody(
 		modules.bodies[0],
@@ -274,7 +283,10 @@ test('a fitted ground body clear of its bearing footprint has no nominal reactio
 
 test('a fitted upper floor bears on a roof across a strip outside the floor centre', () => {
 	const site = squareSite('box');
-	const ground = required(site.space.cells.find(({ level }) => level === 0), 'ground cell');
+	const ground = required(
+		site.space.cells.find(({ level }) => level === 0),
+		'ground cell'
+	);
 	const upper = required(
 		site.space.cells.find(
 			({ level, planCells }) => level === 1 && planCells[0] === ground.planCells[0]

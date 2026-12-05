@@ -177,7 +177,17 @@ function stair(b: Builder, p: Th26, z0: number, xEnd: number, yFront: number) {
 		);
 		b.box(x0 + run, x0 + run + 1.8, y0, y1 + 0.01, z0, z0 + rise, C.mustard);
 	} else b.box(x0 + run, x0 + run + 1.8, y0, y1, z0 + rise - 0.3, z0 + rise, C.mustard);
-	b.steps([x0, y0, z0], [1, 0], run, rise, w, n, p.stair === 'wedge' ? C.tread : C.mustard, 0.25, p.stair === 'wedge');
+	b.steps(
+		[x0, y0, z0],
+		[1, 0],
+		run,
+		rise,
+		w,
+		n,
+		p.stair === 'wedge' ? C.tread : C.mustard,
+		0.25,
+		p.stair === 'wedge'
+	);
 	// Dark tread noses.
 	for (let i = 0; i < n; i++) {
 		const x = x0 + (run * i) / n;
@@ -192,8 +202,20 @@ function stair(b: Builder, p: Th26, z0: number, xEnd: number, yFront: number) {
 		b.box(x - 0.04, x + 0.04, y0 + 0.02, y0 + 0.1, zb, zb + 1.1, C.rail);
 	}
 	b.rod([x0, y0 + 0.06, z0 + 1.1], [x0 + run, y0 + 0.06, z0 + rise + 1.1], 0.04, C.rail, 8);
-	b.rod([x0 + run, y0 + 0.06, z0 + rise + 1.1], [x0 + run + 1.8, y0 + 0.06, z0 + rise + 1.1], 0.04, C.rail, 8);
-	b.rod([x0 + run + 1.8, y0 + 0.06, z0 + rise + 1.1], [x0 + run + 1.8, y1, z0 + rise + 1.1], 0.04, C.rail, 8);
+	b.rod(
+		[x0 + run, y0 + 0.06, z0 + rise + 1.1],
+		[x0 + run + 1.8, y0 + 0.06, z0 + rise + 1.1],
+		0.04,
+		C.rail,
+		8
+	);
+	b.rod(
+		[x0 + run + 1.8, y0 + 0.06, z0 + rise + 1.1],
+		[x0 + run + 1.8, y1, z0 + rise + 1.1],
+		0.04,
+		C.rail,
+		8
+	);
 }
 
 export function th26(p: Partial<Th26> = {}, id = 'th-26'): LabScene {
@@ -227,7 +249,17 @@ export const th26Variants: Record<string, Partial<Th26>> = {
 	v1c: { zoom: 1, stairRise: 3.6, stairRun: 5 },
 	v1d: { slabH: 17, slabW: 3.2, mintBack: 2.5, stairRise: 4.2, zoom: 1, stairRun: 5 },
 	v1e: { layout: 'row', stair: 'flight', zoom: 1, stairRise: 3.6, stairRun: 5 },
-	v1f: { cubeM: 10, cubeH: 9.5, slabW: 3.4, slabD: 5, mintW: 3.2, bearing: -0.7, zoom: 1, stairRise: 3.6, stairRun: 5 },
+	v1f: {
+		cubeM: 10,
+		cubeH: 9.5,
+		slabW: 3.4,
+		slabD: 5,
+		mintW: 3.2,
+		bearing: -0.7,
+		zoom: 1,
+		stairRise: 3.6,
+		stairRun: 5
+	},
 	// Round 2: parents v1c (balanced) and v1d (taller slab, deeper set-back).
 	v2a: { zoom: 1.6 },
 	v2b: { zoom: 1.6, slabH: 17, slabW: 3.6, mintBack: 2.5, stairRise: 4.4, stairRun: 7 },

@@ -164,15 +164,25 @@ function vStair(b: Builder, p: Th14, z0: number) {
 	b.box(s - 0.4, s + 0.4, -w, 0, top - t, top, C.dark);
 }
 
-function glassBox(b: Builder, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+function glassBox(
+	b: Builder,
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	z0: number,
+	z1: number
+) {
 	b.box(x0, x1, y0, y1, z0, z1, C.glass);
 	const floors = Math.round((z1 - z0) / 3.2);
 	for (let k = 1; k <= floors; k++) {
 		const z = z0 + ((z1 - z0) * k) / floors;
 		b.box(x0 - 0.05, x1 + 0.05, y0 - 0.05, y1 + 0.05, z - 0.22, z, C.white);
 	}
-	for (let y = y0; y <= y1 + 0.01; y += 1.6) b.box(x0 - 0.08, x0, y - 0.04, y + 0.04, z0, z1, C.mullion);
-	for (let x = x0; x <= x1 + 0.01; x += 1.6) b.box(x - 0.04, x + 0.04, y0 - 0.08, y0, z0, z1, C.mullion);
+	for (let y = y0; y <= y1 + 0.01; y += 1.6)
+		b.box(x0 - 0.08, x0, y - 0.04, y + 0.04, z0, z1, C.mullion);
+	for (let x = x0; x <= x1 + 0.01; x += 1.6)
+		b.box(x - 0.04, x + 0.04, y0 - 0.08, y0, z0, z1, C.mullion);
 }
 
 function capsules(b: Builder, p: Th14, x: number, y0: number, z0: number) {
@@ -185,12 +195,34 @@ function capsules(b: Builder, p: Th14, x: number, y0: number, z0: number) {
 			const ya = y0 + k * c;
 			const za = z0 + r * c;
 			b.box(xa, xa + 3.4, ya, ya + c - 0.12, za, za + c - 0.12, C.cream);
-			b.disc([xa - 0.02, ya + (c - 0.12) / 2, za + (c - 0.12) / 2], [1, 0, 0], c * 0.27, 0.06, C.cream, 20);
-			b.disc([xa - 0.05, ya + (c - 0.12) / 2, za + (c - 0.12) / 2], [1, 0, 0], c * 0.21, 0.06, C.hole, 20);
+			b.disc(
+				[xa - 0.02, ya + (c - 0.12) / 2, za + (c - 0.12) / 2],
+				[1, 0, 0],
+				c * 0.27,
+				0.06,
+				C.cream,
+				20
+			);
+			b.disc(
+				[xa - 0.05, ya + (c - 0.12) / 2, za + (c - 0.12) / 2],
+				[1, 0, 0],
+				c * 0.21,
+				0.06,
+				C.hole,
+				20
+			);
 		}
 }
 
-function louvers(b: Builder, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+function louvers(
+	b: Builder,
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	z0: number,
+	z1: number
+) {
 	b.box(x0 + 0.3, x1, y0 + 0.3, y1, z0, z1, C.metal);
 	for (let x = x0 + 0.3; x <= x1; x += 0.45) b.box(x - 0.06, x + 0.06, y0, y0 + 0.3, z0, z1, C.fin);
 	for (let y = y0 + 0.3; y <= y1; y += 0.45) b.box(x0, x0 + 0.3, y - 0.06, y + 0.06, z0, z1, C.fin);
@@ -222,14 +254,27 @@ function upper(b: Builder, p: Th14, z0: number) {
 	}
 	if (p.upper === 'pod') {
 		glassBox(b, i + 4, s - i, i + 4, s - i, z0, z1);
-		capsules(b, { ...p, capsules: [Math.floor((s - 2) / p.capsuleM), 4] }, i + 0.6, i + 0.5, z0 + 0.6);
+		capsules(
+			b,
+			{ ...p, capsules: [Math.floor((s - 2) / p.capsuleM), 4] },
+			i + 0.6,
+			i + 0.5,
+			z0 + 0.6
+		);
 		for (let r = 0; r < 4; r++)
 			for (let k = 0; k < Math.floor((s - 4) / p.capsuleM); k++) {
 				const c = p.capsuleM;
 				const xa = i + 4 + k * c;
 				const za = z0 + 0.6 + r * c;
 				b.box(xa, xa + c - 0.12, i + 0.6, i + 4, za, za + c - 0.12, C.cream);
-				b.disc([xa + (c - 0.12) / 2, i + 0.57, za + (c - 0.12) / 2], [0, 1, 0], c * 0.21, 0.06, C.hole, 20);
+				b.disc(
+					[xa + (c - 0.12) / 2, i + 0.57, za + (c - 0.12) / 2],
+					[0, 1, 0],
+					c * 0.21,
+					0.06,
+					C.hole,
+					20
+				);
 			}
 		return z1;
 	}
@@ -284,21 +329,73 @@ export function th14(p: Partial<Th14> = {}, id = 'th-14'): LabScene {
 }
 
 export const th14Variants: Record<string, Partial<Th14>> = {
-	v1a: { upper: 'tower', colour: 'plain', stair: 'none', crown: false, capsuleM: 2.1, stairSteps: 16, stairThick: 1.1, zoom: 1 },
+	v1a: {
+		upper: 'tower',
+		colour: 'plain',
+		stair: 'none',
+		crown: false,
+		capsuleM: 2.1,
+		stairSteps: 16,
+		stairThick: 1.1,
+		zoom: 1
+	},
 	v1b: { upper: 'tower', stair: 'v', capsuleM: 2.1, stairSteps: 16, stairThick: 1.1, zoom: 1 },
 	v1c: { capsuleM: 2.1, stairSteps: 16, stairThick: 1.1, zoom: 1 },
 	v1d: { overhang: 3.5, bandM: 10, upper: 'stack', zoom: 1 },
 	v1e: { stair: 'zig', capsules: [3, 3], capsuleM: 2.1, zoom: 1 },
-	v1f: { side: 18, upperM: 16, stairDip: 0.1, bearing: -0.85, capsuleM: 2.1, stairSteps: 16, stairThick: 1.1, zoom: 1 },
+	v1f: {
+		side: 18,
+		upperM: 16,
+		stairDip: 0.1,
+		bearing: -0.85,
+		capsuleM: 2.1,
+		stairSteps: 16,
+		stairThick: 1.1,
+		zoom: 1
+	},
 	// Round 2: parents v1c (proportions) and v1f (bigger, deeper V).
 	v2a: { zoom: 1.55 },
-	v2b: { zoom: 1.55, side: 18, upperM: 16, stairDip: 0.1, bearing: -0.85, capsules: [4, 4], capsuleM: 2.8 },
-	v2c: { zoom: 1.55, bandM: 13, upperM: 15, stairDip: 0.15, capsules: [3, 4], capsuleM: 3, overhang: 3 },
+	v2b: {
+		zoom: 1.55,
+		side: 18,
+		upperM: 16,
+		stairDip: 0.1,
+		bearing: -0.85,
+		capsules: [4, 4],
+		capsuleM: 2.8
+	},
+	v2c: {
+		zoom: 1.55,
+		bandM: 13,
+		upperM: 15,
+		stairDip: 0.15,
+		capsules: [3, 4],
+		capsuleM: 3,
+		overhang: 3
+	},
 	v2d: { zoom: 1.55, upper: 'pod', stairDip: 0.15 },
 	// Round 3: parents v2c (3-column capsules, glass visible) and v2a (balanced band).
-	v3a: { zoom: 1.2, bandM: 13, upperM: 15, stairDip: 0.15, capsules: [3, 4], capsuleM: 3, overhang: 3 },
+	v3a: {
+		zoom: 1.2,
+		bandM: 13,
+		upperM: 15,
+		stairDip: 0.15,
+		capsules: [3, 4],
+		capsuleM: 3,
+		overhang: 3
+	},
 	v3b: { zoom: 1.2, capsules: [3, 4], capsuleM: 2.8, glassShare: 0.66, stairDip: 0.2 },
-	v3c: { zoom: 1.2, bandM: 13, upperM: 16, stairDip: 0.15, capsules: [3, 4], capsuleM: 3, overhang: 3, colonnadeM: 5, elevation: 0.45 },
+	v3c: {
+		zoom: 1.2,
+		bandM: 13,
+		upperM: 16,
+		stairDip: 0.15,
+		capsules: [3, 4],
+		capsuleM: 3,
+		overhang: 3,
+		colonnadeM: 5,
+		elevation: 0.45
+	},
 	v3d: { zoom: 1.2, upper: 'stack', stairDip: 0, overhang: 3, bandM: 14 },
 	// Final: v3a framed whole, with billboard lettering and the solar panel in view.
 	v4a: { bandM: 13, upperM: 15, stairDip: 0.15, capsules: [3, 4], capsuleM: 3, overhang: 3 }

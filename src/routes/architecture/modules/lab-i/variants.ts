@@ -73,7 +73,14 @@ const r3: Record<string, () => LabHouse> = {
 };
 Object.assign(labVariants, r3);
 
-const s27 = { faceSoft: 0.5, screenX: 3.6, screenR: 1.6, screenGap: 0.7, screenH: 5.2, winS: 1.1 } as const;
+const s27 = {
+	faceSoft: 0.5,
+	screenX: 3.6,
+	screenR: 1.6,
+	screenGap: 0.7,
+	screenH: 5.2,
+	winS: 1.1
+} as const;
 const a12 = { elevation: 40, fascia: 6, t: 0.45, edgeW: 2, zoom: 1.15 } as const;
 const b04 = { pitch: 4, elevation: 35, archX: 2.0, archS: 1.15, zoom: 1.15 } as const;
 const r4: Record<string, () => LabHouse> = {

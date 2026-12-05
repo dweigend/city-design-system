@@ -61,7 +61,16 @@ export const th18Base: Th18 = {
 	caps: false
 };
 
-function mm(b: Build, tone: Tone, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
+function mm(
+	b: Build,
+	tone: Tone,
+	x0: number,
+	x1: number,
+	y0: number,
+	y1: number,
+	z0: number,
+	z1: number
+) {
 	b.box(tone, [(x0 + x1) / 2, (y0 + y1) / 2, z0], [x1 - x0, y1 - y0, z1 - z0]);
 }
 
@@ -73,16 +82,38 @@ function circle(r: number, n = 16): [number, number][] {
 }
 
 /** Window grid of panes on a face: frame tone over a dark pane panel. */
-function paneGrid(b: Build, face: '+x' | '-y', at: number, u0: number, u1: number, z0: number, z1: number, cols: number, rows: number) {
+function paneGrid(
+	b: Build,
+	face: '+x' | '-y',
+	at: number,
+	u0: number,
+	u1: number,
+	z0: number,
+	z1: number,
+	cols: number,
+	rows: number
+) {
 	const t = 0.1;
 	if (face === '+x') {
 		b.box('pane', [at + 0.03, (u0 + u1) / 2, z0], [0.06, u1 - u0, z1 - z0]);
-		for (let i = 0; i <= cols; i++) b.box('white', [at + 0.08, u0 + ((u1 - u0) * i) / cols, z0], [0.08, t, z1 - z0]);
-		for (let j = 0; j <= rows; j++) b.box('white', [at + 0.08, (u0 + u1) / 2, z0 + ((z1 - z0) * j) / rows - t / 2], [0.08, u1 - u0, t]);
+		for (let i = 0; i <= cols; i++)
+			b.box('white', [at + 0.08, u0 + ((u1 - u0) * i) / cols, z0], [0.08, t, z1 - z0]);
+		for (let j = 0; j <= rows; j++)
+			b.box(
+				'white',
+				[at + 0.08, (u0 + u1) / 2, z0 + ((z1 - z0) * j) / rows - t / 2],
+				[0.08, u1 - u0, t]
+			);
 	} else {
 		b.box('pane', [(u0 + u1) / 2, at - 0.03, z0], [u1 - u0, 0.06, z1 - z0]);
-		for (let i = 0; i <= cols; i++) b.box('white', [u0 + ((u1 - u0) * i) / cols, at - 0.08, z0], [t, 0.08, z1 - z0]);
-		for (let j = 0; j <= rows; j++) b.box('white', [(u0 + u1) / 2, at - 0.08, z0 + ((z1 - z0) * j) / rows - t / 2], [u1 - u0, 0.08, t]);
+		for (let i = 0; i <= cols; i++)
+			b.box('white', [u0 + ((u1 - u0) * i) / cols, at - 0.08, z0], [t, 0.08, z1 - z0]);
+		for (let j = 0; j <= rows; j++)
+			b.box(
+				'white',
+				[(u0 + u1) / 2, at - 0.08, z0 + ((z1 - z0) * j) / rows - t / 2],
+				[u1 - u0, 0.08, t]
+			);
 	}
 }
 
@@ -105,7 +136,17 @@ function tower(b: Build, p: Th18) {
 		// Mustard wedge stair rising along +y up the tower's -y flank.
 		const n = 10;
 		const run = 0.5;
-		for (let i = 0; i < n; i++) mm(b, 'mustard', -2.6, -0.6, y0 - 0.4 - (n - i) * run, y0 - 0.4 - (n - i - 1) * run, 0, 0.45 * (i + 1));
+		for (let i = 0; i < n; i++)
+			mm(
+				b,
+				'mustard',
+				-2.6,
+				-0.6,
+				y0 - 0.4 - (n - i) * run,
+				y0 - 0.4 - (n - i - 1) * run,
+				0,
+				0.45 * (i + 1)
+			);
 		mm(b, 'mustard', -2.6, -0.6, y0 - 0.4, y0, 0, 0.45 * n);
 		const zTop = 0.45 * n + 1;
 		rod(b, 'tube', [-0.6, y0 - 0.4 - n * run, 1.4], [-0.6, y0 - 0.4, zTop], 0.05);
@@ -127,13 +168,34 @@ function hall(b: Build, p: Th18) {
 	const gw = (y1 - y0) / n;
 	for (let i = 0; i < n; i++) {
 		const ya = y0 + i * gw;
-		extrude(b, 'skyRoof', [[0, 0], [gw, 0], [gw / 2, p.gableH]], [x1 + 0.2, ya, p.hallH], [0, 1, 0], [0, 0, 1], [x0 - x1 - 0.2, 0, 0]);
+		extrude(
+			b,
+			'skyRoof',
+			[
+				[0, 0],
+				[gw, 0],
+				[gw / 2, p.gableH]
+			],
+			[x1 + 0.2, ya, p.hallH],
+			[0, 1, 0],
+			[0, 0, 1],
+			[x0 - x1 - 0.2, 0, 0]
+		);
 		if (p.crowSteps)
 			for (let k = 0; k < p.steps; k++) {
 				const f = (k + 0.5) / p.steps;
 				const h = p.gableH * (1 - Math.abs(f * 2 - 1)) + 0.25;
 				const half = gw / p.steps / 2;
-				mm(b, 'skyRoof', x1 - 0.2, x1 + 0.35, ya + f * gw - half, ya + f * gw + half, p.caps ? p.hallH + Math.max(0, h - 0.9) : p.hallH, p.hallH + h);
+				mm(
+					b,
+					'skyRoof',
+					x1 - 0.2,
+					x1 + 0.35,
+					ya + f * gw - half,
+					ya + f * gw + half,
+					p.caps ? p.hallH + Math.max(0, h - 0.9) : p.hallH,
+					p.hallH + h
+				);
 			}
 	}
 	if (p.windows) {
@@ -155,11 +217,20 @@ function terraceCork(b: Build, p: Th18) {
 		mm(b, 'terrCharcoal', x0, x1, y0, y1, 0, 1.4);
 		mm(b, 'terrCream', x0, x1, y0, y1, 1.4, 2);
 		// scalloped band hint
-		for (let i = 0; i < 9; i++) mm(b, 'terrCharcoal', x1, x1 + 0.04, y0 + 0.35 + i * 0.66, y0 + 0.65 + i * 0.66, 1.25, 1.55);
+		for (let i = 0; i < 9; i++)
+			mm(b, 'terrCharcoal', x1, x1 + 0.04, y0 + 0.35 + i * 0.66, y0 + 0.65 + i * 0.66, 1.25, 1.55);
 		mm(b, 'plinthConcrete', x0, x1, y0, y1, 2, 2.5);
-		for (let i = 0; i <= 10; i++) rod(b, 'tube', [x1 - 0.1, y0 + (i * (y1 - y0)) / 10, 2.5], [x1 - 0.1, y0 + (i * (y1 - y0)) / 10, 3.5], 0.03);
+		for (let i = 0; i <= 10; i++)
+			rod(
+				b,
+				'tube',
+				[x1 - 0.1, y0 + (i * (y1 - y0)) / 10, 2.5],
+				[x1 - 0.1, y0 + (i * (y1 - y0)) / 10, 3.5],
+				0.03
+			);
 		rod(b, 'tube', [x1 - 0.1, y0, 3.5], [x1 - 0.1, y1, 3.5], 0.05);
-		for (let i = 0; i <= 6; i++) rod(b, 'tube', [x1 - 0.1 - i, y0 + 0.1, 2.5], [x1 - 0.1 - i, y0 + 0.1, 3.5], 0.03);
+		for (let i = 0; i <= 6; i++)
+			rod(b, 'tube', [x1 - 0.1 - i, y0 + 0.1, 2.5], [x1 - 0.1 - i, y0 + 0.1, 3.5], 0.03);
 		rod(b, 'tube', [x0 + 0.9, y0 + 0.1, 3.5], [x1 - 0.1, y0 + 0.1, 3.5], 0.05);
 	}
 	// Cantilevered cork box with a wrap ribbon window.
@@ -171,11 +242,13 @@ function terraceCork(b: Build, p: Th18) {
 	mm(b, 'cork', cx0, cx1, cy0, cy1, z, z + 2.9);
 	mm(b, 'pane', cx1 - 0.02, cx1 + 0.04, cy0 + 0.6, cy1 - 0.2, z + 0.5, z + 1.4);
 	mm(b, 'pane', cx0 + 0.6, cx1 + 0.04, cy0 - 0.04, cy0 + 0.02, z + 0.5, z + 1.4);
-	for (let i = 0; i < 12; i++) b.box('white', [cx1 + 0.05, cy0 + 0.6 + i * 0.5, z + 0.5], [0.04, 0.05, 0.9]);
+	for (let i = 0; i < 12; i++)
+		b.box('white', [cx1 + 0.05, cy0 + 0.6 + i * 0.5, z + 0.5], [0.04, 0.05, 0.9]);
 	mm(b, 'corkDark', cx0, cx1, cy0, cy1, z - 0.25, z);
 	// White core under the box (stair core).
 	mm(b, 'white', -2, 0.5, 9, 12, 2.5, z - 0.25);
-	if (p.strut && p.strutFront) rod(b, 'strut', [x1 - 1.6, 7.2, 2.5], [cx1 - 0.4, 9.8, z - 0.1], 0.22);
+	if (p.strut && p.strutFront)
+		rod(b, 'strut', [x1 - 1.6, 7.2, 2.5], [cx1 - 0.4, 9.8, z - 0.1], 0.22);
 	else if (p.strut) rod(b, 'strut', [1.2, 6, 2.5], [cx1 - 0.8, 7.5, z - 0.1], 0.2);
 }
 
@@ -190,7 +263,10 @@ function pergola(b: Build, p: Th18) {
 	}
 	// Two side legs (frames) striped vertically along x.
 	const m = Math.round((x1 - x0) / w);
-	for (const [ya, yb] of [[y0, y0 + 0.5], [y1 - 0.5, y1]] as const)
+	for (const [ya, yb] of [
+		[y0, y0 + 0.5],
+		[y1 - 0.5, y1]
+	] as const)
 		for (let i = 0; i < m; i++) {
 			const tone: Tone = i % 2 ? 'stripeW' : 'stripeB';
 			mm(b, tone, x0 + i * w, x0 + (i + 1) * w, ya, yb, 2.5, h);
@@ -201,15 +277,42 @@ function pergola(b: Build, p: Th18) {
 function trough(b: Build, p: Th18) {
 	const [x0, x1, y0, y1] = [p.troughX, p.troughX + 7.5, 13, 16];
 	mm(b, 'rust', x0, x1, y0, y1, 0, 0.4);
-	b.hexa('rust', [[x0, y1 - 0.4, 0], [x1, y1 - 0.4, 0], [x1, y1, 0], [x0, y1, 0], [x0, y1 - 0.4, 6.5], [x1, y1 - 0.4, 2.5], [x1, y1, 2.5], [x0, y1, 6.5]]);
-	b.hexa('rust', [[x0, y0, 0], [x0 + 0.4, y0, 0], [x0 + 0.4, y1, 0], [x0, y1, 0], [x0, y0, 6.5], [x0 + 0.4, y0, 6.5], [x0 + 0.4, y1, 6.5], [x0, y1, 6.5]]);
+	b.hexa('rust', [
+		[x0, y1 - 0.4, 0],
+		[x1, y1 - 0.4, 0],
+		[x1, y1, 0],
+		[x0, y1, 0],
+		[x0, y1 - 0.4, 6.5],
+		[x1, y1 - 0.4, 2.5],
+		[x1, y1, 2.5],
+		[x0, y1, 6.5]
+	]);
+	b.hexa('rust', [
+		[x0, y0, 0],
+		[x0 + 0.4, y0, 0],
+		[x0 + 0.4, y1, 0],
+		[x0, y1, 0],
+		[x0, y0, 6.5],
+		[x0 + 0.4, y0, 6.5],
+		[x0 + 0.4, y1, 6.5],
+		[x0, y1, 6.5]
+	]);
 }
 
 export function buildTh18(p: Th18): LabHouse {
 	const b = new Build();
 	if (p.grain) {
 		const g = { amount: p.grain, cellM: 0.08 };
-		for (const t of ['cork', 'corkDark', 'hallConcrete', 'plinthConcrete', 'rust', 'mustard', 'skyRoof', 'navyTower'] as const)
+		for (const t of [
+			'cork',
+			'corkDark',
+			'hallConcrete',
+			'plinthConcrete',
+			'rust',
+			'mustard',
+			'skyRoof',
+			'navyTower'
+		] as const)
 			b.grain[t] = { ...g, amount: t === 'cork' || t === 'corkDark' ? p.grain * 1.6 : p.grain };
 	}
 	b.ink = { color: '--lab-ink', width: 1, opacity: 0.35, hidden: 0 };

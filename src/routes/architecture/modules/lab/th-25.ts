@@ -92,16 +92,56 @@ function body(b: Builder, q: Th25) {
 	b.box(0, w, d - t, d, 0, h, C.sky);
 	b.box(0, t, 0, d, 0, h, C.sky);
 	// Front left pier with the diagonal jamb, lintel above the opening.
-	slab(b, [[0, 0], [q.jambLow, 0], [q.jambHigh, q.lintelZ], [0, q.lintelZ]], 0, t);
+	slab(
+		b,
+		[
+			[0, 0],
+			[q.jambLow, 0],
+			[q.jambHigh, q.lintelZ],
+			[0, q.lintelZ]
+		],
+		0,
+		t
+	);
 	const roofX = w * q.roofShare;
-	slab(b, [[0, q.lintelZ], [roofX + 1, q.lintelZ], [roofX + 1, h], [0, h]], 0, t);
+	slab(
+		b,
+		[
+			[0, q.lintelZ],
+			[roofX + 1, q.lintelZ],
+			[roofX + 1, h],
+			[0, h]
+		],
+		0,
+		t
+	);
 	// Steel lining on the diagonal jamb.
 	b.extrude(
-		[[q.jambLow, 0], [q.jambLow + 0.18, 0], [q.jambHigh + 0.18, q.lintelZ], [q.jambHigh, q.lintelZ]],
-		[0, t * 0.2, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0], t * 0.9, C.jamb
+		[
+			[q.jambLow, 0],
+			[q.jambLow + 0.18, 0],
+			[q.jambHigh + 0.18, q.lintelZ],
+			[q.jambHigh, q.lintelZ]
+		],
+		[0, t * 0.2, 0],
+		[1, 0, 0],
+		[0, 0, 1],
+		[0, 1, 0],
+		t * 0.9,
+		C.jamb
 	);
 	// Front right low wall with a sloped top.
-	slab(b, [[q.lowX, 0], [w, 0], [w, q.lowZ1], [q.lowX, q.lowZ0]], 0, t);
+	slab(
+		b,
+		[
+			[q.lowX, 0],
+			[w, 0],
+			[w, q.lowZ1],
+			[q.lowX, q.lowZ0]
+		],
+		0,
+		t
+	);
 	// Right wall with the box opening: below, above and behind the cork box.
 	const bz0 = q.boxZ;
 	const bz1 = q.boxZ + q.band + q.bandTop + q.ribbon;
@@ -145,7 +185,11 @@ function corkBox(b: Builder, q: Th25, top: number) {
 	return { x0, x1, y0, y1, top };
 }
 
-function steelwork(b: Builder, q: Th25, box: { x0: number; x1: number; y0: number; y1: number; top: number }) {
+function steelwork(
+	b: Builder,
+	q: Th25,
+	box: { x0: number; x1: number; y0: number; y1: number; top: number }
+) {
 	const by = q.d - q.wall * 2.2;
 	const bz = q.h - 0.35;
 	const xa = q.w * q.roofShare;
@@ -179,23 +223,159 @@ export const th25Variants: Record<string, Partial<Th25>> = {
 	v1a: { project: 4, roofShare: 0.6, bearing: 0.4 },
 	v1b: {},
 	v1c: { project: 7, boxD: 5, boxY: 2, h: 10 },
-	v1d: { jambLow: 3.2, jambHigh: 1.6, lintelZ: 7.6, roofShare: 0.45, bearing: 0.65, elevation: 0.38 },
+	v1d: {
+		jambLow: 3.2,
+		jambHigh: 1.6,
+		lintelZ: 7.6,
+		roofShare: 0.45,
+		bearing: 0.65,
+		elevation: 0.38
+	},
 	v1e: { w: 11, d: 9, h: 8.5, project: 6.5, band: 1.1, ribbon: 1.1, tieFrom: 0.85, tieTo: 0.35 },
 	// Wild: deep box, steep tie, low frame.
-	v1f: { h: 7.5, boxZ: 3.4, project: 8, boxD: 7, boxY: 0.8, tieFrom: 0.5, tieTo: 0.5, elevation: 0.45 },
+	v1f: {
+		h: 7.5,
+		boxZ: 3.4,
+		project: 8,
+		boxD: 7,
+		boxY: 0.8,
+		tieFrom: 0.5,
+		tieTo: 0.5,
+		elevation: 0.45
+	},
 	// Round 2: parents v1e (wide, thick bands) and v1b; lower camera, longer tie.
-	v2a: { w: 11, d: 9, h: 8.5, project: 6.5, band: 1.0, bandTop: 1.5, ribbon: 1.1, tieFrom: 0.8, tieTo: 0.45, bearing: 0.45, elevation: 0.24 },
+	v2a: {
+		w: 11,
+		d: 9,
+		h: 8.5,
+		project: 6.5,
+		band: 1.0,
+		bandTop: 1.5,
+		ribbon: 1.1,
+		tieFrom: 0.8,
+		tieTo: 0.45,
+		bearing: 0.45,
+		elevation: 0.24
+	},
 	v2b: { project: 7, boxZ: 4.6, bandTop: 1.4, tieTo: 0.4, bearing: 0.5, elevation: 0.26 },
-	v2c: { w: 11, d: 9, h: 8.5, project: 6.5, band: 1.0, bandTop: 1.5, ribbon: 1.1, roofShare: 0.55, lowZ1: 5.8, tieFrom: 0.7, tieTo: 0.5, bearing: 0.4, elevation: 0.22 },
+	v2c: {
+		w: 11,
+		d: 9,
+		h: 8.5,
+		project: 6.5,
+		band: 1.0,
+		bandTop: 1.5,
+		ribbon: 1.1,
+		roofShare: 0.55,
+		lowZ1: 5.8,
+		tieFrom: 0.7,
+		tieTo: 0.5,
+		bearing: 0.4,
+		elevation: 0.22
+	},
 	// Wild: a very long cork arm hung at its end from a short body.
-	v2d: { d: 8, project: 10, boxD: 5, bandTop: 1.3, tieFrom: 0.9, tieTo: 0.85, bearing: 0.5, elevation: 0.26 },
+	v2d: {
+		d: 8,
+		project: 10,
+		boxD: 5,
+		bandTop: 1.3,
+		tieFrom: 0.9,
+		tieTo: 0.85,
+		bearing: 0.5,
+		elevation: 0.26
+	},
 	// Round 3: parents v2a and v2c; taller frame and lower box so the tie drops steeply.
-	v3a: { w: 11, d: 10, h: 9.5, project: 6, boxZ: 4, band: 1.0, bandTop: 1.5, ribbon: 1.1, tieFrom: 0.85, tieTo: 0.4, bearing: 0.45, elevation: 0.24 },
-	v3b: { w: 11, d: 9, h: 9.5, project: 6.5, boxZ: 3.8, band: 1.0, bandTop: 1.5, ribbon: 1.1, roofShare: 0.55, lowZ1: 5.8, tieFrom: 0.7, tieTo: 0.5, bearing: 0.4, elevation: 0.22 },
-	v3c: { w: 11, d: 10, h: 9.5, project: 6, boxZ: 4, band: 1.0, bandTop: 1.5, ribbon: 1.1, tieFrom: 0.85, tieTo: 0.4, bearing: 0.6, elevation: 0.3 },
+	v3a: {
+		w: 11,
+		d: 10,
+		h: 9.5,
+		project: 6,
+		boxZ: 4,
+		band: 1.0,
+		bandTop: 1.5,
+		ribbon: 1.1,
+		tieFrom: 0.85,
+		tieTo: 0.4,
+		bearing: 0.45,
+		elevation: 0.24
+	},
+	v3b: {
+		w: 11,
+		d: 9,
+		h: 9.5,
+		project: 6.5,
+		boxZ: 3.8,
+		band: 1.0,
+		bandTop: 1.5,
+		ribbon: 1.1,
+		roofShare: 0.55,
+		lowZ1: 5.8,
+		tieFrom: 0.7,
+		tieTo: 0.5,
+		bearing: 0.4,
+		elevation: 0.22
+	},
+	v3c: {
+		w: 11,
+		d: 10,
+		h: 9.5,
+		project: 6,
+		boxZ: 4,
+		band: 1.0,
+		bandTop: 1.5,
+		ribbon: 1.1,
+		tieFrom: 0.85,
+		tieTo: 0.4,
+		bearing: 0.6,
+		elevation: 0.3
+	},
 	// Wild: wide open top (small roof), short box.
-	v3d: { w: 11, d: 10, h: 9.5, roofShare: 0.35, jambLow: 2.2, jambHigh: 1.6, project: 5, boxZ: 4, bandTop: 1.5, tieFrom: 0.6, tieTo: 0.5, bearing: 0.45, elevation: 0.28 },
+	v3d: {
+		w: 11,
+		d: 10,
+		h: 9.5,
+		roofShare: 0.35,
+		jambLow: 2.2,
+		jambHigh: 1.6,
+		project: 5,
+		boxZ: 4,
+		bandTop: 1.5,
+		tieFrom: 0.6,
+		tieTo: 0.5,
+		bearing: 0.45,
+		elevation: 0.28
+	},
 	// Round 4: parent v3b; a squarer frame, and a slightly more frontal view.
-	v4a: { w: 11, d: 9, h: 9.5, project: 6.5, boxZ: 3.8, band: 1.0, bandTop: 1.5, ribbon: 1.1, roofShare: 0.55, lowZ1: 5.8, tieFrom: 0.7, tieTo: 0.5, bearing: 0.35, elevation: 0.24 },
-	v4b: { w: 10, d: 10, h: 9.5, project: 6, boxZ: 3.8, band: 1.0, bandTop: 1.5, ribbon: 1.1, roofShare: 0.55, lowZ1: 5.8, tieFrom: 0.7, tieTo: 0.5, bearing: 0.42, elevation: 0.24 }
+	v4a: {
+		w: 11,
+		d: 9,
+		h: 9.5,
+		project: 6.5,
+		boxZ: 3.8,
+		band: 1.0,
+		bandTop: 1.5,
+		ribbon: 1.1,
+		roofShare: 0.55,
+		lowZ1: 5.8,
+		tieFrom: 0.7,
+		tieTo: 0.5,
+		bearing: 0.35,
+		elevation: 0.24
+	},
+	v4b: {
+		w: 10,
+		d: 10,
+		h: 9.5,
+		project: 6,
+		boxZ: 3.8,
+		band: 1.0,
+		bandTop: 1.5,
+		ribbon: 1.1,
+		roofShare: 0.55,
+		lowZ1: 5.8,
+		tieFrom: 0.7,
+		tieTo: 0.5,
+		bearing: 0.42,
+		elevation: 0.24
+	}
 };

@@ -3,42 +3,34 @@ import type { Drawable, Finish } from '$lib/scene/surface';
 import type { ViewFit } from '$lib/scene/stage';
 
 export type V3 = readonly [number, number, number];
-export type Tone = keyof typeof labTones;
+export type Tone =
+	| 'concrete'
+	| 'concreteDark'
+	| 'wood'
+	| 'white'
+	| 'solar'
+	| 'tube'
+	| 'orange'
+	| 'cobalt'
+	| 'teal'
+	| 'hedge'
+	| 'navy'
+	| 'sage'
+	| 'olive'
+	| 'butter'
+	| 'peach'
+	| 'terracotta'
+	| 'glass'
+	| 'paperWall'
+	| 'base'
+	| 'cyan'
+	| 'slate'
+	| 'mint'
+	| 'yellow'
+	| 'trunk'
+	| 'leaf'
+	| 'cream';
 export type LabHouse = Readonly<{ drawables: Drawable[]; fit: ViewFit; title: string }>;
-
-/** Lab colours, set as CSS custom properties on the stage wrapper. */
-export const labTones = {
-	concrete: '#d2cec6',
-	concreteDark: '#b9b4ab',
-	wood: '#d9b98a',
-	white: '#f4f2ee',
-	solar: '#2c3a5e',
-	tube: '#2a2a2c',
-	orange: '#ec6a2a',
-	cobalt: '#3443c9',
-	teal: '#3f9e9b',
-	hedge: '#4f8a3a',
-	navy: '#253c74',
-	sage: '#7fa264',
-	olive: '#6d9550',
-	butter: '#ecd774',
-	peach: '#e3aa9a',
-	terracotta: '#d3735c',
-	glass: '#a9c8e8',
-	paperWall: '#f1ede3',
-	base: '#e9e4d6',
-	cyan: '#55a9a8',
-	slate: '#4f6fa8',
-	mint: '#8ff0c8',
-	yellow: '#efce62',
-	trunk: '#8a6a4a',
-	leaf: '#7ba66a',
-	cream: '#efe4c4'
-} as const;
-
-export const labStyle = Object.entries(labTones)
-	.map(([key, value]) => `--lab-${key}: ${value}`)
-	.join('; ');
 
 export const deg = (value: number) => (value * Math.PI) / 180;
 const smooth = { creaseAngleRad: deg(40) };
@@ -61,7 +53,7 @@ export class Build {
 			finish,
 			...(finish === 'glass' ? { opacity: '--alpha-hull' } : {}),
 			...extra
-		} as Drawable);
+		});
 		return this;
 	}
 
