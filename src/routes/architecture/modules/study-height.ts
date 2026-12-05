@@ -1,7 +1,6 @@
 import type { GraphDoc } from '../../../lib/core/dataflow';
-import { required } from '../../../lib/core/invariant';
 import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
-import { architectureGraph } from '../../../lib/world/architecture-graph';
+import { readAddressStoreyCap } from '../../../lib/world/architecture-graph';
 import type { PlanInput } from '../../../lib/world/architecture-site';
 import { defaults } from '../../../config/module-study';
 import { studySizing } from './study-site';
@@ -9,30 +8,16 @@ import { studySizing } from './study-site';
 /** The storey cap of one address node, from its lattice and basement choice. */
 export type StoreyCap = (lattice: unknown, basement: boolean) => number;
 
-/** Tallest address space the cell budget allows for a plan, lattice and basement choice. The
- * cell count grows by the same number of cells with every storey, so two one-storey probes
- * measure it exactly: one without and one with the basement, which takes its share of the
- * budget first. Spatial lattices on a carrier hold thousands of cells per storey (GRID-5 keeps
- * them on every grid), so the study clamps their height instead of exhausting the browser's
- * memory. */
+/** Tallest address space the shared cell budget allows for the plan, lattice and basement. */
 export function readStoreyCap(input: PlanInput, lattice: AddressLatticeVariant, basement = false) {
-	const op = required(architectureGraph.get('address-space'), 'address-space operation');
-	const count = (below: boolean) => {
-		const probe = op.run(input, {
-			lattice,
-			sizing: studySizing,
-			storeys: defaults.minStoreys,
-			basement: below
-		});
-		return probe.ok ? probe.value.space.cells.length : undefined;
-	};
-	const above = count(false);
-	if (above === undefined) return defaults.maxStoreys;
-	const basementCells = basement ? (count(true) ?? above) - above : 0;
-	const perStorey = Math.max(1, above / defaults.minStoreys);
-	const cap = Math.floor((defaults.maxAddressCells - basementCells) / perStorey);
-	return Math.min(defaults.maxStoreys, Math.max(defaults.minStoreys, cap));
+	return Math.max(
+		defaults.minStoreys,
+		readAddressStoreyCap(input, { lattice, sizing: studySizing, basement }, studyAddressLimits) ??
+			defaults.maxStoreys
+	);
 }
+
+export const studyAddressLimits = { cells: defaults.maxAddressCells, storeys: defaults.maxStoreys };
 
 /** Storey caps on one plan, measured once per lattice and basement choice. An unknown lattice
  * keeps the full height; the address space reports it. */

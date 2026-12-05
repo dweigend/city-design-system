@@ -1,5 +1,9 @@
 import type { GraphDoc } from '../../../lib/core/dataflow';
-import { readEditedOccupancy, type OccupancyEdits } from '../../../lib/world/architecture-graph';
+import {
+	normalizeHouseSeed,
+	readEditedOccupancy,
+	type OccupancyEdits
+} from '../../../lib/world/architecture-graph';
 import { structuralSystems } from '../../../lib/world/architecture-structure';
 import {
 	latticeChoices,
@@ -18,12 +22,14 @@ import { readStudyDiagnostic } from './study-editor';
 import {
 	createStudyDoc,
 	readStudyParameters,
+	resetStudyGrowth,
 	setStudyParameter,
 	type StudyParameters
 } from './study-graph';
 import { createStudyRunner, readExecutionKey } from './study-runner';
 import { createStudyPlan, readStudySite } from './study-site';
 import { clampStudyStoreys, createStoreyCaps } from './study-height';
+import { generateStudyHouse } from './study-random-house';
 import { readStudyFocus } from './study-camera';
 import type { Bounds3 } from '../../../lib/core/geometry';
 
@@ -64,6 +70,15 @@ export class ModuleStudy {
 	subdivision = $state<ParcelSubdivision | 'none'>('none');
 	doc = $state.raw<GraphDoc>(this.#initialDoc);
 	readonly #runner = createStudyRunner();
+	#generated =
+		$state.raw<Readonly<{ house: ReturnType<typeof generateStudyHouse>; doc: GraphDoc }>>();
+	readonly #generatedPlan = $derived.by(() => {
+		const house = this.#generated?.house;
+		if (house?.grid === this.grid && house.subdivision === this.#planSubdivision) return house;
+	});
+	readonly #generatedSite = $derived.by(() =>
+		this.#generatedPlan?.lattice === this.lattice ? this.#generatedPlan : undefined
+	);
 	readonly #examples = new WeakMap<ArchitectureSite, ReturnType<typeof readStudyPreset>>();
 	#sessions = $state.raw<
 		Readonly<{
@@ -83,10 +98,17 @@ export class ModuleStudy {
 	);
 	readonly #plan = $derived({
 		revision: `${this.grid}/${this.#planSubdivision ?? 'none'}`,
-		value: createStudyPlan(this.grid, undefined, this.#planSubdivision)
+		value: this.#generatedPlan?.plan ?? createStudyPlan(this.grid, undefined, this.#planSubdivision)
 	});
 	/** Storey caps on this plan, measured once per lattice and basement choice. */
-	readonly #capOf = $derived(createStoreyCaps(this.#plan.value, choices.lattices));
+	readonly #capOf = $derived.by(() => {
+		const cap = createStoreyCaps(this.#plan.value, choices.lattices);
+		const generated = this.#generatedPlan;
+		return (lattice: unknown, basement: boolean) =>
+			generated && generated.lattice === lattice && generated.basement === basement
+				? generated.cap
+				: cap(lattice, basement);
+	});
 	/** Tallest address space the cell budget allows on this plan, lattice and basement. */
 	readonly storeyCap = $derived(this.#capOf(this.lattice, this.#requested.basement ?? false));
 	/** The document with every address node's height clamped to its cap. The stage, the
@@ -100,15 +122,25 @@ export class ModuleStudy {
 	readonly suggestions = $derived(this.parameters.suggestions);
 	readonly #steps = $derived(this.parameters.steps);
 	readonly canonicalDoc = $derived(
-		this.effectiveDoc === this.#initialDoc ? this.#initialDoc : createStudyDoc(this.parameters)
+		this.effectiveDoc === this.#initialDoc
+			? this.#initialDoc
+			: createStudyDoc(this.parameters, this.#generated?.house.growth)
 	);
 	readonly #canonical = $derived(
 		this.effectiveDoc === this.canonicalDoc ||
 			readExecutionKey(this.effectiveDoc) === readExecutionKey(this.canonicalDoc)
 	);
-	readonly #liveSite = $derived(
-		this.#runner.readSite(this.effectiveDoc, this.#plan, this.canonicalDoc)
-	);
+	readonly #liveSite = $derived.by(() => {
+		const house = this.#generatedSite;
+		if (
+			house &&
+			this.#canonical &&
+			house.storeys === this.parameters.storeys &&
+			house.basement === this.basement
+		)
+			return { ok: true as const, value: house.site };
+		return this.#runner.readSite(this.effectiveDoc, this.#plan, this.canonicalDoc);
+	});
 	readonly #rawSite = $derived.by(() => {
 		const addressed = this.#liveSite.ok
 			? this.#liveSite
@@ -122,9 +154,14 @@ export class ModuleStudy {
 	readonly #session = $derived(
 		this.#sessions?.key === this.#sessionKey ? this.#sessions[this.#mode] : undefined
 	);
-	readonly #edits = $derived(this.#session?.edits ?? emptyEdits);
+	readonly #generatedPreset = $derived.by(() => {
+		const house = this.#generatedSite;
+		const mode = house?.growth.steps ? 'grown' : 'manual';
+		if (mode === this.#mode) return house;
+	});
+	readonly #edits = $derived(this.#session?.edits ?? this.#generatedPreset?.edits ?? emptyEdits);
 	readonly #presetSite = $derived.by(() => {
-		if (this.#mode === 'grown') return undefined;
+		if (this.#mode === 'grown' || this.#generatedPreset) return undefined;
 		// The carrier preset contains only above-grade bays and has no placed connections.
 		if (
 			this.#canonical &&
@@ -154,7 +191,12 @@ export class ModuleStudy {
 		}
 		return preset;
 	});
-	readonly #preset = $derived(this.#presetData?.state ?? emptyState);
+	readonly #preset = $derived.by((): StudyState => {
+		const house = this.#generatedPreset;
+		return house
+			? { occupancy: house.base, placed: house.run.placed, counter: house.counter }
+			: (this.#presetData?.state ?? emptyState);
+	});
 	readonly #manualEdits = $derived(this.#mode === 'manual' ? this.#edits : emptyEdits);
 	readonly #growthEdits = $derived(this.#mode === 'grown' ? this.#edits : emptyEdits);
 	readonly #manualSeed = $derived(
@@ -183,10 +225,16 @@ export class ModuleStudy {
 			this.#manualSeed,
 			this.#growthEdits,
 			this.#steps,
-			presetBodies
+			presetBodies,
+			this.#generated?.house.growth
 		);
 	});
-	readonly #liveRun = $derived(this.#readRun(this.effectiveDoc));
+	readonly #liveRun = $derived.by(() => {
+		const generated = this.#generated;
+		if (this.effectiveDoc === generated?.doc && this.#generatedPreset && !this.#session)
+			return { ok: true as const, value: generated.house.run };
+		return this.#readRun(this.effectiveDoc);
+	});
 	readonly run = $derived.by(() => {
 		const evaluated = this.#liveRun.ok ? this.#liveRun : this.#readRun(this.canonicalDoc);
 		return evaluated.ok ? evaluated.value : undefined;
@@ -255,19 +303,63 @@ export class ModuleStudy {
 		};
 	}
 
+	get appliedSeed() {
+		return this.#generated?.house.seed;
+	}
+
+	generateHouse(seed: string) {
+		if (
+			this.#generated?.doc === this.doc &&
+			this.appliedSeed === normalizeHouseSeed(seed) &&
+			!this.#session
+		)
+			return;
+		const house = generateStudyHouse(seed);
+		const doc = createStudyDoc(
+			{
+				lattice: house.lattice,
+				storeys: house.storeys,
+				basement: house.basement,
+				steps: house.growth.steps,
+				suggestions: house.suggestions,
+				system: house.run.system
+			},
+			house.growth
+		);
+		this.#generated = { house, doc };
+		this.grid = house.grid;
+		this.subdivision = house.subdivision ?? 'none';
+		this.doc = doc;
+		this.#sessions = undefined;
+	}
+
 	reset() {
 		if (this.#sessions?.key !== this.#sessionKey) return;
 		this.#sessions = { ...this.#sessions, [this.#mode]: undefined };
 	}
 
+	#clearGeneratedPlan() {
+		const generated = this.#generated;
+		if (!generated) return;
+		this.#generated = undefined;
+		this.#sessions = undefined;
+		this.doc = resetStudyGrowth(this.doc);
+	}
+
 	setGrid(value: string | number) {
 		const next = planGridChoices.find((choice) => choice.id === value)?.id;
-		if (next) this.grid = next;
+		if (next && next !== this.grid) {
+			this.#clearGeneratedPlan();
+			this.grid = next;
+		}
 	}
 
 	setSubdivision(value: string | number) {
 		const next = subdivisions.find((choice) => choice === value);
-		if (next) this.subdivision = next;
+		if (next && next !== this.subdivision) {
+			this.#clearGeneratedPlan();
+			this.subdivision = next;
+		}
 	}
 
 	setParameter<K extends keyof StudyParameters>(key: K, value: StudyParameters[K]) {

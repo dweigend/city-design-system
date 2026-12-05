@@ -754,6 +754,32 @@
 		touch-action: manipulation;
 		-webkit-tap-highlight-color: transparent;
 	}
+	.control-text-field {
+		display: flex;
+		align-items: center;
+		min-inline-size: 0;
+		gap: var(--space-2);
+	}
+	.control-text-field > .label { flex: none; white-space: nowrap; }
+	.control-text-input {
+		inline-size: 100%;
+		min-inline-size: 0;
+		min-block-size: var(--ctl-m);
+		padding-inline: var(--space-2);
+		border: var(--hair) solid var(--ink);
+		border-radius: 0;
+		background: var(--paper);
+		color: var(--ink);
+		font-family: var(--font-mono);
+		font-size: 1rem;
+	}
+	.module-seed-controls {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.module-seed-controls .control { white-space: nowrap; }
 	.control-button { font-weight: 500; }
 	.control[data-size='s'] { --control-size: var(--ctl-s); }
 	.control[data-variant='primary'] { min-inline-size: 120px; }
@@ -1300,7 +1326,7 @@
 				var(--quick-room) - var(--landscape-frame-height) - env(safe-area-inset-bottom, 0px)
 			);
 		}
-		.demo-shell[data-quick] > .sidebar .control-switch-field { min-block-size: var(--ctl-touch); }
+		.demo-shell[data-quick] > .sidebar :is(.control-switch-field, .control-text-input) { min-block-size: var(--ctl-touch); }
 		.demo-shell[data-quick] > .sidebar .control-slider { block-size: var(--ctl-touch); }
 		.demo-shell[data-quick] > .sidebar .control-slider-thumb { inset-block-start: calc((var(--ctl-touch) - var(--space-3)) / 2); }
 		/* Fullscreen: the view shrinks to make room for the bar and, when open, the sheet below it. */

@@ -79,3 +79,19 @@ export {
 	/** Derives the foundation slots from the lowest occupied footprints. */
 	readFoundations
 } from './foundations';
+
+export {
+	/** Reads the above-grade storeys that fit an address budget. */
+	readAddressStoreyCap
+} from './address-budget';
+
+export {
+	/** Generates a detached house through the architecture graph operations. */
+	generateRandomHouse,
+	/** Maps decimal and text tokens to a reproducible 32-bit seed. */
+	normalizeHouseSeed,
+	/** The plan factory, dimensions and budget of the host sandbox. */
+	type RandomHouseOptions,
+	/** Address, graph inputs and evaluated load case of one generated house. */
+	type RandomHouse
+} from './random-house';

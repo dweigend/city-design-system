@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { encodeGraphDoc, readGraphDoc, type GraphDoc } from '../../../lib/core/dataflow';
-import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
+import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
 import { createExample } from './example';
 import { projectStudy } from './projection';
 import {
@@ -14,10 +14,13 @@ import {
 } from './study-editor';
 import {
 	createStudyDoc,
+	readPrimaryNode,
 	readStudyParameters,
+	resetStudyGrowth,
 	setStudyParameter,
 	type StudyParameters
 } from './study-graph';
+import { generateStudyHouse } from './study-random-house';
 import { createStudyRunner } from './study-runner';
 import { createSite, createStudyPlan, readStudySite } from './study-site';
 
@@ -154,5 +157,22 @@ test('an unbound input stays in the editor and can be wired again', () => {
 		id: 'placed',
 		kind: 'connection-specs',
 		to: { node: 'connect', port: 'placed' }
+	});
+});
+
+test('a generated tower graph stays serializable after changing its plan or subdivision', () => {
+	const { lattice, storeys, basement, growth, suggestions, run } = generateStudyHouse('15');
+	const generated = createStudyDoc(
+		{ lattice, storeys, basement, steps: growth.steps, suggestions, system: run.system },
+		growth
+	);
+	expect(readPrimaryNode(generated, 'steps')?.params).toHaveProperty('anchor', growth.anchor);
+	const changed = resetStudyGrowth(generated);
+	const read = readGraphDoc(JSON.parse(encodeGraphDoc(changed)));
+	expect(read.ok).toBe(true);
+	if (!read.ok) throw new Error(read.message);
+	expect(readPrimaryNode(read.value, 'steps')?.params).toEqual({
+		steps: growth.steps,
+		branchStoreys: defaults.growthBranchStoreys
 	});
 });

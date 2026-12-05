@@ -1,7 +1,10 @@
-import { defineSettings, settingValues } from '../setting';
+import { defineSettings, joinSettings, settingValues } from '../setting';
+import { randomHouseSettings } from './random-house';
+
+export { randomHouse } from './random-house';
 
 /** Bounds on the work requested by the core growth operation and the form of the grown tower. */
-export const settings = defineSettings({
+const growthSettings = defineSettings({
 	foundationDepthM: {
 		value: 0.65,
 		unit: 'm',
@@ -93,7 +96,8 @@ export const settings = defineSettings({
 	}
 });
 
-const values = settingValues(settings);
+export const settings = joinSettings(growthSettings, randomHouseSettings);
+const values = settingValues(growthSettings);
 export const growthStepRange = Object.freeze({ min: values.minSteps, max: values.maxSteps });
 
 /** Compact bearing pad below the lowest addressed storey, in meters (FORM-14). */

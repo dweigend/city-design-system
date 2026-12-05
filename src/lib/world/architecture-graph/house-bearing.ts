@@ -1,0 +1,103 @@
+import { randomHouse } from '../../../config/architecture-growth';
+import type { Random } from '../../core/random';
+import { readClusters } from '../../domain/address-space';
+import { readFoundationCaps, type Occupancy } from '../../domain/module-body';
+import type { ConnectionSpec } from '../../domain/module-connection';
+import type { ArchitectureSite } from '../architecture-site';
+import { readUnsupportedModules } from '../architecture-structure';
+import { growAlongAxisOp, type GrowthParameters, type OccupancyEdits } from './grow-along-axis';
+import { bearOp, connectOp, gravityOp } from './operations';
+import { createOccupiedSite } from './pipeline';
+
+type System = 'stack' | 'frame';
+
+function readStructure(
+	occupied: ReturnType<typeof createOccupiedSite>,
+	{ placed, connections }: ReturnType<typeof connectOp.run>['value'],
+	system: System
+) {
+	const { structureSite: site, occupancy } = occupied;
+	const bearing = bearOp.run({ site, connections }, { system });
+	if (!bearing.ok) throw new RangeError(bearing.message);
+	return {
+		...bearing.value,
+		system,
+		placed,
+		connections,
+		occupancy,
+		bodies: site.bodies,
+		gravity: gravityOp.run(bearing.value).value
+	};
+}
+
+function placeConnection(
+	site: ReturnType<typeof createOccupiedSite>['connectionSite'],
+	random: Random
+) {
+	if (random.number() >= randomHouse.placementChance) return [];
+	const { connections } = connectOp.run({ site, placed: [] }, { suggestions: true }).value;
+	const passages = connections.filter(({ fit }) => fit.role === 'passage');
+	const [chosen] = random.sample(passages.length ? passages : connections);
+	if (!chosen) return [];
+	return connectOp.run({ site, placed: [], ends: chosen.spec.ends }, { suggestions: false }).value
+		.placed;
+}
+
+function readGrowth(
+	site: ArchitectureSite,
+	base: Occupancy,
+	growth: GrowthParameters,
+	edits?: OccupancyEdits
+) {
+	const grown = growAlongAxisOp.run({ site, occupancy: base, edits }, growth);
+	if (!grown.ok) throw new RangeError(grown.message);
+	return grown.value;
+}
+
+/** Validates the occupied bodies and evaluates the preferred bearing system and connections. */
+export function readHouse(
+	site: ArchitectureSite,
+	state: Readonly<{ occupancy: Occupancy; counter: number }>,
+	growth: GrowthParameters,
+	view: Readonly<{ system: System; suggestions: boolean }>,
+	random: Random
+) {
+	let base = state.occupancy;
+	let edits: OccupancyEdits = new Map();
+	const fill = readGrowth(site, base, growth);
+	let occupied = createOccupiedSite({ site, occupancy: fill });
+
+	// A rigid body must reach the ground through occupied material or its bearings.
+	// In particular, a disconnected dock plate cannot stand on an otherwise empty frame.
+	const stack = readStructure(occupied, { placed: [], connections: [] }, 'stack');
+	const loose = readUnsupportedModules(stack.layout, stack.occupancy, stack.gravity);
+	if (loose.size) {
+		const supported = new Map([...fill].filter(([, owner]) => !loose.has(owner)));
+		if (growth.steps)
+			edits = new Map([...fill].flatMap(([cell]) => (supported.has(cell) ? [] : [[cell, null]])));
+		else base = supported;
+		occupied = createOccupiedSite({ site, occupancy: readGrowth(site, base, growth, edits) });
+	}
+	if (!occupied.occupancy.size) return;
+	if (
+		occupied.structureSite.bodies.some(
+			({ cells }) => readClusters(site.space, () => true, cells).length !== 1
+		)
+	)
+		return;
+	const placed: readonly ConnectionSpec[] = placeConnection(occupied.connectionSite, random);
+	const connections = connectOp.run({ site: occupied.connectionSite, placed }, view).value;
+	// Tree caps transfer load at points. The frame makes that load path visible (FORM-8).
+	const pointBearing = [...readFoundationCaps(occupied.structureSite.site)].some(
+		([upper, lower]) =>
+			occupied.occupancy.has(upper) && lower.some((cell) => occupied.occupancy.has(cell))
+	);
+	const system = pointBearing ? 'frame' : view.system;
+	const preferred = readStructure(occupied, connections, system);
+	const supported = (result: typeof preferred) =>
+		result.foundations.length && result.gravity.unsupported.length === 0;
+	if (supported(preferred)) return { base, edits, growth, run: preferred, counter: state.counter };
+	if (pointBearing) return;
+	const run = readStructure(occupied, connections, system === 'stack' ? 'frame' : 'stack');
+	if (supported(run)) return { base, edits, growth, run, counter: state.counter };
+}

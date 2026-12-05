@@ -4,6 +4,8 @@
 export { default as InspectorControls } from './InspectorControls.svelte';
 /** Document the same parameter metadata used by the inspector controls. */
 export { default as ParameterTable } from './ParameterTable.svelte';
+/** A labeled, editable single-line field for a primary inspector control. */
+export { default as TextInput } from './TextInput.svelte';
 export type {
 	/** Editable numeric, boolean or choice field with current value and change callback. */
 	InspectorControl,

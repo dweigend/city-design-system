@@ -3,7 +3,8 @@ import type { GraphEditorParameter } from '../../../lib/ui/graph-editor';
 import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
 import {
 	createArchitecturePipelineDoc,
-	growthStepRange
+	growthStepRange,
+	type GrowthParameters
 } from '../../../lib/world/architecture-graph';
 import { defaults } from '../../../config/module-study';
 import { studySizing } from './study-site';
@@ -29,17 +30,15 @@ export const parameterOps = Object.freeze({
 } as const);
 
 /** The canonical study pipeline with the given sidebar settings. */
-export function createStudyDoc({
-	lattice,
-	storeys,
-	basement = false,
-	steps,
-	suggestions,
-	system
-}: StudyParameters): GraphDoc {
+export function createStudyDoc(
+	{ lattice, storeys, basement = false, steps, suggestions, system }: StudyParameters,
+	{ branchStoreys, anchor }: Omit<GrowthParameters, 'steps'> = {
+		branchStoreys: defaults.growthBranchStoreys
+	}
+): GraphDoc {
 	return createArchitecturePipelineDoc({
 		addressSpace: { lattice, sizing: studySizing, storeys, basement },
-		growth: { steps, branchStoreys: defaults.growthBranchStoreys },
+		growth: { steps, branchStoreys, ...(anchor !== undefined && { anchor }) },
 		suggestions,
 		system
 	});
@@ -107,6 +106,19 @@ export function readPrimaryNode(doc: GraphDoc, key: keyof StudyParameters) {
 			: fed;
 	const feeding = doc.nodes.find((node) => node.id === source && node.op === op);
 	return feeding ?? doc.nodes.find((node) => node.op === op);
+}
+
+/** Resets the generated growth settings when the plan addresses change. */
+export function resetStudyGrowth(doc: GraphDoc): GraphDoc {
+	const node = readPrimaryNode(doc, 'steps');
+	if (!node) return doc;
+	const params = { ...record(node.params) };
+	delete params.anchor;
+	params.branchStoreys = defaults.growthBranchStoreys;
+	return {
+		...doc,
+		nodes: doc.nodes.map((entry) => (entry === node ? { ...node, params } : entry))
+	};
 }
 
 function readSetting(doc: GraphDoc, key: keyof StudyParameters): unknown {

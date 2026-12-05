@@ -2,12 +2,13 @@
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import type { View } from '$lib/scene/stage';
 	import type { GroundPointer } from '$lib/scene/stage-view';
+	import { normalizeHouseSeed } from '$lib/world/architecture-graph';
 	import { Button } from '$lib/ui/button';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { GraphDoc } from '$lib/core/dataflow';
 	import { Switch } from '$lib/ui/switch';
 	import { ToggleGroup } from '$lib/ui/toggle-group';
-	import { InspectorControls, type InspectorControl } from '$lib/ui/inspector';
+	import { InspectorControls, TextInput, type InspectorControl } from '$lib/ui/inspector';
 	import { defaults } from '../../../config/module-study';
 	import { structuralSystems } from '$lib/world/architecture-structure';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
@@ -28,6 +29,7 @@
 	const parameterChoices = { lattice: latticeItems, system: systemItems };
 	const study = new ModuleStudy();
 
+	let seed = $state('');
 	let tool = $state('module');
 	let guide = $state(false);
 	let view = $state<View>('iso');
@@ -57,6 +59,20 @@
 		projectStudy(study.site, study.current.state, studyView, study.run, study.geometry)
 	);
 	const fit = $derived(readStudyFit(study.focus));
+
+	function submitSeed(event: SubmitEvent) {
+		event.preventDefault();
+		if (seed.trim()) study.generateHouse(seed);
+	}
+
+	function randomize() {
+		const word = new Uint32Array(1);
+		const previous = normalizeHouseSeed(seed);
+		do crypto.getRandomValues(word);
+		while (word[0] === previous || word[0] === study.appliedSeed);
+		seed = String(word[0]);
+		study.generateHouse(seed);
+	}
 
 	function toggleGraph() {
 		panel = panel === 'graph' ? undefined : 'graph';
@@ -142,6 +158,10 @@
 		<IconButton icon="workflow" label="Graph" expanded={panel === 'graph'} onclick={toggleGraph} />
 	{/snippet}
 	{#snippet primary()}
+		<form class="module-seed-controls" onsubmit={submitSeed}>
+			<TextInput name="seed" label="Seed" value={seed} onInput={(value) => (seed = value)} />
+			<Button label="Random house" onclick={randomize} />
+		</form>
 		<div class="cluster sidebar-row">
 			<ToggleGroup label="Tool" items={toolItems} bind:value={tool} />
 			<ToggleGroup

@@ -4,6 +4,7 @@ import type { ConnectionSpec } from '../../../lib/domain/module-connection';
 import {
 	createOccupiedSite,
 	growAlongAxisOp,
+	type GrowthParameters,
 	type OccupancyEdits
 } from '../../../lib/world/architecture-graph';
 import type { ArchitectureSite } from '../../../lib/world/architecture-site';
@@ -34,12 +35,10 @@ export function readCanonicalOccupied(
 	occupancy: Occupancy,
 	edits: OccupancyEdits,
 	steps: number,
-	presetBodies?: readonly ModuleBody[]
+	presetBodies?: readonly ModuleBody[],
+	growth: Omit<GrowthParameters, 'steps'> = { branchStoreys: defaults.growthBranchStoreys }
 ) {
-	const grown = growAlongAxisOp.run(
-		{ site, occupancy, edits },
-		{ steps, branchStoreys: defaults.growthBranchStoreys }
-	);
+	const grown = growAlongAxisOp.run({ site, occupancy, edits }, { ...growth, steps });
 	return grown.ok ? createOccupiedSite({ site, occupancy: grown.value }, presetBodies) : undefined;
 }
 
