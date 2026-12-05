@@ -8,6 +8,7 @@ import type { TerrainSurfaceBound } from './terrain-bound';
 /** The movement roles supplied by the city adapter. */
 export type CityMovementKind = 'lane' | 'bridge-approach' | 'bridge' | 'stair' | 'station-dock';
 export type Link = MovementLink<CityMovementKind>;
+export type CommittedBridgeDecks = ReadonlyMap<string, Required<Pick<Link, 'via' | 'supports'>>>;
 
 export function link(
 	id: string,

@@ -72,6 +72,7 @@ export type {
 	CutPortRecord
 } from './body-model';
 
+/** Fill and setback parameters for a body's placement inside its occupied slots. */
 export type { BodyPlacementParameters } from './placement-types';
 
 export {
@@ -107,6 +108,7 @@ export {
 	readSinkFaces,
 	/** Closed convex material after cuts, in world metres. */
 	readSinkSolids,
+	/** Cuts a span landing into the named wall of a placed box body. */
 	clipBodyLanding,
 	/** Checks a sink's resolved volume against a nonparticipant. */
 	sinkCrossesBody,

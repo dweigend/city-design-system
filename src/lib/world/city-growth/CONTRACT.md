@@ -160,7 +160,8 @@ an editable sandbox document with baseline placements on the captured carrier an
 committed crossings. `stock` holds the exact dated geometry and addresses, including
 ground sculptures and rail infrastructure. The sandbox placement schema stores asset
 parameters and hosts. The paired stock inventory carries the dated storeys, foundations
-and civic works.
+and civic works. The sandbox movement graph uses the committed deck and bearings for
+each dated bridge, so its addressed walkway resolves on the original crossing.
 
 Use `readStock(document, host)` to look up the dated record behind an active baseline slot
 and `build(document, placement)` to project its exact geometry. Edited placements use the

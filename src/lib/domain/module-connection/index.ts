@@ -47,11 +47,18 @@ export type {
 } from './span';
 
 export {
+	/** Fits a deck, tube or stair between two ports or returns the rejection reason. */
 	fitBodySpan,
+	/** Checks that an end ring lies in a port plane and fits its opening. */
 	hasSpanPortFit,
+	/** Projects a point along the span axis onto a port plane. */
 	readSpanEnd,
+	/** Builds the oriented faces between matching span end rings. */
 	readSpanLoft,
+	/** Minimum, maximum, default and step for span reach in meters. */
 	spanReach,
+	/** Dimensions and tolerances for deck, tube and stair span stock. */
 	spanStock,
+	/** Checks whether two convex solids overlap beyond the span tolerance. */
 	hasSpanOverlap
 } from './span';

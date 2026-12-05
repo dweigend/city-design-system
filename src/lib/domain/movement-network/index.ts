@@ -167,4 +167,5 @@ export {
 	type StairRailSide
 } from './external-stair';
 
+/** Reads level tread segments in travel order at their walking surface elevations. */
 export { readStairTreads } from './stair';

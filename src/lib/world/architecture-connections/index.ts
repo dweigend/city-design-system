@@ -70,4 +70,11 @@ function connect(
 /** Fits placements and optional suggestions. Persist `placed` after changing occupancy. */
 export const architectureConnections = Object.freeze({ connect });
 
-export { readSpanCandidate, validateSpanSolid, buildBodySpan } from './body-span';
+export {
+	/** Selects the shortest eligible port pair with a clear span. */
+	readSpanCandidate,
+	/** Checks that all vertices of a span solid lie inside its face planes. */
+	validateSpanSolid,
+	/** Builds a fitted span and checks it against surrounding body material. */
+	buildBodySpan
+} from './body-span';

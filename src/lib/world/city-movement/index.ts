@@ -12,7 +12,14 @@ import { riverCityRecipe, type CityGrid, type CitySite, type PublicCrossing } fr
 import { defaults } from '../../../config/city-movement';
 import { columnClearance, occupiedClearance } from './clearance';
 import { groundLanes, groundSurvey } from './ground';
-import { link, raised, support, type Link, type CityMovementKind } from './links';
+import {
+	link,
+	raised,
+	support,
+	type CommittedBridgeDecks,
+	type Link,
+	type CityMovementKind
+} from './links';
 import { cityRail, type CityRailOptions } from './rail';
 import { stairSurvey } from './stairs';
 
@@ -27,6 +34,9 @@ export {
 
 /** City adapter kinds. Chapter views may attach their own presentation to them. */
 export type { CityMovementKind } from './links';
+
+/** Recorded interior deck points and bearings keyed by the selected crossing ID. */
+export type { CommittedBridgeDecks } from './links';
 
 /** Caller-selected rail survey origin, station catchment centres and terrain upper bounds. */
 export type { CityRailOptions } from './rail';
@@ -56,17 +66,19 @@ export function readCityRail(
 }
 
 /** Composes plan lanes, selected crossings and platform access into one graph.
- * Plan vertices retain ground/<plan-vertex> addresses, and portalNodeIds maps permanent entrances to graph nodes. */
+ * Plan vertices retain ground/<plan-vertex> addresses, and portalNodeIds maps permanent entrances to graph nodes.
+ * Dated stock can supply committed deck geometry for selected crossings. */
 export function readCityMovement(
 	site: CitySite,
 	layout: CityGrid,
 	columns: readonly CityColumn[],
 	rail?: ReturnType<typeof readCityRail>,
 	occupied?: readonly RailObstacle[],
-	publicCrossing?: PublicCrossing
+	publicCrossing?: PublicCrossing,
+	committedBridges?: CommittedBridgeDecks
 ) {
 	const { levelHeightM } = site.recipe ?? riverCityRecipe;
-	const ground = groundLanes(site, layout, publicCrossing);
+	const ground = groundLanes(site, layout, publicCrossing, committedBridges);
 	const clearColumns = occupied
 		? occupiedClearance(() => occupied)
 		: columnClearance(columns, layout.datumZ, levelHeightM);

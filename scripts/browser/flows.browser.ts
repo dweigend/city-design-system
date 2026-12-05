@@ -2566,7 +2566,8 @@ journeys('saves the default town with engine-portable revisions', async ({ page 
 	const saved = await saveSandbox(page, 'sandbox.json');
 	expect(JSON.parse(await readFile(saved, 'utf8')).world).toMatchObject({
 		terrainRevision: '["valley",4,1201,{"sinuosity":1.15,"relief":0,"runoff":1}]',
-		topologyRevision: 'd3105d77feae7d2f',
+		// 07d7b48e removes crossings whose decks cannot be certified against the terrain.
+		topologyRevision: 'baa92bce668dc708',
 		registryRevision: 'city-assets/4'
 	});
 });

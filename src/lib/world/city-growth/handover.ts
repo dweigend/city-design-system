@@ -9,6 +9,7 @@ import {
 	type StockEdit
 } from '../../domain/sandbox-document';
 import type { HostAddress } from '../asset-registry';
+import type { CommittedBridgeDecks } from '../city-movement';
 import { createSandboxWorld } from '../sandbox-world';
 import type { GrowthCarrier } from './carrier';
 import { freezeGeometry } from './infrastructure';
@@ -157,6 +158,22 @@ function readSavedStockCount(serializedSandbox: string): number {
 	return Array.isArray(parsed.stock) ? parsed.stock.length : -1;
 }
 
+function readCommittedBridges(crossings: CityGrowthSnapshot['crossings']): CommittedBridgeDecks {
+	return new Map(
+		crossings.map(({ crossing, parts }) => {
+			const deck = parts.filter(({ kind }) => kind === 'deck');
+			const bearings = parts.filter(({ kind }) => kind === 'bearing');
+			return [
+				crossing.id,
+				{
+					via: deck.slice(0, -1).map(({ points }) => points[1]),
+					supports: bearings.map(({ points: [base, top] }) => ({ base, top }))
+				}
+			];
+		})
+	);
+}
+
 export function createHandover(carrier: GrowthCarrier, snapshot: CityGrowthSnapshot, seed: number) {
 	const { site, layout, parcelPlan, columns, terrainRevision: revision } = carrier;
 	if (
@@ -174,7 +191,11 @@ export function createHandover(carrier: GrowthCarrier, snapshot: CityGrowthSnaps
 		revision,
 		undefined,
 		undefined,
-		{ holdings: readCommittedHoldings(parcelPlan, snapshot), allowGroundHosts: true }
+		{
+			holdings: readCommittedHoldings(parcelPlan, snapshot),
+			allowGroundHosts: true,
+			committedBridges: readCommittedBridges(snapshot.crossings)
+		}
 	);
 	const { year, datumZ, lanes, crossings, squares, rail, stations, retiredBuildings } = snapshot;
 	const stock = Object.freeze({

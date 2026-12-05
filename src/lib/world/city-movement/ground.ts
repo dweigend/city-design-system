@@ -5,7 +5,7 @@ import { planEdges } from '../../domain/terrain-grid';
 import { readCityParcels, type CityGrid, type CitySite, type PublicCrossing } from '../city-site';
 import { parcelClearance } from './parcel-clearance';
 import { connectLane, drape } from './lane-links';
-import { link, type Link } from './links';
+import { link, type CommittedBridgeDecks, type Link } from './links';
 import { createCityBridge } from './bridge';
 
 const groundId = (id: string) => 'ground/' + id;
@@ -28,7 +28,12 @@ export function groundSurvey(site: CitySite, layout: CityGrid) {
 	return { nodes, edges, clear, holdings };
 }
 
-export function groundLanes(site: CitySite, layout: CityGrid, publicCrossing?: PublicCrossing) {
+export function groundLanes(
+	site: CitySite,
+	layout: CityGrid,
+	publicCrossing?: PublicCrossing,
+	committedBridges?: CommittedBridgeDecks
+) {
 	const { plan, selectedCrossings } = layout;
 	const { nodes, clear, holdings } = groundSurvey(site, layout);
 	const portalNodeIds = new Map<string, string>();
@@ -60,6 +65,11 @@ export function groundLanes(site: CitySite, layout: CityGrid, publicCrossing?: P
 	} of selectedCrossings) {
 		const from = node(first.nodeId);
 		const to = node(last.nodeId);
+		const committed = committedBridges?.get(id);
+		if (committed) {
+			links.push(link('bridge/' + id, 'bridge', from, to, committed.via, committed.supports));
+			continue;
+		}
 		const via = span
 			? []
 			: path.nodeIds.slice(1, -1).map((id) => required(points.get(id), 'bridge node'));

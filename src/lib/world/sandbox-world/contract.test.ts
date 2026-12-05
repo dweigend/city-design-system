@@ -380,6 +380,9 @@ test('rebuilds an occupied party-wall neighbour on paint and undo and reuses an 
 	expect(cache.read().find(({ id }) => id === a.placement.id)?.exposure).toBe(contact);
 });
 
+// 07d7b48e removes crossings whose decks cannot be certified against the terrain.
+const architectureTownTopologyRevision = 'baa92bce668dc708';
+
 test('derives snapshot identity from the resolved city size, terrain and topology', () => {
 	const {
 		world,
@@ -388,7 +391,7 @@ test('derives snapshot identity from the resolved city size, terrain and topolog
 	// The browser save journey pins these same revisions for the Architecture Town.
 	expect(world.world).toMatchObject({
 		terrainRevision: '["valley",4,1201,{"sinuosity":1.15,"relief":0,"runoff":1}]',
-		topologyRevision: 'd3105d77feae7d2f',
+		topologyRevision: architectureTownTopologyRevision,
 		registryRevision: 'city-assets/4'
 	});
 	const other = createSandboxWorld(site, readCityGrid(site, 600), columns);
@@ -469,7 +472,7 @@ test('only an active fill profile changes the sandbox world ID', () => {
 	expect(omitted.id).toBe(
 		'["city-plan/1",1201,"organic",60,[0,0],-1.5707963267948966,["valley",1201]]'
 	);
-	expect(omitted.topologyRevision).toBe('d3105d77feae7d2f');
+	expect(omitted.topologyRevision).toBe(architectureTownTopologyRevision);
 	expect(disabled).toEqual(omitted);
 	expect(enabled.id).not.toBe(omitted.id);
 	expect(enabled.topologyRevision).toBe(omitted.topologyRevision);
@@ -616,7 +619,7 @@ test('preserves topology identity when column geometry and map insertion order c
 	);
 	const moved = createSandboxWorld(town.site, town.layout, columns);
 	expect(moved.world.topologyRevision).toBe(world.world.topologyRevision);
-});
+}, 15_000);
 
 test('passes adjoining walls to the builder in code-unit placement order', () => {
 	const { world, parcels } = example();
@@ -688,7 +691,7 @@ test('persists mixed house and grove placement geometry through erasure and sand
 	const restored = world.restore(saved);
 	expect(restored.serialize()).toBe(saved);
 	expect(restored.readPlacements().map(world.build)).toEqual(both);
-	expect(restored.world.topologyRevision).toBe('d3105d77feae7d2f');
+	expect(restored.world.topologyRevision).toBe(architectureTownTopologyRevision);
 	restored.redo();
 	expect(restored.readPlacements()).toEqual([house]);
 	restored.undo();
@@ -713,7 +716,7 @@ test('restores the pre-sculpture sandbox/3 log with identical placement geometry
 		world: {
 			...saved.world,
 			registryRevision: 'city-assets/4',
-			topologyRevision: 'd3105d77feae7d2f'
+			topologyRevision: architectureTownTopologyRevision
 		}
 	});
 

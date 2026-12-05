@@ -30,7 +30,7 @@ import {
 	type CityAssetHost,
 	type HostAddress
 } from '../asset-registry';
-import { readCityMovement } from '../city-movement';
+import { readCityMovement, type CommittedBridgeDecks } from '../city-movement';
 import {
 	createCityVerticalRecipe,
 	readCityParcels,
@@ -99,10 +99,11 @@ function snapshotColumns(columns: ReadonlyMap<string, CityColumn>) {
 	return snapshot;
 }
 
-/** Optional snapshot overrides used by dated growth handovers with split parcels or ground landmarks. */
+/** Optional snapshot overrides for dated parcels, ground landmarks and committed bridge decks. */
 export type SandboxWorldOverrides = Readonly<{
 	holdings?: ParcelPlan;
 	allowGroundHosts?: boolean;
+	committedBridges?: CommittedBridgeDecks;
 }>;
 
 /** Indexes the supplied city's private parcels and ground movement edges.
@@ -151,7 +152,15 @@ export function createSandboxWorld(
 		([x, y]) => site.sampleGround(x, y).height,
 		recipe
 	);
-	const movement = readCityMovement(site, layout, []);
+	const movement = readCityMovement(
+		site,
+		layout,
+		[],
+		undefined,
+		undefined,
+		undefined,
+		overrides?.committedBridges
+	);
 	const edges = new Map(movement.network.edges.map((edge) => [edge.id, edge]));
 	const { identity, unprogrammedWorldId } = readSandboxIdentity(
 		site,

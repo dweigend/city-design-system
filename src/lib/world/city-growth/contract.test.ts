@@ -894,6 +894,21 @@ describe('crossings, station centers and the 2030 stock town', () => {
 		expect(landmark.object.anchors[0].position).toEqual(landmark.anchor);
 	}, 30_000);
 
+	test('uses the committed bridge deck and bearings for sandbox graph-edge hosts', () => {
+		const run = advanceCityGrowth(createCityGrowth(riverSite(), riverRecipe, seed), 2030);
+		const { crossing, parts } = required(readCitySnapshot(run).crossings[0], 'committed bridge');
+		const host = { kind: 'graph-edge', id: 'bridge/' + crossing.id } as const;
+		const deck = parts.filter(({ kind }) => kind === 'deck');
+		const bearings = parts.filter(({ kind }) => kind === 'bearing');
+		const { world } = createSandboxHandover(run);
+
+		expect(world.resolveHost(host)).toEqual({
+			...host,
+			points: [deck[0].points[0], ...deck.map(({ points }) => points[1])],
+			supports: bearings.map(({ points: [base, top] }) => ({ base, top }))
+		});
+	}, 30_000);
+
 	test('round-trips dated occupancy and addressed public stock through the sandbox world', () => {
 		const initial = createCityGrowth(riverSite(), riverRecipe, seed);
 		expect(() => createSandboxHandover(initial)).toThrow(RangeError);
