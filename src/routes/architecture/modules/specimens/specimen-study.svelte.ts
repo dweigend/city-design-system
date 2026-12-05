@@ -41,23 +41,32 @@ function readSpecimenFocus(
 export class SpecimenStudy {
 	readonly specimen: StudySpecimen;
 	readonly canonicalDoc: GraphDoc;
-	readonly #prepared: ReturnType<typeof prepareSpecimen>;
+	readonly #prepared: ReturnType<typeof prepareSpecimen> | undefined;
+	readonly #custom: ReturnType<NonNullable<StudySpecimen['custom']>> | undefined;
 	doc = $state.raw<GraphDoc>() as GraphDoc;
 	#lastGood: SpecimenRun | undefined;
-	readonly #outcome = $derived.by(() => this.#prepared.evaluate(this.doc));
+	readonly #outcome = $derived.by(() => this.#prepared?.evaluate(this.doc));
 
 	constructor(specimen: StudySpecimen) {
 		this.specimen = specimen;
-		this.#prepared = prepareSpecimen(specimen);
-		this.canonicalDoc = this.#prepared.doc;
+		this.#custom = specimen.custom?.();
+		this.#prepared = this.#custom ? undefined : prepareSpecimen(specimen);
+		this.canonicalDoc = this.#prepared?.doc ?? {
+			format: 'dataflow/1',
+			nodes: [],
+			edges: [],
+			outputs: {}
+		};
 		this.doc = this.canonicalDoc;
 	}
 
 	readonly run = $derived.by(() => {
-		if (this.#outcome.ok) this.#lastGood = this.#outcome.value;
+		if (this.#outcome?.ok) this.#lastGood = this.#outcome.value;
 		return this.#lastGood;
 	});
-	readonly diagnostics = $derived(this.#outcome.ok ? [] : [readStudyDiagnostic(this.#outcome)]);
+	readonly diagnostics = $derived(
+		this.#outcome && !this.#outcome.ok ? [readStudyDiagnostic(this.#outcome)] : []
+	);
 	readonly #stairNode = $derived(this.doc.nodes.find(({ op }) => op === stairNode));
 	readonly hasStairControls = $derived(this.#stairNode !== undefined);
 	readonly #stair = $derived(record(this.#stairNode?.params));
@@ -67,6 +76,7 @@ export class SpecimenStudy {
 
 	readonly #view: StudyView = { system: 'stack', suggestions: false, guide: false };
 	readonly drawables = $derived.by((): Drawable[] => {
+		if (this.#custom) return [...this.#custom.drawables];
 		const run = this.run;
 		if (!run) return [];
 		const { site, occupancy, placed } = run;
@@ -85,8 +95,11 @@ export class SpecimenStudy {
 	#focus: Bounds3 | undefined;
 	readonly fit = $derived.by((): ViewFit => {
 		const run = this.run;
-		const { site, occupancy } = run ?? this.#prepared;
-		const massing = readStudyFocus(site, occupancy, run?.foundations);
+		const prepared = this.#prepared;
+		const massing = this.#custom
+			? this.#custom.focus
+			: prepared &&
+				readStudyFocus((run ?? prepared).site, (run ?? prepared).occupancy, run?.foundations);
 		const next = readSpecimenFocus(this.specimen, massing, run);
 		if (JSON.stringify(next) !== JSON.stringify(this.#focus)) this.#focus = next;
 		const { bearingRad, elevationRad, fill, zoom } = this.specimen.camera;

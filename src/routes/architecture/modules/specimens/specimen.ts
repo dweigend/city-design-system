@@ -1,5 +1,5 @@
 import type { GraphDoc } from '../../../../lib/core/dataflow';
-import { readVertexMean } from '../../../../lib/core/geometry';
+import { readVertexMean, type Bounds3 } from '../../../../lib/core/geometry';
 import { required } from '../../../../lib/core/invariant';
 import { readBayCells, type CellRef } from '../../../../lib/domain/address-space';
 import type { Parcel } from '../../../../lib/domain/cell-space';
@@ -11,6 +11,7 @@ import {
 	type PortRef
 } from '../../../../lib/domain/module-body';
 import { TerrainGrid } from '../../../../lib/domain/terrain-grid';
+import type { Drawable } from '../../../../lib/scene/surface';
 import {
 	createArchitecturePipelineDoc,
 	type ExternalStairParameters,
@@ -66,6 +67,8 @@ export type StudySpecimen = Readonly<{
 		zoom: number;
 		marginM: number;
 	}>;
+	/** Lab shortcut: hand-built drawables that bypass the pipeline, with an optional focus box. */
+	readonly custom?: () => Readonly<{ drawables: readonly Drawable[]; focus?: Bounds3 }>;
 }>;
 
 const parcelId = 'specimen';
