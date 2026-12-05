@@ -11,6 +11,8 @@ import {
 	architecturePipelineRegistry,
 	createArchitectureGraphEvaluator,
 	createBodyPlacementDoc,
+	editBodyPlacementDoc,
+	readBodyPlacementEdit,
 	readArchitectureGraph,
 	type BodyModelGeometry
 } from './index';
@@ -184,4 +186,89 @@ test('clearing placements keeps a live geometry source for a downstream consumer
 	const geometry = result.value.outputs.exportGeometry as BodyModelGeometry;
 	expect(result.value.outputs.faceCount).toBe(geometry.faces.length);
 	expect(geometry.faces.length).toBeGreaterThan(0);
+});
+
+test('parallel placements of m1 are rejected before either writer runs', () => {
+	const { doc, options } = readExample();
+	const placed = createBodyPlacementDoc(doc, [partial]);
+	const first = required(
+		placed.nodes.find(({ op }) => op === 'body-placement'),
+		'placement'
+	);
+	const incoming = required(
+		placed.edges.find(({ to }) => to.node === first.id),
+		'state wire'
+	);
+	const second = { ...first, id: 'parallel-placement' };
+	const fork = {
+		...placed,
+		nodes: [...placed.nodes, second],
+		edges: [
+			...placed.edges,
+			{ ...incoming, id: second.id, to: { ...incoming.to, node: second.id } }
+		],
+		outputs: {
+			...placed.outputs,
+			firstState: { node: first.id, port: 'state' },
+			secondState: { node: second.id, port: 'state' }
+		}
+	};
+	const conflict = {
+		code: 'invalid-parameters',
+		nodeId: second.id,
+		message: `Unordered body writers ${first.id} and ${second.id} for m1`
+	};
+	const evaluator = createArchitectureGraphEvaluator();
+	expect(evaluator.evaluateGraph(fork, options)).toMatchObject({ ok: false, ...conflict });
+	expect(evaluator.advanceGraph(fork, { stepLimit: 0, sliceSteps: 1 }, options)).toMatchObject({
+		status: 'error',
+		...conflict
+	});
+	const independent = {
+		...fork,
+		nodes: fork.nodes.map((entry) =>
+			entry === second
+				? { ...second, params: { ...identity, body: 'm2', version: 'body-model/1' } }
+				: entry
+		)
+	};
+	expect(evaluator.evaluateGraph(independent, options).ok).toBe(true);
+});
+
+test('editing a shared frame changes only the addressed body', () => {
+	const { doc, options } = readExample();
+	const frame = {
+		frame: 'shared',
+		parent: 'world',
+		pivotM: [0, 0, 0],
+		offsetM: [0, 0, 0],
+		yawRad: 0.1
+	} as const;
+	const before = createBodyPlacementDoc(
+		doc,
+		[
+			{ ...identity, frame: frame.frame },
+			{ ...identity, body: 'm2', frame: frame.frame }
+		],
+		[frame]
+	);
+	const after = editBodyPlacementDoc(
+		before,
+		'm1',
+		{ frame: frame.frame },
+		{
+			...frame,
+			yawRad: 0.2
+		}
+	);
+	const readBodies = (input: typeof doc) => {
+		const result = readArchitectureGraph(input, options);
+		if (!result.ok) throw new Error(result.message);
+		return result.value.outputs.bodies as readonly ModuleBody[];
+	};
+	expect(readBodies(after).find(({ id }) => id === 'm2')).toEqual(
+		readBodies(before).find(({ id }) => id === 'm2')
+	);
+	expect(readBodies(after).find(({ id }) => id === 'm1')?.placement?.frame).not.toBe(frame.frame);
+	expect(readBodyPlacementEdit(after, 'm1').frame?.yawRad).toBe(0.2);
 });

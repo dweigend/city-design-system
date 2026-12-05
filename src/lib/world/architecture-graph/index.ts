@@ -148,7 +148,11 @@ export type {
 
 export {
 	/** Wires explicit body placements into the shared pipeline. */
-	createBodyPlacementDoc
+	createBodyPlacementDoc,
+	/** Applies an inspector edit without rebuilding the published state chain. */
+	editBodyPlacementDoc,
+	/** Reads the placement and frame overrides that feed body publication. */
+	readBodyPlacementEdit
 } from './placement-doc';
 
 export {

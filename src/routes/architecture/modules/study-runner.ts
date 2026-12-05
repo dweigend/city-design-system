@@ -21,6 +21,7 @@ type StudyResult = StudyRun &
 		occupancy: Occupancy;
 		placed: readonly ConnectionSpec[];
 		bodies?: readonly ModuleBody[];
+		graphNodes?: Readonly<Record<string, unknown>>;
 	}>;
 
 /** The port kind each study output must carry, so a rewired output cannot reach the projection
@@ -42,10 +43,6 @@ const outputKinds = Object.freeze({
 	docks: 'dock-bearings'
 });
 const studyOutputs = ['connections', 'layout', 'graph', 'loads', 'gravity'] as const;
-
-function record(value: unknown): Readonly<Record<string, unknown>> {
-	return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-}
 
 /** The nodes that feed one named output, with only their wires and inputs. */
 export function readUpstreamDoc(doc: GraphDoc, output: string): GraphDoc | undefined {
@@ -189,7 +186,7 @@ export function createStudyRunner() {
 
 	function evaluate(doc: GraphDoc, bindings: Readonly<Record<string, StudyBinding>>) {
 		const result = evaluator.evaluateGraph(doc, { inputs: bound(doc, bindings) });
-		return result.ok ? { ok: true as const, value: record(result.value.outputs) } : result;
+		return result.ok ? { ok: true as const, value: result.value } : result;
 	}
 
 	return {
@@ -213,7 +210,9 @@ export function createStudyRunner() {
 				const direct = canonical && readCanonicalSite(upstream, canonical, plan, addressSite);
 				if (direct) return direct;
 				const outcome = evaluate(upstream, { plan });
-				return outcome.ok ? { ok: true, value: outcome.value.site as ArchitectureSite } : outcome;
+				return outcome.ok
+					? { ok: true, value: outcome.value.outputs.site as ArchitectureSite }
+					: outcome;
 			});
 		},
 		/** Evaluates the whole pipeline over the plan, occupancy and placements. */
@@ -229,14 +228,16 @@ export function createStudyRunner() {
 				if (canonical) return { ok: true, value: canonical };
 				const outcome = evaluate(doc, bindings);
 				if (!outcome.ok) return outcome;
-				const missing = studyOutputs.filter((name) => !(name in outcome.value));
+				const { outputs, nodes } = outcome.value;
+				const missing = studyOutputs.filter((name) => !(name in outputs));
 				if (missing.length) return invalid(`Expected the outputs ${missing.join(', ')}`);
 				return {
 					ok: true,
 					value: {
-						...(outcome.value as unknown as StudyRun),
-						occupancy: (outcome.value.occupancy ?? bindings.occupancy.value) as Occupancy,
-						placed: (outcome.value.placed ?? bindings.placed.value) as readonly ConnectionSpec[]
+						...(outputs as unknown as StudyRun),
+						graphNodes: nodes,
+						occupancy: (outputs.occupancy ?? bindings.occupancy.value) as Occupancy,
+						placed: (outputs.placed ?? bindings.placed.value) as readonly ConnectionSpec[]
 					}
 				};
 			});

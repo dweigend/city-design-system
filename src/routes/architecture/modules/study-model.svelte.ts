@@ -9,6 +9,8 @@ import {
 	readHouseSeed,
 	readEditedOccupancy,
 	createBodyPlacementDoc,
+	editBodyPlacementDoc,
+	readBodyPlacementEdit,
 	type BodyModelNode,
 	type OccupancyEdits
 } from '../../../lib/world/architecture-graph';
@@ -302,16 +304,28 @@ export class ModuleStudy {
 	});
 
 	readonly bodyId = $derived(this.current.selected ?? this.geometry.bodies[0]?.id);
-	readonly bodyShape = $derived(
-		readPlacements(this.doc).find(({ body }) => body === this.bodyId) ?? bodyPlacementDefaults
+	readonly #graphNodes = $derived.by(() => {
+		const run = this.#liveRun;
+		return run.ok && 'graphNodes' in run.value ? run.value.graphNodes : undefined;
+	});
+	readonly #bodyEdit = $derived(
+		this.bodyId === undefined
+			? undefined
+			: readBodyPlacementEdit(this.doc, this.bodyId, this.#graphNodes)
 	);
-
-	readonly bodyFrame = $derived(
-		readFrames(this.doc).find(({ frame }) => frame === this.bodyShape.frame)
-	);
+	readonly bodyShape = $derived(this.#bodyEdit?.placement ?? bodyPlacementDefaults);
+	readonly bodyFrame = $derived(this.#bodyEdit?.frame);
 
 	setBodyShape(shape: Pick<BodyPlacementParameters, 'fill' | 'setbackM'>) {
-		this.#setBodyPlacement(shape, readFrames(this.doc));
+		const id = this.bodyId;
+		if (id === undefined) return;
+		const setbackChanged = shape.setbackM !== this.bodyShape.setbackM;
+		const fillChanged = shape.fill.some((ratio, axis) => ratio !== this.bodyShape.fill[axis]);
+		if (!setbackChanged && !fillChanged) return;
+		this.doc = editBodyPlacementDoc(this.doc, id, {
+			...(setbackChanged && { setbackM: shape.setbackM }),
+			...(fillChanged && { fill: shape.fill })
+		});
 	}
 
 	setBodyFrame(change: Partial<Pick<BodyFrameParameters, 'offsetM' | 'yawRad'>>) {
@@ -325,38 +339,20 @@ export class ModuleStudy {
 			yawRad: worldBodyFrame.yawRad
 		};
 		const next = { ...editable, ...change };
-		const frames = readFrames(this.doc);
-		const index = frames.findIndex(({ frame }) => frame === next.frame);
-		if (index < 0) frames.push(next);
-		else frames[index] = next;
 		const identity =
 			next.frame === editFrameId(body.id) &&
 			next.yawRad === worldBodyFrame.yawRad &&
 			next.offsetM.every((value) => value === 0);
-		this.#setBodyPlacement({ frame: identity ? worldBodyFrame.frame : next.frame }, frames);
+		if (identity && !this.bodyFrame) return;
+		this.doc = editBodyPlacementDoc(
+			this.doc,
+			body.id,
+			{ frame: identity ? worldBodyFrame.frame : next.frame },
+			identity ? undefined : next,
+			this.#graphNodes
+		);
 	}
 
-	#setBodyPlacement(
-		shape: Partial<BodyPlacementParameters>,
-		frames: readonly BodyFrameParameters[]
-	) {
-		const body = this.bodyId;
-		if (body === undefined) return;
-		const placements = readPlacements(this.doc);
-		const index = placements.findIndex((entry) => entry.body === body);
-		const next = { ...this.bodyShape, ...shape, body };
-		if (
-			index < 0 &&
-			next.frame === worldBodyFrame.frame &&
-			next.profile === bodyPlacementDefaults.profile &&
-			next.setbackM === bodyPlacementDefaults.setbackM &&
-			next.fill.every((ratio, axis) => ratio === bodyPlacementDefaults.fill[axis])
-		)
-			return;
-		if (index < 0) placements.push(next);
-		else placements[index] = next;
-		this.doc = createBodyPlacementDoc(this.doc, placements, usedFrames(frames, placements));
-	}
 	#readRun(doc: GraphDoc) {
 		return this.#runner.readRun(doc, this.#bindings, () => {
 			if (!this.#canonical) return;

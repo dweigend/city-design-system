@@ -1,4 +1,4 @@
-import type { Op } from '../../core/dataflow';
+import type { BodyOperation } from './body-access';
 import {
 	buildShell,
 	worldBodyFrame,
@@ -37,7 +37,12 @@ function readFailure(state: BodyState, params: Params) {
 	return readCoreFailure(state, params);
 }
 
-function resolve(state: BodyState, site: StructureSite, params: Params): ResolvedShell | string {
+function resolve(
+	state: BodyState,
+	site: StructureSite,
+	params: Params,
+	owner?: string
+): ResolvedShell | string {
 	const failure = readFailure(state, params);
 	if (failure) return failure;
 	const frame = state.frames?.get(params.frame);
@@ -70,14 +75,33 @@ function resolve(state: BodyState, site: StructureSite, params: Params): Resolve
 		legs.push(leg);
 	}
 	if (!legs.length) return 'Shell has no legs';
-	return { geometry, core: [...params.core], legs };
+	return { owner: owner ?? params.body, geometry, core: [...params.core], legs };
+}
+
+type Input = Readonly<{ state: BodyState; site: StructureSite; shell?: BodyShellParameters }>;
+type Overrides = Partial<Params> & Pick<Params, 'version'>;
+
+function applyShell({ state, site, shell: defaults }: Input, params: Overrides, owner?: string) {
+	if (params?.version !== 'body-model/1') return invalid('Expected shell parameters body-model/1');
+	try {
+		const shell = resolve(state, site, { ...defaults, ...params } as Params, owner);
+		if (typeof shell === 'string') return invalid(shell);
+		return { ok: true as const, value: { ...state, shells: [...(state.shells ?? []), shell] } };
+	} catch (error) {
+		if (!(error instanceof RangeError)) throw error;
+		return invalid(error.message);
+	}
 }
 
 /** Captures the selected placed cores before attachments and adds the shell body, its plates,
  * coping and grounded legs. Guests added later never change the outline. */
 export const bodyShellOp = {
 	id: 'body-shell' as const,
-	version: '2',
+	bodyAccess: (params) => {
+		const body = (params as Partial<Params> | undefined)?.body;
+		return { reads: 'all', writes: typeof body === 'string' ? [body] : 'all' };
+	},
+	version: '3',
 	ports: { inputs: ['state', 'site', 'shell'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [
@@ -87,20 +111,8 @@ export const bodyShellOp = {
 		],
 		outputs: [{ name: 'state', kind: 'body-state' }]
 	},
-	run({ state, site, shell: defaults }, params) {
-		if (params?.version !== 'body-model/1')
-			return invalid('Expected shell parameters body-model/1');
-		try {
-			const shell = resolve(state, site, { ...defaults, ...params } as Params);
-			if (typeof shell === 'string') return invalid(shell);
-			return { ok: true, value: { ...state, shells: [...(state.shells ?? []), shell] } };
-		} catch (error) {
-			if (!(error instanceof RangeError)) throw error;
-			return invalid(error.message);
-		}
+	run: applyShell,
+	runWithContext(input, params, { runKey }) {
+		return applyShell(input, params, runKey.nodeId);
 	}
-} satisfies Op<
-	Readonly<{ state: BodyState; site: StructureSite; shell?: BodyShellParameters }>,
-	BodyState,
-	Partial<Params> & Pick<Params, 'version'>
->;
+} satisfies BodyOperation<Input, BodyState, Overrides>;

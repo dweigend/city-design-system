@@ -1,4 +1,4 @@
-import type { Op } from '../../core/dataflow';
+import { bodyKeys, type BodyOperation } from './body-access';
 import {
 	bounds,
 	displacement,
@@ -232,6 +232,13 @@ export function applyBodyInsert(state: BodyState, params: Params, nodeId: string
 
 export const bodyInsertOp = {
 	id: 'body-insert' as const,
+	bodyAccess: (params) => {
+		const { guest, hosts } = (params as Partial<Params> | undefined) ?? {};
+		return {
+			reads: 'all',
+			writes: bodyKeys(guest, ...(Array.isArray(hosts) ? hosts.map((host) => host?.body) : []))
+		};
+	},
 	version: '1',
 	ports: { inputs: ['state'], outputs: ['state'] },
 	portSpecs: { inputs: [port], outputs: [port] },
@@ -239,4 +246,4 @@ export const bodyInsertOp = {
 	runWithContext(state, params, { runKey }) {
 		return applyBodyInsert(state, params, runKey.nodeId);
 	}
-} satisfies Op<BodyState, BodyState, Params>;
+} satisfies BodyOperation<BodyState, BodyState, Params>;

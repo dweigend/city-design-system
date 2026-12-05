@@ -1,3 +1,4 @@
+import { bodyKeys, type BodyOperation } from './body-access';
 import type { Op } from '../../core/dataflow';
 import {
 	buildBodyFrame,
@@ -38,7 +39,7 @@ export type BodyState = Readonly<{
 	sinks?: readonly BodySinkEvidence[];
 	pierces?: readonly BodyPierceEvidence[];
 	spans?: readonly ResolvedBodySpan[];
-	supports?: readonly ResolvedSpanSupport[];
+	supports?: readonly (ResolvedSpanSupport & Readonly<{ owner: string }>)[];
 	spanRejections?: BodyModelGeometry['spanRejections'];
 	openings?: BodyModelGeometry['openings'];
 	shells?: readonly ResolvedShell[];
@@ -58,6 +59,7 @@ const structurePort = { name: 'site', kind: 'structure-site' };
 
 export const bodyStateOp = {
 	id: 'body-state' as const,
+	bodyAccess: () => ({ reads: 'all', writes: [] }),
 	version: '1',
 	ports: { inputs: ['site'], outputs: ['state'] },
 	portSpecs: { inputs: [structurePort], outputs: [statePort] },
@@ -70,7 +72,7 @@ export const bodyStateOp = {
 			parcels: new Map(site.space.cells.map(({ id, parcels }) => [id, [...parcels]]))
 		}
 	})
-} satisfies Op<StructureSite, BodyState, undefined>;
+} satisfies BodyOperation<StructureSite, BodyState, undefined>;
 
 function readFrame(state: BodyState, id: string) {
 	return id === worldBodyFrame.frame ? worldBodyFrame : state.frames?.get(id);
@@ -80,6 +82,7 @@ const invalid = (message: string) => ({ ok: false as const, code: 'invalid-param
 
 export const bodyFrameOp = {
 	id: 'body-frame' as const,
+	bodyAccess: () => ({ reads: [], writes: [] }),
 	version: '1',
 	ports: { inputs: ['state'], outputs: ['state'] },
 	portSpecs: { inputs: [statePort], outputs: [statePort] },
@@ -103,10 +106,14 @@ export const bodyFrameOp = {
 			return invalid(error.message);
 		}
 	}
-} satisfies Op<BodyState, BodyState, FrameParams>;
+} satisfies BodyOperation<BodyState, BodyState, FrameParams>;
 
 export const bodyPlacementOp = {
 	id: 'body-placement' as const,
+	bodyAccess: (params) => {
+		const bodies = bodyKeys((params as Partial<PlacementParams> | undefined)?.body);
+		return { reads: bodies, writes: bodies };
+	},
 	version: '1',
 	ports: { inputs: ['state'], outputs: ['state'] },
 	portSpecs: { inputs: [statePort], outputs: [statePort] },
@@ -149,7 +156,7 @@ export const bodyPlacementOp = {
 			return { ok: false, code: 'invalid-parameters', message: error.message };
 		}
 	}
-} satisfies Op<BodyState, BodyState, PlacementParams>;
+} satisfies BodyOperation<BodyState, BodyState, PlacementParams>;
 
 const bodySlot = 'module';
 
@@ -183,6 +190,35 @@ function readShellFaces(shells: readonly ResolvedShell[]): TaggedBodyFace[] {
 	);
 }
 const pocketSlot = 'pocket';
+
+function tagLoft(
+	{ body, facesM }: NonNullable<BodyModelGeometry['spanSolids']>[number],
+	role: 'span' | 'support',
+	owner: string,
+	piece: string
+): TaggedBodyFace[] {
+	// readSpanLoft emits the two end caps, followed by sides in boundary order.
+	return facesM.map((outerM, index) => {
+		const face =
+			index === 0
+				? 'from'
+				: index === 1
+					? 'to'
+					: `side/${index - /* Exact arithmetic: the two cap faces. */ 2}`;
+		const id = { body, face: encodeKey([owner, piece, face]) };
+		return {
+			id,
+			source: id,
+			parent: body,
+			role,
+			frame: worldBodyFrame.frame,
+			slot: role,
+			opening: null,
+			outerM,
+			holesM: []
+		};
+	});
+}
 
 function readGeometry(state: BodyState): BodyModelGeometry {
 	const {
@@ -227,23 +263,6 @@ function readGeometry(state: BodyState): BodyModelGeometry {
 	});
 	const supports = readAllSupports(state);
 	const spanSolids = spans?.flatMap(({ material }) => material) ?? [];
-	const tagged = (solids: typeof spanSolids, role: 'span' | 'support'): TaggedBodyFace[] =>
-		solids.flatMap(({ body, facesM }, piece) =>
-			facesM.map((outerM, index) => {
-				const id = { body, face: `${piece}/${index}` };
-				return {
-					id,
-					source: id,
-					parent: body,
-					role,
-					frame: worldBodyFrame.frame,
-					slot: role,
-					opening: null,
-					outerM,
-					holesM: []
-				};
-			})
-		);
 	return {
 		slots: [
 			bodySlot,
@@ -257,11 +276,18 @@ function readGeometry(state: BodyState): BodyModelGeometry {
 		faces: [
 			...faces,
 			...readShellFaces(shells ?? []),
-			...tagged(spanSolids, 'span'),
-			...tagged(
-				supports.map(({ material }) => material),
-				'support'
-			)
+			...(spans?.flatMap(({ owner, material, link }) =>
+				material.flatMap((solid, piece) => tagLoft(solid, 'span', owner, `${link.role}/${piece}`))
+			) ?? []),
+			...(spans?.flatMap(({ owner, supports }) =>
+				supports.flatMap(({ id, material }) => tagLoft(material, 'support', owner, id))
+			) ?? []),
+			...(authored?.flatMap(({ owner, material }) =>
+				tagLoft(material, 'support', owner, 'column')
+			) ?? []),
+			...(shells?.flatMap(({ owner, legs }) =>
+				legs.flatMap(({ id, material }) => tagLoft(material, 'support', owner, id))
+			) ?? [])
 		],
 		ports: [
 			...bodies.flatMap(({ ports }) => ports),
@@ -325,7 +351,7 @@ function publish({ site, state }: PublishInput) {
 
 export const placedSiteOp = {
 	id: 'placed-site' as const,
-	version: '2',
+	version: '3',
 	ports: {
 		inputs: ['site', 'state'],
 		outputs: ['structureSite', 'connectionSite', 'bodies', 'geometry']

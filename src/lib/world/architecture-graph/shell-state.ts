@@ -3,6 +3,7 @@ import type { ResolvedSpanSupport } from './span-supports';
 
 /** A shell, the core IDs it was captured from and the legs that carry it to the ground. */
 export type ResolvedShell = Readonly<{
+	owner: string;
 	geometry: ShellGeometry;
 	core: readonly string[];
 	legs: readonly ResolvedSpanSupport[];

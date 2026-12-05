@@ -112,6 +112,7 @@ export type BodyModelGeometry = Readonly<{
 }>;
 
 export type ResolvedBodySpan = Readonly<{
+	owner: string;
 	link: BodyModelGeometry['links'][number];
 	axis: readonly [number, number];
 	material: NonNullable<BodyModelGeometry['spanSolids']>;

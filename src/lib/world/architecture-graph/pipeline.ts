@@ -2,6 +2,7 @@ import {
 	createGraphEvaluator,
 	createOpRegistry,
 	type GraphDoc,
+	type GraphNode,
 	type GraphOptions
 } from '../../core/dataflow';
 import {
@@ -17,7 +18,7 @@ import { heightBandsOp, type HeightBandsParameters } from './height-bands';
 import { coreDockOp, type CoreDockParameters } from './core-dock';
 import { externalStairOp, type ExternalStairParameters } from './external-stair';
 import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
-import { readUnorderedInsert } from './insert-order';
+import { readBodyWriterConflict } from './body-access';
 import { bodySupportOp } from './body-support';
 import type { SpanParameters, SupportParameters } from '../../domain/module-connection';
 import { bodySpanOp } from './body-span';
@@ -220,16 +221,21 @@ function readStairEdges() {
 	];
 }
 
+function readBodyAccess({ op, params }: GraphNode) {
+	const entry = architecturePipelineRegistry.get(op);
+	return entry && 'bodyAccess' in entry ? entry.bodyAccess(params) : undefined;
+}
+
 /** Creates an architecture evaluator with a caller-owned cache and checkpoint driver. */
 export function createArchitectureGraphEvaluator() {
 	const driver = createGraphEvaluator(architecturePipelineRegistry);
 	return Object.freeze({
 		evaluateGraph(doc: GraphDoc, options: GraphOptions = {}) {
-			const conflict = readUnorderedInsert(doc);
+			const conflict = readBodyWriterConflict(doc, readBodyAccess);
 			return conflict ? { ok: false as const, ...conflict } : driver.evaluateGraph(doc, options);
 		},
 		advanceGraph(...args: Parameters<typeof driver.advanceGraph>) {
-			const conflict = readUnorderedInsert(args[0]);
+			const conflict = readBodyWriterConflict(args[0], readBodyAccess);
 			return conflict ? { status: 'error' as const, ...conflict } : driver.advanceGraph(...args);
 		}
 	});

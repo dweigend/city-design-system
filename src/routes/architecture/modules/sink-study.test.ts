@@ -4,7 +4,6 @@ import { readLoopAreaVector } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
 import {
 	createArchitectureGraphEvaluator,
-	createBodyPlacementDoc,
 	readArchitectureGraph
 } from '../../../lib/world/architecture-graph';
 import { runVariantAcceptance } from '../../../lib/world/variant-acceptance';
@@ -59,14 +58,15 @@ test('a placed connection referencing a rejected aperture fails the graph', () =
 });
 
 test('unordered inserts cannot write the same body', () => {
-	const { doc: recipeDoc, inputs, layout, geometry } = readSinkStudy(19, { twoHosts: true });
-	const doc = createBodyPlacementDoc(recipeDoc, [], [], layout.inserts);
+	const { doc, inputs, layout, geometry } = readSinkStudy(19, { twoHosts: true });
 	const options: GraphOptions = { seed: 19, inputs };
 	expect(geometry.sinks?.length).toBeGreaterThan(0);
-	const node = required(
-		doc.nodes.find(({ op }) => op === 'body-insert'),
-		'cut node'
-	);
+	const params = required(layout.inserts?.[0], 'cut parameters');
+	const node = {
+		id: 'insert-study-guests',
+		op: 'body-insert',
+		params: { ...params, version: 'body-model/1' }
+	};
 	const state = required(
 		doc.edges.find(({ to }) => to.node === node.id && to.port === 'state'),
 		'cut input'
@@ -74,8 +74,12 @@ test('unordered inserts cannot write the same body', () => {
 	const duplicate = { ...node, id: 'unordered-cut' };
 	const conflict: GraphDoc = {
 		...doc,
-		nodes: [...doc.nodes, duplicate],
-		edges: [...doc.edges, { ...state, id: duplicate.id, to: { ...state.to, node: duplicate.id } }]
+		nodes: [...doc.nodes.map((entry) => (entry.id === node.id ? node : entry)), duplicate],
+		edges: [
+			...doc.edges.filter(({ to }) => to.node !== node.id || to.port === 'state'),
+			{ ...state, id: duplicate.id, to: { ...state.to, node: duplicate.id } }
+		],
+		outputs: { ...doc.outputs, secondCut: { node: duplicate.id, port: 'state' } }
 	};
 	expect(readArchitectureGraph(conflict, options)).toMatchObject({
 		ok: false,

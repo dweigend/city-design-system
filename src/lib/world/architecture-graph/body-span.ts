@@ -1,4 +1,4 @@
-import type { Op } from '../../core/dataflow';
+import { bodyKeys, type BodyOperation } from './body-access';
 import { readPortIndex, readPortKey, readSinkSolids } from '../../domain/module-body';
 import { readConnectionKey, spanStock, type PortPair } from '../../domain/module-connection';
 import { validateSpanSolid, buildBodySpan } from '../architecture-connections';
@@ -85,12 +85,70 @@ function readRun({ state, site }: Launch, params: Params) {
 		axis: [span.along[0], span.along[1]] as const,
 		material: span.material,
 		supports
-	} satisfies ResolvedBodySpan & ReturnType<typeof readSpanLandings>;
+	} satisfies Omit<ResolvedBodySpan, 'owner'> & ReturnType<typeof readSpanLandings>;
+}
+
+function applySpan(
+	input: Launch,
+	parameters: Partial<Params> & Pick<Params, 'version'>,
+	owner?: string
+) {
+	if (input.span?.mode === 'off' && parameters?.version === 'body-model/1')
+		return { ok: true as const, value: input.state };
+	const params = { ...input.span, ...parameters } as Partial<Params>;
+	if (
+		params?.version !== 'body-model/1' ||
+		!Array.isArray(params.ends) ||
+		params.ends.length !== 2 ||
+		params.ends.some((end) => !end?.module || !end.socket)
+	)
+		return {
+			ok: false as const,
+			code: 'invalid-parameters',
+			message: 'Expected versioned span and two port addresses'
+		};
+	const run = readRun(input, params as Params);
+	const state =
+		typeof run === 'string'
+			? {
+					...input.state,
+					spanRejections: [
+						...(input.state.spanRejections ?? []),
+						{
+							id: `span/${readConnectionKey(params.ends)}`,
+							mode: (params as Params).mode,
+							reason: run
+						}
+					]
+				}
+			: {
+					...input.state,
+					sinkMaterials: run.materials,
+					openings: [...(input.state.openings ?? []), ...run.openings],
+					spans: [
+						...(input.state.spans ?? []),
+						{
+							owner: owner ?? run.link.id,
+							link: run.link,
+							axis: run.axis,
+							material: run.material,
+							supports: run.supports
+						}
+					]
+				};
+	return { ok: true as const, value: state };
 }
 
 export const bodySpanOp = {
 	id: 'body-span' as const,
-	version: '2',
+	bodyAccess: (params) => {
+		const ends = (params as Partial<Params> | undefined)?.ends;
+		return {
+			reads: 'all',
+			writes: Array.isArray(ends) ? bodyKeys(...ends.map((end) => end?.module)) : 'all'
+		};
+	},
+	version: '3',
 	ports: { inputs: ['state', 'site', 'span'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [
@@ -100,49 +158,8 @@ export const bodySpanOp = {
 		],
 		outputs: [{ name: 'state', kind: 'body-state' }]
 	},
-	run(input, parameters) {
-		if (input.span?.mode === 'off' && parameters?.version === 'body-model/1')
-			return { ok: true, value: input.state };
-		const params = { ...input.span, ...parameters } as Partial<Params>;
-		if (
-			params?.version !== 'body-model/1' ||
-			!Array.isArray(params.ends) ||
-			params.ends.length !== 2 ||
-			params.ends.some((end) => !end?.module || !end.socket)
-		)
-			return {
-				ok: false,
-				code: 'invalid-parameters',
-				message: 'Expected versioned span and two port addresses'
-			};
-		const run = readRun(input, params as Params);
-		const state =
-			typeof run === 'string'
-				? {
-						...input.state,
-						spanRejections: [
-							...(input.state.spanRejections ?? []),
-							{
-								id: `span/${readConnectionKey(params.ends)}`,
-								mode: (params as Params).mode,
-								reason: run
-							}
-						]
-					}
-				: {
-						...input.state,
-						sinkMaterials: run.materials,
-						openings: [...(input.state.openings ?? []), ...run.openings],
-						spans: [
-							...(input.state.spans ?? []),
-							{
-								link: run.link,
-								axis: run.axis,
-								material: run.material,
-								supports: run.supports
-							}
-						]
-					};
-		return { ok: true, value: state };
+	run: applySpan,
+	runWithContext(input, params, { runKey }) {
+		return applySpan(input, params, runKey.nodeId);
 	}
-} satisfies Op<Launch, BodyState, Partial<Params> & Pick<Params, 'version'>>;
+} satisfies BodyOperation<Launch, BodyState, Partial<Params> & Pick<Params, 'version'>>;

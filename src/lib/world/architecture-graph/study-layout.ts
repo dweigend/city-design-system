@@ -1,4 +1,9 @@
-import type { Op } from '../../core/dataflow';
+import type { BodyOperation } from './body-access';
+import {
+	bodyPlacementDefaults,
+	type BodyFrameParameters,
+	type BodyPlacementParameters
+} from '../../domain/module-body';
 import { encodeKey } from '../../core/ref';
 import { applyBodyInsert, bodyInsertOp } from './body-insert';
 import { bodyFrameOp, bodyPlacementOp, type BodyState } from './body-placement';
@@ -14,28 +19,69 @@ const portSpecs = {
 	outputs: [{ name: 'state', kind: 'body-state' }]
 };
 
+type PlacementEdit = Pick<BodyPlacementParameters, 'body'> & Partial<BodyPlacementParameters>;
+
+export type StudyPlacementEdits = Readonly<{
+	frames?: readonly BodyFrameParameters[];
+	placements?: readonly PlacementEdit[];
+}>;
+
+function applyEdits<T, E>(
+	entries: readonly T[],
+	edits: readonly E[],
+	key: (entry: T | E) => string,
+	merge: (entry: T | undefined, edit: E) => T
+) {
+	const pending = new Map(edits.map((edit) => [key(edit), edit]));
+	const updated = entries.map((entry) => {
+		const id = key(entry);
+		const edit = pending.get(id);
+		pending.delete(id);
+		return edit ? merge(entry, edit) : entry;
+	});
+	return [...updated, ...Array.from(pending.values(), (edit) => merge(undefined, edit))];
+}
+
 export const studyPlacementOp = {
 	id: 'place-study-bodies' as const,
-	version: '1',
+	bodyAccess: () => ({ reads: 'all', writes: 'all' }),
+	version: '2',
 	ports,
 	portSpecs,
-	run({ state, layout }) {
-		for (const frame of layout.frames ?? []) {
+	run({ state, layout }, edits?: StudyPlacementEdits) {
+		const frames = edits?.frames?.length
+			? applyEdits(
+					layout.frames ?? [],
+					edits.frames,
+					({ frame }) => frame,
+					(_, edit) => edit
+				)
+			: (layout.frames ?? []);
+		const placements = edits?.placements?.length
+			? applyEdits(
+					layout.placements,
+					edits.placements,
+					({ body }) => body,
+					(entry, edit) => ({ ...bodyPlacementDefaults, ...entry, ...edit })
+				)
+			: layout.placements;
+		for (const frame of frames) {
 			const result = bodyFrameOp.run(state, { ...frame, version: studyVersion });
 			if (!result.ok) return result;
 			state = result.value;
 		}
-		for (const placement of layout.placements) {
+		for (const placement of placements) {
 			const result = bodyPlacementOp.run(state, { ...placement, version: studyVersion });
 			if (!result.ok) return result;
 			state = result.value;
 		}
 		return { ok: true, value: state };
 	}
-} satisfies Op<Input, BodyState, undefined>;
+} satisfies BodyOperation<Input, BodyState, StudyPlacementEdits | undefined>;
 
 export const studyInsertsOp = {
 	id: 'insert-study-guests' as const,
+	bodyAccess: () => ({ reads: 'all', writes: 'all' }),
 	version: '1',
 	ports,
 	portSpecs,
@@ -49,4 +95,4 @@ export const studyInsertsOp = {
 		}
 		return { ok: true, value: state };
 	}
-} satisfies Op<Input, BodyState, undefined>;
+} satisfies BodyOperation<Input, BodyState, undefined>;
