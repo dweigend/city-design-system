@@ -442,6 +442,7 @@
 	--nest-acrylic-cut: #6f7d87;
 	--nest-acrylic-collar: #dfe8ec;
 	--alpha-nest-acrylic-collar: 0.55;
+	--alpha-nest-acrylic-collar-r2: 0.72;
 	/* Ramp: L moves toward the paper (1–3) or toward the ink (5), chroma drops along */
 	--step-1: calc(l + (0.955 - l) * 1) min(calc(c * 0.14), 0.016) h;
 	--step-2: calc(l + (0.955 - l) * 0.72) calc(c * 0.45) h;

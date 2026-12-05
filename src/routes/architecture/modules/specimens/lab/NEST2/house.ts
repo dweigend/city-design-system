@@ -176,14 +176,14 @@ export type PlacedVolume = Readonly<{
 	cutBox?: Box3;
 }>;
 
-const looks = (color: SolidLook['color']): SolidLook => ({ color, finish: 'matte' });
+export const looks = (color: SolidLook['color']): SolidLook => ({ color, finish: 'matte' });
 
 /** Places one volume along its face axis. A piercing volume's outer end sits `pierceRatio` of
  * its head (plus the wall) beyond the inner shell face; its inner end sits `insertDepthM` in the
  * host (deeper if needed so the head keeps its length). Others are clamped inside the shell. */
 export function placeVolume(spec: VolumeSpec, p: Nest2Params, layout: ShellLayout): PlacedVolume {
 	const [ax, s] = faceAxis(spec.face);
-	const hostFace = s > 0 ? hi(core[spec.host], ax) : lo(core[spec.host], ax);
+	const hostFace = s > 0 ? hi(core[spec.host as keyof typeof core], ax) : lo(core[spec.host as keyof typeof core], ax);
 	const depth = spec.depthM ?? p.insertDepthM;
 	const wall = wallFor(spec, layout);
 	const pierce = pierces(spec, p) && wall !== undefined;
@@ -221,7 +221,7 @@ function clampInside(b: Box3, p: Nest2Params, layout: ShellLayout): Box3 {
 }
 
 /** The chute: from its mouth in the core down to its foot on the baseplate. */
-function chuteLine(box: Box3) {
+export function chuteLine(box: Box3) {
 	const topZ = hi(box, 2) - detail.chuteSideHeightM - 0.05;
 	const yTop = hi(box, 1);
 	const yFoot = lo(box, 1);
@@ -235,7 +235,7 @@ function chuteCut(box: Box3, wall: Panel, layout: ShellLayout): Box3 {
 	return [box[0], box[1], wall.plane - layout.t - 0.25, wall.plane + 0.25, -0.2, top];
 }
 
-function hollowSolids(id: string, spec: VolumeSpec, b: Box3): Solid[] {
+export function hollowSolids(id: string, spec: VolumeSpec, b: Box3): Solid[] {
 	const t = detail.hollowWallM;
 	const [x0, x1, y0, y1, z0, z1] = b;
 	const shell = solid(
@@ -254,7 +254,7 @@ function hollowSolids(id: string, spec: VolumeSpec, b: Box3): Solid[] {
 	return [shell, back];
 }
 
-function chuteDrawables(spec: VolumeSpec, b: Box3): Drawable[] {
+export function chuteDrawables(spec: VolumeSpec, b: Box3): Drawable[] {
 	const { topZ, yTop, yFoot } = chuteLine(b);
 	const [x0, x1] = [b[0], b[1]];
 	const at = (x: number, y: number, z: number): Vec3 => [x, y, z];
@@ -283,7 +283,7 @@ function chuteDrawables(spec: VolumeSpec, b: Box3): Drawable[] {
 	];
 }
 
-function wedgeDrawable(spec: VolumeSpec, b: Box3): Drawable {
+export function wedgeDrawable(spec: VolumeSpec, b: Box3): Drawable {
 	const { shape } = thickPlate(
 		[
 			[b[0], b[2], 0],
@@ -296,7 +296,7 @@ function wedgeDrawable(spec: VolumeSpec, b: Box3): Drawable {
 	return { id: `nest2-${spec.id}`, color: spec.color, finish: 'matte', shape };
 }
 
-function deckDrawables(spec: VolumeSpec, b: Box3): Drawable[] {
+export function deckDrawables(spec: VolumeSpec, b: Box3): Drawable[] {
 	const holes = deckDetail.skylights.map(([x0, x1, y0, y1]) => box3(x0, x1, y0, y1, b[4] - 1, b[5] + 1));
 	const deck = carveVolume(solid(spec.id, looks(spec.color), b), ...holes);
 	const plates = emitWeldedSolid(deck);
@@ -354,12 +354,12 @@ export function buildHouse(p: Nest2Params, layout: ShellLayout) {
 	for (const v of placed) {
 		const { spec, box } = v;
 		const [ax, s] = faceAxis(spec.face);
-		const hostFace = s > 0 ? hi(core[spec.host], ax) : lo(core[spec.host], ax);
+		const hostFace = s > 0 ? hi(core[spec.host as keyof typeof core], ax) : lo(core[spec.host as keyof typeof core], ax);
 		const depth = s * (hostFace - (s > 0 ? lo(box, ax) : hi(box, ax)));
 		const guest = solid(spec.id, looks(spec.color), box);
 		if (spec.kind === 'chute') {
 			const mouth = box3(box[0], box[1], hostFace - 1, hostFace + depth, 0.2, hi(box, 2) + 0.3);
-			hosts[spec.host] = carveVolume(hosts[spec.host], mouth);
+			hosts[spec.host as keyof typeof core] = carveVolume(hosts[spec.host as keyof typeof core], mouth);
 			dark.push(box3(box[0], box[1], hostFace + depth - 0.02, hostFace + depth, 0.2, hi(box, 2) + 0.3));
 			drawables.push(...chuteDrawables(spec, box));
 			continue;
@@ -368,11 +368,11 @@ export function buildHouse(p: Nest2Params, layout: ShellLayout) {
 			drawables.push(wedgeDrawable(spec, box));
 			continue;
 		}
-		const result = insert(guest, hosts[spec.host], Math.max(0, depth), spec.face, {
+		const result = insert(guest, hosts[spec.host as keyof typeof core], Math.max(0, depth), spec.face, {
 			clearanceM: p.seamClearanceM,
 			planeM: hostFace
 		});
-		hosts[spec.host] = result.host;
+		hosts[spec.host as keyof typeof core] = result.host;
 		if (spec.kind === 'hollow')
 			for (const part of hollowSolids(spec.id, spec, result.guest.boxes[0]))
 				drawables.push(...emitWeldedSolid(part));

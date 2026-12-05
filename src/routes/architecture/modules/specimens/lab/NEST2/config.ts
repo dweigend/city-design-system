@@ -86,7 +86,7 @@ export const openings = {
  * extent along the face axis is ignored) and nominal head length beyond the core bounds. */
 export type VolumeSpec = Readonly<{
 	id: string;
-	host: keyof typeof core;
+	host: string;
 	face: Face;
 	role: VolumeRole;
 	section: Box3;
