@@ -13,6 +13,7 @@ const configOwners = {
 	'lib/world/architecture-graph': 'architecture-growth',
 	'lib/world/architecture-site': 'architecture-site',
 	'lib/world/architecture-structure': 'architecture-structure',
+	'lib/world/variant-acceptance': 'variant-acceptance',
 	'lib/domain/sandbox-document': 'sandbox-document',
 	'lib/core/geometry': 'geometry',
 	'lib/core/dataflow': 'dataflow',

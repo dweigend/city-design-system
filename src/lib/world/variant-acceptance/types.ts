@@ -1,0 +1,62 @@
+import type { Vec2, Vec3 } from '../../core/geometry';
+import type { PortRef, BodyFaceRef } from '../../domain/module-body';
+import type { GravityResult, MemberGraph } from '../../domain/structure';
+import type { BodyModelGeometry, BodyModelNode } from '../architecture-graph';
+
+/** A closed convex portion of occupied material in world metres. Face loops wind outward. */
+export type AcceptanceSolid = Readonly<{ body: string; facesM: readonly (readonly Vec3[])[] }>;
+
+/** A circulation port resolved to a door rim or a walkable deck face. */
+export type WalkablePort = Readonly<{
+	port: PortRef;
+	target: { door: string } | { deck: BodyFaceRef };
+}>;
+
+/** Geometry and evidence for the defining feature of a declared operation. */
+export type PresenceOperation = Readonly<{ id: string }> &
+	(
+		| { kind: 'shell'; body: string; core: readonly string[] }
+		| { kind: 'pierce'; guest: string; openings: readonly string[] }
+		| { kind: 'frame'; frame: string }
+		| {
+				kind: 'canopy' | 'span';
+				body: string;
+				axis: Vec2;
+				bearings: readonly Readonly<{ joint: string; patchM: readonly Vec3[] }>[];
+		  }
+	);
+
+/** Measurements alongside the architecture graph's tagged world-space geometry. */
+export type AcceptanceInput = Readonly<{
+	geometry: BodyModelGeometry;
+	revision: Readonly<{ recipe: string; config: string }>;
+	/** Expected storey elevations by level, including any irregular entrance storey. */
+	storeysM: Readonly<Record<number, number>>;
+	/** Uncut host boundaries, keyed by stable face address. Needed for a cut reaching an edge. */
+	hostBoundaries?: readonly Readonly<{ face: BodyFaceRef; outerM: readonly Vec3[] }>[];
+	/** Convex decomposition after cuts. Holes, recesses and inserts have their actual empty space. */
+	solids: readonly AcceptanceSolid[];
+	bear: Readonly<{
+		graph: Pick<MemberGraph, 'joints'>;
+		bodyJoints: Readonly<Record<string, readonly string[]>>;
+		foundationJoints: readonly string[];
+	}>;
+	gravity: Pick<GravityResult, 'unsupported' | 'reactions' | 'balanced' | 'rejectedTransfers'>;
+	walkablePorts?: readonly WalkablePort[];
+	frames?: readonly Extract<BodyModelNode, { op: 'body-frame' }>['params'][];
+	/** Presence declarations emitted by the generator for each active shell, pierce, frame or span. */
+	operations: readonly PresenceOperation[];
+	/** Count from generator source when available. */
+	freeNumbers?: number;
+}>;
+
+/** A hard invariant violation with stable subject IDs and optional observed value. */
+export type AcceptanceFailure = Readonly<{
+	rule: string;
+	subjects: readonly string[];
+	message: string;
+	measured?: number;
+}>;
+
+/** One named parameter set passed unchanged to the generator for each seed. */
+export type VariantParamChange<Params> = Readonly<{ label: string; params: Params }>;

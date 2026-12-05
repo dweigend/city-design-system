@@ -1,0 +1,111 @@
+/** Module: Measures architectural coherence and diversity on tagged world geometry. */
+
+import { measureInput, failed } from './context';
+import { hardInvariants } from './hard-invariants';
+import { diversity, form, spacing } from './metrics';
+import { presenceInvariants } from './presence';
+import type { AcceptanceInput, VariantParamChange } from './types';
+
+export type {
+	/** A hard violation with its measured architectural subjects. */
+	AcceptanceFailure,
+	/** Complete acceptance input for one graph evaluation. */
+	AcceptanceInput,
+	/** A convex piece of the resolved material. */
+	AcceptanceSolid,
+	/** Evidence supplied by a declared body operation. */
+	PresenceOperation,
+	/** Named set of generator parameters. */
+	VariantParamChange,
+	/** A door or deck bound to a circulation port. */
+	WalkablePort
+} from './types';
+
+function measureVariant(input: AcceptanceInput) {
+	const context = measureInput(input);
+	if (!context.bodyFaces.size) throw new RangeError('Variant has no tagged bodies');
+	if (
+		input.freeNumbers !== undefined &&
+		(!Number.isInteger(input.freeNumbers) || input.freeNumbers < 0)
+	)
+		throw new RangeError('Free number count must be a nonnegative integer');
+	const failures = [...hardInvariants(context), ...presenceInvariants(context)];
+	return {
+		revision: input.revision,
+		failures,
+		measures: {
+			spacing: spacing(context),
+			freeNumbers: input.freeNumbers ?? null,
+			form: form(context)
+		}
+	};
+}
+
+function variant<Params>(
+	generate: (seed: number, params: Params) => AcceptanceInput,
+	seed: number,
+	params: Params
+) {
+	let input: AcceptanceInput | undefined;
+	try {
+		input = generate(seed, params);
+		return {
+			result: measureVariant(input),
+			faces: input.geometry.faces,
+			openings: input.geometry.openings
+		};
+	} catch (error) {
+		return {
+			result: {
+				revision: input?.revision ?? null,
+				failures: [failed('input', [], error instanceof Error ? error.message : String(error))],
+				measures: null
+			},
+			faces: [],
+			openings: []
+		};
+	}
+}
+
+/** Runs each parameter set against the same ordered uint32 seeds. Returns a JSON-ready report
+ * and labelled contact sheet panels. Diversity compares seeds within each parameter set. */
+export function runVariantAcceptance<Params>(options: {
+	generate: (seed: number, params: Params) => AcceptanceInput;
+	seeds: readonly number[];
+	paramChanges: readonly VariantParamChange<Params>[];
+}) {
+	const maxSeed = /* Exact arithmetic: Largest unsigned 32-bit seed. */ 0xffffffff;
+	for (const seed of options.seeds) {
+		if (!Number.isInteger(seed) || seed < 0 || seed > maxSeed)
+			throw new RangeError('Acceptance seeds must be uint32');
+	}
+	const groups = options.paramChanges.map(({ label, params }) => {
+		const evaluated = options.seeds.map((seed) => {
+			const { result, faces, openings } = variant(options.generate, seed, params);
+			return {
+				row: { label, seed, ...result },
+				panel: {
+					label,
+					seed,
+					coherent: !result.failures.length,
+					rules: [...new Set(result.failures.map(({ rule }) => rule))],
+					faces,
+					openings
+				}
+			};
+		});
+		const forms = evaluated.flatMap(({ row }) => (row.measures ? [row.measures.form] : []));
+		return { label, evaluated, diversity: diversity(forms) };
+	});
+	const evaluated = groups.flatMap(({ evaluated }) => evaluated);
+	const variants = evaluated.map(({ row }) => row);
+	return {
+		report: {
+			coherent: variants.filter(({ failures }) => !failures.length).length,
+			total: variants.length,
+			variants,
+			diversity: groups.map(({ label, diversity }) => ({ label, ...diversity }))
+		},
+		contactSheet: evaluated.map(({ panel }) => panel)
+	};
+}

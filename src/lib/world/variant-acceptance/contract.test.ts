@@ -1,0 +1,218 @@
+import { expect, test } from 'bun:test';
+import { runVariantAcceptance, type AcceptanceInput } from './index';
+import { cleanSpecimen, variantAcceptanceExample } from './example';
+import { boxFaces, solidBox } from './box.evidence';
+import { th26 } from './th-26.evidence';
+
+test('reports the twelve known opening margin failures in the th-26 copy', () => {
+	const { report } = runVariantAcceptance({
+		generate: () => th26,
+		seeds: [26],
+		paramChanges: [{ label: 'th-26 copy', params: undefined }]
+	});
+	const margins = report.variants[0].failures.filter(({ rule }) => rule === 'L2');
+	expect(margins.map(({ subjects }) => subjects[0]).sort()).toEqual([
+		'arched-door',
+		'mint-upper-loggia',
+		'navy-upper-slot',
+		'navy-west-1',
+		'navy-west-1',
+		'navy-west-2',
+		'navy-west-2',
+		'navy-west-3',
+		'navy-west-3',
+		'studio-window',
+		'yellow-roof-box-slot',
+		'yellow-roof-box-slot'
+	]);
+	expect(report.coherent).toBe(0);
+});
+
+test('accepts a clean fixture and computes diversity within each parameter set', () => {
+	const { report, contactSheet } = variantAcceptanceExample();
+	expect(report.coherent).toBe(2);
+	expect(report.total).toBe(2);
+	expect(
+		report.diversity[0].metrics.find(({ name }) => name === 'widthToHeight')?.standardDeviation
+	).toBe(0.125);
+	expect(report.variants[0].measures?.freeNumbers).toBeNull();
+	expect(JSON.parse(JSON.stringify(report))).toEqual(report);
+	expect(contactSheet.map(({ label, seed, coherent }) => [label, seed, coherent])).toEqual([
+		['Windowed house', 0, true],
+		['Windowed house', 1, true]
+	]);
+});
+
+test('rejects a declared frame with identity yaw and a pierce with no guest protrusion', () => {
+	const clean = cleanSpecimen();
+	const input: AcceptanceInput = {
+		...clean,
+		operations: [
+			{ id: 'turned-house', kind: 'frame', frame: 'turned' },
+			{ id: 'through-wall', kind: 'pierce', guest: 'missing', openings: ['front-window'] }
+		],
+		frames: [
+			{
+				version: 'body-model/1',
+				frame: 'turned',
+				parent: 'world',
+				pivotM: [0, 0, 0],
+				offsetM: [0, 0, 0],
+				yawRad: 0
+			}
+		],
+		geometry: {
+			...clean.geometry,
+			faces: clean.geometry.faces.map((face) => ({ ...face, frame: 'turned' })),
+			openings: clean.geometry.openings.map((opening) => ({ ...opening, kind: 'pierce' }))
+		}
+	};
+	expect(evaluate(input).map(({ rule }) => rule)).toEqual(['presence:frame', 'presence:pierce']);
+});
+
+test('rejects an engulfed solid even when a pierce is declared for the same guest', () => {
+	const clean = cleanSpecimen();
+	const item = [0.7, 1.3, 1, 2, 1, 2] as const;
+	const input: AcceptanceInput = {
+		...clean,
+		geometry: { ...clean.geometry, faces: [...clean.geometry.faces, ...boxFaces('nested', item)] },
+		solids: [...clean.solids, solidBox('nested', item)],
+		operations: [{ id: 'pierced', kind: 'pierce', guest: 'nested', openings: ['front-window'] }]
+	};
+	expect(evaluate(input).filter(({ rule }) => rule === 'clipping')[0].subjects).toEqual([
+		'house',
+		'nested'
+	]);
+});
+
+test('measures a cut pierce without confusing a valid opening with material overlap', () => {
+	const clean = cleanSpecimen();
+	const guestBox = [2.4, 3.6, -1.5, 1.5, 1.3, 2.7] as const;
+	const input: AcceptanceInput = {
+		...clean,
+		geometry: {
+			...clean.geometry,
+			faces: [...clean.geometry.faces, ...boxFaces('guest', guestBox)],
+			openings: clean.geometry.openings.map((opening) => ({ ...opening, kind: 'pierce' }))
+		},
+		solids: [...clean.solids, solidBox('guest', guestBox)],
+		bear: { ...clean.bear, bodyJoints: { ...clean.bear.bodyJoints, guest: ['house'] } },
+		operations: [{ id: 'pierced', kind: 'pierce', guest: 'guest', openings: ['front-window'] }]
+	};
+	expect(evaluate(input)).toEqual([]);
+	const falseCut: AcceptanceInput = {
+		...input,
+		geometry: {
+			...input.geometry,
+			faces: input.geometry.faces.map((face) =>
+				face.id.face === '-y' && face.parent === 'house'
+					? {
+							...face,
+							role: 'reveal',
+							opening: 'front-window',
+							holesM: [
+								face.holesM[0].map((point, index) =>
+									index === 1 ? [point[0] + 0.25, point[1], point[2]] : point
+								)
+							]
+						}
+					: face
+			)
+		}
+	};
+	expect(evaluate(falseCut).map(({ rule }) => rule)).toEqual(['presence:pierce']);
+});
+
+test('continues a batch when a seed fails to generate', () => {
+	const { report } = runVariantAcceptance({
+		seeds: [1, 2],
+		paramChanges: [{ label: 'Batch', params: null }],
+		generate(seed) {
+			if (seed === 1) throw new RangeError('Rejected geometry');
+			return cleanSpecimen();
+		}
+	});
+	expect(report.coherent).toBe(1);
+	expect(report.variants[0].failures).toEqual([
+		{ rule: 'input', subjects: [], message: 'Rejected geometry' }
+	]);
+	expect(report.variants[1].failures).toEqual([]);
+});
+
+function evaluate(input: AcceptanceInput) {
+	return runVariantAcceptance({
+		generate: () => input,
+		seeds: [26],
+		paramChanges: [{ label: 'Check', params: null }]
+	}).report.variants[0].failures;
+}
+
+test('counts distinct raised exterior shell facets', () => {
+	const clean = cleanSpecimen();
+	function shell(westM: number, eastM: number): AcceptanceInput {
+		const wings = [
+			[-1, -0.5, -1, 5, 0, westM],
+			[6.5, 7, -1, 5, 0, eastM],
+			[-0.5, 6.5, -1, -0.5, 0, 4.2],
+			[-0.5, 6.5, 4.5, 5, 0, 4.2]
+		] as const;
+		const shellFaces = wings.flatMap((wall, index) =>
+			boxFaces('shell', wall).map((face) => ({
+				...face,
+				id: { ...face.id, face: `${index}-${face.id.face}` },
+				role: 'shell' as const,
+				frame: 'shell-frame'
+			}))
+		);
+		return {
+			...clean,
+			geometry: { ...clean.geometry, faces: [...clean.geometry.faces, ...shellFaces] },
+			solids: [...clean.solids, ...wings.map((wall) => solidBox('shell', wall))],
+			bear: { ...clean.bear, bodyJoints: { ...clean.bear.bodyJoints, shell: ['house'] } },
+			operations: [{ id: 'shell-op', kind: 'shell', body: 'shell', core: ['house'] }]
+		};
+	}
+	const presence = (input: AcceptanceInput) =>
+		evaluate(input).filter(({ rule }) => rule === 'presence:shell');
+	expect(presence(shell(4.2, 4.2)).map(({ measured }) => measured)).toEqual([0]);
+	expect(presence(shell(5, 4.2)).map(({ measured }) => measured)).toEqual([1]);
+	expect(presence(shell(5, 5))).toEqual([]);
+});
+
+test('rejects a bearing off the body and measures the overhang from a real contact', () => {
+	const clean = cleanSpecimen();
+	const bearing = (z: number): AcceptanceInput => ({
+		...clean,
+		operations: [
+			{
+				id: 'canopy',
+				kind: 'canopy',
+				body: 'house',
+				axis: [1, 0],
+				bearings: [
+					{
+						joint: 'house',
+						patchM: [
+							[0, 0, z],
+							[1, 0, z],
+							[1, 4, z],
+							[0, 4, z]
+						]
+					}
+				]
+			}
+		]
+	});
+	const input = bearing(0);
+	expect(
+		evaluate({ ...input, bear: { ...clean.bear, foundationJoints: [] } }).map(({ rule }) => rule)
+	).toEqual(['L6', 'L6', 'presence:canopy']);
+	expect(evaluate(input).find(({ rule }) => rule === 'presence:canopy')?.measured).toBe(5);
+	expect(evaluate(bearing(-100))).toEqual([
+		{
+			rule: 'presence:canopy',
+			subjects: ['canopy', 'house', 'house'],
+			message: 'Bearing patch misses a founded contact on the body surface'
+		}
+	]);
+});
