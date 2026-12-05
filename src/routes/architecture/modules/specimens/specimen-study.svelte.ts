@@ -50,8 +50,11 @@ export class SpecimenStudy {
 	#lastGood: SpecimenRun | undefined;
 	readonly #outcome = $derived.by(() => this.#prepared.evaluate(this.doc));
 
+	readonly #custom: ReturnType<NonNullable<StudySpecimen['custom']>> | undefined;
+
 	constructor(specimen: StudySpecimen) {
 		this.specimen = specimen;
+		this.#custom = specimen.custom?.();
 		this.#prepared = prepareSpecimen(specimen);
 		this.canonicalDoc = this.#prepared.doc;
 		this.doc = this.canonicalDoc;
@@ -89,6 +92,7 @@ export class SpecimenStudy {
 
 	readonly #view: StudyView = { system: 'stack', suggestions: false, guide: false };
 	readonly drawables = $derived.by((): Drawable[] => {
+		if (this.#custom) return [...this.#custom.drawables];
 		const run = this.run;
 		if (!run) return [];
 		const { site, occupancy, placed } = run;
@@ -111,7 +115,7 @@ export class SpecimenStudy {
 		const run = this.run;
 		const { site, occupancy } = run ?? this.#prepared;
 		const massing = readStudyFocus(site, occupancy, run?.foundations);
-		const next = readSpecimenFocus(this.specimen, massing, run);
+		const next = this.#custom?.focus ?? readSpecimenFocus(this.specimen, massing, run);
 		if (JSON.stringify(next) !== JSON.stringify(this.#focus)) this.#focus = next;
 		const { bearingRad, elevationRad, fill, zoom } = this.specimen.camera;
 		return {
