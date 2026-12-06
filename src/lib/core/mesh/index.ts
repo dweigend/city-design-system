@@ -156,12 +156,28 @@ export {
 } from './tube';
 
 export {
+	/** Packs drawing vertices and area-weighted normals, optionally splitting flat faces. */
 	createDrawMesh,
+	/** Assembles meter-space extrusion profiles using the supplied cap triangulator. */
 	readShapeArrays,
+	/** Counts triangles in the same cap triangulation and side winding used for drawing. */
 	readShapeTriangleCount,
+	/** Triangulates a counterclockwise XY contour, returning cap indices in drawing order. */
 	type CapTriangulator,
+	/** Detached projection buffers with float32 positions, normals and uint32 indices. */
 	type DrawMesh,
+	/** Indexed geometry in authoritative meter coordinates and original triangle order. */
 	type ShapeArrays
 } from './draw';
-export { readBoundaryEdges, readCreaseEdges, readCreaseGroups } from './draw-edges';
-export type { DrawEdges } from './draw-edge-output';
+export {
+	/** Extracts open boundaries by parity, optionally keeping per-cell rims before welding. */
+	readBoundaryEdges,
+	/** Extracts ordered crease edges independently per triangle-boundary crease group. */
+	readCreaseEdges,
+	/** Reads crease group ends on triangle boundaries, defaulting to the full index array. */
+	readCreaseGroups
+} from './draw-edges';
+export type {
+	/** Detached drawing segments, incident face normals and optional source provenance. */
+	DrawEdges
+} from './draw-edge-output';
