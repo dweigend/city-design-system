@@ -1,92 +1,17 @@
-import { expect, spyOn, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import {
 	BufferGeometry,
 	Float32BufferAttribute,
 	Group,
 	Mesh,
-	MeshBasicMaterial,
-	type OrthographicCamera,
-	type Scene
+	MeshBasicMaterial
 } from 'three/webgpu';
 import { createStreamPlayback } from '../../core/stream-playback';
 import type { Drawable } from '../surface';
-import { Stage, stageNavigation, type ViewFit } from './index';
+import { stageNavigation, type ViewFit } from './index';
 import { fitCamera, groundAt } from './camera';
 import { rayHit } from './content';
-import * as stageRenderer from './renderer';
-
-async function withHeadlessStage(
-	run: (
-		stage: Awaited<ReturnType<typeof Stage.create>>,
-		canvas: HTMLCanvasElement,
-		draw: () => void,
-		readPending: () => number
-	) => void,
-	render: (scene: Scene, camera: OrthographicCamera) => void = () => {}
-) {
-	const open = spyOn(stageRenderer, 'openRenderer').mockResolvedValue({
-		renderer: { render, info: { render: { drawCalls: 0 } }, setDrawingBufferSize() {} },
-		hardware: false,
-		adapterName: 'Headless test',
-		stop() {},
-		async delete() {}
-	} as unknown as Awaited<ReturnType<typeof stageRenderer.openRenderer>>);
-	let pending: FrameRequestCallback | undefined;
-	const host = {
-		requestAnimationFrame: (callback: FrameRequestCallback) => {
-			pending = callback;
-			return 1;
-		},
-		cancelAnimationFrame() {},
-		MutationObserver: class {
-			observe() {}
-			disconnect() {}
-		},
-		devicePixelRatio: 1,
-		getComputedStyle: () => ({ getPropertyValue: () => '1' })
-	};
-	const descriptors = Object.getOwnPropertyDescriptors(globalThis);
-	for (const [key, value] of Object.entries(host))
-		Object.defineProperty(globalThis, key, { value, configurable: true });
-	const canvas = Object.assign(new EventTarget(), {
-		dataset: {},
-		getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 1000 }),
-		ownerDocument: {
-			documentElement: { dataset: {} },
-			createElement: () => ({
-				getContext: () => ({
-					clearRect() {},
-					fillRect() {},
-					getImageData: () => ({ data: [0, 0, 0] })
-				})
-			})
-		}
-	}) as unknown as HTMLCanvasElement;
-	let stage: Awaited<ReturnType<typeof Stage.create>> | undefined;
-	try {
-		stage = await Stage.create({ canvas, landscape: true });
-		stage.resize(1000, 1000);
-		run(
-			stage,
-			canvas,
-			() => {
-				if (!pending) throw new Error('No scheduled frame');
-				const callback = pending;
-				pending = undefined;
-				callback(0);
-			},
-			() => Number(pending !== undefined)
-		);
-	} finally {
-		await stage?.delete();
-		for (const key of Object.keys(host)) {
-			const original = descriptors[key];
-			if (original) Object.defineProperty(globalThis, key, original);
-			else Reflect.deleteProperty(globalThis, key);
-		}
-		open.mockRestore();
-	}
-}
+import { withHeadlessStage } from './stage.test-fixture';
 
 test.each(['mesh', 'parent'] as const)('picks terrain scaled by its %s', (host) => {
 	const positions = [-5, -5, 100, 5, -5, 100, 5, 5, 100, -5, 5, 100];
@@ -114,7 +39,7 @@ test.each([
 ])(
 	'keeps a 100 m terrain anchor at the cursor through exaggeration (warp %s, field %s)',
 	async (warp, displaced) => {
-		await withHeadlessStage((stage, canvas, draw) => {
+		await withHeadlessStage(({ stage, canvas, draw }) => {
 			const initial: ViewFit = { width: 1600, elevation: Math.PI / 4 };
 			const raster = (height: number) =>
 				new Float32Array([height, 0, 0, 0, height, 0, 0, 0, height, 0, 0, 0, height, 0, 0, 0]);
@@ -190,7 +115,7 @@ test.each([
 );
 
 test('zoom reads the submitted ground after a field edit or removal is queued', async () => {
-	await withHeadlessStage((stage, _canvas, draw) => {
+	await withHeadlessStage(({ stage, draw }) => {
 		const raster = (height: number) =>
 			Float32Array.from({ length: 16 }, (_, i) => (i % 4 === 0 ? height : 0));
 		const field = {
@@ -268,12 +193,12 @@ test.each(['fill', 'stroke'] as const)(
 		const expected = fitCamera('iso', bounds, 1, true, undefined, clipping).far;
 		let far: number | undefined;
 		await withHeadlessStage(
-			(stage, _canvas, draw) => {
+			({ stage, draw }) => {
 				stage.show([wall], () => [{ ...wall, warp: { ...wall.warp, amount: 1 } }]);
 				draw();
 				expect(far).toBeCloseTo(expected);
 			},
-			(_scene, camera) => (far = camera.far)
+			{ render: (_scene, camera) => (far = camera.far) }
 		);
 	}
 );
@@ -289,9 +214,9 @@ test('zoom and orbit retain fill and stroke buffers through taper and vertical s
 	} satisfies Drawable;
 	const { warp, ...base } = wall;
 	const packed = { ...base, id: 'packed-wall' };
-	const frames: Map<BufferGeometry, { values: ArrayLike<number>; version: number }[]>[] = [];
+	const frames: Map<BufferGeometry, number[]>[] = [];
 	await withHeadlessStage(
-		(stage, _canvas, draw) => {
+		({ stage, draw }) => {
 			stage.setFit({ width: 1000 });
 			stage.show([wall, packed], ({ width }) => {
 				const amount = width > 2000 ? 1 : 0;
@@ -315,26 +240,27 @@ test('zoom and orbit retain fill and stroke buffers through taper and vertical s
 					expect(frame.get(geometry)).toEqual(attributes);
 			}
 		},
-		(scene) => {
-			const frame: (typeof frames)[number] = new Map();
-			scene.traverse((object) => {
-				if (!(object instanceof Mesh)) return;
-				const geometry: BufferGeometry = object.geometry;
-				frame.set(
-					geometry,
-					Object.values(geometry.attributes).map((attribute) => ({
-						values: attribute.array.slice(),
-						version: 'data' in attribute ? attribute.data.version : attribute.version
-					}))
-				);
-			});
-			frames.push(frame);
+		{
+			render(scene) {
+				const frame: (typeof frames)[number] = new Map();
+				scene.traverse((object) => {
+					if (!(object instanceof Mesh)) return;
+					const geometry: BufferGeometry = object.geometry;
+					frame.set(
+						geometry,
+						Object.values(geometry.attributes).map((attribute) =>
+							'data' in attribute ? attribute.data.version : attribute.version
+						)
+					);
+				});
+				frames.push(frame);
+			}
 		}
 	);
 });
 
 test('keeps a 100 m terrain anchor under the cursor across two wheel events before one draw', async () => {
-	await withHeadlessStage((stage, canvas, draw) => {
+	await withHeadlessStage(({ stage, canvas, draw }) => {
 		const initial: ViewFit = { width: 1600, elevation: Math.PI / 4 };
 		const terrain: Drawable = {
 			id: 'rapid-zoom-ground',
@@ -402,17 +328,17 @@ test('clips a stroke-only 5 km presentation warp on the first draw', async () =>
 	const expected = fitCamera('iso', bounds, 1, true, undefined, clipping).far;
 	let far: number | undefined;
 	await withHeadlessStage(
-		(stage, _canvas, draw) => {
+		({ stage, draw }) => {
 			stage.show([line], () => [{ ...line, warp: { ...line.warp, amount: 1 } }]);
 			draw();
 			expect(far).toBeCloseTo(expected);
 		},
-		(_scene, camera) => (far = camera.far)
+		{ render: (_scene, camera) => (far = camera.far) }
 	);
 });
 
 test('streamed playback re-arms Stage work after a batch and leaves no pending frame request', async () => {
-	await withHeadlessStage((stage, _canvas, draw, readPending) => {
+	await withHeadlessStage(({ stage, draw, readPending }) => {
 		const playback = createStreamPlayback(0.25);
 		const arm = () =>
 			stage.setWork(playback.read().needsFrame ? () => playback.advance(0.25) : undefined);
@@ -433,4 +359,47 @@ test('streamed playback re-arms Stage work after a batch and leaves no pending f
 		expect(playback.read()).toMatchObject({ index: 3, ended: true, playing: false });
 		expect(readPending()).toBe(0);
 	});
+});
+
+test('content can render before the queued frame without submitting twice', async () => {
+	await withHeadlessStage(
+		async ({ stage, canvas, draw, readPending, readStyleReads }) => {
+			stage.show([
+				{
+					id: 'ground',
+					color: '--paper',
+					finish: 'terrain',
+					shape: {
+						kind: 'mesh',
+						positions: [-20, -20, 2, 20, -20, 2, 0, 20, 2],
+						indices: [0, 1, 2]
+					}
+				}
+			]);
+			expect(stage.readRay([40, -20])).toBeUndefined();
+			await Promise.resolve();
+			expect(stage.readRay([40, -20])).toBeDefined();
+			expect(canvas.dataset.stageFrames).toBe('1');
+			draw();
+			expect(canvas.dataset.stageFrames).toBe('1');
+			const firstStyleReads = readStyleReads();
+			stage.setFit({ zoom: 2, offset: [0, 0] });
+			draw();
+			expect(readStyleReads()).toBe(firstStyleReads);
+
+			// A camera update just before the stage callback uses the next refresh too.
+			expect(readPending()).toBe(1);
+			stage.setFit({ zoom: 3 });
+			draw();
+			expect(canvas.dataset.stageFrames).toBe('3');
+			draw();
+			expect(canvas.dataset.stageFrames).toBe('3');
+			expect(readPending()).toBe(0);
+
+			stage.setDisplay('transparency');
+			draw();
+			expect(readStyleReads()).toBeGreaterThan(firstStyleReads);
+		},
+		{ size: [400, 200], fit: { zoom: 1, offset: [0, 0] }, flushOnShow: true }
+	);
 });

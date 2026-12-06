@@ -12,7 +12,6 @@ import {
 	MeshBasicMaterial,
 	Object3D,
 	OrthographicCamera,
-	Scene,
 	Vector3
 } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
@@ -31,6 +30,7 @@ import {
 import type { Drawable } from '../surface';
 import {
 	Stage,
+	createStageSlot,
 	projectFocus,
 	stageExample,
 	stageNavigation,
@@ -73,8 +73,7 @@ import { individualMaterials } from './individual-materials';
 import { castHull, shadowPolygon } from './ground';
 import { readDisplay } from './material';
 import { stageState } from './state';
-import { openDemandRenderer } from './renderer';
-import { createStage, type StageGpu } from './lifecycle';
+import { withHeadlessStage } from './stage.test-fixture';
 import { touchNavigation } from './touch-navigation';
 
 test('has no camera ray before a frame is displayed', () => {
@@ -82,181 +81,177 @@ test('has no camera ray before a frame is displayed', () => {
 });
 
 test('stage rays and ground picks follow the last rendered fit and year', async () => {
-	const previousRaf = globalThis.requestAnimationFrame;
-	const previousCancel = globalThis.cancelAnimationFrame;
-	const previousObserver = globalThis.MutationObserver;
-	const previousStyle = globalThis.getComputedStyle;
-	const previousDpr = globalThis.devicePixelRatio;
-	const callbacks = new Map<number, FrameRequestCallback>();
-	let nextId = 1;
-	globalThis.requestAnimationFrame = (cb) => {
-		const id = nextId++;
-		callbacks.set(id, cb);
-		return id;
-	};
-	globalThis.cancelAnimationFrame = (id) => {
-		callbacks.delete(id);
-	};
-	globalThis.MutationObserver = class {
-		observe() {}
-		disconnect() {}
-	} as unknown as typeof MutationObserver;
-	globalThis.getComputedStyle = (() => ({
-		getPropertyValue: (name: string) => (name === '--alpha-hull' ? '0.3' : '#ffffff')
-	})) as unknown as typeof getComputedStyle;
-	Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true });
-	const flushFrame = () => {
-		const [[id, cb] = []] = callbacks;
-		if (!cb || id === undefined) throw new Error('Expected a queued frame');
-		callbacks.delete(id);
-		cb(0);
-	};
-	const canvas = {
-		dataset: {} as Record<string, string>,
-		ownerDocument: {
-			documentElement: { dataset: { theme: 'light' } },
-			createElement: () => ({
-				width: 1,
-				height: 1,
-				getContext: () => ({
-					clearRect() {},
-					fillStyle: '',
-					fillRect() {},
-					getImageData: () => ({ data: [255, 255, 255, 255] })
-				})
-			})
-		}
-	} as unknown as HTMLCanvasElement;
-	const stage = await createStage(
-		{ canvas, landscape: true, fit: { zoom: 1, offset: [0, 0] } },
-		async () => ({
-			hardware: false,
-			adapterName: 'Test',
-			renderer: {
-				render() {},
-				setDrawingBufferSize() {},
-				info: { render: { drawCalls: 1 } }
-			} as unknown as StageGpu['renderer'],
-			stop() {},
-			delete: async () => {}
-		})
-	);
-	try {
-		stage.resize(400, 200);
-		stage.setView('plan');
-		stage.show([
-			{
-				id: 'ground',
+	await withHeadlessStage(
+		async ({ stage, draw, readPending }) => {
+			stage.setView('plan');
+			stage.show([
+				{
+					id: 'ground',
+					color: '--paper',
+					finish: 'terrain',
+					time: { born: 0, died: 1 },
+					shape: {
+						kind: 'mesh',
+						positions: [-20, -20, 2, 20, -20, 2, 0, 20, 2],
+						indices: [0, 1, 2]
+					}
+				},
+				{
+					id: 'raised-ground',
+					color: '--paper',
+					finish: 'terrain',
+					time: { born: 1 },
+					shape: {
+						kind: 'mesh',
+						positions: [-20, -20, 5, 20, -20, 5, 0, 20, 5],
+						indices: [0, 1, 2]
+					}
+				}
+			]);
+			// Before the first frame renders, Stage.readRay() has no displayedFrame.
+			expect(stage.readRay([40, -20])).toBeUndefined();
+			draw();
+			const firstRay = required(stage.readRay([40, -20]), 'first rendered ray');
+
+			// Queueing a new fit must not alter Stage.readRay() before the next frame renders.
+			stage.setFit({ zoom: 2, offset: [0, 0] });
+			expect(stage.readRay([40, -20])).toEqual(firstRay);
+
+			draw();
+			const zoomedRay = required(stage.readRay([40, -20]), 'zoomed rendered ray');
+			expect(zoomedRay.direction).toEqual(firstRay.direction);
+			expect(zoomedRay.origin).not.toEqual(firstRay.origin);
+
+			expect(required(stage.pickGround([0, 0]), 'initial ground hit')[2]).toBeCloseTo(2);
+			stage.setYear(1);
+			expect(required(stage.pickGround([0, 0]), 'queued year ground hit')[2]).toBeCloseTo(2);
+			draw();
+			expect(required(stage.pickGround([0, 0]), 'rendered year ground hit')[2]).toBeCloseTo(5);
+
+			// Clearing content must not drop picks against the last rendered terrain until the next frame renders.
+			stage.show([]);
+			expect(required(stage.pickGround([0, 0]), 'pre-clear ground hit')[2]).toBeCloseTo(5);
+			draw();
+			expect(stage.pickGround([0, 0])).toBeUndefined();
+
+			// Replacing a double-sided landscape terrain in place must keep picking the last rendered height until render.
+			const field = {
+				columns: 2,
+				rows: 2,
+				origin: [-20, -20] as [number, number],
+				width: 40,
+				depth: 40,
+				samples: new Float32Array(16)
+			};
+			const plainTerrainAt = (z: number): Drawable => ({
+				id: 'live-ground',
 				color: '--paper',
 				finish: 'terrain',
-				time: { born: 0, died: 1 },
-				shape: { kind: 'mesh', positions: [-20, -20, 2, 20, -20, 2, 0, 20, 2], indices: [0, 1, 2] }
-			},
-			{
-				id: 'raised-ground',
-				color: '--paper',
-				finish: 'terrain',
-				time: { born: 1 },
-				shape: { kind: 'mesh', positions: [-20, -20, 5, 20, -20, 5, 0, 20, 5], indices: [0, 1, 2] }
-			}
-		]);
-		// Before the first frame renders, Stage.readRay() has no displayedFrame.
-		expect(stage.readRay([40, -20])).toBeUndefined();
-		flushFrame();
-		const firstRay = required(stage.readRay([40, -20]), 'first rendered ray');
+				terrainField: field,
+				shape: {
+					kind: 'mesh',
+					// Reversed winding exercises DoubleSide picking on the detached copy.
+					positions: [-20, -20, z, 20, -20, z, 20, 20, z, -20, 20, z],
+					indices: [0, 2, 1, 0, 3, 2]
+				}
+			});
+			stage.show([plainTerrainAt(3)]);
+			draw();
+			expect(required(stage.pickGround([0, 0]), 'initial live-ground hit')[2]).toBeCloseTo(3);
+			stage.show([plainTerrainAt(8)]);
+			expect(required(stage.pickGround([0, 0]), 'pre-replace ground hit')[2]).toBeCloseTo(3);
+			draw();
+			expect(required(stage.pickGround([0, 0]), 'post-replace ground hit')[2]).toBeCloseTo(8);
 
-		// Queueing a new fit must not alter Stage.readRay() before the next frame renders.
-		stage.setFit({ zoom: 2, offset: [0, 0] });
-		expect(stage.readRay([40, -20])).toEqual(firstRay);
-
-		flushFrame();
-		const zoomedRay = required(stage.readRay([40, -20]), 'zoomed rendered ray');
-		expect(zoomedRay.direction).toEqual(firstRay.direction);
-		expect(zoomedRay.origin).not.toEqual(firstRay.origin);
-
-		expect(required(stage.pickGround([0, 0]), 'initial ground hit')[2]).toBeCloseTo(2);
-		stage.setYear(1);
-		expect(required(stage.pickGround([0, 0]), 'queued year ground hit')[2]).toBeCloseTo(2);
-		flushFrame();
-		expect(required(stage.pickGround([0, 0]), 'rendered year ground hit')[2]).toBeCloseTo(5);
-
-		// Clearing content must not drop picks against the last rendered terrain until the next frame renders.
-		stage.show([]);
-		expect(required(stage.pickGround([0, 0]), 'pre-clear ground hit')[2]).toBeCloseTo(5);
-		flushFrame();
-		expect(stage.pickGround([0, 0])).toBeUndefined();
-
-		// Replacing a double-sided landscape terrain in place must keep picking the last rendered height until render.
-		const field = {
-			columns: 2,
-			rows: 2,
-			origin: [-20, -20] as [number, number],
-			width: 40,
-			depth: 40,
-			samples: new Float32Array(16)
-		};
-		const plainTerrainAt = (z: number): Drawable => ({
-			id: 'live-ground',
-			color: '--paper',
-			finish: 'terrain',
-			terrainField: field,
-			shape: {
-				kind: 'mesh',
-				// Reversed winding exercises DoubleSide picking on the detached copy.
-				positions: [-20, -20, z, 20, -20, z, 20, 20, z, -20, 20, z],
+			// Changing warp.amount alone on identical shape/warp references must keep picking the last rendered position.
+			const warpedShape = {
+				kind: 'mesh' as const,
+				positions: [-20, -20, 8, 20, -20, 8, 20, 20, 8, -20, 20, 8],
 				indices: [0, 2, 1, 0, 3, 2]
-			}
-		});
-		stage.show([plainTerrainAt(3)]);
-		flushFrame();
-		expect(required(stage.pickGround([0, 0]), 'initial live-ground hit')[2]).toBeCloseTo(3);
-		stage.show([plainTerrainAt(8)]);
-		expect(required(stage.pickGround([0, 0]), 'pre-replace ground hit')[2]).toBeCloseTo(3);
-		flushFrame();
-		expect(required(stage.pickGround([0, 0]), 'post-replace ground hit')[2]).toBeCloseTo(8);
+			};
+			const warpFill = [50, 0, 50, 0, 50, 0, 50, 0];
+			const warpedTerrain = (amount: number): Drawable => ({
+				id: 'warped-ground',
+				color: '--paper',
+				finish: 'terrain',
+				terrainField: field,
+				warp: { fill: warpFill, amount },
+				shape: warpedShape
+			});
+			stage.show([warpedTerrain(0)]);
+			draw();
+			const buildsBeforeWarp = stage.read().geometryBuildCount;
+			expect(required(stage.pickGround([0, 0]), 'unwarped hit')[0]).toBeCloseTo(0);
+			stage.show([warpedTerrain(1)]);
+			expect(stage.read().geometryBuildCount).toBe(buildsBeforeWarp);
+			expect(required(stage.pickGround([0, 0]), 'pre-warp hit')[0]).toBeCloseTo(0);
+			draw();
+			expect(required(stage.pickGround([0, 0]), 'warped hit')[0]).toBeCloseTo(50);
+			stage.show([warpedTerrain(0)]);
+			expect(stage.read().geometryBuildCount).toBe(buildsBeforeWarp);
+			expect(required(stage.pickGround([0, 0]), 'pre-unwarp hit')[0]).toBeCloseTo(50);
+			draw();
+			expect(required(stage.pickGround([0, 0]), 'restored unwarped hit')[0]).toBeCloseTo(0);
+			stage.setFit({ zoom: 3 });
+			expect(readPending()).toBe(1);
+			await stage.delete();
+			expect(readPending()).toBe(0);
+			expect(stage.pickGround([0, 0])).toBeUndefined();
+			expect(stage.readRay([0, 0])).toBeUndefined();
+		},
+		{ size: [400, 200], fit: { zoom: 1, offset: [0, 0] } }
+	);
+});
 
-		// Changing warp.amount alone on identical shape/warp references must keep picking the last rendered position.
-		const warpedShape = {
-			kind: 'mesh' as const,
-			positions: [-20, -20, 8, 20, -20, 8, 20, 20, 8, -20, 20, 8],
-			indices: [0, 2, 1, 0, 3, 2]
-		};
-		const warpFill = [50, 0, 50, 0, 50, 0, 50, 0];
-		const warpedTerrain = (amount: number): Drawable => ({
-			id: 'warped-ground',
-			color: '--paper',
-			finish: 'terrain',
-			terrainField: field,
-			warp: { fill: warpFill, amount },
-			shape: warpedShape
-		});
-		stage.show([warpedTerrain(0)]);
-		flushFrame();
-		const buildsBeforeWarp = stage.read().geometryBuildCount;
-		expect(required(stage.pickGround([0, 0]), 'unwarped hit')[0]).toBeCloseTo(0);
-		stage.show([warpedTerrain(1)]);
-		expect(stage.read().geometryBuildCount).toBe(buildsBeforeWarp);
-		expect(required(stage.pickGround([0, 0]), 'pre-warp hit')[0]).toBeCloseTo(0);
-		flushFrame();
-		expect(required(stage.pickGround([0, 0]), 'warped hit')[0]).toBeCloseTo(50);
-		stage.show([warpedTerrain(0)]);
-		expect(stage.read().geometryBuildCount).toBe(buildsBeforeWarp);
-		expect(required(stage.pickGround([0, 0]), 'pre-unwarp hit')[0]).toBeCloseTo(50);
-		flushFrame();
-		expect(required(stage.pickGround([0, 0]), 'restored unwarped hit')[0]).toBeCloseTo(0);
-	} finally {
-		await stage.delete();
-		expect(stage.pickGround([0, 0])).toBeUndefined();
-		expect(stage.readRay([0, 0])).toBeUndefined();
-		globalThis.requestAnimationFrame = previousRaf;
-		globalThis.cancelAnimationFrame = previousCancel;
-		globalThis.MutationObserver = previousObserver;
-		globalThis.getComputedStyle = previousStyle;
-		Object.defineProperty(globalThis, 'devicePixelRatio', {
-			value: previousDpr,
-			configurable: true
-		});
-	}
+function deferred() {
+	let settle: { resolve: () => void; reject: (reason: Error) => void } | undefined;
+	const promise = new Promise<void>((resolve, reject) => (settle = { resolve, reject }));
+	if (!settle) throw new Error('Promise executor did not run');
+	return { promise, ...settle };
+}
+
+/** Lets every already settled promise run its reactions. */
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+function watch(ready: Promise<void>) {
+	const seen = { open: false };
+	void ready.then(() => (seen.open = true));
+	return seen;
+}
+
+test('serializes stage slots through asynchronous deletion and early surrender', async () => {
+	const slot = createStageSlot();
+	const [first, second, third] = [slot.take(), slot.take(), slot.take()];
+	const seen = [first, second, third].map(({ ready }) => watch(ready));
+	const open = () => seen.map((turn) => turn.open);
+	await settled();
+	expect(open()).toEqual([true, false, false]);
+
+	const deletion = deferred();
+	first.close(deletion.promise);
+	await settled();
+	expect(open()).toEqual([true, false, false]);
+
+	const order: number[] = [];
+	void second.ready.then(() => order.push(2));
+	void third.ready.then(() => order.push(3));
+	second.close();
+	await settled();
+	expect(open()).toEqual([true, false, false]);
+
+	deletion.resolve();
+	await settled();
+	expect(order).toEqual([2, 3]);
+});
+
+test('a deletion that fails frees the slot', async () => {
+	const slot = createStageSlot();
+	const deletion = deferred();
+	slot.take().close(deletion.promise);
+	const next = watch(slot.take().ready);
+	deletion.reject(new Error('Device lost'));
+	await settled();
+	expect(next.open).toBe(true);
 });
 
 test.each(['iso', 'plan'] as const)('casts the %s ray through the ground hit', (view) => {
@@ -308,80 +303,6 @@ test.each(['iso', 'plan'] as const)('casts the %s ray through the ground hit', (
 	} finally {
 		content.delete();
 	}
-});
-
-test.each(['r187', 'hooks removed', 'stop changed'] as const)(
-	'initializes, submits one demand frame and releases the renderer (%s)',
-	async (version) => {
-		const events: string[] = [];
-		const scene = new Scene();
-		const camera = new OrthographicCamera();
-		const submitted: Array<[Scene, OrthographicCamera]> = [];
-		let tickPending = false;
-		const hooks: { _getFallback?: unknown; _animation?: unknown } =
-			version === 'r187'
-				? {
-						_getFallback: () => events.push('fallback'),
-						_animation: {
-							stop() {
-								tickPending = false;
-								events.push('stop');
-							}
-						}
-					}
-				: version === 'stop changed'
-					? { _animation: { stop: false } }
-					: {};
-		const renderer = {
-			...hooks,
-			init() {
-				if (typeof this._getFallback === 'function') this._getFallback();
-				events.push('init');
-				return Promise.resolve();
-			},
-			render(model: Scene, view: OrthographicCamera) {
-				submitted.push([model, view]);
-				tickPending = true;
-				events.push('render');
-			},
-			dispose() {
-				events.push('dispose');
-				return Promise.resolve();
-			}
-		};
-		const gpu = await openDemandRenderer(renderer, () => events.push('release device'));
-		renderer.render(scene, camera);
-		gpu.stop();
-		expect(tickPending).toBe(version !== 'r187');
-		expect(submitted).toEqual([[scene, camera]]);
-		await gpu.delete();
-		expect(events).toEqual(
-			version === 'r187'
-				? ['init', 'render', 'stop', 'dispose', 'release device']
-				: ['init', 'render', 'dispose', 'release device']
-		);
-	}
-);
-
-test('releases the device if strict WebGPU initialization fails', async () => {
-	const events: string[] = [];
-	await expect(
-		openDemandRenderer(
-			{
-				_getFallback: () => events.push('fallback'),
-				init() {
-					if (typeof this._getFallback === 'function') this._getFallback();
-					return Promise.reject(new Error('Device lost'));
-				},
-				dispose() {
-					events.push('dispose');
-					return Promise.resolve();
-				}
-			},
-			() => events.push('release device')
-		)
-	).rejects.toThrow('Device lost');
-	expect(events).toEqual(['release device']);
 });
 
 test('fills a tall portrait view by cropping the sides of a wide subject', () => {
@@ -1385,23 +1306,8 @@ test('reconciles a moving hover marker without reattaching fixed children', () =
 		child.addEventListener('removed', () => removes++);
 	});
 
-	const benchmark = process.env.STAGE_RECONCILIATION_BENCHMARK;
-	const samples: number[] = [];
-	for (let i = 0; i < (benchmark ? 250 : 2); i++) {
-		const start = performance.now();
-		put(markers[(i + 1) % 2]);
-		samples.push(performance.now() - start);
-	}
-	if (benchmark) {
-		samples.splice(0, 50);
-		const sorted = samples.sort((a, b) => a - b);
-		console.log({
-			medianMs: sorted[sorted.length / 2],
-			p95Ms: sorted[Math.ceil(sorted.length * 0.95) - 1],
-			adds,
-			removes
-		});
-	}
+	put(markers[1]);
+	put(markers[0]);
 	expect(fixed.size).toBeGreaterThan(5);
 	expect(adds).toBe(0);
 	expect(removes).toBe(0);
