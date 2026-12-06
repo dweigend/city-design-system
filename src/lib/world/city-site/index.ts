@@ -26,6 +26,7 @@ import type { CityCrossing } from './crossings';
 import { qualifyDimensionedPlan } from './dimensioned-plan';
 import { publishDimensionedParcels } from './dimensioned-addresses';
 
+/** Resolves the dimension tier from an unchanging count in the planned common vertical stack. */
 export { readCityParcelTier } from './dimensioned-plan';
 import {
 	resolveCityRecipe,

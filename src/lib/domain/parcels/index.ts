@@ -183,6 +183,7 @@ export type ParcelPlan = ReturnType<ReturnType<typeof createParcelPlan>['read']>
  * Throws RangeError when a dimension or tolerance is nonpositive or nonfinite. */
 export { subdivideParcelFrontage } from './frontage';
 
+/** Partitions one labelled net block. A rejection publishes no partial holdings. */
 export { subdivideBlock } from './subdivision';
 export type {
 	/** Input provenance on a directed boundary interval. */

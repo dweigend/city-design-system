@@ -100,7 +100,7 @@ export function readDispatchedSandbox<Snapshot extends RestorableWorld>(
 		save.version === 'sandbox/3' &&
 		save.revision === 'city-plan/1' &&
 		save.world.topologyRevision === '2992ab70a4f9fad2' &&
-		snapshot.world.topologyRevision === 'd3105d77feae7d2f';
+		snapshot.world.topologyRevision === 'baa92bce668dc708';
 	if (
 		snapshot.world.id !== save.world.id ||
 		(save.world.planScope !== undefined && snapshot.world.planScope !== save.world.planScope) ||

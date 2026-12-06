@@ -54,7 +54,14 @@ import {
 	readConnectionParcel
 } from './connections';
 
-export { readSandboxPlanSave, readDispatchedSandbox, type CityPlanRevision } from './dispatch';
+export {
+	/** Selects the address generator from the historical world ID tuple. */
+	readSandboxPlanSave,
+	/** Constructs and replays the selected generator in isolation. Publish the result after it returns. */
+	readDispatchedSandbox
+} from './dispatch';
+/** Address generator revisions supported by the sandbox save dispatcher. */
+export type { CityPlanRevision } from './dispatch';
 
 /** Maintains active objects by placement ID. */
 export { createPlacementCache } from './cache';
