@@ -1,4 +1,10 @@
-import { buildTestHouse, buildThreeScale, readFrameStudy, tectonicScales } from './index';
+import {
+	buildTestHouse,
+	buildThreeScale,
+	readFrameStudy,
+	readIntegratedSubsurfaceStudy,
+	tectonicScales
+} from './index';
 
 export function architectureStudyExample() {
 	return readFrameStudy(3, { rule: 'individual' });
@@ -11,4 +17,8 @@ export function tectonicStudyExample() {
 		nesting: buildTestHouse(seed, { id: 'th-15' }),
 		basin: buildTestHouse(seed, { id: 'th-23' })
 	};
+}
+
+export function subsurfaceOrganicStudyExample() {
+	return readIntegratedSubsurfaceStudy(35);
 }

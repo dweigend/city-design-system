@@ -1,5 +1,6 @@
 import { defaults } from '../../../config/city-movement';
 import { distance, type Vec2 } from '../../core/geometry';
+import { readTerrainBoundClearance } from '../../domain/subsurface';
 import type { StraightLevelRailSurvey } from '../../domain/transit-line';
 import type { CitySite, CityTerrainSampler } from '../city-site';
 
@@ -30,6 +31,7 @@ export function readRailGround(site: Pick<CitySite, 'sampleGround'>, x: number, 
 	return { heightM: surfaceHeight(sample, dryClearanceM, x, y), dryClearanceM };
 }
 
+const seated = /* Exact arithmetic: the bridge envelope already includes its clearance. */ 0;
 const centerlineHalfWidthM = /* Exact arithmetic: centerline-only bound. */ 0;
 
 function valleyUpper(height: number, radius: number) {
@@ -89,7 +91,7 @@ function valleyCellClears(height: number, size: number, halfWidth: number, clear
 	if (valleyUpper(height, halfRun) > clearance) return false;
 	const upper = valleyUpper(height, Math.hypot(halfRun, halfWidth));
 	if (!Number.isFinite(upper)) throw new RangeError('Expected a finite terrain span bound');
-	return upper <= clearance;
+	return readTerrainBoundClearance('above', clearance, upper, seated);
 }
 
 function valleyPatchFits(
@@ -139,10 +141,8 @@ export function createBridgePatchCheck(site: SiteSurface) {
 		const x = (minX + maxX) / 2;
 		const y = (minY + maxY) / 2;
 		const isDry = dryBox(sampleGround(x, y).waterClearance, maxX - x, maxY - y);
-		return (
-			readBound(alongX ? [minX, y] : [x, minY], alongX ? [maxX, y] : [x, maxY], half) <=
-			(isDry ? dryM : wetM)
-		);
+		const upper = readBound(alongX ? [minX, y] : [x, minY], alongX ? [maxX, y] : [x, maxY], half);
+		return readTerrainBoundClearance('above', isDry ? dryM : wetM, upper, seated);
 	};
 }
 

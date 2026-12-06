@@ -1,13 +1,13 @@
 import { readFittedGroundContact, readFrameRests } from './frame-bearings';
-import { readPortPoint } from '../../core/object';
+import { readRanks } from './stack-ranks';
+import { readDockTransfers, readElevatedDocks, bearing } from './stack-docks';
 import type { Vec3 } from '../../core/geometry';
 import {
 	createMemberGraph,
 	type StructuralJoint,
-	type StructuralMember,
-	type LoadTransfer
+	type StructuralMember
 } from '../../domain/structure';
-import { readLoopCenter } from '../../domain/address-space';
+import { readLoopCenter, type AddressCell } from '../../domain/address-space';
 import {
 	isAlteredBody,
 	readBodyPatches,
@@ -16,13 +16,7 @@ import {
 	readPortKey,
 	readPortIndex
 } from '../../domain/module-body';
-import {
-	cellLoads,
-	pairKey,
-	type StructuralSystem,
-	type StructureSite,
-	type ResolvedDockBearing
-} from './systems';
+import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
 
 const bodyJoint = (module: string) => `body/${module}`;
 
@@ -32,19 +26,58 @@ function stackDatum({ datumZ, basementLevel }: StructureSite['site']['lattice'])
 		: datumZ;
 }
 
-/** Bearings through floor faces or tree feet, and direct terrain contacts. */
-function readBearings({ site, occupancy, bodies }: StructureSite, baseZ: number) {
-	const fitted = new Map(
+function hasGroundSeat(
+	address: AddressCell,
+	site: StructureSite['site'],
+	occupancy: StructureSite['occupancy'],
+	terrain: ReadonlySet<string>
+) {
+	const { basementLevel } = site.lattice;
+	const foundedBelow =
+		basementLevel !== undefined &&
+		address.level > basementLevel &&
+		address.faces.some(
+			({ across, normal }) =>
+				across !== null &&
+				readFacing(normal) === 'floor' &&
+				occupancy.has(across) &&
+				site.space.cell(across)?.level === basementLevel
+		);
+	return !foundedBelow && address.groundJoints.some((joint) => terrain.has(joint));
+}
+
+function readFittedBodies({ site, bodies }: StructureSite) {
+	return new Map(
 		bodies
 			.filter(isAlteredBody)
-			.map(({ id, cells, patches }) => [id, { patches, nominal: readBodyPatches(site, cells) }])
+			.map(
+				({ id, cells, patches }) =>
+					[id, { patches, nominal: readBodyPatches(site, cells) }] as const
+			)
 	);
-	const rests = new Set<string>();
-	const grounded = new Map<string, number>();
+}
+
+function readStackGrounding(input: StructureSite, baseZ: number) {
+	const { site, occupancy } = input;
 	const { levelHeightM, basementLevel } = site.lattice;
 	const terrain = new Set(
 		site.lattice.nodes.flatMap(({ id, groundContact }) => (groundContact ? [id] : []))
 	);
+	const fitted = readFittedBodies(input);
+	return (address: AddressCell, id: string) => {
+		const body = fitted.get(id);
+		if (!hasGroundSeat(address, site, occupancy, terrain)) return;
+		if (body && !readFittedGroundContact(body.patches, body.nominal, address.id)) return;
+		return address.level === basementLevel ? baseZ - address.depth * levelHeightM : baseZ;
+	};
+}
+
+/** Bearings through floor faces or tree feet, and direct terrain contacts. */
+function readBearings(input: StructureSite, baseZ: number) {
+	const { site, occupancy } = input;
+	const groundZ = readStackGrounding(input, baseZ);
+	const rests = new Set<string>();
+	const grounded = new Map<string, number>();
 	const caps = readFoundationCaps(site);
 	const restOn = (module: string, cell: string) => {
 		const below = occupancy.get(cell);
@@ -53,87 +86,14 @@ function readBearings({ site, occupancy, bodies }: StructureSite, baseZ: number)
 	for (const [cell, module] of occupancy) {
 		const address = site.space.cell(cell);
 		if (!address) continue;
-		const body = fitted.get(module);
-		if (
-			address.groundJoints.some((joint) => terrain.has(joint)) &&
-			(!body || readFittedGroundContact(body.patches, body.nominal, cell))
-		) {
-			const bearingZ =
-				address.level === basementLevel ? baseZ - address.depth * levelHeightM : baseZ;
+		const bearingZ = groundZ(address, module);
+		if (bearingZ !== undefined)
 			grounded.set(module, Math.min(grounded.get(module) ?? baseZ, bearingZ));
-		}
 		for (const { across, normal } of address.faces)
 			if (across !== null && readFacing(normal) === 'floor') restOn(module, across);
 		for (const cap of caps.get(cell) ?? []) restOn(module, cap);
 	}
 	return { rests: [...rests].map((pair) => JSON.parse(pair) as [string, string]), grounded };
-}
-
-/** Shortest bearing hops from grounded bodies, independent of body order or naming. */
-function readGroundDistance(
-	rests: readonly (readonly [string, string])[],
-	grounded: ReadonlySet<string>
-) {
-	const above = Map.groupBy(rests, ([, lower]) => lower);
-	const distance = new Map<string, number>();
-	const queue = [...grounded];
-	for (const body of queue)
-		distance.set(body, /* Exact arithmetic: grounded bodies start at zero hops. */ 0);
-	for (const lower of queue) {
-		const next = (distance.get(lower) as number) + 1;
-		for (const [upper] of above.get(lower) ?? []) {
-			if (distance.has(upper)) continue;
-			distance.set(upper, next);
-			queue.push(upper);
-		}
-	}
-	return distance;
-}
-
-function canReach(
-	below: ReadonlyMap<string, readonly (readonly [string, string])[]>,
-	start: string,
-	target: string
-) {
-	const seen = new Set([start]);
-	const queue = [start];
-	for (const current of queue) {
-		for (const [, next] of below.get(current) ?? []) {
-			if (next === target) return true;
-			if (seen.has(next)) continue;
-			seen.add(next);
-			queue.push(next);
-		}
-	}
-	return false;
-}
-
-/** Depth of every body in the chain of bodies it rests on; mutual cycles orient toward ground. */
-function readRanks(
-	bodies: readonly string[],
-	rests: readonly (readonly [string, string])[],
-	grounded: ReadonlySet<string>
-) {
-	const allBelow = Map.groupBy(rests, ([upper]) => upper);
-	const distance = readGroundDistance(rests, grounded);
-	const dagRests = rests.filter(([upper, lower]) => {
-		if (!canReach(allBelow, lower, upper)) return true;
-		return (distance.get(lower) ?? Infinity) < (distance.get(upper) ?? Infinity);
-	});
-	const below = Map.groupBy(dagRests, ([upper]) => upper);
-	const ranks = new Map<string, number>();
-	const visiting = new Set<string>();
-	const rank = (body: string): number => {
-		if (ranks.has(body)) return ranks.get(body) as number;
-		if (visiting.has(body)) return 0;
-		visiting.add(body);
-		const depth = Math.max(-1, ...(below.get(body) ?? []).map(([, lower]) => rank(lower))) + 1;
-		visiting.delete(body);
-		ranks.set(body, depth);
-		return depth;
-	};
-	for (const body of bodies) rank(body);
-	return ranks;
 }
 
 /** Stack: each body bears on the foundation or on another body below it (interpretation
@@ -147,7 +107,7 @@ export const stack: StructuralSystem = {
 		const { site, occupancy, bodies, docks } = input;
 		const baseZ = docks?.length ? site.lattice.datumZ : stackDatum(site.lattice);
 		const { rests, grounded } = readBearings(input, baseZ);
-		const docked = new Set(docks?.map(({ id }) => id));
+		const docked = new Set(readElevatedDocks(docks, baseZ).map(({ id }) => id));
 		const occupiedBodies = bodies.filter(({ physical }) => !physical?.free);
 		const joints = occupiedBodies.flatMap((entry): StructuralJoint[] => {
 			const { id, patches } = entry;
@@ -208,7 +168,8 @@ export const stack: StructuralSystem = {
 		const directed = members.filter(
 			({ from, to }) => !to.startsWith('body/') || (ranks.get(from) ?? 0) > (ranks.get(to) ?? 0)
 		);
-		const dockCase = readDockTransfers(joints, docks ?? []);
+		const elevated = readElevatedDocks(docks, baseZ);
+		const dockCase = readDockTransfers(joints, elevated);
 		const graph = createMemberGraph({
 			joints: [...joints, ...dockCase.supports],
 			members: uniqueMembers([...directed, ...dockCase.members])
@@ -221,48 +182,6 @@ export const stack: StructuralSystem = {
 	}
 };
 
-/** A bearing member from the upper joint down to the lower one. */
-function bearing(from: string, to: string, id = pairKey(from, to)): StructuralMember {
-	return { id, from, to, role: 'column', section: 'heavy' };
-}
-
 function uniqueMembers(members: readonly StructuralMember[]) {
 	return [...new Map(members.map((member) => [pairKey(member.from, member.to), member])).values()];
-}
-
-/** Each cantilever sends its complete body load through the named core socket. The socket
- * then bears down through the grounded core. Reserved moment members cannot become fallback
- * routes in gravity. The horizontal lever is measured to the centre of the docked body. */
-function readDockTransfers(joints: StructuralJoint[], docks: readonly ResolvedDockBearing[]) {
-	const indices = new Map(joints.map(({ id }, index) => [id, index]));
-	const supports: StructuralJoint[] = [];
-	const members: StructuralMember[] = [];
-	const transfers: LoadTransfer[] = [];
-	for (const { id, core, port, contact } of docks) {
-		const loadJoint = bodyJoint(id);
-		const index = indices.get(loadJoint) as number;
-		const joint = joints[index];
-		const [x, y] = joint.position;
-		const [a, b] = contact;
-		const supportJoint = `dock-seat/${id}`;
-		const memberId = `dock-arm/${id}`;
-		// The dock load acts at its floor; its side socket has a higher centre. Even if
-		// the graph loses its transfer edge, ordinary descending gravity cannot carry it.
-		const floorZ = Math.min(...port.aperture.map((point) => readPortPoint(port.frame, point)[2]));
-		joints[index] = { ...joint, position: [x, y, floorZ] };
-		supports.push({ id: supportJoint, position: contact, support: 'free' });
-		members.push(
-			{ id: memberId, from: loadJoint, to: supportJoint, role: 'beam', section: 'heavy' },
-			bearing(supportJoint, bodyJoint(core.owner), `dock-bearing/${id}`)
-		);
-		transfers.push({
-			id: memberId,
-			mode: 'moment',
-			loadJoint,
-			supportJoint,
-			memberIds: [memberId],
-			leverArmM: Math.hypot(x - a, y - b)
-		});
-	}
-	return { supports, members, transfers };
 }

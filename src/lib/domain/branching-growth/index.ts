@@ -1,9 +1,14 @@
 /** Module: Builds addressed vegetation above and below ground and colonizes sampled surfaces. */
 
+import { defaults } from '../../../config/branching-growth';
+
+/** Inclusive nominal shoot length range shared by all site vegetation. */
+export const branchSizeRangeM = defaults.branchingSizeRange;
+
 export {
 	/**
 	 * Builds a detached local branch graph for GROW-9, with XY ground at z = 0.
-	 * Tree and shrub primary axes share one fork rule with their roots. IDs are local rule
+	 * Tree, shrub, ground cover and climber share one fork rule with their roots. IDs are local rule
 	 * paths. Order is depth-first, with shoots before roots and sibling indices ascending.
 	 * Each branch consumes two draws from the caller's continuing stream, azimuth then length.
 	 * Spec errors throw before drawing with a code: invalid-branch-spec, invalid-branch-id,
@@ -11,8 +16,6 @@ export {
 	 * Does not mutate the spec.
 	 */
 	buildBranchGraph,
-	/** Nominal shoot length size (0.25–32 m), nonblank plant id and archetype. Fork generations are 1–4, default 2. */
-	type BranchSpec,
 	/** Detached graph with the plant id and versioned, ordered branches in local meters. */
 	type BranchGraph,
 	/** Rule-path ID, parent branch (null at the ground origin), three polyline points and tube radius in meters. */
@@ -20,6 +23,10 @@ export {
 	/** Headless geometry role. Trunk and canopy axes ascend from ground and root axes descend. */
 	type BranchRole
 } from './branch-graph';
+export {
+	/** Available primary shoot and root parameter rows. */ branchArchetypes,
+	/** Nominal shoot length, plant ID, archetype and optional fork generation count. */ type BranchSpec
+} from './branch-spec';
 
 export {
 	/**
@@ -55,8 +62,6 @@ export {
 	buildSurfaceColonization,
 	/** Required work budget from 0 to 100,000 launch or walk steps. */
 	type SurfaceColonizationSpec,
-	/** An occupied sample, its founding anchor, attachment parent (null at an anchor) and attachment step. */
-	type SurfaceParticle,
 	/** Anchors in input order then attachments in step order, with used steps and the termination reason. */
 	type SurfaceColonization
 } from './surface-colonization';
@@ -67,3 +72,19 @@ export {
  * All three are in [0, 1]. Isolated sites are supported.
  */
 export type { SurfaceSample } from './surface-samples';
+
+/** Accumulates child section areas and optional local load areas bottom-up without drawing randomness. */
+export { readBranchRadii } from './branch-radii';
+
+export {
+	/** Advances part of an Open DLA run using a portable walker and particle snapshot. */
+	runSurfaceColonizationSlice,
+	/** Portable walker and particle snapshot for pausing an Open DLA run between slices. */
+	type SurfaceWalkState
+} from './surface-colonization';
+
+/** Checks the plant archetype and dimensions without drawing randomness. */
+export { validateSpec as validateBranchSpec } from './branch-validation';
+
+/** An occupied sample with its anchor, parent and attachment step. */
+export type { SurfaceParticle } from './surface-walker';

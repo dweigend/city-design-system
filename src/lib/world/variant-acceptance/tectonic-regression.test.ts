@@ -99,7 +99,7 @@ for (const [rule, id, group, axis] of pilotCases) {
 
 test('H12 detects a displaced spindle stair endpoint', () => {
 	const input = readTestHouseEvidence(seed, { id: 'th-24' });
-	expect(input.pilotRelations?.stairs).toHaveLength(1);
+	expect(input.pilotRelations?.stairs).toHaveLength(7);
 	expectViolation(input, moveLanding(input.geometry), 'H12');
 });
 

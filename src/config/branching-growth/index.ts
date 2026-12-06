@@ -39,6 +39,42 @@ export const settings = defineSettings({
 		meaning: 'Shrub shoot inclination from vertical',
 		rationale: 'Spreads shrub stems outward from their shared base.'
 	},
+	groundCoverShootCount: {
+		value: 5,
+		unit: 'branches',
+		meaning: 'Stems opening from the base of ground cover',
+		principle: 'GROW-9'
+	},
+	groundCoverShootInclination: {
+		value: 1.48,
+		unit: 'rad',
+		meaning: 'Ground-cover stem inclination from vertical',
+		principle: 'GROW-9'
+	},
+	groundCoverLengthRatio: {
+		value: 0.58,
+		unit: 'ratio',
+		meaning: 'Primary ground-cover reach relative to nominal plant size',
+		principle: 'GROW-9'
+	},
+	climberShootCount: {
+		value: 2,
+		unit: 'branches',
+		meaning: 'Leader shoots arising from a climber crown',
+		principle: 'GROW-9'
+	},
+	climberShootInclination: {
+		value: 0.24,
+		unit: 'rad',
+		meaning: 'Climber leader inclination from vertical',
+		principle: 'GROW-9'
+	},
+	climberRootLengthRatio: {
+		value: 0.28,
+		unit: 'ratio',
+		meaning: 'Primary climber root length relative to leader size',
+		principle: 'GROW-9'
+	},
 	branchingPrimaryRootCount: {
 		value: 3,
 		unit: 'branches',

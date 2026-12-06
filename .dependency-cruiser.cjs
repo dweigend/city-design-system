@@ -1,5 +1,4 @@
 const { blockedModules, presetModule } = require('./src/routes/_inspector/preset-modules.js');
-
 const layers = {
 	ui: ['ui'],
 	scene: ['scene', 'world', 'domain', 'core'],
@@ -9,10 +8,12 @@ const layers = {
 const configOwners = {
 	'lib/domain/address-space': 'address-space',
 	'lib/domain/branching-growth': 'branching-growth',
+	'lib/domain/subsurface': 'subsurface',
+	'lib/world/organic-growth': 'organic-growth',
 	'lib/domain/module-body': 'module-body',
 	'lib/domain/module-connection': 'module-connection',
 	'lib/domain/panel-rationalize': 'panel-rationalize',
-	'lib/world/architecture-graph': 'architecture-growth',
+	'lib/world/architecture-graph': 'architecture-growth|organic-growth',
 	'lib/world/architecture-studies': 'architecture-growth|module-study|tectonic-studies',
 	'lib/world/architecture-site': 'architecture-site',
 	'lib/world/architecture-structure': 'architecture-structure',
@@ -76,7 +77,8 @@ const configOwners = {
 	'lib/scene/sandbox-projection': 'sandbox-projection',
 	'lib/scene/sandbox-interaction': 'sandbox-interaction',
 	'lib/scene/surface-specimens': 'surface-specimens',
-	'lib/scene/architecture-projection': 'architecture-study|spatial-module-presentation',
+	'lib/scene/architecture-projection':
+		'architecture-study|spatial-module-presentation|subsurface-study',
 	'routes/_inspector': 'inspector',
 	'routes/_explainers': 'explainers',
 	'routes/blocks': 'blocks-board',
@@ -92,7 +94,6 @@ const presetFile = '^src/routes/[^/]+/presets/[0-9]+-[a-z][a-z0-9-]*\\.ts$';
 const headlessPackages = '(?:three|svelte|bits-ui|lucide-svelte)';
 const installed = '(?:^|/)node_modules/';
 const error = (name, from, to) => ({ name, severity: 'error', from, to });
-
 module.exports = {
 	forbidden: [
 		...Object.entries(layers).map(([layer, allowed]) =>
@@ -100,7 +101,6 @@ module.exports = {
 				`downward-only-${layer}`,
 				{ path: `^src/lib/${layer}/` },
 				{
-					// Dependency-cruiser resolves $lib paths but classifies their edges as undetermined.
 					dependencyTypes: ['local', 'localmodule', 'undetermined'],
 					pathNot: `^src/(?:lib/(?:${allowed.join('|')})/|routes/|app\\.css$|config/(?:${allowedConfigEntries})/index\\.ts$)`
 				}

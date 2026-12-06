@@ -1,3 +1,4 @@
+import { organicNodeSpecs } from './organic-node-specs';
 import { graphDefaults as defaults, externalStair } from '../../../config/architecture-growth';
 import { worldBodyFrame } from '../../domain/module-body';
 import { latticeChoices } from '../architecture-site';
@@ -124,5 +125,6 @@ export const architectureNodeSpecs = [
 		subject: ({ id }) => text(id)
 	},
 	...bodyNodeSpecs,
-	...physicalNodeSpecs
+	...physicalNodeSpecs,
+	...organicNodeSpecs
 ] as const satisfies readonly NodeDescription[];

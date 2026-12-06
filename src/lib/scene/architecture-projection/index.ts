@@ -109,3 +109,8 @@ export {
 	/** The material slot and boundary loops needed to project one face. */
 	type BodyProjectionFace
 } from './body-geometry';
+
+export {
+	/** Draws layers, underground works and living growth from the integrated study. */ projectSubsurfaceStudy,
+	/** Camera framing for the cutaway's two exposed faces. */ subsurfaceStudyFit
+} from './subsurface';

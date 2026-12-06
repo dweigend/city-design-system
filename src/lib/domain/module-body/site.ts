@@ -34,12 +34,15 @@ export type ModulePassport = Readonly<{
 		}>[];
 	}>;
 	metadata?: unknown;
+	/** Stable volume addresses assigned to this module body. */
+	volumeAddresses?: readonly string[];
 }>;
 
 /** A versioned site-wide collection can coexist with the opaque site passport hook. */
-export type ModulePassportRegister = Readonly<{
+export type ModulePassportRegister<VolumeRegister = unknown> = Readonly<{
 	version: 'module-passports/1';
 	bodies: Readonly<Record<string, ModulePassport>>;
+	volumes?: VolumeRegister;
 }>;
 
 /** Reads a module's typed passport from a site carrying a versioned register. */

@@ -19,19 +19,47 @@ import {
 
 /** Mirrors each occupied datum floor into its attached basement, with the same owner.
  * The basement is derived anew from the ground footprint after every occupancy edit. */
-export function readFoundedOccupancy({ space, lattice }: ArchitectureSite, occupancy: Occupancy) {
-	const result = new Map(occupancy);
+export function readFoundedOccupancy(
+	{ space, lattice }: Pick<ArchitectureSite, 'space' | 'lattice'>,
+	occupancy: Occupancy,
+	belowGrade: Occupancy = new Map()
+) {
 	const { basementLevel } = lattice;
-	if (basementLevel === undefined) return result;
-	for (const id of occupancy.keys()) if (space.cell(id)?.level === basementLevel) result.delete(id);
-	for (const [id, owner] of occupancy) {
-		const cell = space.cell(id);
-		if (!cell) continue;
-		if (cell.level !== 0) continue;
-		for (const { across } of cell.faces)
-			if (across !== null && space.cell(across)?.level === basementLevel) result.set(across, owner);
+	if (basementLevel === undefined) {
+		if (belowGrade.size) throw new RangeError('This address space has no below-grade cells');
+		return new Map(occupancy);
+	}
+	const result = deriveFootprintBasements(space, occupancy, basementLevel);
+	for (const [id, owner] of belowGrade) {
+		if (space.cell(id)?.level !== basementLevel)
+			throw new RangeError(`Unknown below-grade cell ${id}`);
+		result.set(id, owner);
 	}
 	return result;
+}
+
+function deriveFootprintBasements(
+	space: ArchitectureSite['space'],
+	occupancy: Occupancy,
+	level: number
+) {
+	const result = new Map(occupancy);
+	for (const id of occupancy.keys()) if (readBasementNeighbor(space, id, level)) result.delete(id);
+	for (const [id, owner] of occupancy) {
+		const cell = space.cell(id);
+		if (cell?.level !== 0) continue;
+		for (const { across } of cell.faces)
+			if (readBasementNeighbor(space, across, level)) result.set(across, owner);
+	}
+	return result;
+}
+
+function readBasementNeighbor(
+	space: ArchitectureSite['space'],
+	across: string | null,
+	level: number
+): across is string {
+	return across !== null && space.cell(across)?.level === level;
 }
 
 function readFoundationPlane(
@@ -69,8 +97,42 @@ export function readFoundations(
 	frame?: BearingLayout,
 	bodies: readonly ModuleBody[] = []
 ): Part[] {
-	const parts: Part[] = [];
-	const placed = new Map(
+	const placed = readFittedFootprints(bodies, space);
+	const coveredFeet = new Set<string>();
+	const parts = [...occupancy].flatMap(([id, owner]) => {
+		const cell = space.cell(id);
+		return cell ? readCellPads(cell, occupancy, lattice, placed.get(owner), coveredFeet) : [];
+	});
+	if (frame) parts.push(...readColumnFootings(frame, coveredFeet));
+	return parts;
+}
+
+function readCellPads(
+	cell: AddressCell,
+	occupancy: Occupancy,
+	lattice: CityLattice,
+	fitted: FittedFootprint | undefined,
+	coveredFeet: Set<string>
+) {
+	const pads: Part[] = [];
+	for (const face of cell.faces) {
+		const top = readFoundationPlane(cell, face, lattice, occupancy);
+		if (top === undefined) continue;
+		for (const joint of face.vertices) coveredFeet.add(joint);
+		const part = readPadPart(cell.id, face, top, fitted);
+		if (part) pads.push(part);
+	}
+	return pads;
+}
+
+type FittedFootprint = {
+	patches: ModuleBody['patches'];
+	useFittedFloor: boolean;
+	nominal: ReturnType<typeof readBodyPatches>;
+};
+
+function readFittedFootprints(bodies: readonly ModuleBody[], space: ArchitectureSite['space']) {
+	return new Map<string, FittedFootprint>(
 		bodies.filter(isAlteredBody).map(({ id, cells, patches, placement, inserted }) => [
 			id,
 			{
@@ -80,36 +142,30 @@ export function readFoundations(
 			}
 		])
 	);
-	const coveredFeet = frame && new Set<string>();
-	for (const id of occupancy.keys()) {
-		const cell = space.cell(id);
-		if (!cell || cell.level > 0) continue;
-		for (const face of cell.faces) {
-			const top = readFoundationPlane(cell, face, lattice, occupancy);
-			if (top === undefined) continue;
-			if (coveredFeet) for (const joint of face.vertices) coveredFeet.add(joint);
-			const owner = occupancy.get(id);
-			const fitted = owner === undefined ? undefined : placed.get(owner);
-			const ground = fitted && readFittedGroundPatch(fitted.patches, fitted.nominal, id);
-			if (fitted && !ground) continue;
-			const bottom = fitted?.useFittedFloor ? ground : undefined;
-			const ring = bottom?.inset ?? face.loop;
-			const polygon = ring.toReversed().map(([x, y]): Vec2 => [x, y]);
-			const contact = bottom ? Math.min(...ring.map(([, , z]) => z)) : top;
-			parts.push({
-				id: encodeKey(['foundation', id, face.id]),
-				slot: 'foundation',
-				shape: {
-					kind: 'prism',
-					polygon,
-					base: Math.min(top, contact) - foundationDepthM,
-					top: contact
-				}
-			});
+}
+
+function readPadPart(
+	id: string,
+	face: FacePatch,
+	top: number,
+	fitted?: FittedFootprint
+): Part | undefined {
+	const ground = fitted && readFittedGroundPatch(fitted.patches, fitted.nominal, id);
+	if (fitted && !ground) return;
+	const bottom = fitted?.useFittedFloor ? ground : undefined;
+	const ring = bottom?.inset ?? face.loop;
+	const polygon = ring.toReversed().map(([x, y]): Vec2 => [x, y]);
+	const contact = bottom ? Math.min(...ring.map(([, , z]) => z)) : top;
+	return {
+		id: encodeKey(['foundation', id, face.id]),
+		slot: 'foundation',
+		shape: {
+			kind: 'prism',
+			polygon,
+			base: Math.min(top, contact) - foundationDepthM,
+			top: contact
 		}
-	}
-	if (frame && coveredFeet) parts.push(...readColumnFootings(frame, coveredFeet));
-	return parts;
+	};
 }
 
 function readColumnFootings(frame: BearingLayout, coveredFeet: ReadonlySet<string>) {

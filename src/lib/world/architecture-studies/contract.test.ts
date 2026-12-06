@@ -5,6 +5,7 @@ import { Random } from '../../core/random';
 import { encodeKey } from '../../core/ref';
 import {
 	architectureStudyRegistry,
+	architectureStudyRecipes,
 	createArchitectureStudyEvaluator,
 	createExample,
 	createSite,
@@ -154,7 +155,7 @@ test('each raised gangway seat publishes a physical part and a supported load', 
 	}
 });
 
-test('the study registry adds only the fifteen fixtures and preserves the library operation identities', () => {
+test('the study registry adds only the seventeen fixtures and preserves the library operation identities', () => {
 	const library = new Set<string>(architecturePipelineRegistry.ids);
 	const fixtures = architectureStudyRegistry.ids.filter((id) => !library.has(id));
 	expect(fixtures).toEqual([
@@ -172,8 +173,19 @@ test('the study registry adds only the fifteen fixtures and preserves the librar
 		'place-study-bodies',
 		'insert-study-guests',
 		'gangway-end-bearings',
-		'tectonic-house'
+		'tectonic-house',
+		'subsurface-study-plan',
+		'subsurface-study-cells'
 	]);
 	for (const id of library)
 		expect(architectureStudyRegistry.get(id)).toBe(architecturePipelineRegistry.get(id));
+});
+
+test('the integrated subsurface study is registered as one executable graph', () => {
+	const doc = architectureStudyRecipes['subsurface-organic']();
+	expect(doc.nodes).toHaveLength(16);
+	const result = createArchitectureStudyEvaluator().evaluateGraph(doc, { seed: 35 });
+	if (!result.ok) throw new Error(`${result.nodeId}: ${result.message}`);
+	expect(Object.keys(result.value.outputs)).toContain('roots');
+	expect(Object.keys(result.value.outputs)).toContain('passports');
 });

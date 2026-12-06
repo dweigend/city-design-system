@@ -11,6 +11,7 @@ import type { CityLattice, LatticeVariant } from '../../domain/city-volume';
 import type { Parcel as PlanParcel } from '../../domain/parcels';
 import type { ParcelHouseSite } from '../house-site';
 import type { AccessEdge } from '../../domain/movement-network';
+import type { GroveRootSite } from './grove-roots';
 import type { MemberGraph, SupportedFrame } from '../../domain/structure';
 
 type Base = AssetHost<Parcel, CellSpace>;
@@ -30,17 +31,20 @@ type SupportedFrameHost = Readonly<{
 }>;
 
 /** A resolved city placement host. Lattice readers may reuse a solved model from the current world. */
+type RootedParcel = Readonly<{ rootSite?: GroveRootSite }>;
+
 export type CityAssetHost =
 	| Exclude<Base, { kind: 'plan-edge' | 'graph-edge' | 'lattice-bay' | 'frame' | 'parcel' }>
 	| Edge
-	| ParcelHost
-	| Readonly<{ kind: 'parcel'; parcel: PlanParcel; site: ParcelHouseSite }>
-	| Readonly<{
+	| (ParcelHost & RootedParcel)
+	| (Readonly<{ kind: 'parcel'; parcel: PlanParcel; site: ParcelHouseSite }> & RootedParcel)
+	| (Readonly<{
 			kind: 'parcel';
 			parcel: Pick<PlanParcel, 'id' | 'outline'>;
 			groundAt: (point: Vec2) => number;
 			holes?: readonly (readonly Vec2[])[];
-	  }>
+	  }> &
+			RootedParcel)
 	| Readonly<{
 			kind: 'lattice-bay';
 			id: string;

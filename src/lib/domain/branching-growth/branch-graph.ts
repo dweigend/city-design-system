@@ -1,19 +1,14 @@
 import { defaults } from '../../../config/branching-growth';
 import { sum, type Vec3 } from '../../core/geometry';
 import type { Random } from '../../core/random';
+import type { BranchSpec } from './branch-spec';
+import { validateSpec } from './branch-validation';
 
 export const branchOrigin: Vec3 = /* Exact arithmetic: the ground-plane origin. */ [0, 0, 0];
 const fullTurn = /* Exact arithmetic: a full turn in radians. */ 2 * Math.PI;
 const minimumRadius = defaults.branchingMinimumDiameter / 2;
 
 export type BranchRole = 'trunk' | 'canopy' | 'root';
-
-export type BranchSpec = Readonly<{
-	id: string;
-	archetype: 'tree' | 'shrub';
-	size: number;
-	generations?: number;
-}>;
 
 export type Branch = Readonly<{
 	id: string;
@@ -38,57 +33,46 @@ type AxisRule = Readonly<{
 	inclination: number;
 }>;
 
-function validateSpec(spec: BranchSpec): number {
-	if (spec === null || typeof spec !== 'object' || Array.isArray(spec)) {
-		throw Object.assign(new TypeError('Expected a branching specification'), {
-			code: 'invalid-branch-spec'
-		});
-	}
-	if (typeof spec.id !== 'string' || spec.id.trim().length === 0) {
-		throw Object.assign(new TypeError('Expected a nonblank plant id'), {
-			code: 'invalid-branch-id'
-		});
-	}
-	if (spec.archetype !== 'tree' && spec.archetype !== 'shrub') {
-		throw Object.assign(new TypeError('Expected tree or shrub'), {
-			code: 'invalid-branch-archetype'
-		});
-	}
-	return validateDimensions(spec.size, spec.generations);
-}
+const singleAxis = /* Exact arithmetic: a tree has one primary trunk. */ 1;
+const fullLength = /* Exact arithmetic: an unscaled axis. */ 1;
 
-function validateDimensions(
-	size: number,
-	generations: number = defaults.branchingDefaultGenerations
-): number {
-	const [min, max] = defaults.branchingSizeRange;
-	if (!Number.isFinite(size) || size < min || size > max) {
-		throw Object.assign(new RangeError(`Expected nominal shoot length in [${min}, ${max}] m`), {
-			code: 'invalid-branch-size'
-		});
+const primaryRows = {
+	tree: {
+		count: singleAxis,
+		inclination: defaults.treeShootInclination,
+		length: fullLength,
+		root: defaults.branchingPrimaryRootLengthRatio
+	},
+	shrub: {
+		count: defaults.shrubShootCount,
+		inclination: defaults.shrubShootInclination,
+		length: fullLength,
+		root: defaults.branchingPrimaryRootLengthRatio
+	},
+	'ground-cover': {
+		count: defaults.groundCoverShootCount,
+		inclination: defaults.groundCoverShootInclination,
+		length: defaults.groundCoverLengthRatio,
+		root: defaults.branchingPrimaryRootLengthRatio
+	},
+	climber: {
+		count: defaults.climberShootCount,
+		inclination: defaults.climberShootInclination,
+		length: fullLength,
+		root: defaults.climberRootLengthRatio
 	}
-	if (
-		!Number.isInteger(generations) ||
-		generations < 1 ||
-		generations > defaults.branchingMaximumGenerations
-	) {
-		throw Object.assign(new RangeError('Branch generation count is outside its supported range'), {
-			code: 'invalid-branch-generations'
-		});
-	}
-	return generations;
-}
+};
 
 function primaryRules(spec: BranchSpec): readonly AxisRule[] {
-	const isTree = spec.archetype === 'tree';
-	const rootLength = spec.size * defaults.branchingPrimaryRootLengthRatio;
+	const row = primaryRows[spec.archetype];
+	const rootLength = spec.size * row.root;
 	return [
 		{
 			role: 'trunk',
-			count: isTree ? 1 : defaults.shrubShootCount,
-			length: spec.size,
+			count: row.count,
+			length: spec.size * row.length,
 			radius: spec.size * defaults.branchingPrimaryRadiusRatio,
-			inclination: isTree ? defaults.treeShootInclination : defaults.shrubShootInclination
+			inclination: row.inclination
 		},
 		{
 			role: 'root',

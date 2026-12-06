@@ -1,12 +1,13 @@
 /** Module: Composes seeded architecture fixtures and their editor on the body graph. */
-
 export {
 	/** Body graph registry extended with the sandbox study fixtures. */
 	architectureStudyRegistry,
+	/** Named library study graph recipes. */ architectureStudyRecipes,
 	/** Creates an evaluator for body operations and study fixtures. */
 	createArchitectureStudyEvaluator,
 	/** Evaluates a study document with the extended registry. */
-	readArchitectureStudyGraph
+	readArchitectureStudyGraph,
+	/** Evaluates surveyed terrain and organic growth through the registered study graph. */ readIntegratedSubsurfaceStudy
 } from './registry';
 export {
 	/** Applies an inspector edit to an explicit or recipe placement. */
@@ -14,7 +15,6 @@ export {
 	/** Reads the effective body placement and frame for the study inspector. */
 	readStudyPlacementEdit
 } from './placement-edit';
-
 export {
 	/** Generates a detached house through the architecture graph operations. */
 	buildRandomHouse,
@@ -59,7 +59,6 @@ export {
 	/** Updates the fixture span topology when the editor switches its mode. */
 	createSpanModeDoc
 } from './span-mode';
-
 export {
 	/** Supported span modes. */ spanModes,
 	/** Initial span mode in the span study. */
@@ -116,7 +115,6 @@ export {
 	/** Frame study storey height in metres. */ frameStoreyM
 } from './frame-study';
 export { /** Sink study bay dimension in metres. */ sinkCellM } from './sink-study';
-
 export {
 	/** Stable graph operation ID of a study guest insertion. */ readStudyInsertId
 } from './study-layout';
@@ -126,7 +124,6 @@ export {
 	readGangwayRaised,
 	/** Reads the structural end seats of a frame result. */ readFrameSeats
 } from './gangway-bearings';
-
 export {
 	/** Every registered operation with its editor label, palette parameters and editable fields. */
 	listArchitectureNodes,
@@ -147,19 +144,16 @@ export {
 	/** Label, palette parameters and editable fields of one operation. */
 	type NodeDescription
 } from './node-catalog';
-
 export {
 	/** Checks named study output port kinds before consuming their values. */
 	validateOutputKinds
 } from './study-results';
-
 export {
 	/** Creates a cached evaluator for addressed and complete study results. */
 	createStudyRunner,
 	/** External value and its cache revision. */
 	type StudyBinding
 } from './study-runner';
-
 export {
 	/** Identifies a study's effective executable document. */
 	readExecutionKey,
@@ -168,7 +162,6 @@ export {
 	/** Reads the upstream subgraph for one named output. */
 	readUpstreamDoc
 } from './study-document';
-
 export {
 	/** Prepares canonical growth and memoizable occupied bodies. */
 	readCanonicalOccupied,

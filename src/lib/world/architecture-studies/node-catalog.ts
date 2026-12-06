@@ -15,8 +15,21 @@ import { studyNodeDescriptions } from './study-node-descriptions';
 
 export type { NodeDescription, NodeParameter, NodeParameterSpec };
 
-const byOp = new Map(
-	[...architectureNodeSpecs, ...studyNodeDescriptions].map((entry) => [entry.op, entry])
+const byOp = new Map<string, NodeDescription>(
+	[
+		...architectureNodeSpecs,
+		...studyNodeDescriptions,
+		...[
+			['subsurface-study-plan', 'Subsurface study plan'],
+			['subsurface-study-cells', 'Subsurface study cells']
+		].map(([op, label]): NodeDescription => ({
+			op,
+			label,
+			create: () => undefined,
+			parameters: [],
+			requiresAddresses: true
+		}))
+	].map((entry) => [entry.op, entry])
 );
 
 /** Every registered operation with its editor description, in registry order. */

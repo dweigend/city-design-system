@@ -1,29 +1,20 @@
 import type { Op } from '../../core/dataflow';
-import { readClusters } from '../../domain/address-space';
-import {
-	moduleOccupancy,
-	readModuleBodies,
-	readPortRef,
-	type ModulePort,
-	type Occupancy
-} from '../../domain/module-body';
+import { moduleOccupancy, readModuleBodies, type Occupancy } from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
 import type { DockBearing } from '../architecture-structure';
 import { readAxisCells, readAxisColumn } from './axis-fill';
+import {
+	directions,
+	hasTerrainBearing,
+	readCorePorts,
+	readAttachment,
+	validDock,
+	validCoreParams,
+	type CoreAttachment,
+	type CoreDockPort
+} from './dock-mask';
 
-const directions = ['-x', '+x', '-y', '+y'] as const;
-
-/** A world-axis direction of a side port on the core's box column. */
-export type DockDirection = (typeof directions)[number];
-
-/** An independently addressed cantilever. Its column mask starts across the selected core port. */
-export type CoreAttachment = Readonly<{
-	id: string;
-	level: number;
-	direction: DockDirection;
-	storeys: number;
-	columns: readonly string[];
-}>;
+export type { DockDirection, CoreAttachment, CoreDockPort } from './dock-mask';
 
 /** Core body and attachments on an existing addressed vertical column. */
 export type CoreDockParameters = Readonly<{
@@ -33,14 +24,12 @@ export type CoreDockParameters = Readonly<{
 	docks: readonly CoreAttachment[];
 }>;
 
-/** The stable level/direction address and its actual module socket. */
-export type CoreDockPort = Readonly<{ level: number; direction: DockDirection; port: ModulePort }>;
-
 type CoreInput = Readonly<{ site: ArchitectureSite; occupancy: Occupancy }>;
 type CoreResult = Readonly<{
 	occupancy: Occupancy;
 	ports: readonly CoreDockPort[];
 	docks: readonly DockBearing[];
+	belowGrade: Occupancy;
 }>;
 const invalid = (message: string) => ({
 	ok: false as const,
@@ -48,123 +37,52 @@ const invalid = (message: string) => ({
 	message
 });
 
-function readCorePorts(site: ArchitectureSite, body: ReturnType<typeof readModuleBodies>[number]) {
-	const sides = new Map<number, Map<DockDirection, ModulePort>>();
-	for (const port of body.ports) {
-		const level = site.space.cell(port.role.cell ?? '')?.level;
-		if (level === undefined || port.role.facing !== 'side') continue;
-		const [x, y] = port.frame.normal;
-		// Axis-aligned faces have an exact zero perpendicular component in the box carrier.
-		const direction = y === 0 ? (x < 0 ? '-x' : '+x') : x === 0 ? (y < 0 ? '-y' : '+y') : undefined;
-		if (!direction) continue;
-		const row = sides.get(level) ?? new Map<DockDirection, ModulePort>();
-		row.set(direction, port);
-		sides.set(level, row);
-	}
-	return [...sides.keys()]
-		.sort((a, b) => a - b)
-		.flatMap((level) =>
-			directions.flatMap((direction) => {
-				const port = sides.get(level)?.get(direction);
-				return port ? [{ level, direction, port }] : [];
-			})
-		);
+function hasCoreMask(
+	cells: readonly string[] | undefined,
+	count: number,
+	occupancy: Occupancy
+): cells is readonly string[] {
+	return Boolean(cells && cells.length === count && !cells.some((cell) => occupancy.has(cell)));
 }
 
-function readAttachment(
-	site: ArchitectureSite,
-	filled: Occupancy,
-	dock: CoreAttachment,
-	core: ModulePort
-) {
-	const cells = new Set<string>();
-	for (const column of dock.columns) {
-		const span = readAxisCells(site, column, dock.level, dock.level + dock.storeys);
-		if (!span) return;
-		for (const cell of span) cells.add(cell);
-	}
-	const across = core.role.across;
-	const moduleSite = { ...site, rights: site.rights ?? [] };
-	if (
-		across === null ||
-		!cells.has(across) ||
-		[...cells].some((cell) => filled.has(cell)) ||
-		readClusters(site.space, () => true, cells).length !== 1 ||
-		!moduleOccupancy.hasBuildingRights(moduleSite, cells)
-	)
-		return;
-	const occupancy = new Map([...cells].map((cell) => [cell, dock.id]));
-	const [body] = readModuleBodies(moduleSite, occupancy);
-	const port = body.ports.find(
-		({ role }) => role.cell === across && role.across === core.role.cell
-	);
-	if (port)
-		return {
-			occupancy,
-			bearing: { id: dock.id, core: readPortRef(core), port: readPortRef(port) }
-		};
-}
-
-function readCoreDock({ site, occupancy }: CoreInput, params: CoreDockParameters) {
+function readCoreMask({ site, occupancy }: CoreInput, params: CoreDockParameters) {
 	if (!params) return invalid('Expected core parameters');
 	const column = readAxisColumn(site, params.column);
-	if (
-		!column ||
-		typeof params.id !== 'string' ||
-		!params.id.trim() ||
-		!Number.isSafeInteger(params.storeys) ||
-		params.storeys <= 0 ||
-		params.storeys > column.levels ||
-		!Array.isArray(params.docks)
-	)
+	if (!column || !validCoreParams(params, column.levels))
 		return invalid(
 			'Expected a box column with a core ID, positive in-range storeys and a dock list'
 		);
 	const owners = new Set(occupancy.values());
-	const cells = readAxisCells(
-		site,
-		column.planCellId,
-		/* Exact arithmetic: the ground storey is level zero. */ 0,
-		params.storeys
-	);
-	if (
-		!cells ||
-		cells.length !== params.storeys ||
-		owners.has(params.id) ||
-		cells.some((cell) => occupancy.has(cell))
-	)
+	const startLevel = site.lattice.basementLevel ?? 0;
+	const cells = readAxisCells(site, column.planCellId, startLevel, params.storeys);
+	if (!hasCoreMask(cells, params.storeys - startLevel, occupancy) || owners.has(params.id))
 		return invalid('Core overlaps existing occupancy or reuses a body ID');
-	const ground = new Set(
-		site.lattice.nodes.flatMap(({ id, groundContact }) => (groundContact ? [id] : []))
-	);
-	if (!cells.some((id) => site.space.cell(id)?.groundJoints.some((joint) => ground.has(joint))))
-		return invalid('The vertical core needs a terrain bearing');
+	if (!hasTerrainBearing(site, cells)) return invalid('The vertical core needs a terrain bearing');
 	const moduleSite = { ...site, rights: site.rights ?? [] };
 	if (!moduleOccupancy.hasBuildingRights(moduleSite, cells))
 		return invalid('Missing building rights for the vertical core');
-	const [body] = readModuleBodies(moduleSite, new Map(cells.map((cell) => [cell, params.id])));
+	const coreCells = cells.map((cell) => [cell, params.id] as const);
+	const [body] = readModuleBodies(moduleSite, new Map(coreCells));
 	const ports = readCorePorts(site, body);
-	if (ports.length !== params.storeys * directions.length)
-		return invalid('Expected four axis-aligned side ports on each core level');
-	const filled = new Map(occupancy);
-	for (const cell of cells) filled.set(cell, params.id);
+
+	const filled = new Map([...occupancy, ...coreCells]);
 	owners.add(params.id);
+	return { ok: true as const, filled, ports, owners, startLevel };
+}
+
+function readCoreDock(input: CoreInput, params: CoreDockParameters) {
+	const core = readCoreMask(input, params);
+	if (!core.ok) return core;
+	const { filled, ports, owners, startLevel } = core;
+	if (ports.length !== (params.storeys - startLevel) * directions.length)
+		return invalid('Expected four axis-aligned side ports on each core level');
+	const { site } = input;
 	const used = new Set<CoreDockPort>();
 	const docks: DockBearing[] = [];
-	for (const dock of params.docks as readonly CoreAttachment[]) {
-		if (
-			typeof dock?.id !== 'string' ||
-			!dock.id.trim() ||
-			owners.has(dock.id) ||
-			!Number.isSafeInteger(dock.level) ||
-			dock.level <= 0 ||
-			!Number.isSafeInteger(dock.storeys) ||
-			dock.storeys <= 0 ||
-			!Number.isSafeInteger(dock.level + dock.storeys) ||
-			!Array.isArray(dock.columns) ||
-			!dock.columns.length
-		)
-			return invalid('Expected unique dock IDs and positive elevated dock masks');
+	for (const dock of params.docks) {
+		if (!validDock(dock, startLevel, owners))
+			return invalid('Expected unique dock IDs and in-range dock masks');
+
 		const socket = ports.find(
 			({ level, direction }) => level === dock.level && direction === dock.direction
 		);
@@ -179,16 +97,18 @@ function readCoreDock({ site, occupancy }: CoreInput, params: CoreDockParameters
 		used.add(socket);
 		owners.add(dock.id);
 	}
-	return { ok: true as const, value: { occupancy: filled, ports, docks } };
+	const belowGrade = new Map(
+		[...filled].filter(([id]) => !input.occupancy.has(id) && (site.space.cell(id)?.depth ?? 0) > 0)
+	);
+	return { ok: true as const, value: { occupancy: filled, ports, docks, belowGrade } };
 }
 
 /** Builds a grounded axis along a box column with named level/direction sockets (FORM-5, FORM-8).
- * Only an elevated mask sharing the chosen side face can dock. Slabs reserve one level; boxes
- * may use several. The detached result uses existing cell and socket identities and no draws. */
+ * An elevated or underground mask sharing a chosen side face can dock. The detached result uses existing cell and socket identities and no draws. */
 export const coreDockOp = Object.freeze({
 	id: 'core-dock' as const,
-	version: '2',
-	ports: { inputs: ['site', 'occupancy'], outputs: ['occupancy', 'ports', 'docks'] },
+	version: '3',
+	ports: { inputs: ['site', 'occupancy'], outputs: ['occupancy', 'ports', 'docks', 'belowGrade'] },
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'site' },
@@ -197,7 +117,8 @@ export const coreDockOp = Object.freeze({
 		outputs: [
 			{ name: 'occupancy', kind: 'occupancy' },
 			{ name: 'ports', kind: 'core-ports' },
-			{ name: 'docks', kind: 'dock-bearings' }
+			{ name: 'docks', kind: 'dock-bearings' },
+			{ name: 'belowGrade', kind: 'occupancy' }
 		]
 	},
 	run: readCoreDock

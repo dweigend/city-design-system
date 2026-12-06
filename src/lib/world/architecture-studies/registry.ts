@@ -1,3 +1,7 @@
+import { readSubsurfaceStudyModel } from './subsurface-model';
+import type { TerrainMode } from '../../domain/subsurface';
+import { subsurfaceStudyPlanOp, subsurfaceStudyCellsOp } from './subsurface-structure-example';
+import { createIntegratedSubsurfaceDoc } from './subsurface-example';
 import { createOpRegistry, type GraphDoc, type GraphOptions } from '../../core/dataflow';
 import {
 	architectureBaseOps,
@@ -12,6 +16,8 @@ export const architectureStudyRegistry = createOpRegistry([
 	...architectureBaseOps,
 	...bodyStudyOps,
 	tectonicHouseOp,
+	subsurfaceStudyPlanOp,
+	subsurfaceStudyCellsOp,
 	...architecturePipelineOps
 ]);
 
@@ -48,4 +54,15 @@ export function readArchitectureStudyGraph(
 	evaluator = createArchitectureStudyEvaluator()
 ) {
 	return evaluator.evaluateGraph(doc, options);
+}
+
+/** Registered graph documents that demonstrate composed library operations. */
+export const architectureStudyRecipes = Object.freeze({
+	'subsurface-organic': createIntegratedSubsurfaceDoc
+});
+
+export function readIntegratedSubsurfaceStudy(seed: number, mode?: TerrainMode) {
+	const doc = architectureStudyRecipes['subsurface-organic'](mode);
+	const result = readArchitectureStudyGraph(doc, { seed });
+	return { doc, result, model: result.ok ? readSubsurfaceStudyModel(result.value) : undefined };
 }
