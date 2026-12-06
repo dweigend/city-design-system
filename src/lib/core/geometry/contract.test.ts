@@ -245,3 +245,15 @@ test('isSimplePolygon requires disjoint strictly interior non-nested holes', () 
 	// Hole enclosing the outer ring.
 	expect(isSimplePolygon(leftHole, [outer])).toBe(false);
 });
+
+test('measurePointSegmentDistance preserves precision at both endpoints and large offsets', () => {
+	const large = 2 ** 53;
+	const point: Vec2 = [-1, 0];
+	const far: Vec2 = [large, 0];
+	const origin: Vec2 = [0, 0];
+	expect(measurePointSegmentDistance(point, far, origin)).toBe(1);
+	expect(measurePointSegmentDistance(point, origin, far)).toBe(1);
+	expect(
+		measurePointSegmentDistance([large + 4, large + 2], [large, large], [large + 8, large + 8])
+	).toBeCloseTo(Math.SQRT2, 12);
+});

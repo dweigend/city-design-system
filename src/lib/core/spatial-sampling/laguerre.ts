@@ -1,4 +1,6 @@
-import { distance, measurePolygon, type Vec2 } from '../geometry';
+import { measurePolygon, readDyadicIntegers, type Vec2 } from '../geometry';
+import { createRadicalClipper, readVertex, type Vertex } from './laguerre-intersection';
+
 export type LaguerreCell = Readonly<{
 	weightIndex: number;
 	fragments: readonly (readonly Vec2[])[];
@@ -42,48 +44,44 @@ function readSlabs(rings: readonly (readonly Vec2[])[]): Vec2[][] {
 	return slabs;
 }
 
-function clipHalfPlane(ring: readonly Vec2[], side: (at: Vec2) => number): Vec2[] {
-	const fragment: Vec2[] = [];
-	for (let index = 0; index < ring.length; index++) {
-		const a = ring[index];
-		const b = ring[(index + 1) % ring.length];
-		const sa = side(a);
-		const sb = side(b);
-		if (sa <= 0) fragment.push(a);
-		if ((sa < 0 && sb > 0) || (sa > 0 && sb < 0)) {
-			const t = sa / (sa - sb);
-			fragment.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
-		}
-	}
-	return fragment;
-}
-
-function clipCell(slabs: readonly Vec2[][], site: WeightedSite, sites: readonly WeightedSite[]) {
-	let fragments = slabs;
-	const [x, y] = site.at;
-	const twice = /* Exact arithmetic: coefficient of the linear power bisector. */ 2;
-	for (const other of sites) {
-		if (other === site) continue;
-		const spacing = distance(site.at, other.at);
-		const dx = (other.at[0] - x) / spacing;
-		const dy = (other.at[1] - y) / spacing;
-		const weightOffset =
-			(((site.radius - other.radius) / spacing) * (site.radius + other.radius)) / twice;
-		const bisector = spacing / twice + weightOffset;
-		fragments = fragments
-			.map((ring) => clipHalfPlane(ring, ([px, py]) => dx * (px - x) + dy * (py - y) - bisector))
-			.filter((ring) => ring.length > twice);
-	}
-	return fragments.filter((ring) => measurePolygon(ring).area > 0);
+function clipCell(
+	fragments: Vertex[][],
+	clip: ReturnType<typeof createRadicalClipper>,
+	keepPositive: boolean
+): Vertex[][] {
+	const minVertices = /* Exact arithmetic: minimum vertices of a ring. */ 3;
+	return fragments
+		.map((ring) => clip(ring, keepPositive))
+		.filter((ring) => ring.length >= minVertices);
 }
 
 export function readLaguerreCells(
 	rings: readonly (readonly Vec2[])[],
 	sites: readonly WeightedSite[]
 ): LaguerreCell[] {
+	if (sites.length === 0) return [];
 	const slabs = readSlabs(rings);
-	return sites.map((site) => ({
-		weightIndex: site.weightIndex,
-		fragments: clipCell(slabs, site, sites)
+	const { integers, exponent } = readDyadicIntegers([
+		...sites.flatMap(({ at, radius }) => [...at, radius]),
+		...slabs.flat(/* Exact arithmetic: flatten rings and XY coordinates. */ 2)
+	]);
+	let coordinate = 0;
+	const readXY = () => [integers[coordinate++], integers[coordinate++]] as const;
+	const integerSites = sites.map(() => ({ at: readXY(), radius: integers[coordinate++] }));
+	const integerSlabs: Vertex[][] = slabs.map((ring) => ring.map(() => [...readXY(), 1n] as const));
+	const cells = sites.map(() => integerSlabs);
+	for (const [i, a] of integerSites.entries()) {
+		for (let j = i + 1; j < sites.length; j++) {
+			if (cells[i].length === 0 && cells[j].length === 0) continue;
+			const clip = createRadicalClipper(a, integerSites[j]);
+			cells[i] = clipCell(cells[i], clip, false);
+			cells[j] = clipCell(cells[j], clip, true);
+		}
+	}
+	return sites.map(({ weightIndex }, index) => ({
+		weightIndex,
+		fragments: cells[index]
+			.map((ring) => ring.map((vertex) => readVertex(vertex, exponent)))
+			.filter((ring) => measurePolygon(ring).area > 0)
 	}));
 }

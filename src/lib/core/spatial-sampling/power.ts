@@ -143,6 +143,7 @@ function drawSites(
 				extent.minX + rng.number() * extent.width,
 				extent.minY + rng.number() * extent.height
 			];
+			// Check the returned Float64 coordinates, including any rounding at the world offset.
 			const result = readDart(at, weight, outline, holes, edges, placed);
 			if (typeof result === 'string') {
 				rejections[result]++;

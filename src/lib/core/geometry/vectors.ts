@@ -78,11 +78,24 @@ export function measurePointSegmentDistance(
 	[ax, ay]: Vec2,
 	[bx, by]: Vec2
 ): number {
-	const dx = bx - ax;
-	const dy = by - ay;
-	const span = dx * dx + dy * dy;
-	const t = span ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / span)) : 0;
-	return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+	const rx = px - ax;
+	const ry = py - ay;
+	const ex = bx - ax;
+	const ey = by - ay;
+	const span = ex * ex + ey * ey;
+	if (!span) return Math.hypot(rx, ry);
+	const fromA = rx * ex + ry * ey;
+	if (fromA <= 0) return Math.hypot(rx, ry);
+	const sx = px - bx;
+	const sy = py - by;
+	const fromB = -(sx * ex + sy * ey);
+	if (fromB <= 0) return Math.hypot(sx, sy);
+	if (fromA <= fromB) {
+		const t = fromA / span;
+		return Math.hypot(rx - t * ex, ry - t * ey);
+	}
+	const u = fromB / span;
+	return Math.hypot(sx + u * ex, sy + u * ey);
 }
 
 export function readVertexMean(

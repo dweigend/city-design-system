@@ -41,10 +41,14 @@ export {
 
 export {
 	/** Covers inclusive metric bounds with whole tiles from the published Spectre hierarchy,
-	 * in substitution order. Scale is the positive edge chord length in meters. Returns detached
-	 * coordinates and orientation-preserving poses. Throws RangeError for invalid inputs,
+	 * in substitution order. Every returned tile intersects the bounds. Scale is the positive
+	 * edge chord length in meters. Returns detached coordinates and orientation-preserving
+	 * poses. Throws RangeError for invalid inputs,
 	 * unrepresentable scale, or a box beyond the configured substitution budget. */
-	createSpectreTiling,
+	createSpectreTiling
+} from './spectre';
+
+export {
 	/** Inclusive axis-aligned XY bounds in meters. */
 	type SpectreBounds,
 	/** Maximum substitution depth, an integer from zero to the default of seven. */
@@ -54,4 +58,4 @@ export {
 	/** One whole strictly chiral Spectre. Its boundary is given by cubic edges with chord endpoints
 	 * in vertices. The metric translation and rotation in radians describe an orientation-preserving pose. */
 	type SpectreTile
-} from './spectre';
+} from './spectre-types';

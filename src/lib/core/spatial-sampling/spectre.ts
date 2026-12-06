@@ -8,16 +8,9 @@ import {
 	type LatticePoint
 } from './spectre-hierarchy';
 import { readPatch, type Leaf } from './spectre-patch';
+import { meetsSpectreWindow } from './spectre-window';
 
-export type SpectreBounds = Readonly<{ min: Vec2; max: Vec2 }>;
-export type SpectreOptions = Readonly<{ maxDepth?: number }>;
-export type SpectreEdge = Readonly<{ start: Vec2; controlA: Vec2; controlB: Vec2; end: Vec2 }>;
-export type SpectreTile = Readonly<{
-	vertices: readonly Vec2[];
-	edges: readonly SpectreEdge[];
-	translation: Vec2;
-	rotation: number;
-}>;
+import type { SpectreBounds, SpectreEdge, SpectreOptions, SpectreTile } from './spectre-types';
 
 // A fixed smooth, centrally symmetric edge curve (Smith et al., Lemma 2.1).
 // Control points are at 1/3 and 2/3 of the chord with opposite 1/16 normal offsets.
@@ -112,7 +105,7 @@ export function createSpectreTiling(
 			)
 		)
 			throw new RangeError('Spectre coordinates are outside the Float64 range');
-		return tiles;
+		return tiles.filter((tile) => meetsSpectreWindow(tile, bounds));
 	}
 	throw new RangeError('Spectre substitution budget cannot cover the requested bounds');
 }

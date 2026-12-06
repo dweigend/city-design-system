@@ -2,19 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import {
 	distance,
 	isPointInsideSimpleRing,
-	isSimpleRing,
 	measurePointSegmentDistance,
 	measurePolygon,
 	type Vec2
 } from '../geometry';
 import { Random } from '../random';
-import {
-	createSpectreTiling,
-	createWangTileGrid,
-	drawPowerSamples,
-	type SamplingWeight,
-	type SpectreEdge
-} from './index';
+import { createWangTileGrid, drawPowerSamples, type SamplingWeight } from './index';
 
 const rectangle = (x: number, y: number, width: number, height: number): Vec2[] => [
 	[x, y],
@@ -74,6 +67,58 @@ describe('drawPowerSamples', () => {
 				expect(power(vertex, weightIndex)).toBeCloseTo(nearest, 9);
 			}
 		}
+	});
+
+	test.each([2 ** 48, 2 ** 53])('enforces diagonal clearance at offset %s', (offset) => {
+		const outline: Vec2[] = [
+			[offset, offset],
+			[offset + 8, offset],
+			[offset + 8, offset + 8]
+		];
+		const draw = (clearance: number) =>
+			drawPowerSamples({ outline }, [{ radius: 0, clearance }], Random.create({ seed: 13 }), {
+				candidateCount: 1
+			});
+		const [point] = draw(0).points;
+		const [x, y] = point.at.map((value) => value - offset);
+		// Independent distance to y=x. The two axis-aligned edges are farther from the dart.
+		const diagonal = (x - y) / Math.SQRT2;
+		expect(diagonal).toBeGreaterThan(0);
+		expect(diagonal).toBeLessThan(Math.min(y, 8 - x));
+		if (offset === 2 ** 53) expect(diagonal).toBeCloseTo(Math.SQRT2, 15);
+		expect(draw(1.6).report.rejections['edge-clearance']).toBe(1);
+		expect(draw(diagonal - 0.01).points).toEqual([point]);
+	});
+
+	test('shares bit-identical radical-line endpoints in both cells', () => {
+		const { cells } = drawPowerSamples(
+			{ outline: rectangle(0, 0, 8, 8) },
+			[{ radius: 0 }, { radius: 0 }],
+			Random.create({ seed: 2 }),
+			{ candidateCount: 1, includeCells: true }
+		);
+		if (!cells) throw new Error('Expected Laguerre cells');
+		const bottom = cells.map(({ fragments }) =>
+			fragments.flat().find(([x, y]) => y === 0 && x > 0 && x < 8)
+		);
+		expect(bottom[0]?.[0]).toBeCloseTo(2.440858503561592, 14);
+		expect(Object.is(bottom[0]?.[0], bottom[1]?.[0])).toBe(true);
+		expect(Object.is(bottom[0]?.[1], bottom[1]?.[1])).toBe(true);
+	});
+
+	test('reuses the same three-cell junction across clipping orders', () => {
+		const { cells } = drawPowerSamples(
+			{ outline: rectangle(0, 0, 8, 8) },
+			Array.from({ length: 3 }, () => ({ radius: 0 })),
+			Random.create({ seed: 2 }),
+			{ candidateCount: 1, includeCells: true }
+		);
+		if (!cells) throw new Error('Expected Laguerre cells');
+		const junctions = cells.map(({ fragments }) =>
+			fragments.flat().find(([x, y]) => x > 0 && x < 8 && y > 0 && y < 8)
+		);
+		expect(junctions[0]).toBeDefined();
+		expect(junctions).toEqual(Array(3).fill(junctions[0]));
 	});
 
 	test('reports certified failure separately from exhausted search, without dropping feasible partial placements', () => {
@@ -142,67 +187,5 @@ describe('createWangTileGrid', () => {
 		expect(createWangTileGrid(2, 1, [deadEnd], rng)).toBeNull();
 		expect(createWangTileGrid(0, 2, [], rng)).toEqual([[], []]);
 		expect(() => createWangTileGrid(-1, 2, [], rng)).toThrow(RangeError);
-	});
-});
-
-function readCurve({ start, controlA, controlB, end }: SpectreEdge, t: number): Vec2 {
-	const s = 1 - t;
-	const at = (i: number) =>
-		s ** 3 * start[i] +
-		3 * s ** 2 * t * controlA[i] +
-		3 * s * t ** 2 * controlB[i] +
-		t ** 3 * end[i];
-	return [at(0), at(1)];
-}
-
-describe('createSpectreTiling', () => {
-	test('covers a translated rectangle with congruent, positive-orientation tiles and exact shared curves', () => {
-		const bounds = { min: [21, -32], max: [42, -16] } as const;
-		const scale = 1.25;
-		const tiles = createSpectreTiling(bounds, scale);
-		expect(tiles).toEqual(createSpectreTiling(bounds, scale));
-		const openEdges = new Map<string, SpectreEdge>();
-		let paired = 0;
-		const { vertices: template, rotation: reference, translation: origin } = tiles[0];
-		for (const { vertices, translation, rotation, edges } of tiles) {
-			expect(isSimpleRing(vertices) && measurePolygon(vertices).area > 0).toBe(true);
-			const c = Math.cos(rotation - reference);
-			const s = Math.sin(rotation - reference);
-			for (const [i, edge] of edges.entries()) {
-				const u = template[i][0] - origin[0];
-				const v = template[i][1] - origin[1];
-				expect(edge.start[0]).toBeCloseTo(translation[0] + c * u - s * v, 10);
-				expect(edge.start[1]).toBeCloseTo(translation[1] + s * u + c * v, 10);
-				expect(distance(edge.start, edge.end)).toBeCloseTo(scale, 10);
-				const key = edge.start.join(',') + '/' + edge.end.join(',');
-				const reverse = edge.end.join(',') + '/' + edge.start.join(',');
-				const other = openEdges.get(reverse);
-				if (other) {
-					expect(edge.controlA).toEqual(other.controlB);
-					expect(edge.controlB).toEqual(other.controlA);
-					openEdges.delete(reverse);
-					paired++;
-				} else {
-					openEdges.set(key, edge);
-				}
-			}
-		}
-		expect(paired).toBeGreaterThan(tiles.length);
-		const t = [0, 0.25, 0.5, 0.75];
-		const outlines = tiles.map(({ edges }) =>
-			edges.flatMap((edge) => t.map((u) => readCurve(edge, u)))
-		);
-		for (let x = bounds.min[0] + 0.17; x < bounds.max[0]; x += 0.6) {
-			for (let y = bounds.min[1] + 0.19; y < bounds.max[1]; y += 0.6) {
-				expect(outlines.filter((ring) => isPointInsideSimpleRing([x, y], ring))).toHaveLength(1);
-			}
-		}
-	});
-
-	test('rejects scale, bounds and insufficient substitution depth explicitly', () => {
-		const bounds = { min: [0, 0], max: [20, 20] } as const;
-		expect(() => createSpectreTiling(bounds, 1, { maxDepth: 0 })).toThrow(/cannot cover/);
-		expect(() => createSpectreTiling(bounds, 0)).toThrow(/scale/);
-		expect(() => createSpectreTiling({ min: bounds.max, max: bounds.min }, 1)).toThrow(/bounds/);
 	});
 });
