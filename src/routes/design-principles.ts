@@ -640,10 +640,10 @@ const material: DesignPrinciple[] = [
 		id: 'MAT-2',
 		page: 'material',
 		title: 'Light makes the form',
-		rule: 'Bodies read by the value differences of their faces under soft studio light with one soft shadow on the ground; relief belongs to the body (steps, recesses, rims), never to the surface.',
+		rule: 'Bodies read by the value differences of their faces under soft studio light with one soft shadow on the ground; relief belongs to the body (steps, recesses, rims), never to the surface. River forecasts use continuous relief with fine contour lines on light, warm matte ground and a gently embedded channel.',
 		reason:
-			'Cast shade and halftone relief on every brick fought the homogeneous model look. A face is one tone per light direction; depth comes from the form.',
-		decided: '2026-11-24',
+			'Cast shade and halftone relief on every brick fought the homogeneous model look. A face is one tone per light direction; depth comes from the form. Fine contours make the grade and the river’s migration legible.',
+		decided: '2026-12-06',
 		demo: { route: '/surfaces', label: 'Model materials' }
 	},
 	{

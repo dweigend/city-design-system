@@ -1,10 +1,5 @@
 import { defaults } from '../../../config/valley-evolution';
-import {
-	createValleyGrid,
-	type DrainageLake,
-	type HeightGrid,
-	type Valley
-} from '../../domain/valley';
+import { type DrainageLake, type HeightGrid, type Valley } from '../../domain/valley';
 import type { EvolvedCourse } from './course';
 import type { ValleyEvolutionYear } from './columns';
 import type { createTerrain } from './terrain';
@@ -14,7 +9,8 @@ export function createValleyYear(
 	course: EvolvedCourse,
 	lakes: readonly DrainageLake[],
 	terrain: ReturnType<typeof createTerrain>,
-	readColumn: ValleyEvolutionYear['readColumn']
+	readColumn: ValleyEvolutionYear['readColumn'],
+	readTerrainGrid: NonNullable<Valley['readTerrainGrid']>
 ): ValleyEvolutionYear {
 	const sampleTerrain = (x: number, y: number) => terrain.sampleTerrain(x, y);
 	let grid: HeightGrid | undefined;
@@ -30,8 +26,9 @@ export function createValleyYear(
 		lakes,
 		sampleTerrain,
 		readColumn,
+		readTerrainGrid,
 		get grid() {
-			return (grid ??= createValleyGrid(base.seed, sampleTerrain));
+			return (grid ??= readTerrainGrid(sampleTerrain));
 		},
 		heightAt(x: number, y: number) {
 			base.heightAt(x, y);

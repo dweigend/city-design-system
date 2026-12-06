@@ -1,4 +1,4 @@
-/** Module: Reads point bars, stepped scroll relief, and oxbow fill from age. */
+/** Module: Reads point bars, gradual scroll relief, and oxbow fill from age. */
 import { defaults } from '../../../config/floodplain';
 import { readEase } from '../../core/time-curve';
 
@@ -17,13 +17,13 @@ export function readChannelBed(
 	return water - depth * (1 - n * n) * (1 + skew * n);
 }
 
-/** Point bar elevation plus flat, age-indexed treads (MAT-2). Spacing is in cells. */
+/** Continuous point-bar elevation in meters. Visible scroll spacing is measured in cells. */
 export function readPointBar(water: number, ageYears: number, spacingCells: number) {
 	const age = Math.max(0, ageYears);
 	const bar = defaults.barRiseM * readEase('smooth', age / defaults.barBuildYears);
 	const spacing = readEase('smooth', spacingCells / defaults.scrollMinimumSpacingCells);
-	const steps = Math.floor(age / defaults.scrollIntervalYears);
-	return water + bar + steps * defaults.scrollRiseM * spacing + defaults.incisionMPerYear * age;
+	const settled = readEase('smooth', age / (defaults.barBuildYears + defaults.scrollIntervalYears));
+	return water + bar + settled * defaults.scrollRiseM * spacing + defaults.incisionMPerYear * age;
 }
 
 /** Frozen channel bed fills toward scar grade, with the neck filling before the loop center. */
@@ -58,5 +58,5 @@ export function readAlluvialContacts(
 	] as const;
 }
 
-/** Time bin, in years, used by the floodplain scroll relief. */
+/** Additional settling time for visible scroll relief, in years. */
 export const { scrollIntervalYears } = defaults;

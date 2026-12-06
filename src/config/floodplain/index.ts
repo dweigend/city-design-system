@@ -32,21 +32,21 @@ export const settings = defineSettings({
 	scrollIntervalYears: {
 		value: 130,
 		unit: 'yr',
-		meaning: 'Age difference between adjacent scroll treads',
+		meaning: 'Additional settling time for long-lived scroll relief',
 		rationale: 'Forecast model calibration',
 		bounds: { min: 0 }
 	},
 	scrollRiseM: {
 		value: 0.48,
 		unit: 'm',
-		meaning: 'Vertical rise of a scroll tread',
+		meaning: 'Maximum additional rise from settled scroll relief',
 		rationale: 'Forecast model calibration',
 		bounds: { min: 0 }
 	},
 	scrollMinimumSpacingCells: {
 		value: 1.5,
 		unit: 'cells',
-		meaning: 'Minimum readable scroll tread width on the raster',
+		meaning: 'Scroll spacing at which the additional rise becomes fully visible',
 		rationale: 'Forecast model calibration',
 		bounds: { min: 0 }
 	},

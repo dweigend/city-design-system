@@ -71,3 +71,38 @@ describe('channel migration', () => {
 		expect(() => readChannel(runChannelMigration(parameters), -1)).toThrow('outside-years');
 	});
 });
+
+test('a forkable step context consumes only newly accepted frames on continuation', () => {
+	const stepped: number[] = [];
+	let builds = 0;
+	let copies = 0;
+	function context(accepted: number): import('./index').ChannelStepContext {
+		return {
+			readResistance: () => (accepted % 2 === 0 ? 1 : 0.8),
+			addStep: (step) => {
+				accepted++;
+				stepped.push(step.year);
+			},
+			copy: () => {
+				copies++;
+				return context(accepted);
+			}
+		};
+	}
+	const short = runChannelMigration({
+		...parameters,
+		endYear: 25,
+		createStepContext: () => {
+			builds++;
+			return context(0);
+		}
+	});
+	expect(stepped).toHaveLength(11);
+	stepped.length = 0;
+	const first = runChannelContinuation(short, 32.5);
+	expect(stepped).toEqual([27.5, 30, 32.5]);
+	stepped.length = 0;
+	expect(runChannelContinuation(short, 32.5).intervals).toEqual(first.intervals);
+	expect(stepped).toEqual([27.5, 30, 32.5]);
+	expect({ builds, copies }).toEqual({ builds: 1, copies: 2 });
+});

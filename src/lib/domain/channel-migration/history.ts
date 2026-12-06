@@ -1,7 +1,7 @@
 import { defaults } from '../../../config/channel-migration';
-import { encodeMillimeters } from '../../core/polyline';
-import { copyInterval, intervalAt, interpolateChannel, keyframes } from './intervals';
-import { advance, cutNecks, uniformMm } from './migration';
+import { copyInterval, interpolateChannel, keyframes, stepInterval } from './intervals';
+import { advance, cutChannel, uniformMm, validateOptions } from './migration';
+import { readCrossing } from './topology';
 
 import type {
 	ChannelCutoff,
@@ -9,13 +9,19 @@ import type {
 	ChannelInterval,
 	ChannelMigrationOptions,
 	ChannelState,
+	ChannelStepContext,
 	ChannelStep,
 	Integration
 } from './types';
 
 const stored = new WeakMap<
 	ChannelHistory,
-	{ integration: Integration; steps: readonly ChannelStep[]; intervals: readonly ChannelInterval[] }
+	{
+		integration: Integration;
+		steps: readonly ChannelStep[];
+		intervals: readonly ChannelInterval[];
+		context?: ChannelStepContext;
+	}
 >();
 const revision = /* Exact arithmetic: forecast integration and storage format. */ 1;
 
@@ -36,11 +42,14 @@ function copyStep({ year, nodesMm, beforeCutMm, cutoffs }: ChannelStep): Channel
 function prepareStepSink(
 	{ migration, createStepContext, validateStep }: Integration,
 	prior: readonly ChannelStep[],
-	onStep?: ChannelMigrationOptions['onStep']
+	onStep?: ChannelMigrationOptions['onStep'],
+	previousContext?: ChannelStepContext
 ) {
-	const context = createStepContext?.();
-	if (context) for (const step of prior) context.addStep(copyStep(step));
+	const copy = previousContext?.copy?.();
+	const context = copy ?? createStepContext?.();
+	if (context && !copy) for (const step of prior) context.addStep(copyStep(step));
 	return {
+		context,
 		forcing: context ? { ...migration, readResistance: context.readResistance } : migration,
 		publish: (step: ChannelStep) => {
 			if (validateStep) validateStep(copyStep(step));
@@ -54,7 +63,8 @@ function integrate(
 	integration: Integration,
 	prior: readonly ChannelStep[],
 	throughYear: number,
-	onStep?: ChannelMigrationOptions['onStep']
+	onStep?: ChannelMigrationOptions['onStep'],
+	previousContext?: ChannelStepContext
 ): ChannelHistory {
 	const { startYear, stepYears, migration, depth, keySteps } = integration;
 	const count = (throughYear - startYear) / stepYears;
@@ -63,12 +73,17 @@ function integrate(
 	const stop = Math.min(defaults.maximumSteps, count);
 	const steps = [...prior];
 	const cutoffs = steps.flatMap((step) => step.cutoffs);
-	const { forcing, publish } = prepareStepSink(integration, prior, onStep);
+	const { context, forcing, publish } = prepareStepSink(
+		integration,
+		prior,
+		onStep,
+		previousContext
+	);
 	for (let i = steps.length; i <= stop; i++) {
 		const previous = steps[i - 1];
 		const year = startYear + i * stepYears;
 		const beforeCutMm = advance(previous.nodesMm, forcing, previous.year, stepYears);
-		const { nodesMm, necks } = cutNecks(beforeCutMm, migration);
+		const { nodesMm, necks } = cutChannel(beforeCutMm, migration);
 		const events = necks.map((neck, index): ChannelCutoff => ({
 			...neck,
 			id: `cutoff/${cutoffs.length + index}`,
@@ -96,37 +111,9 @@ function integrate(
 			return Object.freeze(cutoffs.map(copyCutoff));
 		}
 	});
-	stored.set(history, { integration, intervals, steps });
+	stored.set(history, { integration, intervals, steps, context });
+	context?.onComplete?.(history);
 	return history;
-}
-
-function validateOptions(
-	width: number,
-	depth: number,
-	spacing: number,
-	rate: number,
-	startYear: number,
-	endYear: number,
-	stepYears: number,
-	keyIntervalYears: number
-) {
-	const keySteps = keyIntervalYears / stepYears;
-	const count = (endYear - startYear) / stepYears;
-	if (
-		!Number.isFinite(startYear) ||
-		![keySteps, count].every((n) => Number.isSafeInteger(n) && n > 0)
-	)
-		throw new RangeError('invalid-years');
-	if (
-		![width, depth, spacing, stepYears].every((value) => Number.isFinite(value) && value > 0) ||
-		!Number.isFinite(rate) ||
-		rate < 0
-	)
-		throw new RangeError('invalid-migration-parameters');
-	const widthMm = encodeMillimeters(width);
-	if (widthMm <= 0 || !Number.isSafeInteger(2 * widthMm * widthMm))
-		throw new RangeError('invalid-migration-parameters');
-	return keySteps;
 }
 
 export function runChannelMigration({
@@ -156,6 +143,7 @@ export function runChannelMigration({
 	);
 	const nodesMm = uniformMm(xy, spacing);
 	if (nodesMm.length / 2 < defaults.minimumReachNodes) throw new RangeError('reach-too-short');
+	if (readCrossing(nodesMm)) throw new RangeError('self-crossing-channel');
 	const initial = { year: startYear, nodesMm, beforeCutMm: nodesMm, cutoffs: [] };
 	if (validateStep) validateStep(copyStep(initial));
 	if (onStep) onStep(copyStep(initial));
@@ -186,8 +174,8 @@ export function runChannelContinuation(
 	throughYear: number,
 	onStep?: ChannelMigrationOptions['onStep']
 ): ChannelHistory {
-	const { integration, steps } = storage(history);
-	return integrate(integration, steps, throughYear, onStep);
+	const { integration, steps, context } = storage(history);
+	return integrate(integration, steps, throughYear, onStep, context);
 }
 
 export function readChannelSteps(history: ChannelHistory, visit: (step: ChannelStep) => void) {
@@ -197,8 +185,8 @@ export function readChannelSteps(history: ChannelHistory, visit: (step: ChannelS
 export function readChannel(history: ChannelHistory, year: number): ChannelState {
 	if (!(year >= history.startYear && year <= history.endYear))
 		throw new RangeError('outside-years');
-	const { intervals } = storage(history);
-	const { xy, curvature } = interpolateChannel(intervalAt(intervals, year), year);
+	const { steps } = storage(history);
+	const { xy, curvature } = interpolateChannel(stepInterval(steps, year, history), year);
 	return Object.freeze({
 		year,
 		xy,

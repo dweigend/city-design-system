@@ -70,7 +70,13 @@ export function heightGrid(
 	});
 }
 
+/** Prepares a canonical grid reader with the seed's fixed terrace thresholds. */
+export function createValleyGridReader(seed: number) {
+	const floors = createValleyFloors(Random.create({ seed }).derive('ground'));
+	return (sample: Parameters<typeof heightGrid>[0]) => heightGrid(sample, floors);
+}
+
 /** Resamples the canonical 2 km grid with the seed's terrace thresholds and the supplied terrain. */
 export function createValleyGrid(seed: number, sample: Parameters<typeof heightGrid>[0]) {
-	return heightGrid(sample, createValleyFloors(Random.create({ seed }).derive('ground')));
+	return createValleyGridReader(seed)(sample);
 }

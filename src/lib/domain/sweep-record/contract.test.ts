@@ -47,3 +47,20 @@ test('rejects invalid step ordering and accepts an empty record', () => {
 	recorder.addStep(steps[0]);
 	expect(() => recorder.addStep(steps[0])).toThrow('invalid-sweep-step');
 });
+
+test('forking preserves the active visit and allows independent departures', () => {
+	const original = SweepRecorder.create({
+		origin: [0, 0],
+		bearing: 0,
+		columns: 1,
+		rows: 1,
+		cell: 1
+	});
+	original.addStep({ year: 0, distances: [-3], cuts: [-4] });
+	const branch = original.copy();
+	branch.addStep({ year: 2, distances: [1], cuts: [-2] });
+	expect(readSweep(branch.read(), 0, 2)).toMatchObject({ leaveYear: 1.5, deepest: -4 });
+	expect(readSweep(original.read(), 0, 2)).toBeUndefined();
+	original.addStep({ year: 4, distances: [1], cuts: [-2] });
+	expect(readSweep(original.read(), 0, 4)?.leaveYear).toBe(3);
+});

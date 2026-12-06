@@ -39,6 +39,10 @@ export type ChannelState = Readonly<{
 export type ChannelStepContext = Readonly<{
 	readResistance: NonNullable<Migration['readResistance']>;
 	addStep: (step: ChannelStep) => void;
+	/** Copies accepted state so a continuation only processes new frames. */
+	copy?: () => ChannelStepContext;
+	/** Publishes the context's completed output under the returned history identity. */
+	onComplete?: (history: ChannelHistory) => void;
 }>;
 
 export type ChannelMigrationOptions = Readonly<{

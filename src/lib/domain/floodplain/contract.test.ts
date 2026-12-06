@@ -15,11 +15,18 @@ test('banks meet the water and the outer side is deeper', () => {
 	expect(readPointBar(water, 0, 3)).toBe(water);
 });
 
-test('mature scrolls have flat treads, a riser, and a raster fade', () => {
-	const age = 4 * scrollIntervalYears;
-	expect(readPointBar(0, age + 1, 3)).toBe(readPointBar(0, age + 20, 3));
-	expect(readPointBar(0, age, 3)).toBeGreaterThan(readPointBar(0, age - 1, 3));
-	expect(readPointBar(0, age, 0)).toBe(readPointBar(0, age - 1, 0));
+test('scroll relief rises smoothly through former terrace boundaries and fades at fine spacing', () => {
+	const epsilon = 0.001;
+	for (const interval of [1, 2, 3, 4]) {
+		const age = interval * scrollIntervalYears;
+		const before = readPointBar(0, age - epsilon, 3);
+		const after = readPointBar(0, age + epsilon, 3);
+		expect(after).toBeGreaterThanOrEqual(before);
+		expect(after - before).toBeLessThan(0.001);
+	}
+	const age = 2 * scrollIntervalYears;
+	expect(readPointBar(0, age + 1, 3)).toBeGreaterThan(readPointBar(0, age - 1, 3));
+	expect(readPointBar(0, age, 3)).toBeGreaterThan(readPointBar(0, age, 0));
 });
 
 test('the neck fills before the loop center and the dry scar stays below grade', () => {

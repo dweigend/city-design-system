@@ -14,11 +14,14 @@ The loop closes at the upstream neck and receives the next cutoff ordinal.
 Resampling occurs only after a cutoff, so changing the keyframe cadence
 preserves the integration, cutoff order and IDs.
 
-Reads interpolate each keyframe interval using paired nodes. At the year of a
-cutoff they read the shortened channel. Actual integration frames are also
-retained in order for sweep replay. All exposed coordinate buffers are copies.
-Continuation resumes from the actual final frame and preserves the integration
-settings and event ordinal. Use the context factory when resistance depends on
-accepted steps. Each run creates a fresh context and replays its saved frames
-before advancing. The context owns the resistance reader when supplied.
-The external step callback sees the newly accepted frames on continuation.
+The stepper cuts crossed non-neighboring segments at their shared point. Reads
+interpolate within one accepted integration step. A potentially crossed sample
+uses the preceding simple course until the step can be read safely. At a cutoff
+year the reader returns the shortened channel. Keyframe summaries remain
+available separately. Coordinate buffers returned to callers are copies.
+
+Continuation resumes from the actual final frame with the same settings and
+event ordinal. When resistance depends on previous steps, the context factory
+can supply a copy operation that carries accepted state forward. A context
+without a copy operation rebuilds its state using the saved frames. The external
+step callback receives the newly accepted frames on continuation.

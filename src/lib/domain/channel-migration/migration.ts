@@ -5,6 +5,7 @@ import {
 	readPolylineBend,
 	encodeMillimeters
 } from '../../core/polyline';
+import { cutCrossings } from './topology';
 
 export const channelMigrationRateMPerYear = defaults.migrationRateMPerYear;
 
@@ -130,4 +131,45 @@ export function cutNecks(nodesMm: Int32Array, { width, spacing }: Migration) {
 	);
 	if (shortened.length / 2 < defaults.minimumReachNodes) throw new RangeError('reach-collapsed');
 	return { nodesMm: shortened, necks };
+}
+
+export function cutChannel(beforeCutMm: Int32Array, migration: Migration) {
+	const crossings = cutCrossings(beforeCutMm);
+	const necks = cutNecks(crossings.nodesMm, migration);
+	const remainder = necks.necks.length ? cutCrossings(necks.nodesMm) : necks;
+	if (remainder.nodesMm.length / 2 < defaults.minimumReachNodes)
+		throw new RangeError('reach-collapsed');
+	return {
+		nodesMm: remainder.nodesMm,
+		necks: [...crossings.necks, ...necks.necks, ...remainder.necks]
+	};
+}
+
+export function validateOptions(
+	width: number,
+	depth: number,
+	spacing: number,
+	rate: number,
+	startYear: number,
+	endYear: number,
+	stepYears: number,
+	keyIntervalYears: number
+) {
+	const keySteps = keyIntervalYears / stepYears;
+	const count = (endYear - startYear) / stepYears;
+	if (
+		!Number.isFinite(startYear) ||
+		![keySteps, count].every((n) => Number.isSafeInteger(n) && n > 0)
+	)
+		throw new RangeError('invalid-years');
+	if (
+		![width, depth, spacing, stepYears].every((value) => Number.isFinite(value) && value > 0) ||
+		!Number.isFinite(rate) ||
+		rate < 0
+	)
+		throw new RangeError('invalid-migration-parameters');
+	const widthMm = encodeMillimeters(width);
+	if (widthMm <= 0 || !Number.isSafeInteger(2 * widthMm * widthMm))
+		throw new RangeError('invalid-migration-parameters');
+	return keySteps;
 }

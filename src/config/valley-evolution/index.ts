@@ -99,6 +99,13 @@ export const settings = defineSettings({
 		rationale: 'Forecast model calibration',
 		bounds: { min: 0 }
 	},
+	outerBankBlendShare: {
+		value: 0.5,
+		unit: 'ratio',
+		meaning: 'Outer-bank transition width relative to the inner bank',
+		principle: 'MAT-2',
+		bounds: { exclusiveMin: 0, max: 1 }
+	},
 	groundSlopeProbeM: {
 		value: 2.5,
 		unit: 'm',

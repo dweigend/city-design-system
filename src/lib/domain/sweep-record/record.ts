@@ -36,15 +36,32 @@ function validateEvents(events: ReadonlyMap<number, SweepEvent> | undefined, siz
 	}
 }
 
-function createRecorder(source: SweepGrid) {
+type Checkpoint = {
+	visits: (SweepVisit[] | undefined)[];
+	deepest: Float64Array;
+	previous: Float64Array;
+	previousYear: number;
+	active: Uint32Array;
+	activeCount: number;
+};
+
+function createCheckpoint(size: number): Checkpoint {
+	return {
+		visits: new Array<SweepVisit[] | undefined>(size).fill(undefined),
+		deepest: new Float64Array(size).fill(Infinity),
+		previous: new Float64Array(size).fill(Infinity),
+		previousYear: -Infinity,
+		active: new Uint32Array(size),
+		activeCount: /* Exact arithmetic: an empty checkpoint contains no wet cells. */ 0
+	};
+}
+
+function createRecorder(source: SweepGrid, checkpoint?: Checkpoint) {
 	const grid = readGrid(source);
 	const size = grid.rows * grid.columns;
-	const visits = new Array<SweepVisit[] | undefined>(size).fill(undefined);
-	const deepest = new Float64Array(size).fill(Infinity);
-	const previous = new Float64Array(size).fill(Infinity);
-	let previousYear = -Infinity;
-	const active = new Uint32Array(size);
-	let activeCount = 0;
+	const start = checkpoint ?? createCheckpoint(size);
+	const { visits, deepest, previous, active } = start;
+	let { previousYear, activeCount } = start;
 
 	function leave(cell: number, leaveYear: number, event?: SweepEvent) {
 		(visits[cell] ??= []).push({ leaveYear, deepest: deepest[cell], event });
@@ -58,7 +75,7 @@ function createRecorder(source: SweepGrid) {
 	) {
 		for (let index = 0; index < activeCount; index++) {
 			const cell = active[index];
-			if (distances[cell] > 0) {
+			if (distances[cell] >= 0) {
 				leave(cell, crossingYear(previousYear, year, previous[cell], distances[cell]));
 				previous[cell] = Infinity;
 			}
@@ -82,10 +99,10 @@ function createRecorder(source: SweepGrid) {
 		for (let cell = 0; cell < size; cell++) {
 			const distance = distances[cell];
 			const event = events?.get(cell);
-			const wasCut = (beforeEvent?.[cell] ?? Infinity) <= 0;
-			if (distance <= 0) active[activeCount++] = cell;
-			if (distance <= 0 || wasCut) deepest[cell] = Math.min(deepest[cell], cuts[cell]);
-			if (distance > 0) addDeparture(cell, distance, year, wasCut, event);
+			const wasCut = (beforeEvent?.[cell] ?? Infinity) < 0;
+			if (distance < 0) active[activeCount++] = cell;
+			if (distance < 0 || wasCut) deepest[cell] = Math.min(deepest[cell], cuts[cell]);
+			if (distance >= 0) addDeparture(cell, distance, year, wasCut, event);
 			previous[cell] = distance;
 		}
 	}
@@ -98,8 +115,8 @@ function createRecorder(source: SweepGrid) {
 		event?: SweepEvent
 	) {
 		const before = previous[cell];
-		if (event && (wasCut || before <= 0)) leave(cell, year, { ...event });
-		else if (before <= 0) leave(cell, crossingYear(previousYear, year, before, distance));
+		if (event && (wasCut || before < 0)) leave(cell, year, { ...event });
+		else if (before < 0) leave(cell, crossingYear(previousYear, year, before, distance));
 	}
 
 	return Object.freeze({
@@ -122,6 +139,17 @@ function createRecorder(source: SweepGrid) {
 		hasSwept(this: void, cell: number) {
 			return deepest[cell] < Infinity;
 		},
+		/** Forks the current visits and occupancy without replaying prior samples. */
+		copy(this: void): SweepWriter {
+			return createRecorder(grid, {
+				visits: visits.map((cell) => cell?.slice()),
+				deepest: deepest.slice(),
+				previous: previous.slice(),
+				previousYear,
+				active: active.slice(),
+				activeCount
+			});
+		},
 		/** Freezes the completed visits in row-major compressed storage. */
 		read(this: void) {
 			return pack(grid, visits);
@@ -129,7 +157,14 @@ function createRecorder(source: SweepGrid) {
 	});
 }
 
-export const SweepRecorder = Object.freeze({ create: createRecorder });
+type SweepWriter = Readonly<{
+	addStep: (this: void, step: SweepStep) => void;
+	hasSwept: (this: void, cell: number) => boolean;
+	copy: (this: void) => SweepWriter;
+	read: (this: void) => SweepRecord;
+}>;
+
+export const SweepRecorder = Object.freeze({ create: (grid: SweepGrid) => createRecorder(grid) });
 
 export function createSweepRecord(grid: SweepGrid, steps: Iterable<SweepStep>) {
 	const recorder = createRecorder(grid);

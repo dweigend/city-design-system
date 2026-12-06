@@ -1,18 +1,22 @@
 /** Module: Composes seed-bound river migration and sediment into yearly valley views. */
 import { defaults } from '../../../config/valley-evolution';
-import { createPolygonIndex } from '../../core/polygon-index';
-import { millimetersPerMeter } from '../../core/polyline';
+import { required } from '../../core/invariant';
 import {
 	channelMigrationRateMPerYear,
 	readChannel,
-	readChannelSteps,
 	runChannelContinuation,
 	runChannelMigration,
 	type ChannelHistory,
-	type ChannelStep
+	type ChannelStepContext
 } from '../../domain/channel-migration';
 import type { SweepRecord } from '../../domain/sweep-record';
-import { createSedimentProfile, createValleyWaterIndex, type Valley } from '../../domain/valley';
+import {
+	createSedimentProfile,
+	createValleyGridReader,
+	createValleyWaterIndex,
+	type Valley
+} from '../../domain/valley';
+import { createLakeGuard } from './lake-guard';
 import { createReaches, createSource } from './course';
 import { createFieldReaders } from './field';
 import { createOxbowReader } from './oxbows';
@@ -66,28 +70,6 @@ export type ValleyEvolution = Readonly<{
 }> &
 	ReturnType<typeof createFieldReaders>;
 
-function createLakeGuard({ lakes }: Valley) {
-	if (!lakes.length) return undefined;
-	const index = createPolygonIndex(
-		lakes.flatMap((lake) =>
-			lake.rings.map((outline, ring) => ({
-				id: `${lake.id}/${ring}`,
-				outline
-			}))
-		)
-	);
-	return ({ nodesMm }: ChannelStep) => {
-		for (let i = 2; i < nodesMm.length; i += 2) {
-			const from = [
-				nodesMm[i - 2] / millimetersPerMeter,
-				nodesMm[i - 1] / millimetersPerMeter
-			] as const;
-			const to = [nodesMm[i] / millimetersPerMeter, nodesMm[i + 1] / millimetersPerMeter] as const;
-			if (index.readSegment(from, to).length) throw new RangeError('reach-crosses-lake');
-		}
-	};
-}
-
 /** Precomputes a forecast once, then provides pure, order-independent terrain, water and strata reads.
  * The anchor preserves the original Valley's samples, course and reach identities (CITY-11).
  * Discrete cutoff IDs carry through oxbow fill (GROW-1). Scroll steps are terrain relief (MAT-2).
@@ -104,8 +86,20 @@ export function createValleyEvolution({
 	const layout = createGrid(frame, defaults.fieldPaddingM);
 	const visible = createGrid(frame, /* Exact arithmetic: visible grid has no extra cells. */ 0);
 	const source = createSource(valley, frame);
-	const createRecorder = () => createSweep(source, layout, valley.course.wetWidth);
+	const createRecorder = () => createSweep(source, layout, mobility === 0);
 	const bindResistance = createResistance(valley, frame, layout);
+	const readTerrainGrid = valley.readTerrainGrid ?? createValleyGridReader(valley.seed);
+	const completed = new WeakMap<ChannelHistory, ReturnType<typeof createRecorder>>();
+	function context(sweep: ReturnType<typeof createRecorder>): ChannelStepContext {
+		return {
+			readResistance: bindResistance(sweep.hasSwept),
+			addStep: sweep.addStep,
+			copy: () => context(sweep.copy()),
+			onComplete: (history) => {
+				completed.set(history, sweep);
+			}
+		};
+	}
 	const history = runChannelMigration({
 		xy: source.xy,
 		width: valley.course.bankfullWidth,
@@ -113,10 +107,7 @@ export function createValleyEvolution({
 		rate: mobility * channelMigrationRateMPerYear,
 		startYear,
 		endYear,
-		createStepContext() {
-			const sweep = createRecorder();
-			return { readResistance: bindResistance(sweep.hasSwept), addStep: sweep.addStep };
-		},
+		createStepContext: () => context(createRecorder()),
 		validateStep: createLakeGuard(valley)
 	});
 	const sediments = createSedimentProfile(valley.seed);
@@ -135,8 +126,7 @@ export function createValleyEvolution({
 	) as ValleyEvolutionYear;
 
 	function createForecast(history: ChannelHistory): ValleyEvolution {
-		const sweep = createRecorder();
-		readChannelSteps(history, sweep.addStep);
+		const sweep = required(completed.get(history), 'completed valley sweep');
 		const record = sweep.read();
 		const cutoffs = history.cutoffs;
 		const readOxbows = createOxbowReader(
@@ -148,7 +138,9 @@ export function createValleyEvolution({
 			cutoffs
 		);
 		function readYear(year: number): ValleyEvolutionYear {
-			if (year === startYear) return original;
+			if (!(year >= startYear && year <= history.endYear)) throw new RangeError('outside-years');
+			if (year === startYear || (mobility === 0 && year < (cutoffs[0]?.year ?? Infinity)))
+				return original;
 			const channel = readChannel(history, year);
 			const course = createReaches(valley, source, channel);
 			const { columns } = layout.grid;
@@ -169,14 +161,16 @@ export function createValleyEvolution({
 				cuts: sweep.cuts,
 				wet,
 				lakes,
-				year
+				year,
+				anchorShare: Math.min(1, (year - startYear) / history.stepYears)
 			});
 			return createValleyYear(
 				valley,
 				course,
 				lakes,
 				terrain,
-				createColumnReader(sediments, terrain.readStrata)
+				createColumnReader(sediments, terrain.readStrata),
+				readTerrainGrid
 			);
 		}
 

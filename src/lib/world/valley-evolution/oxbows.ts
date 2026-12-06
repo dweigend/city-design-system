@@ -90,7 +90,7 @@ export function createOxbowReader(
 ) {
 	const firstId = baseLakes.reduce(
 		(id, lake) => Math.max(id, lake.id + 1),
-		/* Exact arithmetic: lake IDs start at zero. */ 0
+		/* Exact arithmetic: lake IDs reserve zero for no lake. */ 1
 	);
 	const groups = events.length ? groupCells(record) : new Map<number, number[]>();
 	return (year: number, isOccupied: OxbowRaster) => {

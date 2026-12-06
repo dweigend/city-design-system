@@ -23,6 +23,16 @@ export function readChannelSurface(channel: ChannelBank, original: TerrainSample
 	};
 }
 
+function readLakeBank(
+	index: ReturnType<typeof createValleyWaterIndex>,
+	x: number,
+	y: number,
+	lake: DrainageLake,
+	fallback: number
+) {
+	return index.shore(x, y, lake)?.bank ?? fallback;
+}
+
 export function createWaterReader(reaches: readonly Reach[], lakes: readonly DrainageLake[]) {
 	const index = createValleyWaterIndex(reaches, lakes);
 	const lakesById = new Map(lakes.map((lake) => [lake.id, lake]));
@@ -31,17 +41,36 @@ export function createWaterReader(reaches: readonly Reach[], lakes: readonly Dra
 		if (inherited)
 			return {
 				kind: 'inherited' as const,
-				bank: index.shore(x, y, inherited)?.bank ?? original.bank
+				bank: readLakeBank(index, x, y, inherited, original.bank)
+			};
+		if (oxbow)
+			return {
+				kind: 'oxbow' as const,
+				lake: oxbow,
+				bank: readLakeBank(index, x, y, oxbow, -valleyBankLimit)
 			};
 		const channel = index.channel(x, y);
 		if (channel && channel.bank < 0)
 			return { kind: 'channel' as const, channel, bank: channel.bank };
-		const shore = index.shore(x, y, oxbow);
+		const shore = index.shore(x, y, undefined);
 		const bank = Math.min(
 			channel ? channel.bank : valleyBankLimit,
 			shore ? shore.bank : valleyBankLimit
 		);
-		if (oxbow) return { kind: 'oxbow' as const, lake: oxbow, bank };
 		return { kind: 'dry' as const, bank };
 	};
+}
+
+export function blendAnchor(
+	anchor: TerrainSample,
+	evolved: TerrainSample,
+	share: number
+): TerrainSample {
+	const height = anchor.height + (evolved.height - anchor.height) * share;
+	const water = anchor.water + (evolved.water - anchor.water) * share;
+	const bank = anchor.bank + (evolved.bank - anchor.bank) * share;
+	if (bank >= 0)
+		return { height, water: Math.min(water, height), bank, waterKind: null, lakeId: null };
+	const wet = anchor.waterKind === null ? evolved : anchor;
+	return { ...wet, height, water, bank };
 }

@@ -56,8 +56,12 @@ export { valleyParams } from './parameters';
 export { peakHeightM } from './uplifts';
 /** Index order for named ground bands on the raster. */
 export { valleyBands } from './ground';
-/** Samples another surface on the canonical grid using the seed's ground-band thresholds. */
-export { createValleyGrid } from './ground';
+export {
+	/** Samples another surface on the canonical grid using the seed's ground-band thresholds. */
+	createValleyGrid,
+	/** Prepares a grid reader using the seed's ground-band thresholds, drawn once. */
+	createValleyGridReader
+} from './ground';
 export {
 	/** Indexes signed bank distance and water levels over the supplied year's channels and lakes. */
 	waterIndex as createValleyWaterIndex,
@@ -149,6 +153,8 @@ export type Valley = Readonly<{
 	 * A sample is reusable between valleys from one prepared catchment when both return false. */
 	hasRunoffInfluence?(x: number, y: number): boolean;
 	grid: HeightGrid;
+	/** Samples a surface on the canonical grid using the terrace profile selected at creation. */
+	readTerrainGrid?: (sample: SampleTerrain) => HeightGrid;
 	bands: typeof valleyBands;
 	/** Returns a frozen frame at the lower terrace center, at a signed downstream station
 	 * in meters on the valley axis. Across points from the river toward the selected terrace.
@@ -267,7 +273,8 @@ function buildValley(
 	const course = trunkCourse(terrain, bearing, xy);
 	const { sampleTerrain: sample, hasRunoffInfluence } = terrainSampler(terrain, settings.relief);
 	let grid: HeightGrid | undefined;
-	const readGrid = () => (grid ??= heightGrid(sample, axis.floors));
+	const readTerrainGrid = (read: SampleTerrain) => heightGrid(read, axis.floors);
+	const readGrid = () => (grid ??= readTerrainGrid(sample));
 	if (onTiming) {
 		readGrid();
 		onTiming(Object.freeze({ ...terrain.timing, gridMs: performance.now() - rasterStart }));
@@ -284,6 +291,7 @@ function buildValley(
 			return readGrid();
 		},
 		bands: valleyBands,
+		readTerrainGrid,
 		sampleTerrain: sample,
 		hasRunoffInfluence,
 		sampleGround(x: number, y: number) {

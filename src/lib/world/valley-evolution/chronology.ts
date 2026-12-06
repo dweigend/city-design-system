@@ -1,43 +1,41 @@
-import { scrollIntervalYears } from '../../domain/floodplain';
 import { readSweep, type SweepRecord } from '../../domain/sweep-record';
 import type { EvolutionGrid } from './window';
-
-function readMigrationVisit(record: SweepRecord, index: number, year: number) {
-	const visit = readSweep(record, index, year);
-	return visit?.event ? undefined : visit;
-}
 
 export function readChronology(
 	record: SweepRecord,
 	layout: EvolutionGrid,
+	water: Float64Array,
 	x: number,
 	y: number,
 	year: number
 ) {
 	const [column, row] = layout.coordinates(x, y);
-	const i = Math.round(column);
-	const j = Math.round(row);
-	const index = layout.index(i, j);
+	const index = layout.index(Math.round(column), Math.round(row));
 	const visit = readSweep(record, index, year);
-	if (!visit || visit.event)
-		return { index, visit, spacingCells: /* Exact arithmetic: no readable tread spacing. */ 0 };
-	const xSide = column < i ? -1 : 1;
-	const ySide = row < j ? -1 : 1;
-	const east = readMigrationVisit(record, layout.index(i + xSide, j), year);
-	const north = readMigrationVisit(record, layout.index(i, j + ySide), year);
-	const diagonal = readMigrationVisit(record, layout.index(i + xSide, j + ySide), year);
-	if (!east || !north || !diagonal)
-		return { index, visit, spacingCells: /* Exact arithmetic: no readable tread spacing. */ 0 };
-	const t = Math.abs(column - i);
-	const s = Math.abs(row - j);
-	const dx = east.leaveYear - visit.leaveYear;
-	const dy = north.leaveYear - visit.leaveYear;
-	const leaveYear =
-		(1 - s) * (visit.leaveYear + t * dx) + s * ((1 - t) * north.leaveYear + t * diagonal.leaveYear);
-	const gradient = Math.sqrt(dx * dx + dy * dy);
+	const left = Math.floor(column);
+	const bottom = Math.floor(row);
+	const u = column - left;
+	const v = row - bottom;
+	let coverage = 0;
+	let age = 0;
+	let level = 0;
+	for (let dy = 0; dy <= 1; dy++) {
+		for (let dx = 0; dx <= 1; dx++) {
+			const weight = (dx === 0 ? 1 - u : u) * (dy === 0 ? 1 - v : v);
+			if (weight === 0) continue;
+			const cell = layout.index(left + dx, bottom + dy);
+			const nearby = readSweep(record, cell, year);
+			if (!nearby || nearby.event) continue;
+			coverage += weight;
+			age += weight * (year - nearby.leaveYear);
+			level += weight * water[cell];
+		}
+	}
 	return {
 		index,
-		visit: { ...visit, leaveYear },
-		spacingCells: gradient === 0 ? Infinity : scrollIntervalYears / gradient
+		visit,
+		coverage,
+		age: coverage > 0 ? age / coverage : 0,
+		level: coverage > 0 ? level / coverage : undefined
 	};
 }

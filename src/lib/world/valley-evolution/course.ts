@@ -90,26 +90,33 @@ export function createSource(valley: Valley, frame: Frame) {
 
 export type Source = ReturnType<typeof createSource>;
 
-export function createReaches(valley: Valley, source: Source, { xy, curvature }: ChannelState) {
+export function createCourseStations(source: Source, xy: ArrayLike<number>) {
 	const fractions = stationDistances(xy);
-	const readStation = (fraction: number): ReachStation => {
-		const { lower, upper, share } = readSpan(fractions, fraction);
-		return {
-			xy: [
-				blend(xy[2 * lower], xy[2 * upper], share),
-				blend(xy[2 * lower + 1], xy[2 * upper + 1], share)
-			],
-			...source.elevation(fraction)
-		};
-	};
-	const stations = Array.from(fractions, readStation);
+	const stations: ReachStation[] = Array.from(fractions, (fraction, i) => ({
+		xy: [xy[2 * i], xy[2 * i + 1]],
+		...source.elevation(fraction)
+	}));
 	// Keep the exact surveyed connector positions on both pinned ends.
 	stations[0] = source.source[0];
 	stations[stations.length - 1] = required(source.source.at(-1), 'source downstream station');
+	return { stations, fractions };
+}
+
+export function createReaches(valley: Valley, source: Source, { xy, curvature }: ChannelState) {
+	const { stations, fractions } = createCourseStations(source, xy);
 	const movedStation = (i: number) => {
 		if (i === 0) return stations[0];
 		if (i === source.source.length - 1) return stations[stations.length - 1];
-		return readStation(source.fractions[i]);
+		const { lower, upper, share } = readSpan(fractions, source.fractions[i]);
+		const a = stations[lower];
+		const b = stations[upper];
+		return {
+			xy: [blend(a.xy[0], b.xy[0], share), blend(a.xy[1], b.xy[1], share)] as const,
+			water: blend(a.water, b.water, share),
+			depth: blend(a.depth, b.depth, share),
+			width: blend(a.width, b.width, share),
+			discharge: blend(a.discharge, b.discharge, share)
+		};
 	};
 	const immutable = (station: ReachStation): ReachStation =>
 		Object.freeze({ ...station, xy: Object.freeze(station.xy) });
@@ -163,42 +170,3 @@ export function createReaches(valley: Valley, source: Source, { xy, curvature }:
 }
 
 export type EvolvedCourse = ReturnType<typeof createReaches>;
-
-export function readNearest(stations: readonly ReachStation[], x: number, y: number) {
-	let index = 0;
-	let share = 0;
-	let side = 0;
-	let distanceSquared = Infinity;
-	for (let i = 1; i < stations.length; i++) {
-		const [ax, ay] = stations[i - 1].xy;
-		const [bx, by] = stations[i].xy;
-		const dx = bx - ax;
-		const dy = by - ay;
-		const px = x - ax;
-		const py = y - ay;
-		const lengthSquared = dx * dx + dy * dy;
-		if (lengthSquared === 0) continue;
-		const t = Math.max(0, Math.min(1, (px * dx + py * dy) / lengthSquared));
-		const sx = px - t * dx;
-		const sy = py - t * dy;
-		const squared = sx * sx + sy * sy;
-		if (squared >= distanceSquared) continue;
-		index = i - 1;
-		share = t;
-		distanceSquared = squared;
-		side = Math.sign(dx * py - dy * px);
-	}
-	const a = stations[index];
-	const b = stations[index + 1];
-	return {
-		index,
-		share,
-		side,
-		distance: Math.sqrt(distanceSquared),
-		// At a pinned cap the canal continues as the original river.
-		atEnd: (index === 0 && share === 0) || (index === stations.length - 2 && share === 1),
-		water: blend(a.water, b.water, share),
-		depth: blend(a.depth, b.depth, share),
-		width: blend(a.width, b.width, share)
-	};
-}
