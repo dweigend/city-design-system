@@ -11,6 +11,7 @@ const configOwners = {
 	'lib/domain/branching-growth': 'branching-growth',
 	'lib/domain/module-body': 'module-body',
 	'lib/domain/module-connection': 'module-connection',
+	'lib/domain/panel-rationalize': 'panel-rationalize',
 	'lib/world/architecture-graph': 'architecture-growth',
 	'lib/world/architecture-studies': 'architecture-growth|module-study',
 	'lib/world/architecture-site': 'architecture-site',
