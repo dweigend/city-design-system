@@ -57,6 +57,14 @@ export const settings = defineSettings({
 		meaning: 'Decimals kept in the coordinates of a style specimen drawing',
 		bounds: { min: 0 },
 		rationale: 'Centimetre precision is far below a pixel at specimen size and keeps the SVG short.'
+	},
+	sandboxRestoreCitySizeMaximumM: {
+		value: 2400,
+		unit: 'm',
+		meaning: 'Largest city size tried when a save without a recorded size is opened',
+		bounds: { exclusiveMin: 0 },
+		rationale:
+			'Bounds the topology search for undimensioned saves; larger worlds take many seconds and exceed the build memory limit.'
 	}
 });
 

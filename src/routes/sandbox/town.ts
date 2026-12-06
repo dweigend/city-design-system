@@ -175,11 +175,13 @@ function readColumns(
 	);
 }
 
-/** Selectable city sizes in search order: the initial size first, then ascending. */
+/** Selectable city sizes up to the restore limit in search order: the initial size first, then
+ * ascending. Saves with a recorded size do not search. */
 function candidateCitySizes() {
 	const { default: initial, min, max, step } = citySiteParams.citySize;
+	const limit = Math.min(max, defaults.sandboxRestoreCitySizeMaximumM);
 	const sizes = [initial];
-	for (let size = min; size <= max; size += step) if (size !== initial) sizes.push(size);
+	for (let size = min; size <= limit; size += step) if (size !== initial) sizes.push(size);
 	return sizes;
 }
 

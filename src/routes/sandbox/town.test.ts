@@ -105,10 +105,17 @@ test('opens a 600 m Voronoi city-plan/2 save at the city size its topology was s
 	const json = document.serialize();
 	expect(JSON.parse(json).world.id).toStartWith('["city-plan/2",');
 
-	const { town, document: opened } = restoreTownSandbox(createTownSandbox(), json);
+	const open = createTownSandbox();
+	const { town, document: opened } = restoreTownSandbox(open, json);
 	expect(town.world.world).toEqual(saved.world);
 	expect(opened.serialize()).toBe(json);
 	expect(opened.readPlacements().map(town.world.build)).toEqual(
 		document.readPlacements().map(saved.build)
 	);
-}, 60_000);
+
+	const corrupt = JSON.parse(json);
+	corrupt.world.topologyRevision = 'corrupt';
+	expect(() => restoreTownSandbox(open, JSON.stringify(corrupt))).toThrow(
+		'different world snapshot'
+	);
+}, 90_000);
