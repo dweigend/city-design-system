@@ -1,3 +1,5 @@
+import { timeLimit, visibleAt } from './time';
+import { uniform } from 'three/tsl';
 import { expect, test } from 'bun:test';
 import {
 	Box3,
@@ -77,7 +79,7 @@ test('has no camera ray before a frame is displayed', () => {
 	expect(readRay(undefined, [15, -20])).toBeUndefined();
 });
 
-test('Stage.readRay tracks the last rendered fit until the queued fit renders', async () => {
+test('stage rays and ground picks follow the last rendered fit and year', async () => {
 	const previousRaf = globalThis.requestAnimationFrame;
 	const previousCancel = globalThis.cancelAnimationFrame;
 	const previousObserver = globalThis.MutationObserver;
@@ -139,12 +141,21 @@ test('Stage.readRay tracks the last rendered fit until the queued fit renders', 
 	);
 	try {
 		stage.resize(400, 200);
+		stage.setView('plan');
 		stage.show([
 			{
 				id: 'ground',
 				color: '--paper',
 				finish: 'terrain',
+				time: { born: 0, died: 1 },
 				shape: { kind: 'mesh', positions: [-20, -20, 2, 20, -20, 2, 0, 20, 2], indices: [0, 1, 2] }
+			},
+			{
+				id: 'raised-ground',
+				color: '--paper',
+				finish: 'terrain',
+				time: { born: 1 },
+				shape: { kind: 'mesh', positions: [-20, -20, 5, 20, -20, 5, 0, 20, 5], indices: [0, 1, 2] }
 			}
 		]);
 		// Before the first frame renders, Stage.readRay() has no displayedFrame.
@@ -160,8 +171,81 @@ test('Stage.readRay tracks the last rendered fit until the queued fit renders', 
 		const zoomedRay = required(stage.readRay([40, -20]), 'zoomed rendered ray');
 		expect(zoomedRay.direction).toEqual(firstRay.direction);
 		expect(zoomedRay.origin).not.toEqual(firstRay.origin);
+
+		expect(required(stage.pickGround([0, 0]), 'initial ground hit')[2]).toBeCloseTo(2);
+		stage.setYear(1);
+		expect(required(stage.pickGround([0, 0]), 'queued year ground hit')[2]).toBeCloseTo(2);
+		flushFrame();
+		expect(required(stage.pickGround([0, 0]), 'rendered year ground hit')[2]).toBeCloseTo(5);
+
+		// Clearing content must not drop picks against the last rendered terrain until the next frame renders.
+		stage.show([]);
+		expect(required(stage.pickGround([0, 0]), 'pre-clear ground hit')[2]).toBeCloseTo(5);
+		flushFrame();
+		expect(stage.pickGround([0, 0])).toBeUndefined();
+
+		// Replacing a double-sided landscape terrain in place must keep picking the last rendered height until render.
+		const field = {
+			columns: 2,
+			rows: 2,
+			origin: [-20, -20] as [number, number],
+			width: 40,
+			depth: 40,
+			samples: new Float32Array(16)
+		};
+		const plainTerrainAt = (z: number): Drawable => ({
+			id: 'live-ground',
+			color: '--paper',
+			finish: 'terrain',
+			terrainField: field,
+			shape: {
+				kind: 'mesh',
+				// Reversed winding exercises DoubleSide picking on the detached copy.
+				positions: [-20, -20, z, 20, -20, z, 20, 20, z, -20, 20, z],
+				indices: [0, 2, 1, 0, 3, 2]
+			}
+		});
+		stage.show([plainTerrainAt(3)]);
+		flushFrame();
+		expect(required(stage.pickGround([0, 0]), 'initial live-ground hit')[2]).toBeCloseTo(3);
+		stage.show([plainTerrainAt(8)]);
+		expect(required(stage.pickGround([0, 0]), 'pre-replace ground hit')[2]).toBeCloseTo(3);
+		flushFrame();
+		expect(required(stage.pickGround([0, 0]), 'post-replace ground hit')[2]).toBeCloseTo(8);
+
+		// Changing warp.amount alone on identical shape/warp references must keep picking the last rendered position.
+		const warpedShape = {
+			kind: 'mesh' as const,
+			positions: [-20, -20, 8, 20, -20, 8, 20, 20, 8, -20, 20, 8],
+			indices: [0, 2, 1, 0, 3, 2]
+		};
+		const warpFill = [50, 0, 50, 0, 50, 0, 50, 0];
+		const warpedTerrain = (amount: number): Drawable => ({
+			id: 'warped-ground',
+			color: '--paper',
+			finish: 'terrain',
+			terrainField: field,
+			warp: { fill: warpFill, amount },
+			shape: warpedShape
+		});
+		stage.show([warpedTerrain(0)]);
+		flushFrame();
+		const buildsBeforeWarp = stage.read().geometryBuildCount;
+		expect(required(stage.pickGround([0, 0]), 'unwarped hit')[0]).toBeCloseTo(0);
+		stage.show([warpedTerrain(1)]);
+		expect(stage.read().geometryBuildCount).toBe(buildsBeforeWarp);
+		expect(required(stage.pickGround([0, 0]), 'pre-warp hit')[0]).toBeCloseTo(0);
+		flushFrame();
+		expect(required(stage.pickGround([0, 0]), 'warped hit')[0]).toBeCloseTo(50);
+		stage.show([warpedTerrain(0)]);
+		expect(stage.read().geometryBuildCount).toBe(buildsBeforeWarp);
+		expect(required(stage.pickGround([0, 0]), 'pre-unwarp hit')[0]).toBeCloseTo(50);
+		flushFrame();
+		expect(required(stage.pickGround([0, 0]), 'restored unwarped hit')[0]).toBeCloseTo(0);
 	} finally {
 		await stage.delete();
+		expect(stage.pickGround([0, 0])).toBeUndefined();
+		expect(stage.readRay([0, 0])).toBeUndefined();
 		globalThis.requestAnimationFrame = previousRaf;
 		globalThis.cancelAnimationFrame = previousCancel;
 		globalThis.MutationObserver = previousObserver;
@@ -1222,7 +1306,12 @@ test('extracts the same strokes from touching bodies when their crease groups ar
 	const a = shapeArrays(left.shape);
 	const b = shapeArrays(right.shape);
 	const project = (part: Drawable) =>
-		projectPart(part, individualMaterials(strokeMaterials(true), true), drawingPalette(), true);
+		projectPart(
+			part,
+			individualMaterials(strokeMaterials(true), true, uniform(0)),
+			drawingPalette(),
+			true
+		);
 	const merged = project({
 		...left,
 		creaseGroups: [a.indices.length, a.indices.length + b.indices.length],
@@ -1247,7 +1336,7 @@ test('style rows retain earlier data through growth and recycle released indices
 	const before = rows.buffer.value;
 	let beforeDisposed = 0;
 	before.addEventListener('dispose', () => beforeDisposed++);
-	const rowSize = 24;
+	const rowSize = 28;
 	const snapshot = [...before.array.slice(0, rowSize)];
 	const second = rows.allocate();
 	const grown = rows.buffer.value;
@@ -1267,6 +1356,79 @@ test('style rows retain earlier data through growth and recycle released indices
 	expect([...grown.array.slice(0, rowSize)]).toEqual(snapshot);
 	rows.delete();
 	expect(grownDisposed).toBe(1);
+});
+
+test('timeline bounds are finite float32 values and reuse existing chunk geometry', () => {
+	const rows = createRows();
+	const row = rows.allocate();
+	const base = boxAt('dated', 0);
+	const dated = { ...base, time: { born: -6200, died: 1955 } };
+	rows.write(row, dated, appearance(dated));
+	expect([...rows.buffer.value.array.slice(24, 26)]).toEqual([-6200, 1955]);
+	expect([-6201, -6200, 1954, 1955].map((year) => visibleAt(dated.time, year))).toEqual([
+		false,
+		true,
+		true,
+		false
+	]);
+	rows.write(row, base, appearance(base));
+	expect([...rows.buffer.value.array.slice(24, 26)]).toEqual([-timeLimit, timeLimit]);
+	expect(visibleAt({ born: 2030 }, 2030)).toBe(true);
+	rows.delete();
+
+	const content = createContent(strokeMaterials(true), drawingPalette(), true);
+	content.show([dated, { ...base, time: { born: 2030 } }]);
+	content.update(appearance, false);
+	const builds = content.chunkBuilds;
+	const parts = content.parts;
+	expect(content.setYear(-6200)).toBe(true);
+	expect(content.setYear(1955)).toBe(true);
+	expect(content.setYear(2030)).toBe(true);
+	expect(content.setYear(2030)).toBe(false);
+	content.update(appearance, false);
+	expect(content.parts).toBe(parts);
+	expect(content.chunkBuilds).toBe(builds);
+	expect(() => content.setYear(Infinity)).toThrow(RangeError);
+	content.delete();
+});
+
+test('the automatic ground cast includes dated buildings only from birth to death (MAT-2)', () => {
+	const permanent = boxAt('permanent', 0);
+	const building = boxAt('building', 10);
+	const timed = contentOf().content;
+	const reference = contentOf().content;
+	const shadow = (content: typeof timed) =>
+		Array.from(required(content.ground, 'ground cast').shadow.geometry.attributes.position.array);
+	try {
+		timed.show([permanent, { ...building, time: { born: 1, died: 3 } }]);
+		reference.show([permanent]);
+		const permanentCast = shadow(reference);
+		reference.show([permanent, building]);
+		const activeCast = shadow(reference);
+		expect(activeCast).not.toEqual(permanentCast);
+		for (const [year, expected] of [
+			[0, permanentCast],
+			[1, activeCast],
+			[2, activeCast],
+			[3, permanentCast],
+			[1, activeCast]
+		] as const) {
+			timed.setYear(year);
+			timed.prepareYear();
+			expect(shadow(timed)).toEqual(expected);
+		}
+		// Editing an interval on retained geometry also refreshes the cast.
+		timed.style([permanent, { ...building, time: { born: 2 } }]);
+		expect(shadow(timed)).toEqual(permanentCast);
+		expect(timed.show([{ ...building, time: { born: 2 } }])).toBe(0);
+		expect(timed.ground).toBeUndefined();
+		timed.setYear(2);
+		timed.prepareYear();
+		expect(timed.ground).toBeDefined();
+	} finally {
+		timed.delete();
+		reference.delete();
+	}
 });
 
 test('dissection rows combine the pivot and offset and clear invalid or removed planes', () => {
@@ -1482,7 +1644,7 @@ test('routes wide stroke-only overlays to the background and local strokes by th
 		chunkKey(
 			projectPart(
 				{ ...line, strokeSegments },
-				individualMaterials(strokeMaterials(true), true),
+				individualMaterials(strokeMaterials(true), true, uniform(0)),
 				drawingPalette(),
 				true
 			)

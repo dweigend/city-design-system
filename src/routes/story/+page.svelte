@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, type ComponentProps } from 'svelte';
+	import { onMount } from 'svelte';
 	import type { View, ViewFit } from '../../lib/scene/stage';
 	import type { Drawable } from '../../lib/scene/surface';
 	import { Button } from '../../lib/ui/button';
@@ -24,7 +24,7 @@
 	} from './growth';
 	import {
 		createStoryTimeline,
-		showStoryFrame,
+		styleStoryPart,
 		type Dissection,
 		type StoryFrame,
 		type StoryReply,
@@ -61,6 +61,7 @@
 	let stageUnavailable = $state(false);
 	let firstDrawn = false;
 	let shown = $state.raw<StoryFrame>();
+	let retained = $state.raw<readonly Drawable[]>(empty);
 	let valleyFit = $state.raw<ViewFit>();
 	let fit = $state.raw<ViewFit>();
 	let limit = $state(0);
@@ -115,25 +116,25 @@
 			disabled: !readyYears.includes(year)
 		}))
 	);
-	const drawables = $derived(shown ? showStoryFrame(shown, timeline.parts, dissection) : empty);
-	const stageProps: ComponentProps<typeof StageViewer> = $derived({
-		drawables,
-		fit: shown?.epoch
+	const sectionSubject = $derived(dissection === 'section' ? shown?.subject : undefined);
+	const sectionY = $derived(dissection === 'section' ? shown?.cutY : undefined);
+	const drawables = $derived.by(() => {
+		const mode = dissection;
+		const subject = sectionSubject;
+		const cutY = sectionY;
+		return retained.map((drawable, index) =>
+			styleStoryPart({ ...timeline.parts[timeline.sources[index]], drawable }, mode, subject, cutY)
+		);
+	});
+	const stageFit = $derived(
+		shown?.epoch
 			? valleyFit
 			: dissection === 'transparency'
 				? (shown?.serviceFit ?? fit)
 				: dissection === 'assembled'
 					? fit
-					: (shown?.detailFit ?? fit),
-		display: !shown?.epoch && dissection === 'transparency' ? 'transparency' : 'normal',
-		view,
-		landscape: true,
-		interactive: true,
-		onRender,
-		onUnavailable: markUnavailable,
-		frameWork: playback.work,
-		label: `River valley in ${dateLabel}${milestone ? ' · ' + milestone : ''}`
-	});
+					: (shown?.detailFit ?? fit)
+	);
 
 	function closeWorker() {
 		worker?.terminate();
@@ -149,7 +150,7 @@
 	}
 
 	function onRender(rendered: readonly Drawable[]) {
-		if (firstDrawn || rendered === empty || rendered !== drawables) return;
+		if (firstDrawn || !shown || rendered !== drawables) return;
 		allowHandover();
 	}
 
@@ -199,6 +200,7 @@
 		handover = undefined;
 		readyYears = [];
 		shown = undefined;
+		retained = empty;
 		fit = undefined;
 		valleyFit = undefined;
 		timeline = createStoryTimeline(++requestId);
@@ -223,6 +225,7 @@
 			if (worker !== active || !timeline.accepts(data)) return;
 			if (data.kind === 'error') return fail();
 			timeline.append(data);
+			if (data.changes.length) retained = timeline.drawables.slice();
 			limit = timeline.events.length;
 			if (data.fit) fit = data.fit;
 			if (data.valleyFit) valleyFit = data.valleyFit;
@@ -293,7 +296,18 @@
 		</div>
 	{/snippet}
 	{#snippet stage()}
-		<StageViewer {...stageProps} />
+		<StageViewer
+			{drawables}
+			year={shown?.time}
+			fit={stageFit}
+			display={!shown?.epoch && dissection === 'transparency' ? 'transparency' : 'normal'}
+			{view}
+			landscape
+			{onRender}
+			onUnavailable={markUnavailable}
+			frameWork={playback.work}
+			label={`River valley in ${dateLabel}${milestone ? ' · ' + milestone : ''}`}
+		/>
 	{/snippet}
 	{#snippet sections(portalTo)}
 		<SidebarSection value="timeline" label="Timeline">

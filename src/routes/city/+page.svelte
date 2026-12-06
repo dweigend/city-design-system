@@ -6,6 +6,7 @@
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { cityPlanVariants } from '$lib/world/city-site';
 	import type { Drawable } from '$lib/scene/surface';
+	import { createTimedParts } from '../_inspector/timed-parts';
 	import { createStagePlayback } from '../_inspector/stage-playback.svelte';
 	import { Random } from '$lib/core/random';
 	import {
@@ -74,16 +75,18 @@
 	let growthRelief = $state<number>(cityStudyInputs.relief.default);
 	let growthExtentM = $state<number>(cityStudyInputs.city.default);
 	let shown = $state.raw<GrowthFrame>();
+	let growthYear = $state<number>();
 	let grown = $state.raw<readonly Drawable[]>();
 	let worker: Worker | undefined;
 	let frames: GrowthFrame[] = [];
 	let parts: Drawable[] = [];
+	let timeline = createTimedParts();
 
 	function showGrowth(index: number) {
 		const next = frames[index];
 		if (!next || next === shown) return;
 		shown = next;
-		grown = next.indices.map((id) => parts[id]);
+		growthYear = next.eventCount;
 	}
 
 	const playback = createStagePlayback(0.12, showGrowth);
@@ -99,9 +102,11 @@
 		activeGrowthInput = undefined;
 		growthFailed = false;
 		shown = undefined;
+		growthYear = undefined;
 		grown = undefined;
 		frames = [];
 		parts = [];
+		timeline = createTimedParts();
 	}
 
 	let growthControls = $state<HTMLDivElement>();
@@ -128,6 +133,7 @@
 		shown = undefined;
 		frames = [];
 		parts = [];
+		timeline = createTimedParts();
 		try {
 			const active = new Worker(new URL('./growth.worker.ts', import.meta.url), { type: 'module' });
 			worker = active;
@@ -142,6 +148,10 @@
 				if (data.kind === 'error') return fail();
 				for (const part of data.parts) parts.push(part);
 				for (const frame of data.frames) frames.push(frame);
+				if (data.changes.length) {
+					timeline.append(data.changes, (index) => parts[index]);
+					grown = timeline.drawables.slice();
+				}
 				if (!shown) {
 					growthRelief = input.relief ?? cityStudyInputs.relief.default;
 					growthExtentM = input.city ?? cityStudyInputs.city.default;
@@ -324,6 +334,7 @@
 		{#if stageOpened}
 			<StageViewer
 				drawables={grown ?? frame.drawables}
+				year={growthYear}
 				view={snapshot.view}
 				display={grown ? 'normal' : (stageMetadata?.display ?? 'normal')}
 				label={grown

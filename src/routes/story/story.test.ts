@@ -5,6 +5,7 @@ import {
 	readCitySnapshot
 } from '../../lib/world/city-growth';
 import { readGeometryMatch } from '../../lib/scene/stage';
+import { createTimedPartEncoder } from '../_inspector/timed-parts';
 import { buildCivicEnvelope, buildCivicFrame, surveyObstructions, surveyRoofs } from './civic';
 import { geologicalEpochs, readEpochValley, valleyTimeline } from './epochs';
 import { createStoryDrawing } from './drawing';
@@ -187,7 +188,10 @@ test('era cutters remove upper slices while keeping the original stock', () => {
 
 test('first frame decodes before growth batches and superseded requests cannot write to the timeline', () => {
 	const drawing = createStoryDrawing(start.site, start.run, start.adoptedId);
-	const first = drawing.draw(readCitySnapshot(start.run));
+	const { indices: foundingIndices, ...details } = drawing.draw(readCitySnapshot(start.run));
+	const first = { ...details, time: 0 };
+	const deltas = createTimedPartEncoder();
+	deltas.capture(foundingIndices, first.time);
 	const encode = createStoryEncoder();
 	const timeline = createStoryTimeline(2);
 	const founding: StoryBatch = structuredClone({
@@ -195,6 +199,7 @@ test('first frame decodes before growth batches and superseded requests cannot w
 		kind: 'batch',
 		...encode(drawing.drain()),
 		checkpoint: first,
+		changes: deltas.drain(),
 		fit: drawing.fit,
 		events: []
 	});
@@ -204,14 +209,34 @@ test('first frame decodes before growth batches and superseded requests cannot w
 	expect(timeline.append(founding)).toBe(true);
 	expect(timeline.checkpoints.get(1955)).toEqual(first);
 	const opened = start.run.events.length;
-	const next = drawing.draw(readCitySnapshot(run, { kind: 'event', index: opened }));
+	const { indices: laterIndices, ...later } = drawing.draw(
+		readCitySnapshot(run, { kind: 'event', index: opened })
+	);
+	const next = { ...later, time: 1 };
+	deltas.capture(laterIndices, next.time);
 	expect(
 		timeline.append(
-			structuredClone({ requestId: 2, kind: 'batch', ...encode(drawing.drain()), events: [next] })
+			structuredClone({
+				requestId: 2,
+				kind: 'batch',
+				...encode(drawing.drain()),
+				events: [next],
+				changes: deltas.drain()
+			})
 		)
 	).toBe(true);
-	const foundingDrawing = showStoryFrame(first, timeline.parts, 'assembled');
-	const laterDrawing = showStoryFrame(next, timeline.parts, 'assembled');
+	const read = (time: number) =>
+		timeline.drawables.filter(
+			(part) => part.time.born <= time && (part.time.died ?? Infinity) > time
+		);
+	const foundingDrawing = read(first.time);
+	const laterDrawing = read(next.time);
+	expect(foundingDrawing.map(({ id }) => id).toSorted()).toEqual(
+		foundingIndices.map((index) => timeline.parts[index].drawable.id).toSorted()
+	);
+	expect(laterDrawing.map(({ id }) => id).toSorted()).toEqual(
+		laterIndices.map((index) => timeline.parts[index].drawable.id).toSorted()
+	);
 	const shared = foundingDrawing.find(({ id }) =>
 		laterDrawing.some(
 			(part) =>

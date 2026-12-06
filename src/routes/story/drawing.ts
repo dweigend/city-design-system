@@ -41,7 +41,7 @@ import {
 	surveyRoofs
 } from './civic';
 import { milestones } from './growth';
-import type { StoryFrame, StoryPart } from './timeline';
+import type { StoryDrawingFrame, StoryPart } from './timeline';
 
 type Building = CityGrowthSnapshot['buildings'][number];
 
@@ -373,7 +373,7 @@ export function createStoryDrawing(site: CitySite, run: CityGrowthRun, adoptedId
 
 	return {
 		fit: terrainFit,
-		drawEpoch(year: number, valley: Valley): StoryFrame {
+		drawEpoch(year: number, valley: Valley): StoryDrawingFrame {
 			const historical = projectValleyWindow(valley, window, 1);
 			return {
 				year,
@@ -389,7 +389,7 @@ export function createStoryDrawing(site: CitySite, run: CityGrowthRun, adoptedId
 			pending = [];
 			return parts;
 		},
-		draw(snapshot: CityGrowthSnapshot): StoryFrame {
+		draw(snapshot: CityGrowthSnapshot): StoryDrawingFrame {
 			const house =
 				snapshot.buildings.find(({ holdingId }) => holdingId === adoptedId) ??
 				snapshot.buildings[0];

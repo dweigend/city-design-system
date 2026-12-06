@@ -3,7 +3,8 @@ import {
 	DoubleSide,
 	MeshBasicNodeMaterial,
 	StorageBufferAttribute,
-	type Color
+	type Color,
+	type Node
 } from 'three/webgpu';
 import {
 	attribute,
@@ -18,12 +19,13 @@ import {
 import { sectionMask, sectionPlane } from './dissection';
 import { explicitStroke, lineEndpointContext, type strokeMaterials } from './edges';
 import { pencilFill } from './material';
+import { timeBounds, timedVertex } from './time';
 import { levels, type drawingPalette } from './tone';
 import type { Drawable } from '../surface';
 
-// Six vec4s per part: fill RGBA, face tones and flat flag, Z transform and grain,
-// stroke RGBA, hidden share, depth fade, hatch and visible width, then the section plane.
-const vectorsPerPart = /* Exact arithmetic: six packed Vec4 fields per part. */ 6;
+// Seven vec4s per part: fill RGBA, face tones and flat flag, Z transform and grain,
+// stroke RGBA, hidden share, depth fade, hatch and visible width, the section plane, and time bounds.
+const vectorsPerPart = /* Exact arithmetic: seven packed Vec4 fields per part. */ 7;
 const components = /* Exact arithmetic: components per Vec4 field. */ 4;
 const rowSize = vectorsPerPart * components;
 
@@ -106,6 +108,7 @@ export function createRows() {
 			array[i++] = part.hatch ?? 0;
 			array[i++] = look.visible ? (part.strokeSegments ? look.width : 1) : 0;
 			array.set(sectionPlane(part.section), i);
+			array.set(timeBounds(part.time), i + components);
 			mark(base);
 		},
 		flush() {
@@ -125,11 +128,14 @@ export function batchMaterials(
 	rows: ReturnType<typeof createRows>,
 	palette: ReturnType<typeof drawingPalette>,
 	strokes: ReturnType<typeof strokeMaterials>,
-	landscape: boolean
+	landscape: boolean,
+	year: Node<'float'>
 ) {
 	const [fill, faces, grain, ink, flags, plane] =
 		/* Exact arithmetic: offsets of the six packed row fields. */ [0, 1, 2, 3, 4, 5].map(rows.at);
 	const inside = sectionMask(plane);
+	const time = rows.inVertex(/* Exact arithmetic: time column offset. */ 6);
+	const vertex = timedVertex(year, time.xy);
 	const transform = rows.inVertex(/* Exact arithmetic: transform column offset. */ 2);
 	const position = vec3(positionLocal.xy, positionLocal.z.mul(transform.x).add(transform.y));
 	const scale = grain.x
@@ -217,6 +223,7 @@ export function batchMaterials(
 
 	const materials = { opaque, alpha, glass, veil, outer, crease, grid, rim, front, back };
 	const unique = new Set(Object.values(materials));
+	for (const material of unique) material.vertexNode = vertex;
 	return {
 		...materials,
 		count: unique.size,

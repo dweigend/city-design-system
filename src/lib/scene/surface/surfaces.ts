@@ -66,6 +66,8 @@ export type Drawable = Surface &
 		creaseGroups?: readonly number[];
 		strokeSegments?: readonly number[];
 		visible?: boolean;
+		/** Inclusive birth and optional exclusive death on the stage timeline. */
+		time?: Readonly<{ born: number; died?: number }>;
 		fillVisible?: boolean;
 		fillAlpha?: number;
 		colorMix?: Readonly<{ token: `--${string}`; amount: number }>;

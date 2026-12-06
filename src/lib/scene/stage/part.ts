@@ -1,3 +1,4 @@
+import { timeBounds } from './time';
 import { defaults } from '../../../config/stage';
 import {
 	Box3,
@@ -10,6 +11,7 @@ import {
 	NormalBlending,
 	OneFactor,
 	type MeshBasicNodeMaterial,
+	Vector2,
 	Vector4
 } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
@@ -183,7 +185,8 @@ function separateFill(
 	drawable: Drawable,
 	arrays: ReturnType<typeof shapeArrays>,
 	palette: ReturnType<typeof drawingPalette>,
-	landscape: boolean
+	landscape: boolean,
+	vertex: IndividualMaterials['vertex']
 ) {
 	const fill = plainGeometry(arrays, landscape);
 	const warp = drawable.warp && prepareFillWarp(fill, drawable.warp.fill, arrays, landscape);
@@ -198,6 +201,9 @@ function separateFill(
 	const mesh = new Mesh(fill, drawing.material);
 	const section = new Vector4(...sectionPlane(drawable.section));
 	mesh.userData.stageSection = section;
+	const time = new Vector2(...timeBounds(drawable.time));
+	mesh.userData.stageTime = time;
+	drawing.material.vertexNode = vertex;
 	drawing.material.maskNode = individualSectionMask();
 	mesh.renderOrder = renderOrder(drawable);
 	if (warp) {
@@ -218,6 +224,7 @@ function separateFill(
 		mesh,
 		drawing,
 		section,
+		time,
 		warp,
 		veil: undefined as Mesh<BufferGeometry, MeshBasicNodeMaterial> | undefined
 	};
@@ -245,7 +252,8 @@ function separateStrokes(
 	materials: IndividualMaterials,
 	warp: NonNullable<Drawable['warp']>,
 	positions: readonly number[],
-	section: Vector4
+	section: Vector4,
+	time: Vector2
 ) {
 	return sources.flatMap(({ kind, edges }) => {
 		const geometry = lineGeometry({ segments: edges.segments, fronts: [], backs: [] });
@@ -265,6 +273,7 @@ function separateStrokes(
 		return painters.map((material, index) => {
 			const line = new LineSegments2(geometry, material);
 			line.userData.stageSection = section;
+			line.userData.stageTime = time;
 			const ink = new Vector4();
 			line.userData.stageStroke = ink;
 			line.renderOrder = explicit
@@ -297,10 +306,19 @@ export function projectPart(
 		drawable.finish === 'shadow' ||
 		drawable.warp !== undefined ||
 		drawable.terrainField !== undefined;
-	const fill = standalone ? separateFill(drawable, arrays, palette, landscape) : undefined;
+	const fill = standalone
+		? separateFill(drawable, arrays, palette, landscape, materials.vertex)
+		: undefined;
 	const individual =
 		fill && drawable.warp
-			? separateStrokes(sources, materials, drawable.warp, arrays.positions, fill.section)
+			? separateStrokes(
+					sources,
+					materials,
+					drawable.warp,
+					arrays.positions,
+					fill.section,
+					fill.time
+				)
 			: [];
 	return {
 		drawable,
@@ -343,6 +361,7 @@ export function styleIndividual(
 	if (fill) {
 		const { mesh, drawing } = fill;
 		fill.section.set(...sectionPlane(drawable.section));
+		fill.time.set(...timeBounds(drawable.time));
 		const shade = drawable.finish === 'shadow';
 		const transparent = look.opacity < 1;
 		const polygonOffset = !landscape && drawable.finish !== 'glass';
@@ -381,6 +400,7 @@ export function styleIndividual(
 			const depth = fill.warp ? materials.warpVeil : materials.veil;
 			fill.veil = new Mesh(mesh.geometry, depth);
 			fill.veil.userData.stageSection = fill.section;
+			fill.veil.userData.stageTime = fill.time;
 			fill.veil.userData.warpAmount = readPartWarp(mesh);
 			fill.veil.renderOrder = defaults.stageVeilOrder;
 			mesh.add(fill.veil);

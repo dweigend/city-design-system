@@ -64,16 +64,53 @@ export function castHull(positions: ArrayLike<number>): readonly Vec2[] {
 	return convexHull(points.filter(([x, y]) => !strictlyInside(core, x, y)));
 }
 
+function unionHull(hulls: readonly (readonly Vec2[])[]) {
+	let count = 0;
+	const extremes: Vec2[] = [];
+	const scores = [
+		Infinity,
+		-Infinity,
+		Infinity,
+		-Infinity,
+		Infinity,
+		-Infinity,
+		Infinity,
+		-Infinity
+	];
+	for (const hull of hulls) {
+		for (const point of hull) {
+			count++;
+			const [x, y] = point;
+			const axes = [x, y, x + y, x - y];
+			for (let a = 0; a < axes.length; a++) {
+				if (axes[a] < scores[2 * a]) [scores[2 * a], extremes[2 * a]] = [axes[a], point];
+				if (axes[a] > scores[2 * a + 1])
+					[scores[2 * a + 1], extremes[2 * a + 1]] = [axes[a], point];
+			}
+		}
+	}
+	if (count < /* Exact arithmetic: a 2D hull needs at least three points. */ 3)
+		return { count, outline: [] as readonly Vec2[] };
+	const core = convexHull(extremes);
+	const boundary: Vec2[] = [];
+	for (const hull of hulls) {
+		for (const point of hull) {
+			if (!strictlyInside(core, point[0], point[1])) boundary.push(point);
+		}
+	}
+	return { count, outline: convexHull(boundary) };
+}
+
 /** The ground shadow: the joint hull of the cast outlines, shifted onto the ground under the
  * bounds. With no outlines it falls back to the swept bounding box. */
 export function shadowPolygon({ min, max }: Bounds3, hulls: readonly (readonly Vec2[])[] = []) {
 	const [left, bottom, ground] = min;
 	const [right, top, height] = max;
 	const z = ground - defaults.stageShadowOffsetM;
-	const points = hulls.flat();
-	if (points.length >= 3) {
+	const { count, outline } = unionHull(hulls);
+	if (count >= /* Exact arithmetic: a shadow hull requires at least three input points. */ 3) {
 		const [sx, sy] = castOffset(-ground);
-		return convexHull(points).map(([x, y]) => [x + sx, y + sy, z]);
+		return outline.map(([x, y]) => [x + sx, y + sy, z]);
 	}
 	const [dx, dy] = castOffset(height - ground);
 	return [
@@ -107,17 +144,34 @@ export function projectGround(
 		float(grain.shadow)
 	);
 	const geometry = new BufferGeometry();
+	let lastShadow: number[] | undefined;
 	const setShadow = (bounds: Bounds3, hulls: readonly (readonly Vec2[])[]) => {
 		const polygon = shadowPolygon(bounds, hulls);
-		geometry.setAttribute('position', new Float32BufferAttribute(polygon.flat(), xyz));
-		geometry.setIndex(fanIndices(polygon.length));
+		const flat = polygon.flat();
+		if (
+			lastShadow &&
+			lastShadow.length === flat.length &&
+			lastShadow.every((value, i) => value === flat[i])
+		)
+			return;
+		lastShadow = flat;
+		const position = geometry.getAttribute('position');
+		if (position instanceof Float32BufferAttribute && position.count === polygon.length) {
+			position.array.set(flat);
+			position.needsUpdate = true;
+		} else {
+			if (position) geometry.dispose();
+			geometry.setAttribute('position', new Float32BufferAttribute(flat, xyz));
+			geometry.setIndex(fanIndices(polygon.length));
+		}
 		geometry.computeBoundingSphere();
 	};
 	setShadow(bounds, hulls);
 	const shadow = new Mesh(geometry, material);
 	shadow.renderOrder = defaults.stageShadowOrder;
 
-	const outlineGeometry = new LineSegmentsGeometry().setPositions(outlinePositions(footprint));
+	let lastOutline = outlinePositions(footprint);
+	const outlineGeometry = new LineSegmentsGeometry().setPositions(lastOutline);
 	const outline = new LineSegments2(outlineGeometry, pencil);
 	const outlinePosition = outlineGeometry.getAttribute('instanceStart');
 	if (!('data' in outlinePosition)) throw new Error('Expected interleaved ground outline');
@@ -126,7 +180,14 @@ export function projectGround(
 		outline,
 		update(bounds: Bounds3, footprint: Bounds3, hulls: readonly (readonly Vec2[])[] = []) {
 			setShadow(bounds, hulls);
-			outlinePosition.data.array.set(outlinePositions(footprint));
+			const nextOutline = outlinePositions(footprint);
+			if (
+				lastOutline.length === nextOutline.length &&
+				lastOutline.every((value, i) => value === nextOutline[i])
+			)
+				return;
+			lastOutline = nextOutline;
+			outlinePosition.data.array.set(nextOutline);
 			outlinePosition.data.needsUpdate = true;
 			outlineGeometry.computeBoundingBox();
 			outlineGeometry.computeBoundingSphere();

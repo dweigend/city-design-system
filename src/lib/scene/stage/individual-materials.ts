@@ -1,4 +1,4 @@
-import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 import { mix, positionGeometry, positionLocal, reference, uniform } from 'three/tsl';
 import { defaults } from '../../../config/stage';
 import { individualSectionMask } from './dissection';
@@ -9,11 +9,13 @@ import {
 	pencilMaterials,
 	type strokeMaterials
 } from './edges';
+import { timedIndividualVertex } from './time';
 import { warpedPosition, warpedStrokeEndpoint, warpedStrokeNormals } from './warp';
 
 export function individualMaterials(
 	strokes: ReturnType<typeof strokeMaterials>,
-	landscape: boolean
+	landscape: boolean,
+	year: Node<'float'>
 ) {
 	const veil = new MeshBasicNodeMaterial({ colorWrite: false });
 	const warpVeil = new MeshBasicNodeMaterial({ colorWrite: false });
@@ -54,7 +56,10 @@ export function individualMaterials(
 		stroke.contextNode = endpoints;
 
 	const all = [veil, warpVeil, outer, crease, grid, gridBoundary, front, back];
+	const vertex = timedIndividualVertex(year);
+	for (const material of all) material.vertexNode = vertex;
 	return {
+		vertex,
 		veil,
 		warpVeil,
 		outer,

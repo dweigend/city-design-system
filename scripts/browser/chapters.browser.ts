@@ -63,7 +63,11 @@ journeys('renders the /story timeline on mobile in dark mode', async ({ page }) 
 		await expect(canvas).toHaveAttribute('data-stage-theme', colorScheme);
 	}
 
-	let previousCount = 0;
+	const slider = hero.getByRole('slider', { name: 'Scrub events' });
+	const handover = hero.getByText(/^Sandbox handover/);
+	const chunkBuilds = await canvas.getAttribute('data-stage-chunk-builds');
+	let foundingPosition = Infinity;
+	let previousPosition = -1;
 	for (const [year, milestone] of [
 		['1955', 'First settlement'],
 		['1985', 'Crossing and expansion'],
@@ -75,10 +79,15 @@ journeys('renders the /story timeline on mobile in dark mode', async ({ page }) 
 		await radio.click();
 		await waitForStoryFrame(canvas, before);
 
-		const count = Number(await canvas.getAttribute('data-stage-drawables'));
-		expect(count).toBeGreaterThan(previousCount);
-		previousCount = count;
+		await expect(canvas).toHaveAttribute('data-stage-chunk-builds', chunkBuilds ?? '');
 		await expect(radio).toBeChecked();
+		await expect(slider).toHaveAttribute('aria-valuetext', year);
+		const position = Number(await slider.getAttribute('aria-valuenow'));
+		expect(position).toBeGreaterThan(previousPosition);
+		if (year === '1955') foundingPosition = position;
+		previousPosition = position;
+		if (year === '2030') await expect(handover).toBeVisible();
+		else await expect(handover).toHaveCount(0);
 		expect(await canvas.getAttribute('data-stage-width')).toBe(frameWidth);
 		await expect(date).toHaveText(`${year} ${milestone}`);
 		await date.scrollIntoViewIfNeeded();
@@ -93,6 +102,7 @@ journeys('renders the /story timeline on mobile in dark mode', async ({ page }) 
 	await expect(page.getByText('Transformation of Tour Bois-le-Prêtre')).toHaveCount(0);
 	const handoverImage = await canvas.screenshot();
 	let earlierImage: Buffer | undefined;
+	previousPosition = -1;
 	for (const [year, epoch] of [
 		['6200 BCE', 'Upland valley'],
 		['2800 BCE', 'Widening channel'],
@@ -103,6 +113,12 @@ journeys('renders the /story timeline on mobile in dark mode', async ({ page }) 
 		await expect(date).toHaveText(`${year} ${epoch}`);
 		await expect(years.getByRole('radio', { checked: true })).toHaveCount(0);
 		await waitForStoryFrame(canvas, prior);
+		await expect(slider).toHaveAttribute('aria-valuetext', year);
+		const position = Number(await slider.getAttribute('aria-valuenow'));
+		expect(position).toBeGreaterThan(previousPosition);
+		expect(position).toBeLessThan(foundingPosition);
+		previousPosition = position;
+		await expect(handover).toHaveCount(0);
 
 		const current = await canvas.screenshot();
 		expect(current.equals(handoverImage)).toBe(false);

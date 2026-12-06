@@ -18,6 +18,7 @@
 		drawables: readonly Drawable[];
 		view: View;
 		display: Display;
+		year?: number;
 		label: string;
 		landscape?: boolean;
 		fit?: ViewFit;
@@ -54,6 +55,7 @@
 		drawables,
 		view,
 		display,
+		year,
 		label,
 		landscape = false,
 		fit,
@@ -195,16 +197,11 @@
 		void view;
 		untrack(() => navigation?.reset());
 	});
-	$effect(() => {
-		// Prepare the first contents while the device is opening.
-		if (flushOnShow || stage) {
-			const current = drawables;
-			stage?.show(current, presentation);
-		}
-	});
+	$effect(() => stage?.show(drawables, presentation));
 	$effect(() => stage?.setWork(frameWork?.run));
 	$effect(() => stage?.setView(view));
 	$effect(() => stage?.setDisplay(display));
+	$effect(() => stage?.setYear(year));
 	$effect(() => stage?.setFit(cameraFit));
 </script>
 

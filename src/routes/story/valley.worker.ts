@@ -3,11 +3,13 @@ import {
 	readCitySnapshot,
 	type CityGrowthRun
 } from '../../lib/world/city-growth';
+import { createTimedPartEncoder } from '../_inspector/timed-parts';
 import { geologicalEpochs, readEpochValley } from './epochs';
 import { createStoryDrawing } from './drawing';
 import { foundStory, milestones, readStoryHandover, scheduleStoryStock } from './growth';
 import {
 	createStoryEncoder,
+	type StoryDrawingFrame,
 	type StoryFrame,
 	type StoryReply,
 	type StoryRequest
@@ -20,6 +22,8 @@ function stream({ requestId, setup }: StoryRequest) {
 	const { site, run: initial, adoptedId } = story;
 	const drawing = createStoryDrawing(site, initial, adoptedId);
 	const encode = createStoryEncoder();
+	const timeline = createTimedPartEncoder();
+	let position = 0;
 	let sent = 0;
 	let pending: StoryFrame[] = [];
 
@@ -29,20 +33,29 @@ function stream({ requestId, setup }: StoryRequest) {
 			'checkpoint' | 'fit' | 'valleyFit' | 'handover'
 		> = {}
 	) {
+		const changes = timeline.drain();
 		const reply: StoryReply = {
 			requestId,
 			kind: 'batch',
 			...encode(drawing.drain()),
 			events: pending,
+			changes,
 			...payload
 		};
-		self.postMessage(reply);
+		self.postMessage(reply, { transfer: [changes.buffer] });
 		pending = [];
+	}
+
+	// Event and checkpoint frames can differ even when their calendar year and event count agree.
+	function capture({ indices, ...frame }: StoryDrawingFrame): StoryFrame {
+		const time = position++;
+		timeline.capture(indices, time);
+		return { ...frame, time };
 	}
 
 	function projectEvents(run: CityGrowthRun) {
 		while (sent < run.events.length) {
-			pending.push(drawing.draw(readCitySnapshot(run, { kind: 'event', index: sent++ })));
+			pending.push(capture(drawing.draw(readCitySnapshot(run, { kind: 'event', index: sent++ }))));
 			if (pending.length === eventsPerBatch) send();
 		}
 	}
@@ -51,12 +64,19 @@ function stream({ requestId, setup }: StoryRequest) {
 	const initialSnapshot = readCitySnapshot(initial);
 	const first = drawing.draw(initialSnapshot);
 	projectEvents(initial);
-	send({ checkpoint: first, fit: drawing.fitSettled(initialSnapshot), valleyFit: drawing.fit });
+	send({
+		checkpoint: capture(first),
+		fit: drawing.fitSettled(initialSnapshot),
+		valleyFit: drawing.fit
+	});
 
 	// Grow the available range backward from founding, one contiguous position at a time.
-	for (const { year, timeS } of geologicalEpochs.toReversed()) {
+	for (const [index, { year, timeS }] of [...geologicalEpochs.entries()].reverse()) {
 		const valley = readEpochValley(initial.seed, timeS, site.valley);
-		send({ checkpoint: drawing.drawEpoch(year, valley) });
+		const { indices, ...frame } = drawing.drawEpoch(year, valley);
+		const time = index - geologicalEpochs.length;
+		timeline.captureInterval(indices, time, time + 1);
+		send({ checkpoint: { ...frame, time } });
 	}
 
 	let run = scheduleStoryStock(story, setup.preset);
@@ -66,7 +86,7 @@ function stream({ requestId, setup }: StoryRequest) {
 		const snapshot = readCitySnapshot(run);
 		const checkpoint = drawing.draw(snapshot);
 		send({
-			checkpoint,
+			checkpoint: capture(checkpoint),
 			...(year === milestones[milestones.length - 1].year && { fit: drawing.fitSettled(snapshot) })
 		});
 	}

@@ -118,6 +118,12 @@ export async function createStage(
 			work = task;
 			if (task) schedule();
 		},
+		/** Sets the stage timeline position through one float32 uniform. Omit for zero.
+		 * Finite positions from -1e9 (inclusive) to 1e9 (exclusive) are supported after float32 rounding.
+		 * A change schedules a frame. An unsupported position throws RangeError. */
+		setYear(year?: number) {
+			if (!closing && content.setYear(year)) draw();
+		},
 		/** Sets the fitted view. Throws RangeError for an unknown view. */
 		setView(view: View) {
 			if (!closing && state.setView(view)) draw();
@@ -163,6 +169,7 @@ export async function createStage(
 				if (frame !== undefined) cancelAnimationFrame(frame);
 				theme.disconnect();
 				try {
+					frames.clearDisplayed();
 					scene.remove(content.group);
 					content.delete();
 				} finally {

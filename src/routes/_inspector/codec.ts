@@ -109,6 +109,7 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 		creaseGroups: optional(numbers),
 		strokeSegments: optional(numbers),
 		visible: optional(bool),
+		time: optional(object({ born: coordinate, died: optional(coordinate) }, ['born'])),
 		fillVisible: optional(bool),
 		fillAlpha: optional(coordinate),
 		colorMix: optional(object({ token: color, amount: coordinate }, ['token', 'amount'])),

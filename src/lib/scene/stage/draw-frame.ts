@@ -51,7 +51,13 @@ export function createStageFrames({
 	let presentAt: Viewport | undefined;
 	let presented: readonly Drawable[] | undefined;
 	let displayedFrame: CameraFrame | undefined;
-	let styled: { display: ReturnType<typeof state.read>['display']; dark: boolean } | undefined;
+	let styled:
+		| {
+				display: ReturnType<typeof state.read>['display'];
+				dark: boolean;
+				ground: ReturnType<typeof createContent>['ground'];
+		  }
+		| undefined;
 	let frameCount = 0;
 
 	function updatePresentation(width: number, looked: Vec3, widthPx: number) {
@@ -82,10 +88,12 @@ export function createStageFrames({
 		const width = framing.halfWidth * 2;
 		const looked = framing.center;
 		updatePresentation(width, looked, fitting.widthPx);
+		const year = content.prepareYear();
+		const ground = content.ground;
 		const dark = canvas.ownerDocument.documentElement.dataset.theme === 'dark';
-		if (styled?.display !== display || styled.dark !== dark) {
+		if (styled?.display !== display || styled.dark !== dark || styled.ground !== ground) {
 			styleContent(display, dark);
-			styled = { display, dark };
+			styled = { display, dark, ground };
 		}
 		const clipping = content.clippingBounds;
 		const { center, eye, up, halfWidth, halfHeight, near, far } =
@@ -109,9 +117,10 @@ export function createStageFrames({
 
 		try {
 			renderer.render(scene, camera);
+			const hit = content.captureHit(year);
 			displayedFrame = {
 				...cameraFrame({ center, eye, up, halfWidth, halfHeight, near, far }, fitting.widthPx),
-				hit: content.hit
+				hit
 			};
 			frameCount++;
 			publishFrame(canvas, {
@@ -140,6 +149,9 @@ export function createStageFrames({
 		render,
 		readViewport: () => viewport,
 		readDisplayed: () => displayedFrame,
+		clearDisplayed() {
+			displayedFrame = undefined;
+		},
 		setPresentation(presentation?: Presentation) {
 			present = presentation;
 			presentAt = undefined;

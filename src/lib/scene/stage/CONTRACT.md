@@ -51,3 +51,10 @@ applies to fills, strokes, and translucent depth passes, including terrain picki
 zero-normal or non-finite planes leave the part unclipped. Cutting exposes the existing
 surfaces without generating caps. Moving the plane updates a row or uniform and retains all
 geometry.
+
+A drawable can set a timeline interval with inclusive `time.born` and optional exclusive
+`time.died`. Omit `time` to keep it visible at every supported position. `setYear` queues a frame.
+The frame uses one float32 uniform for fills, strokes and depth passes, and fits the automatic
+ground cast to the active geometry. Use one drawable per interval if a part returns after a gap.
+Camera bounds and drawable geometry stay fixed between timeline changes. Ground picking uses
+the camera and timeline position from the last rendered frame.

@@ -1,4 +1,15 @@
-import { Box3, Group, Mesh, Raycaster, Sphere, Vector3, Vector4 } from 'three/webgpu';
+import {
+	Box3,
+	DoubleSide,
+	Group,
+	Mesh,
+	MeshBasicMaterial,
+	Raycaster,
+	Sphere,
+	Vector3,
+	Vector4
+} from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import type { Bounds3, Vec2, Vec3 } from '../../core/geometry';
 import type { Drawable } from '../surface';
 import {
@@ -15,6 +26,7 @@ import { individualMaterials } from './individual-materials';
 import { projectPart, replaceTerrain, setPartWarp, styleIndividual } from './part';
 import { batchMaterials, createRows, type PartLook } from './rows';
 import type { drawingPalette } from './tone';
+import { timeLimit, visibleAt } from './time';
 import { readPartWarp } from './warp';
 
 export function hasSameGeometry(
@@ -50,9 +62,37 @@ const origin = new Vector3();
 const worldBounds = new Box3();
 const meshBounds = new Box3();
 const sphere = new Sphere();
+const pickMaterial = new MeshBasicMaterial({ side: DoubleSide });
 
-function terrainIntersection(meshes: Mesh[], point: Vec3, direction: Vec3) {
-	if (!meshes.length) return undefined;
+function bakeRenderedPositions(mesh: Mesh) {
+	const geometry = mesh.geometry.clone();
+	const amount = readPartWarp(mesh);
+	const offsets = amount ? geometry.getAttribute('warpOffset') : undefined;
+	const positions = offsets ? geometry.getAttribute('position') : undefined;
+	if (positions && offsets) {
+		for (let i = 0; i < positions.count; i++) {
+			positions.setXY(
+				i,
+				positions.getX(i) + offsets.getX(i) * amount,
+				positions.getY(i) + offsets.getY(i) * amount
+			);
+		}
+		geometry.computeBoundingBox();
+		geometry.computeBoundingSphere();
+	}
+	return geometry;
+}
+
+interface CapturedTerrain {
+	mesh: Mesh;
+	readonly section?: Vector4;
+	owned?: boolean;
+}
+
+function terrainIntersection(entries: readonly CapturedTerrain[], point: Vec3, direction: Vec3) {
+	if (!entries.length) return undefined;
+	const meshes = entries.map(({ mesh }) => mesh);
+	const sections = new Map(entries.map(({ mesh, section }) => [mesh, section]));
 	ray.set(origin.fromArray(point), new Vector3(...direction).normalize());
 	worldBounds.makeEmpty();
 	for (const mesh of meshes) {
@@ -68,20 +108,32 @@ function terrainIntersection(meshes: Mesh[], point: Vec3, direction: Vec3) {
 		-(origin.distanceTo(sphere.center) + sphere.radius)
 	);
 	return ray.intersectObjects(meshes, false).find(({ object, point }) => {
-		const plane: unknown = object.userData.stageSection;
-		return (
-			!(plane instanceof Vector4) ||
-			point.x * plane.x + point.y * plane.y + point.z * plane.z + plane.w <= 0
-		);
+		const plane = sections.get(object as Mesh);
+		return !plane || point.x * plane.x + point.y * plane.y + point.z * plane.z + plane.w <= 0;
 	});
+}
+
+function captureEntries(meshes: readonly Mesh[]): readonly CapturedTerrain[] {
+	return meshes.map((mesh) => {
+		const plane: unknown = mesh.userData.stageSection;
+		return { mesh, section: plane instanceof Vector4 ? plane.clone() : undefined };
+	});
+}
+
+function rayHitEntries(
+	entries: readonly CapturedTerrain[],
+	point: Vec3,
+	direction: Vec3
+): Vec3 | undefined {
+	const hit = terrainIntersection(entries, point, direction);
+	if (!hit) return;
+	const { x, y, z } = hit.point;
+	return [x, y, z];
 }
 
 /** The nearest point where a line through point meets one of the displayed meshes. */
 export function rayHit(meshes: Mesh[], point: Vec3, direction: Vec3): Vec3 | undefined {
-	const hit = terrainIntersection(meshes, point, direction);
-	if (!hit) return;
-	const { x, y, z } = hit.point;
-	return [x, y, z];
+	return rayHitEntries(captureEntries(meshes), point, direction);
 }
 
 function toBounds(box: Box3): Bounds3 {
@@ -151,8 +203,10 @@ export function createContent(
 	const individuals = new Group();
 	group.add(individuals);
 	const rows = createRows();
-	const materials = batchMaterials(rows, palette, strokes, landscape);
-	const standalone = individualMaterials(strokes, landscape);
+	const year = uniform(/* Exact arithmetic: default timeline origin. */ 0);
+	let requestedYear = year.value;
+	const materials = batchMaterials(rows, palette, strokes, landscape, year);
+	const standalone = individualMaterials(strokes, landscape, year);
 	const chunks = new Map<string, Chunk>();
 	const repack = new Set<string>();
 	const restyle = new Set<Part>();
@@ -161,12 +215,35 @@ export function createContent(
 	let parts: Part[] = [];
 	let ground: ReturnType<typeof projectGround> | undefined;
 	const box = new Box3();
+	const groundBounds = new Box3();
 	const footprint = new Box3();
 	const scratch = new Box3();
 	let frameBounds = toBounds(box);
 	let clippingBounds = frameBounds;
 	let boundsDirty = true;
+	let groundDirty = false;
+	let timedCasting = false;
 	let chunkBuilds = 0;
+	let activeCapture: CapturedTerrain[] = [];
+
+	function releaseCapture() {
+		for (const entry of activeCapture) if (entry.owned) entry.mesh.geometry.dispose();
+		activeCapture = [];
+	}
+
+	function detachCapturedTerrain(mesh: Mesh | undefined) {
+		if (!mesh) return;
+		for (const entry of activeCapture) {
+			if (entry.mesh !== mesh || entry.owned) continue;
+			mesh.updateWorldMatrix(true, false);
+			const copy = new Mesh(bakeRenderedPositions(mesh), pickMaterial);
+			copy.matrix.copy(mesh.matrixWorld);
+			copy.matrixWorld.copy(mesh.matrixWorld);
+			copy.matrixAutoUpdate = false;
+			entry.mesh = copy;
+			entry.owned = true;
+		}
+	}
 
 	function removeGround() {
 		if (!ground) return;
@@ -185,6 +262,7 @@ export function createContent(
 		Readonly<{ version: number; hull: ReturnType<typeof castHull> }>
 	>();
 	let castParts: readonly CastSource[] = [];
+	let castPolygons: readonly ReturnType<typeof castHull>[] = [];
 
 	/** The positions a part casts from, with the version of an attribute updated in place. */
 	function readCastSource(part: Part): CastSource | undefined {
@@ -201,9 +279,9 @@ export function createContent(
 
 	/** The cast outline of each part's positions, kept while the positions stay the same. A
 	 * terrain replaced in place keeps its array but bumps its version, which recasts it. */
-	function readCastHulls() {
-		const sources = parts.flatMap((part) => {
-			const source = part.bounds.isEmpty() ? undefined : readCastSource(part);
+	function refreshCastHulls(casting: readonly Part[]) {
+		const sources = casting.flatMap((part) => {
+			const source = readCastSource(part);
 			return source ? [source] : [];
 		});
 		const same =
@@ -212,39 +290,56 @@ export function createContent(
 				(source, i) =>
 					source.positions === castParts[i].positions && source.version === castParts[i].version
 			);
+		if (same) return false;
 		castParts = sources;
-		const hulls = sources.map(({ positions, version }) => {
+		castPolygons = sources.map(({ positions, version }) => {
 			const cached = castHulls.get(positions);
 			if (cached?.version === version) return cached.hull;
 			const hull = castHull(positions);
 			castHulls.set(positions, { version, hull });
 			return hull;
 		});
-		return { hulls, same };
+		return true;
+	}
+
+	function readCastingParts() {
+		box.makeEmpty();
+		const casting: Part[] = [];
+		timedCasting = false;
+		for (const part of parts) {
+			if (part.bounds.isEmpty()) continue;
+			box.union(part.bounds);
+			const { time } = part.drawable;
+			timedCasting ||= time !== undefined;
+			if (!time || visibleAt(time, year.value)) casting.push(part);
+		}
+		return casting;
 	}
 
 	function fitGround() {
+		groundDirty = false;
+		const casting = readCastingParts();
 		const nextBox = new Box3();
 		const nextFootprint = new Box3();
-		for (const part of parts) nextBox.union(part.bounds);
-		for (const part of parts) {
+		for (const part of casting) nextBox.union(part.bounds);
+		for (const part of casting) {
 			if (part.bounds.min.z === nextBox.min.z) nextFootprint.union(part.bounds);
 		}
-		const { hulls, same } = readCastHulls();
-		if (box.equals(nextBox) && footprint.equals(nextFootprint) && same) return;
-		box.copy(nextBox);
+		const castChanged = refreshCastHulls(casting);
+		if (!castChanged && groundBounds.equals(nextBox) && footprint.equals(nextFootprint)) return;
+		groundBounds.copy(nextBox);
 		footprint.copy(nextFootprint);
 		if (footprint.isEmpty()) {
 			removeGround();
 			return;
 		}
-		const bounds = toBounds(box);
+		const bounds = toBounds(groundBounds);
 		const base = toBounds(footprint);
 		if (ground) {
-			ground.update(bounds, base, hulls);
+			ground.update(bounds, base, castPolygons);
 			return;
 		}
-		ground = projectGround(bounds, base, strokes.ground, hulls);
+		ground = projectGround(bounds, base, strokes.ground, castPolygons);
 		ground.outline.visible = !landscape;
 		group.add(ground.shadow, ground.outline);
 	}
@@ -253,7 +348,9 @@ export function createContent(
 		const previous = part.drawable;
 		if (previous === drawable) return;
 		part.drawable = drawable;
+		groundDirty ||= previous.time !== drawable.time;
 		if (previous.warp?.amount !== drawable.warp?.amount) {
+			detachCapturedTerrain(part.fill?.mesh);
 			setPartWarp(part);
 			boundsDirty = true;
 		}
@@ -339,12 +436,14 @@ export function createContent(
 		chunk.packed?.delete();
 	}
 
-	function terrainMeshes() {
-		return [...terrain].flatMap(({ fill }) => (fill?.mesh.visible ? [fill.mesh] : []));
+	function terrainMeshes(at = year.value) {
+		return [...terrain].flatMap(({ fill, drawable }) =>
+			fill?.mesh.visible && visibleAt(drawable.time, at) ? [fill.mesh] : []
+		);
 	}
 
 	function locateGround(point: Vec3, direction: Vec3): TerrainAnchor | undefined {
-		const hit = terrainIntersection(terrainMeshes(), point, direction);
+		const hit = terrainIntersection(captureEntries(terrainMeshes()), point, direction);
 		if (!hit) return;
 		const index = parts.findIndex(({ fill }) => fill?.mesh === hit.object);
 		const fill = parts[index]?.fill;
@@ -371,6 +470,21 @@ export function createContent(
 
 	return {
 		group,
+		setYear(value = /* Exact arithmetic: default timeline origin. */ 0) {
+			const next = Math.fround(value);
+			if (!(next >= -timeLimit && next < timeLimit))
+				throw new RangeError('Stage year is outside the supported timeline');
+			if (next === requestedYear) return false;
+			requestedYear = next;
+			return true;
+		},
+		prepareYear() {
+			if (year.value !== requestedYear) {
+				year.value = requestedYear;
+				if (timedCasting) fitGround();
+			}
+			return year.value;
+		},
 		get parts() {
 			return parts;
 		},
@@ -398,12 +512,20 @@ export function createContent(
 			return frameBounds;
 		},
 		/** The displayed terrain point on a view ray through point, if any. */
-		hit: (point: Vec3, direction: Vec3) => rayHit(terrainMeshes(), point, direction),
+		hit: (point: Vec3, direction: Vec3, at?: number) => rayHit(terrainMeshes(at), point, direction),
+		/** Captures the submitted terrain meshes and section planes for picking against this frame. */
+		captureHit(at?: number) {
+			releaseCapture();
+			const entries = [...captureEntries(terrainMeshes(at))];
+			activeCapture = entries;
+			return (point: Vec3, direction: Vec3) => rayHitEntries(entries, point, direction);
+		},
 		locateGround,
 		style(drawables: readonly Drawable[]) {
 			if (!hasSameGeometry(parts, drawables))
 				throw new Error('Presentation must retain drawable geometry');
 			for (let i = 0; i < parts.length; i++) assign(parts[i], drawables[i]);
+			if (groundDirty) fitGround();
 		},
 		show(drawables: readonly Drawable[]) {
 			let first = 0;
@@ -417,7 +539,10 @@ export function createContent(
 				assign(parts[first], drawables[first]);
 				first++;
 			}
-			if (first === oldEnd && first === newEnd) return 0;
+			if (first === oldEnd && first === newEnd) {
+				if (groundDirty) fitGround();
+				return 0;
+			}
 			while (
 				oldEnd > first &&
 				newEnd > first &&
@@ -448,7 +573,7 @@ export function createContent(
 				} else if (
 					landscape &&
 					matches?.length === /* Exact arithmetic: a unique match is unambiguous. */ 1 &&
-					replaceTerrain(matches[0], drawable)
+					(detachCapturedTerrain(matches[0].fill?.mesh), replaceTerrain(matches[0], drawable))
 				) {
 					const [part] = matches;
 					available.delete(drawable.id);
@@ -475,7 +600,7 @@ export function createContent(
 					remove(part);
 				}
 			parts = next;
-			if (groundChanged) fitGround();
+			if (groundChanged || groundDirty) fitGround();
 			if (groundChanged || boundsChanged) boundsDirty = true;
 			return builds;
 		},
@@ -517,6 +642,7 @@ export function createContent(
 			rows.flush();
 		},
 		delete() {
+			releaseCapture();
 			removeGround();
 			detachChildren(individuals);
 			for (const part of individualParts) remove(part);

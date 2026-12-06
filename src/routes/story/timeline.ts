@@ -1,5 +1,6 @@
 import type { ViewFit } from '../../lib/scene/stage';
 import type { Drawable } from '../../lib/scene/surface';
+import { createTimedParts } from '../_inspector/timed-parts';
 import type { readStoryHandover, StorySetup } from './growth';
 
 export type StoryPart = Readonly<{
@@ -8,16 +9,17 @@ export type StoryPart = Readonly<{
 	building?: string;
 	service?: boolean;
 }>;
-export type StoryFrame = Readonly<{
+type StoryFrameDetails = Readonly<{
 	year: number;
 	epoch?: true;
 	eventCount: number;
-	indices: readonly number[];
 	subject?: string;
 	cutY?: number;
 	serviceFit?: ViewFit;
 	detailFit?: ViewFit;
 }>;
+export type StoryDrawingFrame = StoryFrameDetails & Readonly<{ indices: readonly number[] }>;
+export type StoryFrame = StoryFrameDetails & Readonly<{ time: number }>;
 type StoryHandover = ReturnType<typeof readStoryHandover>;
 type WirePart = Omit<StoryPart, 'drawable'> & {
 	drawable: Omit<Drawable, 'shape'>;
@@ -32,6 +34,7 @@ export type StoryBatch = Readonly<{
 	valleyFit?: ViewFit;
 	parts: readonly WirePart[];
 	shapes: readonly Shape[];
+	changes: Int32Array<ArrayBuffer>;
 	events: readonly StoryFrame[];
 	checkpoint?: StoryFrame;
 	handover?: StoryHandover;
@@ -63,7 +66,10 @@ export function createStoryTimeline(requestId: number) {
 	const checkpoints = new Map<number, StoryFrame>();
 	const parts: StoryPart[] = [];
 	const shapes: Shape[] = [];
+	const timed = createTimedParts();
 	return {
+		drawables: timed.drawables,
+		sources: timed.sources,
 		events,
 		checkpoints,
 		parts,
@@ -73,6 +79,7 @@ export function createStoryTimeline(requestId: number) {
 			for (const shape of batch.shapes) shapes.push(shape);
 			for (const { shapeIndex, drawable, ...part } of batch.parts)
 				parts.push({ ...part, drawable: { ...drawable, shape: shapes[shapeIndex] } });
+			timed.append(batch.changes, (index) => parts[index].drawable);
 			events.push(...batch.events);
 			if (batch.checkpoint) checkpoints.set(batch.checkpoint.year, batch.checkpoint);
 			return true;
@@ -82,14 +89,26 @@ export function createStoryTimeline(requestId: number) {
 
 const storeyGapM = 3.5;
 
-export function showStoryFrame(frame: StoryFrame, parts: readonly StoryPart[], mode: Dissection) {
-	return frame.indices.map((index) => {
-		const { drawable, floor, building, service } = parts[index];
-		if (service) return { ...drawable, visible: mode === 'transparency' };
-		if (mode === 'explode' && floor)
-			return { ...drawable, vertical: { scale: 1, pivot: 0, offset: floor * storeyGapM } };
-		if (mode === 'section' && building === frame.subject && frame.cutY !== undefined)
-			return { ...drawable, section: { normal: [0, 1, 0] as const, constant: -frame.cutY } };
-		return drawable;
-	});
+export function styleStoryPart(
+	{ drawable, floor, building, service }: StoryPart,
+	mode: Dissection,
+	subject?: string,
+	cutY?: number
+): Drawable {
+	if (service) return { ...drawable, visible: mode === 'transparency' };
+	if (mode === 'explode' && floor)
+		return { ...drawable, vertical: { scale: 1, pivot: 0, offset: floor * storeyGapM } };
+	if (mode === 'section' && building === subject && cutY !== undefined)
+		return { ...drawable, section: { normal: [0, 1, 0] as const, constant: -cutY } };
+	return drawable;
+}
+
+export function showStoryFrame(
+	frame: StoryDrawingFrame,
+	parts: readonly StoryPart[],
+	mode: Dissection
+) {
+	return frame.indices.map((index) =>
+		styleStoryPart(parts[index], mode, frame.subject, frame.cutY)
+	);
 }
