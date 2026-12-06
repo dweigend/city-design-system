@@ -131,6 +131,7 @@ export class ModuleStudy {
 
 	readonly #requested = $derived(readStudyParameters(this.doc, initialParameters, choices));
 	readonly lattice = $derived(this.#requested.lattice);
+	// Only generated carriers expose subdivision. Explicit polygons already define the plan.
 	readonly canSubdivide = $derived(
 		planGridChoices.some(({ id, kind }) => id === this.grid && kind === 'carrier')
 	);

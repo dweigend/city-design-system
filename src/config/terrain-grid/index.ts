@@ -35,6 +35,43 @@ const base = defineSettings({
 		'ratio',
 		'Mean equivalent square side per unit tile size for the triangle carrier'
 	),
+	townscaperPatchRings: {
+		value: 3,
+		unit: 'count',
+		meaning: 'Triangular rings in each independently relaxed hexagonal patch',
+		rationale: 'Keeps crop growth stable while leaving interior vertices to relax.'
+	},
+	townscaperSpacingRatio: {
+		value: 2.2,
+		unit: 'ratio',
+		meaning: 'Triangle edge length per nominal tile side',
+		rationale: 'Balances the areas of children from single and paired triangles.'
+	},
+	townscaperCellSideRatio: {
+		value: 1.0,
+		unit: 'ratio',
+		meaning: 'Equivalent square side per unit tile size for Townscaper quads',
+		rationale: 'Calibrates the paired and unpaired triangle subdivisions to the nominal tile side.'
+	},
+	townscaperRelaxationPasses: {
+		value: 8,
+		unit: 'count',
+		meaning: 'Synchronous square-target passes on each subdivided hexagonal patch',
+		rationale: 'Softens interior quads while fixed perimeter vertices join adjacent patches.'
+	},
+	townscaperRelaxationStep: {
+		value: 0.5,
+		unit: 'ratio',
+		meaning: 'Fraction of the average square-target displacement applied each pass',
+		rationale: 'Damps changes in cells incident to the same vertex.'
+	},
+	townscaperRelaxationRetries: {
+		value: 8,
+		unit: 'count',
+		meaning:
+			'Step attempts with successive halving when any quad would fail the plan quality limits',
+		rationale: 'Retains the last valid embedding without dropping cells.'
+	},
 	maximumSampleSubdivisions: setting(
 		512,
 		'count',

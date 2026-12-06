@@ -4,7 +4,7 @@ import { TerrainGrid } from '../../domain/terrain-grid';
 import { carrier, nestedExample, sizing } from './example';
 import { createArchitectureSite, latticeChoices, planGridChoices } from './index';
 
-test('the direct registries expose eleven plans and fourteen lattices', () => {
+test('the direct registries expose fourteen plans and fourteen lattices', () => {
 	expect(planGridChoices.map(({ id }) => id)).toEqual([
 		'organic',
 		'square',
@@ -15,8 +15,11 @@ test('the direct registries expose eleven plans and fourteen lattices', () => {
 		'polar',
 		'voronoi',
 		'free-quad',
+		'townscaper-quad',
+		'cartesian',
 		'corner-quad',
-		'frontage-strip'
+		'frontage-strip',
+		'polygon-block'
 	]);
 	expect(latticeChoices).toHaveLength(14);
 });

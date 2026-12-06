@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import {
 	readBayCells,
@@ -11,6 +12,7 @@ import { planVariants, TerrainGrid } from '../../domain/terrain-grid';
 import { carrier, nestedCarrier, parcels, sizing } from './example';
 import {
 	createArchitectureSite,
+	latticeChoices,
 	parcelSubdivisionChoices,
 	planGridChoices,
 	type ArchitectureSite,
@@ -71,16 +73,37 @@ function checkDirectCells(site: ArchitectureSite) {
 	expect(adjacent).toBeGreaterThan(0);
 }
 
+function readDirectPlan(choice: (typeof planGridChoices)[number]): PlanInput {
+	switch (choice.kind) {
+		case 'carrier':
+			return {
+				kind: 'carrier',
+				grid: {
+					...carrier,
+					variant: choice.id,
+					parameters: { cellSize: 5, ...(choice.id === 'cartesian' && { cartesianDepthM: 8 }) }
+				},
+				levels: 3
+			};
+		case 'subgrid':
+			return { kind: 'subgrid', variant: choice.id, parcels };
+		case 'polygons':
+			return {
+				kind: 'carrier',
+				grid: TerrainGrid.fromPolygons(
+					parcels.map(({ id, corners }) => ({ id, ring: corners.map(({ position }) => position) }))
+				),
+				levels: 3
+			};
+	}
+}
+
 describe.each(planGridChoices.map((choice) => [choice.id, choice] as const))(
 	'%s plan',
 	(_, choice) => {
 		for (const lattice of latticeVariants) {
 			test(`addresses every ${lattice} solid with closed faces and reciprocal adjacency`, () => {
-				const input: PlanInput =
-					choice.kind === 'carrier'
-						? { kind: 'carrier', grid: { ...carrier, variant: choice.id }, levels: 3 }
-						: { kind: 'subgrid', variant: choice.id, parcels };
-				const result = createArchitectureSite(input, lattice, sizing);
+				const result = createArchitectureSite(readDirectPlan(choice), lattice, sizing);
 				if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
 				checkDirectCells(result.value);
 				const { cells } = result.value.space;
@@ -92,6 +115,40 @@ describe.each(planGridChoices.map((choice) => [choice.id, choice] as const))(
 					).toBe(true);
 			});
 		}
+	}
+);
+
+const newPlans = planGridChoices.filter(({ id }) =>
+	['townscaper-quad', 'cartesian', 'polygon-block'].includes(id)
+);
+const spatialLattices = latticeChoices.filter(
+	(id) => !latticeVariants.some((variant) => variant === id)
+);
+
+describe.each(newPlans.map((choice) => [choice.id, choice] as const))(
+	'%s spatial plan',
+	(_, choice) => {
+		const input = readDirectPlan(choice);
+		if (input.kind !== 'carrier') throw new Error('Expected a direct carrier plan');
+		const grid = 'identity' in input.grid ? input.grid : TerrainGrid.create(input.grid);
+		const first = required(
+			grid.cells.find(({ neighbors }) => neighbors.some((id) => id !== null)),
+			'plan cell with a shared edge'
+		);
+		const second = required(
+			first.neighbors.find((id) => id !== null),
+			'adjacent plan cell'
+		);
+		const pair = TerrainGrid.select(grid, [first.id, second]);
+		test.each(spatialLattices)('%s addresses a pair across a plan seam', (lattice) => {
+			const result = createArchitectureSite(
+				{ kind: 'carrier', grid: pair, levels: 2 },
+				lattice,
+				sizing
+			);
+			if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
+			checkDirectCells(result.value);
+		});
 	}
 );
 

@@ -67,6 +67,18 @@ const identity: Chart = (x, y) => [x, y];
 const squares = (i: number, j: number) => [squareRing.map(([a, b]): Vec2 => [i + a, j + b])];
 export const square = addressCarrier(identity, identity, squares);
 
+export function cartesian(depthM: number): Carrier {
+	return (site, outline, _bearing, widthM, random) => {
+		const ratio = depthM / widthM;
+		const bearing = /* Exact arithmetic: the chart aligns with world X and Y. */ 0;
+		return addressCarrier(
+			(x, y) => [x, y / ratio],
+			(i, j) => [i, j * ratio],
+			squares
+		)(site, outline, bearing, widthM, random);
+	};
+}
+
 function band(index: number) {
 	const { bandPeriodRatio: period, bandBreaksRatio: breaks } = defaults;
 	const cycle = Math.floor(index / breaks.length);

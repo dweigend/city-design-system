@@ -14,7 +14,7 @@ import {
 	type ParcelSubdivision,
 	type PlanInput
 } from '../architecture-site';
-import { defaults } from '../../../config/module-study';
+import { cartesianDepthM, defaults, polygonBlock } from '../../../config/module-study';
 
 const { parcelWidthM: width, parcelDepthM: depth } = defaults;
 const { defaultStoreyHeightM: levelHeightM, defaultStoreys: storeys } = graphDefaults;
@@ -75,7 +75,7 @@ function carrierOptions(
 	return {
 		variant,
 		seed: defaults.carrierSeed,
-		parameters: { cellSize },
+		parameters: { cellSize, ...(variant === 'cartesian' && { cartesianDepthM }) },
 		site: { ...carrierSizing, origin: [datum, datum], bearing: datum },
 		heightAt: () => datum
 	};
@@ -120,10 +120,8 @@ function buildStudyPlan(
 	rights?: BuildingRights,
 	subdivision?: ParcelSubdivision
 ): PlanInput {
-	const choice = required(
-		planGridChoices.find(({ id }) => id === grid),
-		'study plan grid'
-	);
+	const choice = planGridChoices.find(({ id }) => id === grid);
+	if (!choice) throw new RangeError('Unknown study plan grid');
 	if (choice.kind === 'subgrid')
 		return {
 			kind: 'subgrid',
@@ -132,8 +130,17 @@ function buildStudyPlan(
 			rights: rights ?? sharedRights,
 			options: { refinementRounds: defaults.cornerQuadRounds }
 		};
-	if (subdivision) return nestedPlan(choice.id, subdivision, rights);
-	const carrier = TerrainGrid.create(carrierOptions(choice.id, defaults.carrierCellSizeM));
+	// The polygon preset supplies the finished plan, like a direct parcel subgrid.
+	if (choice.kind === 'carrier' && subdivision) return nestedPlan(choice.id, subdivision, rights);
+	const carrier =
+		choice.kind === 'polygons'
+			? TerrainGrid.fromPolygons(
+					Object.entries(polygonBlock.parcels).map(([id, corners]) => ({
+						id,
+						ring: corners.map((index) => polygonBlock.corners[index])
+					}))
+				)
+			: TerrainGrid.create(carrierOptions(choice.id, defaults.carrierCellSizeM));
 	// The carrier study is one plot on one plinth, so one module may span any of its cells.
 	return {
 		kind: 'carrier',

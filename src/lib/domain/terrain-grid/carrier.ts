@@ -49,7 +49,7 @@ function faceCenter(points: readonly Node[], id: string): Node {
 	return { id, xy };
 }
 
-function* split(face: readonly Node[]) {
+export function* split(face: readonly Node[]) {
 	const id = `face/${face
 		.map(({ id }) => id)
 		.sort()
@@ -142,10 +142,10 @@ function neighbor([column, row, half]: Address, side: number): Address {
 	return [column, row, 1 - half];
 }
 
-function triangle(
+export function triangle<T>(
 	[column, row, half]: Address,
-	node: ReturnType<typeof baseNodes>
-): Triangle<Node> {
+	node: (column: number, row: number) => T
+): Triangle<T> {
 	return half
 		? [node(column + 1, row + 1), node(column, row + 1), node(column + 1, row)]
 		: [node(column, row), node(column + 1, row), node(column, row + 1)];

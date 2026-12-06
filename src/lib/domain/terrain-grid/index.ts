@@ -16,10 +16,12 @@ import {
 import { createPlanarTopology, readPlanarSubset } from '../../core/topology';
 import { meetsQuality, quality } from './metrics';
 import { insideOutline } from './outline';
-import { bands, contour, hex, polar, square, triangle } from './regular';
+import { bands, cartesian, contour, hex, polar, square, triangle } from './regular';
 import { alignShore } from './shore-morph';
 import { shorelineMorphLimits } from '../../../config/terrain-grid';
 import { shoreline, usableShoreRing } from './shore';
+import { townscaper } from './townscaper';
+import { readPolygonCandidates, type TerrainGridPolygon } from './polygons';
 import { voronoi } from './voronoi';
 import { contourBearing, siteOutline, type HeightAt, type Site } from './site';
 
@@ -63,7 +65,7 @@ export type TerrainGridCell = Readonly<{
 export type GroundKind = 'dry' | 'river' | 'tributary' | 'lake' | 'water';
 
 /** Carrier family and canonical namespace for local plan addresses. */
-export type PlanIdentity = Readonly<{ variant: PlanVariant; scope: string }>;
+export type PlanIdentity = Readonly<{ variant: PlanVariant | 'polygons'; scope: string }>;
 
 /** Detached, deeply frozen cells, incident vertices, and oriented boundary edges with land to the left. */
 export type TerrainGrid = Readonly<{
@@ -83,14 +85,16 @@ export const planVariants = [
 	'contour',
 	'polar',
 	'voronoi',
-	'free-quad'
+	'free-quad',
+	'townscaper-quad',
+	'cartesian'
 ] as const;
 
 /** Plan topology selected before clipping and ground sampling. */
 export type PlanVariant = (typeof planVariants)[number];
 
 type PlanSpecification = {
-	generate: Carrier;
+	generate?: Carrier;
 	checkQuality?: boolean;
 	defaultSize?: number;
 	cellSide: number;
@@ -111,7 +115,9 @@ const planSpecifications: Record<PlanVariant, PlanSpecification> = {
 	contour: { generate: contour, cellSide: sameSide },
 	polar: { generate: polar, cellSide: sameSide },
 	voronoi: { generate: voronoi, cellSide: sameSide },
-	'free-quad': { generate: freeQuad, checkQuality: true, cellSide: defaults.quadCellSideRatio }
+	'free-quad': { generate: freeQuad, checkQuality: true, cellSide: defaults.quadCellSideRatio },
+	'townscaper-quad': { generate: townscaper, cellSide: defaults.townscaperCellSideRatio },
+	cartesian: { cellSide: sameSide }
 };
 
 const plans = createCatalog({
@@ -138,7 +144,12 @@ export type TerrainGridOptions = Readonly<{
 	scope?: string;
 	variant?: PlanVariant;
 	heightAt: (x: number, y: number) => number | undefined;
-	parameters?: Readonly<{ cellSize?: number }>;
+	parameters?: Readonly<{
+		/** Nominal tile size in meters. On Cartesian plans this is the X spacing. */
+		cellSize?: number;
+		/** Cartesian Y spacing in meters, defaulting to cellSize. */
+		cartesianDepthM?: number;
+	}>;
 	/** Optional ground elevation for fitting the reference frame when its datum is unavailable
 	 * for building. The datum and its 10 m probes still require finite heights. */
 	referenceHeightAt?: (x: number, y: number) => number;
@@ -315,6 +326,15 @@ function generateGrid(
 	const { cellSize } = resolveParams(terrainGridParams, {
 		cellSize: parameters?.cellSize ?? defaultSize
 	});
+	const depthM = parameters?.cartesianDepthM ?? cellSize;
+	if (
+		parameters?.cartesianDepthM !== undefined &&
+		(variant !== 'cartesian' ||
+			!Number.isFinite(depthM) ||
+			depthM < defaults.minimumCellSizeM ||
+			depthM > defaults.maximumCellSizeM)
+	)
+		throw new RangeError('Expected Cartesian Y spacing within the supported cell size bounds');
 	if (
 		maximumCellGrade !== undefined &&
 		(!Number.isFinite(maximumCellGrade) || maximumCellGrade < 0)
@@ -345,7 +365,7 @@ function generateGrid(
 			seed,
 			cellSize,
 			...site.origin,
-			site.bearing
+			...(variant === 'cartesian' ? [depthM] : [site.bearing])
 		])
 	});
 	const includes = insideOutline(outline);
@@ -353,8 +373,10 @@ function generateGrid(
 	const layout = [];
 	const kinds = new Map<string, GroundKind>();
 	const clip = shore && shoreline(shore.clearanceAt);
+	const buildCarrier = generate ?? cartesian(depthM);
+	const carrierBearing = variant === 'townscaper-quad' ? site.bearing : bearing;
 	const carrierCells = [
-		...generate(site, outline, bearing, cellSize, Random.create({ seed }))
+		...buildCarrier(site, outline, carrierBearing, cellSize, Random.create({ seed }))
 	].filter(({ corners }) => {
 		const plan = corners.map(({ xy }) => xy);
 		return plan.length >= 3 && (!checkQuality || meetsQuality(plan)) && includes(plan);
@@ -420,6 +442,8 @@ function generateGrid(
 
 /** Derives a detached plan from a site, uint32 seed and pure sampler. The organic carrier
  * defaults to 40 m cells and uses relaxed, split quads. Other carriers default to 15 m.
+ * Cartesian uses world-aligned X and Y spacing, with the same bounds on both axes. The site
+ * outline selects complete cells. Townscaper relaxes seeded quads inside fixed hexagonal patches.
  * Fixed addresses retain vertices and cells as the crop
  * grows around the same datum. Cells must fit wholly inside the crop. Edges and diagonals
  * sampled at up to 1 m spacing by default reject unavailable ground. Grade defaults to 20% at each
@@ -492,8 +516,36 @@ export function readPlanCell(
 	return value ? { status: 'resolved', value } : { status: 'missing' };
 }
 
+export type {
+	/** A keyed, implicitly closed XY plan ring. */ TerrainGridPolygon
+} from './polygons';
+
+/** Builds a detached flat plan in meters from simple CCW rings in input order. Exact shared
+ * XY endpoints define vertices and reverse incidences define neighbors. A vertex may touch
+ * another ring at a shared corner. Empty input, duplicate or empty IDs, invalid rings, crossings,
+ * overlaps and partial seams throw RangeError. The result is deeply frozen and the inputs are
+ * never mutated. An optional caller scope distinguishes plans with the same ordered geometry. */
+function fromPolygons(polygons: readonly TerrainGridPolygon[], scope?: string): TerrainGrid {
+	const candidates = readPolygonCandidates(polygons);
+	const identity = Object.freeze({
+		variant: 'polygons' as const,
+		scope: encodeKey([
+			'terrain-polygons/1',
+			scope ?? null,
+			...candidates.map(({ id, corners }) => encodeKey([id, ...corners.map((corner) => corner.id)]))
+		])
+	});
+	const datumZ = /* Exact arithmetic: elevation of the XY plane. */ 0;
+	return toTerrainGrid(
+		identity,
+		candidates,
+		() => datumZ,
+		() => ({ centerHeight: datumZ })
+	);
+}
+
 /** Factory and selection of immutable terrain grids. */
-export const TerrainGrid = Object.freeze({ create, createPlan, select });
+export const TerrainGrid = Object.freeze({ create, createPlan, fromPolygons, select });
 
 /** Edge topology and shortest paths for routing between plan cells. */
 export {

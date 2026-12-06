@@ -34,7 +34,8 @@ export {
 /** All direct plan choices, retaining their registry origin and display order. */
 export const planGridChoices = Object.freeze([
 	...planVariants.map((id) => Object.freeze({ kind: 'carrier' as const, id })),
-	...cellSubgridCatalog.ids.map((id) => Object.freeze({ kind: 'subgrid' as const, id }))
+	...cellSubgridCatalog.ids.map((id) => Object.freeze({ kind: 'subgrid' as const, id })),
+	Object.freeze({ kind: 'polygons' as const, id: 'polygon-block' as const })
 ]);
 
 /** All direct 3D choices in city lattice registry order. */

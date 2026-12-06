@@ -184,7 +184,7 @@ const studySettings = defineSettings({
 	}
 });
 
-export const settings = joinSettings(
+const sharedSettings = joinSettings(
 	studySettings,
 	frameStudySettings,
 	sinkStudySettings,
@@ -192,7 +192,19 @@ export const settings = joinSettings(
 	shellStudySettings,
 	pierceStudySettings
 );
-export const defaults = settingValues(settings);
+// Separate from the defaults serialized by existing study recipes.
+const cartesianStudySettings = defineSettings({
+	cartesianDepthM: {
+		value: 8,
+		unit: 'm',
+		meaning: 'Y spacing of the Cartesian study plan',
+		rationale: 'Rectangular cells show the independently spaced X and Y axes.'
+	}
+});
+export const settings = joinSettings(sharedSettings, cartesianStudySettings);
+export const defaults = settingValues(sharedSettings);
+/** Default world-Y spacing of the Cartesian study plan, in meters. */
+export const { cartesianDepthM } = settingValues(cartesianStudySettings);
 
 export const defaultPlanGrid = 'frontage-strip';
 export const defaultLattice = 'box';
@@ -248,3 +260,38 @@ export { sinkStudyDefaults, sinkStudyLayout } from './sinks';
 export { spanStudyDefaults, spanStudySettings, spanStudyLayout } from './spans';
 export { shellStudyDefaults } from './shells';
 export { pierceStudyDefaults } from './pierces';
+
+/** A relaxed block assembled from a shared 4 × 4 corner layout, in world meters.
+ * One diagonal in the southeast bay shows that caller polygons can have different valences. */
+export const polygonBlock = {
+	corners: [
+		[-30, -24],
+		[-12, -24],
+		[8, -24],
+		[30, -24],
+		[-30, -9],
+		[-10, -6],
+		[11, -11],
+		[30, -8],
+		[-30, 8],
+		[-7, 11],
+		[10, 7],
+		[30, 9],
+		[-30, 24],
+		[-11, 24],
+		[9, 24],
+		[30, 24]
+	],
+	parcels: {
+		southwest: [0, 1, 5, 4],
+		south: [1, 2, 6, 5],
+		'southeast-a': [2, 3, 6],
+		'southeast-b': [3, 7, 6],
+		west: [4, 5, 9, 8],
+		center: [5, 6, 10, 9],
+		east: [6, 7, 11, 10],
+		northwest: [8, 9, 13, 12],
+		north: [9, 10, 14, 13],
+		northeast: [10, 11, 15, 14]
+	}
+} as const;

@@ -38,6 +38,28 @@ const forms = [
 type Grid = (typeof planGridChoices)[number]['id'];
 type Lattice = (typeof latticeChoices)[number];
 
+// random-house/1 samples by index. Both the length and order are part of the seeded recipe.
+const versionOneGrids = (
+	[
+		'organic',
+		'square',
+		'hex',
+		'triangle',
+		'bands',
+		'contour',
+		'polar',
+		'voronoi',
+		'free-quad',
+		'corner-quad',
+		'frontage-strip'
+	] as const satisfies readonly Grid[]
+).map((id) =>
+	required(
+		planGridChoices.find((choice) => choice.id === id),
+		'random-house/1 plan grid'
+	)
+);
+
 /** The sandbox plan and sizing contract used to generate a detached house. */
 export type RandomHouseOptions = Readonly<{
 	createPlan: (grid: Grid, subdivision?: ParcelSubdivision) => PlanInput;
@@ -64,7 +86,7 @@ function drawInteger(random: Random, [min, max]: readonly [number, number]) {
 }
 
 function drawPlan(random: Random) {
-	const grid = sample(random, planGridChoices);
+	const grid = sample(random, versionOneGrids);
 	const lattice = sample(random, latticeChoices);
 	const subdivide = random.number() < randomHouse.subdivisionChance;
 	const subdivision = sample(random, parcelSubdivisionChoices);

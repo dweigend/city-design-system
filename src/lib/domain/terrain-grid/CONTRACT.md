@@ -26,3 +26,20 @@ crossed edge. Corner and shore positions can move while their incidence stays th
 adjacency or short-edge cluster can change which corner and edge keys are present.
 
 Run the fixed plan in [example.ts](example.ts).
+
+Townscaper quads start with equilateral triangles in hexagonal patches. Each patch has a
+seed-derived shuffle of shared triangle sides. Pairs and leftover triangles subdivide at
+edge midpoints and face centers. Synchronous square-target relaxation moves shared
+interior vertices within the plan quality limits. Patch borders stay fixed and share
+global vertex addresses. Changing only the crop retains the same geometry and addresses.
+
+Cartesian cells have separate world-X and world-Y spacing. The datum anchors the chart
+and the outline selects whole rectangles. Its plan scope uses both spacings and omits the
+site bearing, which can rotate the crop. Vertical spacing belongs to the consuming lattice.
+
+`TerrainGrid.fromPolygons` accepts keyed CCW rings in meters, including simple concave
+rings. Rings close implicitly and the returned grid lies at Z = 0. Coincident XY corners
+share a vertex ID and complete reversed edges give reciprocal neighbors. A crossing,
+overlap or partially shared edge invalidates the plan. Cells follow input order and use
+the supplied IDs. The scope includes the ordered input geometry and an optional caller
+namespace. Values are copied into a frozen grid.
