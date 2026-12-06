@@ -1,3 +1,10 @@
+import { bodyFreeOp, bodyRibbonOp } from './physical-body-ops';
+import { polarFrameOp } from './polar-frame';
+import { bodyHollowOp } from './body-hollow';
+import { bodyCantileverOp, bodySuspendOp } from './body-hanger';
+import { constraintSolveOp } from './constraint-solve';
+import type { ConstraintSolveParameters } from './constraint-input';
+import type { BodyExtensionNode } from './body-model';
 import {
 	createGraphEvaluator,
 	createOpRegistry,
@@ -41,7 +48,14 @@ export const architecturePipelineOps = [
 	bodyInsertOp,
 	bodySpanOp,
 	bodySupportOp,
-	placedSiteOp
+	placedSiteOp,
+	bodyFreeOp,
+	bodyHollowOp,
+	bodyRibbonOp,
+	polarFrameOp,
+	bodyCantileverOp,
+	bodySuspendOp,
+	constraintSolveOp
 ] as const;
 
 /** Registry for the architecture pipeline, including its occupancy adapter. */
@@ -56,6 +70,8 @@ export type ArchitecturePipelineParameters = Readonly<{
 	growth?: GrowthParameters;
 	heightBands?: HeightBandsParameters;
 	coreDock?: CoreDockParameters;
+	constraints?: ConstraintSolveParameters;
+	bodyOperations?: readonly BodyExtensionNode[];
 	bodyFrames?: readonly BodyFrameParameters[];
 	bodyPlacements?: readonly BodyPlacementParameters[];
 	bodyInserts?: readonly BodyInsertParameters[];
@@ -75,6 +91,8 @@ export function createArchitecturePipelineDoc({
 	growth,
 	heightBands,
 	coreDock,
+	constraints,
+	bodyOperations,
 	bodyFrames,
 	bodyPlacements,
 	bodyInserts,
@@ -89,7 +107,8 @@ export function createArchitecturePipelineDoc({
 	const fills = [
 		...(growth ? [{ id: growAlongAxisOp.id, op: growAlongAxisOp.id, params: growth }] : []),
 		...(heightBands ? [{ id: heightBandsOp.id, op: heightBandsOp.id, params: heightBands }] : []),
-		...(coreDock ? [{ id: coreDockOp.id, op: coreDockOp.id, params: coreDock }] : [])
+		...(coreDock ? [{ id: coreDockOp.id, op: coreDockOp.id, params: coreDock }] : []),
+		...constraintNodes(constraints)
 	];
 	const doc: GraphDoc = {
 		format: 'dataflow/1',
@@ -185,6 +204,7 @@ export function createArchitecturePipelineDoc({
 			loads: { node: 'bear', port: 'loads' },
 			transfers: { node: 'bear', port: 'transfers' },
 			gravity: { node: 'gravity', port: 'gravity' },
+			...constraintOutputs(constraints),
 			...(coreDock && {
 				corePorts: { node: coreDockOp.id, port: 'ports' },
 				docks: { node: coreDockOp.id, port: 'docks' }
@@ -203,7 +223,8 @@ export function createArchitecturePipelineDoc({
 		bodyInserts,
 		bodySpans,
 		bodySupports,
-		bodyShells
+		bodyShells,
+		bodyOperations
 	);
 }
 
@@ -256,4 +277,18 @@ export function readArchitectureGraph(
 	evaluator = createArchitectureGraphEvaluator()
 ) {
 	return evaluator.evaluateGraph(doc, options);
+}
+
+function constraintNodes(params?: ConstraintSolveParameters) {
+	return params ? [{ id: constraintSolveOp.id, op: constraintSolveOp.id, params }] : [];
+}
+
+function constraintOutputs(params?: ConstraintSolveParameters) {
+	const node = constraintSolveOp.id;
+	return (
+		params && {
+			constraintDelta: { node, port: 'delta' },
+			constraintResolution: { node, port: 'resolution' }
+		}
+	);
 }

@@ -2,13 +2,13 @@ import { required } from '../../core/invariant';
 import { readEdgeIncidence } from '../../core/topology';
 import type { CellSubgridOptions, Parcel } from '../../domain/cell-space';
 import { cityVolumeConfig, readCityColumns, type StructuralColumn } from '../../domain/city-volume';
-import type { BuildingRights } from '../../domain/module-body';
+import type { BuildingRights, ModulePassportRegister } from '../../domain/module-body';
 import { TerrainGrid, type TerrainGridOptions } from '../../domain/terrain-grid';
 import { readNestedPlan, type NestedPlan } from './nested';
 import { readSubgridColumns } from './subgrid';
 
 /** Supplies a terrain carrier, keyed parcel outlines or a carrier subdivided into parcel cells. */
-export type PlanInput =
+export type PlanInput = (
 	| Readonly<{
 			kind: 'carrier';
 			grid: TerrainGrid | TerrainGridOptions;
@@ -25,7 +25,9 @@ export type PlanInput =
 			/** Parcel groups that one module may span. By default each parcel stands alone. */
 			rights?: BuildingRights;
 	  }>
-	| NestedPlan;
+	| NestedPlan
+) &
+	Readonly<{ passport?: ModulePassportRegister }>;
 
 /** Uniform vertical lattice spacing and the elevation of its datum, in meters. */
 export type ArchitectureSizing = Readonly<{

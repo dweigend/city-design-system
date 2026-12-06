@@ -1,3 +1,4 @@
+import { physicalSettings } from './physical';
 import { defineSettings, joinSettings, settingValues } from '../setting';
 import { randomHouseSettings } from './random-house';
 import { externalStairSettings } from './external-stair';
@@ -166,7 +167,12 @@ const growthSettings = defineSettings({
 	}
 });
 
-export const settings = joinSettings(growthSettings, randomHouseSettings, externalStairSettings);
+export const settings = joinSettings(
+	growthSettings,
+	randomHouseSettings,
+	externalStairSettings,
+	physicalSettings
+);
 const values = settingValues(growthSettings);
 export const growthStepRange = Object.freeze({ min: values.minSteps, max: values.maxSteps });
 
@@ -199,3 +205,5 @@ export const graphDefaults = Object.freeze({
 	stairControlMaxM: values.stairControlMaxM,
 	stairControlStepM: values.stairControlStepM
 });
+
+export { physicalDefaults } from './physical';

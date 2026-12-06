@@ -20,7 +20,7 @@ import {
 	type StructuralColumn
 } from '../../domain/city-volume';
 import { planVariants } from '../../domain/terrain-grid';
-import type { BuildingRights } from '../../domain/module-body';
+import type { BuildingRights, ModulePassportRegister } from '../../domain/module-body';
 import { readPlan, type ArchitecturePlan, type ArchitectureSizing, type PlanInput } from './plan';
 import { ParcelSeamError } from './seam';
 
@@ -56,6 +56,7 @@ export type ArchitectureSite = Readonly<{
 	parcelsByPlanCell: ReadonlyMap<string, readonly string[]>;
 	/** Explicit shared holdings supplied by a nested plan. */
 	rights?: BuildingRights;
+	passport?: ModulePassportRegister;
 	/** Selected carrier outlines in nested plan order. */
 	parcels?: readonly Parcel[];
 }>;
@@ -154,7 +155,8 @@ function buildArchitectureSite(
 						lattice,
 						space: space.value,
 						parcelsByPlanCell,
-						...readParcelRights(plan)
+						...readParcelRights(plan),
+						...(input.passport && { passport: input.passport })
 					}
 				}
 			: space;

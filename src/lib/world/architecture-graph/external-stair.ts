@@ -322,7 +322,7 @@ function readStairStructure(
 	else
 		for (const { index, port } of stops) {
 			if (grounded(route[index])) continue;
-			const host = input.layout.cellJoints.get(port.role.cell) ?? [];
+			const host = input.layout.cellJoints.get(port.role.cell ?? '') ?? [];
 			const candidates = input.graph.joints.filter(({ id: joint }) => host.includes(joint));
 			const anchor = nearest(route[index], candidates);
 			if (!anchor)

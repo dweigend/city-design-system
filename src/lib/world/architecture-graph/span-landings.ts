@@ -8,7 +8,7 @@ import {
 } from '../../domain/module-body';
 import { readSpanEnd, spanStock, type PortPair } from '../../domain/module-connection';
 import type { BodyModelGeometry } from './body-model';
-import type { BodyState } from './body-placement';
+import type { BodyState } from './body-state';
 
 const up: Vec3 = /* Exact arithmetic: world vertical basis. */ [0, 0, 1];
 const half = /* Exact arithmetic: half width. */ 0.5;

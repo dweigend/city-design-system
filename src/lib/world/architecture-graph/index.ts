@@ -174,9 +174,7 @@ export {
 	/** Fits an occupied body within its addressed cells. */
 	bodyPlacementOp,
 	/** Validates the final body state and publishes geometry and resolved sites. */
-	placedSiteOp,
-	/** Immutable placed bodies, frames, cuts and attachments in a graph run. */
-	type BodyState
+	placedSiteOp
 } from './body-placement';
 
 export {
@@ -242,3 +240,64 @@ export {
 	/** Interactive and diagnostic tags that can override a part's surface. */
 	type ArchitecturePartState
 } from './slots';
+
+export {
+	/** Adds a convex prism without reserving any addressed cell. */
+	bodyFreeOp,
+	/** Adds one continuous folded plate with independent identity. */
+	bodyRibbonOp
+} from './physical-body-ops';
+export {
+	/** Cuts a named, addressable void while preserving host material and surviving ports. */
+	bodyHollowOp
+} from './body-hollow';
+export {
+	/** Records a group of polar or progressively twisted frames. */
+	polarFrameOp,
+	/** Computes ordered frame parameters from a polar and twist rule. */
+	buildPolarFrames,
+	/** Converts an angle and radius to a translation with optional rise. */
+	readPolarOffset,
+	/** Returns interpolated twist about the middle of a sequence. */
+	readTwistYaw
+} from './polar-frame';
+export {
+	/** Creates a named moment path and checks projection against supporting depth. */
+	bodyCantileverOp,
+	/** Creates a tension hanger from an attached body to the bearing above it. */
+	bodySuspendOp
+} from './body-hanger';
+export {
+	/** Uses for an authored architectural hollow. */
+	hollowKinds,
+	/** A possible use for an architectural hollow. */
+	type HollowKind,
+	/** Body, use and shape of an addressed hollow. */
+	type HollowParameters,
+	/** Members, parent and angular progression of a polar rule. */
+	type PolarFrameParameters,
+	/** Seat, bearing and optional cantilever axis and ratio limit. */
+	type BodyBearingParameters
+} from './physical-parameters';
+export {
+	/** Solves constraints and publishes explicit addressed occupancy changes. */
+	constraintSolveOp
+} from './constraint-solve';
+export type {
+	/** A graph body operation with explicit owner keys and authored parameters. */
+	BodyExtensionNode
+} from './body-model';
+export type {
+	/** Occupancy change at one address, with null for absence. */
+	OccupancyDelta,
+	/** An occupancy action for a resolved archetype. */
+	ConstraintEffect,
+	/** Destination and adjacent source owners of a stepped cell union. */
+	ConstraintMerge
+} from './constraint-edits';
+
+/** Immutable placed bodies, frames, cuts and attachments in a graph run. */
+export type { BodyState } from './body-state';
+
+/** Grammar, addressed solver input and occupancy effects. */
+export type { ConstraintSolveParameters } from './constraint-input';

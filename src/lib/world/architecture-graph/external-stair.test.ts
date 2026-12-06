@@ -192,7 +192,7 @@ test('an elevated bracket requires a verified joint on its host cell', () => {
 		'upper port'
 	);
 	for (const joints of [[], ['missing-joint']]) {
-		const cellJoints = new Map(input.layout.cellJoints).set(role.cell, joints);
+		const cellJoints = new Map(input.layout.cellJoints).set(role.cell ?? '', joints);
 		expect(
 			externalStairOp.run({ ...input, layout: { ...input.layout, cellJoints } }, stair)
 		).toMatchObject({

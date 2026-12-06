@@ -71,6 +71,17 @@ function material(body: ModuleBody, frame: ResolvedBodyFrame): SinkMaterial {
 	};
 }
 
+export function isBoxInsertionBody(body: ModuleBody, frame: ResolvedBodyFrame) {
+	if (body.physical) return false;
+	try {
+		material(body, frame);
+		return true;
+	} catch (error) {
+		if (!(error instanceof RangeError)) throw error;
+		return false;
+	}
+}
+
 function poseGuest(guest: SinkMaterial, face: BoxFace, depth: number): PortFrame {
 	const { axis, side } = face;
 	const x = xyz((i) => (i === axis ? -side : 0));

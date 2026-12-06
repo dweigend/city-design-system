@@ -51,7 +51,7 @@ const invalid = (message: string) => ({
 function readCorePorts(site: ArchitectureSite, body: ReturnType<typeof readModuleBodies>[number]) {
 	const sides = new Map<number, Map<DockDirection, ModulePort>>();
 	for (const port of body.ports) {
-		const level = site.space.cell(port.role.cell)?.level;
+		const level = site.space.cell(port.role.cell ?? '')?.level;
 		if (level === undefined || port.role.facing !== 'side') continue;
 		const [x, y] = port.frame.normal;
 		// Axis-aligned faces have an exact zero perpendicular component in the box carrier.

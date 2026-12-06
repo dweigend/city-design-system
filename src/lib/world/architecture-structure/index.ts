@@ -87,3 +87,6 @@ export function readLoadPath(
 		unsupported: readUnsupportedModules(layout, site.occupancy, gravity)
 	};
 }
+
+/** A named bearing for an independent body, including its world contacts. */
+export type { PhysicalBearing } from './systems';

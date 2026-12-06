@@ -278,7 +278,7 @@ export function readSpecimenStops(
 			.find(({ id }) => id === module)
 			?.ports.find(
 				({ role, frame: { normal } }) =>
-					cells.has(role.cell) && normal[0] * dx + normal[1] * dy > 1 - 1e-6
+					role.cell !== null && cells.has(role.cell) && normal[0] * dx + normal[1] * dy > 1 - 1e-6
 			);
 		const ref: PortRef = required(
 			port && { module: port.owner, socket: port.socket },

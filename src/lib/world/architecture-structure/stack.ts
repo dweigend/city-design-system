@@ -148,7 +148,8 @@ export const stack: StructuralSystem = {
 		const baseZ = docks?.length ? site.lattice.datumZ : stackDatum(site.lattice);
 		const { rests, grounded } = readBearings(input, baseZ);
 		const docked = new Set(docks?.map(({ id }) => id));
-		const joints = bodies.flatMap((entry): StructuralJoint[] => {
+		const occupiedBodies = bodies.filter(({ physical }) => !physical?.free);
+		const joints = occupiedBodies.flatMap((entry): StructuralJoint[] => {
 			const { id, patches } = entry;
 			const placed = isAlteredBody(entry);
 			const [x, y] = readLoopCenter(patches.flatMap(({ loop, inset }) => (placed ? inset : loop)));
@@ -163,7 +164,7 @@ export const stack: StructuralSystem = {
 		});
 		const members = [
 			...[...grounded.keys()].map((id) => bearing(bodyJoint(id), `ground/${id}`)),
-			...readFrameRests(bodies, rests, grounded)
+			...readFrameRests(occupiedBodies, rests, grounded)
 				.filter(([upper, lower]) => !docked.has(upper) && !docked.has(lower))
 				.map(([upper, lower]) => bearing(bodyJoint(upper), bodyJoint(lower)))
 		];

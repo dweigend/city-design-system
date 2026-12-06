@@ -21,7 +21,7 @@ const up: Vec3 = /* Exact arithmetic: world Z basis. */ [0, 0, 1];
 function floorZ({ site, bodies }: ConnectionSite, port: ModulePort) {
 	if (bodies.some((body) => body.id === port.owner && isAlteredBody(body)))
 		return Math.min(...port.aperture.map((point) => readPortPoint(port.frame, point)[2]));
-	const loops = site.space.boundary(port.role.cell).flatMap(({ loop }) => loop);
+	const loops = site.space.boundary(port.role.cell ?? '').flatMap(({ loop }) => loop);
 	return Math.min(...loops.map(([, , z]) => z)) + moduleInsetM;
 }
 
@@ -52,6 +52,14 @@ function facingFault(a: ModulePort, b: ModulePort, along: Vec3) {
 	return facing ? undefined : 'not facing';
 }
 
+function onSameLevel({ role: a }: ModulePort, { role: b }: ModulePort, { site }: ConnectionSite) {
+	return (
+		a.cell !== null &&
+		b.cell !== null &&
+		site.space.cell(a.cell)?.level === site.space.cell(b.cell)?.level
+	);
+}
+
 /** The deck of a gangway over one gap cell on the same level, or a span rejection. */
 export function buildGangwayDeck([a, b]: PortPair, context: ConnectionSite) {
 	if (a.role.facing !== 'side' || b.role.facing !== 'side') return 'not a side';
@@ -59,8 +67,7 @@ export function buildGangwayDeck([a, b]: PortPair, context: ConnectionSite) {
 	const along: Vec3 = [dx, dy, /* Exact arithmetic: the deck is horizontal. */ 0];
 	const fault = facingFault(a, b, along);
 	if (fault) return fault;
-	const { space } = context.site;
-	if (space.cell(a.role.cell)?.level !== space.cell(b.role.cell)?.level) return 'not level';
+	if (!onSameLevel(a, b, context)) return 'not level';
 	if (a.role.across === null || a.role.across !== b.role.across) return 'no shared empty gap';
 	const side = scaled(unitVector(crossProduct(along, up)), defaults.gangwayWidthM / 2);
 	const lowZ = Math.max(floorZ(context, a), floorZ(context, b));

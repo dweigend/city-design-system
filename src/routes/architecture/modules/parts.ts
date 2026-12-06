@@ -187,7 +187,7 @@ function bodyParts(scene: StudyScene, { id, patches }: ModuleBody) {
 	const below: BodyPatch[] = [];
 	const above: BodyPatch[] = [];
 	for (const patch of patches)
-		((scene.space.cell(patch.cell)?.depth ?? 0) > 0 ? below : above).push(patch);
+		((scene.space.cell(patch.cell ?? '')?.depth ?? 0) > 0 ? below : above).push(patch);
 	return [
 		...(above.length
 			? [meshPart(`module/${id}`, 'module', bodyMesh(above), bodyState(scene, id))]

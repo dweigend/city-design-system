@@ -61,7 +61,15 @@ const addressCheckpoint = {
 		if (!space.ok) throw new RangeError(space.message);
 		return { ...site, space: space.value };
 	},
-	memoize({ space, columns, lattice, parcelsByPlanCell, parcels, rights }: ArchitectureSite) {
+	memoize({
+		space,
+		columns,
+		lattice,
+		parcelsByPlanCell,
+		parcels,
+		rights,
+		passport
+	}: ArchitectureSite) {
 		const provenance = new Map(parcelsByPlanCell);
 		return (): ArchitectureSite => {
 			const copy = copySiteData();
@@ -71,6 +79,7 @@ const addressCheckpoint = {
 				parcelsByPlanCell: new Map(Array.from(provenance, ([id, plans]) => [id, copy(plans)])),
 				...(parcels && { parcels: copy(parcels) }),
 				...(rights && { rights: copy(rights) }),
+				...(passport && { passport: structuredClone(passport) }),
 				space: restoreAddressSpace(copy(space.cells))
 			};
 		};

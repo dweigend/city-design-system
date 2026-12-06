@@ -96,7 +96,7 @@ function stairStop(
 		.flatMap(({ ports }) => ports)
 		.find(
 			({ role, frame: { normal } }) =>
-				cells.has(role.cell) && normal[0] * dx + normal[1] * dy > 0.99
+				role.cell !== null && cells.has(role.cell) && normal[0] * dx + normal[1] * dy > 0.99
 		);
 	if (!port) throw new Error(`Expected a side port at ${x}/${level}`);
 	return { module: port.owner, socket: port.socket };

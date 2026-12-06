@@ -52,10 +52,12 @@ export function pickStudy(
 	for (const body of bodies)
 		for (const patch of body.patches)
 			test(patch, () => {
+				if (patch.cell === null) return undefined;
 				if (portsOnly && !body.ports.some(({ socket }) => socket === patch.id)) return undefined;
 				return { kind: 'module', module: body.id, cell: patch.cell, socket: patch.id };
 			});
 	for (const patches of growth)
-		for (const patch of patches) test(patch, () => ({ kind: 'growth', cell: patch.cell }));
+		for (const patch of patches)
+			test(patch, () => (patch.cell === null ? undefined : { kind: 'growth', cell: patch.cell }));
 	return hit;
 }

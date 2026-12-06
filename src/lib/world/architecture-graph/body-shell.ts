@@ -8,7 +8,7 @@ import {
 } from '../../domain/module-body';
 import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode } from './body-model';
-import type { BodyState } from './body-placement';
+import type { BodyState } from './body-state';
 import { boundSolid, solidsOverlap } from './solid-clearance';
 import { readShellMaterials, readShellPieceSolids, type ResolvedShell } from './shell-state';
 import { createSpanSeat, resolveSpanSupport, type ResolvedSpanSupport } from './span-supports';

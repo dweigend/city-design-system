@@ -34,7 +34,7 @@ export function readInsertFixture(anchorLevel = 0) {
 	const port = required(
 		body('host').ports.find(
 			({ frame, role }) =>
-				frame.normal[0] === 1 && addressed.value.space.cell(role.cell)?.level === anchorLevel
+				frame.normal[0] === 1 && addressed.value.space.cell(role.cell ?? '')?.level === anchorLevel
 		),
 		'host east socket'
 	);

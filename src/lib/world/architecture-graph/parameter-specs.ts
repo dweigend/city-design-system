@@ -14,6 +14,7 @@ import {
 	type Range
 } from './parameter-fields';
 import { bodyNodeSpecs } from './body-parameter-specs';
+import { physicalNodeSpecs } from './physical-node-specs';
 
 const storeyRange: Range = {
 	min: defaults.minStoreys,
@@ -122,5 +123,6 @@ export const architectureNodeSpecs = [
 		parameters: [createNumberParameter(['storeys'], 'Core storeys', storeyRange)],
 		subject: ({ id }) => text(id)
 	},
-	...bodyNodeSpecs
+	...bodyNodeSpecs,
+	...physicalNodeSpecs
 ] as const satisfies readonly NodeDescription[];

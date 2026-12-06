@@ -20,6 +20,11 @@ export type BodyInsertParameters = Readonly<{
 	depthM: number;
 	clearanceM: number;
 	mode: 'sink' | 'pierce';
+	/** Authored convex-prism caps and, for through cuts, the exit face per host. */
+	prism?: Readonly<{
+		guestFace?: string;
+		exits?: Readonly<Record<string, string>>;
+	}>;
 }>;
 
 /** Plates around the pre-attachment extent of the selected core bodies. */

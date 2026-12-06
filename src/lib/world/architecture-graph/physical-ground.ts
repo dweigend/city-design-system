@@ -1,0 +1,45 @@
+import { measurePolygon, type Vec2, type Vec3 } from '../../core/geometry';
+import type { Part } from '../../core/object';
+import { encodeKey } from '../../core/ref';
+import { clipToOutline } from '../../domain/material';
+import { readBodyPatchTriangles, type ModuleBody } from '../../domain/module-body';
+import { spanStock } from '../../domain/module-connection';
+import { foundationDepthM } from '../../../config/architecture-growth';
+import type { StructureSite } from '../architecture-structure';
+
+const tolerance = spanStock.toleranceM;
+const xy = ([x, y]: Vec3): Vec2 => [x, y];
+
+export function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
+	const datum = site.lattice.datumZ;
+	const onDatum = ([, , z]: Vec3) => Math.abs(z - datum) <= tolerance;
+	const ground = new Set(
+		site.lattice.nodes.flatMap(({ id, groundContact }) => (groundContact ? [id] : []))
+	);
+	const floors = site.space.cells.flatMap(({ groundJoints, faces }) =>
+		groundJoints.some((joint) => ground.has(joint))
+			? faces.filter(({ normal, loop }) => normal[2] < 0 && loop.every(onDatum))
+			: []
+	);
+	const sections = body.patches.flatMap((patch) =>
+		patch.normal[2] < 0 && patch.inset.every(onDatum) ? readBodyPatchTriangles(patch) : []
+	);
+	const contacts = sections.flatMap((section) =>
+		floors.flatMap(({ loop }) => {
+			const polygon = clipToOutline(section.map(xy).reverse(), loop.map(xy).reverse());
+			const { area, centroid } = measurePolygon(polygon);
+			return area > tolerance * tolerance && centroid ? [{ polygon, centroid, area }] : [];
+		})
+	);
+	const largest = contacts.reduce<(typeof contacts)[number] | undefined>(
+		(best, contact) => (!best || contact.area > best.area ? contact : best),
+		undefined
+	);
+	if (!largest) throw new RangeError(`Free body ${body.id} has no ground contact on the site`);
+	const footings = contacts.map(({ polygon }, index): Part => ({
+		id: encodeKey(['free-foundation', body.id, String(index)]),
+		slot: 'foundation',
+		shape: { kind: 'prism', polygon, base: datum - foundationDepthM, top: datum }
+	}));
+	return { point: [...largest.centroid, datum] as Vec3, footings };
+}

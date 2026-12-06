@@ -3,12 +3,15 @@ import type {
 	PortRef,
 	BodyFaceRef,
 	BodyInsertParameters,
+	RibbonUse,
+	ResolvedBodyFrame,
 	ModuleBody
 } from '../../domain/module-body';
 import type { GravityResult, MemberGraph } from '../../domain/structure';
 import type {
 	BodyModelGeometry,
 	BodyModelNode,
+	HollowKind,
 	BodyPierceEvidence,
 	BodySinkEvidence
 } from '../architecture-graph';
@@ -38,6 +41,11 @@ export type PresenceOperation = Readonly<{ id: string }> &
 		| { kind: 'shell'; body: string; core: readonly string[] }
 		| ({ kind: 'sink' } & Omit<BodySinkEvidence, 'id'>)
 		| ({ kind: 'pierce' } & Omit<BodyPierceEvidence, 'id'>)
+		| { kind: 'hollow'; body: string; use: HollowKind; ends: number; marginM: number }
+		| { kind: 'ribbon'; body: string; uses: readonly RibbonUse[]; thicknessM: number }
+		| { kind: 'polar'; frames: readonly ResolvedBodyFrame[] }
+		| { kind: 'cantilever'; body: string; bearing: string; maxRatio: number }
+		| { kind: 'suspension'; body: string; bearing: string }
 		| { kind: 'frame'; frame: string; source?: ModuleBody }
 		| {
 				kind: 'canopy' | 'span';

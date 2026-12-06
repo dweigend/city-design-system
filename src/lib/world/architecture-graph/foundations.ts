@@ -52,7 +52,7 @@ export function readFoundationLevels({ bodies, occupancy, site }: StructureSite)
 	for (const { id, patches } of bodies) {
 		const base = Math.min(...patches.flatMap(({ loop }) => loop.map(([, , z]) => z)));
 		for (const patch of patches) {
-			const cell = site.space.cell(patch.cell);
+			const cell = patch.cell === null ? undefined : site.space.cell(patch.cell);
 			const plane = cell && readFoundationPlane(cell, patch, site.lattice, occupancy);
 			if (plane === undefined || !readLevelMatch(base, plane, site.lattice.levelHeightM)) continue;
 			levels.set(id, plane);

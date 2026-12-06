@@ -1,3 +1,4 @@
+import { appendPhysicalBearings } from './physical-bearing-case';
 import { readFrameConflict } from './placement-clearance';
 import { readDockContact } from './dock-bearing';
 import { createOpRegistry, type Op } from '../../core/dataflow';
@@ -226,8 +227,8 @@ export const bearOp = Object.freeze({
 				!port ||
 				port.owner !== id ||
 				!contact ||
-				site.occupancy.get(core.role.cell) !== core.owner ||
-				site.occupancy.get(port.role.cell) !== id
+				site.occupancy.get(core.role.cell ?? '') !== core.owner ||
+				site.occupancy.get(port.role.cell ?? '') !== id
 			)
 				return {
 					ok: false as const,
@@ -256,11 +257,18 @@ export const bearOp = Object.freeze({
 		const result = appendSpanBearings(site, layout, base);
 		if (typeof result === 'string')
 			return { ok: false as const, code: 'invalid-span-bearing' as const, message: result };
+		let physical;
+		try {
+			physical = appendPhysicalBearings(site, result, system);
+		} catch (error) {
+			if (!(error instanceof RangeError)) throw error;
+			return { ok: false, code: 'invalid-bearing-layout', message: error.message };
+		}
 		return {
 			ok: true,
 			value: {
 				layout,
-				...result,
+				...physical.loadCase,
 				...(resolved.length && { dockContacts: resolved }),
 				foundations: [
 					...readFoundations(
@@ -269,7 +277,8 @@ export const bearOp = Object.freeze({
 						system === 'frame' ? layout : undefined,
 						site.bodies
 					),
-					...(site.spanFootings ?? [])
+					...(site.spanFootings ?? []),
+					...physical.footings
 				]
 			}
 		};

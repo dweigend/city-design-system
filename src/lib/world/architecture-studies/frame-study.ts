@@ -9,7 +9,12 @@ import {
 	type Occupancy
 } from '../../domain/module-body';
 import { TerrainGrid } from '../../domain/terrain-grid';
-import { addressSpaceOp, type AddressSpaceParameters } from '../architecture-graph';
+import {
+	addressSpaceOp,
+	readPolarOffset,
+	readTwistYaw,
+	type AddressSpaceParameters
+} from '../architecture-graph';
 import type { PlanInput } from '../architecture-site';
 import { seededStudyOp, studyPlacementDefaults } from './study-recipe';
 import type { NodeExecutionContext } from '../../core/dataflow';
@@ -90,7 +95,7 @@ function readChoices({ rule }: FrameStudyParams, { deriveRandom }: NodeExecution
 					id,
 					storeys,
 					yawRad: angle / two,
-					offsetM: [radius * Math.cos(angle), radius * Math.sin(angle), datum]
+					offsetM: readPolarOffset(radius, angle)
 				};
 			}
 			case 'twist':
@@ -98,7 +103,7 @@ function readChoices({ rule }: FrameStudyParams, { deriveRandom }: NodeExecution
 					id,
 					storeys,
 					offsetM: shifted,
-					yawRad: (axis - one / two + phase / (two * count)) * defaults.frameStudyTwistDeg * radians
+					yawRad: readTwistYaw(axis, defaults.frameStudyTwistDeg, phase / (two * count)) * radians
 				};
 			case 'individual':
 				return {

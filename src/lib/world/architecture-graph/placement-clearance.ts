@@ -14,7 +14,9 @@ export function readPlacementConflict(
 	attachments: readonly SinkSolid[]
 ) {
 	const changed = new Set(
-		state.bodies.filter((body) => body.inserted || body.placement).map(({ id }) => id)
+		state.bodies
+			.filter((body) => body.inserted || body.placement || body.physical?.free)
+			.map(({ id }) => id)
 	);
 	if (!changed.size) return;
 	const solids = [...readBodyMaterials(state), ...attachments].map(({ body, facesM }) => ({

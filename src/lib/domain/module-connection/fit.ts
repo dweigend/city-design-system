@@ -25,7 +25,9 @@ function createSpec(
 }
 
 function fitPair(type: ConnectionType, ports: PortPair, site: ConnectionSite): FitResult {
-	if (ports.some(({ owner, role }) => site.occupancy.get(role.cell) !== owner))
+	if (
+		ports.some(({ owner, role }) => role.cell === null || site.occupancy.get(role.cell) !== owner)
+	)
 		return reject('missing port');
 	if (ports[0].owner === ports[1].owner) return reject('one body');
 	const geometry = type.build(ports, site);

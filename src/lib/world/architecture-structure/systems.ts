@@ -14,6 +14,7 @@ import type { CityLattice } from '../../domain/city-volume';
 import type { FittedConnection } from '../../domain/module-connection';
 import type {
 	ModuleBody,
+	ModulePassportRegister,
 	ModulePort,
 	ModuleSite,
 	Occupancy,
@@ -40,9 +41,22 @@ export type ResolvedDockBearing = Readonly<{
 	throughM: number;
 }>;
 
+/** A named, resolved bearing from an independent body to another body. */
+export type PhysicalBearing = Readonly<{
+	id: string;
+	mode: 'tie' | 'compression' | 'moment';
+	seat: PortRef;
+	bearing: PortRef;
+	contacts: readonly [Vec3, Vec3];
+	leverArmM?: number;
+	ratio?: number;
+	material?: SinkSolid & Readonly<{ faceKeys: readonly string[] }>;
+}>;
+
 /** Module input of a structural system. */
 export type StructureSite = Readonly<{
-	site: Pick<ModuleSite, 'space' | 'rights'> & Readonly<{ lattice: CityLattice }>;
+	site: Pick<ModuleSite, 'space' | 'rights'> &
+		Readonly<{ lattice: CityLattice; passport?: ModulePassportRegister }>;
 	occupancy: Occupancy;
 	bodies: readonly ModuleBody[];
 	cutPorts?: readonly CutPortRecord[];
@@ -56,6 +70,7 @@ export type StructureSite = Readonly<{
 		upper?: string;
 	}>[];
 	spanFootings?: readonly Part[];
+	physicalBearings?: readonly PhysicalBearing[];
 }>;
 
 /** Resolved graph and its vertical load case, including any directed transfers. */

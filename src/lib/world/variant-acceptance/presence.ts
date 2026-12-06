@@ -1,3 +1,4 @@
+import { physicalPresence } from './physical-presence';
 import { bodyAlignment } from '../../domain/module-body';
 import { readPortPoint } from '../../core/object';
 import {
@@ -242,7 +243,11 @@ export const operationPresenceChecks = [
 		kind: 'span',
 		check: (op: PresenceOperation, context: Measurements) =>
 			op.kind === 'span' ? overhang(op, context) : []
-	}
+	},
+	...(['hollow', 'ribbon', 'polar', 'cantilever', 'suspension'] as const).map((kind) => ({
+		kind,
+		check: physicalPresence
+	}))
 ] as const satisfies readonly {
 	kind: PresenceOperation['kind'];
 	check: Check<PresenceOperation>;

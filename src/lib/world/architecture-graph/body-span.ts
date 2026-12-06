@@ -13,7 +13,7 @@ import { validateSpanSolid, buildBodySpan, readSpanId } from '../architecture-co
 import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode, ResolvedBodySpan } from './body-model';
 import { readSpanLandings } from './span-landings';
-import type { BodyState } from './body-placement';
+import type { BodyState } from './body-state';
 import { readCantileverRatio } from './span-supports';
 import { readSpanSeats } from './span-seats';
 
@@ -36,7 +36,7 @@ function readSpanPorts({ state, site }: Launch, ends: Params['ends']): PortPair 
 		const key = readPortKey(ref);
 		if (unavailable.has(key)) return;
 		const port = ports.get(key);
-		return port && site.occupancy.get(port.role.cell) === port.owner ? port : undefined;
+		return port && site.occupancy.get(port.role.cell ?? '') === port.owner ? port : undefined;
 	});
 	if (start && end) return [start, end];
 }

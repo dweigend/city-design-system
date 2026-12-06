@@ -1,3 +1,12 @@
+import type {
+	BodyBearingParameters,
+	PolarFrameParameters,
+	HollowParameters,
+	HollowKind
+} from './physical-parameters';
+import type { FreeBodyParameters, RibbonParameters } from '../../domain/module-body';
+import type { ResolvedBodyFrame } from '../../domain/module-body';
+import type { PhysicalBearing } from '../architecture-structure';
 import type { ArchitectureSlot } from './slots';
 import type { ResolvedSpanSupport } from './span-supports';
 import type { GraphNode } from '../../core/dataflow';
@@ -16,7 +25,16 @@ import type {
 } from '../../domain/module-body';
 import type { SpanParameters, SupportParameters } from '../../domain/module-connection';
 
-type Parameters = {
+type ExtensionParameters = {
+	'body-free': FreeBodyParameters;
+	'body-hollow': HollowParameters;
+	'body-ribbon': RibbonParameters;
+	'body-polar': PolarFrameParameters;
+	'body-cantilever': BodyBearingParameters;
+	'body-suspend': BodyBearingParameters;
+};
+
+type Parameters = ExtensionParameters & {
 	'body-placement': BodyPlacementParameters;
 	'body-frame': BodyFrameParameters;
 	'body-insert': BodyInsertParameters;
@@ -33,6 +51,12 @@ export type BodyModelNode = {
 			params: Parameters[K] & Readonly<{ version: 'body-model/1' }>;
 		}>;
 }[keyof Parameters];
+
+/** Explicit body operation appended after the standard placement stages. */
+export type BodyExtensionNode = Extract<
+	BodyModelNode,
+	{ op: keyof ExtensionParameters | 'body-insert' | 'body-support' | 'body-placement' }
+>;
 
 /** One measured planar surface in world metres with ordered outer and hole loops. */
 export type TaggedBodyFace = Readonly<{
@@ -72,6 +96,8 @@ export type BodyPierceEvidence = Readonly<{
 /** Headless geometry and design references consumed by projections and acceptance checks. */
 export type BodyModelGeometry = Readonly<{
 	slots: readonly ArchitectureSlot[];
+	physicalBearings?: readonly PhysicalBearing[];
+	polarFrames?: readonly ResolvedBodyFrame[];
 	faces: readonly TaggedBodyFace[];
 	ports: readonly ModulePort[];
 	cutPorts: readonly CutPortRecord[];
@@ -94,7 +120,7 @@ export type BodyModelGeometry = Readonly<{
 	openings: readonly Readonly<{
 		id: string;
 		host: BodyFaceRef;
-		kind: BodyOpeningKind | 'pierce';
+		kind: BodyOpeningKind | HollowKind | 'pierce';
 		rimM: readonly Vec3[];
 		bayAxisM: readonly [Vec3, Vec3];
 		group: string;
