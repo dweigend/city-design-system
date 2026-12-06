@@ -104,4 +104,11 @@ describe('sandbox seeded houses', () => {
 			foundations: run.foundations
 		});
 	});
+
+	// Cold high-resolution lattices can take longer in the full suite (#308).
+	for (let seed = 21; seed <= 40; seed++) {
+		test(`seed sweep ${seed} respects the site and bearing invariants`, () => {
+			expectSupportedHouse(generateStudyHouse(String(seed)));
+		}, 30_000);
+	}
 });

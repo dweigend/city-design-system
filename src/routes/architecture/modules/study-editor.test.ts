@@ -128,64 +128,68 @@ function rename(
 }
 
 test('document IDs in editor namespaces are distinct and diagnostics identify their endpoints', () => {
-	const [node, edge] = ['in:plan', 'bind:placed'];
-	const doc = rename(canonical, 'bear', node, 'member-graph', edge);
-	const graph = readEditorGraph(doc, studyInputs, {}, editor);
-	const nodeIds = graph.nodes.map(({ id }) => id);
-	const edgeIds = graph.edges.map(({ id }) => id);
-	expect(new Set(nodeIds).size).toBe(nodeIds.length);
-	expect(new Set(edgeIds).size).toBe(edgeIds.length);
-	expect(nodeIds).toContain(opNodeId(node));
-	expect(nodeIds).toContain(inputNodeId('plan'));
-	expect(edgeIds).toContain(edgeId(edge));
-	expect(edgeIds).toContain(bindingId('placed', placedTarget));
+	for (const [node, edge] of [
+		['in:plan', 'bind:placed'],
+		['input:plan', 'input:placed']
+	] as const) {
+		const doc = rename(canonical, 'bear', node, 'member-graph', edge);
+		const graph = readEditorGraph(doc, studyInputs, {}, editor);
+		const nodeIds = graph.nodes.map(({ id }) => id);
+		const edgeIds = graph.edges.map(({ id }) => id);
+		expect(new Set(nodeIds).size).toBe(nodeIds.length);
+		expect(new Set(edgeIds).size).toBe(edgeIds.length);
+		expect(nodeIds).toContain(opNodeId(node));
+		expect(nodeIds).toContain(inputNodeId('plan'));
+		expect(edgeIds).toContain(edgeId(edge));
+		expect(edgeIds).toContain(bindingId('placed', placedTarget));
 
-	const cut = applyStudyChange(doc, { kind: 'disconnect', edgeId: edgeId(edge) }, kinds);
-	expect(cut.edges.map(({ id }) => id)).toEqual(
-		doc.edges.filter(({ id }) => id !== edge).map(({ id }) => id)
-	);
-	expect(cut.inputs).toEqual(doc.inputs);
-	const unbound = applyStudyChange(
-		doc,
-		{ kind: 'disconnect', edgeId: bindingId('placed', placedTarget) },
-		kinds
-	);
-	expect(unbound.edges).toEqual(doc.edges);
-	expect(unbound.inputs?.map(({ id }) => id)).toEqual(['plan', 'occupancy', 'edits']);
-
-	const moved = applyStudyChange(
-		doc,
-		{ kind: 'move', nodeId: opNodeId(node), position: { x: 1, y: 2 } },
-		kinds
-	);
-	expect(moved.nodes.find(({ id }) => id === node)?.position).toEqual({ x: 1, y: 2 });
-	expect(
-		applyStudyChange(
+		const cut = applyStudyChange(doc, { kind: 'disconnect', edgeId: edgeId(edge) }, kinds);
+		expect(cut.edges.map(({ id }) => id)).toEqual(
+			doc.edges.filter(({ id }) => id !== edge).map(({ id }) => id)
+		);
+		expect(cut.inputs).toEqual(doc.inputs);
+		const unbound = applyStudyChange(
 			doc,
-			{ kind: 'move', nodeId: inputNodeId('plan'), position: { x: 1, y: 2 } },
+			{ kind: 'disconnect', edgeId: bindingId('placed', placedTarget) },
 			kinds
-		)
-	).toBe(doc);
+		);
+		expect(unbound.edges).toEqual(doc.edges);
+		expect(unbound.inputs?.map(({ id }) => id)).toEqual(['plan', 'occupancy', 'edits']);
 
-	expect(
-		readStudyDiagnostic({ ok: false, code: 'x', message: 'm', nodeId: node, edgeId: edge })
-	).toMatchObject({
-		nodeId: opNodeId(node),
-		edgeId: edgeId(edge)
-	});
-	expect(
-		readStudyDiagnostic({
-			ok: false,
-			code: 'x',
-			message: 'm',
-			inputId: 'placed',
-			nodeId: placedTarget.node,
-			port: placedTarget.port
-		})
-	).toMatchObject({
-		nodeId: opNodeId(placedTarget.node),
-		edgeId: bindingId('placed', placedTarget)
-	});
+		const moved = applyStudyChange(
+			doc,
+			{ kind: 'move', nodeId: opNodeId(node), position: { x: 1, y: 2 } },
+			kinds
+		);
+		expect(moved.nodes.find(({ id }) => id === node)?.position).toEqual({ x: 1, y: 2 });
+		expect(
+			applyStudyChange(
+				doc,
+				{ kind: 'move', nodeId: inputNodeId('plan'), position: { x: 1, y: 2 } },
+				kinds
+			)
+		).toBe(doc);
+
+		expect(
+			readStudyDiagnostic({ ok: false, code: 'x', message: 'm', nodeId: node, edgeId: edge })
+		).toMatchObject({
+			nodeId: opNodeId(node),
+			edgeId: edgeId(edge)
+		});
+		expect(
+			readStudyDiagnostic({
+				ok: false,
+				code: 'x',
+				message: 'm',
+				inputId: 'placed',
+				nodeId: placedTarget.node,
+				port: placedTarget.port
+			})
+		).toMatchObject({
+			nodeId: opNodeId(placedTarget.node),
+			edgeId: bindingId('placed', placedTarget)
+		});
+	}
 });
 
 test('prototype-named input IDs like constructor do not crash or leak inherited properties', () => {
@@ -327,6 +331,11 @@ test('a bypass fans the external input out, leaves the bypassed node idle and de
 	const graph = readEditorGraph(bypass, studyInputs, {}, editor);
 	expect(graph.nodes.find(({ id }) => id === opNodeId('grow-along-axis'))?.idle).toBe(true);
 	expect(new Set(graph.edges.map(({ id }) => id)).size).toBe(graph.edges.length);
+	const runner = createStudyRunner();
+	expect(
+		runner.readRun(bypass, studyBindings(runner, { occupancy: new Map(), placed: [], counter: 1 }))
+			.ok
+	).toBe(true);
 
 	const deleted = edit(bypass, { kind: 'delete', nodeId: opNodeId('grow-along-axis') });
 	expect(deleted.nodes.some(({ op }) => op === 'grow-along-axis')).toBe(false);
@@ -336,6 +345,10 @@ test('a bypass fans the external input out, leaves the bypassed node idle and de
 	expect(deleted.inputs?.map(({ id }) => id).sort()).toEqual(['occupancy', 'placed', 'plan']);
 	const left = readEditorGraph(deleted, studyInputs, {}, editor);
 	expect(left.nodes.some(({ idle }) => idle)).toBe(false);
+	expect(
+		runner.readRun(deleted, studyBindings(runner, { occupancy: new Map(), placed: [], counter: 2 }))
+			.ok
+	).toBe(true);
 
 	// Disconnecting one fanned-out binding keeps the other.
 	const fanned = bindingId('occupancy', { node: 'occupied-site', port: 'occupancy' });

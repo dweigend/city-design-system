@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { study } from '../../../../scripts/config/local-frame-acceptance';
+import { runLocalFrameAcceptance } from '../../../../scripts/local-frame-acceptance';
 import { required } from '../../../lib/core/invariant';
 import { readBayCells } from '../../../lib/domain/address-space';
 import { readLatticeBay } from '../../../lib/domain/city-volume';
@@ -95,3 +96,10 @@ test.each([false, true])(
 		else expect(failures).toEqual([]);
 	}
 );
+
+test('all twelve frame-study variants meet the acceptance invariants', () => {
+	const { coherent, total, variants } = runLocalFrameAcceptance();
+	expect(variants.flatMap(({ failures }) => failures)).toEqual([]);
+	expect(coherent).toBe(12);
+	expect(total).toBe(12);
+}, 30_000);
