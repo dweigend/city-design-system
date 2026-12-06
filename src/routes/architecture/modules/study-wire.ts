@@ -3,13 +3,25 @@ import type { Drawable } from '$lib/scene/surface';
 import type { GraphEditorDiagnostic } from '$lib/ui/graph-editor';
 import type { WireShape } from '../../_inspector/geometry-codec';
 
+/** A numeric edit of one parameter on an authored graph node. */
+export type StudyLimitEdit = Readonly<{
+	target: Readonly<{ nodeId: string; parameterId: string }>;
+	startValue: number;
+	targetValue: number;
+	step: number;
+}>;
+
 /** One revisioned sandbox request. Bindings carry their own revisions for graph caching. */
 export type StudyRequest = Readonly<{
 	revision: number;
 	doc: GraphDoc;
 	bindings: GraphInputs;
-	intent: 'run' | 'limit' | 'house';
-}>;
+}> &
+	(
+		| Readonly<{ intent: 'run' }>
+		| Readonly<{ intent: 'limit'; edit: StudyLimitEdit }>
+		| Readonly<{ intent: 'house'; seed: string }>
+	);
 
 /** Cancel a pending revision by sending its number. */
 export type StudyCommand = StudyRequest | Readonly<{ cancel: number }>;

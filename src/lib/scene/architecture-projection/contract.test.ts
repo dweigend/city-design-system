@@ -3,13 +3,46 @@ import { objectPortVersion, PlaceableObject } from '../../core/object';
 import { architectureSlots } from '../../world/architecture-graph';
 import { expect, test } from 'bun:test';
 import { example } from './example';
-import { moduleStudySurfaces, projectModuleStudyParts, projectSpecimenMassing } from './index';
+import {
+	moduleStudySurfaces,
+	projectBodyGeometry,
+	projectModuleStudyParts,
+	projectSpecimenMassing
+} from './index';
 
 test('the supported span projects both hosts and one attached room', () => {
 	const { drawables, measurements } = example();
 	expect(drawables.length).toBeGreaterThan(2);
 	expect(measurements.find(({ id }) => id === 'roof-hosts')?.value).toBe(2);
 	expect(measurements.find(({ id }) => id === 'plug-in-rooms')?.value).toBe(1);
+});
+
+test('body projection accepts a face with only its parent, slot and boundary loops', () => {
+	const [drawable] = projectBodyGeometry(
+		{
+			faces: [
+				{
+					parent: 'room',
+					slot: 'guest',
+					outerM: [
+						[0, 0, 0],
+						[1, 0, 0],
+						[0, 1, 0]
+					],
+					holesM: []
+				}
+			]
+		},
+		[]
+	);
+
+	expect(drawable).toMatchObject({
+		id: '["room","guest"]',
+		color: '--model-yellow',
+		shape: { kind: 'mesh', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0] }
+	});
+	if (drawable.shape.kind !== 'mesh') throw new Error('Expected a projected mesh');
+	expect(drawable.shape.indices.toSorted()).toEqual([0, 1, 2]);
 });
 
 test('the module study keeps interactive states separate from material slots', () => {

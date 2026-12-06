@@ -3,7 +3,7 @@ import type { Drawable } from '../surface';
 import { withHeadlessStage } from './stage.test-fixture';
 
 test.each([false, true])('sets a shown part transform with presentation %s', async (present) => {
-	await withHeadlessStage(({ stage, draw, canvas, readStyleReads }) => {
+	await withHeadlessStage(({ stage, draw, canvas, readPending, readStyleReads, setScheme }) => {
 		const terrain: Drawable = {
 			id: 'floor',
 			color: '--paper',
@@ -29,9 +29,12 @@ test.each([false, true])('sets a shown part transform with presentation %s', asy
 		expect(stage.read().geometryBuildCount).toBe(builds);
 
 		const reads = readStyleReads();
-		canvas.ownerDocument.documentElement.dataset.scheme = 'study';
-		stage.setDisplay('normal');
+		const frames = canvas.dataset.stageFrames;
+		expect(readPending()).toBe(0);
+		setScheme('study');
 		draw();
+		expect(canvas.dataset.stageFrames).not.toBe(frames);
+		expect(stage.read().display).toBe('drawing');
 		expect(readStyleReads()).toBeGreaterThan(reads);
 
 		expect(() => stage.setPartTransform('floor', matrix.with(12, 1))).toThrow(RangeError);

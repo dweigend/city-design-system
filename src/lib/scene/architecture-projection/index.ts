@@ -100,5 +100,9 @@ export {
 	type SpecimenMassSlot
 } from './specimen-massing';
 
-/** Projects accepted body faces and the foundations below them. */
-export { projectBodyGeometry } from './body-geometry';
+export {
+	/** Projects accepted body faces and the foundations below them. */
+	projectBodyGeometry,
+	/** The material slot and boundary loops needed to project one face. */
+	type BodyProjectionFace
+} from './body-geometry';

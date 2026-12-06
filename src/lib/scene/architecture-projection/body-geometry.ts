@@ -9,11 +9,14 @@ import {
 } from '../../core/geometry';
 import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
-import type { BodyModelGeometry, TaggedBodyFace } from '../../world/architecture-graph';
+import type { TaggedBodyFace } from '../../world/architecture-graph';
 import type { Drawable, Surface } from '../surface';
 import { bodySurfaces } from './body-surfaces';
 
-function triangulate({ outerM, holesM }: TaggedBodyFace) {
+/** The material slot and boundary loops needed to project one face. */
+export type BodyProjectionFace = Pick<TaggedBodyFace, 'parent' | 'slot' | 'outerM' | 'holesM'>;
+
+function triangulate({ outerM, holesM }: BodyProjectionFace) {
 	const origin = outerM[0];
 	const normal = unitVector(readLoopAreaVector(outerM));
 	const u = unitVector(displacement(origin, outerM[1]));
@@ -32,12 +35,12 @@ type SurfaceMesh = { positions: number[]; indices: number[]; look: Surface };
 
 /** Projects the accepted boundary polygons directly, with no triangulation across pocket holes. */
 export function projectBodyGeometry(
-	geometry: BodyModelGeometry,
+	{ faces }: { readonly faces: readonly BodyProjectionFace[] },
 	foundations: readonly Part[]
 ): Drawable[] {
 	const drawings = new Map<string, SurfaceMesh>();
 	const stride = /* Exact arithmetic: XYZ components per vertex. */ 3;
-	for (const face of geometry.faces) {
+	for (const face of faces) {
 		const id = encodeKey([face.parent, face.slot]);
 		if (!Object.hasOwn(bodySurfaces, face.slot))
 			throw new RangeError(`Missing body surface slot ${face.slot}`);

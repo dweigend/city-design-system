@@ -16,6 +16,7 @@ type HeadlessStage = {
 	draw: () => void;
 	readPending: () => number;
 	readStyleReads: () => number;
+	setScheme: (scheme: string) => void;
 };
 
 export async function withHeadlessStage(
@@ -29,6 +30,7 @@ export async function withHeadlessStage(
 	const pending = new Map<number, FrameRequestCallback>();
 	let nextId = 1;
 	let styleReads = 0;
+	let schemeChanged: (() => void) | undefined;
 	const host = {
 		requestAnimationFrame(callback: FrameRequestCallback) {
 			const id = nextId++;
@@ -37,8 +39,13 @@ export async function withHeadlessStage(
 		},
 		cancelAnimationFrame: (id: number) => pending.delete(id),
 		MutationObserver: class {
-			observe() {}
-			disconnect() {}
+			constructor(private readonly changed: () => void) {}
+			observe(_target: Node, { attributeFilter }: MutationObserverInit) {
+				if (attributeFilter?.includes('data-scheme')) schemeChanged = this.changed;
+			}
+			disconnect() {
+				schemeChanged = undefined;
+			}
 		},
 		devicePixelRatio: /* Exact arithmetic: one device pixel per CSS pixel. */ 1,
 		getComputedStyle: () => ({
@@ -99,7 +106,11 @@ export async function withHeadlessStage(
 				callback(/* Exact arithmetic: fixed frame timestamp in tests. */ 0);
 			},
 			readPending: () => pending.size,
-			readStyleReads: () => styleReads
+			readStyleReads: () => styleReads,
+			setScheme(scheme) {
+				canvas.ownerDocument.documentElement.dataset.scheme = scheme;
+				schemeChanged?.();
+			}
 		});
 	} finally {
 		try {

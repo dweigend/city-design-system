@@ -150,14 +150,13 @@ test('discovers the real registry and stage modules', () => {
 	expect(rows.find(({ module }) => module === 'ui/file-picker')?.exampleDemo).toBe('/sandbox');
 	expect(rows.find(({ module }) => module === 'ui/scale-legend')?.exampleDemo).toBe('/city');
 });
-function inlineNames(text: string) {
-	return Array.from(text.matchAll(/`([a-z][a-z0-9-]*)`/g), ([, name]) => name);
-}
+const readDoc = (file: string) => Bun.file(resolve(import.meta.dir, '../docs', file)).text();
+
+const inlineNames = (text: string) =>
+	Array.from(text.matchAll(/`([a-z][a-z0-9-]*)`/g), ([, name]) => name);
 
 test('the typology lists every catalogued module exactly once with current counts', async () => {
-	const document = await Bun.file(
-		resolve(import.meta.dir, '../docs/standards/LIBRARY_TYPOLOGY.md')
-	).text();
+	const document = await readDoc('standards/LIBRARY_TYPOLOGY.md');
 	const inventory = document.split('\n## Place a New Capability')[0];
 	const table = inventory.split('\n').filter((line) => line.startsWith('|'));
 	const layers = inlineNames(table[0] ?? '');
@@ -182,19 +181,21 @@ test('the typology lists every catalogued module exactly once with current count
 		(layer) =>
 			`${catalogued.filter((module) => module.startsWith(`${layer}/`)).length} ${layer === 'ui' ? 'UI' : layer}`
 	);
-	const uiCount = counts.pop();
 	expect(inventory).toContain(
-		`The inventory covers ${catalogued.length} modules from \`bun run modules:catalogue\` (${counts.join(', ')}, and ${uiCount}).`
+		`The inventory covers ${catalogued.length} modules from \`bun run modules:catalogue\` (${counts.slice(0, -1).join(', ')}, and ${counts.at(-1)}).`
 	);
 });
 
 test('the handover operation rows cover the architecture pipeline registry', async () => {
-	const document = await Bun.file(
-		resolve(import.meta.dir, '../docs/development/sandbox-library-handover.md')
-	).text();
+	const document = await readDoc('development/sandbox-library-handover.md');
 	const operations = document.split('\n## Library operations\n')[1]?.split('\n## ')[0];
 	const table = operations?.split('\n').filter((line) => line.startsWith('|')) ?? [];
-	const ids = table.slice(2).flatMap((line) => inlineNames(line.split('|')[1]));
+	const tokens = table.slice(2).flatMap((line) => line.split('|')[1].split(','));
+	const ids = tokens.flatMap((token) => {
+		const cell = token.trim();
+		expect(cell).toMatch(/^(?:`[a-z][a-z0-9-]*`|`body-insert` \((?:sink|pierce)\))$/);
+		return inlineNames(cell);
+	});
 	// Sink and pierce share one registry ID and have separate acceptance links.
 	expect(ids.toSorted()).toEqual([...architecturePipelineRegistry.ids, 'body-insert'].toSorted());
 });
