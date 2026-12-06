@@ -133,6 +133,23 @@ function turn(a: Vec2, b: Vec2, c: Vec2): number {
 	return exactTurn(a, b, c);
 }
 
+export function isSimpleRingCounterclockwise(ring: readonly Vec2[]): boolean {
+	let corner = 0;
+	for (let i = 1; i < ring.length; i++) {
+		const [x, y] = ring[i];
+		const [leftX, leftY] = ring[corner];
+		if (x < leftX || (x === leftX && y < leftY)) corner = i;
+	}
+	// The lowest leftmost corner of a simple ring is strictly convex.
+	return (
+		turn(
+			ring[(corner + ring.length - 1) % ring.length],
+			ring[corner],
+			ring[(corner + 1) % ring.length]
+		) > 0
+	);
+}
+
 function inSegmentBounds(point: Vec2, a: Vec2, b: Vec2): boolean {
 	return (
 		point[0] >= Math.min(a[0], b[0]) &&
@@ -187,6 +204,29 @@ export function isPointInsideSimpleRing(point: Vec2, ring: readonly Vec2[]): boo
 		if (a[1] > point[1] === b[1] > point[1]) continue;
 		const side = turn(a, b, point);
 		if (b[1] > a[1] ? side > 0 : side < 0) inside = !inside;
+	}
+	return inside;
+}
+
+export function isSegmentMidpointInsideSimpleRing(
+	a: Vec2,
+	b: Vec2,
+	ring: readonly Vec2[]
+): boolean {
+	const { integers } = readDyadicIntegers([...a, ...b, ...ring.flat()]);
+	const [startX, startY, endX, endY, ...corners] = integers;
+	const x = startX + endX;
+	const y = startY + endY;
+	let inside = false;
+	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+		// Compare in half-units so that the midpoint and ring corners are all integers.
+		const ax = corners[2 * i] * 2n;
+		const ay = corners[2 * i + 1] * 2n;
+		const by = corners[2 * j + 1] * 2n;
+		if (ay > y === by > y) continue;
+		const bx = corners[2 * j] * 2n;
+		const side = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+		if (by > ay ? side > 0n : side < 0n) inside = !inside;
 	}
 	return inside;
 }

@@ -39,7 +39,9 @@ site bearing, which can rotate the crop. Vertical spacing belongs to the consumi
 
 `TerrainGrid.fromPolygons` accepts keyed CCW rings in meters, including simple concave
 rings. Rings close implicitly and the returned grid lies at Z = 0. Coincident XY corners
-share a vertex ID and complete reversed edges give reciprocal neighbors. A crossing,
+share the vertex ID of the corner in the smallest incident polygon ID. This ID uses the
+polygon ID and corner index, so moving a corner with the same incidence retains the
+vertex and edge IDs. Complete reversed edges give reciprocal neighbors. A crossing,
 overlap or partially shared edge invalidates the plan. Cells follow input order and use
 the supplied IDs. The scope includes the ordered input geometry and an optional caller
 namespace. Values are copied into a frozen grid.

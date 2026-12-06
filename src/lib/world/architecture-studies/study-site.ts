@@ -211,7 +211,9 @@ export function readStudySite(
 		rights:
 			site.rights ??
 			rights ??
-			(input.kind === 'subgrid' ? sharedRights : [[...site.parcelsByPlanCell.keys()]])
+			(input.kind === 'subgrid'
+				? sharedRights
+				: [[...new Set([...site.parcelsByPlanCell.values()].flat())]])
 	};
 }
 

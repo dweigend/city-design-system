@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { distance, measurePolygon, type Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
-import { TerrainGrid, terrainGridQuality, type TerrainGridOptions } from './index';
+import { planEdges, TerrainGrid, terrainGridQuality, type TerrainGridOptions } from './index';
 
 const options = {
 	seed: 1201,
@@ -119,6 +119,62 @@ test('caller polygons share exact vertex IDs and reversed edges in first occurre
 		[null, null, 'west']
 	]);
 	expectPlanIncidence(grid);
+});
+
+test('caller polygons accept exact positive winding when floating-point area cancels', () => {
+	const ring = [
+		[0, 0],
+		[100000000, 99999999],
+		[100000001, 100000000]
+	] as const;
+	expect(readRings(TerrainGrid.fromPolygons([{ id: 'thin-triangle', ring }]))).toEqual([[...ring]]);
+	expect(() =>
+		TerrainGrid.fromPolygons([{ id: 'thin-triangle', ring: ring.toReversed() }])
+	).toThrow('counterclockwise');
+});
+
+test('caller polygons weld adjacent rectangles even when their midpoint rounds to the seam', () => {
+	const grid = TerrainGrid.fromPolygons([
+		{
+			id: 'thin',
+			ring: [
+				[0.9999999999999999, 0],
+				[1, 0],
+				[1, 1],
+				[0.9999999999999999, 1]
+			]
+		},
+		{
+			id: 'wide',
+			ring: [
+				[1, 0],
+				[3, 0],
+				[3, 1],
+				[1, 1]
+			]
+		}
+	]);
+	expect(grid.vertices).toHaveLength(6);
+	expect(grid.cells.map(({ neighbors }) => neighbors)).toEqual([
+		[null, 'wide', null, null],
+		[null, null, null, 'thin']
+	]);
+});
+
+test('caller polygon vertex and edge IDs survive moving a shared corner', () => {
+	const moved = [4.1, 0.1] as const;
+	const before = TerrainGrid.fromPolygons([west, east]);
+	const after = TerrainGrid.fromPolygons([
+		{ ...west, ring: [west.ring[0], moved, west.ring[2], west.ring[3]] },
+		{ ...east, ring: [moved, east.ring[1], east.ring[2]] }
+	]);
+	expect(after.cells).toEqual(before.cells);
+	expect(after.vertices.map(({ id }) => id)).toEqual(before.vertices.map(({ id }) => id));
+	expect(planEdges(after).map(({ id }) => id)).toEqual(planEdges(before).map(({ id }) => id));
+	expect(after.vertices.find(({ id }) => id === before.cells[0].vertexIds[1])?.position).toEqual([
+		...moved,
+		0
+	]);
 });
 
 test('caller polygons allow concave rings and corner-only contact', () => {

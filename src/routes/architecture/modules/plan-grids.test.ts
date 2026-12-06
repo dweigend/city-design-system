@@ -64,6 +64,7 @@ test.each(['box', 'antiprism', 'bcc', 'hex-prism'] as const)(
 				lattice
 			);
 			expect(new Set([...site.parcelsByPlanCell.values()].flat())).toEqual(new Set(['site']));
+			expect(site.rights).toEqual([['site']]);
 			if (grid === 'cartesian' && lattice === 'box') {
 				const { corners } = site.columns[0];
 				expect(corners[1].position[0] - corners[0].position[0]).toBe(5);
@@ -73,6 +74,9 @@ test.each(['box', 'antiprism', 'bcc', 'hex-prism'] as const)(
 				);
 			}
 			const { space } = site;
+			expect(
+				space.cells.every(({ parcels }) => parcels.length === 1 && parcels[0] === 'site')
+			).toBe(true);
 			const provenance = new Map(
 				space.cells.map(({ id, planCells, parcels }) => [id, { planCells, parcels }])
 			);

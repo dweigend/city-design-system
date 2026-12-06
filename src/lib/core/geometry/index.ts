@@ -62,6 +62,12 @@ export {
 	isSegmentIntersection,
 	/** Tests containment in a simple ring of XY points. Use a segment test for points on its boundary. */
 	isPointInsideSimpleRing,
+	/** Tests containment of the exact midpoint of finite XY endpoints in a simple ring.
+	 * The midpoint must lie off the ring boundary. Does not mutate the inputs. */
+	isSegmentMidpointInsideSimpleRing,
+	/** Returns whether a validated simple ring has counterclockwise winding using a robust turn.
+	 * Does not mutate the ring. */
+	isSimpleRingCounterclockwise,
 	/** Tests an implicitly closed ring of finite XY points in meters, in either winding.
 	 * Permits straight runs. Rejects duplicate vertices, retraced edges and all intersections
 	 * except the shared ends of consecutive edges. Does not modify the input. */

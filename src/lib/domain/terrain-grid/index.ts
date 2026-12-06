@@ -521,7 +521,8 @@ export type {
 } from './polygons';
 
 /** Builds a detached flat plan in meters from simple CCW rings in input order. Exact shared
- * XY endpoints define vertices and reverse incidences define neighbors. A vertex may touch
+ * XY endpoints weld vertices. Vertex IDs come from their canonical polygon corner and
+ * reverse incidences define neighbors. A vertex may touch
  * another ring at a shared corner. Empty input, duplicate or empty IDs, invalid rings, crossings,
  * overlaps and partial seams throw RangeError. The result is deeply frozen and the inputs are
  * never mutated. An optional caller scope distinguishes plans with the same ordered geometry. */
@@ -532,7 +533,9 @@ function fromPolygons(polygons: readonly TerrainGridPolygon[], scope?: string): 
 		scope: encodeKey([
 			'terrain-polygons/1',
 			scope ?? null,
-			...candidates.map(({ id, corners }) => encodeKey([id, ...corners.map((corner) => corner.id)]))
+			...candidates.map(({ id, corners }) =>
+				encodeKey([id, ...corners.map(({ xy }) => encodeKey(xy))])
+			)
 		])
 	});
 	const datumZ = /* Exact arithmetic: elevation of the XY plane. */ 0;

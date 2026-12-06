@@ -1,10 +1,11 @@
 import {
-	isPointInsideSimpleRing,
+	isSegmentMidpointInsideSimpleRing,
 	isSegmentIntersection,
 	isSimpleRing,
-	measurePolygon,
+	isSimpleRingCounterclockwise,
 	type Vec2
 } from '../../core/geometry';
+import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import type { Candidate, Node } from './carrier';
 
@@ -42,8 +43,7 @@ function interiorEdge(edges: readonly Edge[], other: ReturnType<typeof readPolyg
 	const keys = new Set(other.edges.map(([a, b]) => encodeKey([b.id, a.id])));
 	return edges.some(([a, b]) => {
 		if (keys.has(encodeKey([a.id, b.id]))) return false;
-		const mid: Vec2 = [a.xy[0] / 2 + b.xy[0] / 2, a.xy[1] / 2 + b.xy[1] / 2];
-		return isPointInsideSimpleRing(mid, other.ring);
+		return isSegmentMidpointInsideSimpleRing(a.xy, b.xy, other.ring);
 	});
 }
 
@@ -65,13 +65,34 @@ function validateJoin(
 		throw new RangeError('Polygon interiors must not overlap');
 }
 
-function readPolygon({ id, ring }: TerrainGridPolygon) {
+function validateRing(ring: readonly Vec2[]) {
 	if (!Array.isArray(ring) || !isSimpleRing(ring))
 		throw new RangeError('Expected a simple polygon with finite, distinct corners');
-	const { area } = measurePolygon(ring);
-	if (!Number.isFinite(area) || area <= 0)
+	if (!isSimpleRingCounterclockwise(ring))
 		throw new RangeError('Expected a nondegenerate counterclockwise polygon');
-	const corners = ring.map(([x, y]): Node => ({ id: encodeKey([x, y]), xy: [x, y] }));
+}
+
+function weldCorners(polygons: readonly TerrainGridPolygon[]) {
+	const vertices = new Map<string, string>();
+	// The smallest incident polygon ID owns each vertex, independent of input order.
+	const ordered = polygons.toSorted((a, b) => {
+		if (a.id === b.id) return 0;
+		return a.id < b.id ? -1 : 1;
+	});
+	for (const { id, ring } of ordered) {
+		for (const [index, [x, y]] of ring.entries()) {
+			const key = encodeKey([x, y]);
+			if (!vertices.has(key)) vertices.set(key, encodeKey([id, index]));
+		}
+	}
+	return vertices;
+}
+
+function readPolygon({ id, ring }: TerrainGridPolygon, vertices: ReadonlyMap<string, string>) {
+	const corners = ring.map(([x, y]): Node => ({
+		id: required(vertices.get(encodeKey([x, y])), 'welded corner'),
+		xy: [x, y]
+	}));
 	return {
 		cell: { id, corners } satisfies Candidate,
 		ring,
@@ -84,12 +105,15 @@ export function readPolygonCandidates(polygons: readonly TerrainGridPolygon[]): 
 	if (!Array.isArray(polygons) || !polygons.length)
 		throw new RangeError('Expected at least one plan polygon');
 	const ids = new Set<string>();
-	const layout = Array.from(polygons, (polygon: TerrainGridPolygon) => {
+	const validated = Array.from(polygons, (polygon: TerrainGridPolygon) => {
 		if (!polygon || typeof polygon.id !== 'string' || !polygon.id || ids.has(polygon.id))
 			throw new RangeError('Expected unique nonempty polygon IDs');
 		ids.add(polygon.id);
-		return readPolygon(polygon);
+		validateRing(polygon.ring);
+		return polygon;
 	});
+	const vertices = weldCorners(validated);
+	const layout = validated.map((polygon) => readPolygon(polygon, vertices));
 	const sweep = [...layout].sort((a, b) => a.minX - b.minX);
 	for (const [index, first] of sweep.entries()) {
 		for (let j = index + 1; j < sweep.length; j++) {
