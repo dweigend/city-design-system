@@ -18,6 +18,7 @@ const configOwners = {
 	'lib/world/variant-acceptance': 'variant-acceptance',
 	'lib/domain/sandbox-document': 'sandbox-document',
 	'lib/core/geometry': 'geometry',
+	'lib/core/spatial-sampling': 'spatial-sampling',
 	'lib/core/dataflow': 'dataflow',
 	'lib/core/random': 'random',
 	'lib/core/params': 'inputs',
