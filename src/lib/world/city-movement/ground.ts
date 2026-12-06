@@ -78,6 +78,7 @@ function surveyBridge(
 }
 
 export type GroundCacheOptions = Readonly<{
+	revisionKey: string | undefined;
 	previous?: LaneCache;
 	terrainBounds?: readonly CityMovementBounds[];
 	bridges?: SurveyedBridges;
@@ -99,6 +100,7 @@ export function groundLanes(
 			site,
 			holdings.parcels,
 			holdings.linearToleranceM,
+			cacheOptions.revisionKey,
 			cacheOptions.previous,
 			cacheOptions.terrainBounds
 		);

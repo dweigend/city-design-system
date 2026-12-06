@@ -8,20 +8,18 @@ import {
 	type MovementLink,
 	type MovementNetwork
 } from '../../domain/movement-network';
-import { riverCityRecipe, type CityGrid, type CitySite, type PublicCrossing } from '../city-site';
-import { defaults } from '../../../config/city-movement';
-import { columnClearance, occupiedClearance } from './clearance';
 import {
-	groundLanes,
-	groundSurvey,
-	type CityMovementHoldings,
-	type GroundCacheOptions,
-	type SurveyedBridges
-} from './ground';
+	readCityParcels,
+	riverCityRecipe,
+	type CityGrid,
+	type CitySite,
+	type PublicCrossing
+} from '../city-site';
+import { defaults } from '../../../config/city-movement';
+import { groundSurvey, type CityMovementHoldings, type SurveyedBridges } from './ground';
 import type { CommittedBridgeDecks, CityMovementKind } from './links';
-import { addStationAccess } from './dock-access';
+import { composeMovement, type CityMovement, type CityMovementInput } from './movement';
 import { cityRail, type CityRailOptions } from './rail';
-import { stairSurvey } from './stairs';
 import type { CityMovementBounds, LaneCache } from './lane-cache';
 
 export {
@@ -93,26 +91,10 @@ export function readCityMovement(
 /** The lane and frontage inputs for movement, defaulting to the layout's city parcel plan. */
 export type { CityMovementHoldings } from './ground';
 
-/** Inputs in world meters. Keep supplied holdings, their geometry and the layout immutable. */
-export type CityMovementInput = Readonly<{
-	site: CitySite;
-	layout: CityGrid;
-	columns: readonly CityColumn[];
-	rail?: ReturnType<typeof readCityRail>;
-	occupied?: readonly RailObstacle[];
-	publicCrossing?: PublicCrossing;
-	committedBridges?: CommittedBridgeDecks;
-	holdings?: CityMovementHoldings;
-}>;
+export type { CityMovement, CityMovementInput } from './movement';
 
 /** Inclusive XY bounds of a terrain change, in world meters. */
 export type { CityMovementBounds } from './lane-cache';
-
-/** Ordered movement graph and portal IDs detached from the construction cache. */
-export type CityMovement = Readonly<{
-	network: MovementNetwork<CityMovementKind>;
-	portalNodeIds: ReadonlyMap<string, string>;
-}>;
 
 /** Builds a fresh network from the layout and optional holdings. Edge order and routing ties
  * follow the movement-network contract. Invalid graph input throws and inputs are left intact. */
@@ -135,14 +117,23 @@ export function createCityMovementSession(): Readonly<{
 	return {
 		read(input, terrainBounds) {
 			const { layout, site } = input;
+			const revision = site.terrainRevision?.();
+			const revisionKey = JSON.stringify(revision);
+			const holdings = input.holdings ?? readCityParcels(site, layout, revision ?? '');
 			const reusable = previous && matchesPlan(previous.layout, layout) ? previous : undefined;
 			const bridges =
-				reusable && matchesTerrain(reusable, site, terrainBounds) ? reusable.bridges : undefined;
-			const result = composeMovement(input, {
-				previous: reusable?.cache,
-				terrainBounds,
-				bridges
-			});
+				reusable && matchesTerrain(reusable, site, revisionKey, terrainBounds)
+					? reusable.bridges
+					: undefined;
+			const result = composeMovement(
+				{ ...input, holdings },
+				{
+					previous: reusable?.cache,
+					revisionKey,
+					terrainBounds,
+					bridges
+				}
+			);
 			const lanes = required(result.lanes, 'movement lane cache');
 			previous = {
 				layout,
@@ -171,56 +162,16 @@ function matchesPlan(a: CityGrid, b: CityGrid) {
 function matchesTerrain(
 	state: MovementSessionState,
 	site: CitySite,
+	revisionKey: string | undefined,
 	bounds?: readonly CityMovementBounds[]
 ) {
 	return (
 		!bounds?.length &&
 		state.cache.sampleGround === site.sampleGround &&
-		state.cache.revision === site.terrainRevision?.() &&
+		state.cache.revisionKey === revisionKey &&
 		state.surfaceUpper === site.readSurfaceUpperM &&
 		state.valley === site.valley
 	);
-}
-
-function composeMovement(
-	{
-		site,
-		layout,
-		columns,
-		rail,
-		occupied,
-		publicCrossing,
-		committedBridges,
-		holdings
-	}: CityMovementInput,
-	cacheOptions?: GroundCacheOptions
-) {
-	const { levelHeightM } = site.recipe ?? riverCityRecipe;
-	const ground = groundLanes(
-		site,
-		layout,
-		publicCrossing,
-		committedBridges,
-		holdings,
-		cacheOptions
-	);
-	const clearColumns = occupied
-		? occupiedClearance(() => occupied)
-		: columnClearance(columns, layout.datumZ, levelHeightM);
-	const stair = stairSurvey(site, ground.clear, clearColumns);
-	const nodes = new Map<string, MovementNode>();
-	for (const node of ground.nodes.values()) nodes.set(node.id, node);
-	for (const node of ground.frontage.values()) nodes.set(node.id, node);
-	if (rail)
-		addStationAccess(nodes, ground.links, rail.stations, layout.datumZ, levelHeightM, stair);
-	return {
-		movement: {
-			network: createMovementNetwork([...nodes.values()], ground.links),
-			portalNodeIds: ground.portalNodeIds
-		},
-		lanes: ground.cache,
-		bridges: ground.bridges
-	};
 }
 
 /** Adds accepted indoor routes and building spans to the existing public network.

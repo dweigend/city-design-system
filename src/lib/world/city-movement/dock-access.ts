@@ -1,8 +1,11 @@
 import { required } from '../../core/invariant';
 import type { MovementNode } from '../../domain/movement-network';
+import type { CitySite } from '../city-site';
+import type { occupiedClearance } from './clearance';
 import type { cityRail } from './rail';
 import type { stairSurvey } from './stairs';
-import { link, raised, support, type Link } from './links';
+import { link, raised, stationDockClear, support, type Link } from './links';
+import { readSurfaceBound } from './terrain-bound';
 
 export function addStationAccess(
 	nodes: Map<string, MovementNode>,
@@ -10,8 +13,10 @@ export function addStationAccess(
 	stations: NonNullable<ReturnType<typeof cityRail>>['stations'],
 	datumZ: number,
 	levelHeightM: number,
-	stair: ReturnType<typeof stairSurvey>
+	stair: ReturnType<typeof stairSurvey>,
+	{ site, clearColumns }: { site: CitySite; clearColumns: ReturnType<typeof occupiedClearance> }
 ) {
+	const readSpanUpperM = readSurfaceBound(site);
 	for (const station of stations) {
 		const approach = required(nodes.get(station.approachId), 'rail approach');
 		const z = station.position[2];
@@ -29,6 +34,7 @@ export function addStationAccess(
 			links.push(access);
 			continue;
 		}
+		if (!stationDockClear(top, platform, readSpanUpperM, clearColumns)) continue;
 		if (!nodes.has(top.id)) {
 			const access = stair('station-stair/' + station.id, approach, top);
 			if (!access) continue;

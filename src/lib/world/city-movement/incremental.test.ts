@@ -32,21 +32,32 @@ function square([x, y]: readonly number[], half: number): readonly Vec2[] {
 
 function editFrontages(holdings: CityMovementHoldings, share: number): CityMovementHoldings {
 	const count = Math.floor(holdings.lanes.length * share);
-	const laneIds = new Set(holdings.lanes.slice(0, count).map(({ id }) => id));
+	const portalLanes = new Set(holdings.portals.map(({ laneId }) => laneId));
+	const laneIds = new Set(
+		holdings.lanes
+			.filter(({ id }) => portalLanes.has(id))
+			.slice(0, count)
+			.map(({ id }) => id)
+	);
 	return {
 		...holdings,
-		lanes: holdings.lanes.map((lane) =>
-			laneIds.has(lane.id) ? { ...lane, widthM: lane.widthM + 0.125 } : lane
-		),
 		portals: holdings.portals.map((portal) => {
 			if (!laneIds.has(portal.laneId)) return portal;
 			const [a, b] = portal.points;
-			return { ...portal, points: [[a[0] + (b[0] - a[0]) / 8, a[1] + (b[1] - a[1]) / 8], b] };
+			const dx = (b[0] - a[0]) / 16;
+			const dy = (b[1] - a[1]) / 16;
+			return {
+				...portal,
+				points: [
+					[a[0] + dx, a[1] + dy],
+					[b[0] + dx, b[1] + dy]
+				]
+			};
 		})
 	};
 }
 
-test('replays edits to 1% and 10% of the lanes and their frontages with full-build parity', () => {
+test('moving only the portals on 1% and 10% of lanes updates their routes', () => {
 	const site = createCitySite(undefined, { seed: 1201 });
 	const layout = readCityGrid(site, 1800);
 	const holdings = readCityParcels(site, layout);
@@ -54,6 +65,19 @@ test('replays edits to 1% and 10% of the lanes and their frontages with full-bui
 	const session = createCityMovementSession();
 	const original = session.read(input);
 	const originalHash = fingerprint(original);
+	const firstEdit = editFrontages(holdings, 0.01);
+	const portal = required(
+		holdings.portals.find(
+			(portal, i) =>
+				firstEdit.portals[i] !== portal && original.portalNodeIds.get(portal.id) === portal.id
+		),
+		'connected portal in the edited lanes'
+	);
+	const lane = holdings.lanes.find(({ id }) => id === portal.laneId);
+	const from = 'ground/' + required(lane, 'portal lane').nodeIds[0];
+	const [[x, y], [u, v]] = portal.points;
+	const expectedX = (7 * x + 9 * u) / 16;
+	const expectedY = (7 * y + 9 * v) / 16;
 	expect(original.recomputedLaneCount).toBe(holdings.lanes.length);
 	let previousCount = 0;
 	for (const share of [0.01, 0.1, 0.01]) {
@@ -62,6 +86,13 @@ test('replays edits to 1% and 10% of the lanes and their frontages with full-bui
 		const count = Math.floor(holdings.lanes.length * share);
 		expect(fingerprint(result)).toBe(fingerprint(createCityMovement(edited)));
 		expect(result.recomputedLaneCount).toBe(Math.abs(count - previousCount));
+		expect(result.portalNodeIds.get(portal.id)).toBe(portal.id);
+		const route = required(result.network.readRoute(from, portal.id), 'edited frontage route');
+		const access = required(route.edges.at(-1), 'edited access edge');
+		expect(access.id).toBe('access/' + portal.id);
+		const [entryX, entryY] = required(access.points.at(-1), 'edited portal position');
+		expect(entryX).toBeCloseTo(expectedX, 10);
+		expect(entryY).toBeCloseTo(expectedY, 10);
 		previousCount = count;
 	}
 	expect(fingerprint(original)).toBe(originalHash);

@@ -211,8 +211,12 @@ function targetArea(citySizeM: number) {
 	);
 }
 
-function carrier(city: CitySite, variant: CityPlanVariant, seed: number) {
-	const revision = city.terrainRevision?.() ?? '';
+function carrier(
+	city: CitySite,
+	variant: CityPlanVariant,
+	seed: number,
+	revision = city.terrainRevision?.() ?? ''
+) {
 	return carriers(city, [variant, seed], revision, () => {
 		const station = Random.create({ seed }).derive('crossing-station').number({
 			min: -citySiteConfig.centerStationRangeM,
@@ -462,12 +466,19 @@ export type CityGrid = ReturnType<typeof readCityGrid>;
 
 /** Reads the addressed pedestrian network and planned holdings for a city growth selection.
  * Main lane paths describe the fixed full guides. The lane intervals and blocks are active.
- * Reuses the frozen holdings snapshot for growth selections issued by the current site carrier. */
+ * Reuses the frozen holdings snapshot for growth selections issued by the current site carrier.
+ * A caller composing one read may supply the terrain revision it already sampled. */
 export function readCityParcels(
 	city: CitySite,
-	layout: Pick<CityGrid, 'growth' | 'seed' | 'variant'> & Partial<Pick<CityGrid, 'plan' | 'grid'>>
+	layout: Pick<CityGrid, 'growth' | 'seed' | 'variant'> & Partial<Pick<CityGrid, 'plan' | 'grid'>>,
+	revision?: string | Key
 ) {
-	const { parcels, mainLanes, plan, parcelSelections } = carrier(city, layout.variant, layout.seed);
+	const { parcels, mainLanes, plan, parcelSelections } = carrier(
+		city,
+		layout.variant,
+		layout.seed,
+		revision
+	);
 	if (layout.growth.planScope !== plan.identity.scope)
 		throw new RangeError('City growth belongs to a different plan');
 	for (const grid of [layout.plan, layout.grid]) {

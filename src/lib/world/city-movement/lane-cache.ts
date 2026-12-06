@@ -33,7 +33,7 @@ export type LaneCache = {
 	parcels: readonly Parcel[];
 	linearToleranceM: number;
 	sampleGround: CitySite['sampleGround'];
-	revision: ReturnType<NonNullable<CitySite['terrainRevision']>> | undefined;
+	revisionKey: string | undefined;
 };
 
 type FrontageClearance = (a: Vec2, b: Vec2) => boolean;
@@ -154,14 +154,16 @@ export function createLaneCache(
 	site: CitySite,
 	parcels: readonly Parcel[],
 	linearToleranceM: number,
+	revisionKey: string | undefined,
 	previous?: LaneCache,
 	terrainBounds?: readonly CityMovementBounds[]
 ) {
-	const revision = site.terrainRevision?.();
 	const terrainChanged =
-		previous?.sampleGround !== site.sampleGround || previous?.revision !== revision;
+		previous?.sampleGround !== site.sampleGround || previous?.revisionKey !== revisionKey;
 	const reusable =
-		previous && previous.linearToleranceM === linearToleranceM && (!terrainChanged || terrainBounds)
+		previous &&
+		previous.linearToleranceM === linearToleranceM &&
+		(!terrainChanged || terrainBounds?.length)
 			? previous
 			: undefined;
 	const parcelChanges = reusable && changeIndex(changedOutlines(reusable.parcels, parcels));
@@ -172,7 +174,7 @@ export function createLaneCache(
 		parcels,
 		linearToleranceM,
 		sampleGround: site.sampleGround,
-		revision
+		revisionKey
 	};
 	let recomputedLaneCount = 0;
 	return {

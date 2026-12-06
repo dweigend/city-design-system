@@ -6,7 +6,8 @@ Lane tap addresses follow their incident portals. Lane sub-edges use the adjacen
 keys and bridges use the crossing path key. See the [address table](../sandbox-world/CONTRACT.md#local-addresses).
 Each lane edge keeps its reserved width in meters, hierarchy and walking surface.
 Main lanes and promenades cost less per meter. Stair costs take precedence over hierarchy.
-Stairs and station dock bearings require dry ground outside parcel interiors, alongside column clearance.
+Stairs require dry ground outside parcel interiors, alongside column clearance.
+Horizontal station docks check the full deck width against the terrain surface and occupied space.
 All routes use the shared movement query and its deterministic tie order.
 The example uses the first crossing in the fixed-seed city with two station catchments.
 
@@ -22,7 +23,8 @@ outline contributes both its former and current bounds.
 A terrain sampler must stay stable between reads, expose a terrain revision, or be accompanied
 by inclusive XY bounds for every changed sample since the last successful read. Passing bounds
 permits reuse outside those bounds even when replacing the sampler. A changed sampler or
-revision without bounds causes a full lane recomputation. Endpoint positions come from the
+revision without bounds causes a full lane recomputation. A session reads the revision once
+and compares its value for both the lane cache and selected bridge surveys. Endpoint positions come from the
 supplied layout. A terrain edit that changes the plan must also supply the edited layout.
 
 Every read assembles the current graph in plan order and rebuilds the routing index. A selected
