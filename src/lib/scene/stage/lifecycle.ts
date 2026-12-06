@@ -1,12 +1,12 @@
 import { defaults } from '../../../config/stage';
 import type { Vec2 } from '../../core/geometry';
 import { OrthographicCamera, Scene } from 'three/webgpu';
-import type { Drawable, Presentation, Viewport } from '../surface';
+import type { Display, Drawable, Presentation, Viewport } from '../surface';
 import { pickGround, readRay, type View, type ViewFit } from './camera';
 import { strokeMaterials } from './edges';
 import { createContent } from './content';
 import { createStageFrames } from './draw-frame';
-import type { Display } from './material';
+import { readPartTransform, type PartTransform } from './dissection';
 import { createStyle } from './style';
 import type { StageGpu } from './renderer';
 import { stageState } from './state';
@@ -61,6 +61,16 @@ export async function createStage(
 	let stale = false;
 	let fitChanged = false;
 	let shown: readonly Drawable[] = [];
+	let present: Presentation | undefined;
+	const partTransforms = new Map<string, NonNullable<Drawable['vertical']>>();
+
+	function withPartTransforms(drawables: readonly Drawable[]) {
+		if (!partTransforms.size) return drawables;
+		return drawables.map((drawable) => {
+			const vertical = partTransforms.get(drawable.id);
+			return vertical ? { ...drawable, vertical } : drawable;
+		});
+	}
 
 	function draw() {
 		stale = true;
@@ -91,7 +101,7 @@ export async function createStage(
 	const theme = new MutationObserver(draw);
 	theme.observe(canvas.ownerDocument.documentElement, {
 		attributes: true,
-		attributeFilter: ['data-theme']
+		attributeFilter: ['data-theme', 'data-scheme']
 	});
 	Object.assign(canvas.dataset, { stageAdapter: adapterName, stageHardware: String(hardware) });
 
@@ -99,10 +109,12 @@ export async function createStage(
 		/** Replaces the list, retaining geometry for unchanged IDs, shapes and stroke modes. */
 		show(drawables: readonly Drawable[], presentation?: Presentation) {
 			if (closing) return;
-			shown = drawables;
 			const start = performance.now();
-			frames.setPresentation(presentation);
 			const builds = content.show(drawables);
+			shown = drawables;
+			present = presentation;
+			partTransforms.clear();
+			frames.setPresentation(presentation);
 			if (builds)
 				canvas.dataset.stageMeshMs = (performance.now() - start).toFixed(
 					defaults.stageTimingDigits
@@ -110,6 +122,19 @@ export async function createStage(
 			state.show(drawables, builds);
 			draw();
 			if (flushOnShow) queueMicrotask(render);
+		},
+		/** Sets the displayed Z scale and offset of a shown part, retaining its geometry. */
+		setPartTransform(id: string, matrix: PartTransform) {
+			if (closing || !shown.some((drawable) => drawable.id === id)) return;
+			partTransforms.set(id, readPartTransform(matrix));
+			const presentation = present;
+			if (presentation)
+				frames.setPresentation((viewport) => withPartTransforms(presentation(viewport)));
+			else {
+				content.style(withPartTransforms(shown));
+				frames.setPresentation();
+			}
+			draw();
 		},
 		/** Runs `task` once at the start of each frame while it returns true, so budgeted work can
 		 * share the stage's frame loop. A new task replaces the previous one. */

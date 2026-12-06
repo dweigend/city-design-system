@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
+import { architecturePipelineRegistry } from '../src/lib/world/architecture-graph';
 import { buildModuleCatalogue } from './module-catalogue';
 import { readModuleCatalogue } from './read-module-catalogue';
 
@@ -149,6 +150,55 @@ test('discovers the real registry and stage modules', () => {
 	expect(rows.find(({ module }) => module === 'ui/file-picker')?.exampleDemo).toBe('/sandbox');
 	expect(rows.find(({ module }) => module === 'ui/scale-legend')?.exampleDemo).toBe('/city');
 });
+function inlineNames(text: string) {
+	return Array.from(text.matchAll(/`([a-z][a-z0-9-]*)`/g), ([, name]) => name);
+}
+
+test('the typology lists every catalogued module exactly once with current counts', async () => {
+	const document = await Bun.file(
+		resolve(import.meta.dir, '../docs/standards/LIBRARY_TYPOLOGY.md')
+	).text();
+	const inventory = document.split('\n## Place a New Capability')[0];
+	const table = inventory.split('\n').filter((line) => line.startsWith('|'));
+	const layers = inlineNames(table[0] ?? '');
+	expect(layers).toEqual(['core', 'domain', 'world', 'scene', 'ui']);
+	const modules = table.slice(2).flatMap((line) => {
+		const cells = line.split('|').slice(3, -1);
+		expect(cells).toHaveLength(layers.length);
+		return cells.flatMap((cell, index) =>
+			inlineNames(cell).map((name) => `${layers[index]}/${name}`)
+		);
+	});
+	const kit = inventory.match(/^\*\*Cross-cutting UI kit \((\d+) modules\)\.\*\* (.+)$/m);
+	if (!kit) throw new Error('Missing cross-cutting UI kit inventory');
+	const kitNames = inlineNames(kit[2]);
+	expect(Number(kit[1])).toBe(kitNames.length);
+	modules.push(...kitNames.map((name) => `ui/${name}`));
+
+	const catalogued = rows.map(({ module }) => module);
+	expect(modules.sort()).toEqual(catalogued.toSorted());
+
+	const counts = layers.map(
+		(layer) =>
+			`${catalogued.filter((module) => module.startsWith(`${layer}/`)).length} ${layer === 'ui' ? 'UI' : layer}`
+	);
+	const uiCount = counts.pop();
+	expect(inventory).toContain(
+		`The inventory covers ${catalogued.length} modules from \`bun run modules:catalogue\` (${counts.join(', ')}, and ${uiCount}).`
+	);
+});
+
+test('the handover operation rows cover the architecture pipeline registry', async () => {
+	const document = await Bun.file(
+		resolve(import.meta.dir, '../docs/development/sandbox-library-handover.md')
+	).text();
+	const operations = document.split('\n## Library operations\n')[1]?.split('\n## ')[0];
+	const table = operations?.split('\n').filter((line) => line.startsWith('|')) ?? [];
+	const ids = table.slice(2).flatMap((line) => inlineNames(line.split('|')[1]));
+	// Sink and pierce share one registry ID and have separate acceptance links.
+	expect(ids.toSorted()).toEqual([...architecturePipelineRegistry.ids, 'body-insert'].toSorted());
+});
+
 for (const { module, example, exampleCall } of rows) {
 	if (!example || !exampleCall) continue;
 	test(`module example: ${module}`, async () => {

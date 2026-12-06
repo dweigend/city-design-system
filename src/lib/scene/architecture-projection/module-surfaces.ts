@@ -1,57 +1,43 @@
 import type { PlaceableObject } from '../../core/object';
 import { defaults as spatialDefaults } from '../../../config/spatial-module-presentation';
-import { defaults, moduleSectionPalette } from '../../../config/architecture-study';
-import { resolveSurfaces, type Drawable, type SurfaceAssignment } from '../surface';
+import { defaults } from '../../../config/architecture-study';
+import type { ArchitecturePartState, ArchitectureSlot } from '../../world/architecture-graph';
+import { resolveSurfaces, type Drawable, type Surface } from '../surface';
+import { bodySurfaces } from './body-surfaces';
 
-const sectionStroke = {
-	color: moduleSectionPalette.edge,
-	width: defaults.sectionStrokePx,
-	opacity: defaults.sectionStrokeOpacity,
-	hidden: /* Exact arithmetic: an occluded section line has zero opacity. */ 0
+/** Sandbox palette, with white module bodies and orange joint collars (FORM-5). */
+export const moduleStudySurfaces = {
+	...bodySurfaces,
+	module: { ...bodySurfaces.module, color: '--model-white' },
+	collar: bodySurfaces.span
 } as const;
 
-/** Color and finish of the module-study slots: a white module body, a yellow selected body, a
- * red body without bearing, a clear cell offered for growth, an orange collar at every placed
- * joint (FORM-5), a cork gangway, a blue port picked as the first end and a red port that did
- * not fit. */
-export const moduleStudySurfaces = {
-	plinth: { color: moduleSectionPalette.grade, finish: 'matte', stroke: sectionStroke },
-	'upper-stratum': {
-		color: moduleSectionPalette.upper,
-		finish: 'matte',
-		preserveColor: true,
-		stroke: sectionStroke
-	},
-	'lower-stratum': {
-		color: moduleSectionPalette.lower,
-		finish: 'matte',
-		preserveColor: true,
-		stroke: sectionStroke
-	},
-	foundation: { color: moduleSectionPalette.foundation, finish: 'matte', preserveColor: true },
-	basement: { color: moduleSectionPalette.basement, finish: 'matte', preserveColor: true },
-	module: { color: '--model-white', finish: 'matte', preserveColor: true },
-	selected: { color: '--model-yellow', finish: 'matte', preserveColor: true },
+const stateSurfaces = {
+	selected: bodySurfaces.guest,
 	unsupported: { color: '--model-red', finish: 'matte', preserveColor: true },
 	ghost: { color: '--model-acrylic', finish: 'glass' },
-	collar: { color: '--model-orange', finish: 'matte', preserveColor: true },
-	gangway: { color: '--model-cork', finish: 'matte', preserveColor: true },
-	port: { color: '--model-blue', finish: 'matte', preserveColor: true },
 	rejected: { color: '--model-red', finish: 'matte', preserveColor: true }
-} as const satisfies SurfaceAssignment;
+} as const satisfies Record<ArchitecturePartState, Surface>;
 
-/** Paints the module-study object: its slots get their surfaces and growth cells stay faint. */
-export function projectModuleStudyParts(object: PlaceableObject): Drawable[] {
-	const opacity = new Map(
-		object.parts.flatMap(({ id, slot }) => {
-			if (slot === 'ghost') return [[id, defaults.moduleGhostOpacity] as const];
-			if (slot === 'plinth') return [[id, defaults.sectionFillOpacity] as const];
-			return [];
+/** Paints the module study's slots, then applies interactive and diagnostic surfaces by part ID. */
+export function projectModuleStudyParts(
+	object: PlaceableObject,
+	stateById?: ReadonlyMap<string, ArchitecturePartState>
+): Drawable[] {
+	const assignment = Object.fromEntries(
+		object.slots.map((slot) => {
+			if (!Object.hasOwn(moduleStudySurfaces, slot))
+				throw new RangeError(`Missing surface for slot "${slot}"`);
+			return [slot, moduleStudySurfaces[slot as ArchitectureSlot]];
 		})
 	);
-	return resolveSurfaces(object, moduleStudySurfaces).map((part) => {
-		const fillAlpha = opacity.get(part.id);
-		return fillAlpha === undefined ? part : { ...part, fillAlpha };
+	return resolveSurfaces(object, assignment).map((part, index) => {
+		const state = stateById?.get(part.id);
+		const painted = state ? { id: part.id, shape: part.shape, ...stateSurfaces[state] } : part;
+		if (state === 'ghost') return { ...painted, fillAlpha: defaults.moduleGhostOpacity };
+		if (object.parts[index].slot === 'plinth')
+			return { ...painted, fillAlpha: defaults.sectionFillOpacity };
+		return painted;
 	});
 }
 

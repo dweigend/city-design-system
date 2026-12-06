@@ -36,7 +36,7 @@ export function boxFaces(body: string, box: Box): TaggedBodyFace[] {
 	return sides.map((face) => ({
 		id: { body, face },
 		source: { body, face },
-		slot: 'wall',
+		slot: 'module',
 		role: 'exterior',
 		parent: body,
 		frame: 'world',
@@ -76,7 +76,7 @@ export function specimen(
 	const graph = createMemberGraph({ joints, members: [] });
 	return {
 		geometry: {
-			slots: ['wall'],
+			slots: ['module'],
 			faces,
 			openings,
 			ports: [],

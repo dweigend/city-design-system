@@ -218,7 +218,8 @@ test('an imported wire between different kinds is reported on that wire', () => 
 });
 
 test('the stage projects graph attachments beyond the module bodies', () => {
-	const face = (role: BodyModelGeometry['faces'][number]['role'], slot: string) => ({
+	type Face = BodyModelGeometry['faces'][number];
+	const face = (role: Face['role'], slot: Face['slot']): Face => ({
 		id: { body: 'b', face: role },
 		slot,
 		role,
@@ -233,7 +234,7 @@ test('the stage projects graph attachments beyond the module bodies', () => {
 		] as const,
 		holesM: []
 	});
-	const geometry = {
+	const geometry: BodyModelGeometry = {
 		slots: ['module', 'shell'],
 		faces: [face('exterior', 'module'), face('shell', 'shell')],
 		ports: [],
@@ -241,7 +242,7 @@ test('the stage projects graph attachments beyond the module bodies', () => {
 		openings: [],
 		datums: [],
 		links: []
-	} as unknown as BodyModelGeometry;
+	};
 	const drawn = projectStudyAttachments({ geometry });
 	expect(drawn.map(({ id }) => id)).toEqual(['["b","shell"]']);
 	expect(

@@ -21,24 +21,13 @@ import { readLoopCenter, type AddressSpace } from '../../../lib/domain/address-s
 import type { FittedConnection } from '../../../lib/domain/module-connection';
 import { type BodyPatch, type ModuleBody, type PortRole } from '../../../lib/domain/module-body';
 
-/** Geometry slots of the study; scene-side surfaces assign color and material. */
-export const moduleSlots = [
-	'plinth',
-	'upper-stratum',
-	'lower-stratum',
-	'foundation',
-	'basement',
-	'module',
-	'selected',
-	'unsupported',
-	'ghost',
-	'collar',
-	'gangway',
-	'port',
-	'rejected'
-] as const;
+import {
+	architectureSlots,
+	type ArchitecturePartState,
+	type ArchitectureSlot
+} from '../../../lib/world/architecture-graph';
 
-type Slot = (typeof moduleSlots)[number];
+type StudyPart = Part & { slot: ArchitectureSlot; state?: ArchitecturePartState };
 type Mesh = { positions: number[]; indices: number[] };
 
 /** Appends a fan over a convex loop wound outward. */
@@ -112,10 +101,16 @@ export function connectorMesh(from: readonly Vec3[], to: readonly Vec3[]): Mesh 
 	);
 }
 
-const meshPart = (id: string, slot: Slot, { positions, indices }: Mesh): Part => ({
+const meshPart = (
+	id: string,
+	slot: ArchitectureSlot,
+	{ positions, indices }: Mesh,
+	state?: ArchitecturePartState
+): StudyPart => ({
 	id,
 	slot,
-	shape: { kind: 'mesh', positions, indices }
+	shape: { kind: 'mesh', positions, indices },
+	state
 });
 
 /** What the study object shows: parcels, bodies by state, growth cells, connections and port
@@ -135,9 +130,9 @@ export type StudyScene = Readonly<{
 	rejected?: ObjectPort<PortRole>;
 }>;
 
-function bodySlot(scene: StudyScene, id: string): Slot {
+function bodyState(scene: StudyScene, id: string): ArchitecturePartState | undefined {
 	if (scene.unsupported.has(id)) return 'unsupported';
-	return id === scene.selected ? 'selected' : 'module';
+	return id === scene.selected ? 'selected' : undefined;
 }
 
 /** The ground block under the study: plinth and two soil strata, cut to the occupied bodies plus
@@ -151,9 +146,9 @@ export function readGroundSection(
 	);
 	const seamZ = bearingZ - defaults.bearingStratumDepthM;
 	const bands = [
-		['plinth', bearingZ, scene.datumZ],
-		['upper-stratum', seamZ, bearingZ],
-		['lower-stratum', seamZ - defaults.lowerStratumDepthM, seamZ]
+		['plinth', 'plinth', bearingZ, scene.datumZ],
+		['stratum-upper', 'upper-stratum', seamZ, bearingZ],
+		['stratum-lower', 'lower-stratum', seamZ - defaults.lowerStratumDepthM, seamZ]
 	] as const;
 	const occupied = scene.focusGround
 		? bounds(scene.bodies.flatMap(({ patches }) => patches.flatMap(({ loop }) => loop)))
@@ -171,8 +166,8 @@ export function readGroundSection(
 					Math.min(Math.max(...y), occupied.max[1] + margin)
 				)
 			: ring;
-		return bands.map(([slot, base, top]): Part => ({
-			id: `${slot}/${id}`,
+		return bands.map(([slot, idPrefix, base, top]): StudyPart => ({
+			id: `${idPrefix}/${id}`,
 			slot,
 			shape: { kind: 'prism', polygon, base, top }
 		}));
@@ -194,7 +189,9 @@ function bodyParts(scene: StudyScene, { id, patches }: ModuleBody) {
 	for (const patch of patches)
 		((scene.space.cell(patch.cell)?.depth ?? 0) > 0 ? below : above).push(patch);
 	return [
-		...(above.length ? [meshPart(`module/${id}`, bodySlot(scene, id), bodyMesh(above))] : []),
+		...(above.length
+			? [meshPart(`module/${id}`, 'module', bodyMesh(above), bodyState(scene, id))]
+			: []),
 		...(below.length ? [meshPart(`basement/${id}`, 'basement', bodyMesh(below))] : [])
 	];
 }
@@ -229,11 +226,13 @@ export function seatStudyBodies(
 
 /** Soil strata, founded module bodies, growth cells, connections and port markers. */
 export function createStudyObject(scene: StudyScene) {
-	const parts: Part[] = [
+	const parts: (Part & { state?: ArchitecturePartState })[] = [
 		...readGroundSection(scene),
 		...scene.foundations,
 		...scene.bodies.flatMap((body) => bodyParts(scene, body)),
-		...scene.growth.map((patches, i) => meshPart(`ghost/${i}`, 'ghost', bodyMesh(patches))),
+		...scene.growth.map((patches, i) =>
+			meshPart(`ghost/${i}`, 'module', bodyMesh(patches), 'ghost')
+		),
 		...scene.connections.map(({ spec, fit }) =>
 			meshPart(
 				spec.id,
@@ -242,13 +241,15 @@ export function createStudyObject(scene: StudyScene) {
 			)
 		),
 		...(scene.picked ? [meshPart('port/picked', 'port', portMarker(scene.picked))] : []),
-		...(scene.rejected ? [meshPart('port/rejected', 'rejected', portMarker(scene.rejected))] : [])
+		...(scene.rejected
+			? [meshPart('port/rejected', 'port', portMarker(scene.rejected), 'rejected')]
+			: [])
 	];
 	const xs = scene.parcels.flatMap(({ corners }) => corners.map(({ position: [x] }) => x));
 	const ys = scene.parcels.flatMap(({ corners }) => corners.map(({ position: [, y] }) => y));
-	return PlaceableObject.create({
+	const object = PlaceableObject.create({
 		id: 'module-study',
-		slots: moduleSlots,
+		slots: architectureSlots,
 		parts,
 		footprint: {
 			width: Math.max(...xs) - Math.min(...xs),
@@ -256,4 +257,8 @@ export function createStudyObject(scene: StudyScene) {
 		},
 		anchors: []
 	});
+	const stateById = new Map(
+		parts.flatMap(({ id, state }) => (state === undefined ? [] : [[id, state] as const]))
+	);
+	return { object, stateById };
 }

@@ -1,3 +1,4 @@
+import type { ArchitectureSlot } from './slots';
 import type { ResolvedSpanSupport } from './span-supports';
 import type { GraphNode } from '../../core/dataflow';
 import type { Vec3 } from '../../core/geometry';
@@ -36,7 +37,7 @@ export type BodyModelNode = {
 /** One measured planar surface in world metres with ordered outer and hole loops. */
 export type TaggedBodyFace = Readonly<{
 	id: BodyFaceRef;
-	slot: string;
+	slot: ArchitectureSlot;
 	role: 'exterior' | 'pocket' | 'reveal' | 'joint' | 'collar' | 'shell' | 'span' | 'support';
 	parent: string;
 	frame: string;
@@ -70,7 +71,7 @@ export type BodyPierceEvidence = Readonly<{
 
 /** Headless geometry and design references consumed by projections and acceptance checks. */
 export type BodyModelGeometry = Readonly<{
-	slots: readonly string[];
+	slots: readonly ArchitectureSlot[];
 	faces: readonly TaggedBodyFace[];
 	ports: readonly ModulePort[];
 	cutPorts: readonly CutPortRecord[];

@@ -43,3 +43,30 @@ export function sectionMask(plane: Node<'vec4'>) {
 export function individualSectionMask() {
 	return sectionMask(reference('userData.stageSection', 'vec4', null));
 }
+
+/** Column-major 4×4 matrix with identity XY and an affine transform along Z. */
+export type PartTransform = ArrayLike<number>;
+
+const verticalIdentity = /* Exact arithmetic: column-major 4×4 identity matrix. */ [
+	1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1
+] as const;
+
+export function readPartTransform(matrix: PartTransform): NonNullable<Drawable['vertical']> {
+	const scaleIndex = /* Exact arithmetic: third column, Z component. */ 10;
+	const offsetIndex = /* Exact arithmetic: fourth column, Z component. */ 14;
+	const scale = matrix[scaleIndex];
+	const offset = matrix[offsetIndex];
+	if (
+		matrix.length !== verticalIdentity.length ||
+		!Number.isFinite(Math.fround(scale)) ||
+		Math.fround(scale) === 0 ||
+		!Number.isFinite(Math.fround(offset)) ||
+		verticalIdentity.some(
+			(value, index) => index !== scaleIndex && index !== offsetIndex && matrix[index] !== value
+		)
+	)
+		throw new RangeError(
+			'Stage part transforms require identity XY and a finite affine Z transform'
+		);
+	return { scale, pivot: /* Exact arithmetic: the matrix scales about the origin. */ 0, offset };
+}

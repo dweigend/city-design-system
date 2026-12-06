@@ -1,10 +1,10 @@
 import { defaults } from '../../../config/stage';
 import { Color, type Scene } from 'three/webgpu';
-import type { Drawable } from '../surface';
+import type { Display, Drawable } from '../surface';
 import type { createContent } from './content';
 import { verticalTransform } from './dissection';
 import type { strokeMaterials } from './edges';
-import { readColors, readDisplay, readStagePresentation, type Display } from './material';
+import { readColors, readDisplay, readStagePresentation } from './material';
 import type { drawingPalette } from './tone';
 
 export function createStyle(
@@ -18,14 +18,16 @@ export function createStyle(
 	let colors: ReturnType<typeof readColors>;
 	let css: CSSStyleDeclaration;
 	let previousDark: boolean | undefined;
+	let previousScheme: string | undefined;
 	let previousDisplay: Display | undefined;
 	const tint = new Color();
-	return (display: Display, dark: boolean) => {
-		const themeChanged = previousDark !== dark;
+	return (display: Display, dark: boolean, scheme?: string) => {
+		const themeChanged = previousDark !== dark || previousScheme !== scheme;
 		if (themeChanged) {
 			css = getComputedStyle(canvas);
 			colors = readColors(css, canvas.ownerDocument);
 			previousDark = dark;
+			previousScheme = scheme;
 		}
 		const changed = themeChanged || previousDisplay !== display;
 		previousDisplay = display;

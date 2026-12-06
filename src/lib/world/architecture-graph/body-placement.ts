@@ -1,3 +1,4 @@
+import type { ArchitectureSlot } from './slots';
 import { readBodyMaterials } from './body-materials';
 import { readPlacementConflict } from './placement-clearance';
 import { bodyKeys, type BodyOperation } from './body-access';
@@ -171,10 +172,13 @@ export const bodyPlacementOp = {
 	}
 } satisfies BodyOperation<BodyState, BodyState, PlacementParams>;
 
-const bodySlot = 'module';
+const bodySlot = 'module' satisfies ArchitectureSlot;
 
-const guestSlot = 'guest';
-const shellSlots = { plate: 'shell', coping: 'coping', collar: 'collar' } as const;
+const guestSlot = 'guest' satisfies ArchitectureSlot;
+const shellSlots = { plate: 'shell', coping: 'coping', collar: 'collar' } as const satisfies Record<
+	ResolvedShell['geometry']['pieces'][number]['kind'],
+	ArchitectureSlot
+>;
 
 /** Exposed shell faces. A cut plate face keeps its source and names its cuts; collar faces
  * carry the opening they frame. */
@@ -202,7 +206,7 @@ function readShellFaces(shells: readonly ResolvedShell[]): TaggedBodyFace[] {
 		)
 	);
 }
-const pocketSlot = 'pocket';
+const pocketSlot = 'pocket' satisfies ArchitectureSlot;
 
 function tagLoft(
 	{ body, facesM }: NonNullable<BodyModelGeometry['spanSolids']>[number],
@@ -276,16 +280,15 @@ function readGeometry(state: BodyState): BodyModelGeometry {
 	});
 	const supports = readAllSupports(state);
 	const spanSolids = spans?.flatMap(({ material }) => material) ?? [];
+	const slots: ArchitectureSlot[] = [bodySlot];
+	if (sinks || pierces) slots.push(guestSlot);
+	if (sinkMaterials?.length) slots.push(pocketSlot);
+	if (spanSolids.length) slots.push('span');
+	if (supports.length) slots.push('support');
+	if (shells?.length) slots.push('shell', 'coping');
+	if (shells?.some(({ geometry }) => geometry.openings.length)) slots.push('collar');
 	return {
-		slots: [
-			bodySlot,
-			...(sinks || pierces ? [guestSlot] : []),
-			...(sinkMaterials?.length ? [pocketSlot] : []),
-			...(spanSolids.length ? ['span'] : []),
-			...(supports.length ? ['support'] : []),
-			...(shells?.length ? ['shell', 'coping'] : []),
-			...(shells?.some(({ geometry }) => geometry.openings.length) ? ['collar'] : [])
-		],
+		slots,
 		faces: [
 			...faces,
 			...readShellFaces(shells ?? []),

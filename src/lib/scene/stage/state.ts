@@ -1,6 +1,6 @@
-import type { Drawable } from '../surface';
+import type { Display, Drawable } from '../surface';
 import { readView, type View } from './camera';
-import { readDisplay, type Display } from './material';
+import { readDisplay } from './material';
 
 export function stageState(hardware: boolean, adapterName: string) {
 	let view: View = 'iso';

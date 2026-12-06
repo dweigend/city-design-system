@@ -56,6 +56,7 @@ export function createStageFrames({
 		| {
 				display: ReturnType<typeof state.read>['display'];
 				dark: boolean;
+				scheme?: string;
 				ground: ReturnType<typeof createContent>['ground'];
 		  }
 		| undefined;
@@ -91,10 +92,16 @@ export function createStageFrames({
 		updatePresentation(width, looked, fitting.widthPx);
 		const year = content.prepareYear();
 		const ground = content.ground;
-		const dark = canvas.ownerDocument.documentElement.dataset.theme === 'dark';
-		if (styled?.display !== display || styled.dark !== dark || styled.ground !== ground) {
-			styleContent(display, dark);
-			styled = { display, dark, ground };
+		const { theme, scheme } = canvas.ownerDocument.documentElement.dataset;
+		const dark = theme === 'dark';
+		if (
+			styled?.display !== display ||
+			styled.dark !== dark ||
+			styled.scheme !== scheme ||
+			styled.ground !== ground
+		) {
+			styleContent(display, dark, scheme);
+			styled = { display, dark, scheme, ground };
 		}
 		const clipping = content.clippingBounds;
 		const { center, eye, up, halfWidth, halfHeight, near, far } =

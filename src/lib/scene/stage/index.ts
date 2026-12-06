@@ -39,11 +39,16 @@ export type {
 } from '../surface';
 
 /** Surface displays for the same geometry. */
-export type { Display } from './material';
+export type { Display } from '../surface';
+/** Column-major matrix supported by setPartTransform. */
+export type { PartTransform } from './dissection';
 /** Returns the fixed house, resolved surfaces and metric extents for a stage. */
 export { stageExample } from './stage-example';
 
-function create(options: StageOptions) {
+/** The stage instance, including show, display and part-transform controls. */
+export type StageInstance = Awaited<ReturnType<typeof createStage>>;
+
+function create(options: StageOptions): Promise<StageInstance> {
 	return createStage(options, openRenderer);
 }
 

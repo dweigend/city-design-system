@@ -11,9 +11,7 @@ import { modelGrain, pencilStroke } from '../material';
 import type { PlaceableObject } from '../../core/object';
 import { resolveSurfaces, type Drawable, type Surface, type SurfaceAssignment } from './surfaces';
 
-/** The two surface displays: authored material colours, or the grey see-through bodies of the
- * transparency mode (COLOR-8). */
-export type MaterialDisplay = 'normal' | 'transparency';
+import type { Display, MaterialDisplay } from './display';
 
 /** A model material: a family and, for a tinted family, its tone. */
 export type ModelMaterial = Readonly<{ family: Family; tone?: ModelTone }>;
@@ -61,6 +59,7 @@ function normalRow(family: Family, tone: ModelTone | undefined): Row {
 
 /** Transparency: every family turns to the neutral stock veil, so infrastructure carries colour. */
 const stock = (color: `--${string}`): Surface => ({ ...matte(color), preserveColor: true });
+const modelDisplays = ['normal', 'transparency'] as const satisfies readonly Display[];
 const veil: Row = { face: stock('--stock-veil'), mark: stock('--stock-line') };
 
 /** The pencil level: paper fill with graphite hatching and joint lines (COLOR-5). */
@@ -89,7 +88,7 @@ export function readMaterialSurface(
 	display: MaterialDisplay,
 	tone?: ModelTone
 ): Surface {
-	if (display !== 'normal' && display !== 'transparency')
+	if (!modelDisplays.includes(display))
 		throw new RangeError(`Unknown display "${String(display)}"`);
 	if (!readFamily(family).slots.includes(slot))
 		throw new RangeError(`No surface for ${family} slot "${slot}"`);

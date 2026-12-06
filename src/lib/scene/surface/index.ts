@@ -61,8 +61,6 @@ export {
 	readMaterialSurface,
 	/** Reads a flat matte body surface with optional grain in the family tone (MAT-7). */
 	readModelSurface,
-	/** Authored material colors or translucent gray bodies (COLOR-8). */
-	type MaterialDisplay,
 	/** Registered material family and optional tone for tinted families. */
 	type ModelMaterial,
 	/** One tone of the model palette. */
@@ -81,3 +79,10 @@ export type {
 	/** Calculates the appearance of existing geometry for a fitted viewport. */
 	Presentation
 } from './surfaces';
+
+export type {
+	/** Shared display modes for the same geometry. */
+	Display,
+	/** Authored material colors or translucent gray bodies (COLOR-8). */
+	MaterialDisplay
+} from './display';

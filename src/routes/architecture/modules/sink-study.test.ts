@@ -150,7 +150,7 @@ test('presence detects a reintroduced interior contact face at zero joint', () =
 						source: id,
 						parent: guest,
 						frame: 'world',
-						slot: 'guest',
+						slot: 'guest' as const,
 						role: 'exterior' as const,
 						opening: null,
 						outerM: floor,

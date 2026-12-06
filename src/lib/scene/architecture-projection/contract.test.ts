@@ -1,8 +1,9 @@
 import { defaults } from '../../../config/architecture-study';
-import { objectPortVersion } from '../../core/object';
+import { objectPortVersion, PlaceableObject } from '../../core/object';
+import { architectureSlots } from '../../world/architecture-graph';
 import { expect, test } from 'bun:test';
 import { example } from './example';
-import { moduleStudySurfaces, projectSpecimenMassing } from './index';
+import { moduleStudySurfaces, projectModuleStudyParts, projectSpecimenMassing } from './index';
 
 test('the supported span projects both hosts and one attached room', () => {
 	const { drawables, measurements } = example();
@@ -11,24 +12,39 @@ test('the supported span projects both hosts and one attached room', () => {
 	expect(measurements.find(({ id }) => id === 'plug-in-rooms')?.value).toBe(1);
 });
 
-test('the module study paints every slot with a model material token', () => {
-	const slots = Object.entries(moduleStudySurfaces);
-	expect(slots.map(([slot]) => slot)).toEqual([
-		'plinth',
-		'upper-stratum',
-		'lower-stratum',
-		'foundation',
-		'basement',
-		'module',
-		'selected',
-		'unsupported',
-		'ghost',
-		'collar',
-		'gangway',
-		'port',
-		'rejected'
+test('the module study keeps interactive states separate from material slots', () => {
+	expect(Object.keys(moduleStudySurfaces)).toEqual([...architectureSlots]);
+	const shape = { kind: 'box', center: [0, 0, 0], size: [1, 1, 1], rotation: 0 } as const;
+	const object = PlaceableObject.create({
+		id: 'study',
+		slots: ['module', 'port'],
+		parts: [
+			{ id: 'plain', slot: 'module', shape },
+			{ id: 'selected', slot: 'module', shape },
+			{ id: 'unsupported', slot: 'module', shape },
+			{ id: 'ghost', slot: 'module', shape },
+			{ id: 'rejected', slot: 'port', shape }
+		],
+		footprint: { width: 1, depth: 1 },
+		anchors: []
+	});
+	const parts = projectModuleStudyParts(
+		object,
+		new Map([
+			['selected', 'selected'],
+			['unsupported', 'unsupported'],
+			['ghost', 'ghost'],
+			['rejected', 'rejected']
+		])
+	);
+	expect(parts.map(({ color }) => color)).toEqual([
+		'--model-white',
+		'--model-yellow',
+		'--model-red',
+		'--model-acrylic',
+		'--model-red'
 	]);
-	expect(slots.every(([, { color }]) => color.startsWith('--model-'))).toBe(true);
+	expect(parts[3]).toMatchObject({ finish: 'glass', fillAlpha: defaults.moduleGhostOpacity });
 });
 
 test('crown cladding projects finite indexed faces in three dimensions', () => {

@@ -19,7 +19,7 @@ import {
 } from 'three/tsl';
 import { createCatalog } from '../../core/catalog';
 import { readDisplayPresentation } from '../focus';
-import type { Finish, TerrainField } from '../surface';
+import type { Display, Finish, TerrainField } from '../surface';
 import { projectTerrainField } from './field';
 import { objectHatching } from './hatching';
 import { flatTolerance, graphite, grain, levels, sun, type drawingPalette } from './tone';
@@ -44,22 +44,20 @@ const finishes = createCatalog({
 const displays = createCatalog({
 	rows: [
 		{ id: 'normal', presentation: readDisplayPresentation('full') },
+		{ id: 'drawing', presentation: readDisplayPresentation('pencil') },
 		{ id: 'transparency', presentation: readDisplayPresentation('transparent') }
 	] as const,
 	missingError: (id) => new RangeError(`Unknown stage display "${id}"`)
 });
 
-export type Display = (typeof displays.ids)[number];
-
 export function readStagePresentation(display: Display) {
 	return displays.get(display).presentation;
 }
 
+const solid = (finish: Finish) => ({ opacity: finishes.get(finish).opacity, paper: false });
 const displayStyles = {
-	solid: (finish: Finish) => ({
-		opacity: finishes.get(finish).opacity,
-		paper: false
-	}),
+	solid,
+	pencil: solid,
 	ghost: (finish: Finish, hull: number) => ({ opacity: finish === 'line' ? 0 : hull, paper: true })
 };
 

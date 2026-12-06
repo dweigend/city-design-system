@@ -229,3 +229,12 @@ export {
 	/** Property names and array offsets for reaching a parameter. */
 	type Path
 } from './parameter-fields';
+
+export {
+	/** Ordered material slots shared by architecture geometry and scene projections. */
+	architectureSlots,
+	/** One material slot on architecture geometry. */
+	type ArchitectureSlot,
+	/** Interactive and diagnostic tags that can override a part's surface. */
+	type ArchitecturePartState
+} from './slots';

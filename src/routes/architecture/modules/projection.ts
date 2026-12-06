@@ -302,7 +302,7 @@ export function projectStudy(
 	const outlineGrowth = spatial || view.generated;
 	const ports = view.picked || view.rejected ? readPortIndex(study.bodies) : undefined;
 	const port = (ref?: PortRef) => (ref ? ports?.get(readPortKey(ref)) : undefined);
-	const object = createStudyObject({
+	const { object, stateById } = createStudyObject({
 		parcels: site.parcels,
 		space: site.space,
 		datumZ: site.lattice.datumZ,
@@ -319,7 +319,7 @@ export function projectStudy(
 	const detail = spatial ? 'spatial' : undefined;
 	const parts = [
 		...projectStudyFrame(study, view, detail),
-		...projectModuleStudyParts(object),
+		...projectModuleStudyParts(object, stateById),
 		...projectStudyAttachments(run, study.bodies)
 	];
 	if (outlineGrowth) {

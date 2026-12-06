@@ -10,25 +10,8 @@ import {
 import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import type { BodyModelGeometry, TaggedBodyFace } from '../../world/architecture-graph';
-import type { Drawable, Surface, SurfaceAssignment } from '../surface';
-import { moduleStudySurfaces } from './module-surfaces';
-
-const surfaces = {
-	span: { color: '--model-orange', finish: 'matte', preserveColor: true },
-	// A support reads as one built pier with its footing, in the footing's material (#267).
-	support: moduleStudySurfaces.foundation,
-	module: { color: '--model-pink', finish: 'matte', preserveColor: true },
-	guest: { color: '--model-yellow', finish: 'matte', preserveColor: true },
-	pocket: { color: '--cobalt-900', finish: 'matte', preserveColor: true },
-	shell: {
-		color: '--model-acrylic',
-		finish: 'glass',
-		opacity: '--alpha-acrylic',
-		preserveColor: true
-	},
-	coping: { color: '--model-acrylic', finish: 'matte', preserveColor: true },
-	collar: { color: '--model-acrylic', finish: 'matte', preserveColor: true }
-} as const satisfies SurfaceAssignment;
+import type { Drawable, Surface } from '../surface';
+import { bodySurfaces } from './body-surfaces';
 
 function triangulate({ outerM, holesM }: TaggedBodyFace) {
 	const origin = outerM[0];
@@ -45,19 +28,21 @@ function triangulate({ outerM, holesM }: TaggedBodyFace) {
 	);
 }
 
+type SurfaceMesh = { positions: number[]; indices: number[]; look: Surface };
+
 /** Projects the accepted boundary polygons directly, with no triangulation across pocket holes. */
 export function projectBodyGeometry(
 	geometry: BodyModelGeometry,
 	foundations: readonly Part[]
 ): Drawable[] {
-	const drawings = new Map<string, { positions: number[]; indices: number[]; look: Surface }>();
+	const drawings = new Map<string, SurfaceMesh>();
 	const stride = /* Exact arithmetic: XYZ components per vertex. */ 3;
-	const slots: SurfaceAssignment = surfaces;
 	for (const face of geometry.faces) {
 		const id = encodeKey([face.parent, face.slot]);
-		const look = slots[face.slot];
-		if (!look) throw new RangeError(`Missing body surface slot ${face.slot}`);
-		const mesh = drawings.get(id) ?? { positions: [], indices: [], look };
+		if (!Object.hasOwn(bodySurfaces, face.slot))
+			throw new RangeError(`Missing body surface slot ${face.slot}`);
+		const look = bodySurfaces[face.slot];
+		const mesh: SurfaceMesh = drawings.get(id) ?? { positions: [], indices: [], look };
 		const offset = mesh.positions.length / stride;
 		mesh.positions.push(...face.outerM.flat(), ...face.holesM.flatMap((hole) => hole.flat()));
 		mesh.indices.push(
@@ -66,7 +51,7 @@ export function projectBodyGeometry(
 		drawings.set(id, mesh);
 	}
 	return [
-		...foundations.map(({ id, shape }) => ({ id, shape, ...moduleStudySurfaces.foundation })),
+		...foundations.map(({ id, shape }) => ({ id, shape, ...bodySurfaces.foundation })),
 		...[...drawings].map(([id, { positions, indices, look }]): Drawable => ({
 			id,
 			...look,

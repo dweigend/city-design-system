@@ -1,10 +1,23 @@
 # Stage contract
 
 One stage owns one canvas, its WebGPU device, renderer, orthographic camera,
-scheduled frame and theme observer. Coordinates are in meters with Z up.
+scheduled frame, and observer for theme and scheme changes. Coordinates are in meters with Z up.
 The canvas is supplied by the caller, who also forwards its CSS pixel size.
 
-`show` replaces the drawables in order, with one build per drawable when the ordered shapes change.
+`show(drawables, presentation?)` replaces the drawables in order, with one build per drawable
+when the ordered shapes change. The optional presentation reads the fitted viewport and
+returns drawables with the same IDs and geometry in the same order.
+
+`setDisplay(display: Display)` accepts `normal` (Model), `drawing` and `transparency`. Drawing
+uses the stage's pencil shading with the submitted surfaces. An unknown display throws
+`RangeError`.
+
+`setPartTransform(id, matrix)` replaces the displayed vertical transform of the matching part
+until the next `show`. Pass 16 column-major coefficients with identity XY and a finite, nonzero
+Z scale and finite Z translation in meters. An unsupported matrix throws `RangeError`.
+An unknown ID has no effect. Fills, strokes and terrain picking follow the existing vertical
+transform without rebuilding geometry.
+
 Ground marks use the footprint of parts touching the lowest plane. The cast shadow projects the bounding outline.
 The optional landscape profile fits kilometer-scale geometry and draws only boundaries.
 The terrain finish uses a bicubic field of true heights and grades when supplied, contouring every 2 m with a stronger index line every 10 m. The view fit uses visible bounds and accepts an optional focus box, bearing, elevation, fill and zoom. A view narrower than `stageMinimumFitAspect` is fitted as if it had that proportion, so a portrait screen fills its height and crops the sides. An optional elevation curve reads the fitted width in meters. Explicit strokes can set their own token, pixel width and opacity.
