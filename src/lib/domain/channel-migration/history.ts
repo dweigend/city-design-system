@@ -181,15 +181,26 @@ export function readChannelSteps(history: ChannelHistory, visit: (step: ChannelS
 	for (const step of readJournal(readStorage(history).timeline.steps)) visit(copyStep(step));
 }
 
+function boundReadYear(history: ChannelHistory, year: number, lastIndex: number) {
+	const { startYear, endYear, stepYears } = history;
+	if (year >= startYear && year <= endYear) return year;
+	const position = resolveStepPosition(year, startYear, stepYears);
+	if (year < startYear && position === 0) return startYear;
+	if (year > endYear && position === lastIndex) return endYear;
+	throw new RangeError('outside-years');
+}
+
 export function readChannel(history: ChannelHistory, year: number): ChannelState {
-	if (!(year >= history.startYear && year <= history.endYear))
-		throw new RangeError('outside-years');
 	const { steps } = readStorage(history).timeline;
-	const { xy, curvature } = interpolateChannel(stepInterval(steps, year, history), year);
+	const sampleYear = boundReadYear(history, year, steps.length - 1);
+	const { xy, curvature } = interpolateChannel(
+		stepInterval(steps, sampleYear, history),
+		sampleYear
+	);
 	return Object.freeze({
-		year,
+		year: sampleYear,
 		xy,
 		curvature,
-		oxbows: Object.freeze(history.cutoffs.filter((cutoff) => cutoff.year <= year))
+		oxbows: Object.freeze(history.cutoffs.filter((cutoff) => cutoff.year <= sampleYear))
 	});
 }

@@ -5,8 +5,8 @@ integer millimeters and pinned at the ends. Curvature and upstream memory give
 the travel in meters for a step. An excessive move rejects with the
 unstable-step error before a frame is emitted. A resistance callback returns a
 value in [0, 1]. The step and keyframe durations are fixed for a history. The start
-and end years must span a positive whole number of steps, allowing for rounding
-when expressing an exact step as a decimal year.
+and end years must span a positive whole number of steps. A decimal year may
+round to a whole index within floating-point error and one billionth of a step.
 
 A neck joins nodes at most one bankfull width apart, with at least three widths
 of channel between them. The scan takes the earliest upstream node and the
@@ -17,8 +17,11 @@ preserves the integration, cutoff order and IDs.
 
 The stepper cuts crossed non-neighboring segments at their shared point. Reads
 interpolate within one accepted integration step. A potentially crossed sample
-uses the preceding simple course until the step can be read safely. The exact stored cutoff year reads the shortened channel. Keyframe summaries
-remain available separately. Coordinate buffers returned to callers are copies.
+uses the preceding simple course until the step can be read safely. The exact
+stored cutoff year reads the shortened channel. Reads just outside the history
+use the stored boundary year if the request rounds to that step. Keyframe
+summaries remain available separately. Coordinate buffers returned to callers
+are copies.
 
 Continuation resumes from the actual final frame with the same settings and
 event ordinal. When resistance depends on previous steps, the context factory

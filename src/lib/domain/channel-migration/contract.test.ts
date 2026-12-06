@@ -25,6 +25,27 @@ describe('channel migration', () => {
 		expect(years).toEqual([1.1, 1.2000000000000002, 1.3]);
 	});
 
+	test('reads decimal aliases just outside the stored history boundaries', () => {
+		const history = runChannelMigration({ ...decimalYears, startYear: 0.7, endYear: 0.8 });
+		expect(history.termination).toBe('complete');
+		expect(history.endYear).toBe(0.7999999999999999);
+		expect(readChannel(history, 0.8)).toEqual(readChannel(history, history.endYear));
+		expect(readChannel(history, 0.6999999999999998)).toEqual(
+			readChannel(history, history.startYear)
+		);
+		expect(() => readChannel(history, 0.85)).toThrow('outside-years');
+	});
+
+	test('rejects fractional steps even with a large start year', () => {
+		const startYear = 2 ** 52;
+		const options = { ...parameters, startYear, stepYears: 4, keyIntervalYears: 4 };
+		const history = runChannelMigration({ ...options, endYear: startYear + 8 });
+		expect(() => runChannelMigration({ ...options, endYear: startYear + 5 })).toThrow(
+			'invalid-years'
+		);
+		expect(() => runChannelContinuation(history, startYear + 9)).toThrow('invalid-years');
+	});
+
 	test('continues to either representation of the next decimal year', () => {
 		const history = runChannelMigration({ ...decimalYears, endYear: 1.6 });
 		for (const throughYear of [1.7, 1.7000000000000002]) {
