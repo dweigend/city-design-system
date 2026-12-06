@@ -3,7 +3,9 @@ import {
 	isPointInsideSimpleRing,
 	isSegmentIntersection,
 	isSegmentMidpointInsideSimpleRing,
-	type Vec2
+	measurePointSegmentDistance,
+	type Vec2,
+	type Vec3
 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
@@ -13,7 +15,14 @@ import {
 	type AddressCell,
 	type AddressSpace
 } from '../../domain/address-space';
-import { latticeVariants, solidEdgeFaults } from '../../domain/city-volume';
+import {
+	createCityLattice,
+	createCityTaper,
+	readBayFill,
+	readLatticeBay,
+	latticeVariants,
+	solidEdgeFaults
+} from '../../domain/city-volume';
 import { planVariants, TerrainGrid } from '../../domain/terrain-grid';
 import { carrier, nestedCarrier, parcels, sizing } from './example';
 import {
@@ -124,28 +133,46 @@ describe.each(planGridChoices.map((choice) => [choice.id, choice] as const))(
 	}
 );
 
-test('a centered concave bay keeps its hub and braces in its own parcel', () => {
-	const ring = [
-		[0, 0],
-		[12, 0],
-		[12, 12],
-		[8, 12],
-		[8, 4],
-		[4, 4],
-		[4, 12],
-		[0, 12]
-	] as const;
-	const notch = [
-		[4, 4],
-		[8, 4],
-		[8, 12],
-		[4, 12]
-	] as const;
+const uRing = [
+	[0, 0],
+	[12, 0],
+	[12, 12],
+	[8, 12],
+	[8, 4],
+	[4, 4],
+	[4, 12],
+	[0, 12]
+] as const;
+const notch = [
+	[4, 4],
+	[8, 4],
+	[8, 12],
+	[4, 12]
+] as const;
+
+function concaveGrid(raised: boolean) {
 	const grid = TerrainGrid.fromPolygons([
-		{ id: 'u', ring },
+		{ id: 'u', ring: uRing },
 		{ id: 'notch', ring: notch }
 	]);
-	const result = createArchitectureSite({ kind: 'carrier', grid, levels: 2 }, 'centered', sizing);
+	return raised
+		? {
+				...grid,
+				vertices: grid.vertices.map((vertex) => {
+					const [x, y] = vertex.position;
+					return x === 8 && y === 12 ? { ...vertex, position: [x, y, 6] as const } : vertex;
+				})
+			}
+		: grid;
+}
+
+test('a centered concave bay keeps its hub and braces in its own parcel', () => {
+	const ring = uRing;
+	const result = createArchitectureSite(
+		{ kind: 'carrier', grid: concaveGrid(false), levels: 2 },
+		'centered',
+		sizing
+	);
 	if (!result.ok) throw new Error(result.message);
 	const { cells, nodes, edges } = result.value.lattice;
 	const joints = new Map(nodes.map((node) => [node.id, node.position]));
@@ -169,6 +196,202 @@ test('a centered concave bay keeps its hub and braces in its own parcel', () => 
 			}
 		}
 	}
+});
+
+const concaveSizing = { datumZ: 0, levelHeightM: 3 };
+
+function readConcaveSite(raised: boolean, lattice: (typeof latticeChoices)[number]) {
+	const result = createArchitectureSite(
+		{ kind: 'carrier', grid: concaveGrid(raised), levels: 3 },
+		lattice,
+		concaveSizing
+	);
+	if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
+	return result.value;
+}
+
+function expectInU([x, y]: Vec2, id: string) {
+	const point: Vec2 = [x, y];
+	const onBoundary = (ring: readonly Vec2[]) =>
+		ring.some((a, i) => measurePointSegmentDistance(point, a, ring[(i + 1) % ring.length]) < 1e-8);
+	if (
+		(!onBoundary(uRing) && !isPointInsideSimpleRing(point, uRing)) ||
+		(!onBoundary(notch) && isPointInsideSimpleRing(point, notch))
+	)
+		throw new Error(`${id} leaves u at (${x}, ${y})`);
+}
+
+function groundHeights(space: AddressSpace, joints: ReadonlyMap<string, Vec3>, [x, y]: Vec2) {
+	return space.cells
+		.filter(({ planCells }) => planCells.includes('u'))
+		.flatMap(({ faces }) =>
+			faces
+				.filter(({ normal, across }) => across === null && normal[2] < 0)
+				.flatMap(({ triangles }) =>
+					triangles.flatMap((ids) => {
+						const [a, b, c] = ids.map((id) => required(joints.get(id), 'ground triangle joint'));
+						const [ux, uy] = [b[0] - a[0], b[1] - a[1]];
+						const [vx, vy] = [c[0] - a[0], c[1] - a[1]];
+						const area = ux * vy - uy * vx;
+						const u = ((x - a[0]) * vy - (y - a[1]) * vx) / area;
+						const v = (ux * (y - a[1]) - uy * (x - a[0])) / area;
+						return u >= -1e-8 && v >= -1e-8 && u + v <= 1 + 1e-8
+							? [a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])]
+							: [];
+					})
+				)
+		);
+}
+
+describe.each([false, true])('U-shaped carrier with raised corner %s', (raised) => {
+	const ground = readConcaveSite(raised, 'box');
+	const groundJoints = new Map(ground.lattice.nodes.map(({ id, position }) => [id, position]));
+	const groundByPoint = new Map<string, number>();
+	const groundAt = (point: Vec2) => {
+		const key = point.join(',');
+		const known = groundByPoint.get(key);
+		if (known !== undefined) return known;
+		const height = Math.min(...groundHeights(ground.space, groundJoints, point));
+		groundByPoint.set(key, height);
+		return height;
+	};
+	test.each(latticeChoices)('%s keeps its joints and members in the parcel', (variant) => {
+		const { columns, lattice, space } = readConcaveSite(raised, variant);
+		const uCells = space.cells.filter(({ planCells }) => planCells.includes('u'));
+		expect(uCells.length).toBeGreaterThan(0);
+		const owned = new Set(uCells.flatMap(({ joints }) => joints));
+		const notchOnly = createCityLattice(
+			columns.filter(({ planCellId }) => planCellId === 'notch'),
+			0,
+			variant,
+			concaveSizing
+		);
+		const neighborNodes = new Set(notchOnly.nodes.map(({ id }) => id));
+		const neighborEdges = new Set(notchOnly.edges.map(({ id }) => id));
+		const points = new Map(lattice.nodes.map(({ id, position }) => [id, position]));
+		const taper = latticeVariants.some((id) => id === variant)
+			? createCityTaper(columns, 0, concaveSizing.levelHeightM)
+			: undefined;
+		for (const {
+			id,
+			position: [x, y, z],
+			groundContact
+		} of lattice.nodes) {
+			if (!owned.has(id) && neighborNodes.has(id)) continue;
+			expectInU([x, y], id);
+			if (taper) expect(taper([x, y, z])).toEqual([0, 0]);
+			if (groundContact) expect(z).toBeCloseTo(groundAt([x, y]), 7);
+		}
+		for (const { id, from, to } of lattice.edges) {
+			if (neighborEdges.has(id)) continue;
+			const [a, b] = [from, to].map((key) => required(points.get(key), 'member end'));
+			expectInU([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], id);
+		}
+		if (variant === 'tetrahedral') {
+			// A neighbor can emit the same endpoint IDs as an erroneous diagonal of u.
+			const ownFrame = createCityLattice(
+				columns.filter(({ planCellId }) => planCellId === 'u'),
+				0,
+				variant,
+				concaveSizing
+			);
+			for (const { id, from, to } of ownFrame.edges) {
+				const [a, b] = [from, to].map((key) => required(points.get(key), 'tetrahedral end'));
+				expectInU([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], id);
+			}
+		}
+
+		for (const { id } of lattice.cells.filter(({ planCellId }) => planCellId === 'u')) {
+			for (const { from, to } of readLatticeBay(lattice, id).members) {
+				const [a, b] = [from, to].map((key) => required(points.get(key), 'bay member end'));
+				expectInU([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], id);
+			}
+		}
+		if (variant === 'tree') {
+			const foundation = raised ? 2 : 1;
+			const foot = required(
+				lattice.nodes.find(({ id }) => id === `cell/u/level/${foundation}`),
+				'primary concave footing'
+			);
+			expect(foot.foundationFoot).toBe(true);
+			expect(foot.position[2]).toBe(foundation * concaveSizing.levelHeightM);
+			expect(isPointInsideSimpleRing([foot.position[0], foot.position[1]], uRing)).toBe(true);
+		}
+
+		if (raised && variant === 'centered') {
+			const hub = required(
+				lattice.nodes.find(({ id }) => id === 'u/ground-center'),
+				'concave ground hub'
+			);
+			expect(hub.position[2]).toBeCloseTo(2, 10);
+			expect(readLatticeBay(lattice, 'u/level/0').joints.get(hub.id)).toEqual(hub);
+		}
+	});
+});
+
+test.each(['box', 'tree', 'bcc'] as const)(
+	'%s extends concave floors into the basement',
+	(variant) => {
+		const result = createArchitectureSite(
+			{ kind: 'carrier', grid: concaveGrid(false), levels: 3 },
+			variant,
+			{ ...concaveSizing, basement: true }
+		);
+		if (!result.ok) throw new Error(result.message);
+		const { space, lattice } = result.value;
+		const nodes = new Map(lattice.nodes.map(({ id, position }) => [id, position]));
+		const cells = readBayCells(space, 'u/level/-1');
+		expect(cells.length).toBeGreaterThan(0);
+		for (const { id, joints } of cells) {
+			for (const key of joints) {
+				const [x, y] = required(nodes.get(key), 'basement joint');
+				expectInU([x, y], id);
+			}
+		}
+	}
+);
+
+test('the first sloped bay uses the concave ground triangles when checking a fill', () => {
+	const { lattice } = readConcaveSite(true, 'box');
+	const fill = readBayFill(lattice, 'u/level/0');
+	const footprint = [
+		[10.5, 7.9],
+		[10.7, 7.9],
+		[10.7, 8.1],
+		[10.5, 8.1]
+	] as const;
+	expect(fill(footprint, 2.4, 2.8)).toBe(true);
+	expect(fill(footprint, 1.8, 2.2)).toBe(false);
+});
+
+test('the tetrahedral diagonal stays inside an almost collinear concave quad', () => {
+	const ring = [
+		[0, 0],
+		[23.75, 23.255208333333336],
+		[48, 47],
+		[0, 48]
+	] as const;
+	expect(ring[1][0] * ring[2][1] - ring[1][1] * ring[2][0]).toBe(0);
+	expect(isSegmentMidpointInsideSimpleRing(ring[0], ring[2], ring)).toBe(false);
+	const grid = TerrainGrid.fromPolygons([{ id: 'quad', ring }]);
+	const result = createArchitectureSite(
+		{ kind: 'carrier', grid, levels: 1 },
+		'tetrahedral',
+		concaveSizing
+	);
+	if (!result.ok) throw new Error(result.message);
+	const { edges, nodes } = result.value.lattice;
+	const indices = new Map(
+		nodes.map(({ id, position: [x, y] }) => [id, ring.findIndex(([a, b]) => a === x && b === y)])
+	);
+	const diagonals = edges.flatMap(({ from, to }) => {
+		const a = required(indices.get(from), 'diagonal start');
+		const b = required(indices.get(to), 'diagonal end');
+		return Math.abs(a - b) === 2 ? [[a, b]] : [];
+	});
+	expect(diagonals.length).toBeGreaterThan(0);
+	for (const [a, b] of diagonals)
+		expect(isSegmentMidpointInsideSimpleRing(ring[a], ring[b], ring)).toBe(true);
 });
 
 const newPlans = planGridChoices.filter(({ id }) =>

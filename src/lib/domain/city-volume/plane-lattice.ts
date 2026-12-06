@@ -1,11 +1,11 @@
 import { required } from '../../core/invariant';
 import { encodeKey, encodePair } from '../../core/ref';
-import { bayAddresses } from './bay-addresses';
+import { bayAddresses, bayId } from './bay-addresses';
 import type { StructuralColumn } from './columns';
 import { columnPlanes, cornerReader } from './foundation';
 import { hasCollapsedDiagonal } from './foundation-prism';
 import type { CityLattice } from './frame';
-import { readPlanTopology } from './plan-topology';
+import { readPlaneColumns, readPlanTopology } from './plan-topology';
 import { addLayer, type Add, type SharedMedial } from './plane-cells';
 import {
 	jointsOf,
@@ -25,6 +25,7 @@ export function createPlaneLattice(
 	rule: PlaneRule,
 	levelHeightM: number
 ): CityLattice {
+	const { parts, owners } = readPlaneColumns(columns);
 	const triangulated = new Set<string>();
 	const anchors = cornerReader(datumZ, levelHeightM);
 	const addresses = bayAddresses(
@@ -33,14 +34,22 @@ export function createPlaneLattice(
 		anchors,
 		levelHeightM,
 		({ id, bottom, top }, first) => {
-			if (first && hasCollapsedDiagonal(bottom, top))
-				triangulated.add(id.slice(0, id.lastIndexOf('/level/')));
+			if (!first) return;
+			const column = id.slice(0, id.lastIndexOf('/level/'));
+			if (!owners.has(column) && hasCollapsedDiagonal(bottom, top)) triangulated.add(column);
 		}
 	);
-	const topology = readPlanTopology(columns);
-	const byColumn = new Map(
+	const topology = readPlanTopology(parts);
+	const originalBands = new Map(
 		columns.map((column) => [column.planCellId, columnPlanes(column, datumZ, levelHeightM)])
 	);
+	const byColumn = new Map(
+		parts.map(({ planCellId: id }) => [
+			id,
+			required(originalBands.get(owners.get(id)?.planCellId ?? id), 'original column planes')
+		])
+	);
+	const originalBays = new Map<string, string>();
 	const bands: ColumnBands = (id) => required(byColumn.get(id), 'column planes');
 	const joints = jointsOf(topology, datumZ, anchors.read, levelHeightM);
 	const kind = (id: string, level: number) => {
@@ -90,7 +99,7 @@ export function createPlaneLattice(
 	const used = new Map<string, CityLattice['nodes'][number]>();
 	const add: Add = (id, bay, raw, planCells) => {
 		const loops = cleanFaces(raw.map(splitAtMidpoint));
-		solids.push(closeSolid(id, bay, loops, planCells));
+		solids.push(closeSolid(id, originalBays.get(bay) ?? bay, loops, planCells));
 		for (const loop of loops) {
 			for (const [i, a] of loop.entries()) {
 				const b = loop[(i + 1) % loop.length];
@@ -117,7 +126,9 @@ export function createPlaneLattice(
 	type PlanePair = { low: PlaneKind; high: PlaneKind; cells: Set<string> };
 	const layers = new Map<number, Map<string, PlanePair>>();
 	for (const [id, { first, roof }] of byColumn) {
+		const owner = owners.get(id);
 		for (let level = first; level < roof; level++) {
+			if (owner) originalBays.set(bayId(id, level), bayId(owner.planCellId, level));
 			let groups = layers.get(level);
 			if (!groups) layers.set(level, (groups = new Map<string, PlanePair>()));
 			const [low, high] = pair(id, level);
@@ -137,7 +148,8 @@ export function createPlaneLattice(
 				add,
 				footLevel,
 				sharedMedial,
-				triangulated
+				triangulated,
+				owners
 			);
 	}
 	return Object.freeze({

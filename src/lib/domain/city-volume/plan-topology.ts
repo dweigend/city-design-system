@@ -1,7 +1,9 @@
 import { measurePolygon, type Vec2, type Vec3 } from '../../core/geometry';
+import { encodeKey } from '../../core/ref';
 import { required } from '../../core/invariant';
 import { planEdgeId, planEdges } from '../terrain-grid';
 import type { StructuralColumn } from './columns';
+import { readConcaveTriangles, trianglePoints } from './spatial-plan';
 
 type Corner = StructuralColumn['corners'][number];
 
@@ -43,6 +45,29 @@ function sortedAround<T>(corner: Corner, items: readonly T[], at: (item: T) => V
 
 function midpoint({ ends: [a, b] }: PlanEdge): Vec2 {
 	return [(a.position[0] + b.position[0]) / 2, (a.position[1] + b.position[1]) / 2];
+}
+
+/** Convex working plans for the plane recipes. Parts keep the original band heights and bay
+ * ownership. The first part retains the column ID. Internal diagonals carry shared medial joints. */
+export function readPlaneColumns(columns: readonly StructuralColumn[]) {
+	const ids = new Set(columns.map(({ planCellId }) => planCellId));
+	const owners = new Map<string, StructuralColumn>();
+	const parts = columns.flatMap((column) => {
+		const { planCellId, corners } = column;
+		const triangles = readConcaveTriangles(corners.map(({ position: [x, y] }) => [x, y]));
+		if (!triangles) return [column];
+		return trianglePoints(corners, triangles).map((part, i) => {
+			let id = planCellId;
+			if (i !== 0) {
+				id = encodeKey([planCellId, 'part', i]);
+				while (ids.has(id)) id = `/${id}`;
+				ids.add(id);
+			}
+			owners.set(id, column);
+			return { ...column, planCellId: id, corners: part };
+		});
+	});
+	return { parts, owners };
 }
 
 /** Reads centres, shared edges and corner rings of the columns in plan order. */

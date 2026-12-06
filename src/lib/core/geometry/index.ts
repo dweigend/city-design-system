@@ -58,6 +58,8 @@ export {
 	/** Represents finite Float64 values as detached integers in input order with one shared
 	 * power-of-two scale. Each original value is exactly its integer times 2 to the exponent. */
 	readDyadicIntegers,
+	/** Returns the exact sign of the turn through three finite XY points. */
+	readOrientation2D,
 	/** Tests whether two closed segments with finite XY endpoints meet, including on their ends. */
 	isSegmentIntersection,
 	/** Tests containment in a simple ring of XY points. Use a segment test for points on its boundary. */

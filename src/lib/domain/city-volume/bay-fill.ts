@@ -4,6 +4,7 @@ import { createPolygonIndex } from '../../core/polygon-index';
 import { readLatticeBay } from './bay-object';
 import { createPrismFill, type Triangle } from './fill-volume';
 import { fanTriangles } from './foundation-prism';
+import { bayCapTriangles } from './spatial-plan';
 import type { CityLattice } from './frame';
 
 const positionTriangles = (ring: Parameters<typeof fanTriangles>[0]) =>
@@ -39,8 +40,16 @@ const solidIndexes = new WeakMap<CityLattice, ReturnType<typeof indexSolids>>();
  * coverage, including pieces assigned to adjacent bays. */
 export function readBayFill(lattice: CityLattice, id: string) {
 	const { floor, ceiling } = readLatticeBay(lattice, id);
-	const low = positionTriangles(floor);
-	const high = positionTriangles(ceiling);
+	const low = bayCapTriangles(floor).map(([a, b, c]): Triangle => [
+		a.position,
+		b.position,
+		c.position
+	]);
+	const high = bayCapTriangles(ceiling).map(([a, b, c]): Triangle => [
+		a.position,
+		b.position,
+		c.position
+	]);
 	let index = solidIndexes.get(lattice);
 	if (!index) {
 		index = indexSolids(lattice);

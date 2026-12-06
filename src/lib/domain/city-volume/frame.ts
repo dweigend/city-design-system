@@ -1,5 +1,6 @@
 import type { StructuralColumn } from './columns';
 import type { Vec2, Vec3 } from '../../core/geometry';
+import { required } from '../../core/invariant';
 import { encodePair } from '../../core/ref';
 import {
 	bayAddresses,
@@ -10,7 +11,7 @@ import {
 } from './bay-addresses';
 import { cornerReader } from './foundation';
 import { readFrameHub } from './frame-plan';
-import { readConcaveTriangles } from './spatial-plan';
+import { readConcaveTriangles, trianglePoints, type PlanTriangle } from './spatial-plan';
 import { capHeight, fanTriangles, hasCollapsedDiagonal, prismParts } from './foundation-prism';
 import { cleanFaces, closeSolid, prismFaces, type LatticeSolid } from './solid';
 
@@ -55,30 +56,39 @@ function braced(level: Level, connect: Connect) {
 	}
 }
 
-function hubCapHeight(ring: readonly Node[], x: number, y: number) {
+function hubCapHeight(ring: readonly Node[], point: Vec2, triangles?: readonly PlanTriangle[]) {
 	const z = ring[0].position[2];
-	return ring.every(({ position }) => position[2] === z) ? z : capHeight(ring, x, y);
+	return ring.every(({ position }) => position[2] === z)
+		? z
+		: capHeight(ring, point, triangles && trianglePoints(ring, triangles));
 }
 
-function centered(level: Level, connect: Connect, plan: ReturnType<typeof readFrameHub>) {
+function centered(
+	level: Level,
+	connect: Connect,
+	plan: ReturnType<typeof readFrameHub>,
+	ground: number | undefined,
+	triangles?: readonly PlanTriangle[],
+	planeMidpoint?: number
+) {
 	box(level, connect);
 	if (!plan) return;
 	const [x, y] = plan.point;
-	const bottom = hubCapHeight(level.bottom, x, y);
-	const top = hubCapHeight(level.top, x, y);
+	const bottom = hubCapHeight(level.bottom, plan.point, triangles);
+	const top = hubCapHeight(level.top, plan.point, triangles);
 	if (bottom === undefined || top === undefined) return;
-	const floor = Math.max(bottom, level.groundAtHub ?? -Infinity);
+	const floor = Math.max(bottom, ground ?? -Infinity);
 	if (top <= floor) return;
-	const z = Math.max(floor, (bottom + top) / 2);
+	const z = Math.max(floor, planeMidpoint ?? (bottom + top) / 2);
+	const onGround = z === ground;
 	const position: Vec3 = [x, y, z];
-	const id =
-		position[2] === level.groundAtHub
-			? `${level.id.slice(0, level.id.lastIndexOf('/level/'))}/ground-center`
-			: `${level.id}/center`;
+	const id = onGround
+		? `${level.id.slice(0, level.id.lastIndexOf('/level/'))}/ground-center`
+		: `${level.id}/center`;
 	const hub = Object.freeze({
 		id,
 		position: Object.freeze(position),
-		...(z === level.groundAtHub && { groundContact: true as const })
+		...(onGround && { groundContact: true as const })
 	});
 	for (const i of plan.braces) connect(hub, level.bottom[i]);
 	for (const i of plan.braces) connect(hub, level.top[i]);
@@ -87,7 +97,7 @@ function centered(level: Level, connect: Connect, plan: ReturnType<typeof readFr
 function tetrahedral(
 	level: Level,
 	connect: Connect,
-	triangles: ReturnType<typeof readConcaveTriangles>
+	triangles: readonly PlanTriangle[] | undefined
 ) {
 	braced(level, connect);
 	const { bottom, top } = level;
@@ -121,14 +131,31 @@ const frames = { box, braced, centered, tetrahedral };
 export type PrismVariant = keyof typeof frames;
 export const prismVariants = Object.freeze(Object.keys(frames) as PrismVariant[]);
 
-function columnMembers(variant: PrismVariant, bottom: readonly Node[]) {
+function columnMembers(
+	variant: PrismVariant,
+	first: Level,
+	ring: readonly Vec2[],
+	triangles: readonly PlanTriangle[] | undefined,
+	datumZ: number,
+	levelHeightM: number
+) {
 	if (variant === 'box' || variant === 'braced') return frames[variant];
-	const ring = bottom.map(({ position: [x, y] }): Vec2 => [x, y]);
 	if (variant === 'centered') {
-		const hub = readFrameHub(ring);
-		return (bay: Level, connect: Connect) => centered(bay, connect, hub);
+		const hub = readFrameHub(ring, triangles);
+		const ground =
+			triangles && hub
+				? required(hubCapHeight(first.bottom, hub.point, triangles), 'concave hub ground height')
+				: first.groundAtHub;
+		return (bay: Level, connect: Connect) =>
+			centered(
+				bay,
+				connect,
+				hub,
+				ground,
+				triangles,
+				triangles && datumZ + (bay.level + 0.5) * levelHeightM
+			);
 	}
-	const triangles = readConcaveTriangles(ring);
 	return (bay: Level, connect: Connect) => tetrahedral(bay, connect, triangles);
 }
 
@@ -151,6 +178,7 @@ export function createFrame(
 		if (!edges.has(id)) edges.set(id, Object.freeze({ id, from, to }));
 	}
 	let triangulate = false;
+	let triangles: readonly PlanTriangle[] | undefined;
 
 	const addresses = bayAddresses(
 		columns,
@@ -160,10 +188,22 @@ export function createFrame(
 		(bay, first) => {
 			const { id, bottom, top } = bay;
 			if (first) {
-				triangulate = hasCollapsedDiagonal(bottom, top);
-				addMembers = columnMembers(variant, bottom);
+				const ring = bottom.map(({ position: [x, y] }): Vec2 => [x, y]);
+				triangles = readConcaveTriangles(ring);
+				triangulate = !triangles && hasCollapsedDiagonal(bottom, top);
+				addMembers = columnMembers(variant, bay, ring, triangles, datumZ, levelHeightM);
 			}
 			addMembers(bay, connect);
+			if (triangles) {
+				const floors = trianglePoints(bottom, triangles);
+				const ceilings = trianglePoints(top, triangles);
+				for (const [i, floor] of floors.entries()) {
+					const ceiling = ceilings[i];
+					if (floor.every((joint, j) => joint === ceiling[j])) continue;
+					solids.push(closeSolid(`${id}/part/${i}`, id, cleanFaces(prismFaces(floor, ceiling))));
+				}
+				return;
+			}
 			if (!triangulate) {
 				solids.push(closeSolid(id, id, cleanFaces(prismFaces(bottom, top))));
 				return;

@@ -1,8 +1,11 @@
 import { defaults } from '../../../config/city-volume';
-import type { Vec3 } from '../../core/geometry';
+import type { Vec2, Vec3 } from '../../core/geometry';
 import { createMeshObject, mesh, squareSegment } from '../../core/mesh';
 import { required } from '../../core/invariant';
-import { fanTriangles } from './foundation-prism';
+import { encodePair } from '../../core/ref';
+import { capHeight, fanTriangles } from './foundation-prism';
+import { isMemberInsidePlan } from './frame-plan';
+import { readConcaveTriangles, trianglePoints } from './spatial-plan';
 import type { CityLattice } from './frame';
 import type { LatticePoint } from './foundation';
 import type { LatticeBay } from './bay-addresses';
@@ -55,6 +58,30 @@ function bayJointIds(
 	return ids;
 }
 
+const planPosition = ({ position: [x, y] }: LatticePoint): Vec2 => [x, y];
+
+function addGroundHub(
+	ids: Set<string>,
+	hub: LatticePoint | undefined,
+	floor: readonly LatticePoint[],
+	ceiling: readonly LatticePoint[],
+	triangles: ReturnType<typeof readConcaveTriangles>
+) {
+	if (!hub || !triangles) return;
+	const [x, y, z] = hub.position;
+	const floorZ = capHeight(floor, [x, y], trianglePoints(floor, triangles));
+	const ceilingZ = capHeight(ceiling, [x, y], trianglePoints(ceiling, triangles));
+	if (z === floorZ && ceilingZ !== undefined && ceilingZ > z) ids.add(hub.id);
+}
+
+function solidEdges(solids: readonly LatticeSolid[]) {
+	const edges = new Set<string>();
+	for (const { faces } of solids)
+		for (const loop of faces)
+			for (const [i, a] of loop.entries()) edges.add(encodePair(a, loop[(i + 1) % loop.length]));
+	return edges;
+}
+
 function indexBays(lattice: CityLattice) {
 	const bays = new Map(lattice.cells.map((bay) => [bay.id, bay]));
 	const solidGroups = new Map<string, LatticeSolid[]>();
@@ -68,22 +95,43 @@ function indexBays(lattice: CityLattice) {
 	function readGeometry(bay: LatticeBay): BayGeometry {
 		const solids = solidGroups.get(bay.id) ?? [];
 		const ids = bayJointIds(bay, solids, faceCorners, localJoints.get(bay.id));
+		const floor = readFace(bay.floorFace);
+		const ceiling = readFace(bay.ceilingFace);
+		const ring = floor.map(planPosition);
+		const triangles = readConcaveTriangles(ring);
+		const ownedEdges = triangles && solidEdges(solids);
+		addGroundHub(
+			ids,
+			joints.get(`${bay.planCellId}/ground-center`)?.value,
+			floor,
+			ceiling,
+			triangles
+		);
 		const orderedJoints = [];
 		const members = [];
 		for (const id of ids) {
 			const joint = joints.get(id);
 			if (!joint) continue;
 			orderedJoints.push(joint);
-			for (const entry of outgoing.get(id) ?? [])
-				if (ids.has(entry.value.to) && joints.has(entry.value.to)) members.push(entry);
+			for (const entry of outgoing.get(id) ?? []) {
+				const end = joints.get(entry.value.to);
+				if (!end || !ids.has(entry.value.to)) continue;
+				if (
+					ownedEdges &&
+					!ownedEdges.has(entry.value.id) &&
+					!isMemberInsidePlan(planPosition(joint.value), planPosition(end.value), ring)
+				)
+					continue;
+				members.push(entry);
+			}
 		}
 		// Keep the original lattice traversal order for mesh parts, triangles and anchors.
 		orderedJoints.sort(byOrder);
 		members.sort(byOrder);
 		return {
 			bay,
-			floor: readFace(bay.floorFace),
-			ceiling: readFace(bay.ceilingFace),
+			floor,
+			ceiling,
 			solids,
 			joints: new Map(orderedJoints.map(({ value }) => [value.id, value])),
 			members: members.map(({ value }) => value)

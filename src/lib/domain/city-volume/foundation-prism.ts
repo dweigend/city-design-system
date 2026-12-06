@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../core/geometry';
+import { readOrientation2D, type Vec2, type Vec3 } from '../../core/geometry';
 import { cityVolumeConfig } from '../../../config/city-volume';
 
 type Point = Readonly<{ id: string; position: Vec3 }>;
@@ -66,8 +66,25 @@ export function prismParts<T extends Point>(bottom: readonly T[], top: readonly 
 }
 
 /** Height in the same triangulation used by the solid's cap. */
-export function capHeight(ring: readonly Point[], x: number, y: number) {
-	for (const [{ position: a }, { position: b }, { position: c }] of fanTriangles(ring)) {
+export function capHeight(
+	ring: readonly Point[],
+	point: Vec2,
+	triangles?: ReturnType<typeof fanTriangles>
+) {
+	const [x, y] = point;
+	for (const [{ position: a }, { position: b }, { position: c }] of triangles ??
+		fanTriangles(ring)) {
+		if (triangles) {
+			const pa: Vec2 = [a[0], a[1]];
+			const pb: Vec2 = [b[0], b[1]];
+			const pc: Vec2 = [c[0], c[1]];
+			if (
+				readOrientation2D(pa, pb, point) < 0 ||
+				readOrientation2D(pb, pc, point) < 0 ||
+				readOrientation2D(pc, pa, point) < 0
+			)
+				continue;
+		}
 		const [ux, uy] = [b[0] - a[0], b[1] - a[1]];
 		const [vx, vy] = [c[0] - a[0], c[1] - a[1]];
 		const [px, py] = [x - a[0], y - a[1]];
@@ -76,7 +93,7 @@ export function capHeight(ring: readonly Point[], x: number, y: number) {
 		const u = (px * vy - py * vx) / area;
 		const v = (ux * py - uy * px) / area;
 		const tolerance = cityVolumeConfig.hubWeightTolerance;
-		if (u < -tolerance || v < -tolerance || 1 - u - v < -tolerance) continue;
+		if (!triangles && (u < -tolerance || v < -tolerance || 1 - u - v < -tolerance)) continue;
 		return a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]);
 	}
 	return undefined;

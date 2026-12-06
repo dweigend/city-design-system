@@ -81,7 +81,7 @@ export function createSpatialLattice(
 			if (first) {
 				plan = bay.id.slice(0, bay.id.lastIndexOf('/level/'));
 				jointScope = readJointScope(required(byPlan.get(plan), 'spatial column'), normalize);
-				rings = readPlanRings(bay, normalize);
+				rings = readPlanRings(bay);
 				groundPlanes = rings.map((indices) =>
 					readPlane(
 						indices.map((i) => bay.bottom[i]),

@@ -1,3 +1,4 @@
+import { readOrientation2D, type Vec2 } from '../../core/geometry';
 import { encodePair } from '../../core/ref';
 import { cityVolumeConfig } from '../../../config/city-volume';
 import { required } from '../../core/invariant';
@@ -39,6 +40,7 @@ type Context = Layer &
 		bay: (cell: string) => string;
 		sharedMedial: SharedMedial;
 		triangulated: ReadonlySet<string>;
+		owners: ReadonlyMap<string, StructuralColumn>;
 	}>;
 
 function polygon({ joints }: Context, { corners }: StructuralColumn, level: number) {
@@ -110,6 +112,7 @@ function addPlanBay(c: Context, column: StructuralColumn, foot?: Joint) {
 	const bay = c.bay(id);
 	const bottom = polygon(c, column, level);
 	const top = polygon(c, column, level + 1);
+	if (bottom.every((point, i) => point === top[i])) return;
 	const triangulate = c.triangulated.has(id);
 	const split = triangulate && hasCollapsedDiagonal(bottom, top);
 	const parts = split ? prismParts(bottom, top) : [{ bottom, top, indices: undefined }];
@@ -118,7 +121,7 @@ function addPlanBay(c: Context, column: StructuralColumn, foot?: Joint) {
 		const onCap =
 			foot &&
 			foot.level === level + 1 &&
-			(!split || capHeight(cap, foot.position[0], foot.position[1]) !== undefined);
+			(!split || capHeight(cap, [foot.position[0], foot.position[1]]) !== undefined);
 		const ceiling = onCap
 			? cap.flatMap((a, j) => {
 					const b = cap[(j + 1) % cap.length];
@@ -155,26 +158,44 @@ const cellSolids: Record<string, (context: Context, column: StructuralColumn) =>
 		)
 };
 
+function crossesSharedSide(a: Joint, b: Joint, d: Joint, e: Joint) {
+	const xy = ({ position: [x, y] }: Joint): Vec2 => [x, y];
+	const [start, end] = [xy(d), xy(e)];
+	return (
+		readOrientation2D(start, end, xy(a)) * readOrientation2D(start, end, xy(b)) < 0 &&
+		readOrientation2D(xy(a), xy(b), start) * readOrientation2D(xy(a), xy(b), end) < 0
+	);
+}
+
 /** Between plan and dual planes, every inner plan edge spans a tetrahedron to its two centres. */
 function addEdgeTetrahedra(c: Context) {
 	for (const { key, ends, cells } of c.topology.edges.values()) {
 		if (cells.length !== 2 || !cells.every((id) => c.cells.has(id))) continue;
+		const [first, second] = cells.map((id) => c.owners.get(id));
+		// A split parcel can connect within its own boundary at a visible ear seam.
+		if (first !== second) continue;
 		const [a, b] = ends.map((corner) => c.joints.corner(corner, c.at('plan')));
 		const [d, e] = cells.map((cell) => c.joints.centre(cell, c.at('centre')));
+		if (first && !crossesSharedSide(a, b, d, e)) continue;
 		const faces = [
 			[a, d, b],
 			[a, b, e],
 			[a, e, d],
 			[b, d, e]
 		];
-		c.add(`edge/${key}/level/${c.level}`, c.bay([...cells].sort()[0]), faces, cells);
+		c.add(
+			`edge/${key}/level/${c.level}`,
+			c.bay([...cells].sort()[0]),
+			faces,
+			first ? undefined : cells
+		);
 	}
 }
 
 /** Every inner plan corner caps the ring of centres or midpoints around it with a pyramid. */
 function addCornerPyramids(c: Context, onCentres: boolean) {
 	for (const ring of c.topology.rings.values()) {
-		if (!ring.interior || !ring.cells.every((id) => c.cells.has(id))) continue;
+		if (!ring.interior || !ring.cells.every((id) => c.cells.has(id) && !c.owners.has(id))) continue;
 		const base = onCentres
 			? ring.cells.map((cell) => c.joints.centre(cell, c.at('centre')))
 			: ring.edges.map((key) => c.joints.middle(key, c.at('medial')));
@@ -197,7 +218,8 @@ export function addLayer(
 	add: Add,
 	footLevel: (id: string, level: number) => number | undefined,
 	sharedMedial: SharedMedial,
-	triangulated: ReadonlySet<string>
+	triangulated: ReadonlySet<string>,
+	owners: ReadonlyMap<string, StructuralColumn>
 ) {
 	const { level, low } = layer;
 	const c: Context = {
@@ -207,6 +229,7 @@ export function addLayer(
 		add,
 		sharedMedial,
 		triangulated,
+		owners,
 		at: (kind) => (low === kind ? level : level + 1),
 		bay: (cell) => `${cell}/level/${level}`
 	};

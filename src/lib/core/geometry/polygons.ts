@@ -77,6 +77,9 @@ const normalExponentBias = /* Exact arithmetic: binary64 exponent bias (1023) pl
 const orientFilterFactor =
 	/* Exact arithmetic: conservative Shewchuk orient2d filter (4 * eps). */ 4 * Number.EPSILON;
 
+const minimumFilteredScale =
+	/* Exact arithmetic: keeps the error bound above the binary64 underflow range. */ 2 ** -970;
+
 const zeroDyadic: readonly [mantissa: bigint, exponent: number] = [
 	/* Exact arithmetic: zero mantissa. */ 0n,
 	/* Exact arithmetic: zero exponent. */ 0
@@ -118,7 +121,7 @@ function exactTurn(a: Vec2, b: Vec2, c: Vec2): number {
 	return determinant > 0n ? 1 : determinant < 0n ? -1 : 0;
 }
 
-function turn(a: Vec2, b: Vec2, c: Vec2): number {
+export function readOrientation2D(a: Vec2, b: Vec2, c: Vec2): number {
 	const bx = b[0] - a[0];
 	const by = b[1] - a[1];
 	const cx = c[0] - a[0];
@@ -128,7 +131,7 @@ function turn(a: Vec2, b: Vec2, c: Vec2): number {
 	const right = by * cx;
 	const determinant = left - right;
 	const scale = Math.abs(left) + Math.abs(right);
-	if (Number.isFinite(scale) && Math.abs(determinant) > scale * orientFilterFactor)
+	if (scale >= minimumFilteredScale && Math.abs(determinant) > scale * orientFilterFactor)
 		return Math.sign(determinant);
 	return exactTurn(a, b, c);
 }
@@ -142,7 +145,7 @@ export function isSimpleRingCounterclockwise(ring: readonly Vec2[]): boolean {
 	}
 	// The lowest leftmost corner of a simple ring is strictly convex.
 	return (
-		turn(
+		readOrientation2D(
 			ring[(corner + ring.length - 1) % ring.length],
 			ring[corner],
 			ring[(corner + 1) % ring.length]
@@ -167,10 +170,10 @@ export function isSegmentIntersection(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boole
 		Math.max(c[1], d[1]) < Math.min(a[1], b[1])
 	)
 		return false;
-	const abC = turn(a, b, c);
-	const abD = turn(a, b, d);
-	const cdA = turn(c, d, a);
-	const cdB = turn(c, d, b);
+	const abC = readOrientation2D(a, b, c);
+	const abD = readOrientation2D(a, b, d);
+	const cdA = readOrientation2D(c, d, a);
+	const cdB = readOrientation2D(c, d, b);
 	if (abC === 0 && inSegmentBounds(c, a, b)) return true;
 	if (abD === 0 && inSegmentBounds(d, a, b)) return true;
 	if (cdA === 0 && inSegmentBounds(a, c, d)) return true;
@@ -181,7 +184,7 @@ export function isSegmentIntersection(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boole
 function retraces(previous: Vec2, a: Vec2, b: Vec2): boolean {
 	return (
 		(inSegmentBounds(previous, a, b) || inSegmentBounds(b, previous, a)) &&
-		turn(previous, a, b) === 0
+		readOrientation2D(previous, a, b) === 0
 	);
 }
 
@@ -202,7 +205,7 @@ export function isPointInsideSimpleRing(point: Vec2, ring: readonly Vec2[]): boo
 		const a = ring[i];
 		const b = ring[j];
 		if (a[1] > point[1] === b[1] > point[1]) continue;
-		const side = turn(a, b, point);
+		const side = readOrientation2D(a, b, point);
 		if (b[1] > a[1] ? side > 0 : side < 0) inside = !inside;
 	}
 	return inside;
@@ -236,7 +239,7 @@ export function isSimpleRing(ring: readonly Vec2[]): boolean {
 	if (ring.length < 3 || !Array.from(ring).every((point) => isFiniteVector(point, 2))) return false;
 	// A triangle is simple exactly when its vertices are noncollinear.
 	if (count === /* Exact arithmetic: a triangle has three vertices. */ 3)
-		return turn(ring[0], ring[1], ring[2]) !== 0;
+		return readOrientation2D(ring[0], ring[1], ring[2]) !== 0;
 	for (let i = 0; i < count; i++) {
 		const a = ring[i];
 		const b = ring[(i + 1) % count];

@@ -5,12 +5,18 @@ import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import { columnPlanes, levelHeight, planeIndex, requireLevelSpacing } from './foundation';
 import type { StructuralColumn } from './columns';
-import { readPlanTopology, type PlanRing, type PlanTopology } from './plan-topology';
+import {
+	readPlaneColumns,
+	readPlanTopology,
+	type PlanRing,
+	type PlanTopology
+} from './plan-topology';
 
 /** Horizontal meters a corner moves per level above the lowest column around it. */
 export const taperStep = config.taperStepM;
 
 type Bands = (id: string) => ReturnType<typeof columnPlanes>;
+const noRetreat = (): Vec2 => /* Exact arithmetic: zero displacement. */ [0, 0];
 
 /** Keeps both endpoints of every incident centre-fan triangle on its original side.
  * Each can move at most a third of the smaller endpoint altitude. The two linear
@@ -40,7 +46,6 @@ function cornerClearance({ columns, centres }: PlanTopology, { corner, cells }: 
  * along the line to the mean centre of the columns that still reach that level. Open plan edges
  * count as the foundation cap. */
 function cornerRetreat(topology: PlanTopology, bands: Bands, stepM: number) {
-	const noRetreat = (): Vec2 => /* Exact arithmetic: zero displacement. */ [0, 0];
 	const clearances = new Map<string, number>();
 	return (ring: PlanRing, level: number): Vec2 => {
 		const { corner, cells, interior } = ring;
@@ -83,17 +88,20 @@ export function createCityTaper(
 	levelHeightM = levelHeight
 ) {
 	requireLevelSpacing(levelHeightM);
-	const topology = readPlanTopology(columns);
+	const { parts, owners } = readPlaneColumns(columns);
+	const topology = readPlanTopology(parts);
+	const fixed = new Set([...owners.values()].flatMap(({ corners }) => corners.map(({ id }) => id)));
 	const planes = new Map(
 		columns.map((column) => [column.planCellId, columnPlanes(column, datumZ, levelHeightM)])
 	);
 	const retreat = cornerRetreat(
 		topology,
-		(id) => required(planes.get(id), 'taper column'),
+		(id) => required(planes.get(owners.get(id)?.planCellId ?? id), 'taper column'),
 		taperStep * (levelHeightM / levelHeight)
 	);
-	const atCorner = (id: string, level: number) =>
-		retreat(required(topology.rings.get(id), 'taper ring'), level);
+	// A centre fan does not bound the clearance of a reentrant corner.
+	const atCorner = (id: string, level: number): Vec2 =>
+		fixed.has(id) ? noRetreat() : retreat(required(topology.rings.get(id), 'taper ring'), level);
 	const addresses = new Map<string, (level: number) => Vec2>();
 	for (const { corner } of topology.rings.values())
 		addresses.set(planKey(corner.position[0], corner.position[1]), (level) =>
@@ -102,10 +110,15 @@ export function createCityTaper(
 	for (const [id, [x, y]] of topology.centres) {
 		const { corners } = required(topology.columns.get(id), 'taper column');
 		const centre = (level: number) => readVertexMean(corners.map((c) => atCorner(c.id, level)));
-		const positions = corners.map(({ position }): Vec2 => [position[0], position[1]]);
-		const [mx, my] = readVertexMean(positions);
 		addresses.set(planKey(x, y), centre);
+		if (owners.has(id)) continue;
+		const [mx, my] = readVertexMean(
+			corners.map(({ position }): Vec2 => [position[0], position[1]])
+		);
 		addresses.set(planKey(mx, my), centre);
+	}
+	for (const { corners } of columns) {
+		const positions = corners.map(({ position }): Vec2 => [position[0], position[1]]);
 		const hub = readFrameHub(positions);
 		if (hub) {
 			addresses.set(planKey(...hub.point), (level) =>

@@ -12,6 +12,7 @@ Assigns district identity, density and levels to an immutable plan, then builds 
   on a shared level plane. Body-centered hubs use the triangulated bay caps and sampled
   ground at their own horizontal position. A concave bay uses a strictly interior hub, with
   a triangle centroid as a fallback, and braces to the corners it can reach within its plan.
+  Its hub starts at the nominal storey midpoint and rises to the sampled cap if needed.
   If the vertical bounds leave no room, the bay has no hub.
 - A joint clamped to terrain carries `groundContact: true`. The flag does not enter its address.
 - A column roof has the assigned number of levels above the plane at or above the highest
@@ -25,11 +26,15 @@ Assigns district identity, density and levels to an immutable plan, then builds 
   plan edge and lower level. Face loops resolve in `bayCorners`, including collapsed contacts.
 - Each model emits its own `nodes`, `edges` and outward-wound solids. A clamped internal
   diagonal can divide one bay into multiple solids. Where a frustum meets a full bay, both
-  solids reuse the same face and joints.
+  solids reuse the same face and joints. Concave caps use the same exact ear split for
+  height sampling, solid faces and fill. Plane lattices build over these triangles and
+  keep the original bay and parcel addresses. Each triangle can carry a tree foot. A dual
+  member can cross an internal triangle side where it stays within the two triangles.
 - `subdivideBay` assigns a plan kite to every corner and divides each kite vertically.
   For a quad this gives eight child bays. A child face or edge is a sorted tuple of logical
   point IDs, so either incident bay can derive it from the same plan and level addresses.
   Logical points have no interpolated positions.
+- Taper holds the corners of a concave parcel in place, including its shared edges.
 - Coordinates are in world meters, with Z up. Keyed draws replay for a fixed seed.
 
 `createCityscapeDistricts` takes a buildable plan, its growth order, a seed and the height of one
