@@ -20,7 +20,7 @@ const configOwners = {
 	'lib/domain/sandbox-document': 'sandbox-document',
 	'lib/core/geometry': 'geometry',
 	'lib/core/spatial-sampling': 'spatial-sampling',
-	'lib/core/dataflow': 'dataflow',
+	...Object.fromEntries(['dataflow', 'constraint-solver'].map((id) => ['lib/core/' + id, id])),
 	'lib/core/random': 'random',
 	'lib/core/params': 'inputs',
 	'lib/core/object': 'object',
