@@ -1,5 +1,9 @@
 # Sandbox library handover
 
+The integration Council scored `f24e746b` 6/6/6. The fixes for [#306](https://github.com/dweigend/city-design-system/issues/306), [#307](https://github.com/dweigend/city-design-system/issues/307) and [#308](https://github.com/dweigend/city-design-system/issues/308) and the Shared Contract Spine landed on `rebuild` by `d2c2cd34`.
+
+The three plan grids in [#216](https://github.com/dweigend/city-design-system/issues/216), concave-plan hardening and regression tests landed by `d1170c04`. See the [rebuild integration log](rebuild-integration-log.md) for the commit sequence.
+
 ## Library operations
 
 [The architecture graph entry](../../src/lib/world/architecture-graph/index.ts) exports the operations below and `architecturePipelineRegistry`. Use `createArchitecturePipelineDoc` to wire plan, occupancy, body state, fits and loads. `createBodyPlacementDoc` authors a body chain from explicit frame, placement, insertion, span, support and shell parameters. `createArchitectureGraphEvaluator` validates that writes to the same body are ordered and runs the graph with the core dataflow cache and continuation.
@@ -34,8 +38,8 @@ The [graph contract](architecture-graph-contract.md) defines operation order, st
 
 ## Known limits and open issues
 
-- **Structure.** Free bodies and convex-polyhedron cuts [#310](https://github.com/dweigend/city-design-system/issues/310), one operation set for flat buildings, ensembles and towers [#233](https://github.com/dweigend/city-design-system/issues/233), addressable voids [#244](https://github.com/dweigend/city-design-system/issues/244), and named load paths for cantilevers and suspended bodies [#249](https://github.com/dweigend/city-design-system/issues/249).
-- **Surfaces.** Materials, openings, surface grids, color coding, graphic skins and roof occupancy [#206](https://github.com/dweigend/city-design-system/issues/206).
+The [next library milestones](rebuild-integration-log.md#next-library-milestones) cover non-box prism cuts, free bodies, three-scale assembly, voids, load paths and surfaces.
+
 - **Methods.** Shape grammar [#250](https://github.com/dweigend/city-design-system/issues/250), coordinated storey datums [#251](https://github.com/dweigend/city-design-system/issues/251), Wang tiling [#252](https://github.com/dweigend/city-design-system/issues/252), discrete aggregation [#253](https://github.com/dweigend/city-design-system/issues/253), graph grammar [#254](https://github.com/dweigend/city-design-system/issues/254), architectural L-systems [#255](https://github.com/dweigend/city-design-system/issues/255), form finding [#256](https://github.com/dweigend/city-design-system/issues/256), façade grammar [#257](https://github.com/dweigend/city-design-system/issues/257), floor plan synthesis [#258](https://github.com/dweigend/city-design-system/issues/258), topology optimization [#259](https://github.com/dweigend/city-design-system/issues/259), plug-in structures [#260](https://github.com/dweigend/city-design-system/issues/260), inherited city stock [#261](https://github.com/dweigend/city-design-system/issues/261), line and contour grids [#262](https://github.com/dweigend/city-design-system/issues/262), branched and pentagonal clusters [#263](https://github.com/dweigend/city-design-system/issues/263), and organic body generators [#264](https://github.com/dweigend/city-design-system/issues/264).
 - **Visual.** Camera framing, lattice artifacts, pierce bearings, the phone graph and study sheets [#309](https://github.com/dweigend/city-design-system/issues/309). Tube seams and independent span support width [#274](https://github.com/dweigend/city-design-system/issues/274).
 - **Follow-ups.** Pierce collar continuity, inside-only tower guests, insert bearings and multi-shell pierce [#287](https://github.com/dweigend/city-design-system/issues/287). Graph output assignment [#303](https://github.com/dweigend/city-design-system/issues/303), keyboard wiring [#304](https://github.com/dweigend/city-design-system/issues/304), reach and growth validation, idle controls and slow house seeds [#305](https://github.com/dweigend/city-design-system/issues/305). Shared module datums [#275](https://github.com/dweigend/city-design-system/issues/275), pitch and roll [#276](https://github.com/dweigend/city-design-system/issues/276), and joining independently rotated bodies [#277](https://github.com/dweigend/city-design-system/issues/277).
@@ -43,7 +47,7 @@ The [graph contract](architecture-graph-contract.md) defines operation order, st
 
 ## Lab branches
 
-The branch content below has a destination in the library. Delete the branches after keeping any branch-only variants still needed as evidence.
+The six branches below were retired after their selected mechanisms landed. The [rebuild integration log](rebuild-integration-log.md#retired-branches) records their final tips.
 
 | Branch          | Ported content in `rebuild`                                                                                                                        |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,7 +58,7 @@ The branch content below has a destination in the library. Delete the branches a
 | `lab/AIR`       | Slot/body separation and partial fills, explicit insertion, spans and independent supports (`61259933`, `a108ecc9`, `844662d8`).                   |
 | `lab/PEN`       | The shared-frame cut and named shell through-cut mechanisms (`a108ecc9`, `59b9deb5`).                                                              |
 
-The following branches still contain rules or variants to preserve or port before deletion.
+The [retained branches](rebuild-integration-log.md#retained-branches-and-open-decisions) still contain rules or variants to preserve or port before deletion.
 
 | Branch           | Ported content and remaining rule                                                                                                                                                                              |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -67,7 +71,3 @@ The following branches still contain rules or variants to preserve or port befor
 | `lab/04-th-15`   | `21730029` is branch-only. Keep the prototype variants and their volume and opening rules for the ranking in [#241](https://github.com/dweigend/city-design-system/issues/241).                                |
 | `lab/05-th-15`   | `5e92943c`–`f58a0835` are branch-only. Keep the segment and welded valley union, calibrated openings and concrete exposure rules.                                                                              |
 | `lab/06-th-15`   | `a7974618` is branch-only. Keep the procedural twin-gable variants for the th-15 decision.                                                                                                                     |
-
-## Recommendation
-
-Run a council round on the then-current graph, acceptance studies and browser evidence before integrating the sandbox into the central library. The integration council scored `f24e746b` 6/6/6. Issues [#306](https://github.com/dweigend/city-design-system/issues/306), [#307](https://github.com/dweigend/city-design-system/issues/307) and [#308](https://github.com/dweigend/city-design-system/issues/308) cover its blocking findings. The fixed state still needs that review.

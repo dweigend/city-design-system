@@ -1,6 +1,7 @@
 # Development
 
 - [Rebuild](rebuild.md) defines the build lane, target structure and package order.
+- [Rebuild integration log](rebuild-integration-log.md) records landed packages, branch dispositions and open decisions.
 - [Git Workflow](git-workflow.md) describes package delivery and the release lane.
 - [Forms that follow their surroundings](profile-fit-contract.md) defines the geometry of mounted fittings.
 - [Standards](../standards/README.md) cover architecture, code and design. [Research](../research/README.md) holds condensed findings.
