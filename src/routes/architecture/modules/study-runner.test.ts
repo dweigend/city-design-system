@@ -1,130 +1,23 @@
 import { expect, test } from 'bun:test';
-import { encodeGraphDoc, readGraphDoc, type GraphDoc } from '../../../lib/core/dataflow';
 import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
-import { createArchitecturePipelineDoc } from '../../../lib/world/architecture-graph';
-import { createExample } from './example';
-import { projectStudy } from './projection';
-import { opNodeId, readStudyDiagnostic } from './study-editor';
+import { type BodyModelGeometry } from '../../../lib/world/architecture-graph';
+import { createExample, readStudyPreset } from './example';
+import { projectStudy, projectStudyAttachments, readStudyGeometry } from './projection';
+import { applyStudyChange, edgeId, opNodeId, readStudyDiagnostic } from './study-editor';
+import { readCanonicalOccupied, runOccupiedStudy } from './study-execution';
 import {
 	createStudyDoc,
-	normalizeStudyDoc,
 	readNodeParameters,
 	readStudyParameters,
 	setStudyParameter,
 	type StudyParameters
 } from './study-graph';
+import { studyInputs } from './study-model.svelte';
 import { createStudyRunner } from './study-runner';
-import { createStudyPlan, readStudySite, studySizing } from './study-site';
+import { createSite, createStudyPlan, readStudySite } from './study-site';
+import { canonical, parameters, plan, readStudy, studyBindings } from './study-test-fixture';
 
-const parameters: StudyParameters = {
-	lattice: defaultLattice,
-	storeys: 4,
-	steps: 0,
-	suggestions: true,
-	system: 'stack'
-};
-const canonical = createStudyDoc(parameters);
-const plan = { revision: defaultPlanGrid, value: createStudyPlan(defaultPlanGrid) };
-
-function rewire(doc: GraphDoc, output: string, node: string, port: string): GraphDoc {
-	return { ...doc, outputs: { ...doc.outputs, [output]: { node, port } } };
-}
-
-/** What the page does: the live graph, or the canonical wiring while the live graph fails. */
-function readStudy(doc: GraphDoc, fallback = canonical, { growth = false } = {}) {
-	const runner = createStudyRunner();
-	const liveSite = runner.readSite(doc, plan);
-	const addressed = liveSite.ok ? liveSite : runner.readSite(fallback, plan);
-	if (!addressed.ok) throw new Error(addressed.message);
-	const site = readStudySite(addressed.value, plan.value, parameters.lattice);
-	const state = growth ? { occupancy: new Map(), placed: [], counter: 1 } : createExample(site);
-	const bindings = {
-		plan,
-		edits: { revision: 'no-edits', value: new Map() },
-		occupancy: { revision: runner.readRevision(state.occupancy), value: state.occupancy },
-		placed: { revision: runner.readRevision(state.placed), value: state.placed }
-	};
-	const liveRun = runner.readRun(doc, bindings);
-	const run = liveRun.ok ? liveRun : runner.readRun(fallback, bindings);
-	const view = { system: parameters.system, suggestions: true, guide: false, generated: growth };
-	return {
-		liveSite,
-		liveRun,
-		run,
-		draw: () => {
-			if (!run.ok) return projectStudy(site, state, view);
-			const { occupancy, placed } = run.value;
-			return projectStudy(site, { ...state, occupancy, placed }, view, run.value);
-		}
-	};
-}
-
-test('a study output wired to a port of another kind is declared and the canonical run draws', () => {
-	const study = readStudy(rewire(canonical, 'connections', 'gravity', 'gravity'));
-	expect(study.liveSite.ok).toBe(true);
-	expect(study.liveRun).toMatchObject({
-		ok: false,
-		code: 'output-kind-mismatch',
-		nodeId: 'gravity',
-		port: 'gravity',
-		outputName: 'connections'
-	});
-	if (!study.liveRun.ok)
-		expect(readStudyDiagnostic(study.liveRun)).toMatchObject({
-			nodeId: opNodeId('gravity'),
-			port: 'gravity'
-		});
-	expect(study.draw).not.toThrow();
-	expect(study.draw()).toEqual(readStudy(canonical).draw());
-});
-
-test('a site output wired to a port of another kind is declared before any evaluation', () => {
-	const study = readStudy(rewire(canonical, 'site', 'bear', 'layout'));
-	expect(study.liveSite).toMatchObject({
-		ok: false,
-		code: 'output-kind-mismatch',
-		nodeId: 'bear',
-		port: 'layout',
-		outputName: 'site'
-	});
-	expect(study.liveRun).toMatchObject({ ok: false, code: 'output-kind-mismatch' });
-	expect(study.draw).not.toThrow();
-});
-
-test('normalizing an import preserves a foundation output wired to occupancy', () => {
-	const doc = normalizeStudyDoc(rewire(canonical, 'foundations', 'occupied-site', 'occupancy'));
-	const { liveRun } = readStudy(doc);
-	expect(liveRun.ok).toBe(false);
-	if (liveRun.ok) return;
-	expect(liveRun).toMatchObject({
-		ok: false,
-		code: 'output-kind-mismatch',
-		outputName: 'foundations',
-		nodeId: 'occupied-site',
-		port: 'occupancy'
-	});
-});
-
-test('every study output wired to another kind falls back without throwing', () => {
-	for (const output of ['layout', 'graph', 'loads', 'gravity']) {
-		const study = readStudy(rewire(canonical, output, 'connect', 'connections'));
-		expect(study.liveRun).toMatchObject({ ok: false, outputName: output });
-		expect(study.draw).not.toThrow();
-	}
-});
-
-test('placed output must carry connection specs before the connection tool reads it', () => {
-	const study = readStudy(rewire(canonical, 'placed', 'grow-along-axis', 'occupancy'));
-	expect(study.liveRun).toMatchObject({
-		ok: false,
-		code: 'output-kind-mismatch',
-		outputName: 'placed',
-		nodeId: 'grow-along-axis',
-		port: 'occupancy'
-	});
-	expect(study.run.ok && Array.isArray(study.run.value.placed)).toBe(true);
-	expect(study.draw()).toEqual(readStudy(canonical).draw());
-});
+const kinds = new Map(studyInputs.map(({ id, kind }) => [id, kind]));
 
 test('a growth graph missing the occupancy output falls back to matching drawn cells and loads', () => {
 	const grown = createStudyDoc({ ...parameters, steps: 4 });
@@ -166,24 +59,192 @@ test('steps just above the supported range are declined by the graph and use the
 	expect(study.draw()).toEqual(readStudy(canonical).draw());
 });
 
-test('an imported legacy graph uses direct occupancy and can raise its address space to 30 storeys', () => {
-	const doc = createArchitecturePipelineDoc({
-		addressSpace: {
-			lattice: defaultLattice,
-			sizing: { datumZ: studySizing.datumZ, levelHeightM: studySizing.levelHeightM }
+test('the canonical addressing shortcut preserves the evaluated spatial site and cell order', () => {
+	const input = { revision: 'hex', value: createStudyPlan('hex') };
+	const doc = createStudyDoc({ ...parameters, lattice: 'hex-prism' });
+	const direct = createStudyRunner().readSite(doc, input, doc);
+	const evaluated = createStudyRunner().readSite(doc, input);
+	if (!direct.ok || !evaluated.ok) throw new Error('Expected addressed sites');
+	expect(direct.value.lattice).toStrictEqual(evaluated.value.lattice);
+	expect(direct.value.space.cells).toStrictEqual(evaluated.value.space.cells);
+});
+
+test('a Frame result cannot change the reused occupancy or geometry of the next Stack run', () => {
+	const runner = createStudyRunner();
+	const site = runner.readSite(createStudyDoc({ ...parameters, lattice: 'box' }), plan);
+	if (!site.ok) throw new Error(site.message);
+	const [firstCell, secondCell] = site.value.space.cells;
+	const seed = new Map([
+		[firstCell.id, 'first'],
+		[secondCell.id, 'second']
+	]);
+	const occupied = readCanonicalOccupied(site.value, seed, new Map(), parameters.steps);
+	if (!occupied) throw new Error('Expected canonical occupancy');
+	const stackView = { system: 'stack', suggestions: false } as const;
+	const expectedFoundations = structuredClone(
+		runOccupiedStudy(occupied, [], stackView).foundations
+	);
+	const first = runOccupiedStudy(occupied, [], { system: 'frame', suggestions: false });
+	expect(first.occupancy.size).toBe(2);
+	expect(first.bodies).toHaveLength(2);
+	first.occupancy.clear();
+	const patch = first.bodies[0].patches[0];
+	expect(Reflect.deleteProperty(first.bodies, 0)).toBe(false);
+	expect(Reflect.set(patch.inset[0], 0, 0)).toBe(false);
+	const footing = first.foundations[0]?.shape;
+	if (footing?.kind !== 'prism') throw new Error('Expected a foundation prism');
+	expect(Reflect.set(footing.polygon[0], 0, footing.polygon[0][0] + 1)).toBe(true);
+	Array.prototype.pop.call(first.foundations);
+
+	const second = runOccupiedStudy(occupied, [], stackView);
+	expect(second.occupancy).toEqual(seed);
+	expect(second.bodies).toHaveLength(2);
+	expect(second.bodies).toBe(first.bodies);
+	expect(second.foundations).toEqual(expectedFoundations);
+});
+
+test.each([
+	{ ...parameters, lattice: 'box', steps: 4 },
+	{ ...parameters, lattice: 'octet', suggestions: false, system: 'frame' }
+] satisfies StudyParameters[])(
+	'canonical $lattice / $system / $steps matches the evaluated occupancy, placements and projection',
+	(settings) => {
+		const { lattice, steps } = settings;
+		const runner = createStudyRunner();
+		const doc = createStudyDoc(settings);
+		const addressed = runner.readSite(doc, plan);
+		if (!addressed.ok) throw new Error(addressed.message);
+		const site = readStudySite(addressed.value, plan.value, lattice);
+		const preset = steps ? undefined : readStudyPreset(site);
+		const state = preset?.state ?? { occupancy: new Map(), placed: [], counter: 1 };
+		const { occupancy, placed } = state;
+		const bindings = studyBindings(runner, state);
+		const view = { ...settings, guide: true, generated: steps > 0 };
+		const occupied = readCanonicalOccupied(
+			addressed.value,
+			occupancy,
+			bindings.edits.value,
+			steps,
+			preset?.bodies
+		);
+		if (!occupied) throw new Error('Expected canonical occupancy');
+		const fitted = runOccupiedStudy(occupied, placed, view);
+		const geometry = readStudyGeometry(site, fitted.occupancy, fitted.bodies);
+		const evaluated = runner.readRun(doc, bindings);
+		if (!evaluated.ok) throw new Error(evaluated.message);
+		expect([...fitted.occupancy]).toEqual([...evaluated.value.occupancy]);
+		expect(fitted.placed).toEqual(evaluated.value.placed);
+		expect(
+			projectStudy(site, { ...state, occupancy: fitted.occupancy }, view, fitted, geometry)
+		).toEqual(
+			projectStudy(site, { ...state, occupancy: evaluated.value.occupancy }, view, evaluated.value)
+		);
+	}
+);
+
+function setup() {
+	const runner = createStudyRunner();
+	const addressed = runner.readSite(canonical, plan);
+	if (!addressed.ok) throw new Error(addressed.message);
+	const site = readStudySite(addressed.value, plan.value, parameters.lattice);
+	const state = createExample(site);
+	return { runner, site, state, bindings: studyBindings(runner, state) };
+}
+
+test('the graph run draws the same study as the direct operations', () => {
+	const { runner, site, state, bindings } = setup();
+	expect(site.space.cells.map(({ id }) => id)).toEqual(
+		createSite(defaultPlanGrid, defaultLattice).space.cells.map(({ id }) => id)
+	);
+	for (const system of ['stack', 'frame']) {
+		const doc = setStudyParameter(createStudyDoc(parameters), 'system', system);
+		const run = runner.readRun(doc, bindings);
+		if (!run.ok) throw new Error(run.message);
+		const view = { system, suggestions: true, guide: false };
+		expect(projectStudy(site, state, view, run.value)).toEqual(projectStudy(site, state, view));
+	}
+});
+
+test('a moved node keeps the cached run', () => {
+	const { runner, bindings } = setup();
+	const doc = createStudyDoc(parameters);
+	const moved = applyStudyChange(
+		doc,
+		{ kind: 'move', nodeId: opNodeId('bear'), position: { x: 12, y: 34 } },
+		kinds
+	);
+	expect(runner.readRun(moved, bindings)).toBe(runner.readRun(doc, bindings));
+});
+
+test('a cut wire is a declared missing input on its port, and rewiring restores the run', () => {
+	const { runner, bindings } = setup();
+	const doc = createStudyDoc(parameters);
+	const cut = applyStudyChange(doc, { kind: 'disconnect', edgeId: edgeId('member-graph') }, kinds);
+	const failed = runner.readRun(cut, bindings);
+	expect(failed.ok).toBe(false);
+	if (failed.ok) return;
+	expect(readStudyDiagnostic(failed)).toMatchObject({
+		code: 'missing-input',
+		nodeId: opNodeId('gravity'),
+		port: 'graph'
+	});
+	const rewired = applyStudyChange(
+		cut,
+		{
+			kind: 'connect',
+			from: { node: opNodeId('bear'), port: 'graph' },
+			to: { node: opNodeId('gravity'), port: 'graph' }
 		},
-		system: parameters.system,
-		suggestions: parameters.suggestions
+		kinds
+	);
+	expect(runner.readRun(rewired, bindings).ok).toBe(true);
+});
+
+test('an imported wire between different kinds is reported on that wire', () => {
+	const { runner, bindings } = setup();
+	const original = canonical;
+	const doc = {
+		...original,
+		edges: original.edges.map((edge) =>
+			edge.to.node === 'gravity' && edge.to.port === 'graph'
+				? { ...edge, from: { node: 'bear', port: 'loads' } }
+				: edge
+		)
+	};
+	const failed = runner.readRun(doc, bindings);
+	expect(!failed.ok && readStudyDiagnostic(failed)).toMatchObject({ code: 'port-type-mismatch' });
+	expect(!failed.ok && readStudyDiagnostic(failed).edgeId).toStartWith('edge:');
+});
+
+test('the stage projects graph attachments beyond the module bodies', () => {
+	const face = (role: BodyModelGeometry['faces'][number]['role'], slot: string) => ({
+		id: { body: 'b', face: role },
+		slot,
+		role,
+		parent: 'b',
+		frame: 'world',
+		source: { body: 'b', face: role },
+		opening: null,
+		outerM: [
+			[0, 0, 0],
+			[1, 0, 0],
+			[1, 1, 0]
+		] as const,
+		holesM: []
 	});
-	const parsed = readGraphDoc(JSON.parse(encodeGraphDoc(doc)));
-	if (!parsed.ok) throw new Error(parsed.message);
-	const normalized = normalizeStudyDoc(parsed.value);
-	expect(normalized.nodes.find(({ op }) => op === 'address-space')?.params).toMatchObject({
-		sizing: { maxLevels: defaults.maxStoreys }
-	});
-	const tall = setStudyParameter(parsed.value, 'storeys', 30);
-	const study = readStudy(tall);
-	if (!study.liveSite.ok) throw new Error(study.liveSite.message);
-	expect(study.liveSite.value.columns.every(({ levels }) => levels === 30)).toBe(true);
-	expect(study.liveRun.ok && study.liveRun.value.occupancy.size).toBeGreaterThan(0);
+	const geometry = {
+		slots: ['module', 'shell'],
+		faces: [face('exterior', 'module'), face('shell', 'shell')],
+		ports: [],
+		cutPorts: [],
+		openings: [],
+		datums: [],
+		links: []
+	} as unknown as BodyModelGeometry;
+	const drawn = projectStudyAttachments({ geometry });
+	expect(drawn.map(({ id }) => id)).toEqual(['["b","shell"]']);
+	expect(
+		projectStudyAttachments({ geometry: { ...geometry, faces: [face('exterior', 'module')] } })
+	).toEqual([]);
+	expect(projectStudyAttachments({})).toEqual([]);
 });

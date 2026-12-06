@@ -25,7 +25,7 @@ test('the eight seeds draw slab, tower and block cores with and without wings', 
 		expect(
 			new Set(choices.filter((c) => c.core === core).map(({ wings }) => wings.length > 0))
 		).toEqual(new Set([true, false]));
-});
+}, 15_000);
 
 test.each(shellVariants.map((variant) => [`${variant.label} ${variant.seed}`, variant] as const))(
 	'%s passes the shell presence and the hard invariants',

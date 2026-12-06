@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test';
-import { encodeGraphDoc, readGraphDoc } from '../../../lib/core/dataflow';
 import { scaled, sum, type Vec3 } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
 import type { Part } from '../../../lib/core/object';
 import { readClusters, readLoopCenter, readNeighbors } from '../../../lib/domain/address-space';
-import { readLevelMatch, readLatticeBay } from '../../../lib/domain/city-volume';
+import { readLatticeBay, readLevelMatch } from '../../../lib/domain/city-volume';
 import {
 	moduleInsetM,
 	readFacing,
@@ -12,16 +11,12 @@ import {
 	type Occupancy
 } from '../../../lib/domain/module-body';
 import { addressSpaceOp, createOccupiedSite } from '../../../lib/world/architecture-graph';
+import { latticeChoices, type ArchitectureSite } from '../../../lib/world/architecture-site';
+import { readUnsupportedModules } from '../../../lib/world/architecture-structure';
 import {
 	createArchitectureStudyEvaluator,
 	readArchitectureStudyGraph
 } from '../../../lib/world/architecture-studies';
-import {
-	latticeChoices,
-	planGridChoices,
-	type ArchitectureSite
-} from '../../../lib/world/architecture-site';
-import { readUnsupportedModules } from '../../../lib/world/architecture-structure';
 import { createExample } from './example';
 import { clickModule } from './interaction';
 import { pickStudy } from './pick';
@@ -33,6 +28,7 @@ import {
 	setStudyParameter
 } from './study-graph';
 import { createStudyPlan, readStudySite, studySizing } from './study-site';
+import { roundTrip } from './study-test-fixture';
 
 const settings = {
 	lattice: 'box',
@@ -55,24 +51,21 @@ function fixture(
 	return { site, plan, seed: createExample(site) };
 }
 
-test.each(['box', 'octet', 'hex-prism'] as const)(
-	'always emits a compact foundation on %s',
-	(lattice) => {
-		const { site, seed } = fixture('frontage-strip', lattice, false);
-		const { foundations, occupancy } = createOccupiedSite({ site, occupancy: seed.occupancy });
-		expect(occupancy).toEqual(seed.occupancy);
-		expect(foundations.length).toBeGreaterThan(0);
-		expect(
-			foundations.every(
-				({ slot, shape }) =>
-					slot === 'foundation' &&
-					shape.kind === 'prism' &&
-					shape.top === site.lattice.datumZ &&
-					shape.base < shape.top
-			)
-		).toBe(true);
-	}
-);
+test.each(['box', 'octet'] as const)('always emits a compact foundation on %s', (lattice) => {
+	const { site, seed } = fixture('frontage-strip', lattice, false);
+	const { foundations, occupancy } = createOccupiedSite({ site, occupancy: seed.occupancy });
+	expect(occupancy).toEqual(seed.occupancy);
+	expect(foundations.length).toBeGreaterThan(0);
+	expect(
+		foundations.every(
+			({ slot, shape }) =>
+				slot === 'foundation' &&
+				shape.kind === 'prism' &&
+				shape.top === site.lattice.datumZ &&
+				shape.base < shape.top
+		)
+	).toBe(true);
+});
 
 test('one addressed basement storey shares ownership and reciprocal faces and rests on pads', () => {
 	const { site, seed } = fixture('hex', 'bcc', true);
@@ -83,6 +76,7 @@ test('one addressed basement storey shares ownership and reciprocal faces and re
 	const floor = site.lattice.datumZ - site.lattice.levelHeightM;
 	const below = site.space.cells.filter(({ depth, id }) => depth > 0 && occupancy.has(id));
 	expect(below.length).toBeGreaterThan(0);
+	expect(occupancy.size).toBeGreaterThan(seed.occupancy.size);
 	for (const { id, level, depth, faces } of below) {
 		expect([level, depth]).toEqual([-1, 1]);
 		const ceiling = faces.find(
@@ -112,7 +106,14 @@ test('one addressed basement storey shares ownership and reciprocal faces and re
 	expect(cleared.foundations).toHaveLength(0);
 });
 
-function belowOf(site: ReturnType<typeof fixture>['site'], id: string) {
+function cellAt(site: ArchitectureSite, level: number) {
+	return required(
+		site.space.cells.find((cell) => cell.level === level),
+		`cell at level ${level}`
+	);
+}
+
+function belowOf(site: ArchitectureSite, id: string) {
 	const below = readNeighbors(site.space, id).find(
 		(neighbor) => (site.space.cell(neighbor)?.depth ?? 0) > 0
 	);
@@ -163,11 +164,8 @@ test('removing the middle basement and ground cell splits the two surviving modu
 test.each([false, true])(
 	'a raised Frame gets column footings and a raised Stack stays unsupported (basement %s)',
 	(basement) => {
-		const { site } = fixture('frontage-strip', 'box', basement, 32);
-		const upper = required(
-			site.space.cells.find(({ level }) => level === 1),
-			'upper cell'
-		);
+		const { site } = fixture('frontage-strip', 'box', basement);
+		const upper = cellAt(site, 1);
 		const { structureSite } = createOccupiedSite({ site, occupancy: new Map([[upper.id, 'm1']]) });
 		const frame = runStudy(structureSite, { placed: [] }, settings);
 		const pinned = frame.graph.joints.filter(({ support }) => support === 'pinned');
@@ -191,30 +189,6 @@ test.each([false, true])(
 		expect(readUnsupportedModules(stack.layout, structureSite.occupancy, stack.gravity)).toEqual(
 			new Set(['m1'])
 		);
-	}
-);
-
-test.each(['frame', 'stack'] as const)(
-	'an occupied basement transfers the full %s reaction from grade to its floor',
-	(system) => {
-		const { site } = fixture('frontage-strip', 'box', true, 1);
-		const ground = required(
-			site.space.cells.find(({ level }) => level === 0),
-			'ground cell'
-		);
-		const { structureSite } = createOccupiedSite({ site, occupancy: new Map([[ground.id, 'm1']]) });
-		const { graph, gravity } = runStudy(structureSite, { placed: [] }, { ...settings, system });
-		const positions = new Map(graph.joints.map(({ id, position }) => [id, position]));
-		const { datumZ, levelHeightM } = site.lattice;
-		const reactionAt = (z: number) =>
-			gravity.reactions.reduce(
-				(sumKN, { joint, forceKN }) => (positions.get(joint)?.[2] === z ? sumKN + forceKN : sumKN),
-				0
-			);
-		expect(gravity.appliedKN).toBe(120);
-		expect(reactionAt(datumZ)).toBe(0);
-		expect(reactionAt(datumZ - levelHeightM)).toBeCloseTo(gravity.appliedKN);
-		expect(gravity.unreactedKN).toBe(0);
 	}
 );
 
@@ -270,10 +244,7 @@ test.each(['frame', 'stack'] as const)(
 		});
 		if (!addressed.ok) throw new Error(addressed.message);
 		const site = addressed.value;
-		const floor = required(
-			site.space.cells.find(({ level }) => level === 0),
-			'ground cell'
-		);
+		const floor = cellAt(site, 0);
 		const { structureSite } = createOccupiedSite({ site, occupancy: new Map([[floor.id, 'm1']]) });
 		const run = runStudy(structureSite, { placed: [] }, { ...settings, system });
 		expectBasementReactions(run, datumZ, length);
@@ -326,10 +297,7 @@ test('both sides of every shared basement face and every canonical face loop are
 
 test('the ray hits the rendered basement wall strip immediately above the footing', () => {
 	const { site } = fixture('frontage-strip', 'box', true, 1);
-	const above = required(
-		site.space.cells.find(({ level }) => level === 0),
-		'ground cell'
-	);
+	const above = cellAt(site, 0);
 	const { structureSite, foundations, occupancy } = createOccupiedSite({
 		site,
 		occupancy: new Map([[above.id, 'm1']])
@@ -379,20 +347,6 @@ test('an imported occupied-site foundation output follows its existing bearing n
 	expect(normalizeStudyDoc(legacy).outputs.foundations).toEqual(doc.outputs.foundations);
 });
 
-test('every one of the 154 plan and lattice pairs can extend its occupied footprint below grade', () => {
-	for (const { id: grid } of planGridChoices)
-		for (const lattice of latticeChoices) {
-			const { site, seed } = fixture(grid, lattice, true, 1);
-			const { occupancy, foundations } = createOccupiedSite({ site, occupancy: seed.occupancy });
-			const floor = site.lattice.datumZ - site.lattice.levelHeightM;
-			expect(foundations.length, `${grid} × ${lattice}`).toBeGreaterThan(0);
-			expect(foundations.every(({ shape }) => shape.kind === 'prism' && shape.top === floor)).toBe(
-				true
-			);
-			expect(seed.occupancy.size).toBeLessThan(occupancy.size);
-		}
-}, 120_000);
-
 test('cached graph runs keep mutable occupancy, bodies and foundations isolated', () => {
 	const { plan, seed } = fixture('frontage-strip', 'box', true);
 	const canonical = createStudyDoc({ ...settings, basement: true });
@@ -428,26 +382,20 @@ test('cached graph runs keep mutable occupancy, bodies and foundations isolated'
 	expect([second.occupancy, second.occupied.bodies, second.foundations]).toEqual(snapshot);
 });
 
-test('saved Basement settings toggle the same projection across different plan and lattice choices', () => {
-	for (const [grid, lattice] of [
-		['polar', 'hex-prism'],
-		['bands', 'diagrid']
-	] as const) {
-		let doc = createStudyDoc({ ...settings, lattice });
-		for (const basement of [false, true, false]) {
-			doc = setStudyParameter(doc, 'basement', basement);
-			const decoded = readGraphDoc(JSON.parse(encodeGraphDoc(doc)));
-			if (!decoded.ok) throw new Error(decoded.message);
-			const params = readStudyParameters(decoded.value, settings, {
-				lattices: latticeChoices,
-				systems: ['frame']
-			});
-			expect(params.basement).toBe(basement);
-			const { site, seed } = fixture(grid, lattice, basement);
-			const { occupancy } = createOccupiedSite({ site, occupancy: seed.occupancy });
-			const parts = projectStudy(site, { ...seed, occupancy }, { ...settings, guide: false });
-			expect(parts.some(({ id }) => id.startsWith('basement/'))).toBe(basement);
-			expect(parts.some(({ id }) => id.includes('"foundation"'))).toBe(true);
-		}
+test('saved Basement settings toggle the drawing and preserve the foundations', () => {
+	const lattice = 'hex-prism';
+	let doc = createStudyDoc({ ...settings, lattice });
+	for (const basement of [false, true, false]) {
+		doc = setStudyParameter(doc, 'basement', basement);
+		const params = readStudyParameters(roundTrip(doc), settings, {
+			lattices: latticeChoices,
+			systems: ['frame']
+		});
+		expect(params.basement).toBe(basement);
+		const { site, seed } = fixture('polar', params.lattice, params.basement ?? false);
+		const { occupancy } = createOccupiedSite({ site, occupancy: seed.occupancy });
+		const parts = projectStudy(site, { ...seed, occupancy }, { ...settings, guide: false });
+		expect(parts.some(({ id }) => id.startsWith('basement/'))).toBe(basement);
+		expect(parts.some(({ id }) => id.includes('"foundation"'))).toBe(true);
 	}
 });

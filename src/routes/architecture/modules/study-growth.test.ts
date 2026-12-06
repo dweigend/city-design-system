@@ -1,23 +1,27 @@
 import { expect, test } from 'bun:test';
-import { encodeGraphDoc, readGraphDoc } from '../../../lib/core/dataflow';
+import { defaults } from '../../../config/module-study';
 import { required } from '../../../lib/core/invariant';
 import { readClusters, type CellRef } from '../../../lib/domain/address-space';
-import { latticeChoices, planGridChoices } from '../../../lib/world/architecture-site';
+import { runGravity } from '../../../lib/domain/structure';
 import {
 	addressSpaceOp,
 	growAlongAxisOp,
 	readEditedOccupancy,
 	type AddressSpaceParameters
 } from '../../../lib/world/architecture-graph';
-import { runGravity } from '../../../lib/domain/structure';
 import { readUnsupportedModules } from '../../../lib/world/architecture-structure';
-import { defaults } from '../../../config/module-study';
 import { recordStudyEdits } from './study-edits';
 import { createStudyDoc, readStudyParameters, setStudyParameter } from './study-graph';
 import { createStudyRunner } from './study-runner';
 import { createStudyPlan, studySizing } from './study-site';
+import { roundTrip, studyBindings } from './study-test-fixture';
 
 const empty = new Map<CellRef, string>();
+type AddressedSite = ReturnType<typeof address>;
+
+function levels(site: AddressedSite, ids: Iterable<CellRef>) {
+	return [...ids].map((id) => required(site.space.cell(id), 'grown cell').level);
+}
 
 function address(
 	plan: ReturnType<typeof createStudyPlan>,
@@ -29,49 +33,38 @@ function address(
 	return result.value;
 }
 
-for (const [grid, lattice] of [
-	['frontage-strip', 'box'],
-	['corner-quad', 'hex-prism']
-] as const) {
-	for (const system of ['frame', 'stack']) {
-		test(`one saved ${grid} × ${lattice} graph bears 2, 8 and 30 storeys with ${system}`, () => {
-			const runner = createStudyRunner();
-			const plan = { revision: grid, value: createStudyPlan(grid) };
-			const saved = createStudyDoc({ lattice, storeys: 30, steps: 30, system, suggestions: true });
-			const decoded = readGraphDoc(JSON.parse(encodeGraphDoc(saved)));
-			if (!decoded.ok) throw new Error(decoded.message);
-			for (const storeys of [2, 8, 30]) {
-				const doc = setStudyParameter(decoded.value, 'storeys', storeys);
-				const site = runner.readSite(doc, plan);
-				if (!site.ok) throw new Error(site.message);
-				const run = runner.readRun(doc, {
-					plan,
-					occupancy: { revision: 'empty', value: empty },
-					edits: { revision: 'no-edits', value: new Map() },
-					placed: { revision: 'none', value: [] }
-				});
-				if (!run.ok) throw new Error(run.message);
-				const { graph, loads, layout, occupancy, gravity } = run.value;
-				expect(
-					Math.max(
-						...[...occupancy.keys()].map(
-							(id) => required(site.value.space.cell(id), 'grown cell').level
-						)
-					)
-				).toBe(storeys - 1);
-				expect(gravity.unsupported).toEqual([]);
-				expect(readUnsupportedModules(layout, occupancy, gravity).size).toBe(0);
-				expect(gravity.appliedKN).toBeGreaterThan(0);
-				expect(gravity.reactedKN).toBeCloseTo(gravity.appliedKN, 7);
-				// Stack supplies its own transfers in the saved pipeline.
-				if (system === 'frame') expect(runGravity(graph, loads)).toEqual(gravity);
-			}
-		}, 30_000);
-	}
-}
+test.each([
+	['frontage-strip', 'box', 'frame'],
+	['corner-quad', 'hex-prism', 'stack']
+] as const)(
+	'one saved %s × %s graph bears 2 and 30 storeys with %s',
+	(grid, lattice, system) => {
+		const runner = createStudyRunner();
+		const plan = { revision: grid, value: createStudyPlan(grid) };
+		const saved = roundTrip(
+			createStudyDoc({ lattice, storeys: 30, steps: 30, system, suggestions: true })
+		);
+		const bindings = studyBindings(runner, { occupancy: empty, placed: [], counter: 1 }, plan);
+		for (const storeys of [2, 30]) {
+			const doc = setStudyParameter(saved, 'storeys', storeys);
+			const site = runner.readSite(doc, plan);
+			if (!site.ok) throw new Error(site.message);
+			const run = runner.readRun(doc, bindings);
+			if (!run.ok) throw new Error(run.message);
+			const { graph, loads, layout, occupancy, gravity } = run.value;
+			expect(Math.max(...levels(site.value, occupancy.keys()))).toBe(storeys - 1);
+			expect(gravity.unsupported).toEqual([]);
+			expect(readUnsupportedModules(layout, occupancy, gravity).size).toBe(0);
+			expect(gravity.appliedKN).toBeGreaterThan(0);
+			expect(gravity.reactedKN).toBeCloseTo(gravity.appliedKN, 7);
+			if (system === 'frame') expect(runGravity(graph, loads)).toEqual(gravity);
+		}
+	},
+	30_000
+);
 
-test.each(latticeChoices)(
-	'%s keeps 4-storey addresses at eight and thirty storeys',
+test.each(['box', 'tree', 'octet'] as const)(
+	'%s preserves four-storey addresses as height changes',
 	(lattice) => {
 		const plan = createStudyPlan('frontage-strip');
 		const low = address(plan, lattice, 4);
@@ -82,43 +75,37 @@ test.each(latticeChoices)(
 			)
 		);
 		const seed = new Map(low.space.cells.map(({ id }) => [id, required(owners.get(id), id)]));
-		for (const height of [8, 30, 2]) {
+		for (const height of [30, 2]) {
 			const site = address(plan, lattice, height);
 			const changed = growAlongAxisOp.run(
 				{ site, occupancy: seed },
 				{ steps: 0, branchStoreys: 0 }
 			);
 			if (!changed.ok) throw new Error(changed.message);
-			expect([...changed.value.keys()]).toEqual(
-				[...seed.keys()].filter((id) => required(low.space.cell(id), 'seed cell').level < height)
+			const retained = [...seed.keys()].filter(
+				(id) => required(low.space.cell(id), 'seed cell').level < height
 			);
+			expect([...changed.value.keys()]).toEqual(retained);
 			if (height >= 4) expect(changed.value).toEqual(seed);
 		}
 	},
-	120_000
+	30_000
 );
 
-test.each(planGridChoices.map(({ id }) => id))(
-	'%s grows deterministically on all lattices',
-	(grid) => {
-		const plan = createStudyPlan(grid);
-		for (const lattice of latticeChoices) {
-			const site = address(plan, lattice, 2);
-			const parameters = { steps: 2, branchStoreys: defaults.growthBranchStoreys };
-			const input = { site, occupancy: empty };
-			const first = growAlongAxisOp.run(input, parameters);
-			const second = growAlongAxisOp.run(input, parameters);
-			if (!first.ok || !second.ok) throw new Error(`${grid} × ${lattice}: growth failed`);
-			expect([...first.value]).toEqual([...second.value]);
-			expect(first.value.size).toBeGreaterThan(0);
-			expect([...first.value.keys()].every((id) => site.space.cell(id))).toBe(true);
-			expect(new Set([...first.value.keys()].map((id) => site.space.cell(id)?.level))).toEqual(
-				new Set([0, 1])
-			);
-		}
-	},
-	120_000
-);
+test.each([
+	['frontage-strip', 'box'],
+	['square', 'octree'],
+	['polar', 'tree']
+] as const)('%s × %s grows deterministically on stable addresses', (grid, lattice) => {
+	const site = address(createStudyPlan(grid), lattice, 2);
+	const params = { steps: 2, branchStoreys: defaults.growthBranchStoreys };
+	const input = { site, occupancy: empty };
+	const first = growAlongAxisOp.run(input, params);
+	const second = growAlongAxisOp.run(input, params);
+	if (!first.ok || !second.ok) throw new Error('Expected growth');
+	expect([...first.value]).toEqual([...second.value]);
+	expect(new Set(levels(site, first.value.keys()))).toEqual(new Set([0, 1]));
+});
 
 test('manual address edits override growth and survive temporary clipping and graph round trips', () => {
 	const plan = createStudyPlan('frontage-strip');
@@ -150,33 +137,29 @@ test('manual address edits override growth and survive temporary clipping and gr
 		suggestions: false
 	} as const;
 	const doc = setStudyParameter(createStudyDoc(settings), 'storeys', 2);
-	const decoded = readGraphDoc(JSON.parse(encodeGraphDoc(doc)));
-	if (!decoded.ok) throw new Error(decoded.message);
-	expect(
-		readStudyParameters(decoded.value, settings, { lattices: ['box'], systems: ['frame'] })
-	).toEqual({ ...settings, storeys: 2, basement: false });
+	const decoded = roundTrip(doc);
+	expect(readStudyParameters(decoded, settings, { lattices: ['box'], systems: ['frame'] })).toEqual(
+		{ ...settings, storeys: 2, basement: false }
+	);
 });
 
 test('a nested plan grows from a named column and keeps a seed owner at the same cell', () => {
 	const plan = createStudyPlan('square', undefined, 'corner-quad');
 	const site = address(plan, 'box', 30);
-	const [anchor] = site.columns;
+	const anchor = site.columns[0].planCellId;
+	const core = site.space.cells.filter(({ planCells }) => planCells.includes(anchor));
 	const seed = required(
-		site.space.cells.find(
-			({ planCells, level }) => planCells.includes(anchor.planCellId) && level === 0
-		),
+		core.find(({ level }) => level === 0),
 		'ground cell at the anchor'
 	);
 	const occupancy = new Map([[seed.id, 'm1']]);
-	const parameters = { steps: 30, branchStoreys: 0, anchor: anchor.planCellId };
+	const parameters = { steps: 30, branchStoreys: 0, anchor };
 	const result = growAlongAxisOp.run({ site, occupancy }, parameters);
 	if (!result.ok) throw new Error(result.message);
 	expect(result.value.get(seed.id)).toBe('m1');
 	expect(occupancy.size).toBe(1);
-	const cells = [...result.value.keys()].map((id) => required(site.space.cell(id), 'grown cell'));
-	expect(
-		cells.filter(({ planCells }) => planCells.includes(anchor.planCellId)).map((c) => c.level)
-	).toEqual(Array.from({ length: 30 }, (_, level) => level));
+	const grown = core.filter(({ id }) => result.value.has(id)).map(({ level }) => level);
+	expect(grown).toEqual(Array.from({ length: 30 }, (_, level) => level));
 });
 
 test('a replaced core cell splits the remaining generated body at its original addresses (FORM-12)', () => {

@@ -1,10 +1,13 @@
 import { expect, test } from 'bun:test';
+import { study } from '../../../../scripts/config/local-frame-acceptance';
+import { required } from '../../../lib/core/invariant';
 import { readBayCells } from '../../../lib/domain/address-space';
 import { readLatticeBay } from '../../../lib/domain/city-volume';
 import { readModuleBodies } from '../../../lib/domain/module-body';
-import { createSite } from './study-site';
 import { readLoadPath } from '../../../lib/world/architecture-structure';
-import { required } from '../../../lib/core/invariant';
+import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
+import { generate } from './frame-study';
+import { createSite } from './study-site';
 
 test.each([
 	['antiprism', '/cell'],
@@ -65,3 +68,30 @@ test('a floating octet cell hangs from support bays that stay below its roof (FO
 	expect(unsupported.size).toBe(0);
 	expect(gravity.reactedKN).toBeCloseTo(gravity.appliedKN);
 });
+
+test.each([false, true])(
+	'the changed local-frame variant validates its transformed faces (damaged %s)',
+	(damaged) => {
+		const { report } = readVariantAcceptance({
+			seeds: [study.frameChangeSeed],
+			paramChanges: [{ label: 'Maximum yaw', params: { rule: 'maximum' } }],
+			generate: (seed, params: Parameters<typeof generate>[1]) => {
+				const evidence = generate(seed, params);
+				if (!damaged) return evidence;
+				const operation = evidence.operations?.find(({ kind }) => kind === 'frame');
+				if (!operation || operation.kind !== 'frame') throw new Error('Expected an authored frame');
+				return {
+					...evidence,
+					geometry: {
+						...evidence.geometry,
+						faces: evidence.geometry.faces.filter(({ frame }) => frame !== operation.frame)
+					}
+				};
+			}
+		});
+		const [{ failures }] = report.variants;
+		if (damaged)
+			expect(failures).toContainEqual(expect.objectContaining({ rule: 'presence:frame' }));
+		else expect(failures).toEqual([]);
+	}
+);

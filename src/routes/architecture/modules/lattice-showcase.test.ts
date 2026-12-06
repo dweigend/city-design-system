@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { readClusters } from '../../../lib/domain/address-space';
+import { readModuleCells } from '../../../lib/domain/module-body';
 import { createExample } from './example';
 import { readStudy } from './projection';
 import { createSite } from './study-site';
@@ -68,7 +69,11 @@ test('polar × tree stands as a grounded plinth carrying one branching crown', (
 });
 
 test.each(acceptance)('%s × %s is grounded and fully carried by its frame', (grid, lattice) => {
-	const { study } = readShowcase(grid, lattice);
+	const { site, state, study } = readShowcase(grid, lattice);
+	const modules = readModuleCells(site, state.occupancy);
+	const [cells] = [...modules.values()].sort((a, b) => b.length - a.length);
+	if (!cells) throw new Error('Expected a preset module');
+	expect(readClusters(site.space, () => true, cells)).toHaveLength(1);
 	const { gravity, unsupported } = study.loadPath;
 	expect(study.foundations.length).toBeGreaterThan(0);
 	expect(unsupported.size).toBe(0);

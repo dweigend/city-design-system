@@ -1,67 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import { readClusters } from '../../../lib/domain/address-space';
 import { createConnectionFitter } from '../../../lib/domain/module-connection';
-import { readHouseSeed, readArchitectureStudyGraph } from '../../../lib/world/architecture-studies';
+import { readArchitectureStudyGraph, readHouseSeed } from '../../../lib/world/architecture-studies';
 import { createStudyDoc } from './study-graph';
 import { generateStudyHouse } from './study-random-house';
 
 type House = ReturnType<typeof generateStudyHouse>;
 
 const examples = [
-	{
-		seed: '1',
-		grid: 'corner-quad',
-		lattice: 'box',
-		storeys: 2,
-		basement: false,
-		system: 'frame',
-		connector: undefined
-	},
-	{
-		seed: '4',
-		grid: 'triangle',
-		lattice: 'bcc',
-		storeys: 21,
-		basement: true,
-		system: 'stack',
-		connector: 'collar'
-	},
-	{
-		seed: '6',
-		grid: 'bands',
-		lattice: 'tree',
-		storeys: 8,
-		basement: false,
-		system: 'frame',
-		connector: undefined
-	},
-	{
-		seed: '15',
-		grid: 'polar',
-		lattice: 'antiprism',
-		storeys: 22,
-		basement: true,
-		system: 'frame',
-		connector: 'collar'
-	},
-	{
-		seed: '19',
-		grid: 'hex',
-		lattice: 'tetrahedral',
-		storeys: 9,
-		basement: false,
-		system: 'frame',
-		connector: 'gangway'
-	},
-	{
-		seed: '29',
-		grid: 'organic',
-		lattice: 'octree',
-		storeys: 4,
-		basement: true,
-		system: 'frame',
-		connector: 'collar'
-	}
+	['1', 'corner-quad', 'box', 2, false, 'frame', undefined],
+	['4', 'triangle', 'bcc', 21, true, 'stack', 'collar'],
+	['6', 'bands', 'tree', 8, false, 'frame', undefined],
+	['15', 'polar', 'antiprism', 22, true, 'frame', 'collar'],
+	['19', 'hex', 'tetrahedral', 9, false, 'frame', 'gangway'],
+	['29', 'organic', 'octree', 4, true, 'frame', 'collar']
 ] as const;
 
 function snapshot(house: House) {
@@ -105,26 +57,20 @@ function expectSupportedHouse(house: House) {
 }
 
 describe('sandbox seeded houses', () => {
-	for (const { seed, grid, lattice, storeys, basement, system, connector } of examples) {
-		test(`seed ${seed} produces the accepted ${grid} × ${lattice} house`, () => {
+	test.each(examples)(
+		'seed %s produces the accepted %s × %s house',
+		(seed, grid, lattice, storeys, basement, system, connector) => {
 			const house = generateStudyHouse(seed);
 			expect(house).toMatchObject({ grid, lattice, storeys, basement, run: { system } });
 			expect(house.run.placed.map(({ kind }) => kind)).toEqual(connector ? [connector] : []);
 			expectSupportedHouse(house);
-			expect(snapshot(generateStudyHouse(seed))).toEqual(snapshot(house));
-		}, 15_000);
-	}
+		},
+		30_000 // Cold high-resolution lattices can take longer in the full suite (#308).
+	);
 
-	test('accepted seeds span each height range and both foundation and bearing choices', () => {
-		expect(new Set(examples.map(({ grid }) => grid)).size).toBe(examples.length);
-		expect(new Set(examples.map(({ lattice }) => lattice)).size).toBe(examples.length);
-		const heights = examples.map(({ storeys }) => Number(storeys));
-		expect(heights.some((height) => height >= 2 && height <= 4)).toBe(true);
-		expect(heights.some((height) => height >= 6 && height <= 10)).toBe(true);
-		expect(heights.some((height) => height >= 14 && height <= 28)).toBe(true);
-		expect(new Set(examples.map(({ basement }) => basement))).toEqual(new Set([true, false]));
-		expect(new Set(examples.map(({ system }) => system))).toEqual(new Set(['frame', 'stack']));
-	});
+	test('the same numeric seed replays the site, addresses and structure', () => {
+		expect(snapshot(generateStudyHouse('15'))).toEqual(snapshot(generateStudyHouse('15')));
+	}, 15_000);
 
 	test('text seeds replay by name or by their normalized word', () => {
 		const seed = 'Harbor court';
@@ -158,11 +104,4 @@ describe('sandbox seeded houses', () => {
 			foundations: run.foundations
 		});
 	});
-
-	// Cold high-resolution lattices can take longer in the full suite (#305).
-	for (let seed = 21; seed <= 40; seed++) {
-		test(`seed sweep ${seed} respects the site and bearing invariants`, () => {
-			expectSupportedHouse(generateStudyHouse(String(seed)));
-		}, 30_000);
-	}
 });

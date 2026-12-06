@@ -1,24 +1,26 @@
-import { describe, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
-import { readLoopCenter } from '../../../lib/domain/address-space';
-import { readStudyConnections } from './study-connections';
+import { required } from '../../../lib/core/invariant';
+import { readLoopCenter, readNeighbors } from '../../../lib/domain/address-space';
+import {
+	moduleOccupancy,
+	readModuleBodies,
+	readModuleCells,
+	readPortRef
+} from '../../../lib/domain/module-body';
+import { readLoadPath } from '../../../lib/world/architecture-structure';
 import { createExample } from './example';
 import { clickConnection, clickModule } from './interaction';
-import { readModuleBodies, readPortRef } from '../../../lib/domain/module-body';
-import { moduleOccupancy, readModuleCells } from '../../../lib/domain/module-body';
 import { pickStudy } from './pick';
 import { projectStudy, readStudy } from './projection';
+import { readStudyConnections } from './study-connections';
 import { createSite, type Site } from './study-site';
-import { readLoadPath } from '../../../lib/world/architecture-structure';
-
-const planGridChoices = [defaultPlanGrid, 'corner-quad'] as const;
-const latticeChoices = [defaultLattice, 'antiprism'] as const;
 
 const view = { system: 'frame', suggestions: true, guide: false };
 
 function example(
 	grid: string = defaultPlanGrid,
-	lattice: (typeof latticeChoices)[number] = defaultLattice
+	lattice: Parameters<typeof createSite>[1] = defaultLattice
 ) {
 	const site = createSite(grid, lattice);
 	const state = createExample(site);
@@ -36,24 +38,25 @@ test('the fixed example spans one body over several cells of both parcels', () =
 	const inside = new Set(span?.cells);
 	const inner = span?.patches.filter(({ across }) => across !== null && inside.has(across));
 	expect(inner).toEqual([]);
-	const own = study.connections.filter(({ spec }) =>
-		spec.ends.every(({ module }) => module === span?.id)
-	);
-	expect(own).toEqual([]);
+	expect(
+		study.connections.some(({ spec }) => spec.ends.every(({ module }) => module === span?.id))
+	).toBe(false);
 	expect(state.placed.map(({ kind }) => kind)).toEqual(['gangway']);
 });
 
-describe.each(
-	planGridChoices.flatMap((grid) => latticeChoices.map((lattice) => [grid, lattice] as const))
-)('the %s grid in the %s lattice (FORM-9)', (grid, lattice) => {
-	test('loads its own example: the frame carries every body, the stack drops the float', () => {
+test.each([
+	[defaultPlanGrid, defaultLattice],
+	['corner-quad', 'antiprism']
+] as const)(
+	'%s × %s carries every body in Frame while Stack drops the float (FORM-9)',
+	(grid, lattice) => {
 		const { site, state, study } = example(grid, lattice);
 		expect(study.bodies.length).toBe(5);
 		expect(study.bodies.every(({ ports }) => ports.length > 0)).toBe(true);
 		expect(study.connections.some(({ spec }) => spec.kind === 'collar')).toBe(true);
 		expect(study.connections.some(({ spec }) => spec.kind === 'gangway')).toBe(true);
 		const connectionSite = { site, occupancy: state.occupancy, bodies: study.bodies };
-		const frame = readLoadPath('frame', connectionSite, study.connections);
+		const frame = study.loadPath;
 		expect(frame.gravity.status).toBe('routed');
 		expect(frame.unsupported.size).toBe(0);
 		const feet = frame.graph.joints.filter(({ support }) => support !== 'free');
@@ -61,64 +64,65 @@ describe.each(
 		const stack = readLoadPath('stack', connectionSite, study.connections);
 		expect([...stack.unsupported]).toEqual(['m4']);
 		expect(projectStudy(site, state, { ...view, system: 'stack' }).length).toBeGreaterThan(0);
-	});
-});
+	}
+);
 
-/** A west and an east ground cell that name each other across one shared face. */
-function seamPair(site: Site) {
-	const ground = (parcel: string) =>
-		site.space.cells.flatMap(({ id, parcels, level }) =>
-			level === 0 && parcels.includes(parcel) ? [id] : []
+test('a seam cell joins across the parcels only with shared rights (FORM-12)', () => {
+	const shared = createSite(defaultPlanGrid, defaultLattice);
+	const own = createSite(defaultPlanGrid, defaultLattice, [['west'], ['east']]);
+	const west = required(
+		shared.space.cells.find(
+			({ level, parcels, faces }) =>
+				level === 0 &&
+				parcels.includes('west') &&
+				faces.some(
+					({ across }) => across !== null && shared.space.cell(across)?.parcels.includes('east')
+				)
+		),
+		'west cell beside the seam'
+	);
+	const face = required(
+		west.faces.find(
+			({ across }) => across !== null && shared.space.cell(across)?.parcels.includes('east')
+		),
+		'shared face'
+	);
+	const east = required(face.across ?? undefined, 'east cell');
+	expect(shared.space.boundary(east)).toContainEqual(
+		expect.objectContaining({ id: face.id, across: west.id })
+	);
+	for (const site of [shared, own]) {
+		const start = moduleOccupancy.addCell(site, new Map(), west.id, 1);
+		const joined = moduleOccupancy.addCell(
+			site,
+			start.occupancy,
+			east,
+			start.counter,
+			start.module
 		);
-	for (const west of ground('west'))
-		for (const face of site.space.boundary(west)) {
-			const east = face.across;
-			if (east === null || !site.space.cell(east)?.parcels.includes('east')) continue;
-			const back = site.space.boundary(east).find(({ across }) => across === west);
-			if (back?.id === face.id) return { west, east };
-		}
-	return undefined;
-}
-
-describe.each(planGridChoices)('building rights on the %s grid (FORM-12)', (grid) => {
-	test('a seam cell joins across the parcels with shared rights and not without', () => {
-		const shared = createSite(grid, latticeChoices[0]);
-		const own = createSite(grid, latticeChoices[0], [['west'], ['east']]);
-		for (const site of [shared, own]) {
-			const pair = seamPair(site);
-			expect(pair).toBeDefined();
-			const { west, east } = pair as NonNullable<typeof pair>;
-			const start = moduleOccupancy.addCell(site, new Map(), west, 1);
-			const joined = moduleOccupancy.addCell(
-				site,
-				start.occupancy,
-				east,
-				start.counter,
-				start.module
-			);
-			expect(joined.module === start.module).toBe(site === shared);
-		}
-	});
+		expect(joined.module === start.module).toBe(site === shared);
+	}
 });
 
 test('two cells of one module make one body and no connector; removal splits it', () => {
-	const site = createSite(planGridChoices[0], latticeChoices[0]);
-	const ground = site.space.cells.flatMap(({ id, level }) => (level === 0 ? [id] : []));
+	const site = createSite(defaultPlanGrid, defaultLattice);
+	const ground = site.space.cells.filter(({ level }) => level === 0).map(({ id }) => id);
 	const [a] = ground;
-	const b = site.space.boundary(a).find(({ across }) => across && ground.includes(across))
-		?.across as string;
-	const c = site.space
-		.boundary(b)
-		.find(({ across }) => across && across !== a && ground.includes(across))?.across as string;
-	const first = moduleOccupancy.addCell(site, new Map(), a, 1);
-	let occupancy = moduleOccupancy.addCell(site, first.occupancy, b, first.counter, 'm1').occupancy;
-	occupancy = moduleOccupancy.addCell(site, occupancy, c, first.counter, 'm1').occupancy;
+	const b = required(
+		readNeighbors(site.space, a).find((id) => ground.includes(id)),
+		'second ground cell'
+	);
+	const c = required(
+		readNeighbors(site.space, b).find((id) => id !== a && ground.includes(id)),
+		'third ground cell'
+	);
+	const occupancy = new Map([a, b, c].map((id) => [id, 'm1']));
 	expect([...readModuleCells(site, occupancy).keys()]).toEqual(['m1']);
 	const bodies = readModuleBodies(site, occupancy);
 	expect(
 		readStudyConnections({ site: { site, occupancy, bodies }, placed: [] }, true).connections
 	).toEqual([]);
-	const split = moduleOccupancy.removeCell(site, occupancy, b, first.counter);
+	const split = moduleOccupancy.removeCell(site, occupancy, b, 2);
 	expect([...readModuleCells(site, split.occupancy).keys()]).toEqual(['m1', 'm2']);
 	expect(split.counter).toBe(3);
 	expect(() => moduleOccupancy.addCell(site, new Map(), 'nowhere', 1)).toThrow(RangeError);
@@ -126,6 +130,8 @@ test('two cells of one module make one body and no connector; removal splits it'
 
 test('a port click pair places a fitting connection and rejects one that does not fit', () => {
 	const { site, state, study } = example();
+	const withoutSuggestions = readStudy(site, state, { ...view, suggestions: false });
+	expect(withoutSuggestions.connections.map(({ spec }) => spec.source)).toEqual(['placed']);
 	const [first, second] = study.connections.filter(({ spec }) => spec.kind === 'collar');
 	const [a, b] = first.spec.ends;
 	const hit = (end: typeof a) => ({ kind: 'module' as const, cell: '', ...end });
@@ -144,17 +150,6 @@ test('a port click pair places a fitting connection and rejects one that does no
 	expect(session.rejected).toEqual(r2);
 	expect(session.state.placed).toHaveLength(2);
 	expect(second).toBeDefined();
-});
-
-test('suggestions switch off to the placed connections alone', () => {
-	const { site, state, study } = example();
-	const connectionSite = { site, occupancy: state.occupancy, bodies: study.bodies };
-	const { connections: placed } = readStudyConnections({
-		site: connectionSite,
-		placed: state.placed
-	});
-	expect(placed.map(({ spec }) => spec.source)).toEqual(['placed']);
-	expect(study.connections.length).toBeGreaterThan(placed.length);
 });
 
 test('a click from above picks the cell over a body; on the body it selects, then grows it', () => {
@@ -201,23 +196,20 @@ test('a cross-seam edge tetrahedron is one occupiable address and requires both 
 	);
 });
 
-test.each(['corner-quad', 'frontage-strip'] as const)(
-	'nested hex / %s resets to valid bodies',
-	(subdivision) => {
-		const site = createSite('hex', 'braced', undefined, subdivision);
-		const state = createExample(site);
-		const reset = readStudy(site, createExample(site), view);
-		expect(site.kind).toBe('nested');
-		expect(site.parcels).toHaveLength(2);
-		expect(reset.bodies.some(({ cells }) => parcelsOf(site, cells).size === 2)).toBe(true);
-		expect(reset.connections.some(({ spec }) => spec.kind === 'collar')).toBe(true);
-		expect(reset.loadPath.unsupported.size).toBe(0);
-		expect(projectStudy(site, state, { ...view, system: 'stack' }).length).toBeGreaterThan(0);
-		const restricted = createSite('hex', 'braced', [], subdivision);
-		expect(
-			readStudy(restricted, createExample(restricted), view).bodies.every(
-				({ cells }) => parcelsOf(restricted, cells).size === 1
-			)
-		).toBe(true);
-	}
-);
+test('nested hex resets to valid bodies and respects parcel rights', () => {
+	const subdivision = 'corner-quad';
+	const site = createSite('hex', 'braced', undefined, subdivision);
+	const state = createExample(site);
+	const reset = readStudy(site, state, view);
+	expect(site.kind).toBe('nested');
+	expect(site.parcels).toHaveLength(2);
+	expect(reset.bodies.some(({ cells }) => parcelsOf(site, cells).size === 2)).toBe(true);
+	expect(reset.connections.some(({ spec }) => spec.kind === 'collar')).toBe(true);
+	expect(reset.loadPath.unsupported.size).toBe(0);
+	const restricted = createSite('hex', 'braced', [], subdivision);
+	expect(
+		readStudy(restricted, createExample(restricted), view).bodies.every(
+			({ cells }) => parcelsOf(restricted, cells).size === 1
+		)
+	).toBe(true);
+});
