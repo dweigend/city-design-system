@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import {
 	Box3,
 	BufferGeometry,
+	DataTexture,
 	Color,
 	Float32BufferAttribute,
 	Group,
@@ -61,6 +62,7 @@ import { projectPart, segmentData } from './part';
 import { createRows } from './rows';
 import { drawingPalette } from './tone';
 import { readPartWarp } from './warp';
+import { projectTerrainField } from './field';
 
 function contentOf() {
 	return { content: createContent(strokeMaterials(true), drawingPalette(), true) };
@@ -1030,6 +1032,297 @@ test('updates a matching terrain window in place and releases its buffers on rep
 	expect(disposed).toBe(2);
 });
 
+test('uploads the union of pending half-float edits and skips unchanged texels', () => {
+	const columns = 8;
+	const rows = 6;
+	const samples = new Float32Array(columns * rows * 4);
+	const atlas = projectTerrainField({ columns, rows, width: 70, depth: 50, samples });
+	atlas.image.onUpdate?.(atlas.image);
+	const version = atlas.image.version;
+	const first = samples.slice();
+	first[(2 * columns + 3) * 4] = 4;
+	atlas.update(first);
+	const second = first.slice();
+	second[(3 * columns + 4) * 4 + 3] = 8;
+	atlas.update(second);
+
+	const writes: Array<{ origin: number[]; size: number[]; bytes: number; data: number[] }> = [];
+	const renderer: Parameters<typeof atlas.flush>[0] = {
+		copyTextureToTexture(source, destination, region, origin) {
+			expect(destination).toBe(atlas.image);
+			expect(region).toBeNull();
+			if (!(source instanceof DataTexture)) throw new Error('Expected a data texture patch');
+			const { data, width, height } = source.image;
+			if (!data) throw new Error('Expected half-float patch data');
+			writes.push({
+				origin: origin?.toArray() ?? [],
+				size: [width, height],
+				bytes: data.byteLength,
+				data: Array.from(data)
+			});
+		}
+	};
+	atlas.flush(renderer);
+	atlas.update(second.slice());
+	atlas.flush(renderer);
+	expect(writes).toEqual([
+		{
+			origin: [3, 2],
+			size: [2, 2],
+			bytes: 32,
+			data: [0x4400, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x4800]
+		}
+	]);
+	expect(atlas.image.version).toBe(version);
+	atlas.dispose();
+});
+
+test('picks the displaced triangles and retains the submitted field, warp and blend', () => {
+	const { content } = contentOf();
+	const samples = new Float32Array([1, 0, 0, 0, 3, 0, 0, 0, 5, 0, 0, 0, 9, 0, 0, 0]);
+	const epoch = samples.map((value, i) => (i % 4 === 0 ? value + 8 : value));
+	const terrain: Drawable = {
+		id: 'field-ground',
+		finish: 'terrain',
+		color: '--paper',
+		shape: {
+			kind: 'mesh',
+			positions: [-1, -1, 0, 0, -1, 0, -1, 0, 0, 0, 0, 0],
+			indices: [0, 1, 2, 1, 3, 2]
+		},
+		terrainField: { columns: 2, rows: 2, width: 2, depth: 2, samples, displacement: { epoch } },
+		heightScale: 2,
+		warp: { fill: [2, 0, 2, 0, 2, 0, 2, 0], amount: 0 }
+	};
+	content.show([terrain]);
+	const fill = required(content.parts[0].fill, 'terrain fill');
+	const atlas = required(fill.drawing.atlas, 'terrain atlas');
+	const geometry = fill.mesh.geometry;
+	const position = geometry.getAttribute('position');
+	const from: Vec3 = [-0.75, -0.75, 0];
+	const down: Vec3 = [0, 0, -1];
+
+	// The height is barycentric on the first triangle, rather than a field lookup at from.xy.
+	const captured = content.captureGround();
+	expect(captured.hit(from, down)).toEqual([-0.75, -0.75, 3.5]);
+	const anchor = required(captured.locateGround(from, down), 'field anchor');
+	const field = required(terrain.terrainField, 'field');
+	const blended = {
+		...terrain,
+		terrainField: { ...field, displacement: { epoch, blend: 0.25 } },
+		warp: { fill: required(terrain.warp, 'terrain warp').fill, amount: 0.5 }
+	};
+	const textureVersion = atlas.image.version;
+	expect(content.show([blended])).toBe(0);
+	expect(atlas.blend.value).toBe(0.25);
+	expect(atlas.image.version).toBe(textureVersion);
+	expect(fill.mesh.geometry).toBe(geometry);
+	expect(geometry.getAttribute('position')).toBe(position);
+	expect(captured.hit(from, down)).toEqual([-0.75, -0.75, 3.5]);
+	expect(content.hit([0.25, -0.75, 0], down)).toEqual([0.25, -0.75, 7.5]);
+	expect(displayTerrainAnchor(anchor, blended)).toEqual([0.25, -0.75, 7.5]);
+	expect(content.clippingBounds.min).toEqual([0, -1, 6]);
+	expect(content.clippingBounds.max).toEqual([1, 0, 13]);
+
+	const renderedBlend = content.captureGround().hit;
+	const edited = {
+		...blended,
+		terrainField: {
+			...blended.terrainField,
+			samples: samples.map((value, i) => (i % 4 === 0 ? value + 4 : value))
+		}
+	};
+	expect(content.show([edited])).toBe(0);
+	expect(fill.mesh.geometry).toBe(geometry);
+	expect(renderedBlend([0.25, -0.75, 0], down)).toEqual([0.25, -0.75, 7.5]);
+	expect(content.hit([0.25, -0.75, 0], down)).toEqual([0.25, -0.75, 13.5]);
+	content.delete();
+});
+
+test('opposite 0–100 m terrain fields cast a flat 50 m shadow at their midpoint (MAT-2)', () => {
+	const { content } = contentOf();
+	const samples = new Float32Array([0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0]);
+	const epoch = new Float32Array([100, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0]);
+	const terrain: Drawable = {
+		id: 'opposite-slopes',
+		color: '--paper',
+		finish: 'terrain',
+		shape: {
+			kind: 'mesh',
+			positions: [-100, -100, 0, 100, -100, 0, 100, 100, 0, -100, 100, 0],
+			indices: [0, 1, 2, 0, 2, 3]
+		},
+		terrainField: { columns: 2, rows: 2, width: 200, depth: 200, samples, displacement: { epoch } }
+	};
+	const at = (blend: number): Drawable => ({
+		...terrain,
+		terrainField: {
+			...required(terrain.terrainField, 'terrain field'),
+			displacement: { epoch, blend }
+		}
+	});
+	const shadow = () => required(content.ground, 'ground cast').shadow.geometry.attributes.position;
+	try {
+		content.show([at(0)]);
+		expect(content.bounds.min[2]).toBe(0);
+		expect(content.bounds.max[2]).toBe(100);
+		const fromFirst = Array.from(shadow().array);
+		content.show([at(1)]);
+		expect(content.bounds.min[2]).toBe(0);
+		expect(content.bounds.max[2]).toBe(100);
+		expect(Array.from(shadow().array)).not.toEqual(fromFirst);
+
+		content.show([at(0.5)]);
+		expect(content.bounds.min[2]).toBe(50);
+		expect(content.bounds.max[2]).toBe(50);
+		const positions = shadow();
+		const z = Math.fround(50 - defaults.stageShadowOffsetM);
+		expect(Array.from(positions.array)).toEqual([
+			-100,
+			-100,
+			z,
+			100,
+			-100,
+			z,
+			100,
+			100,
+			z,
+			-100,
+			100,
+			z
+		]);
+	} finally {
+		content.delete();
+	}
+});
+
+test('unused indexed terrain vertices do not extend displaced bounds or the shadow (MAT-2)', () => {
+	const { content } = contentOf();
+	const samples = new Float32Array([50, 0, 0, 0, 50, 0, 0, 0, 100, 0, 0, 0, 50, 0, 0, 0]);
+	try {
+		content.show([
+			{
+				id: 'indexed-terrain',
+				color: '--paper',
+				finish: 'terrain',
+				shape: {
+					kind: 'mesh',
+					positions: [-100, -100, 0, 100, -100, 0, 100, 100, 0, -100, 100, 0],
+					indices: [0, 1, 2]
+				},
+				terrainField: {
+					columns: 2,
+					rows: 2,
+					width: 200,
+					depth: 200,
+					samples,
+					displacement: {}
+				}
+			}
+		]);
+		expect(content.bounds.min[2]).toBe(50);
+		expect(content.bounds.max[2]).toBe(50);
+		const shadow = required(content.ground, 'ground cast').shadow.geometry.attributes.position;
+		const z = Math.fround(50 - defaults.stageShadowOffsetM);
+		expect(Array.from(shadow.array)).toEqual([-100, -100, z, 100, -100, z, 100, 100, z]);
+	} finally {
+		content.delete();
+	}
+});
+
+test('displaced terrain rejects out-of-range mesh indices atomically without leaking earlier meshes', () => {
+	const { content } = contentOf();
+	const countTerrainMeshes = () => {
+		let count = 0;
+		content.group.traverse((child) => {
+			if (
+				child instanceof Mesh &&
+				!(child instanceof LineSegments2) &&
+				child.renderOrder !== defaults.stageShadowOrder
+			)
+				count++;
+		});
+		return count;
+	};
+	const validTerrain: Drawable = {
+		id: 'valid-terrain',
+		color: '--paper',
+		finish: 'terrain',
+		shape: {
+			kind: 'mesh',
+			positions: [-100, -100, 0, 100, -100, 0, 100, 100, 0],
+			indices: [0, 1, 2]
+		},
+		terrainField: {
+			columns: 2,
+			rows: 2,
+			width: 200,
+			depth: 200,
+			samples: new Float32Array(16),
+			displacement: {}
+		}
+	};
+	const invalidTerrain: Drawable = {
+		...validTerrain,
+		id: 'invalid-index-terrain',
+		shape: {
+			kind: 'mesh',
+			positions: [-100, -100, 0, 100, -100, 0, 100, 100, 0],
+			indices: [0, 1, 7]
+		}
+	};
+	const badCrease: Drawable = {
+		...validTerrain,
+		id: 'invalid-crease-terrain',
+		terrainField: undefined,
+		creaseAngleRad: 0.5,
+		creaseGroups: [1]
+	};
+	try {
+		expect(() => content.show([validTerrain, invalidTerrain])).toThrow(RangeError);
+		expect(content.parts).toHaveLength(0);
+		expect(countTerrainMeshes()).toBe(0);
+		expect(content.captureGround().locateGround([50, -50, 20], [0, 0, -1])).toBeUndefined();
+		content.show([validTerrain]);
+		expect(content.parts).toHaveLength(1);
+		expect(countTerrainMeshes()).toBe(1);
+		expect(() => content.show([{ ...validTerrain, visible: false }, badCrease])).toThrow(
+			RangeError
+		);
+		expect(content.parts).toHaveLength(1);
+		expect(content.parts[0].drawable.visible).not.toBe(false);
+		expect(countTerrainMeshes()).toBe(1);
+	} finally {
+		content.delete();
+	}
+});
+
+test('captureGround preserves terrain insertion order across reordered show lists', () => {
+	const { content } = contentOf();
+	const sheet = (id: string): Drawable => ({
+		id,
+		color: '--paper',
+		finish: 'terrain',
+		shape: {
+			kind: 'mesh',
+			positions: [-10, -10, 0, 10, -10, 0, 10, 10, 0, -10, 10, 0],
+			indices: [0, 1, 2, 0, 2, 3]
+		}
+	});
+	const first = sheet('terrain-a');
+	const second = sheet('terrain-b');
+	try {
+		content.show([first, second]);
+		const before = content.captureGround().locateGround([0, 0, 20], [0, 0, -1]);
+		expect(before?.index).toBe(0);
+		content.show([second, first]);
+		const after = content.captureGround().locateGround([0, 0, 20], [0, 0, -1]);
+		expect(after?.index).toBe(1);
+	} finally {
+		content.delete();
+	}
+});
+
 test('a terrain replaced in place recasts its shadow from the new heights (MAT-2)', () => {
 	const field = { columns: 2, rows: 2, width: 2, depth: 2, samples: new Float32Array(16) };
 	const terrain = (height: number): Drawable => ({
@@ -1280,7 +1573,10 @@ test('warped and vertically transformed terrain and its anchor agree at the disp
 	expect(content.clippingBounds.max[2]).toBe(9);
 	content.update(appearance, false);
 	expect(content.hit([4, 0, 0], [0, 0, -1])).toEqual([4, 0, 9]);
-	const anchor = required(content.locateGround([4, 0, 0], [0, 0, -1]), 'terrain anchor');
+	const anchor = required(
+		content.captureGround().locateGround([4, 0, 0], [0, 0, -1]),
+		'terrain anchor'
+	);
 	expect(displayTerrainAnchor(anchor, moved)).toEqual([4, 0, 9]);
 	const part = content.parts[0];
 	const fill = required(part.fill, 'terrain fill');

@@ -11,7 +11,7 @@ import {
 import { createStreamPlayback } from '../../core/stream-playback';
 import type { Drawable } from '../surface';
 import { Stage, stageNavigation, type ViewFit } from './index';
-import { fitCamera } from './camera';
+import { fitCamera, groundAt } from './camera';
 import { rayHit } from './content';
 import * as stageRenderer from './renderer';
 
@@ -107,15 +107,32 @@ test.each(['mesh', 'parent'] as const)('picks terrain scaled by its %s', (host) 
 	}
 });
 
-test.each([false, true])(
-	'keeps a 100 m terrain anchor at the cursor through exaggeration (warp %s)',
-	async (warp) => {
+test.each([
+	[false, false],
+	[true, false],
+	[true, true]
+])(
+	'keeps a 100 m terrain anchor at the cursor through exaggeration (warp %s, field %s)',
+	async (warp, displaced) => {
 		await withHeadlessStage((stage, canvas, draw) => {
 			const initial: ViewFit = { width: 1600, elevation: Math.PI / 4 };
+			const raster = (height: number) =>
+				new Float32Array([height, 0, 0, 0, height, 0, 0, 0, height, 0, 0, 0, height, 0, 0, 0]);
+			const field = displaced
+				? {
+						columns: 2,
+						rows: 2,
+						width: 4000,
+						depth: 4000,
+						samples: raster(100),
+						displacement: { epoch: raster(120) }
+					}
+				: undefined;
 			const terrain: Drawable = {
 				id: 'zoom-ground',
 				color: '--paper',
 				finish: 'terrain',
+				terrainField: field,
 				shape: {
 					kind: 'mesh',
 					positions: [-2000, -2000, 100, 2000, -2000, 100, 2000, 2000, 100, -2000, 2000, 100],
@@ -131,6 +148,10 @@ test.each([false, true])(
 					{
 						...terrain,
 						vertical: { pivot: 0, scale: wide ? 3.61 : 1.69 },
+						terrainField: field && {
+							...field,
+							displacement: { ...field.displacement, blend: wide ? 0.5 : 0 }
+						},
 						warp: terrain.warp && { ...terrain.warp, amount: wide ? 1 : 0 }
 					}
 				];
@@ -160,13 +181,72 @@ test.each([false, true])(
 				if (!after) throw new Error('Expected a displayed terrain hit after zooming');
 				expect(after[0]).toBeCloseTo(ground[0] + (warp ? 20 : 0));
 				expect(after[1]).toBeCloseTo(ground[1] + (warp ? 10 : 0));
-				expect(after[2]).toBeCloseTo(361);
+				expect(after[2]).toBeCloseTo(displaced ? 397.1 : 361);
 			} finally {
 				navigation.delete();
 			}
 		});
 	}
 );
+
+test('zoom reads the submitted ground after a field edit or removal is queued', async () => {
+	await withHeadlessStage((stage, _canvas, draw) => {
+		const raster = (height: number) =>
+			Float32Array.from({ length: 16 }, (_, i) => (i % 4 === 0 ? height : 0));
+		const field = {
+			columns: 2,
+			rows: 2,
+			width: 4000,
+			depth: 4000,
+			samples: raster(50),
+			displacement: { epoch: raster(100), blend: 0.5 }
+		};
+		const terrain: Drawable = {
+			id: 'queued-ground',
+			color: '--paper',
+			finish: 'terrain',
+			terrainField: field,
+			shape: {
+				kind: 'mesh',
+				positions: [-2000, -2000, 0, 2000, -2000, 0, 2000, 2000, 0, -2000, 2000, 0],
+				indices: [0, 1, 2, 0, 2, 3]
+			},
+			vertical: { pivot: 0, scale: 2 }
+		};
+		const fit: ViewFit = {
+			width: 1600,
+			elevation: Math.PI / 4,
+			focus: {
+				min: [-2000, -2000, 0],
+				max: [2000, 2000, 0]
+			}
+		};
+		const offset = [0, 100] as const;
+		stage.setFit(fit);
+		stage.show([terrain]);
+		draw();
+		const checkGround = (height: number) => {
+			const ray = stage.readRay(offset);
+			const picked = stage.pickGround(offset);
+			const current = stage.readFrame(fit);
+			const next = stage.readFrame({ ...fit, width: 2600 });
+			if (!ray || !picked) throw new Error('Expected to pick the submitted terrain');
+			const anchor = current.displayed?.locateGround?.(ray.origin, ray.direction);
+			expect(anchor?.position[2]).toBeCloseTo(height / 2);
+			expect(picked[2]).toBeCloseTo(height);
+			groundAt(current, offset, next).forEach((value, i) => expect(value).toBeCloseTo(picked[i]));
+		};
+		checkGround(150);
+		stage.show([{ ...terrain, terrainField: { ...field, samples: raster(100) } }]);
+		checkGround(150);
+		draw();
+		checkGround(200);
+		stage.show([]);
+		checkGround(200);
+		draw();
+		expect(stage.pickGround(offset)).toBeUndefined();
+	});
+});
 
 test.each(['fill', 'stroke'] as const)(
 	'clips the 5 km presentation warp on the first draw of a %s',

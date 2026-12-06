@@ -245,6 +245,8 @@ export type CameraFrame = Readonly<{
 	/** The first displayed ground point on the ray through an image point, looking into the scene.
 	 * `direction` above points from the scene toward the eye. */
 	hit?: (point: Vec3, direction: Vec3) => Vec3 | undefined;
+	/** The submitted camera and terrain when this frame describes a prospective fit. */
+	displayed?: CameraFrame;
 	/** Resolves the hit in source coordinates for a viewport with a different presentation. */
 	locateGround?: (point: Vec3, direction: Vec3) => TerrainAnchor | undefined;
 	displayGround?: (anchor: TerrainAnchor) => Vec3;
@@ -288,14 +290,15 @@ export function pickGround(frame: CameraFrame | undefined, offset: Vec2): Vec3 |
 
 /** Reads the displayed ground, with a plane through the frame center as fallback. */
 export function groundAt(frame: CameraFrame, offset: Vec2, next?: CameraFrame): Vec3 {
-	const { center, direction } = frame;
-	const onImage = sum(center, imageOffset(frame, offset));
+	const displayed = frame.displayed ?? frame;
+	const { center, direction } = displayed;
+	const onImage = sum(center, imageOffset(displayed, offset));
 	const ray = scaled(direction, /* Exact arithmetic: reverse the view direction. */ -1);
-	if (next?.displayGround && frame.locateGround) {
-		const anchor = frame.locateGround(onImage, ray);
+	if (next?.displayGround && displayed.locateGround) {
+		const anchor = displayed.locateGround(onImage, ray);
 		if (anchor) return next.displayGround(anchor);
 	} else {
-		const hit = frame.hit?.(onImage, ray);
+		const hit = displayed.hit?.(onImage, ray);
 		if (hit) return hit;
 	}
 	if (Math.abs(direction[2]) < defaults.stageGroundRayTolerance) return onImage;

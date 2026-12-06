@@ -51,6 +51,7 @@ export function createStageFrames({
 	let presentAt: Viewport | undefined;
 	let presented: readonly Drawable[] | undefined;
 	let displayedFrame: CameraFrame | undefined;
+	let presentationSubmitted = false;
 	let styled:
 		| {
 				display: ReturnType<typeof state.read>['display'];
@@ -117,11 +118,11 @@ export function createStageFrames({
 
 		try {
 			renderer.render(scene, camera);
-			const hit = content.captureHit(year);
 			displayedFrame = {
 				...cameraFrame({ center, eye, up, halfWidth, halfHeight, near, far }, fitting.widthPx),
-				hit
+				...content.captureGround(year)
 			};
+			presentationSubmitted = true;
 			frameCount++;
 			publishFrame(canvas, {
 				stageReady: 'true',
@@ -154,6 +155,7 @@ export function createStageFrames({
 		},
 		setPresentation(presentation?: Presentation) {
 			present = presentation;
+			presentationSubmitted = false;
 			presentAt = undefined;
 			presented = undefined;
 			styled = undefined;
@@ -173,28 +175,12 @@ export function createStageFrames({
 				(nextPresentation ??= sameViewport ? presented : present?.(nextViewport));
 			return {
 				...camera,
-				hit: content.hit,
-				locateGround: (point: Vec3, direction: Vec3) => {
-					if (sameViewport) return content.locateGround(point, direction);
-					const next = readPresentation();
-					if (!next) return content.locateGround(point, direction);
-					const previous = presented ?? content.parts.map(({ drawable }) => drawable);
-					const { display } = state.read();
-					const dark = canvas.ownerDocument.documentElement.dataset.theme === 'dark';
-					content.style(next);
-					styleContent(display, dark);
-					try {
-						return content.locateGround(point, direction);
-					} finally {
-						content.style(previous);
-						styleContent(display, dark);
-					}
-				},
-				displayGround: (anchor: TerrainAnchor) =>
-					displayTerrainAnchor(
-						anchor,
-						readPresentation()?.[anchor.index] ?? content.parts[anchor.index].drawable
-					)
+				displayed: displayedFrame,
+				displayGround:
+					presentationSubmitted && present
+						? (anchor: TerrainAnchor) =>
+								displayTerrainAnchor(anchor, readPresentation()?.[anchor.index])
+						: undefined
 			};
 		}
 	};

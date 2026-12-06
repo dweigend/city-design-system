@@ -22,11 +22,37 @@ function castOffset(z: number): Vec2 {
 
 function strictlyInside(ring: readonly Vec2[], x: number, y: number) {
 	for (let i = 0; i < ring.length; i++) {
-		const [ax, ay] = ring[i];
-		const [bx, by] = ring[(i + 1) % ring.length];
-		if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) <= 0) return false;
+		const a = ring[i];
+		const b = ring[(i + 1) % ring.length];
+		if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) <= 0) return false;
 	}
 	return ring.length >= 3;
+}
+
+function recordExtremes(x: number, y: number, axes: number[], scores: number[], extremes: Vec2[]) {
+	axes[0] = x;
+	axes[1] = y;
+	axes[2] = x + y;
+	axes[3] = x - y;
+	for (let a = 0; a < axes.length; a++) {
+		const score = axes[a];
+		if (score < scores[2 * a]) {
+			scores[2 * a] = score;
+			extremes[2 * a] = [x, y];
+		}
+		if (score > scores[2 * a + 1]) {
+			scores[2 * a + 1] = score;
+			extremes[2 * a + 1] = [x, y];
+		}
+	}
+}
+
+function shadowExtremes() {
+	return {
+		extremes: [] as Vec2[],
+		axes: /* Exact arithmetic: x, y and the two diagonals. */ [0, 0, 0, 0],
+		scores: [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]
+	};
 }
 
 /** The convex outline of packed XYZ positions cast along the sun onto the plane z = 0. A ground
@@ -37,56 +63,32 @@ export function castHull(positions: ArrayLike<number>): readonly Vec2[] {
 	const count = Math.floor(positions.length / xyz);
 	if (!count) return [];
 	const [kx, ky] = castOffset(/* Exact arithmetic: one metre of height. */ 1);
-	const points: Vec2[] = [];
-	const extremes: Vec2[] = [];
-	const scores = [
-		Infinity,
-		-Infinity,
-		Infinity,
-		-Infinity,
-		Infinity,
-		-Infinity,
-		Infinity,
-		-Infinity
-	];
+	const { extremes, axes, scores } = shadowExtremes();
 	for (let i = 0; i < count; i++) {
 		const z = positions[i * xyz + 2];
-		const point: Vec2 = [positions[i * xyz] + kx * z, positions[i * xyz + 1] + ky * z];
-		points.push(point);
-		const [x, y] = point;
-		const axes = [x, y, x + y, x - y];
-		for (let a = 0; a < axes.length; a++) {
-			if (axes[a] < scores[2 * a]) [scores[2 * a], extremes[2 * a]] = [axes[a], point];
-			if (axes[a] > scores[2 * a + 1]) [scores[2 * a + 1], extremes[2 * a + 1]] = [axes[a], point];
-		}
+		const x = positions[i * xyz] + kx * z;
+		const y = positions[i * xyz + 1] + ky * z;
+		recordExtremes(x, y, axes, scores, extremes);
 	}
 	const core = convexHull(extremes);
-	return convexHull(points.filter(([x, y]) => !strictlyInside(core, x, y)));
+	const boundary: Vec2[] = [];
+	for (let i = 0; i < count; i++) {
+		const z = positions[i * xyz + 2];
+		const x = positions[i * xyz] + kx * z;
+		const y = positions[i * xyz + 1] + ky * z;
+		if (!strictlyInside(core, x, y)) boundary.push([x, y]);
+	}
+	return convexHull(boundary);
 }
 
 function unionHull(hulls: readonly (readonly Vec2[])[]) {
 	let count = 0;
-	const extremes: Vec2[] = [];
-	const scores = [
-		Infinity,
-		-Infinity,
-		Infinity,
-		-Infinity,
-		Infinity,
-		-Infinity,
-		Infinity,
-		-Infinity
-	];
+	const { extremes, axes, scores } = shadowExtremes();
 	for (const hull of hulls) {
 		for (const point of hull) {
 			count++;
 			const [x, y] = point;
-			const axes = [x, y, x + y, x - y];
-			for (let a = 0; a < axes.length; a++) {
-				if (axes[a] < scores[2 * a]) [scores[2 * a], extremes[2 * a]] = [axes[a], point];
-				if (axes[a] > scores[2 * a + 1])
-					[scores[2 * a + 1], extremes[2 * a + 1]] = [axes[a], point];
-			}
+			recordExtremes(x, y, axes, scores, extremes);
 		}
 	}
 	if (count < /* Exact arithmetic: a 2D hull needs at least three points. */ 3)

@@ -46,7 +46,16 @@ export type TerrainField = Readonly<{
 	rows: number;
 	width: number;
 	depth: number;
+	/** Supply a new array when a field's samples change. */
 	samples: Float32Array;
+	/** Opts a fixed, indexed terrain mesh with planar XY vertices into field elevation.
+	 * The mesh and field share a centered metric frame. Keep the shape by reference across edits.
+	 * The optional epoch has the same layout as samples. */
+	displacement?: Readonly<{
+		epoch?: Float32Array;
+		/** Portion of the second epoch to display, clamped to [0, 1]. */
+		blend?: number;
+	}>;
 }>;
 
 /** One part’s id, geometry and surface. Height scale recovers true contour elevations.

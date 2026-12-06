@@ -5,9 +5,12 @@ import {
 	Sphere,
 	Vector3,
 	type Object3D,
-	type BufferGeometry
+	type BufferGeometry,
+	type Box3,
+	type DataTexture,
+	type Node
 } from 'three/webgpu';
-import { attribute, positionLocal, uniform, vec3 } from 'three/tsl';
+import { attribute, ivec2, mix, positionLocal, textureLoad, uniform, vec2, vec3 } from 'three/tsl';
 import type { Edges } from './edges';
 
 const xy = /* Exact arithmetic: two horizontal components. */ 2;
@@ -19,6 +22,7 @@ const xAxis = /* Exact arithmetic: X is the first component. */ 0;
 const yAxis = /* Exact arithmetic: Y is the second component. */ 1;
 const lower = /* Exact arithmetic: negate the coordinates to find the minimum. */ -1;
 const upper = /* Exact arithmetic: retain the coordinates to find the maximum. */ 1;
+const nextTexel = /* Exact arithmetic: shift by one texel. */ 1;
 
 export function readPartWarp(object: Object3D | null) {
 	const amount: unknown = object?.userData.warpAmount;
@@ -231,4 +235,88 @@ export function warpBounds(
 		box.getBoundingSphere(sphere);
 		return box;
 	};
+}
+
+export function terrainVertexElevation(
+	point: Node<'vec2'>,
+	size: Node<'vec2'>,
+	base: DataTexture,
+	epoch: DataTexture | undefined,
+	blend: Node<'float'>,
+	scale: Node<'float'>
+) {
+	const lastIndex = size.sub(nextTexel);
+	const vertexPoint = point.clamp(zero, lastIndex);
+	const lower = vertexPoint.floor();
+	const upper = lower.add(nextTexel).min(lastIndex);
+	const fractionAtVertex = vertexPoint.fract();
+	const vertexHeight = (image: DataTexture) => {
+		// Explicit loads and weights keep the CPU raycast independent of sampler precision.
+		const read = (x: typeof lower.x, y: typeof lower.y) =>
+			textureLoad(image, ivec2(vec2(x, y)), zero).x;
+		return mix(
+			mix(read(lower.x, lower.y), read(upper.x, lower.y), fractionAtVertex.x),
+			mix(read(lower.x, upper.y), read(upper.x, upper.y), fractionAtVertex.x),
+			fractionAtVertex.y
+		);
+	};
+	return (epoch ? mix(vertexHeight(base), vertexHeight(epoch), blend) : vertexHeight(base)).mul(
+		scale
+	);
+}
+
+/** One CPU vertex sampler for the live mesh and the retained frame's picking proxy. */
+export function terrainVertexSampler(
+	geometry: BufferGeometry,
+	amount: number,
+	elevation?: (x: number, y: number) => number
+) {
+	const positions = geometry.getAttribute('position');
+	const offsets = amount ? geometry.getAttribute('warpOffset') : undefined;
+	return (index: number, point: Vector3) => {
+		point.fromBufferAttribute(positions, index);
+		if (elevation) point.z = elevation(point.x, point.y);
+		if (offsets) {
+			point.x = Math.fround(point.x + offsets.getX(index) * amount);
+			point.y = Math.fround(point.y + offsets.getY(index) * amount);
+		}
+		return point;
+	};
+}
+
+function readTerrainIndex(
+	indices: ReturnType<BufferGeometry['getIndex']>,
+	slot: number,
+	count: number
+) {
+	const index = indices ? indices.getX(slot) : slot;
+	if (!Number.isInteger(index) || index < zero || index >= count)
+		throw new RangeError('Terrain mesh index is out of range');
+	return index;
+}
+
+/** Samples the rendered vertices for the displaced Z bounds and ground cast. */
+export function sampleTerrainCast(
+	geometry: BufferGeometry,
+	box: Box3,
+	readVertex: ReturnType<typeof terrainVertexSampler>
+) {
+	const vertex = new Vector3();
+	const { count, itemSize } = geometry.getAttribute('position');
+	const indices = geometry.getIndex();
+	const visited = indices && new Uint8Array(count);
+	const positions = new Float32Array(count * itemSize);
+	let offset = zero;
+	box.min.z = Infinity;
+	box.max.z = -Infinity;
+	for (let i = zero; i < (indices?.count ?? count); i++) {
+		const index = readTerrainIndex(indices, i, count);
+		if (visited?.[index]) continue;
+		if (visited) visited[index] = /* Exact arithmetic: mark the vertex as visited. */ 1;
+		readVertex(index, vertex).toArray(positions, offset);
+		offset += itemSize;
+		box.min.z = Math.min(box.min.z, vertex.z);
+		box.max.z = Math.max(box.max.z, vertex.z);
+	}
+	return positions.subarray(zero, offset);
 }

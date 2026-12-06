@@ -19,12 +19,14 @@ import type { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeomet
 import type { Drawable } from '../surface';
 import { createDrawMesh } from '../../core/mesh';
 import { individualSectionMask, sectionPlane } from './dissection';
+import { sameTerrainWindow } from './field';
 import { boundaries, creases, lineGeometry, type Edges } from './edges';
 import { shapeArrays } from '../surface';
 import type { individualMaterials } from './individual-materials';
 import { fillMaterial } from './material';
 import type { PartLook } from './rows';
 import { levels, type drawingPalette } from './tone';
+import { displaceTerrain } from './terrain';
 import {
 	fillWarpNormals,
 	readPartWarp,
@@ -105,7 +107,7 @@ export function segmentData(geometry: LineSegmentsGeometry) {
 // Three reserves the largest uint16 value as the primitive restart index.
 const firstUint32Index = /* Exact arithmetic: reserved maximum uint16 index. */ 0xffff;
 
-function plainGeometry(arrays: ReturnType<typeof shapeArrays>, smooth: boolean) {
+function plainGeometry(arrays: ReturnType<typeof shapeArrays>, smooth: boolean, planar = false) {
 	const indexed = new BufferGeometry()
 		.setAttribute(
 			'position',
@@ -123,35 +125,86 @@ function plainGeometry(arrays: ReturnType<typeof shapeArrays>, smooth: boolean) 
 			)
 		);
 	const fill = smooth ? indexed : indexed.toNonIndexed();
-	fill.computeVertexNormals();
+	if (planar) {
+		const positions = fill.getAttribute('position');
+		const normals = new Float32BufferAttribute(
+			new Float32Array(positions.array.length),
+			positions.itemSize
+		);
+		for (let i = 0; i < positions.count; i++) {
+			positions.setZ(i, /* Exact arithmetic: elevation comes from the field. */ 0);
+			normals.setZ(i, /* Exact arithmetic: unit normal of the XY plane. */ 1);
+		}
+		fill.setAttribute('normal', normals);
+	} else {
+		fill.computeVertexNormals();
+	}
 	fill.computeBoundingBox();
 	return fill;
 }
 
+function canReplaceTerrainBase(part: ProjectedPart, drawable: Drawable) {
+	return Boolean(
+		part.fill?.drawing.atlas &&
+		drawable.finish === 'terrain' &&
+		part.drawable.finish === 'terrain' &&
+		drawable.creaseAngleRad === undefined &&
+		!drawable.strokeSegments &&
+		!drawable.boundaryStroke &&
+		!part.sources.length &&
+		!part.individual.length
+	);
+}
+
+function canReplaceDisplaced(
+	part: ProjectedPart,
+	drawable: Drawable,
+	field: NonNullable<Drawable['terrainField']>,
+	oldField: NonNullable<Drawable['terrainField']>
+) {
+	return Boolean(
+		field.displacement &&
+		Boolean(field.displacement.epoch) === Boolean(oldField.displacement?.epoch) &&
+		drawable.shape === part.drawable.shape &&
+		drawable.warp?.fill === part.drawable.warp?.fill
+	);
+}
+
+function matchedTerrainFields(part: ProjectedPart, drawable: Drawable) {
+	const fill = part.fill;
+	const atlas = fill?.drawing.atlas;
+	const field = drawable.terrainField;
+	const oldField = part.drawable.terrainField;
+	if (!fill || !atlas || !field || !oldField || !sameTerrainWindow(field, oldField))
+		return undefined;
+	return { fill, atlas, field, oldField };
+}
+
+function replaceableTerrain(part: ProjectedPart, drawable: Drawable) {
+	if (!canReplaceTerrainBase(part, drawable)) return undefined;
+	const match = matchedTerrainFields(part, drawable);
+	if (!match) return undefined;
+	if (match.fill.displaced) {
+		return canReplaceDisplaced(part, drawable, match.field, match.oldField) ? match : undefined;
+	}
+	return match.field.displacement || match.fill.warp || drawable.warp ? undefined : match;
+}
+
+/** Reports whether a standalone terrain part can update in place for the next drawable. */
+export function canReplaceTerrain(part: ProjectedPart, drawable: Drawable) {
+	return replaceableTerrain(part, drawable) !== undefined;
+}
+
 /** Reuses the standalone terrain mesh and field texture when the raster window is unchanged. */
 export function replaceTerrain(part: ProjectedPart, drawable: Drawable) {
-	const { fill, drawable: previous } = part;
-	const field = drawable.terrainField;
-	const oldField = previous.terrainField;
-	if (
-		!fill?.drawing.atlas ||
-		fill.warp ||
-		drawable.finish !== 'terrain' ||
-		previous.finish !== 'terrain' ||
-		drawable.warp ||
-		drawable.creaseAngleRad !== undefined ||
-		drawable.strokeSegments ||
-		drawable.boundaryStroke ||
-		part.sources.length ||
-		part.individual.length ||
-		!field ||
-		!oldField ||
-		field.columns !== oldField.columns ||
-		field.rows !== oldField.rows ||
-		field.width !== oldField.width ||
-		field.depth !== oldField.depth
-	)
-		return false;
+	const match = replaceableTerrain(part, drawable);
+	if (!match) return false;
+	const { fill, atlas, field, oldField } = match;
+	if (fill.displaced && field.displacement) {
+		atlas.update(field.samples, field.displacement.epoch);
+		fill.displaced.update(drawable, part.bounds);
+		return true;
+	}
 
 	const arrays = shapeArrays(drawable.shape);
 	const geometry = fill.mesh.geometry;
@@ -177,7 +230,7 @@ export function replaceTerrain(part: ProjectedPart, drawable: Drawable) {
 		geometry.dispose();
 	}
 	part.bounds.setFromArray(arrays.positions);
-	if (field !== oldField) fill.drawing.atlas.update(field.samples);
+	if (field !== oldField) atlas.update(field.samples);
 	return true;
 }
 
@@ -186,17 +239,14 @@ function separateFill(
 	arrays: ReturnType<typeof shapeArrays>,
 	palette: ReturnType<typeof drawingPalette>,
 	landscape: boolean,
-	vertex: IndividualMaterials['vertex']
+	vertex: IndividualMaterials['vertex'],
+	bounds: Box3
 ) {
-	const fill = plainGeometry(arrays, landscape);
-	const warp = drawable.warp && prepareFillWarp(fill, drawable.warp.fill, arrays, landscape);
-	const normal =
-		warp &&
-		drawable.finish !== 'shadow' &&
-		drawable.finish !== 'line' &&
-		drawable.finish !== 'terrain'
-			? fillWarpNormals(fill, warp.offsets)
-			: undefined;
+	const planar = drawable.finish === 'terrain' && drawable.terrainField?.displacement !== undefined;
+	const indexed = landscape || planar;
+	const fill = plainGeometry(arrays, indexed, planar);
+	const warp = drawable.warp && prepareFillWarp(fill, drawable.warp.fill, arrays, indexed);
+	const normal = warp && individualFillNormal(drawable.finish, fill, warp.offsets);
 	const drawing = fillMaterial(palette, drawable.terrainField, normal);
 	const mesh = new Mesh(fill, drawing.material);
 	const section = new Vector4(...sectionPlane(drawable.section));
@@ -206,27 +256,56 @@ function separateFill(
 	drawing.material.vertexNode = vertex;
 	drawing.material.maskNode = individualSectionMask();
 	mesh.renderOrder = renderOrder(drawable);
-	if (warp) {
-		drawing.material.positionNode = warpedPosition();
-		if (drawable.finish === 'terrain') {
-			// Mesh.raycast reads these positions on demand against the displayed bounds.
-			const basePosition = mesh.getVertexPosition.bind(mesh);
-			mesh.getVertexPosition = (index, point) => {
-				basePosition(index, point);
-				const amount = readPartWarp(mesh);
-				point.x = Math.fround(point.x + warp.offsets[2 * index] * amount);
-				point.y = Math.fround(point.y + warp.offsets[2 * index + 1] * amount);
-				return point;
-			};
-		}
-	}
+	const displaced = terrainMaterial(drawable.finish, mesh, drawing.atlas, planar, warp?.offsets);
+	displaced?.update(drawable, bounds);
 	return {
 		mesh,
 		drawing,
 		section,
 		time,
 		warp,
-		veil: undefined as Mesh<BufferGeometry, MeshBasicNodeMaterial> | undefined
+		displaced,
+		veil: undefined as Mesh<BufferGeometry, MeshBasicNodeMaterial> | undefined,
+		depth: undefined as MeshBasicNodeMaterial | undefined
+	};
+}
+
+function individualFillNormal(
+	finish: Drawable['finish'],
+	geometry: BufferGeometry,
+	offsets: ArrayLike<number>
+) {
+	if (finish === 'shadow' || finish === 'line' || finish === 'terrain') return undefined;
+	return fillWarpNormals(geometry, offsets);
+}
+
+function terrainMaterial(
+	finish: Drawable['finish'],
+	mesh: Mesh<BufferGeometry, MeshBasicNodeMaterial>,
+	atlas: ReturnType<typeof fillMaterial>['atlas'],
+	planar: boolean,
+	offsets: ArrayLike<number> | undefined
+) {
+	if (planar && atlas) return displaceTerrain(mesh, atlas, offsets !== undefined);
+	if (atlas) mesh.onBeforeRender = (renderer) => atlas.flush(renderer);
+	if (offsets) applyFillWarp(mesh, offsets, finish === 'terrain');
+}
+
+function applyFillWarp(
+	mesh: Mesh<BufferGeometry, MeshBasicNodeMaterial>,
+	offsets: ArrayLike<number>,
+	terrain: boolean
+) {
+	mesh.material.positionNode = warpedPosition();
+	if (!terrain) return;
+	// Mesh.raycast reads these positions on demand against the displayed bounds.
+	const basePosition = mesh.getVertexPosition.bind(mesh);
+	mesh.getVertexPosition = (index, point) => {
+		basePosition(index, point);
+		const amount = readPartWarp(mesh);
+		point.x = Math.fround(point.x + offsets[2 * index] * amount);
+		point.y = Math.fround(point.y + offsets[2 * index + 1] * amount);
+		return point;
 	};
 }
 
@@ -296,6 +375,52 @@ function needsIndividualFill({ finish, warp, terrainField }: Drawable) {
 	);
 }
 
+const fieldChannels = /* Exact arithmetic: RGBA channels per terrain texel. */ 4;
+
+function assertValidMeshIndices(positions: readonly number[], indices: readonly number[]) {
+	const vertexCount = Math.floor(
+		positions.length / /* Exact arithmetic: XYZ components per vertex. */ 3
+	);
+	for (const index of indices) {
+		if (!Number.isInteger(index) || index < 0 || index >= vertexCount)
+			throw new RangeError('Field displacement mesh index is out of range');
+	}
+}
+
+function validateTerrainField(field: NonNullable<Drawable['terrainField']>) {
+	const expected = field.columns * field.rows * fieldChannels;
+	if (field.samples.length !== expected)
+		throw new RangeError('Terrain field sample count does not match its window');
+	if (field.displacement?.epoch && field.displacement.epoch.length !== expected)
+		throw new RangeError('Terrain epoch sample count does not match its window');
+}
+
+function usesTerrainDisplacement(drawable: Drawable, checkIndices = true) {
+	if (drawable.finish !== 'terrain' || !drawable.terrainField?.displacement) return false;
+	if (
+		drawable.shape.kind !== 'mesh' ||
+		drawable.strokeSegments ||
+		drawable.boundaryStroke ||
+		drawable.creaseAngleRad !== undefined
+	)
+		throw new RangeError(
+			'Field displacement requires an indexed terrain mesh without separate strokes'
+		);
+	if (checkIndices) assertValidMeshIndices(drawable.shape.positions, drawable.shape.indices);
+	return true;
+}
+
+/** Rejects invalid terrain fields and displacement meshes before mutating the stage scene. */
+export function validateTerrainDrawables(
+	drawables: readonly Drawable[],
+	liveDisplacedShapes: ReadonlySet<Drawable['shape']>
+) {
+	for (const drawable of drawables) {
+		if (drawable.terrainField) validateTerrainField(drawable.terrainField);
+		usesTerrainDisplacement(drawable, !liveDisplacedShapes.has(drawable.shape));
+	}
+}
+
 export function projectPart(
 	drawable: Drawable,
 	materials: IndividualMaterials,
@@ -304,12 +429,13 @@ export function projectPart(
 ) {
 	const arrays = shapeArrays(drawable.shape);
 	const bounds = new Box3().setFromArray(arrays.positions);
-	const sources = strokeSources(drawable, arrays, landscape).filter(
+	const fieldGrid = usesTerrainDisplacement(drawable);
+	const sources = strokeSources(drawable, arrays, landscape || fieldGrid).filter(
 		({ edges }) => edges.segments.length > 0
 	);
 
 	const fill = needsIndividualFill(drawable)
-		? separateFill(drawable, arrays, palette, landscape, materials.vertex)
+		? separateFill(drawable, arrays, palette, landscape, materials.vertex, bounds)
 		: undefined;
 	const individual =
 		fill && drawable.warp
@@ -351,10 +477,12 @@ export function setPartWarp({ fill, drawable, bounds, individual }: ProjectedPar
 	if (fill.veil) fill.veil.userData.warpAmount = amount;
 	const displayed = warp.updateBounds?.(amount);
 	if (displayed) bounds.copy(displayed);
+	fill.displaced?.update(drawable, bounds);
 	for (const { line, updateBounds } of individual) {
 		line.userData.warpAmount = amount;
 		updateBounds?.(amount);
 	}
+	return true;
 }
 
 export function styleIndividual(
@@ -403,8 +531,13 @@ export function styleIndividual(
 		mesh.scale.z = look.scale;
 		mesh.position.z = look.offset;
 		if (look.veil && !fill.veil) {
-			const depth = fill.warp ? materials.warpVeil : materials.veil;
+			const depth = fill.displaced
+				? (fill.depth ??= materials.terrainVeil(fill.displaced.vertex))
+				: fill.warp
+					? materials.warpVeil
+					: materials.veil;
 			fill.veil = new Mesh(mesh.geometry, depth);
+			if (fill.displaced) fill.veil.onBeforeRender = fill.displaced.flush;
 			fill.veil.userData.stageSection = fill.section;
 			fill.veil.userData.stageTime = fill.time;
 			fill.veil.userData.warpAmount = readPartWarp(mesh);
