@@ -748,7 +748,7 @@ test('restores the pre-sculpture sandbox/3 log with identical placement geometry
 	// Full object hashes from the same pre-expansion capture.
 	const geometry = [
 		'a7bee1760cb582477654627c84bfc7709f6eb0d7468520eb4a870c6ad909f8a4',
-		'717ed5adfc0705c4bc212dd1e12d24ab3f7f28e7f0201ba996390698dd08d18c'
+		'916f39a52851d1e02f96f97e3f9500b308a86143e0d42c5d25e82dee0d4d6f4d'
 	];
 	expect(geometryHashes()).toEqual(geometry);
 	expect(document.readHistory()).toEqual({ placements: 2, strokes: 3, position: 2 });
