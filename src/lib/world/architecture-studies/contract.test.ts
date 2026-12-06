@@ -3,6 +3,7 @@ import {
 	architecturePipelineRegistry,
 	bodyPlacementOp,
 	bodySpanOp,
+	definePortOp,
 	type BodyState
 } from '../architecture-graph';
 import type { GraphDoc } from '../../core/dataflow';
@@ -13,6 +14,7 @@ import { encodeKey } from '../../core/ref';
 import {
 	architectureStudyRegistry,
 	createArchitectureStudyEvaluator,
+	createEditedStudyPlacementDoc,
 	createExample,
 	createSite,
 	studySizing,
@@ -194,8 +196,8 @@ function digest(value: unknown) {
 test.each([
 	{
 		id: 'ensemble-frames',
-		fingerprint: '2665639dd4560668314cdcab28a8131a1a26f61affd7a3873439af646efea9c0',
-		checkpoint: '0e7c019ddab5b0e968750a5ff3efb4102ce44b5042dd0ec2898c4748aa3dcc8d',
+		fingerprint: '00dee095edeed49951f87f0fcdb726c06e972f659a843ad98bda7a8e7a500f8a',
+		checkpoint: 'abd56d53aee6ed078f688bb0236f613542fff4a6920eabd239a3948e493efe6a',
 		choices: 'c11889d596b2feb2f7c8db901cb0ca8b01c7e9c7e2fcd425b4229d1a5fe43dc5',
 		geometry: '7948b3ef9f9d7bd50f7b082fc77eff2e4a1b178a88deccd5783e0ee29fad6bec',
 		seed: 3,
@@ -203,8 +205,8 @@ test.each([
 	},
 	{
 		id: 'sink-house',
-		fingerprint: '6c4b2054393104ec8e05bf2be888892001ee87c9f7ca9ed466f4e090f65963e9',
-		checkpoint: '5e2eaceb962b0a2f646e9ddef92627c3dac9c62b3ce27ec850e9659915ed3be3',
+		fingerprint: 'f9b64a4c2733df6b157ad3d80eafb5686e01efc6467ee9e283e04da5f3e24457',
+		checkpoint: 'aca0f52bce4601ea69f6d2a439aee940b83a9151f9009a63e14ebaa680e1d2d3',
 		choices: 'fcb01ac4e04e52682a4e6be121a221c6b90ae0744bf470d0e546f3549e55649f',
 		geometry: 'efc7018c13c507c20b885087ef8abcc9864dd24fbe96705e97c4d3509d581bd3',
 		seed: 9,
@@ -212,8 +214,8 @@ test.each([
 	},
 	{
 		id: 'span-ensemble',
-		fingerprint: 'da47e1ca2ff7ce9ad0e4a345a6c4d290fcec7bf85ab1abe9958a46967bd6e33e',
-		checkpoint: '1b5b5c03b674194b8efff952df09f2629abc147d4e23f991b57f12a8f121951b',
+		fingerprint: '150064093bff57d125d461d68d9d5a222d4c37e985a8a55593dd9715c63eaabc',
+		checkpoint: 'bb9628d1aed90ca72270caf236acfe632833d55251b4e2ef120b5d7aa19774ec',
 		choices: '19c3e0fb21ce2adfeac3f2dce3f06a408ddad415b282e87c453caeb892488596',
 		geometry: '48509f64482490e2a7fc0cd0f7b08fb912a116a5d881d347dc5ac49b50395073',
 		seed: 42,
@@ -221,8 +223,8 @@ test.each([
 	},
 	{
 		id: 'shell-ensemble',
-		fingerprint: '44b345d8d4ab7d1c4b1b9de1a36c001c927a0644358ac637d2c5dd78086310d2',
-		checkpoint: 'ef0915e7f461228cd8965df4ed6685ccc54915c6e983f02ab261f539387e6526',
+		fingerprint: 'a7b7a3e5796aeddabc6a5f5e1ce71d4d77c22acf0dc66dc28f096f4e797f9afd',
+		checkpoint: '5d83d50a41cb437f9891c912ed3b44ecfa8ac98fa9ec4680dc55cf54438802f3',
 		choices: '6ab9261920e176d355fddf060ac9d9eb3cc56d76b0508e7bef4c0bf5ac2eed80',
 		geometry: 'b15a7ebfac3083669aaa54055dc3a16cdb70cb007afaa1f888db4f0b97a34a9d',
 		seed: 19,
@@ -230,8 +232,8 @@ test.each([
 	},
 	{
 		id: 'pierce-ensemble',
-		fingerprint: '52a1d2bd51ad5dca3ce89c89220202597dcee3e2e0bf48f1e48f879cd22dbee0',
-		checkpoint: 'b4e9f087e01033943c957bdc59594a403dd79e3040181079f9a940e095a95267',
+		fingerprint: '6358382d3e9386985f8deb67efe4e4b44a39f4eecf6d05de6eff622869340069',
+		checkpoint: '1adc00bb83a6b63dc15db6d2c54ef63b764dc5d4a1637a7c926ed0114d4242c6',
 		choices: '3a1a8de5b2ffa9fd5c803414c4b9a9afdf578fac0a41a504b25a4142ce245dbe',
 		geometry: '6b48be7ee20817991b4e4dc6ddf13df3dcb4e8a589b12680694682e113b3923f',
 		seed: 4,
@@ -302,8 +304,31 @@ test('seed 1 publishes both span cuts and reserves their sockets from suggestion
 	const bodies = result.value.outputs.bodies as typeof study.bodies;
 	const connections = (result.value.nodes.connect as { connections: typeof study.connections })
 		.connections;
+	const { structureSite } = result.value.nodes['placed-site'] as { structureSite: StructureSite };
+	expect(structureSite.bodies).toEqual(bodies);
 	for (const source of span.ends) {
-		expect(bodies.find(({ id }) => id === source.module)?.carved).toBe(true);
+		const body = bodies.find(({ id }) => id === source.module);
+		if (!body) throw new Error('Expected a span host');
+		expect(body.carved).toBe(true);
+		const wall = geometry.faces.find(
+			({ source: face, holesM }) =>
+				face.body === source.module && face.face === source.socket && holesM.length > 0
+		);
+		if (!wall) throw new Error('Expected the span wall with an opening');
+		expect(body.patches).toContainEqual(
+			expect.objectContaining({
+				id: wall.id.face,
+				holes: wall.holesM
+			})
+		);
+		expect(definePortOp.run({ body, socket: wall.id.face })).toMatchObject({
+			ok: false,
+			code: 'invalid-port'
+		});
+		expect(definePortOp.run({ body, socket: source.socket })).toMatchObject({
+			ok: false,
+			code: 'invalid-port'
+		});
 		expect(geometry.cutPorts).toContainEqual(expect.objectContaining({ source, cut: 'body-span' }));
 		expect(connections.flatMap(({ spec }) => spec.ends)).not.toContainEqual(source);
 	}
@@ -344,4 +369,59 @@ test('recipe-authored seating replays through explicit placement operations', ()
 		state = result.value;
 	}
 	expect(state.bodies).toEqual((run.value.nodes['place-study-bodies'] as BodyState).bodies);
+});
+
+test('a saved Frame placement edit without seating puts the fitted floor at grade', () => {
+	const seed = 3;
+	const { doc, inputs, layout } = readFrameStudy(seed, { rule: 'individual' });
+	const { body } = layout.placements[0];
+	const edited = {
+		...doc,
+		nodes: doc.nodes.map((node) =>
+			node.op === 'place-study-bodies'
+				? { ...node, params: { placements: [{ body, fill: [1, 1, 0.5] }] } }
+				: node
+		)
+	};
+	const evaluated = createArchitectureStudyEvaluator().evaluateGraph(edited, { seed, inputs });
+	if (!evaluated.ok) throw new Error(evaluated.message);
+	const placed = (evaluated.value.outputs.bodies as BodyState['bodies']).find(
+		({ id }) => id === body
+	);
+	expect(
+		Math.min(...(placed?.patches ?? []).flatMap(({ inset }) => inset.map((point) => point[2])))
+	).toBe(0);
+});
+
+test('a horizontal edit preserves explicitly centered seating', () => {
+	const { doc, layout } = readFrameStudy(3, { rule: 'individual' });
+	const { body } = layout.placements[0];
+	const centered = createEditedStudyPlacementDoc(doc, body, { seating: 'centered' });
+	const edited = createEditedStudyPlacementDoc(centered, body, { fill: [0.9, 1, 1] });
+	expect(edited.nodes.find(({ op }) => op === 'place-study-bodies')?.params).toMatchObject({
+		placements: [{ body, seating: 'centered', fill: [0.9, 1, 1] }]
+	});
+});
+
+test('a blocked span publishes only one rejection for the same endpoints', () => {
+	const seed = 1;
+	const study = readSpanStudy(seed, { blocked: true });
+	const result = createArchitectureStudyEvaluator().evaluateGraph(study.doc, {
+		seed,
+		inputs: study.inputs
+	});
+	if (!result.ok || !study.selectedSpan) throw new Error('Expected the blocked span');
+	const state = result.value.nodes['body-span'] as BodyState;
+	const { structureSite: site } = result.value.nodes['occupied-site'] as {
+		structureSite: StructureSite;
+	};
+	expect(state.spanRejections).toHaveLength(1);
+	expect(
+		bodySpanOp.run({ state, site }, { ...study.selectedSpan, version: 'body-model/1' })
+	).toMatchObject({
+		ok: false,
+		code: 'invalid-parameters',
+		message: 'Duplicate span'
+	});
+	expect(state.spanRejections).toHaveLength(1);
 });

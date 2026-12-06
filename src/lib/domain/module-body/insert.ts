@@ -362,7 +362,7 @@ export function readCutHost(
 	surroundings: readonly SinkMaterial[],
 	cut: string
 ) {
-	return resolvePorts({ ...body, carved: true }, material, surroundings, cut);
+	return resolvePorts(resolveHost(body, material), material, surroundings, cut);
 }
 
 /** Places one rectangular guest once and carves every named box host in an immutable transaction.

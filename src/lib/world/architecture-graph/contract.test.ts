@@ -16,6 +16,7 @@ import {
 	addressSpaceOp,
 	architectureGraph,
 	architectureNodeSpecs,
+	connectOp,
 	architecturePipelineRegistry,
 	createArchitecturePipelineDoc,
 	createArchitectureGraphEvaluator,
@@ -83,7 +84,8 @@ test.each([
 	['3', 'the lattice-following frame'],
 	['4', 'span support load paths'],
 	['6', 'physical placement bearings'],
-	['7', 'altered-body foundation checks']
+	['7', 'altered-body foundation checks'],
+	['8', 'nominal pads on carved hosts']
 ])('a version %s bearing checkpoint from before %s is rejected (PD-11)', (version) => {
 	const doc = createArchitecturePipelineDoc({ addressSpace, suggestions: false, system: 'frame' });
 	const current = addressSpaceOp.run(plan, addressSpace);
@@ -100,7 +102,7 @@ test.each([
 		}
 	};
 	const bear = required(architecturePipelineRegistry.get('bear'), 'bear operation');
-	expect(bear.version).toBe('8');
+	expect(bear.version).toBe('9');
 	const legacy = createGraphEvaluator(
 		createOpRegistry(
 			architecturePipelineRegistry.ids.map((id) =>
@@ -327,4 +329,23 @@ test('mutating site.parcelsByPlanCell on a published architecture evaluation doe
 	if (!second.ok) throw new Error(second.message);
 	const cachedSite = second.value.outputs.site as ArchitectureSite;
 	expect(cachedSite.parcelsByPlanCell.size).toBe(expectedSize);
+});
+
+test('connect rejects a string suggestions flag from a saved graph', () => {
+	const site = connectionExample();
+	const params = JSON.parse('{"suggestions":"false"}') as Parameters<typeof connectOp.run>[1];
+	expect(connectOp.run({ site, placed: [] }, params)).toMatchObject({
+		ok: false,
+		code: 'invalid-parameters'
+	});
+});
+
+test('carved-only hosts keep nominal pads when their original floors survive', () => {
+	const { site, occupancy, bodies } = connectionExample();
+	const stock = readFoundations(site, occupancy);
+	expect(stock.length).toBeGreaterThan(0);
+	const carved = bodies.map((body) => ({ ...body, carved: true as const }));
+	expect(readFoundations(site, occupancy, undefined, carved)).toEqual(stock);
+	const noFloor = carved.map((body) => ({ ...body, patches: [] }));
+	expect(readFoundations(site, occupancy, undefined, noFloor)).toEqual([]);
 });

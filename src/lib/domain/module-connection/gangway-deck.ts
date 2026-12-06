@@ -11,7 +11,7 @@ import {
 } from '../../core/geometry';
 import { readPortPoint } from '../../core/object';
 import { hasDockClearance } from '../face-dock';
-import { moduleInsetM, type ModulePort } from '../module-body';
+import { isAlteredBody, moduleInsetM, type ModulePort } from '../module-body';
 import { hasPortOpening } from './opening';
 import type { ConnectionGeometry, ConnectionSite, PortPair } from './types';
 
@@ -19,7 +19,7 @@ const up: Vec3 = /* Exact arithmetic: world Z basis. */ [0, 0, 1];
 
 /** Physical aperture floor, with the original slot-based datum for legacy bodies. */
 function floorZ({ site, bodies }: ConnectionSite, port: ModulePort) {
-	if (bodies.some(({ id, placement }) => id === port.owner && placement))
+	if (bodies.some((body) => body.id === port.owner && isAlteredBody(body)))
 		return Math.min(...port.aperture.map((point) => readPortPoint(port.frame, point)[2]));
 	const loops = site.space.boundary(port.role.cell).flatMap(({ loop }) => loop);
 	return Math.min(...loops.map(([, , z]) => z)) + moduleInsetM;
@@ -80,7 +80,7 @@ export function readGangwayClearance(
 	const owner = gap === null ? undefined : occupancy.get(gap);
 	if (gap !== null && owner !== undefined) {
 		const deck = bounds([...from, ...to]);
-		const body = bodies.find(({ id, placement }) => id === owner && placement);
+		const body = bodies.find((body) => body.id === owner && isAlteredBody(body));
 		const obstacle = bounds(
 			body
 				? body.patches.flatMap(({ inset }) => inset)

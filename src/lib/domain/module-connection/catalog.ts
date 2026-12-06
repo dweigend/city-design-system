@@ -2,7 +2,7 @@ import { defaults } from '../../../config/module-connection';
 import { createCatalog } from '../../core/catalog';
 import { displacement, dotProduct, scaled, sum, unitVector, type Vec3 } from '../../core/geometry';
 import { readPortPoint } from '../../core/object';
-import { directBearingGapM } from '../module-body';
+import { directBearingGapM, isAlteredBody } from '../module-body';
 import { readLoopCenter } from '../address-space';
 import { buildGangwayDeck, readGangwayClearance } from './gangway-deck';
 import { hasPortOpening } from './opening';
@@ -36,7 +36,7 @@ function readCollarGeometry(
 }
 
 function usesFittedBody(ports: PortPair, { bodies }: ConnectionSite) {
-	return bodies.some((body) => body.placement && ports.some(({ owner }) => owner === body.id));
+	return bodies.some((body) => isAlteredBody(body) && ports.some(({ owner }) => owner === body.id));
 }
 
 /** A collar joins two bodies across a shared face. On a floor or roof it carries load. */

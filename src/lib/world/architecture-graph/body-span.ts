@@ -118,6 +118,13 @@ function isSpanParameters(params: Partial<Params>): params is Params {
 	);
 }
 
+function hasSpanId(state: BodyState, id: string) {
+	return (
+		state.spans?.some(({ link }) => link.id === id) ||
+		state.spanRejections?.some((rejection) => rejection.id === id)
+	);
+}
+
 function applySpan(
 	input: Launch,
 	parameters: Partial<Params> & Pick<Params, 'version'>,
@@ -131,7 +138,7 @@ function applySpan(
 			message: 'Expected a versioned deck, tube or stair with two port addresses and a valid reach'
 		};
 	const id = readSpanId(params.ends);
-	if (input.state.spans?.some(({ link }) => link.id === id))
+	if (hasSpanId(input.state, id))
 		return { ok: false as const, code: 'invalid-parameters', message: 'Duplicate span' };
 	const pair = readSpanPorts(input, params.ends);
 	if (!pair)
@@ -182,7 +189,7 @@ export const bodySpanOp = {
 			writes: Array.isArray(ends) ? bodyKeys(...ends.map((end) => end?.module)) : 'all'
 		};
 	},
-	version: '5',
+	version: '6',
 	ports: { inputs: ['state', 'site', 'span'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [

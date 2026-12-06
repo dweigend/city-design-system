@@ -71,10 +71,11 @@ export function readFoundations(
 ): Part[] {
 	const parts: Part[] = [];
 	const placed = new Map(
-		bodies.filter(isAlteredBody).map(({ id, cells, patches }) => [
+		bodies.filter(isAlteredBody).map(({ id, cells, patches, placement, inserted }) => [
 			id,
 			{
 				patches,
+				useFittedFloor: Boolean(placement || inserted),
 				nominal: readBodyPatches({ space, rights: [] }, cells)
 			}
 		])
@@ -89,8 +90,9 @@ export function readFoundations(
 			if (coveredFeet) for (const joint of face.vertices) coveredFeet.add(joint);
 			const owner = occupancy.get(id);
 			const fitted = owner === undefined ? undefined : placed.get(owner);
-			const bottom = fitted && readFittedGroundPatch(fitted.patches, fitted.nominal, id);
-			if (fitted && !bottom) continue;
+			const ground = fitted && readFittedGroundPatch(fitted.patches, fitted.nominal, id);
+			if (fitted && !ground) continue;
+			const bottom = fitted?.useFittedFloor ? ground : undefined;
 			const ring = bottom?.inset ?? face.loop;
 			const polygon = ring.toReversed().map(([x, y]): Vec2 => [x, y]);
 			const contact = bottom ? Math.min(...ring.map(([, , z]) => z)) : top;

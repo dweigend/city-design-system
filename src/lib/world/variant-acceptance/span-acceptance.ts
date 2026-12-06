@@ -52,9 +52,10 @@ export function generate(seed: number, params: SpanStudyParams): AcceptanceInput
 			declaredDatums.map(({ level, elevationM }) => [level, elevationM])
 		),
 		landings,
-		hostBoundaries: bodies.flatMap(({ id, patches }) =>
-			patches.map(({ id: face, inset }) => ({ face: { body: id, face }, outerM: inset }))
-		),
+		// Landing recesses leave the original outer wall ring around their hole.
+		hostBoundaries: geometry.faces
+			.filter(({ role, holesM }) => role === 'exterior' && holesM.length > 0)
+			.map(({ source: face, outerM }) => ({ face, outerM })),
 		frames: frames.map((frame) => ({ ...frame, version: 'body-model/1' })),
 		solids: [
 			...cut,

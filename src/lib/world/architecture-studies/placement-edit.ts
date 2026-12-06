@@ -43,10 +43,11 @@ export function readStudyPlacementEdit(
 ) {
 	const explicit = readBodyPlacementEdit(doc, body);
 	const { layout, edits } = readLayout(doc, results);
+	const edit = edits.placements.find((entry) => entry.body === body);
 	const placement = {
 		...bodyPlacementDefaults,
 		...layout?.placements.find((entry) => entry.body === body),
-		...edits.placements.find((entry) => entry.body === body),
+		...(edit && { seating: 'foundation' as const, ...edit }),
 		...explicit.explicit,
 		body
 	};
@@ -99,8 +100,8 @@ export function createEditedStudyPlacementDoc(
 
 	const matches = (entry: { body: string }) => entry.body === body;
 	const next = {
-		...edits.placements.find(matches),
 		seating: 'foundation' as const,
+		...edits.placements.find(matches),
 		...change,
 		body
 	};

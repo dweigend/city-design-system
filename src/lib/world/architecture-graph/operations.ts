@@ -66,7 +66,7 @@ export const definePortOp = Object.freeze({
 export const matchPortsOp = Object.freeze({
 	id: 'match-ports' as const,
 	ports: Object.freeze({ inputs: Object.freeze(['site']), outputs: Object.freeze(['matches']) }),
-	version: '1',
+	version: '2',
 	portSpecs: {
 		inputs: [{ name: 'site', kind: 'connection-site' }],
 		outputs: [{ name: 'matches', kind: 'connection-specs' }]
@@ -84,7 +84,7 @@ export const checkClearanceOp = Object.freeze({
 		inputs: Object.freeze(['site', 'spec']),
 		outputs: Object.freeze(['clear'])
 	}),
-	version: '1',
+	version: '2',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'connection-site' },
@@ -107,7 +107,7 @@ export const connectOp = Object.freeze({
 		inputs: Object.freeze(['site', 'placed', 'ends']),
 		outputs: Object.freeze(['placed', 'connections', 'placement'])
 	}),
-	version: '3',
+	version: '4',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'connection-site' },
@@ -121,6 +121,13 @@ export const connectOp = Object.freeze({
 		]
 	},
 	run(input, parameters) {
+		const suggestions = parameters?.suggestions;
+		if (suggestions !== undefined && typeof suggestions !== 'boolean')
+			return {
+				ok: false,
+				code: 'invalid-parameters',
+				message: 'Connection suggestions must be a boolean'
+			};
 		const rejected = new Set(
 			input.site.cutPorts?.flatMap(({ source, status }) =>
 				status === 'rejected' ? [readPortKey(source)] : []
@@ -137,9 +144,12 @@ export const connectOp = Object.freeze({
 				code: 'cut-port-rejected',
 				message: `Cut rejected required port ${readPortKey(missing)}`
 			};
-		return { ok: true, value: architectureConnections.connect(input, parameters) };
+		return {
+			ok: true,
+			value: architectureConnections.connect(input, { suggestions: suggestions ?? false })
+		};
 	}
-} satisfies Op<ConnectionInput, ConnectionLayout, { suggestions: boolean }>);
+} satisfies Op<ConnectionInput, ConnectionLayout, { suggestions?: boolean } | undefined>);
 
 /** Addressed occupancy and fitted connections for bearing layout. */
 export type BearInput = Readonly<{
@@ -163,7 +173,7 @@ export const bearOp = Object.freeze({
 		inputs: Object.freeze(['site', 'connections', 'docks']),
 		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers', 'foundations'])
 	}),
-	version: '8',
+	version: '9',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },

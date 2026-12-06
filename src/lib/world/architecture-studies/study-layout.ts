@@ -45,7 +45,7 @@ function applyEdits<T, E>(
 export const studyPlacementOp = {
 	id: 'place-study-bodies' as const,
 	bodyAccess: () => ({ reads: 'all', writes: 'all' }),
-	version: '5',
+	version: '6',
 	ports,
 	portSpecs,
 	run({ state, layout }, edits?: StudyPlacementEdits) {
@@ -62,7 +62,12 @@ export const studyPlacementOp = {
 					layout.placements,
 					edits.placements,
 					({ body }) => body,
-					(entry, edit) => ({ ...bodyPlacementDefaults, ...entry, ...edit })
+					(entry, edit): BodyPlacementParameters => ({
+						...bodyPlacementDefaults,
+						...entry,
+						seating: 'foundation',
+						...edit
+					})
 				)
 			: layout.placements;
 		for (const frame of frames) {
