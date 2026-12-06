@@ -1,5 +1,7 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { required } from '../../src/lib/core/invariant';
+import { rendererName } from './renderer';
 import {
 	capture,
 	choose,
@@ -28,6 +30,91 @@ async function storyShot(page: Page, name: string) {
 
 async function waitForStoryFrame(canvas: Locator, previous: string | null) {
 	await expect.poll(() => canvas.getAttribute('data-stage-frames')).not.toBe(previous);
+}
+
+// In the default mobile handover view, this patch covers the ground lanes below the river
+// and left of the rail line. At each geological epoch, look for leaked path ink anywhere.
+const handoverLanes = { left: 0.24, top: 0.51, width: 0.1, height: 0.13 };
+// Inset from the canvas edges so hairline top/bottom border rows cannot spoof visible terrain.
+const storyInterior = { left: 0.05, top: 0.05, width: 0.9, height: 0.9 };
+
+async function inspectStoryShot(canvas: Locator, png: Buffer, area?: typeof handoverLanes) {
+	return canvas.evaluate(
+		async (element, { base64, area, interior }) => {
+			const countInteriorForeground = (pixels: Uint8ClampedArray) => {
+				const bgR = pixels[0];
+				const bgG = pixels[1];
+				const bgB = pixels[2];
+				let count = 0;
+				for (let i = 4; i < pixels.length; i += 4) {
+					if (
+						Math.abs(pixels[i] - bgR) > 12 ||
+						Math.abs(pixels[i + 1] - bgG) > 12 ||
+						Math.abs(pixels[i + 2] - bgB) > 12
+					)
+						count++;
+				}
+				return count;
+			};
+			const countMatchingInk = (
+				pixels: Uint8ClampedArray,
+				inkRgb: readonly [number, number, number]
+			) => {
+				const [red, green, blue] = inkRgb;
+				const channelTolerance = 8;
+				let count = 0;
+				for (let i = 0; i < pixels.length; i += 4) {
+					const shade = pixels[i] / red;
+					const matches =
+						shade >= 0.55 &&
+						pixels[i] <= red + channelTolerance &&
+						Math.abs(pixels[i + 1] - shade * green) <= channelTolerance &&
+						Math.abs(pixels[i + 2] - shade * blue) <= channelTolerance;
+					if (matches) count++;
+				}
+				return count;
+			};
+			const image = await createImageBitmap(
+				await (await fetch('data:image/png;base64,' + base64)).blob()
+			);
+			const { width, height } = image;
+			const context = new OffscreenCanvas(width, height).getContext('2d');
+			if (!context) throw new Error('Cannot decode the Story canvas');
+			context.drawImage(image, 0, 0);
+			image.close();
+			const interiorPixels = countInteriorForeground(
+				context.getImageData(
+					Math.round(interior.left * width),
+					Math.round(interior.top * height),
+					Math.round(interior.width * width),
+					Math.round(interior.height * height)
+				).data
+			);
+			const hasVisibleContent = interiorPixels >= 100;
+			const box = area ?? { left: 0, top: 0, width: 1, height: 1 };
+			const { data } = context.getImageData(
+				Math.round(box.left * width),
+				Math.round(box.top * height),
+				Math.round(box.width * width),
+				Math.round(box.height * height)
+			);
+			const ink = getComputedStyle(element).getPropertyValue('--path').trim();
+			if (!ink) throw new Error('Missing Story path ink');
+			const swatch = new OffscreenCanvas(1, 1).getContext('2d');
+			if (!swatch) throw new Error('Cannot decode the Story path ink');
+			swatch.fillStyle = ink;
+			swatch.fillRect(0, 0, 1, 1);
+			const [red, green, blue] = swatch.getImageData(0, 0, 1, 1).data;
+			// Compare with shaded path ink. The tolerance admits blended stroke pixels
+			// while excluding the paper, water and other inks in the Story palette.
+			return {
+				hasVisibleContent,
+				interiorPixels,
+				pathPixels: countMatchingInk(data, [red, green, blue])
+			};
+		},
+		{ base64: png.toString('base64'), area, interior: storyInterior }
+	);
 }
 
 journeys('renders the /story timeline on mobile in dark mode', async ({ page }) => {
@@ -100,7 +187,30 @@ journeys('renders the /story timeline on mobile in dark mode', async ({ page }) 
 	await expect(page.locator('canvas')).toHaveCount(1);
 	expect(await canvas.evaluate((element, initial) => element === initial, original)).toBe(true);
 	await expect(page.getByText('Transformation of Tour Bois-le-Prêtre')).toHaveCount(0);
-	const handoverImage = await canvas.screenshot();
+	const renderer = rendererName();
+	let handoverImage: Buffer = Buffer.alloc(0);
+	let handoverPixels = 0;
+	let handoverInterior = 0;
+	await expect
+		.poll(async () => {
+			const shot = await canvas.screenshot();
+			const { hasVisibleContent, interiorPixels, pathPixels } = await inspectStoryShot(
+				canvas,
+				shot,
+				handoverLanes
+			);
+			if (hasVisibleContent && pathPixels >= 20) {
+				handoverImage = shot;
+				handoverPixels = pathPixels;
+				handoverInterior = interiorPixels;
+			}
+			return { hasVisibleContent, lanesVisible: pathPixels >= 20 };
+		})
+		.toEqual({ hasVisibleContent: true, lanesVisible: true });
+	await writeFile(journeys.info().outputPath(`story-lanes-${renderer}-2030.png`), handoverImage);
+	console.log(
+		`Story walking-lane pixels at 2030 (lane area) = ${handoverPixels} (interior fg = ${handoverInterior})`
+	);
 	let earlierImage: Buffer | undefined;
 	previousPosition = -1;
 	for (const [year, epoch] of [
@@ -108,11 +218,9 @@ journeys('renders the /story timeline on mobile in dark mode', async ({ page }) 
 		['2800 BCE', 'Widening channel'],
 		['750', 'Floodplain']
 	]) {
-		const prior = await canvas.getAttribute('data-stage-frames');
 		await choose(page, 'Geological epoch', `${year} · ${epoch}`);
 		await expect(date).toHaveText(`${year} ${epoch}`);
 		await expect(years.getByRole('radio', { checked: true })).toHaveCount(0);
-		await waitForStoryFrame(canvas, prior);
 		await expect(slider).toHaveAttribute('aria-valuetext', year);
 		const position = Number(await slider.getAttribute('aria-valuenow'));
 		expect(position).toBeGreaterThan(previousPosition);
@@ -120,9 +228,36 @@ journeys('renders the /story timeline on mobile in dark mode', async ({ page }) 
 		previousPosition = position;
 		await expect(handover).toHaveCount(0);
 
-		const current = await canvas.screenshot();
-		expect(current.equals(handoverImage)).toBe(false);
-		if (earlierImage) expect(current.equals(earlierImage)).toBe(false);
+		let current: Buffer = Buffer.alloc(0);
+		let epochPixels = -1;
+		let epochInterior = 0;
+		await expect
+			.poll(async () => {
+				const shot = await canvas.screenshot();
+				const { hasVisibleContent, interiorPixels, pathPixels } = await inspectStoryShot(
+					canvas,
+					shot
+				);
+				const changedFromHandover = !shot.equals(handoverImage);
+				const changedFromEarlier = !earlierImage || !shot.equals(earlierImage);
+				current = shot;
+				epochPixels = pathPixels;
+				epochInterior = interiorPixels;
+				return { hasVisibleContent, changedFromHandover, changedFromEarlier, pathPixels };
+			})
+			.toEqual({
+				hasVisibleContent: true,
+				changedFromHandover: true,
+				changedFromEarlier: true,
+				pathPixels: 0
+			});
+		await writeFile(
+			journeys.info().outputPath(`story-lanes-${renderer}-${year.replace(' ', '-')}.png`),
+			current
+		);
+		console.log(
+			`Story walking-lane pixels at ${year} (full canvas) = ${epochPixels} (interior fg = ${epochInterior})`
+		);
 		earlierImage = current;
 		expect(await viewportWidth(page)).toBe(viewport.width);
 		if (epoch === 'Widening channel')
