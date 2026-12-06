@@ -1,4 +1,4 @@
-import { millimetersPerMeter } from './millimeters';
+import { millimetersPerMeter } from '../../core/polyline';
 import type { Random } from '../../core/random';
 import { VALLEY_GROUND_DEFAULTS as profile } from './settings';
 import { courseSpacing, type RiverCourse } from './course';

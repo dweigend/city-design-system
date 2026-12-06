@@ -1,0 +1,28 @@
+# Valley evolution
+
+The forecast operates on a padded trunk reach in the existing solved catchment. Its
+window defaults to the strongest central bend measured over 650 m stations. The
+anchor preserves the original Valley course, reaches, lakes and terrain sampler.
+Later years replace the selected trunk and reconnect its junctions. Tributary
+drainage, catchment membership and the static drainage diagnostics come from the
+original solve.
+
+The seeded resistance lattice draws once in row order. Terrace resistance samples
+the static solve before integration. Occupied or previously swept cells use the
+lattice's erodibility without the original terrace resistance. The migration
+uses the bankfull width. The sweep records the current wet width and references the
+solved channel elevations. A reach through an existing lake is rejected.
+
+The year reader returns ground and water in world meters, including oxbow lakes
+over cells left by a cutoff. Oxbows fill from the neck inward. Their numeric lake
+IDs are assigned after the original lakes and follow the cutoff ordinal.
+The column reader adds alluvium over the erosion surface. It returns four ordered
+contacts between the supplied cut base and the local ground surface.
+The four static bands have the same heights at the anchor, with zero-thickness
+alluvium.
+
+The field reader writes height, along-window slope, across-window slope and signed
+bank distance, in row order from the lower left. It returns the minimum sampled
+height. The section reader starts at the lower left and walks counterclockwise
+without repeating corners. Every column contains the cut base, each contact and
+the terrain surface. Both methods fill caller-owned buffers.

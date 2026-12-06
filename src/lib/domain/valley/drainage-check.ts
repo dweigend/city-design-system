@@ -1,4 +1,4 @@
-import { millimetersPerMeter } from './millimeters';
+import { millimetersPerMeter } from '../../core/polyline';
 import { defaults } from './settings';
 import type { solveDrainage } from './drainage';
 import { vertexArea, type DrainageGrid } from './drainage-grid';

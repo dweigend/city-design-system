@@ -1,5 +1,5 @@
 import { defaults } from './settings';
-import { millimetersPerMeter, toMillimeters } from './millimeters';
+import { millimetersPerMeter, encodeMillimeters } from '../../core/polyline';
 import type { ValleyAxis } from './valley-axis';
 
 const { valleyRasterWindowM, valleyRasterCellSizeM } = defaults;
@@ -40,8 +40,8 @@ export function heightGrid(
 	const waterHeights = new Array<number>(side ** 2);
 	const bands = new Array<ValleyBand>(side ** 2);
 	const [floodplain, lower, upper] = axis.floors;
-	const lowerEdge = toMillimeters((floodplain.levelM + lower.levelM) / 2);
-	const upperEdge = toMillimeters((lower.levelM + upper.levelM) / 2);
+	const lowerEdge = encodeMillimeters((floodplain.levelM + lower.levelM) / 2);
+	const upperEdge = encodeMillimeters((lower.levelM + upper.levelM) / 2);
 	for (let row = 0; row < side; row++) {
 		for (let column = 0; column < side; column++) {
 			const index = row * side + column;

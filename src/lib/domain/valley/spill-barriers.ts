@@ -1,4 +1,4 @@
-import { millimetersPerMeter } from './millimeters';
+import { millimetersPerMeter } from '../../core/polyline';
 import { position, side, type triangle } from './catchment-grid';
 import { eachNeighbor } from './drainage-grid';
 import type { solveDrainage } from './drainage';

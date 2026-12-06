@@ -88,3 +88,12 @@ export function sinuosity(xy: ArrayLike<number>): number {
 	if (!Number.isFinite(ratio)) throw new RangeError('non-finite-sinuosity');
 	return ratio;
 }
+
+/** Number of millimeters in a meter. */
+export { millimetersPerMeter } from './millimeters';
+/** Quantizes meters to a signed 32-bit millimeter position, rounding ties toward positive infinity. */
+export { encodeMillimeters } from './millimeters';
+/** Resamples packed XY at uniform arc length, preserving both endpoints exactly. */
+export { createUniformPolyline } from './uniform';
+/** Reads the left normal and signed three-point curvature at an interior packed XY index. */
+export { readPolylineBend } from './uniform';

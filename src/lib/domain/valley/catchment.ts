@@ -4,7 +4,7 @@ import { limitSlopes, position, side, spacing } from './catchment-grid';
 import type { RiverCourse } from './course';
 import { courseProjection } from './course-projection';
 import { axisBow, heightAboveWaterM } from './ground-profile';
-import { millimetersPerMeter, toMillimeters } from './millimeters';
+import { millimetersPerMeter, encodeMillimeters } from '../../core/polyline';
 import { regionalProfile } from './regional-profile';
 import { trough } from './trough';
 import { uplifts } from './uplifts';
@@ -32,7 +32,7 @@ export function regionalGround(
 	const v = Math.sin(guide.bearing);
 	const datum = (x: number, y: number) => -(x * u + y * v) * axis.profile.valleySlope;
 	const terraces = (x: number, y: number) => {
-		const { stationM, acrossM } = offset(toMillimeters(x), toMillimeters(y));
+		const { stationM, acrossM } = offset(encodeMillimeters(x), encodeMillimeters(y));
 		if (x * x + y * y <= centralTerraceRadiusM ** 2)
 			return heightAboveWaterM(axis, stationM, acrossM);
 		const { rate, lateral, shoulder } = belt(x, y);
@@ -41,7 +41,7 @@ export function regionalGround(
 	};
 	const ground = (x: number, y: number) => {
 		const fromTrough =
-			distance(toMillimeters(x), toMillimeters(y), troughProjectionDistanceCapMm) /
+			distance(encodeMillimeters(x), encodeMillimeters(y), troughProjectionDistanceCapMm) /
 			millimetersPerMeter;
 		const land = terraces(x, y) + uplift(x, y, fromTrough);
 		const foothill = Math.min(
@@ -62,11 +62,11 @@ export function createCatchment(
 ) {
 	const field = regionalGround(guide, axis, random, relief);
 	const bed = new Int32Array(side ** 2);
-	for (let i = 0; i < bed.length; i++) bed[i] = toMillimeters(field.ground(...position(i)));
+	for (let i = 0; i < bed.length; i++) bed[i] = encodeMillimeters(field.ground(...position(i)));
 	const spine = trough(guide);
 	let previous = Infinity;
 	for (const { index, x, y } of spine) {
-		bed[index] = Math.min(previous - 1, toMillimeters(field.datum(x, y)));
+		bed[index] = Math.min(previous - 1, encodeMillimeters(field.datum(x, y)));
 		previous = bed[index];
 	}
 	limitSlopes(bed);

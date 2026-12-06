@@ -1,6 +1,6 @@
 import { defaults } from './settings';
 import type { RiverCourse } from './course';
-import { toMillimeters } from './millimeters';
+import { encodeMillimeters } from '../../core/polyline';
 
 const { guideProjectionLeafSegments } = defaults;
 
@@ -41,7 +41,7 @@ const minimumDistanceSquared = /* Exact arithmetic: squared distance at the clos
 
 /** Builds a nearest-segment sampler over the course quantized to millimeters. */
 export function courseProjection(course: RiverCourse) {
-	const xy = Int32Array.from(course.xy, toMillimeters);
+	const xy = Int32Array.from(course.xy, encodeMillimeters);
 	const last = course.xy.length / 2 - 1;
 	const tree = partition(xy, firstVertex, last);
 

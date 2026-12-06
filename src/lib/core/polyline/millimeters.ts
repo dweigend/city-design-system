@@ -7,7 +7,7 @@ const minimumInt32 = /* Exact arithmetic: minimum signed 32-bit word. */ -214748
 const maximumInt32 = /* Exact arithmetic: maximum signed 32-bit word. */ 2147483647;
 
 /** Quantizes finite meters once, with half ties toward positive infinity. */
-export function toMillimeters(meters: number): number {
+export function encodeMillimeters(meters: number): number {
 	if (!Number.isFinite(meters)) throw new RangeError('invalid-height-m');
 	const millimeters = Math.round(meters * millimetersPerMeter);
 	if (millimeters < minimumInt32 || millimeters > maximumInt32) {

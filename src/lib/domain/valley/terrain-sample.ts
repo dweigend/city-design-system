@@ -2,7 +2,7 @@ import { defaults } from './settings';
 import { easeBank } from './ground-profile';
 import { interpolate, radius, triangle } from './catchment-grid';
 import type { drainageTerrain } from './drainage-terrain';
-import { millimetersPerMeter, toMillimeters } from './millimeters';
+import { millimetersPerMeter, encodeMillimeters } from '../../core/polyline';
 import { smoothstep } from './regional-profile';
 import { bankLimit, waterIndex } from './water-index';
 
@@ -10,7 +10,7 @@ const { analyticBenchFadeReliefRatio, trunkBankBlendRunM, secondaryBankBlendRunM
 
 export type WaterKind = 'river' | 'tributary' | 'lake' | null;
 
-const millimeters = (value: number) => toMillimeters(value) / millimetersPerMeter;
+const millimeters = (value: number) => encodeMillimeters(value) / millimetersPerMeter;
 
 export function terrainSampler(terrain: ReturnType<typeof drainageTerrain>, relief: number) {
 	const { reaches, lakes, flow, field, spillBarriers } = terrain;

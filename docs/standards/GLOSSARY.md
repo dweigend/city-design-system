@@ -282,3 +282,14 @@ Use US English for repository text and names, including `center` and `color`. Th
 | binding / channel   | Bindung / Kanal    | Connection from a track to one property of a part: fill, lift, glow, fade, warp, reveal, flow. |
 | still share         | Standbild-Anteil   | The moment that stands for a score under reduced motion and as its poster frame.               |
 | transport           | Laufwerk           | Control that plays, pauses and scrubs a timeline and draws its tracks as lanes.                |
+
+## River evolution
+
+| Term         | Meaning                                                                |
+| ------------ | ---------------------------------------------------------------------- |
+| Alluvium     | Sediment laid down by the river above an erosion surface.              |
+| Neck cutoff  | One discrete shortcut across a bend that abandons the loop.            |
+| Oxbow        | The abandoned loop after a neck cutoff, which fills toward a dry scar. |
+| Point bar    | Sediment deposited on the inside of a migrating bend.                  |
+| Scroll tread | One step of point-bar relief attributed to a band of departure years.  |
+| Sweep record | Cell-by-cell chronology of departures and minimum cut elevations.      |

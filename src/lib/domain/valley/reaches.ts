@@ -1,4 +1,4 @@
-import { millimetersPerMeter } from './millimeters';
+import { millimetersPerMeter } from '../../core/polyline';
 import { defaults } from './settings';
 import type { Vec2 } from '../../core/geometry';
 import { interpolate, position, triangle } from './catchment-grid';

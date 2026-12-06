@@ -1,4 +1,4 @@
-import { millimetersPerMeter } from './millimeters';
+import { millimetersPerMeter } from '../../core/polyline';
 import type { Vec2 } from '../../core/geometry';
 import { position, side } from './catchment-grid';
 import type { solveDrainage } from './drainage';
