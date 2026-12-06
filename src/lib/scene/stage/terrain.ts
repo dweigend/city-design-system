@@ -24,7 +24,7 @@ import type { Drawable, TerrainField } from '../surface';
 import type { projectTerrainField } from './field';
 import { readPartWarp, sampleTerrainCast, terrainVertexSampler, warpedPosition } from './warp';
 import { terrainContour } from './individual-materials';
-import { graphite, grain, type drawingPalette } from './tone';
+import { graphite, type drawingPalette } from './tone';
 
 const contourInterval = defaults.stageContourInterval;
 const northWest = vec2(-Math.SQRT1_2, Math.SQRT1_2);
@@ -64,21 +64,15 @@ export function terrainColor(
 			steepness,
 			float(/* Exact arithmetic: uniform grain factor in translucent hull mode. */ 1),
 			palette.hull
-		).mul(grain.shadow)
+		).mul(defaults.stageTerrainGrain)
 	);
-	const minor = terrainContour(
-		height,
-		contourInterval,
-		defaults.stageMinorContourRadiusPx,
-		defaults.stageContourDotSpacingPx
-	).mul(
+	const minor = terrainContour(height, contourInterval, defaults.stageMinorContourRadiusPx).mul(
 		palette.dark.mul(defaults.stageDarkMinorContourInkShift).add(defaults.stageMinorContourInk)
 	);
 	const index = terrainContour(
 		height,
 		contourInterval * defaults.stageIndexContourStride,
-		defaults.stageIndexContourRadiusPx,
-		defaults.stageIndexContourDotSpacingPx
+		defaults.stageIndexContourRadiusPx
 	).mul(
 		palette.dark.mul(defaults.stageDarkIndexContourInkShift).add(defaults.stageIndexContourInk)
 	);

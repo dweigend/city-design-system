@@ -67,7 +67,10 @@ function contourScale(relief: number) {
 
 /** Projects the river from the 8 km measurement window as a 4 km wide strip in the
  * frame of the reach chord. The second argument scales ground, water and skirt elevations
- * (14 for lowland, less as visible relief grows). The terrain uses finer samples near the river and contours read true heights.
+ * (14 for lowland, less as visible relief grows). The terrain uses finer samples near the river.
+ * Dry ground is generalized for display: narrow terrace risers soften into slopes while water,
+ * beds and the waterline keep their true heights and no dry ground sinks below the solved water.
+ * Contours read the displayed heights; the relief range reports the true ones.
  * Returns a detached stage object, the measured reach in true XY meters, and a triangle count.
  * Throws RangeError for a non-positive or non-finite height scale or an over-budget mesh.
  */
@@ -76,7 +79,8 @@ export function projectValley(valley: Valley, heightScale?: number, onTiming?: R
 	return project(valley, frame, stripWidth, heightScale, { regional: true, onTiming });
 }
 
-/** Creates a regional projector for repeated runoff updates from one prepared catchment.
+/** Creates a regional projector for repeated runoff updates from one prepared catchment, with the
+ * same display generalization as projectValley.
  * Keeps the latest private raster and lake snapshots. Returned fields and meshes are detached. */
 export function createValleyProjector() {
 	let prepared:
@@ -223,6 +227,20 @@ function prepareElevations(field: TerrainField, relief: number, scale?: number) 
 	return { autoHeightScale, heightScale, contourStep };
 }
 
+/** The frame with dry ground heights offset by the displayed relief generalization, never
+ * below the solved water level. Wet samples keep their exact bed. */
+function generalizedFrame(frame: ReachFrame, offsetAt: (x: number, y: number) => number) {
+	return {
+		...frame,
+		sample(x: number, y: number) {
+			const sample = frame.sample(x, y);
+			if (sample.bank <= 0) return sample;
+			const floor = Math.min(sample.height, sample.water);
+			return { ...sample, height: Math.max(floor, sample.height + offsetAt(x, y)) };
+		}
+	};
+}
+
 function project(
 	valley: Valley,
 	frame: ReachFrame,
@@ -244,9 +262,10 @@ function project(
 		projectWater?: typeof waterSurface;
 	} = {}
 ) {
-	const { field, lowestM, highestM } = time(onTiming, 'terrainField', () =>
-		terrainField(valley, frame, width, raster)
+	const { field, lowestM, highestM, offsetAt } = time(onTiming, 'terrainField', () =>
+		terrainField(valley, frame, width, raster, regional)
 	);
+	const ground = offsetAt ? generalizedFrame(frame, offsetAt) : frame;
 	const { autoHeightScale, heightScale, contourStep } = prepareElevations(
 		field,
 		highestM - lowestM,
@@ -255,7 +274,7 @@ function project(
 	const water = time(onTiming, 'waterUnion', () => projectWater(valley, frame, width, heightScale));
 	const sediments = stratified ? createSedimentProfile(valley.seed) : undefined;
 	const parts = terrainMeshes(
-		frame,
+		ground,
 		heightScale,
 		field,
 		water,

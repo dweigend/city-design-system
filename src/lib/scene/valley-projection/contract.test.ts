@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Vec3 } from '../../core/geometry';
+import { required } from '../../core/invariant';
 import { TerrainGrid } from '../../domain/terrain-grid';
 import { Valley } from '../../domain/valley';
 import { reachFrame, windowFrame } from './frame';
@@ -439,3 +440,61 @@ test('a stratified window adds all four exposed sediment bands to the local cut'
 		Math.min(...positions.filter((_, i) => i % 3 === 2));
 	expect(base(ground.shape.positions) - base(earth.shape.positions)).toBeCloseTo(80);
 });
+
+function regionalWindow(valley: Valley) {
+	const frame = reachFrame(valley, 4000);
+	const origin = frame.toWorld(0, 0);
+	const ahead = frame.toWorld(1, 0);
+	const bearing = Math.atan2(ahead[1] - origin[1], ahead[0] - origin[0]);
+	return { frame, window: { origin, bearing, length: frame.length, width: 4000 } };
+}
+
+function steepestDrySlope({ samples }: { samples: Float32Array }, beyondBankM: number) {
+	let steepest = 0;
+	for (let i = 0; i < samples.length; i += 4)
+		if (samples[i + 3] > beyondBankM)
+			steepest = Math.max(steepest, Math.hypot(samples[i + 1], samples[i + 2]));
+	return steepest;
+}
+
+test.each([
+	[1201, {}, 0.5, 0],
+	[42, { relief: 1 }, 1, 0.9]
+] as const)(
+	'generalizes regional relief of seed %i with water and beds unchanged',
+	(seed, parameters, atMost, atLeast) => {
+		const valley = Valley.create({ seed, parameters });
+		const { window } = regionalWindow(valley);
+		const shown = required(projectValley(valley).drawables[0].terrainField, 'regional field');
+		const exact = required(
+			projectValleyWindow(valley, window, 14).drawables[0].terrainField,
+			'exact field'
+		);
+		const ratio = steepestDrySlope(shown, 110) / steepestDrySlope(exact, 110);
+		expect(ratio).toBeLessThanOrEqual(atMost);
+		expect(ratio).toBeGreaterThanOrEqual(atLeast);
+		for (let i = 0; i < shown.samples.length; i += 4)
+			if (shown.samples[i + 3] <= 0) expect(shown.samples[i]).toBe(exact.samples[i]);
+	}
+);
+
+test.each([
+	[1201, { sinuosity: 1.28 }],
+	[7, { relief: 1 }]
+] as const)(
+	'keeps generalized dry ground of seed %i above the solved water',
+	(seed, parameters) => {
+		const valley = Valley.create({ seed, parameters });
+		const { frame } = regionalWindow(valley);
+		const { object, heightScale } = projectValley(valley);
+		const ground = object.parts[0].shape;
+		if (ground.kind !== 'mesh') throw new Error('Expected a ground mesh');
+		let lowest = Infinity;
+		for (let i = 0; i < ground.positions.length; i += 3) {
+			const sample = frame.sample(ground.positions[i], ground.positions[i + 1]);
+			if (sample.bank > 1e-6)
+				lowest = Math.min(lowest, ground.positions[i + 2] / heightScale - sample.water);
+		}
+		expect(lowest).toBeGreaterThanOrEqual(-1e-9);
+	}
+);

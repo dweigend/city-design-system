@@ -780,6 +780,16 @@ const material: DesignPrinciple[] = [
 		rule: 'A cut face shows each stratum as one flat step of the warm-neutral ladder.',
 		reason: 'A flat tone makes each stratum readable at block scale.',
 		decided: '2026-12-04'
+	},
+	{
+		id: 'MAT-17',
+		page: 'material',
+		title: 'Smooth ground, fine contours',
+		rule: 'Terrain is one smooth, pale matte sheet read by fine continuous contour hairlines under soft studio light, with no stepped terrace cliffs, dark slope bands or dotted marks, and every river and lake sits flush in soft banks.',
+		reason:
+			'A landscape model is shaped from one even sheet, so the contours carry the relief and slopes turned from the light take only a gentle shade. The regional view generalizes dry ground, so narrow terrace risers soften into slopes under vertical exaggeration, while water, beds and the waterline keep their solved heights.',
+		decided: '2026-12-06',
+		demo: { route: '/landscape', label: 'River valley' }
 	}
 ];
 

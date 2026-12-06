@@ -2,12 +2,10 @@ import { MeshBasicNodeMaterial, type DataTexture, type Node } from 'three/webgpu
 import {
 	dFdx,
 	dFdy,
-	hash,
 	mix,
 	positionGeometry,
 	positionLocal,
 	reference,
-	screenCoordinate,
 	screenDPR,
 	texture,
 	uniform,
@@ -149,46 +147,20 @@ export function terrainFieldColor(
 	return epoch ? mix(sample(base), sample(epoch), blend) : sample(base);
 }
 
-export function terrainContour(
-	height: Node<'float'>,
-	interval: number,
-	radius: number,
-	dotSpacing: number
-) {
+/** A continuous antialiased contour line of the given half-width in CSS pixels, faded where
+ * neighbouring levels crowd closer than the spacing band and on near-level ground. */
+export function terrainContour(height: Node<'float'>, interval: number, radius: number) {
 	const dx = dFdx(height).abs();
 	const dy = dFdy(height).abs();
 	const slope = vec2(dx, dy).length().mul(screenDPR);
 	const perPixel = slope.max(defaults.stageContourDerivativeFloor);
 	const level = height.div(interval).round();
 	const across = height.sub(level.mul(interval)).abs().div(perPixel);
-	const pixel = screenCoordinate.div(screenDPR);
-	const stagger = hash(level.add(defaults.stageContourStaggerKey));
-	const dots = pixel
-		.div(dotSpacing)
-		.add(stagger)
-		.fract()
-		.sub(/* Exact arithmetic: center the normalized phase around zero. */ 0.5)
-		.mul(dotSpacing);
-	const fromX = vec2(across, dots.x)
-		.length()
-		.smoothstep(
-			radius - defaults.stageContourDotFeatherPx,
-			radius + defaults.stageContourDotFeatherPx
-		)
+	const line = across
+		.smoothstep(radius - defaults.stageContourFeatherPx, radius + defaults.stageContourFeatherPx)
 		.oneMinus();
-	const fromY = vec2(across, dots.y)
-		.length()
-		.smoothstep(
-			radius - defaults.stageContourDotFeatherPx,
-			radius + defaults.stageContourDotFeatherPx
-		)
-		.oneMinus();
-	const tangent = dx
-		.div(dx.add(dy).max(defaults.stageContourDerivativeFloor))
-		.smoothstep(...defaults.stageContourTangentBlend);
-	const linked = mix(fromX, fromY, tangent);
 	const spacing = perPixel.reciprocal().mul(interval);
-	return linked
+	return line
 		.mul(spacing.smoothstep(...defaults.stageContourSpacingFadePx))
 		.mul(slope.smoothstep(...defaults.stageContourSlopeFade));
 }

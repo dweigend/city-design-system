@@ -252,8 +252,8 @@
 	--cat-grass: oklch(from var(--leaf-300) l calc(c * 0.6) h);
 	--cat-bark: oklch(from var(--amber-800) l calc(c * 0.3) h);
 	--cat-lawn: color-mix(in oklab, var(--cat-foliage) 62%, var(--paper));
-	--river-earth: var(--neutral-400);
-	--river-water: oklch(from var(--sky-200) l calc(c * 0.9) h);
+	--river-earth: var(--neutral-300);
+	--river-water: oklch(from var(--sky-200) l calc(c * 0.72) h);
 	--river-section: color-mix(in oklab, var(--river-water) 77%, var(--ink-2));
 	--terrain-soil: oklch(from var(--amber-200) l calc(c * 0.5) h);
 	--sediment-bedrock: color-mix(in oklab, var(--river-earth) 82%, var(--cat-bark));

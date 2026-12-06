@@ -253,6 +253,25 @@ export const settings = defineSettings({
 		meaning: 'Target sample interval of the shaded terrain field',
 		rationale: 'Retains contour detail independently from the triangle mesh.'
 	},
+	valleyReliefSmoothingM: {
+		value: 60,
+		unit: 'm',
+		meaning: 'Standard deviation of the display generalization of dry regional relief',
+		rationale:
+			'Widens narrow terrace risers into soft slopes under lowland exaggeration while hills keep their form.'
+	},
+	valleyReliefSmoothingReachSigmas: {
+		value: 3,
+		unit: 'standard deviations',
+		meaning: 'Kernel reach of the relief generalization',
+		rationale: 'Covers all but a negligible share of the Gaussian weight.'
+	},
+	valleyReliefSmoothingBankM: {
+		value: [0, 25],
+		unit: 'm',
+		meaning: 'Bank distance band over which dry relief changes from exact to generalized',
+		rationale: 'Keeps water, beds and banks at their solved heights so the river stays embedded.'
+	},
 	valleyRasterBankLimitM: {
 		value: 160,
 		unit: 'm',

@@ -2,6 +2,7 @@ import { defaults } from '../../../config/valley-projection';
 import type { TerrainField } from '../surface';
 import type { Valley } from '../../domain/valley';
 import type { ReachFrame } from './frame';
+import { generalizeRelief } from './relief';
 
 const sampleStep = defaults.valleyRasterStepM;
 const channels = /* Exact arithmetic: RGBA channels per texel. */ 4;
@@ -9,19 +10,23 @@ const channels = /* Exact arithmetic: RGBA channels per texel. */ 4;
 export type RasterSamples = {
 	heights: Float64Array;
 	banks: Float32Array;
+	waters: Float64Array;
 	influenced: Uint8Array;
 	valley: Valley;
 };
 
 /** Samples elevations and distance to the bank independently of the visible triangle grid.
- * Gradients stay in true meters. The optional snapshot belongs to the same fixed frame. */
+ * Gradients stay in true meters. The optional snapshot belongs to the same fixed frame.
+ * With `generalize`, dry ground beyond the bank band is smoothed for display (see
+ * generalizeRelief); the reported relief range keeps the true heights. */
 export function terrainField(
 	valley: Valley | undefined,
 	frame: Pick<ReachFrame, 'length' | 'toWorld'> & {
-		sample: (x: number, y: number) => { height: number; bank: number };
+		sample: (x: number, y: number) => { height: number; water: number; bank: number };
 	},
 	width: number,
-	cache?: { samples?: RasterSamples }
+	cache?: { samples?: RasterSamples },
+	generalize = false
 ) {
 	const columns = Math.ceil(frame.length / sampleStep) + 1;
 	const rows = Math.ceil(width / sampleStep) + 1;
@@ -32,6 +37,7 @@ export function terrainField(
 	const previous = influence && cache?.samples;
 	const heights = influence && new Float64Array(columns * rows);
 	const banks = influence && new Float32Array(columns * rows);
+	const waters = new Float64Array(columns * rows);
 	const influenced = influence && new Uint8Array(columns * rows);
 	// Only reuse the full snapshot when projecting the exact same valley instance.
 	const sameRunoff = previous !== undefined && previous.valley === valley;
@@ -44,6 +50,7 @@ export function terrainField(
 			const x = column * dx - frame.length / 2;
 			let height: number;
 			let bank: number;
+			let water: number;
 			const hasInfluence = sameRunoff
 				? (previous?.influenced[node] ?? 0)
 				: Number(influence !== undefined && influence.call(valley, ...frame.toWorld(x, y)));
@@ -51,9 +58,11 @@ export function terrainField(
 			if (previous && (sameRunoff || (!hasInfluence && !previous.influenced[node]))) {
 				height = previous.heights[node];
 				bank = previous.banks[node];
+				water = previous.waters[node];
 			} else {
 				const ground = frame.sample(x, y);
 				height = ground.height;
+				water = ground.water;
 				bank = Math.max(
 					-defaults.valleyRasterBankLimitM,
 					Math.min(defaults.valleyRasterBankLimitM, ground.bank)
@@ -63,6 +72,7 @@ export function terrainField(
 				heights[node] = height;
 				banks[node] = bank;
 			}
+			waters[node] = water;
 			const i = channels * node;
 			samples[i] = height;
 			samples[i + /* Exact arithmetic: bank distance occupies the fourth channel. */ 3] = bank;
@@ -73,8 +83,29 @@ export function terrainField(
 	if (cache)
 		cache.samples =
 			valley && influence && heights && banks && influenced
-				? { heights, banks, influenced, valley }
+				? { heights, banks, waters, influenced, valley }
 				: undefined;
+	const offsetAt = generalize
+		? generalizeRelief(samples, waters, columns, rows, dx, dy, frame.length, width)
+		: undefined;
+	writeGradients(samples, columns, rows, dx, dy);
+	const field: TerrainField = { columns, rows, width: frame.length, depth: width, samples };
+	return {
+		field,
+		lowestM: low,
+		highestM: high,
+		offsetAt
+	};
+}
+
+/** Writes smoothed XY gradients in true meters into the second and third channels. */
+function writeGradients(
+	samples: Float32Array,
+	columns: number,
+	rows: number,
+	dx: number,
+	dy: number
+) {
 	const stride = channels * columns;
 	// Average the cross-axis derivative over an 80 m band so that shadow does not
 	// pick out individual solve-grid diagonals. Contours still read the true 20 m heights.
@@ -108,10 +139,4 @@ export function terrainField(
 				(acrossWest + 2 * acrossCenter + acrossEast) / acrossDenominator;
 		}
 	}
-	const field: TerrainField = { columns, rows, width: frame.length, depth: width, samples };
-	return {
-		field,
-		lowestM: low,
-		highestM: high
-	};
 }

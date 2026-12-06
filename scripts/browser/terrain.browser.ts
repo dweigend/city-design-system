@@ -61,9 +61,11 @@ journeys(
 				(await render(level, [17, 0, 4, 100], 0.5, true))[0]
 			];
 		});
+		// Soft studio light: the bank shades the shore, a slope turned to the light stays as pale as
+		// level paper, and only the slope turned away takes a gentle shade.
 		expect(flat - bank).toBeGreaterThan(0.1);
-		expect(bank - east).toBeGreaterThan(0.1);
-		expect(east - north).toBeGreaterThan(0.02);
+		expect(Math.abs(flat - east)).toBeLessThan(0.03);
+		expect(east - north).toBeGreaterThan(0.1);
 		expect(await page.evaluate(() => window.terrainFixture.errors)).toEqual([]);
 	}
 );
