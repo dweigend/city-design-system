@@ -1,8 +1,9 @@
 <script lang="ts">
+	import type { GraphEditorChange } from '$lib/ui/graph-editor';
 	import type { GraphDoc } from '$lib/core/dataflow';
 	import type { InspectorControl } from '$lib/ui/inspector';
 	import type { ParameterChoices } from './study-graph';
-	import { studyInputs, type ModuleStudy } from './study-model.svelte';
+	import { studyInputs, type StudyModel } from './study-model.svelte';
 
 	let {
 		study,
@@ -11,7 +12,7 @@
 		choices,
 		portalTo
 	}: {
-		study: ModuleStudy;
+		study: StudyModel;
 		graphPanel?: Promise<typeof import('./GraphPanel.svelte')>;
 		inputControls: Readonly<Record<string, readonly InspectorControl[]>>;
 		choices: ParameterChoices;
@@ -41,7 +42,7 @@
 			{inputControls}
 			{choices}
 			storeyCap={study.storeyCap}
-			validate={(next: GraphDoc) => study.isValid(next)}
+			onEdit={(change: GraphEditorChange) => study.editGraph(change)}
 			{portalTo}
 			onDoc={(next: GraphDoc) => study.setDoc(next)}
 		/>

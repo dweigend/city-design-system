@@ -5,6 +5,7 @@ import {
 	Group,
 	Mesh,
 	MeshBasicMaterial,
+	Object3D,
 	Raycaster,
 	Sphere,
 	Vector3,
@@ -27,7 +28,8 @@ import { castHull, projectGround } from './ground';
 import { individualMaterials } from './individual-materials';
 import {
 	canReplaceTerrain,
-	projectPart,
+	createPartProjector,
+	guardPartTransform,
 	replaceTerrain,
 	setPartWarp,
 	styleIndividual,
@@ -208,7 +210,7 @@ function hasAuthoredAlpha({ finish, fillAlpha, opacity }: Drawable) {
 
 /** A color-only row update leaves mesh visibility, ordering and bounds alone. */
 function updateBatchLook(part: Part, look: PartLook) {
-	const { opacity, strokeOpacity, hidden, visible, veil, scale, offset } = look;
+	const { opacity, strokeOpacity, hidden, visible, veil, scale, offset, planar } = look;
 	const glass = part.drawable.finish === 'glass';
 	const previous = part.look;
 	if (
@@ -219,10 +221,11 @@ function updateBatchLook(part: Part, look: PartLook) {
 		previous.veil === veil &&
 		previous.scale === scale &&
 		previous.offset === offset &&
+		previous.planar === planar &&
 		previous.glass === glass
 	)
 		return false;
-	part.look = { opacity, strokeOpacity, hidden, visible, veil, scale, offset, glass };
+	part.look = { opacity, strokeOpacity, hidden, visible, veil, scale, offset, planar, glass };
 	return true;
 }
 
@@ -295,6 +298,7 @@ export function createContent(
 	let requestedYear = year.value;
 	const materials = batchMaterials(rows, palette, strokes, landscape, year);
 	const standalone = individualMaterials(strokes, landscape, year);
+	const projectPart = createPartProjector(standalone, palette, landscape);
 	const chunks = new Map<string, Chunk>();
 	const repack = new Set<string>();
 	const restyle = new Set<Part>();
@@ -442,6 +446,7 @@ export function createContent(
 	function assign(part: Part, drawable: Drawable) {
 		const previous = part.drawable;
 		if (previous === drawable) return;
+		drawable = guardPartTransform(drawable, previous.vertical);
 		part.drawable = drawable;
 		const fieldChanged = updateTerrainPose(part, previous);
 		groundDirty ||= previous.time !== drawable.time || fieldChanged;
@@ -538,10 +543,10 @@ export function createContent(
 			const { drawable, bounds } = part;
 			if (drawable.visible === false) continue;
 			if (!bounds.isEmpty()) visible.union(bounds);
-			const { scale, offset } = verticalTransform(drawable.vertical);
-			clipped.union(displayedBounds(part, scratch, scale, offset));
+			const { scale, offset, planar } = verticalTransform(drawable.vertical);
+			clipped.union(displayedBounds(part, scratch, scale, offset, planar));
 			for (const source of part.sources)
-				clipped.union(displayedStrokeBounds(source, scratch, scale, offset));
+				clipped.union(displayedStrokeBounds(source, scratch, scale, offset, planar));
 		}
 		frameBounds = toBounds(visible.isEmpty() ? box : visible);
 		clippingBounds =
@@ -613,6 +618,19 @@ export function createContent(
 		},
 		get ground() {
 			return ground;
+		},
+		measureInstances() {
+			let templates = 0;
+			let count = 0;
+			let bytes = 0;
+			for (const { packed } of chunks.values()) {
+				const measurement = packed?.measureInstances();
+				if (!measurement) continue;
+				templates += measurement.templates;
+				count += measurement.count;
+				bytes += measurement.bytes;
+			}
+			return { templates, count, bytes };
 		},
 		get chunkBuilds() {
 			return chunkBuilds;
@@ -701,7 +719,7 @@ export function createContent(
 					} else {
 						planned.push({
 							kind: 'add',
-							projected: projectPart(drawable, standalone, palette, landscape)
+							projected: projectPart(drawable)
 						});
 					}
 				}
@@ -760,6 +778,7 @@ export function createContent(
 				materials.crease.color.copy(strokes.crease.color);
 			}
 			const refresh = new Set<Chunk>();
+			const newlyTranslucent = new Set<Part>();
 			for (const part of all ? parts : restyle) {
 				const look = read(part.drawable, part.bounds.isEmpty() === false);
 				if (part.chunk || part.fillChunk) {
@@ -770,6 +789,13 @@ export function createContent(
 					rows.write(part.row, part.drawable, look);
 				}
 				if (part.fill) styleIndividual(part, look, standalone, landscape);
+				if (
+					part.tieOrder === undefined &&
+					look.opacity > 0 &&
+					look.opacity < 1 &&
+					part.arrays?.indices.length
+				)
+					newlyTranslucent.add(part);
 				// Standalone alpha and normally opaque fills may use the same pass order.
 				// Keep their original interleaving whenever they coexist with the arena.
 				if (
@@ -781,6 +807,9 @@ export function createContent(
 					sortableOutsideArena.add(part);
 				else sortableOutsideArena.delete(part);
 			}
+			// Reserve Three IDs on first translucency in part order, even across coalesced restyles.
+			if (newlyTranslucent.size)
+				for (const part of parts) if (newlyTranslucent.has(part)) part.tieOrder = new Object3D().id;
 			restyle.clear();
 			for (const key of repack) {
 				const chunk = chunks.get(key);
@@ -789,7 +818,8 @@ export function createContent(
 					if (!chunk.packed) {
 						chunk.packed = packChunk(materials, chunk.group, {
 							inactiveRow,
-							global: key === alphaKey
+							global: key === alphaKey,
+							smooth: landscape
 						});
 						group.add(chunk.group);
 					}

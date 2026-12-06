@@ -55,7 +55,7 @@ import {
 	hasSameGeometry,
 	rayHit
 } from './content';
-import { verticalTransform } from './dissection';
+import { readPartTransform, verticalTransform } from './dissection';
 import { strokeMaterials } from './edges';
 import { chunkKey, sortTranslucent } from './batch';
 import { projectPart, segmentData } from './part';
@@ -1567,8 +1567,11 @@ test('style rows retain earlier data through growth and recycle released indices
 	expect(grown.array[rowSize + 19]).toBe(0);
 	rows.release(second);
 	expect(rows.allocate()).toBe(second);
-	rows.write(second, part, appearance(part));
+	rows.write(second, part, { ...appearance(part), planar: [1, 0, 0, 1, 2, 3] });
 	expect(grown.array[rowSize + 19]).toBe(1);
+	expect(grown.array[rowSize + 26]).toBe(2);
+	rows.write(second, part, appearance(part));
+	expect(grown.array[rowSize + 26]).toBe(0);
 	expect([...grown.array.slice(0, rowSize)]).toEqual(snapshot);
 	rows.delete();
 	expect(grownDisposed).toBe(1);
@@ -2280,5 +2283,144 @@ test('preserves the first translucent tie order when the stream falls back to me
 	expect(entries.sort(sortTranslucent).map(({ object }) => firstRow(object, 0))).toEqual(
 		streamOrder
 	);
+	content.delete();
+});
+
+test('coalesced color restyle on B before A and B turn translucent keeps A before B', () => {
+	const { content } = contentOf();
+	const a = { ...boxAt('a', 4), opacity: '--alpha-hull' } as const;
+	const b = { ...boxAt('b', 4), opacity: '--alpha-hull' } as const;
+	content.show([a, b]);
+	content.update(appearance, false);
+	// Restyle B alone while still opaque, then make both translucent in the same update frame.
+	content.style([a, { ...b, color: '--accent' }]);
+	content.style([
+		{ ...a, fillAlpha: 0.5 },
+		{ ...b, color: '--accent', fillAlpha: 0.5 }
+	]);
+	content.update(appearance, false);
+	const arena = required(content.parts[0].fillChunk, 'alpha arena').group;
+	const [body] = arena.children.filter(
+		(part): part is Mesh => part instanceof Mesh && part.visible && part.material.transparent
+	);
+	const camera = new OrthographicCamera(-50, 50, 50, -50, 0.1, 100);
+	camera.position.set(0, 0, 30);
+	camera.updateMatrixWorld();
+	(body.onBeforeRender as (...args: unknown[]) => void)(null, null, camera);
+	const index = required(body.geometry.index, 'alpha index');
+	const rows = [0, 36].map(
+		(offset) => body.geometry.getAttribute('aPartIndex').array[index.array[offset]]
+	);
+	expect(rows).toEqual([content.parts[0].row, content.parts[1].row]);
+	content.delete();
+});
+
+test('authored alpha and ordinary fills in separate chunks share their equal-depth tie order', () => {
+	const { content } = contentOf();
+	const boundary = defaults.chunkSizeM;
+	const authored = { ...boxAt('authored', boundary), fillAlpha: 0.5 };
+	const ordinary1 = boxAt('ordinary1', boundary - 0.5);
+	const ordinary2 = boxAt('ordinary2', boundary + 0.5);
+	content.show([authored, ordinary1, ordinary2]);
+	content.update(appearance, false);
+	const [global, left, right] = content.parts;
+	const chunks = [
+		required(global.fillChunk, 'authored alpha chunk'),
+		required(left.chunk, 'left chunk'),
+		required(right.chunk, 'right chunk')
+	];
+	expect(new Set(chunks).size).toBe(3);
+	const visible = () =>
+		chunks.flatMap(({ group }) =>
+			group.children.filter(
+				(object): object is Mesh =>
+					object instanceof Mesh &&
+					object.visible &&
+					object.material.transparent &&
+					object.renderOrder === 0
+			)
+		);
+	const [stream] = visible();
+	expect(stream).toBeDefined();
+	for (const fillAlpha of [0.5, 1, 0.5]) {
+		content.style([authored, { ...ordinary1, fillAlpha }, { ...ordinary2, fillAlpha }]);
+		content.update(appearance, false);
+		if (fillAlpha === 1) {
+			expect(visible()).toEqual([stream]);
+			continue;
+		}
+		expect(stream.visible).toBe(false);
+		const byRow = new Map(content.parts.map(({ row, drawable }) => [row, drawable.id]));
+		const ids = visible()
+			.map((object) => ({
+				object,
+				id: object.id,
+				groupOrder: 0,
+				renderOrder: object.renderOrder,
+				z: 0
+			}))
+			.sort(sortTranslucent)
+			.map(({ object: { geometry } }) => {
+				const index = required(geometry.index, 'fill index').getX(geometry.drawRange.start);
+				return byRow.get(geometry.getAttribute('aPartIndex').getX(index));
+			});
+		expect(ids).toEqual(['authored', 'ordinary1', 'ordinary2']);
+	}
+	content.delete();
+});
+
+test('reprojects a shallow-frozen box after its mutable center moves', () => {
+	const { content } = contentOf();
+	const regular = boxAt('mutable', 2);
+	const center: [number, number, number] = [2, 0, 2];
+	const box: Drawable = {
+		...regular,
+		shape: Object.freeze({ kind: 'box', center, size: [2, 2, 4] as const, rotation: 0 })
+	};
+	content.show([box]);
+	content.update(appearance, true);
+	content.show([]);
+	content.update(appearance, true);
+	center[0] = 22;
+	content.show([box]);
+	content.update(appearance, true);
+	const part = content.parts[0];
+	const positions = required(part.arrays, 'projected box').positions;
+	expect(Math.min(...positions.filter((_, i) => i % 3 === 0))).toBe(21);
+	expect(Math.max(...positions.filter((_, i) => i % 3 === 0))).toBe(23);
+	expect(content.bounds.min[0]).toBe(21);
+	expect(content.bounds.max[0]).toBe(23);
+	content.delete();
+});
+
+test('standalone terrain and warped fills keep rendered and clipping bounds under planar previews', () => {
+	const { content } = contentOf();
+	const terrain = { ...boxAt('floor', 2), finish: 'terrain' } as const;
+	const warped = {
+		...boxAt('warped', 2),
+		warp: { amount: 0, fill: [] as number[] }
+	};
+	// A zero warp field still selects the separate fill path. Use the actual vertex count.
+	const { positions } = shapeArrays(warped.shape);
+	warped.warp.fill = Array.from({ length: (positions.length / 3) * 2 }, () => 0);
+	content.show([terrain, warped]);
+	content.update(appearance, true);
+	const bounds = content.clippingBounds;
+	const originalHit = content.hit([2, 0, 0], [0, 0, -1]);
+	const vertical = readPartTransform(
+		Object.assign([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 100, 0, 4, 1], { planar: true } as const)
+	);
+	content.style([
+		{ ...terrain, vertical },
+		{ ...warped, vertical }
+	]);
+	content.update(appearance, true);
+	expect(content.clippingBounds).toEqual(bounds);
+	expect(content.hit([2, 0, 0], [0, 0, -1])).toEqual(originalHit);
+	expect(content.hit([102, 0, 0], [0, 0, -1])).toBeUndefined();
+	for (const { fill } of content.parts) {
+		expect(fill?.mesh.position.toArray()).toEqual([0, 0, 0]);
+		expect(fill?.mesh.scale.toArray()).toEqual([1, 1, 1]);
+	}
 	content.delete();
 });

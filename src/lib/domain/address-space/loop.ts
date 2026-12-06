@@ -81,17 +81,17 @@ function triangulate(
 		const c = (start + turnStep) % n;
 		return positive(start, b, c) ? [triangle(start, b, c)] : undefined;
 	}
-	const order = vertices.map((_, i) => (start + i) % vertices.length);
 	if (convex) {
 		const fan: Triangle[] = [];
-		for (let i = 1; i < order.length - 1; i++) {
-			const b = order[i];
-			const c = order[i + 1];
+		for (let i = 1; i < n - 1; i++) {
+			const b = (start + i) % n;
+			const c = (start + i + 1) % n;
 			if (!positive(start, b, c)) break;
 			fan.push(triangle(start, b, c));
 		}
-		if (fan.length === order.length - turnStep) return fan;
+		if (fan.length === n - turnStep) return fan;
 	}
+	const order = vertices.map((_, i) => (start + i) % n);
 	const isEar = (a: number, b: number, c: number) =>
 		positive(a, b, c) &&
 		!order.some(

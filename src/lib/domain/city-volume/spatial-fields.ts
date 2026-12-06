@@ -8,12 +8,6 @@ const one: Vec3 = /* Exact arithmetic: unit cube diagonal. */ [1, 1, 1];
 const axes = /* Exact arithmetic: XYZ component indices. */ [0, 1, 2] as const;
 const signs = /* Exact arithmetic: opposite outward directions. */ [-1, 1] as const;
 
-/** Enumerates tiles between two inclusive integer bounds, in coordinate order. */
-export function* tiles([x, y, z]: Vec3, [u, v, w]: Vec3): Iterable<Vec3> {
-	for (let i = x; i <= u; i++)
-		for (let j = y; j <= v; j++) for (let k = z; k <= w; k++) yield [i, j, k];
-}
-
 function fieldRandom(seed: number) {
 	if (!Number.isInteger(seed)) throw new RangeError('Expected an unsigned spatial seed');
 	return Random.create({ seed });
@@ -86,6 +80,13 @@ export function voronoiField(seed: number) {
 	return ([x, y, z]: Vec3): Polyhedron[] => {
 		const center = site(x, y, z);
 		const peers: { point: Vec3; separation: number }[] = [];
+		// Precompute the tile-box gaps on each axis instead of recomputing Z for each XY pair.
+		const lowerZ = z - reach;
+		const gaps = new Float64Array(z + reach - lowerZ + 1);
+		for (let k = lowerZ; k <= z + reach; k++) {
+			const gap = siteOffset(k, center[2]);
+			gaps[k - lowerZ] = gap * gap;
+		}
 		for (let i = x - reach; i <= x + reach; i++) {
 			const dx = siteOffset(i, center[0]);
 			for (let j = y - reach; j <= y + reach; j++) {
@@ -93,8 +94,7 @@ export function voronoiField(seed: number) {
 				const radial = dx * dx + dy * dy;
 				if (radial > radiusSquared) continue;
 				for (let k = z - reach; k <= z + reach; k++) {
-					const dz = siteOffset(k, center[2]);
-					if (radial + dz * dz > radiusSquared) continue;
+					if (radial + gaps[k - lowerZ] > radiusSquared) continue;
 					const point = site(i, j, k);
 					const separation = distance(center, point);
 					if (separation > 0 && separation <= diameter) peers.push({ point, separation });

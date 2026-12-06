@@ -10,11 +10,6 @@
 	import { defaults } from '../../../config/module-study';
 	import { structuralSystems } from '$lib/world/architecture-structure';
 	import { createClickTracker } from '../../click-tracker';
-	import { clickConnection, clickModule } from './interaction';
-	import { pickStudy } from './pick';
-	import { projectStudy } from './projection';
-	import { readAddressFitElevation, readStudyFit, readStudyFocus } from './study-camera';
-	import type { Bounds3 } from '$lib/core/geometry';
 	import {
 		readAddressGroup,
 		readBodyGroup,
@@ -22,7 +17,11 @@
 		latticeItems,
 		suggestionTools
 	} from './study-controls';
-	import { ModuleStudy } from './study-model.svelte';
+	import { StudyModel } from './study-model.svelte';
+	import { onMount } from 'svelte';
+	import { providePartPreview } from '../../_inspector/part-preview';
+	import { readStudyPreview } from './study-preview';
+	import StudyTransformSlider from './StudyTransformSlider.svelte';
 
 	import type { Snippet } from 'svelte';
 	import StudyGraphPanel from './StudyGraphPanel.svelte';
@@ -36,7 +35,26 @@
 	const toolItems = items(['module', 'connection'], { module: 'Module', connection: 'Connect' });
 	const click = createClickTracker(defaults.clickSlopPx);
 	const parameterChoices = { lattice: latticeItems, system: systemItems };
-	const study = new ModuleStudy();
+	const study = new StudyModel();
+	const preview = providePartPreview();
+	let shownPreview:
+		| {
+				ids: readonly string[];
+				identity: ReturnType<typeof readStudyPreview>;
+				parameter: string;
+				from: number;
+				to: number;
+				dragging: boolean;
+		  }
+		| undefined;
+	let mounted = false;
+	let usesSandbox = false;
+	let closeStudy: (() => void) | undefined;
+	onMount(() => {
+		mounted = true;
+		if (usesSandbox) closeStudy = study.start();
+		return () => closeStudy?.();
+	});
 	let seed = $state('');
 	let tool = $state('module');
 	let guide = $state(false);
@@ -55,6 +73,9 @@
 	const bodyIssue = $derived(readIssue('body-placement'));
 	const frameIssue = $derived(readIssue('body-frame'));
 	const bearingIssue = $derived(readIssue('bear'));
+	const executionIssue = $derived(
+		study.diagnostics.find(({ code }) => code === 'study-execution' || code === 'study-worker')
+	);
 	const addressGroup = $derived(readAddressGroup(study, guide, (value) => (guide = value)));
 
 	// The plan input node shows the sidebar settings that shape the plan.
@@ -62,33 +83,60 @@
 		plan: addressGroup.controls.filter(({ id }) => id === 'planGrid' || id === 'subdivision')
 	});
 
-	const generated = $derived(study.parameters.steps > 0);
-	const picked = $derived(study.current.picked);
-	const rejected = $derived(study.current.rejected);
-	const studyView = $derived({
-		system: study.system,
-		generated,
-		connecting: tool === 'connection',
-		guide,
-		envelope: true,
-		// Only a body the reader picked or edited shows as selected; the default target stays calm.
-		selected: study.markedBodyId,
-		picked,
-		rejected
-	});
-	const drawables = $derived(
-		study.run ? projectStudy(study.site, study.run, studyView, study.geometry) : []
-	);
-	// The camera frames what is drawn: with the grid guide on, the plinth spans the whole plot.
-	// An unchanged extent keeps the same focus object, so an edit keeps the reader's orbit.
-	let focus: Bounds3 | undefined;
-	function holdFocus(next: Bounds3 | undefined) {
-		if (JSON.stringify(next) !== JSON.stringify(focus)) focus = next;
-		return focus;
+	function readTool() {
+		return tool === 'connection' ? 'connection' : 'module';
 	}
-	const fit = $derived.by(() => {
-		const frame = holdFocus(readStudyFocus(study.site, study.geometry, guide, true));
-		return readStudyFit(frame, readAddressFitElevation(frame, study.geometry, guide));
+	$effect(() => study.setView({ guide, tool: readTool() }));
+
+	function previewTransform(parameter: string, from: number, to: number) {
+		const target = study.preview;
+		if (!target || !preview.set) return;
+		const matrix = readStudyPreview(target, parameter, from, to);
+		shownPreview = {
+			ids: target.ids,
+			identity: readStudyPreview(target, parameter, from, from),
+			parameter,
+			from,
+			to,
+			dragging: true
+		};
+		for (const id of target.ids) preview.set(id, matrix);
+	}
+
+	function clearPreview() {
+		if (!shownPreview) return;
+		for (const id of shownPreview.ids) preview.set?.(id, shownPreview.identity);
+		shownPreview = undefined;
+	}
+
+	function endPreview() {
+		if (!shownPreview) return;
+		shownPreview = { ...shownPreview, dragging: false };
+		if (!study.pending) clearPreview();
+	}
+
+	function reapplyPreview() {
+		if (!shownPreview?.dragging || !study.preview || !preview.set) return;
+		const { parameter, to } = shownPreview;
+		const from =
+			[...bodyGroup.controls, ...frameGroup.controls].find(
+				({ parameterId }) => parameterId === parameter
+			)?.value ?? shownPreview.from;
+		const matrix = readStudyPreview(study.preview, parameter, from, to);
+		shownPreview = {
+			...shownPreview,
+			from,
+			ids: study.preview.ids,
+			identity: readStudyPreview(study.preview, parameter, from, from)
+		};
+		for (const id of study.preview.ids) preview.set(id, matrix);
+	}
+	preview.onAfterShow = reapplyPreview;
+
+	$effect.pre(() => {
+		void study.settled;
+		const pending = study.pending;
+		if (shownPreview && !shownPreview.dragging && !pending) clearPreview();
 	});
 
 	function setSeed(value: string) {
@@ -118,17 +166,10 @@
 		});
 	}
 
-	function pick({ event, ray }: GroundPointer) {
-		if (!click.read(event) || !ray) return;
-		const {
-			site,
-			current,
-			geometry: { bodies, growth }
-		} = study;
-		const hit = pickStudy(ray, bodies, tool === 'module' ? growth : [], tool === 'connection');
-		study.setSession(
-			tool === 'module' ? clickModule(site, current, hit) : clickConnection(site, current, hit)
-		);
+	function pick({ event, ray, displayed }: GroundPointer) {
+		if (shownPreview && event.type === 'pointerdown') return;
+		if (!click.read(event) || shownPreview || !ray) return;
+		study.pick(ray, readTool(), displayed);
 	}
 </script>
 
@@ -146,6 +187,9 @@
 		<TextInput name="seed" label="Seed" value={seed} onInput={setSeed} />
 		<Button label="Random house" onclick={randomize} />
 	</form>
+	{#if executionIssue}
+		<p class="small" role="status">{executionIssue.message}</p>
+	{/if}
 	<div class="cluster sidebar-row">
 		<ToggleGroup label="Tool" items={toolItems} bind:value={tool} />
 		<ToggleGroup
@@ -176,28 +220,54 @@
 {#snippet sections(portalTo: HTMLElement | undefined)}
 	{#if study.bodyId}
 		<SidebarSection value={bodyGroup.id} label={`Body · ${study.bodyId}`}>
-			<InspectorControls group={bodyGroup} {portalTo} />
+			<div class="inspector-controls">
+				{#each bodyGroup.controls as control (control.id)}
+					<StudyTransformSlider
+						{control}
+						settled={study.settled}
+						pending={study.pending}
+						onPreviewEnd={endPreview}
+						onPreview={(value: number) =>
+							previewTransform(control.parameterId, control.value, value)}
+					/>
+				{/each}
+			</div>
 			{#if bodyIssue}
 				<p class="small" role="status">{bodyIssue.message}</p>
 			{/if}
 		</SidebarSection>
 		<SidebarSection value={frameGroup.id} label={`Frame · ${study.bodyId}`}>
-			<InspectorControls group={frameGroup} {portalTo} />
+			<div class="inspector-controls">
+				{#each frameGroup.controls as control (control.id)}
+					<StudyTransformSlider
+						{control}
+						settled={study.settled}
+						pending={study.pending}
+						onPreviewEnd={endPreview}
+						onPreview={(value: number) =>
+							previewTransform(control.parameterId, control.value, value)}
+					/>
+				{/each}
+			</div>
 			{#if frameIssue}
 				<p class="small" role="status">{frameIssue.message}</p>
 			{/if}
 		</SidebarSection>
 	{/if}
-	<SidebarSection value={addressGroup.id} label={addressGroup.label}>
-		<InspectorControls group={addressGroup} {portalTo} />
-	</SidebarSection>
+	{#if study.ready}
+		<SidebarSection value={addressGroup.id} label={addressGroup.label}>
+			<InspectorControls group={addressGroup} {portalTo} />
+		</SidebarSection>
+	{/if}
 {/snippet}
 {@render children({
 	get drawables() {
-		return drawables;
+		usesSandbox = true;
+		if (mounted && !closeStudy) closeStudy = study.start();
+		return study.drawables;
 	},
 	get fit() {
-		return fit;
+		return study.fit;
 	},
 	onGroundPointer: pick,
 	get settingsOpen() {

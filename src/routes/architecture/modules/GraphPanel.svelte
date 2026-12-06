@@ -40,6 +40,7 @@
 		validate?: (doc: GraphDoc) => boolean;
 		/** Where floating menus open, such as the fullscreen root of the demo. */
 		portalTo?: HTMLElement;
+		onEdit?: (change: GraphEditorChange) => void;
 		onDoc: (doc: GraphDoc) => void;
 	}
 
@@ -55,6 +56,7 @@
 		fixed,
 		validate,
 		portalTo,
+		onEdit,
 		onDoc
 	}: Props = $props();
 	const palette = listArchitectureNodes()
@@ -109,7 +111,9 @@
 		issue = refused ? { code: 'refused-wire', message: refused } : undefined;
 		if (refused) return;
 		if (change.kind === 'delete' && change.nodeId === selected) selected = undefined;
-		if (!editInput(change)) onDoc(applyLimitedChange(doc, change, kinds, validate, results));
+		if (editInput(change)) return;
+		if (onEdit) onEdit(change);
+		else onDoc(applyLimitedChange(doc, change, kinds, validate, results));
 	}
 
 	/** Input nodes live outside the document: their settings and positions stay on the page.

@@ -9,7 +9,11 @@ export {
 	/** Rotates about the world Z axis in radians, then translates in meters. */
 	move,
 	/** Copies metric mesh coordinates and triangle indices into detached transfer buffers. */
-	readMeshBuffers
+	readMeshBuffers,
+	/** Takes ownership of packed projection buffers and exposes immutable lazy arrays. */
+	createPackedMesh,
+	/** Borrows read-only packed mesh views for projection. */
+	readPackedMesh
 } from './object';
 export type {
 	/** A named metric attachment with a unit normal and an optional unit transverse. */

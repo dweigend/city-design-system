@@ -1,7 +1,5 @@
 import { graphDefaults } from '$lib/world/architecture-graph';
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { compileModule } from 'svelte/compiler';
 import { encodeGraphDoc, readGraphDoc } from '../../../lib/core/dataflow';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import { type BodyModelGeometry } from '../../../lib/world/architecture-graph';
@@ -22,28 +20,10 @@ import {
 	setStudyParameter,
 	type StudyParameters
 } from './study-graph';
-import { studyInputs } from './study-model.svelte';
+import { studyInputs } from './study-defaults';
+import { ModuleStudy } from './study-session';
 import { createSite, createStudyPlan, readStudySite } from './study-site';
 import { canonical, parameters, plan, readStudy, studyBindings } from './study-test-fixture';
-
-// Load a separate, compiled copy of ModuleStudy so Bun exercises its Svelte state.
-Bun.plugin({
-	name: 'study runes',
-	setup(build) {
-		build.onLoad({ filter: /study-model\.svelte\.ts\?runes$/ }, ({ path }) => {
-			const filename = path.slice(0, -'?runes'.length);
-			const source = new Bun.Transpiler({ loader: 'ts' }).transformSync(
-				readFileSync(filename, 'utf8')
-			);
-			return { contents: compileModule(source, { filename }).js.code, loader: 'js' };
-		});
-	}
-});
-
-function importStudyModel(): Promise<typeof import('./study-model.svelte')> {
-	const path = './study-model.svelte.ts?runes';
-	return import(path) as Promise<typeof import('./study-model.svelte')>;
-}
 
 const kinds = new Map(studyInputs.map(({ id, kind }) => [id, kind]));
 
@@ -204,8 +184,7 @@ test('a moved node keeps the cached run', () => {
 	expect(runner.readRun(moved, bindings)).toBe(runner.readRun(doc, bindings));
 });
 
-test('importing four storeys preserves its two saved growth steps', async () => {
-	const { ModuleStudy } = await importStudyModel();
+test('importing four storeys preserves its two saved growth steps', () => {
 	const study = new ModuleStudy();
 	study.setStoreys(2);
 	study.setGrowth(true);
@@ -223,8 +202,7 @@ test('importing four storeys preserves its two saved growth steps', async () => 
 
 test.each(['manual', 'generated'])(
 	'moving an operation keeps the %s run, site and projection geometry',
-	async (mode) => {
-		const { ModuleStudy } = await importStudyModel();
+	(mode) => {
 		const study = new ModuleStudy();
 		if (mode === 'generated') study.generateHouse('15');
 		const { doc, run, site, geometry } = study;

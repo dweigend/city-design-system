@@ -44,3 +44,37 @@ test.each([false, true])('sets a shown part transform with presentation %s', asy
 		expect(stage.read().geometryBuildCount).toBe(builds);
 	});
 });
+
+test.each([false, true])(
+	'guards unsupported planar transforms with presentation %s',
+	async (present) => {
+		await withHeadlessStage(({ stage, draw }) => {
+			const terrain: Drawable = {
+				id: 'floor',
+				color: '--paper',
+				finish: 'terrain',
+				shape: {
+					kind: 'mesh',
+					positions: [-5, -5, 2, 5, -5, 2, 5, 5, 2, -5, 5, 2],
+					indices: [0, 1, 2, 0, 2, 3]
+				},
+				warp: { amount: 1, fill: [1, 0, 1, 0, 1, 0, 1, 0] }
+			};
+			stage.setView('plan');
+			stage.show([terrain], present ? () => [{ ...terrain, color: '--ink' }] : undefined);
+			draw();
+			const before = stage.readViewport();
+			const point = stage.pickGround([0, 0]);
+			expect(point?.[2]).toBeCloseTo(2);
+			const builds = stage.read().geometryBuildCount;
+			stage.setPartTransform(
+				'floor',
+				Object.assign([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 100, 0, 4, 1], { planar: true } as const)
+			);
+			draw();
+			expect(stage.readViewport()).toEqual(before);
+			expect(stage.pickGround([0, 0])).toEqual(point);
+			expect(stage.read().geometryBuildCount).toBe(builds);
+		});
+	}
+);

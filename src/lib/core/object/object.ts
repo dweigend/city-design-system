@@ -63,9 +63,21 @@ export const PlaceableObject = Object.freeze({
 
 /** Returns detached world bounds of the parts in meters. Throws RangeError for an empty object. */
 export function bounds(object: PlaceableObject): Bounds3 {
-	const result = geometry.bounds(object.parts.flatMap(({ shape }) => boundsPoints(shape)));
-	if (!result) throw new RangeError('Cannot bound an object without parts');
-	return result;
+	const min: [number, number, number] = [Infinity, Infinity, Infinity];
+	const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+	let sampled = false;
+	function include(x: number, y: number, z: number) {
+		sampled = true;
+		min[0] = Math.min(min[0], x);
+		min[1] = Math.min(min[1], y);
+		min[2] = Math.min(min[2], z);
+		max[0] = Math.max(max[0], x);
+		max[1] = Math.max(max[1], y);
+		max[2] = Math.max(max[2], z);
+	}
+	for (const { shape } of object.parts) includeShape(shape, include);
+	if (!sampled) throw new RangeError('Cannot bound an object without parts');
+	return { min, max };
 }
 
 /** Rotates about the world Z axis in radians, then translates in meters. Returns a detached,
@@ -133,6 +145,34 @@ const triangleVertexCount = /* Exact arithmetic: vertices per triangle. */ 3;
 
 type MeshShape = Extract<Shape, { kind: 'mesh' }>;
 const meshArrays = new WeakMap<MeshShape, Omit<MeshShape, 'kind'>>();
+type PackedMesh = Readonly<{
+	positions: Float64Array<ArrayBuffer>;
+	indices: Uint32Array<ArrayBuffer>;
+}>;
+const packedMeshes = new WeakMap<MeshShape, PackedMesh>();
+
+/** Takes ownership of packed projection buffers. Public arrays remain immutable and are
+ * materialized only for callers that read them. The producer owns geometry validation. */
+export function createPackedMesh({ positions, indices }: PackedMesh): MeshShape {
+	let points: readonly number[] | undefined;
+	let triangles: readonly number[] | undefined;
+	const shape: MeshShape = Object.freeze({
+		kind: 'mesh',
+		get positions() {
+			return (points ??= Object.freeze(Array.from(positions)));
+		},
+		get indices() {
+			return (triangles ??= Object.freeze(Array.from(indices)));
+		}
+	});
+	packedMeshes.set(shape, { positions, indices });
+	return shape;
+}
+
+/** Borrows trusted packed views for projection. Callers must never change or detach them. */
+export function readPackedMesh(shape: MeshShape) {
+	return packedMeshes.get(shape);
+}
 
 /** Identifies an immutable mesh produced by the validated object factory. */
 export function hasMeshBuffers(shape: MeshShape) {
@@ -142,7 +182,7 @@ export function hasMeshBuffers(shape: MeshShape) {
 /** Copies mesh coordinates in meters and triangle indices into detached transfer buffers.
  * Both arrays preserve double precision, including signed zero. */
 export function readMeshBuffers(shape: MeshShape) {
-	const { positions, indices } = meshArrays.get(shape) ?? shape;
+	const { positions, indices } = packedMeshes.get(shape) ?? meshArrays.get(shape) ?? shape;
 	return { positions: new Float64Array(positions), indices: new Float64Array(indices) };
 }
 
@@ -220,12 +260,9 @@ function copyShape(shape: Shape): Shape {
 
 type PointTransform = (point: Vec3) => Vec3;
 
-function vertex(positions: readonly number[], index: number): Vec3 {
-	const offset = index * coordinateStride;
-	return [positions[offset], positions[offset + 1], positions[offset + 2]];
-}
+type IncludePoint = (x: number, y: number, z: number) => void;
 
-function boundsPoints(shape: Shape): Vec3[] {
+function includeShape(shape: Shape, include: IncludePoint) {
 	switch (shape.kind) {
 		case 'box': {
 			const [width, depth, height] = shape.size;
@@ -234,15 +271,22 @@ function boundsPoints(shape: Shape): Vec3[] {
 			const x = cos * (width / 2) + sin * (depth / 2);
 			const y = sin * (width / 2) + cos * (depth / 2);
 			const extent: Vec3 = [x, y, height / 2];
-			return [geometry.displacement(extent, shape.center), geometry.sum(shape.center, extent)];
+			include(...geometry.displacement(extent, shape.center));
+			include(...geometry.sum(shape.center, extent));
+			break;
 		}
-		case 'prism': {
-			const points = shape.polygon.map(([x, y]): Vec3 => [x, y, shape.base]);
-			points.push([...shape.polygon[0], shape.top]);
-			return points;
+		case 'prism':
+			for (const [x, y] of shape.polygon) include(x, y, shape.base);
+			include(...shape.polygon[0], shape.top);
+			break;
+		case 'mesh': {
+			const { positions, indices } = packedMeshes.get(shape) ?? meshArrays.get(shape) ?? shape;
+			for (const index of indices) {
+				const offset = index * coordinateStride;
+				include(positions[offset], positions[offset + 1], positions[offset + coordinateStride - 1]);
+			}
+			break;
 		}
-		case 'mesh':
-			return shape.indices.map((index) => vertex(shape.positions, index));
 	}
 }
 
@@ -264,10 +308,17 @@ function moveShape(shape: Shape, point: PointTransform, radians: number): Shape 
 				top: point([axisOrigin, axisOrigin, shape.top])[2]
 			};
 		case 'mesh': {
-			const positions: number[] = [];
-			for (let index = 0; index < shape.positions.length / coordinateStride; index += 1)
-				positions.push(...point(vertex(shape.positions, index)));
-			return { ...shape, positions };
+			const source = meshArrays.get(shape) ?? shape;
+			const packed = packedMeshes.get(shape);
+			const xyz = packed?.positions ?? source.positions;
+			const positions = new Array<number>(xyz.length);
+			for (let offset = 0; offset < xyz.length; offset += coordinateStride) {
+				const [x, y, z] = point([xyz[offset], xyz[offset + 1], xyz[offset + coordinateStride - 1]]);
+				positions[offset] = x;
+				positions[offset + 1] = y;
+				positions[offset + coordinateStride - 1] = z;
+			}
+			return { kind: 'mesh', positions, indices: source.indices };
 		}
 	}
 }

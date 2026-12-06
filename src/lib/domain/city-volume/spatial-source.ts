@@ -6,7 +6,6 @@ import {
 	hexPrism,
 	hexRadius,
 	octreeField,
-	tiles,
 	voronoiCoverage,
 	voronoiField
 } from './spatial-fields';
@@ -104,17 +103,22 @@ export function spatialCells(
 	seed: number
 ) {
 	const build = field(seed);
-	const cache = new Map<string, { id: string; faces: Polyhedron; extent: Bounds3 }[]>();
-	function read(tile: Vec3) {
-		const key = tile.join(',');
-		const known = cache.get(key);
+	type Cells = { id: string; faces: Polyhedron; extent: Bounds3 }[];
+	const cache = new Map<number, Map<number, Map<number, Cells>>>();
+	function read(x: number, y: number, z: number) {
+		let columns = cache.get(x);
+		if (!columns) cache.set(x, (columns = new Map<number, Map<number, Cells>>()));
+		let heights = columns.get(y);
+		if (!heights) columns.set(y, (heights = new Map<number, Cells>()));
+		const known = heights.get(z);
 		if (known) return known;
-		const cells = build(tile).map((faces, part) => ({
+		const key = `${x},${y},${z}`;
+		const cells = build([x, y, z]).map((faces, part) => ({
 			id: `${key}/${part}`,
 			faces,
 			extent: shellBounds(faces)
 		}));
-		cache.set(key, cells);
+		heights.set(z, cells);
 		return cells;
 	}
 	return function* (extent: Bounds3) {
@@ -131,7 +135,9 @@ export function spatialCells(
 		];
 		if (![...min, ...max].every(Number.isSafeInteger))
 			throw new RangeError('Spatial tiles lie outside the safe address range');
-		for (const tile of tiles(min, max))
-			for (const cell of read(tile)) if (overlaps(extent, cell.extent)) yield cell;
+		for (let x = min[0]; x <= max[0]; x++)
+			for (let y = min[1]; y <= max[1]; y++)
+				for (let z = min[2]; z <= max[2]; z++)
+					for (const cell of read(x, y, z)) if (overlaps(extent, cell.extent)) yield cell;
 	};
 }

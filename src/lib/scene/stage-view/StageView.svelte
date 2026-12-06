@@ -7,6 +7,7 @@
 		type Display,
 		type Presentation,
 		type StageSlot,
+		type StageInstance,
 		type View,
 		type ViewFit,
 		type Viewport
@@ -46,6 +47,8 @@
 		/** Receives the camera reset while navigation is active, and undefined when it ends, so
 		 * a host can offer the reset outside the canvas. */
 		onCameraReset?: (reset: (() => void) | undefined) => void;
+		onPartTransform?: (set: StageInstance['setPartTransform'] | undefined) => void;
+		onAfterShow?: () => void;
 		/** Budgeted work run at the start of each frame while `run` returns true. Pass a new object
 		 * to restart it after it finished. */
 		frameWork?: Readonly<{ run: () => boolean }>;
@@ -72,6 +75,8 @@
 		dragSlopPx,
 		resetKey = true,
 		onCameraReset,
+		onPartTransform,
+		onAfterShow,
 		frameWork
 	}: Props = $props();
 	let canvas = $state<HTMLCanvasElement>();
@@ -79,6 +84,7 @@
 	let unavailable = $state(false);
 	let navigation = $state.raw<ReturnType<typeof stageNavigation>>();
 	let interaction = $state.raw<ViewFit>({});
+	let displayed: readonly Drawable[] | undefined;
 	const origin = /* Exact arithmetic: a missing offset adds no pan. */ [0, 0] as const;
 	function combine(value: ViewFit) {
 		const base = fit ?? {};
@@ -99,6 +105,7 @@
 			event,
 			ground: stage.pickGround(offset),
 			ray: stage.readRay(offset),
+			displayed,
 			canvas
 		});
 	}
@@ -129,7 +136,10 @@
 				fit,
 				flushOnShow,
 				onViewport: (value) => onViewport?.(value),
-				onRender: (shown) => onRender?.(shown, target)
+				onRender: (shown) => {
+					displayed = shown;
+					onRender?.(shown, target);
+				}
 			});
 		// In a slot the stage waits until the stage it replaces has released its device.
 		const turn = untrack(() => slot)?.take();
@@ -197,7 +207,18 @@
 		void view;
 		untrack(() => navigation?.reset());
 	});
-	$effect(() => stage?.show(drawables, presentation));
+	$effect(() => {
+		if (!stage) return;
+		const publish = onPartTransform;
+		const opened = stage;
+		publish?.((id, transform) => opened.setPartTransform(id, transform));
+		return () => publish?.(undefined);
+	});
+	$effect(() => {
+		if (!stage) return;
+		stage.show(drawables, presentation);
+		untrack(() => onAfterShow?.());
+	});
 	$effect(() => stage?.setWork(frameWork?.run));
 	$effect(() => stage?.setView(view));
 	$effect(() => stage?.setDisplay(display));

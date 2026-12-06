@@ -67,7 +67,10 @@ export type DrawMesh = { positions: Float32Array; normals: Float32Array; indices
 
 /** Packs drawing vertices and area-weighted normals, optionally splitting every flat face.
  * The cross-product order and float32 accumulation match the stage's indexed normal pass. */
-export function createDrawMesh(source: ShapeArrays, smooth: boolean): DrawMesh {
+export function createDrawMesh(
+	source: Readonly<{ positions: ArrayLike<number>; indices: ArrayLike<number> }>,
+	smooth: boolean
+): DrawMesh {
 	const indices = new Uint32Array(source.indices.length);
 	const positions = smooth
 		? new Float32Array(source.positions)

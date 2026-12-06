@@ -7,27 +7,86 @@ import {
 	type Node
 } from 'three/webgpu';
 import {
+	Fn,
+	If,
 	attribute,
 	mix,
 	normalWorldGeometry,
 	positionLocal,
 	positionGeometry,
 	storage,
+	uint,
+	vec2,
 	vec3,
 	varying
 } from 'three/tsl';
-import { sectionMask, sectionPlane } from './dissection';
-import { explicitStroke, lineEndpointContext, type strokeMaterials } from './edges';
+import { sectionMask, sectionPlane, type verticalTransform } from './dissection';
+import { edgeSilhouette, explicitStroke, lineEndpointContext, type strokeMaterials } from './edges';
 import { pencilFill } from './material';
 import { timeBounds, timedVertex } from './time';
 import { levels, type drawingPalette } from './tone';
 import type { Drawable } from '../surface';
 
-// Seven vec4s per part: fill RGBA, face tones and flat flag, Z transform and grain,
-// stroke RGBA, hidden share, depth fade, hatch and visible width, the section plane, and time bounds.
+// The seven vec4s per part store fill, faces, Z transform and grain, ink, stroke flags,
+// section, and timeline. The spare timeline component addresses a sparse XY transform.
 const vectorsPerPart = /* Exact arithmetic: seven packed Vec4 fields per part. */ 7;
 const components = /* Exact arithmetic: components per Vec4 field. */ 4;
 const rowSize = vectorsPerPart * components;
+const timeRow = /* Exact arithmetic: the timeline occupies the seventh field. */ 6;
+const planarStride = /* Exact arithmetic: two vec4 fields per planar transform. */ 2 * components;
+
+function createPlanarRows() {
+	const buffer = storage(
+		new StorageBufferAttribute(
+			/* Exact arithmetic: reserve the identity and one live planar transform. */ 2 * planarStride,
+			components
+		),
+		'vec4',
+		/* Exact arithmetic: initial storage offset. */ 0
+	).toReadOnly();
+	const owners = new Map<number, number>();
+	const free: number[] = [];
+	let next = /* Exact arithmetic: zero selects the identity instead of a stored transform. */ 1;
+	function release(row: number) {
+		const id = owners.get(row);
+		if (id === undefined) return;
+		free.push(id);
+		owners.delete(row);
+	}
+	return {
+		at: (index: Node<'uint'>) => buffer.element(index),
+		release,
+		write(row: number, planar: PartLook['planar']) {
+			if (!planar) {
+				release(row);
+				return 0;
+			}
+			const id = owners.get(row) ?? free.pop() ?? next++;
+			owners.set(row, id);
+			const offset = id * planarStride;
+			const old = buffer.value;
+			if (offset + planarStride > old.array.length) {
+				const array = new Float32Array(Math.max(offset + planarStride, old.array.length * 2));
+				array.set(old.array);
+				buffer.value = new StorageBufferAttribute(array, components);
+				old.dispose();
+			}
+			const [a, b, c, d, x, y] = planar;
+			const { value } = buffer;
+			const inverse = /* Exact arithmetic: reciprocal of the XY determinant. */ 1 / (a * d - b * c);
+			value.array.set(
+				[a, c, x, inverse, b, d, y, /* Exact arithmetic: padding to a vec4. */ 0],
+				offset
+			);
+			value.addUpdateRange(offset, planarStride);
+			value.needsUpdate = true;
+			return offset / components;
+		},
+		delete() {
+			buffer.value.dispose();
+		}
+	};
+}
 
 export type PartLook = {
 	color: Color;
@@ -41,6 +100,7 @@ export type PartLook = {
 	veil: boolean;
 	scale: number;
 	offset: number;
+	planar?: ReturnType<typeof verticalTransform>['planar'];
 };
 
 export function createRows() {
@@ -49,6 +109,7 @@ export function createRows() {
 		'vec4',
 		/* Exact arithmetic: initial uniform offset. */ 0
 	).toReadOnly();
+	const planar = createPlanarRows();
 	const free: number[] = [];
 	let size = 0;
 	const partIndex = attribute('aPartIndex', 'uint').mul(vectorsPerPart);
@@ -63,6 +124,7 @@ export function createRows() {
 
 	return {
 		buffer,
+		planar,
 		at: (row: number) => buffer.element(index.add(row)),
 		inVertex: (row: number) => buffer.element(partIndex.add(row)),
 		allocate() {
@@ -79,6 +141,7 @@ export function createRows() {
 		},
 		release(id: number) {
 			free.push(id);
+			planar.release(id);
 		},
 		write(id: number, part: Drawable, look: PartLook) {
 			const base = id * rowSize;
@@ -108,7 +171,11 @@ export function createRows() {
 			array[i++] = part.hatch ?? 0;
 			array[i++] = look.visible ? (part.strokeSegments ? look.width : 1) : 0;
 			array.set(sectionPlane(part.section), i);
-			array.set(timeBounds(part.time), i + components);
+			i += components;
+			const [born, died] = timeBounds(part.time);
+			array[i++] = born;
+			array[i++] = died;
+			array[i] = planar.write(id, look.planar);
 			mark(base);
 		},
 		flush() {
@@ -120,6 +187,7 @@ export function createRows() {
 		},
 		delete() {
 			buffer.value.dispose();
+			planar.delete();
 		}
 	};
 }
@@ -134,32 +202,51 @@ export function batchMaterials(
 	const [fill, faces, grain, ink, flags, plane] =
 		/* Exact arithmetic: offsets of the six packed row fields. */ [0, 1, 2, 3, 4, 5].map(rows.at);
 	const inside = sectionMask(plane);
-	const time = rows.inVertex(/* Exact arithmetic: time column offset. */ 6);
+	const time = rows.inVertex(timeRow);
 	const vertex = timedVertex(year, time.xy);
 	const transform = rows.inVertex(/* Exact arithmetic: transform column offset. */ 2);
-	const position = vec3(positionLocal.xy, positionLocal.z.mul(transform.x).add(transform.y));
+	const planarIndex = uint(time.z);
+	const vertexPlanar = planarIndex.greaterThan(/* Exact arithmetic: zero is identity. */ 0);
+	const fragmentPlanarIndex = varying(planarIndex, 'partPlanar').setInterpolation('flat');
+	const fragmentPlanar = fragmentPlanarIndex.greaterThan(
+		/* Exact arithmetic: zero is identity. */ 0
+	);
+	const secondRow = /* Exact arithmetic: adjacent XY coefficient row. */ 1;
+	const transformPoint = Fn(([point]: [Node<'vec3'>]) => {
+		const xy = vec2(point.xy).toVar();
+		If(vertexPlanar, () => {
+			const x = rows.planar.at(planarIndex);
+			const y = rows.planar.at(planarIndex.add(secondRow));
+			xy.assign(vec2(x.xy.dot(point.xy).add(x.z), y.xy.dot(point.xy).add(y.z)));
+		});
+		return vec3(xy, point.z.mul(transform.x).add(transform.y));
+	});
+	const position = transformPoint(positionLocal);
 	const scale = grain.x
 		.lessThan(/* Exact arithmetic: test vertical scale sign. */ 0)
 		.select(
 			grain.x.min(-defaults.stageBatchNormalScaleFloor),
 			grain.x.max(defaults.stageBatchNormalScaleFloor)
 		);
-	const normal = normalWorldGeometry
-		.mul(
-			vec3(
-				/* Exact arithmetic: X normals keep unit scale. */ 1,
-				/* Exact arithmetic: Y normals keep unit scale. */ 1,
-				scale.reciprocal()
-			)
-		)
-		.normalize();
+	const transformNormal = Fn(([base]: [Node<'vec3'>]) => {
+		const xy = vec2(base.xy).toVar();
+		If(fragmentPlanar, () => {
+			const x = rows.planar.at(fragmentPlanarIndex);
+			const y = rows.planar.at(fragmentPlanarIndex.add(secondRow));
+			const u = vec2(y.y, y.x.negate()).dot(base.xy);
+			const v = vec2(x.y.negate(), x.x).dot(base.xy);
+			xy.assign(vec2(u, v).mul(x.w));
+		});
+		return vec3(xy, base.z.mul(scale.reciprocal())).normalize();
+	});
+	const normal = transformNormal(normalWorldGeometry);
 	const color = mix(
 		pencilFill(palette, fill.rgb, normal, faces.xyz, grain.z, grain.w, flags.z),
 		fill.rgb,
 		faces.w
 	);
 
-	function body(transparent: boolean, polygonOffset: boolean) {
+	function body(transparent: boolean, polygonOffset: boolean, instanced = false) {
 		const material = new MeshBasicNodeMaterial({
 			side: DoubleSide,
 			forceSinglePass: true,
@@ -169,7 +256,9 @@ export function batchMaterials(
 			polygonOffsetFactor: defaults.stageFillDepthFactor,
 			polygonOffsetUnits: defaults.stageFillDepthBias
 		});
-		material.positionNode = position;
+		material.positionNode = instanced
+			? transformPoint(positionLocal.add(attribute('aTemplateOrigin', 'vec3')))
+			: position;
 		material.colorNode = color;
 		material.maskNode = inside;
 		if (transparent) material.opacityNode = fill.a;
@@ -186,22 +275,36 @@ export function batchMaterials(
 	const veil = new MeshBasicNodeMaterial({ colorWrite: false });
 	veil.positionNode = position;
 	veil.maskNode = inside;
+	const instanceOpaque = body(false, !landscape, true);
+	const instanceAlpha = body(true, !landscape, true);
+	const instanceGlass = landscape ? instanceAlpha : body(true, false, true);
+	const instanceVeil = new MeshBasicNodeMaterial({ colorWrite: false });
+	instanceVeil.positionNode = instanceOpaque.positionNode;
+	instanceVeil.maskNode = inside;
 	const outer = strokes.outer.clone();
 	const crease = strokes.crease.clone();
 	const grid = strokes.grid.clone();
 	const rim = strokes.gridBoundary.clone();
 	// Line2 can write RGB even at zero alpha. Discard hidden rows before they cover an alpha fill.
 	const visible = inside.and(flags.w.greaterThan(/* Exact arithmetic: zero means hidden. */ 0));
-	outer.maskNode = strokes.silhouette.and(visible);
-	crease.maskNode = strokes.silhouette.not().and(visible);
+	const frontNormal = attribute('edgeFront', 'vec3');
+	const backNormal = attribute('edgeBack', 'vec3');
+	const silhouette = Fn(() => {
+		const shown = strokes.silhouette.toVar();
+		If(fragmentPlanar, () => {
+			shown.assign(
+				edgeSilhouette(strokes.eye, transformNormal(frontNormal), transformNormal(backNormal))
+			);
+		});
+		return shown;
+	})();
+	outer.maskNode = silhouette.and(visible);
+	crease.maskNode = silhouette.not().and(visible);
 	for (const pencil of [grid, rim]) {
 		pencil.maskNode = visible;
 		pencil.colorNode = ink.rgb;
 	}
-	const transformEndpoint = (name: string) => {
-		const base = attribute(name, 'vec3');
-		return vec3(base.xy, base.z.mul(transform.x).add(transform.y));
-	};
+	const transformEndpoint = (name: string) => transformPoint(attribute(name, 'vec3'));
 	const start = transformEndpoint('baseStart');
 	const end = transformEndpoint('baseEnd');
 	const endpoints = lineEndpointContext(start, end);
@@ -221,7 +324,22 @@ export function batchMaterials(
 	front.positionNode = mix(endpoint, positionLocal, width);
 	back.positionNode = mix(endpoint, positionLocal, width.mul(defaults.stageHiddenStrokeWidthRatio));
 
-	const materials = { opaque, alpha, glass, veil, outer, crease, grid, rim, front, back };
+	const materials = {
+		opaque,
+		alpha,
+		glass,
+		veil,
+		instanceOpaque,
+		instanceAlpha,
+		instanceGlass,
+		instanceVeil,
+		outer,
+		crease,
+		grid,
+		rim,
+		front,
+		back
+	};
 	const unique = new Set(Object.values(materials));
 	for (const material of unique) material.vertexNode = vertex;
 	return {

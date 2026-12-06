@@ -224,10 +224,25 @@ function publishFace(face: Face, joints: Joints): FacePatch {
 	});
 }
 
+const cellNeighbors = new WeakMap<AddressCell, () => readonly CellRef[]>();
+const resolvedSpaces = new WeakSet<AddressSpace>();
+
+/** Returns topology directly for freshly addressed cells, before their face geometry is read. */
+export function readCellNeighbors(space: AddressSpace, id: CellRef): readonly CellRef[] {
+	if (resolvedSpaces.has(space)) {
+		const cell = space.cell(id);
+		const neighbors = cell && cellNeighbors.get(cell);
+		if (neighbors) return neighbors();
+	}
+	const unique = new Set<CellRef>();
+	for (const { across } of space.boundary(id)) if (across !== null) unique.add(across);
+	return [...unique];
+}
+
 function publishCell(cell: PendingCell, joints: Joints): AddressCell {
 	const { id, bay, level, depth, planCells, parcels, groundJoints, faces } = cell;
 	let patches: readonly FacePatch[] | undefined;
-	return Object.freeze({
+	const published = Object.freeze({
 		id,
 		bay,
 		level,
@@ -242,6 +257,14 @@ function publishCell(cell: PendingCell, joints: Joints): AddressCell {
 			return (patches ??= Object.freeze(faces.map((face) => publishFace(face, joints))));
 		}
 	});
+	let neighbors: readonly CellRef[] | undefined;
+	cellNeighbors.set(published, () => {
+		if (neighbors) return neighbors;
+		const unique = new Set<CellRef>();
+		for (const { across } of faces) if (across !== null) unique.add(across);
+		return (neighbors = Object.freeze([...unique]));
+	});
+	return published;
 }
 
 export function restoreAddressSpace(cells: readonly AddressCell[]): AddressSpace {
@@ -255,12 +278,14 @@ export function restoreAddressSpace(cells: readonly AddressCell[]): AddressSpace
 	}
 	for (const group of byBay.values()) Object.freeze(group);
 	const empty = Object.freeze([]);
-	return Object.freeze({
+	const space = Object.freeze({
 		cells,
 		cell: (id: CellRef) => byId.get(id),
 		boundary: (id: CellRef) => byId.get(id)?.faces ?? empty,
 		bayCells: (bay: string) => byBay.get(bay) ?? empty
 	});
+	resolvedSpaces.add(space);
+	return space;
 }
 
 export function readAddressSpace(

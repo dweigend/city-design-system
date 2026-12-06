@@ -78,11 +78,10 @@ function context(
 	style: HouseStyle,
 	adjoiningWalls: readonly AdjoiningWall[]
 ): Context {
-	const ids = space.cells.map(({ id }) => id);
 	if (
 		space.id !== house.spaceId ||
-		ids.length !== house.cellIds.length ||
-		ids.some((id, i) => id !== house.cellIds[i])
+		space.cells.length !== house.cellIds.length ||
+		space.cells.some(({ id }, i) => id !== house.cellIds[i])
 	)
 		throw new RangeError('House occupancy belongs to another cell space');
 	if (style.id !== house.styleId)
@@ -157,10 +156,18 @@ function anchors(ctx: Context, house: HouseOccupancy): Anchor[] {
 }
 
 function footprint(space: CellSpace) {
-	const points = space.cells.flatMap(({ quad }) => quad);
-	const xs = points.map(([x]) => x);
-	const ys = points.map(([, y]) => y);
-	return { width: Math.max(...xs) - Math.min(...xs), depth: Math.max(...ys) - Math.min(...ys) };
+	let west = Infinity;
+	let east = -Infinity;
+	let south = Infinity;
+	let north = -Infinity;
+	for (const { quad } of space.cells)
+		for (const [x, y] of quad) {
+			west = Math.min(west, x);
+			east = Math.max(east, x);
+			south = Math.min(south, y);
+			north = Math.max(north, y);
+		}
+	return { width: east - west, depth: north - south };
 }
 
 function solidParts(

@@ -1,4 +1,10 @@
-import { PlaceableObject, hasMeshBuffers, readMeshBuffers, type Shape } from '$lib/core/object';
+import {
+	PlaceableObject,
+	hasMeshBuffers,
+	readMeshBuffers,
+	readPackedMesh,
+	type Shape
+} from '$lib/core/object';
 import type { TerrainField } from '$lib/scene/surface';
 import { defaults } from '../../config/inspector';
 import { descriptors, invalid, property } from './input';
@@ -61,10 +67,13 @@ function readMesh(
 		if (key !== 'kind' && key !== 'positions' && key !== 'indices')
 			invalid(`${path}.${String(key)}`, 'unknown key');
 	}
-	const trusted = registry?.has(value as Mesh) || hasMeshBuffers(value as Mesh);
+	const trusted =
+		registry?.has(value as Mesh) ||
+		hasMeshBuffers(value as Mesh) ||
+		readPackedMesh(value as Mesh) !== undefined;
 	let shape: Mesh;
 	if (trusted) {
-		// The core WeakMap supplies the buffers without reading the public lazy-accessor views.
+		// The core WeakMaps supply the buffers without reading the public lazy-accessor views.
 		shape = value as Mesh;
 	} else {
 		shape = {

@@ -150,3 +150,114 @@ journeys('the tall address outline fits a phone in both themes', async ({ page }
 		});
 	}
 });
+
+type ProbeWindow = {
+	studyWorkerProbe: { hold(): void; release(): void; targets: number[]; picks: number[] };
+};
+
+async function observeStudyWorker(page: Page) {
+	await page.addInitScript(() => {
+		const replies: (() => void)[] = [];
+		const targets: number[] = [];
+		const picks: number[] = [];
+		let held = false;
+		Object.assign(window, {
+			studyWorkerProbe: {
+				targets,
+				picks,
+				hold() {
+					held = true;
+				},
+				release() {
+					held = false;
+					for (const reply of replies.splice(0)) reply();
+				}
+			}
+		});
+		const descriptor = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage');
+		Object.defineProperty(Worker.prototype, 'onmessage', {
+			...descriptor,
+			set(handler: (event: MessageEvent) => void) {
+				descriptor?.set?.call(this, (event: MessageEvent) => {
+					if (held) replies.push(() => handler(event));
+					else handler(event);
+				});
+			}
+		});
+		const post = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (data, ...rest) {
+			const action = data.session?.actions?.at(-1)?.action;
+			if (action?.kind === 'limit') targets.push(action.edit.targetValue);
+			if (action?.kind === 'pick') picks.push(action.displayedRevision);
+			return Reflect.apply(post, this, [data, ...rest]);
+		};
+	});
+}
+
+journeys('Fill X can return to its original value before the worker replies', async ({ page }) => {
+	await observeStudyWorker(page);
+	const study = page.getByRole('region', { name: 'Module study' });
+	const stage = await openStage(page, route, study);
+	const slider = study.getByRole('slider', { name: 'Fill X', exact: true });
+	await slider.scrollIntoViewIfNeeded();
+	await expect(slider).toHaveAttribute('aria-valuenow', '1');
+	const track = await slider.locator('xpath=..').boundingBox();
+	const thumb = await slider.boundingBox();
+	if (!track || !thumb) throw new Error('Expected the Fill X slider');
+	const min = Number(await slider.getAttribute('aria-valuemin'));
+	const max = Number(await slider.getAttribute('aria-valuemax'));
+	const y = thumb.y + thumb.height / 2;
+	const start = thumb.x + thumb.width / 2;
+	const reduced = track.x + (track.width * (0.85 - min)) / (max - min);
+	const drag = async (from: number, to: number) => {
+		await page.mouse.move(from, y);
+		await page.mouse.down();
+		await page.mouse.move(to, y, { steps: 3 });
+		await page.mouse.up();
+	};
+
+	// Keep worker messages pending while both real pointer releases reach the control.
+	await page.evaluate(() => (window as unknown as ProbeWindow).studyWorkerProbe.hold());
+	await drag(start, reduced);
+	await expect(slider).toHaveAttribute('aria-valuenow', '0.85');
+	await drag(reduced, start);
+	const targets = await page.evaluate(
+		() => (window as unknown as ProbeWindow).studyWorkerProbe.targets
+	);
+	expect(targets).toEqual([0.85, 1]);
+	const frame = Number(await stage.getAttribute('data-stage-frames'));
+	await page.evaluate(() => (window as unknown as ProbeWindow).studyWorkerProbe.release());
+	await expect
+		.poll(async () => Number(await stage.getAttribute('data-stage-frames')))
+		.toBeGreaterThan(frame);
+	await expect(slider).toHaveAttribute('aria-valuenow', '1');
+});
+
+journeys(
+	'stage picks wait until the worker replaces a local preview',
+	async ({ page }, testInfo) => {
+		await observeStudyWorker(page);
+		const study = page.getByRole('region', { name: 'Module study' });
+		const stage = await openStage(page, route, study);
+		const slider = study.getByRole('slider', { name: 'Fill X', exact: true });
+		await slider.scrollIntoViewIfNeeded();
+		await expect(slider).toHaveAttribute('aria-valuenow', '1');
+
+		await page.evaluate(() => (window as unknown as ProbeWindow).studyWorkerProbe.hold());
+		await renderedChange(stage, () => adjust(slider, 'ArrowLeft'));
+		await stage.click();
+		const picks = () =>
+			page.evaluate(() => (window as unknown as ProbeWindow).studyWorkerProbe.picks);
+		expect(await picks()).toEqual([]);
+		await stage.screenshot({ path: testInfo.outputPath(`preview-picks-blocked-${renderer}.png`) });
+
+		const frame = Number(await stage.getAttribute('data-stage-frames'));
+		await page.evaluate(() => (window as unknown as ProbeWindow).studyWorkerProbe.release());
+		await expect
+			.poll(async () => Number(await stage.getAttribute('data-stage-frames')))
+			.toBeGreaterThan(frame);
+		await stage.click();
+		await expect.poll(async () => (await picks()).length).toBe(1);
+		await stage.screenshot({ path: testInfo.outputPath(`preview-picks-restored-${renderer}.png`) });
+	}
+);

@@ -12,11 +12,13 @@ returns drawables with the same IDs and geometry in the same order.
 uses the stage's pencil shading with the submitted surfaces. An unknown display throws
 `RangeError`.
 
-`setPartTransform(id, matrix)` replaces the displayed vertical transform of the matching part
-until the next `show`. Pass 16 column-major coefficients with identity XY and a finite, nonzero
-Z scale and finite Z translation in meters. An unsupported matrix throws `RangeError`.
-An unknown ID has no effect. Fills, strokes and terrain picking follow the existing vertical
-transform without rebuilding geometry.
+`setPartTransform(id, matrix)` replaces the displayed transform of the matching part until the
+next `show`. Pass 16 column-major coefficients with a finite, nonzero Z scale and finite Z
+translation in meters. XY defaults to identity. Batched and instanced fills support an affine
+XY transform marked `planar: true` with a finite, positive XY determinant. Standalone fills,
+including terrain and warped fills, ignore planar transforms and keep their previous pose and
+bounds. An invalid matrix throws `RangeError`. An unknown ID has no effect. Supported transforms
+update the display without rebuilding geometry, and terrain picking follows the vertical pose.
 
 Ground marks use the footprint of parts touching the lowest plane. The cast shadow projects the bounding outline.
 The optional landscape profile fits kilometer-scale geometry and draws only boundaries.

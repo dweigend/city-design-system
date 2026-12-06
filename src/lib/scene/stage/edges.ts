@@ -30,8 +30,8 @@ const xyzComponents = /* Exact arithmetic: XYZ components per vertex. */ 3;
 export type Edges = DrawEdges;
 
 export function creases(
-	positions: readonly number[],
-	indices: readonly number[],
+	positions: ArrayLike<number>,
+	indices: ArrayLike<number>,
 	creaseAngleRad?: number,
 	vertices?: number[],
 	faces?: DrawEdges['faces'],
@@ -47,8 +47,8 @@ export function creases(
 }
 
 export function boundaries(
-	positions: readonly number[],
-	indices: readonly number[],
+	positions: ArrayLike<number>,
+	indices: ArrayLike<number>,
 	perCell = false,
 	vertices?: number[]
 ): Edges {
@@ -94,8 +94,8 @@ export function lineEndpointContext(start: Node<'vec3'>, end: Node<'vec3'>) {
 }
 
 export function edgeGeometry(
-	positions: readonly number[],
-	indices: readonly number[],
+	positions: ArrayLike<number>,
+	indices: ArrayLike<number>,
 	creaseAngleRad?: number
 ) {
 	return lineGeometry(creases(positions, indices, creaseAngleRad));

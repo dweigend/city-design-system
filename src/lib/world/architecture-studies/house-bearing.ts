@@ -38,18 +38,18 @@ function placeConnection(
 	site: ReturnType<typeof createOccupiedSite>['connectionSite'],
 	random: Random
 ) {
-	if (random.number() >= randomHouse.placementChance) return [];
+	if (random.number() >= randomHouse.placementChance) return;
 	const { connections } = architectureConnections.connect(
 		{ site, placed: [] },
 		{ suggestions: true }
 	);
 	const passages = connections.filter(({ fit }) => fit.role === 'passage');
 	const [chosen] = random.sample(passages.length ? passages : connections);
-	if (!chosen) return [];
+	if (!chosen) return { placed: [], connections };
 	return architectureConnections.connect(
 		{ site, placed: [], ends: chosen.spec.ends },
 		{ suggestions: false }
-	).placed;
+	);
 }
 
 function readGrowth(
@@ -94,18 +94,25 @@ export function readHouse(
 		)
 	)
 		return;
-	const placed: readonly ConnectionSpec[] = placeConnection(occupied.connectionSite, random);
-	const connections = architectureConnections.connect(
-		{ site: occupied.connectionSite, placed },
-		view
-	);
+	const attempt = placeConnection(occupied.connectionSite, random);
+	const placed: readonly ConnectionSpec[] = attempt?.placed ?? [];
+	const connections =
+		attempt && !placed.length && view.suggestions && !attempt.connections.length
+			? attempt
+			: architectureConnections.connect({ site: occupied.connectionSite, placed }, view);
 	// Tree caps transfer load at points. The frame makes that load path visible (FORM-8).
 	const pointBearing = [...readFoundationCaps(occupied.structureSite.site)].some(
 		([upper, lower]) =>
 			occupied.occupancy.has(upper) && lower.some((cell) => occupied.occupancy.has(cell))
 	);
 	const system = pointBearing ? 'frame' : view.system;
-	const preferred = readStructure(occupied, connections, system);
+	const preferred =
+		!loose.size &&
+		system === 'stack' &&
+		!connections.connections.length &&
+		!connections.placed.length
+			? stack
+			: readStructure(occupied, connections, system);
 	const supported = (result: typeof preferred) =>
 		result.foundations.length && result.gravity.unsupported.length === 0;
 	if (supported(preferred)) return { base, edits, growth, run: preferred, counter: state.counter };

@@ -4,11 +4,11 @@ import {
 	worldBodyFrame
 } from '../../../lib/domain/module-body';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
-import type { InspectorGroup } from '../../../lib/ui/inspector';
+import type { InspectorGroup, InspectorControl } from '../../../lib/ui/inspector';
 import { readLiveNodes } from '../../../lib/world/architecture-studies';
 import { latticeChoices, planGridChoices } from '../../../lib/world/architecture-site';
 import { hasStudyInputs, readPrimaryNode, studyNumberControls } from './study-graph';
-import { subdivisions, type ModuleStudy } from './study-model.svelte';
+import { subdivisions, type StudyModel } from './study-model.svelte';
 
 const radiansPerDegree = /* Exact arithmetic: radians in one degree. */ Math.PI / 180;
 
@@ -26,7 +26,7 @@ export const latticeItems = latticeChoices.map((id) => ({
 export const suggestionTools: readonly string[] = ['connection'];
 
 export function readAddressGroup(
-	study: ModuleStudy,
+	study: StudyModel,
 	guide: boolean,
 	setGuide: (value: boolean) => void
 ): InspectorGroup {
@@ -122,9 +122,14 @@ export function readAddressGroup(
 	};
 }
 
+type TransformControl = Extract<InspectorControl, { kind: 'number' }> & {
+	parameterId: string;
+};
+type TransformGroup = Omit<InspectorGroup, 'controls'> & { controls: TransformControl[] };
+
 /** Edits the selected module, or the largest body before a module is selected. Each setting
  * stops at the last value the validity checks accept. */
-export function readBodyGroup(study: ModuleStudy): InspectorGroup {
+export function readBodyGroup(study: StudyModel): TransformGroup {
 	const { fill, setbackM } = study.bodyShape;
 	const fillLabels = ['Fill X', 'Fill Y', 'Fill Z'];
 	return {
@@ -138,12 +143,9 @@ export function readBodyGroup(study: ModuleStudy): InspectorGroup {
 				...bodyPlacementRanges.fill,
 				value: fill[axis],
 				commit: 'release' as const,
+				parameterId: `fill/${axis}`,
 				onChange: (value: number) =>
-					study.setLimited(fill[axis], value, bodyPlacementRanges.fill.step, (ratio) => {
-						const next: [number, number, number] = [...fill];
-						next[axis] = ratio;
-						return study.readShapeDoc({ fill: next, setbackM });
-					})
+					study.setLimited(`fill/${axis}`, fill[axis], value, bodyPlacementRanges.fill.step)
 			})),
 			{
 				id: 'setbackM',
@@ -153,10 +155,9 @@ export function readBodyGroup(study: ModuleStudy): InspectorGroup {
 				...bodyPlacementRanges.setbackM,
 				value: setbackM,
 				commit: 'release',
+				parameterId: 'setbackM',
 				onChange: (value: number) =>
-					study.setLimited(setbackM, value, bodyPlacementRanges.setbackM.step, (metres) =>
-						study.readShapeDoc({ fill, setbackM: metres })
-					)
+					study.setLimited('setbackM', setbackM, value, bodyPlacementRanges.setbackM.step)
 			}
 		]
 	};
@@ -164,7 +165,7 @@ export function readBodyGroup(study: ModuleStudy): InspectorGroup {
 
 /** Edits the parent-relative pose of the selected body in metres and degrees, up to the last
  * pose the validity checks accept. */
-export function readFrameGroup(study: ModuleStudy): InspectorGroup {
+export function readFrameGroup(study: StudyModel): TransformGroup {
 	const { yawRad, offsetM } = study.bodyFrame ?? {
 		yawRad: worldBodyFrame.yawRad,
 		offsetM: worldBodyFrame.originM
@@ -181,13 +182,9 @@ export function readFrameGroup(study: ModuleStudy): InspectorGroup {
 				...bodyFrameRanges.yawDeg,
 				value: yawRad / radiansPerDegree,
 				commit: 'release',
+				parameterId: 'yaw',
 				onChange: (value: number) =>
-					study.setLimited(
-						yawRad / radiansPerDegree,
-						value,
-						bodyFrameRanges.yawDeg.step,
-						(degrees) => study.readFrameDoc({ yawRad: degrees * radiansPerDegree })
-					)
+					study.setLimited('yaw', yawRad / radiansPerDegree, value, bodyFrameRanges.yawDeg.step)
 			},
 			...['Offset X', 'Offset Y'].map((label, axis) => ({
 				id: label,
@@ -197,12 +194,9 @@ export function readFrameGroup(study: ModuleStudy): InspectorGroup {
 				...bodyFrameRanges.offsetM,
 				value: offsetM[axis],
 				commit: 'release' as const,
+				parameterId: `offset/${axis}`,
 				onChange: (value: number) =>
-					study.setLimited(offsetM[axis], value, bodyFrameRanges.offsetM.step, (metres) => {
-						const next: [number, number, number] = [...offsetM];
-						next[axis] = metres;
-						return study.readFrameDoc({ offsetM: next });
-					})
+					study.setLimited(`offset/${axis}`, offsetM[axis], value, bodyFrameRanges.offsetM.step)
 			}))
 		]
 	};

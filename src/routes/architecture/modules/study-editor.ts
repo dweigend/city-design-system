@@ -10,7 +10,6 @@ import type {
 	GraphEditorPort,
 	GraphEditorPosition
 } from '../../../lib/ui/graph-editor';
-import { readConnectionIssue } from '../../../lib/ui/graph-editor';
 import {
 	architectureStudyRegistry,
 	createArchitectureNode,
@@ -66,9 +65,29 @@ export function readStudyConnectionIssue(
 	kinds: Kinds
 ): string | undefined {
 	if (change.kind !== 'connect' && change.kind !== 'reconnect') return undefined;
-	const { nodes, edges } = readWiring(doc, kinds);
+	const { nodes } = readWiring(doc, kinds);
+	const source = nodes.find(({ id }) => id === change.from.node);
+	const target = nodes.find(({ id }) => id === change.to.node);
+	const output = source?.outputs.find(({ name }) => name === change.from.port);
+	const input = target?.inputs.find(({ name }) => name === change.to.port);
+	const to = readTarget(change.to);
+	if (!source || !target || !output || !input || !to) return 'Connect an output to an input.';
+	if (source === target) return `${source.label} cannot feed itself.`;
+	if (output.kind && input.kind && output.kind !== input.kind)
+		return `${input.name} takes ${input.kind}, but ${output.name} gives ${output.kind}.`;
+	const from = readTarget(change.from);
+	// External inputs have no upstream operation. For an operation, inspect only the
+	// wires that will survive the replacement and treat its output as the traversal root.
+	if (!from) return undefined;
 	const moving = change.kind === 'reconnect' ? change.edgeId : undefined;
-	return readConnectionIssue(nodes, edges, change.from, change.to, moving);
+	const upstream = readLiveNodes({
+		...doc,
+		edges: doc.edges.filter((edge) => edgeId(edge.id) !== moving && !sameEndpoint(edge.to, to)),
+		outputs: { wire: from }
+	});
+	if (upstream.has(to.node))
+		return `${source.label} already depends on ${target.label}; this wire would close a loop.`;
+	return undefined;
 }
 
 /** A binding of an external input to a port, with the input's declared kind. */

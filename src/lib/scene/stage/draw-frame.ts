@@ -131,6 +131,7 @@ export function createStageFrames({
 			};
 			presentationSubmitted = true;
 			frameCount++;
+			const instances = content.measureInstances();
 			publishFrame(canvas, {
 				stageReady: 'true',
 				stageFrames: String(frameCount),
@@ -139,6 +140,9 @@ export function createStageFrames({
 				stageDrawables: String(drawableCount),
 				stageChunkBuilds: String(content.chunkBuilds),
 				stageDrawCalls: String(renderer.info.render.drawCalls),
+				stageTemplates: String(instances.templates),
+				stageInstances: String(instances.count),
+				stageInstanceBytes: String(instances.bytes),
 				stageMaterials: String(content.materialCount),
 				stageView: view,
 				stageDisplay: display,

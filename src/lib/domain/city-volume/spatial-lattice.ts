@@ -160,9 +160,12 @@ function readEdges(solids: readonly LatticeSolid[]): CityLattice['edges'] {
 	const encodePair = createStringPairEncoder();
 	for (const { faces } of solids)
 		for (const face of faces)
-			for (const [i, a] of face.entries()) {
+			for (let i = 0; i < face.length; i++) {
+				const a = face[i];
 				const b = face[(i + 1) % face.length];
-				const [from, to] = a < b ? [a, b] : [b, a];
+				const forward = a < b;
+				const from = forward ? a : b;
+				const to = forward ? b : a;
 				let seen = endpoints.get(from);
 				if (!seen) endpoints.set(from, (seen = new Set()));
 				if (seen.has(to)) continue;

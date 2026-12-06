@@ -8,6 +8,7 @@ import {
 	type Camera,
 	type InterleavedBuffer,
 	InstancedBufferAttribute,
+	InstancedBufferGeometry,
 	Mesh,
 	Sphere,
 	type Group,
@@ -16,15 +17,24 @@ import {
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { defaults } from '../../../config/stage';
 import { lineGeometry } from './edges';
-import { renderOrder, segmentData, type ProjectedPart, type StrokeSource } from './part';
+import {
+	renderOrder,
+	segmentData,
+	type PartTemplate,
+	readTemplateMesh,
+	readTemplateOrigin,
+	type ProjectedPart,
+	type StrokeSource
+} from './part';
 import type { batchMaterials, PartLook } from './rows';
 
 export type BatchedPart = ProjectedPart & {
 	row: number;
+	tieOrder?: number;
 	globalFill?: boolean;
 	look?: Pick<
 		PartLook,
-		'opacity' | 'strokeOpacity' | 'hidden' | 'visible' | 'veil' | 'scale' | 'offset'
+		'opacity' | 'strokeOpacity' | 'hidden' | 'visible' | 'veil' | 'scale' | 'offset' | 'planar'
 	> & { glass: boolean };
 };
 type Materials = ReturnType<typeof batchMaterials>;
@@ -48,31 +58,48 @@ export function chunkKey(part: ProjectedPart) {
 	return `${Math.floor((min.x + max.x) / (2 * size))}/${Math.floor((min.y + max.y) / (2 * size))}`;
 }
 
-export function displayedBounds(part: ProjectedPart, output: Box3, scale: number, offset: number) {
+export function displayedBounds(
+	part: ProjectedPart,
+	output: Box3,
+	scale: number,
+	offset: number,
+	planar?: PartLook['planar']
+) {
 	output.copy(part.bounds);
 	for (const { line } of part.individual) {
 		const geometry = line.geometry;
 		if (!geometry.boundingBox) geometry.computeBoundingBox();
 		if (geometry.boundingBox) output.union(geometry.boundingBox);
 	}
-	return transformBoundsZ(output, scale, offset);
+	return transformBounds(output, scale, offset, planar);
 }
 
 export function displayedStrokeBounds(
 	source: StrokeSource,
 	output: Box3,
 	scale: number,
-	offset: number
+	offset: number,
+	planar?: PartLook['planar']
 ) {
-	return transformBoundsZ(output.copy(source.bounds), scale, offset);
+	return transformBounds(output.copy(source.bounds), scale, offset, planar);
 }
 
-function transformBoundsZ(output: Box3, scale: number, offset: number) {
+function transformBounds(output: Box3, scale: number, offset: number, planar?: PartLook['planar']) {
 	if (!output.isEmpty()) {
 		const low = output.min.z * scale + offset;
 		const high = output.max.z * scale + offset;
 		output.min.z = Math.min(low, high);
 		output.max.z = Math.max(low, high);
+		if (planar) {
+			const [a, b, c, d, x, y] = planar;
+			const { min, max } = output;
+			const minX = Math.min(a * min.x, a * max.x) + Math.min(c * min.y, c * max.y) + x;
+			const maxX = Math.max(a * min.x, a * max.x) + Math.max(c * min.y, c * max.y) + x;
+			const minY = Math.min(b * min.x, b * max.x) + Math.min(d * min.y, d * max.y) + y;
+			const maxY = Math.max(b * min.x, b * max.x) + Math.max(d * min.y, d * max.y) + y;
+			min.set(minX, minY, min.z);
+			max.set(maxX, maxY, max.z);
+		}
 	}
 	return output;
 }
@@ -384,7 +411,7 @@ function refreshStrokes(
 		if (look.visible && (source.kind !== 'explicit' || look.strokeOpacity > 0)) {
 			front = true;
 			back ||= source.kind !== 'explicit' || look.hidden > 0;
-			box.union(displayedStrokeBounds(source, scratch, look.scale, look.offset));
+			box.union(displayedStrokeBounds(source, scratch, look.scale, look.offset, look.planar));
 		}
 	}
 	if (geometry.boundingSphere) box.getBoundingSphere(geometry.boundingSphere);
@@ -541,12 +568,140 @@ function orderedFill(fill: FillBatch, materials: Materials, group: Group) {
 
 type AlphaRange = { body: Mesh; sphere: Sphere; veil?: Mesh };
 
+/** One fill mesh per repeated template, plus sortable one-instance views when its
+ * rows become translucent. Lines retain their existing world-space crease sources. */
+type InstancePart = BatchedPart & { template: PartTemplate };
+
+function packInstances(
+	parts: readonly InstancePart[],
+	materials: Materials,
+	group: Group,
+	smooth: boolean
+) {
+	const first = parts[0];
+	const template = readTemplateMesh(first.drawable, first.template, smooth);
+	const position = new BufferAttribute(template.positions, xyz);
+	const normal = new BufferAttribute(template.normals, xyz);
+	const index = new BufferAttribute(
+		position.count <= firstUint32Index ? new Uint16Array(template.indices) : template.indices,
+		scalar
+	);
+	const sphere = new Sphere();
+	const box = new Box3();
+	const scratch = new Box3();
+
+	function geometry(owners: Uint32Array, origins: Float32Array) {
+		const view = new InstancedBufferGeometry();
+		view.instanceCount = owners.length;
+		view.setAttribute('position', position);
+		view.setAttribute('normal', normal);
+		view.setAttribute('aPartIndex', new InstancedBufferAttribute(owners, scalar));
+		view.setAttribute('aTemplateOrigin', new InstancedBufferAttribute(origins, xyz));
+		view.setIndex(index);
+		return view;
+	}
+	const owners = Uint32Array.from(parts, ({ row }) => row);
+	const origins = new Float32Array(parts.length * xyz);
+	for (const [i, part] of parts.entries())
+		origins.set(readTemplateOrigin(part.drawable, part.template), i * xyz);
+	const opaque = new Mesh(geometry(owners, origins), materials.instanceOpaque);
+	opaque.geometry.boundingSphere = sphere;
+	opaque.renderOrder = renderOrder(parts[0].drawable);
+	group.add(opaque);
+
+	const alpha = new Map<
+		BatchedPart,
+		{ fill: Mesh<InstancedBufferGeometry>; sphere: Sphere; veil?: Mesh }
+	>();
+	let ownerBytes = owners.byteLength + origins.byteLength;
+	function release(mesh: Mesh) {
+		mesh.removeFromParent();
+		mesh.dispose();
+	}
+
+	return {
+		parts,
+		get bytes() {
+			return (
+				template.positions.byteLength +
+				template.normals.byteLength +
+				index.array.byteLength +
+				ownerBytes
+			);
+		},
+		refresh() {
+			box.makeEmpty();
+			for (const part of parts) {
+				const look = part.look;
+				if (!look) continue;
+				displayedBounds(part, scratch, look.scale, look.offset, look.planar);
+				if (look.opacity >= 1) box.union(scratch);
+				const translucent = look.opacity > 0 && look.opacity < 1;
+				let pass = alpha.get(part);
+				if (!pass && translucent) {
+					const row = Uint32Array.of(part.row);
+					const origin = Float32Array.from(readTemplateOrigin(part.drawable, part.template));
+					const view = geometry(row, origin);
+					const sphere = new Sphere();
+					view.boundingSphere = sphere;
+					const fill = new Mesh(view, materials.instanceAlpha);
+					fill.renderOrder = opaque.renderOrder;
+					rangeOrder.set(fill, part.tieOrder ?? fill.id);
+					group.add(fill);
+					alpha.set(part, (pass = { fill, sphere }));
+					ownerBytes += row.byteLength + origin.byteLength;
+				}
+				if (!pass) continue;
+				pass.fill.visible = translucent;
+				pass.fill.material = look.glass ? materials.instanceGlass : materials.instanceAlpha;
+				if (translucent) scratch.getBoundingSphere(pass.sphere);
+				if (look.veil && !pass.veil) {
+					pass.veil = new Mesh(pass.fill.geometry, materials.instanceVeil);
+					pass.veil.renderOrder = defaults.stageVeilOrder;
+					rangeOrder.set(pass.veil, part.tieOrder ?? pass.veil.id);
+					group.add(pass.veil);
+				}
+				if (pass.veil) pass.veil.visible = translucent && look.veil;
+			}
+			opaque.visible = !box.isEmpty();
+			box.getBoundingSphere(sphere);
+		},
+		delete() {
+			for (const { fill, veil } of alpha.values()) {
+				if (veil) release(veil);
+				release(fill);
+				// Alpha owns only the two per-instance attributes.
+				fill.geometry.deleteAttribute('position');
+				fill.geometry.deleteAttribute('normal');
+				fill.geometry.setIndex(null);
+				fill.geometry.dispose();
+			}
+			release(opaque);
+			// A batch first rendered in transparency may never register the opaque geometry.
+			for (const attribute of [position, normal, index]) attribute.dispose();
+			opaque.geometry.deleteAttribute('position');
+			opaque.geometry.deleteAttribute('normal');
+			opaque.geometry.setIndex(null);
+			opaque.geometry.dispose();
+		}
+	};
+}
+
 export function packChunk(
 	materials: Materials,
 	group: Group,
-	{ inactiveRow = first, global = false }: { inactiveRow?: number; global?: boolean } = {}
+	{
+		inactiveRow = first,
+		global = false,
+		smooth = false
+	}: { inactiveRow?: number; global?: boolean; smooth?: boolean } = {}
 ) {
 	const fills: (FillBatch | undefined)[] = [];
+	type Key = PartTemplate;
+	const instances = [
+		new Map<Key, ReturnType<typeof packInstances>>(),
+		new Map<Key, ReturnType<typeof packInstances>>()
+	];
 	const strokes = new Map<StrokeKind, ReturnType<typeof strokeBatch>>();
 	const sorted = new Map<BatchedPart, AlphaRange>();
 	const ordered = new Map<FillBatch, ReturnType<typeof orderedFill>>();
@@ -686,7 +841,7 @@ export function packChunk(
 			const view = rangeGeometry(geometry, range);
 			const body = new Mesh(view, materials.alpha);
 			body.renderOrder = opaque.renderOrder;
-			const firstOrder = order.get(part) ?? body.id;
+			const firstOrder = part.tieOrder ?? order.get(part) ?? body.id;
 			order.set(part, firstOrder);
 			rangeOrder.set(body, firstOrder);
 			alpha = { body, sphere: new Sphere() };
@@ -700,6 +855,7 @@ export function packChunk(
 		if (look.veil && !alpha.veil) {
 			alpha.veil = new Mesh(alpha.body.geometry, materials.veil);
 			alpha.veil.renderOrder = defaults.stageVeilOrder;
+			rangeOrder.set(alpha.veil, order.get(part) ?? alpha.veil.id);
 			group.add(alpha.veil);
 		} else if (!look.veil && alpha.veil) {
 			releaseVeil(alpha.veil);
@@ -716,7 +872,7 @@ export function packChunk(
 		if (alpha) releaseAlpha(part, alpha);
 		if (look.opacity <= 0 || look.opacity >= 1) return;
 		// Reserve a Three object ID so a later fallback still ties correctly against other meshes.
-		const firstOrder = order.get(part) ?? new Object3D().id;
+		const firstOrder = part.tieOrder ?? order.get(part) ?? new Object3D().id;
 		order.set(part, firstOrder);
 		return {
 			range,
@@ -734,7 +890,7 @@ export function packChunk(
 		for (const [part, range] of ranges) {
 			const look = part.look;
 			if (!look) continue;
-			displayedBounds(part, scratch, look.scale, look.offset);
+			displayedBounds(part, scratch, look.scale, look.offset, look.planar);
 			if (look.opacity >= 1) box.union(scratch);
 			if (compact) {
 				const entry = orderedEntry(part, range, look);
@@ -759,6 +915,43 @@ export function packChunk(
 		pass.refresh(entries);
 	}
 
+	function repackInstances(
+		layer: BatchedPart[],
+		batches: Map<Key, ReturnType<typeof packInstances>>
+	) {
+		const templates = new Map<Key, InstancePart[]>();
+		for (const part of layer) {
+			const key = part.template;
+			const drawable = part.drawable;
+			if (
+				key === undefined ||
+				drawable.finish === 'glass' ||
+				drawable.opacity !== undefined ||
+				(drawable.fillAlpha ?? 1) < 1
+			)
+				continue;
+			const found = templates.get(key);
+			// A defined key comes from the same retained part's template.
+			const member = part as InstancePart;
+			if (found) found.push(member);
+			else templates.set(key, [member]);
+		}
+		const taken = new Set<BatchedPart>();
+		for (const [key, batch] of batches) {
+			const next = templates.get(key);
+			if (next?.length === batch.parts.length && next.every((part, i) => part === batch.parts[i]))
+				continue;
+			batch.delete();
+			batches.delete(key);
+		}
+		for (const [key, members] of templates) {
+			if (members.length <= 1) continue;
+			if (!batches.has(key)) batches.set(key, packInstances(members, materials, group, smooth));
+			for (const part of members) taken.add(part);
+		}
+		return taken.size ? layer.filter((part) => !taken.has(part)) : layer;
+	}
+
 	return {
 		/** Reuse GPU buffer capacity and write only added or vacated ranges. */
 		repack(parts: Set<BatchedPart>) {
@@ -774,14 +967,28 @@ export function packChunk(
 					members.set(source.kind, group);
 				}
 			}
-			repackFills(layers);
+			repackFills(global ? layers : layers.map((layer, i) => repackInstances(layer, instances[i])));
 			repackStrokes(members);
 		},
+		measureInstances() {
+			let templates = 0;
+			let count = 0;
+			let bytes = 0;
+			for (const batches of instances)
+				for (const batch of batches.values()) {
+					templates++;
+					count += batch.parts.length;
+					bytes += batch.bytes;
+				}
+			return { templates, count, bytes };
+		},
 		refresh(useOrdered = false) {
+			for (const batches of instances) for (const batch of batches.values()) batch.refresh();
 			for (const fill of fills) if (fill) refreshFill(fill, global && useOrdered);
 			for (const stroke of strokes.values()) refreshStrokes(stroke, box, scratch);
 		},
 		delete() {
+			for (const batches of instances) for (const batch of batches.values()) batch.delete();
 			for (const fill of fills) if (fill) releaseFill(fill);
 			for (const stroke of strokes.values()) releaseStroke(stroke);
 		}

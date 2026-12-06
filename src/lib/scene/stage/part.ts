@@ -17,8 +17,10 @@ import {
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import type { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { Drawable } from '../surface';
-import { createDrawMesh } from '../../core/mesh';
-import { individualSectionMask, sectionPlane } from './dissection';
+import { createDrawMesh, type DrawMesh } from '../../core/mesh';
+import type { Vec3 } from '../../core/geometry';
+import { hasMeshBuffers, readPackedMesh, type Shape } from '../../core/object';
+import { hasPlanarTransform, individualSectionMask, sectionPlane } from './dissection';
 import { sameTerrainWindow } from './field';
 import { boundaries, creases, lineGeometry, type Edges } from './edges';
 import { shapeArrays } from '../surface';
@@ -37,6 +39,11 @@ import {
 
 type IndividualMaterials = ReturnType<typeof individualMaterials>;
 
+function projectArrays(shape: Shape) {
+	return (shape.kind === 'mesh' && readPackedMesh(shape)) || shapeArrays(shape);
+}
+
+type ProjectedArrays = ReturnType<typeof projectArrays>;
 const noNormals = new Float32Array(/* Exact arithmetic: explicit lines have no normal data. */ 0);
 
 type StrokeSpec = { kind: 'edge' | 'grid' | 'rim' | 'explicit'; edges: Edges };
@@ -47,7 +54,7 @@ export function renderOrder(drawable: Drawable) {
 	return drawable.strokeSegments ? defaults.stageExplicitFillOrder : 0;
 }
 
-function partsEdges(drawable: Drawable, { positions, indices }: ReturnType<typeof shapeArrays>) {
+function partsEdges(drawable: Drawable, { positions, indices }: ProjectedArrays) {
 	const vertices = drawable.warp ? [] : undefined;
 	const faces = drawable.warp ? { fronts: [], backs: [] } : undefined;
 	return creases(
@@ -62,7 +69,7 @@ function partsEdges(drawable: Drawable, { positions, indices }: ReturnType<typeo
 
 function strokeSources(
 	drawable: Drawable,
-	arrays: ReturnType<typeof shapeArrays>,
+	arrays: ProjectedArrays,
 	landscape: boolean
 ): StrokeSpec[] {
 	if (drawable.strokeSegments)
@@ -82,10 +89,7 @@ function strokeSources(
 	return landscapeEdges(drawable, arrays);
 }
 
-function landscapeEdges(
-	drawable: Drawable,
-	{ positions, indices }: ReturnType<typeof shapeArrays>
-): StrokeSpec[] {
+function landscapeEdges(drawable: Drawable, { positions, indices }: ProjectedArrays): StrokeSpec[] {
 	if (drawable.finish === 'line')
 		return [
 			{ kind: 'grid', edges: boundaries(positions, indices, true, drawable.warp ? [] : undefined) },
@@ -107,7 +111,7 @@ export function segmentData(geometry: LineSegmentsGeometry) {
 // Three reserves the largest uint16 value as the primitive restart index.
 const firstUint32Index = /* Exact arithmetic: reserved maximum uint16 index. */ 0xffff;
 
-function plainGeometry(arrays: ReturnType<typeof shapeArrays>, smooth: boolean, planar = false) {
+function plainGeometry(arrays: ProjectedArrays, smooth: boolean, planar = false) {
 	const indexed = new BufferGeometry()
 		.setAttribute(
 			'position',
@@ -206,7 +210,7 @@ export function replaceTerrain(part: ProjectedPart, drawable: Drawable) {
 		return true;
 	}
 
-	const arrays = shapeArrays(drawable.shape);
+	const arrays = projectArrays(drawable.shape);
 	const geometry = fill.mesh.geometry;
 	const position = geometry.getAttribute('position');
 	const index = geometry.getIndex();
@@ -236,7 +240,7 @@ export function replaceTerrain(part: ProjectedPart, drawable: Drawable) {
 
 function separateFill(
 	drawable: Drawable,
-	arrays: ReturnType<typeof shapeArrays>,
+	arrays: ProjectedArrays,
 	palette: ReturnType<typeof drawingPalette>,
 	landscape: boolean,
 	vertex: IndividualMaterials['vertex'],
@@ -312,11 +316,11 @@ function applyFillWarp(
 function prepareFillWarp(
 	geometry: BufferGeometry,
 	fill: readonly number[],
-	arrays: ReturnType<typeof shapeArrays>,
+	arrays: ProjectedArrays,
 	landscape: boolean
 ) {
 	const offsets = new Float32BufferAttribute(
-		landscape ? fill : arrays.indices.flatMap((i) => [fill[2 * i], fill[2 * i + 1]]),
+		landscape ? fill : Array.from(arrays.indices).flatMap((i) => [fill[2 * i], fill[2 * i + 1]]),
 		/* Exact arithmetic: two horizontal components. */ 2
 	);
 	geometry.setAttribute('warpOffset', offsets);
@@ -330,7 +334,7 @@ function separateStrokes(
 	sources: StrokeSpec[],
 	materials: IndividualMaterials,
 	warp: NonNullable<Drawable['warp']>,
-	positions: readonly number[],
+	positions: ArrayLike<number>,
 	section: Vector4,
 	time: Vector2
 ) {
@@ -373,6 +377,14 @@ function needsIndividualFill({ finish, warp, terrainField }: Drawable) {
 	return (
 		finish === 'terrain' || finish === 'shadow' || warp !== undefined || terrainField !== undefined
 	);
+}
+
+/** XY transforms apply to batched fills and strokes. Standalone fills (including terrain,
+ * shadows and warped fills) keep their previous pose so clipping and picking match the mesh. */
+export function guardPartTransform(drawable: Drawable, previous?: Drawable['vertical']): Drawable {
+	return hasPlanarTransform(drawable.vertical) && needsIndividualFill(drawable)
+		? { ...drawable, vertical: previous }
+		: drawable;
 }
 
 const fieldChannels = /* Exact arithmetic: RGBA channels per terrain texel. */ 4;
@@ -421,13 +433,71 @@ export function validateTerrainDrawables(
 	}
 }
 
-export function projectPart(
-	drawable: Drawable,
+export type PartTemplate = DrawMesh | string;
+const templateOrigin = /* Exact arithmetic: exact shapes are already in world meters. */ [
+	0, 0, 0
+] as const;
+
+export function readTemplateOrigin({ shape }: Drawable, template: PartTemplate): Vec3 {
+	return typeof template === 'string' && shape.kind === 'box' ? shape.center : templateOrigin;
+}
+
+export function readTemplateMesh({ shape }: Drawable, template: PartTemplate, smooth: boolean) {
+	if (typeof template !== 'string') return template;
+	if (shape.kind !== 'box') throw new RangeError('A translated template requires a box');
+	return createDrawMesh(shapeArrays({ ...shape, center: templateOrigin }), smooth);
+}
+
+export function createPartProjector(
 	materials: IndividualMaterials,
 	palette: ReturnType<typeof drawingPalette>,
 	landscape: boolean
 ) {
-	const arrays = shapeArrays(drawable.shape);
+	const frozen = new WeakMap<Shape, DrawMesh>();
+	return (drawable: Drawable): ProjectedPart => {
+		const { shape } = drawable;
+		const part = projectPart(drawable, materials, palette, landscape, frozen.get(shape));
+		if (
+			!part.arrays ||
+			!Object.isFrozen(shape) ||
+			drawable.finish === 'glass' ||
+			drawable.finish === 'shadow' ||
+			drawable.warp ||
+			(drawable.fillAlpha ?? 1) < 1 ||
+			drawable.opacity !== undefined
+		)
+			return part;
+		if (shape.kind === 'box') {
+			if (!Object.isFrozen(shape.size) || !Object.isFrozen(shape.center)) return part;
+			if (shape.size.every((size) => size > 0))
+				return { ...part, template: `${shape.size.join('/')}/${shape.rotation}` };
+		}
+		if (
+			shape.kind === 'prism' &&
+			(!Object.isFrozen(shape.polygon) || !shape.polygon.every(Object.isFrozen))
+		)
+			return part;
+		if (
+			shape.kind === 'mesh' &&
+			!hasMeshBuffers(shape) &&
+			!readPackedMesh(shape) &&
+			(!Object.isFrozen(shape.positions) || !Object.isFrozen(shape.indices))
+		)
+			return part;
+		frozen.set(shape, part.arrays);
+		return { ...part, template: part.arrays };
+	};
+}
+
+export function projectPart(
+	drawable: Drawable,
+	materials: IndividualMaterials,
+	palette: ReturnType<typeof drawingPalette>,
+	landscape: boolean,
+	sharedMesh?: DrawMesh
+) {
+	drawable = guardPartTransform(drawable);
+	const arrays = projectArrays(drawable.shape);
 	const bounds = new Box3().setFromArray(arrays.positions);
 	const fieldGrid = usesTerrainDisplacement(drawable);
 	const sources = strokeSources(drawable, arrays, landscape || fieldGrid).filter(
@@ -448,6 +518,7 @@ export function projectPart(
 					fill.time
 				)
 			: [];
+
 	return {
 		drawable,
 		bounds,
@@ -457,7 +528,7 @@ export function projectPart(
 		arrays:
 			fill || drawable.finish === 'line' || !arrays.indices.length
 				? undefined
-				: createDrawMesh(arrays, landscape),
+				: (sharedMesh ?? createDrawMesh(arrays, landscape)),
 		sources: individual.length
 			? []
 			: sources.map((source) => ({
@@ -467,7 +538,7 @@ export function projectPart(
 	};
 }
 
-export type ProjectedPart = ReturnType<typeof projectPart>;
+export type ProjectedPart = ReturnType<typeof projectPart> & { template?: PartTemplate };
 
 export function setPartWarp({ fill, drawable, bounds, individual }: ProjectedPart) {
 	const warp = fill?.warp;

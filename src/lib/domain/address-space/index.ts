@@ -1,7 +1,7 @@
 /** Module: Addresses spatial units and their oriented boundary patches. */
 
 import type { CityLattice } from '../city-volume';
-import { readAddressSpace } from './boundary';
+import { readCellNeighbors, readAddressSpace } from './boundary';
 import type {
 	AddressCell,
 	AddressSpace,
@@ -57,9 +57,7 @@ export function createAddressSpace(
 
 /** Distinct units across the faces of a cell, in inherited face order. */
 export function readNeighbors(space: AddressSpace, cellId: CellRef): readonly CellRef[] {
-	return [
-		...new Set(space.boundary(cellId).flatMap(({ across }) => (across === null ? [] : [across])))
-	];
+	return [...readCellNeighbors(space, cellId)];
 }
 
 /** Detached face-connected components of matching cells, regardless of bay, level or parcel.
@@ -70,21 +68,21 @@ export function readClusters(
 	predicate: (cell: AddressCell) => boolean,
 	candidates?: Iterable<CellRef>
 ): readonly (readonly CellRef[])[] {
-	const source =
-		candidates === undefined
-			? space.cells
-			: [...new Set(candidates)].flatMap((id) => {
-					const cell = space.cell(id);
-					return cell ? [cell] : [];
-				});
-	const matching = source.filter(predicate).map(({ id }) => id);
-	const remaining = new Set(matching);
+	const remaining = new Set<CellRef>();
+	if (candidates === undefined) {
+		for (const cell of space.cells) if (predicate(cell)) remaining.add(cell.id);
+	} else {
+		for (const id of new Set(candidates)) {
+			const cell = space.cell(id);
+			if (cell && predicate(cell)) remaining.add(cell.id);
+		}
+	}
 	const clusters: CellRef[][] = [];
-	for (const start of matching.sort()) {
+	for (const start of [...remaining].sort()) {
 		if (!remaining.delete(start)) continue;
 		const cluster = [start];
-		for (const cell of cluster)
-			for (const neighbor of readNeighbors(space, cell))
+		for (const id of cluster)
+			for (const neighbor of readCellNeighbors(space, id))
 				if (remaining.delete(neighbor)) cluster.push(neighbor);
 		clusters.push(cluster.sort());
 	}
