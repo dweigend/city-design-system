@@ -58,7 +58,8 @@ export type ChannelMigrationOptions = Readonly<{
 	readResistance?: Migration['readResistance'];
 	/** Creates fresh state for a resistance reader that depends on previous accepted steps. */
 	createStepContext?: () => ChannelStepContext;
-	validateStep?: (step: ChannelStep) => void;
+	/** Validates the accepted frame and its approach from the preceding chain. */
+	validateStep?: (step: ChannelStep, previousNodesMm?: Int32Array) => void;
 	onStep?: (step: ChannelStep) => void;
 }>;
 

@@ -1,4 +1,4 @@
-import { pack, storage, type SweepRecord } from './buffers';
+import { pack, storage, type SweepRecord, type VisitNode } from './buffers';
 import type { SweepEvent, SweepGrid, SweepStep, SweepVisit } from './types';
 
 const maximumEventOrdinal = /* Exact arithmetic: largest unsigned 16-bit index. */ 65535;
@@ -37,7 +37,7 @@ function validateEvents(events: ReadonlyMap<number, SweepEvent> | undefined, siz
 }
 
 type Checkpoint = {
-	visits: (SweepVisit[] | undefined)[];
+	visits: (VisitNode | undefined)[];
 	deepest: Float64Array;
 	previous: Float64Array;
 	previousYear: number;
@@ -47,7 +47,7 @@ type Checkpoint = {
 
 function createCheckpoint(size: number): Checkpoint {
 	return {
-		visits: new Array<SweepVisit[] | undefined>(size).fill(undefined),
+		visits: new Array<VisitNode | undefined>(size).fill(undefined),
 		deepest: new Float64Array(size).fill(Infinity),
 		previous: new Float64Array(size).fill(Infinity),
 		previousYear: -Infinity,
@@ -64,7 +64,14 @@ function createRecorder(source: SweepGrid, checkpoint?: Checkpoint) {
 	let { previousYear, activeCount } = start;
 
 	function leave(cell: number, leaveYear: number, event?: SweepEvent) {
-		(visits[cell] ??= []).push({ leaveYear, deepest: deepest[cell], event });
+		const previousVisit = visits[cell];
+		visits[cell] = {
+			leaveYear,
+			deepest: deepest[cell],
+			event,
+			previous: previousVisit,
+			count: (previousVisit?.count ?? 0) + 1
+		};
 	}
 
 	function addSparse(
@@ -142,7 +149,7 @@ function createRecorder(source: SweepGrid, checkpoint?: Checkpoint) {
 		/** Forks the current visits and occupancy without replaying prior samples. */
 		copy(this: void): SweepWriter {
 			return createRecorder(grid, {
-				visits: visits.map((cell) => cell?.slice()),
+				visits: visits.slice(),
 				deepest: deepest.slice(),
 				previous: previous.slice(),
 				previousYear,

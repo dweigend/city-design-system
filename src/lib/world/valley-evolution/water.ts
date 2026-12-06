@@ -43,15 +43,15 @@ export function createWaterReader(reaches: readonly Reach[], lakes: readonly Dra
 				kind: 'inherited' as const,
 				bank: readLakeBank(index, x, y, inherited, original.bank)
 			};
+		const channel = index.channel(x, y);
+		if (channel && channel.bank < 0 && (channel.kind === 'river' || !oxbow))
+			return { kind: 'channel' as const, channel, bank: channel.bank };
 		if (oxbow)
 			return {
 				kind: 'oxbow' as const,
 				lake: oxbow,
 				bank: readLakeBank(index, x, y, oxbow, -valleyBankLimit)
 			};
-		const channel = index.channel(x, y);
-		if (channel && channel.bank < 0)
-			return { kind: 'channel' as const, channel, bank: channel.bank };
 		const shore = index.shore(x, y, undefined);
 		const bank = Math.min(
 			channel ? channel.bank : valleyBankLimit,
@@ -72,5 +72,5 @@ export function blendAnchor(
 	if (bank >= 0)
 		return { height, water: Math.min(water, height), bank, waterKind: null, lakeId: null };
 	const wet = anchor.waterKind === null ? evolved : anchor;
-	return { ...wet, height, water, bank };
+	return { ...wet, height: Math.min(height, water), water, bank };
 }

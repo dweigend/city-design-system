@@ -16,12 +16,15 @@ preserves the integration, cutoff order and IDs.
 
 The stepper cuts crossed non-neighboring segments at their shared point. Reads
 interpolate within one accepted integration step. A potentially crossed sample
-uses the preceding simple course until the step can be read safely. At a cutoff
-year the reader returns the shortened channel. Keyframe summaries remain
-available separately. Coordinate buffers returned to callers are copies.
+uses the preceding simple course until the step can be read safely. The exact stored cutoff year reads the shortened channel. Keyframe summaries
+remain available separately. Coordinate buffers returned to callers are copies.
 
 Continuation resumes from the actual final frame with the same settings and
 event ordinal. When resistance depends on previous steps, the context factory
 can supply a copy operation that carries accepted state forward. A context
 without a copy operation rebuilds its state using the saved frames. The external
 step callback receives the newly accepted frames on continuation.
+
+Appending steps shares the earlier frames and completed keyframes. The current
+partial keyframe is assembled when the intervals are read. A continuation with
+a copyable context processes just the new frames.

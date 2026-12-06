@@ -13,11 +13,15 @@ the static solve before integration. Occupied or previously swept cells use the
 lattice's erodibility without the original terrace resistance. The migration
 uses the bankfull width. The sweep uses the local wet widths read by the terrain
 sampler and references the solved channel elevations. A reach through lake
-water is rejected. Enclosed dry islands remain passable for this check.
+water is rejected. For moving segments the guard checks the convex envelope
+of both endpoint paths. Enclosed dry islands remain passable when this envelope
+stays within the dry area.
 
 The year reader returns ground and water in world meters, including oxbow lakes
 over cells left by a cutoff. Oxbows fill from the neck inward. Their numeric lake
 IDs are assigned after the original lakes and follow the cutoff ordinal.
+Point samples along the active river keep their river identity where it overlaps
+the edge of an oxbow raster cell.
 Their shoreline rings follow exposed cell edges, with water on the left.
 The terrain and field readers measure banks against the year's channels and
 shorelines. The ground grid applies the terrace thresholds selected at creation and uses

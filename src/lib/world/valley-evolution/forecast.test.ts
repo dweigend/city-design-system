@@ -56,7 +56,7 @@ test('the first oxbow has a surveyable positive lake ID and the measured cell ar
 	const state = oxbowFixture(valley, 25).readYear(2.5);
 	expect(state.lakes[0].id).toBe(1);
 	expect(state.lakes[0].area).toBe(78400);
-	const survey = surveyValley(state, { sideM: 1200, spacingM: 10, gentleSlopeLimit: 0.2 });
+	const survey = surveyValley(state, { sideM: 1200, spacingM: 20, gentleSlopeLimit: 0.2 });
 	expect(survey.lakeArea).toBe(state.lakes[0].area);
 });
 

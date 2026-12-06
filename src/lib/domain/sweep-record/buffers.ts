@@ -13,11 +13,11 @@ export type SweepRecord = Readonly<Buffers & { grid: SweepGrid }>;
 
 export const storage = new WeakMap<SweepRecord, Buffers>();
 
-export function pack(
-	grid: SweepGrid,
-	visits: readonly (readonly SweepVisit[] | undefined)[]
-): SweepRecord {
-	const size = visits.reduce((count, cell) => count + (cell?.length ?? 0), 0);
+/** Immutable per-cell chronology, newest first. Recorder copies share completed visits. */
+export type VisitNode = Readonly<SweepVisit & { previous?: VisitNode; count: number }>;
+
+export function pack(grid: SweepGrid, visits: readonly (VisitNode | undefined)[]): SweepRecord {
+	const size = visits.reduce((count, cell) => count + (cell?.count ?? 0), 0);
 	const buffers = {
 		offsets: new Uint32Array(visits.length + 1),
 		leaveYear: new Float64Array(size),
@@ -29,15 +29,18 @@ export function pack(
 	let offset = 0;
 	for (let cell = 0; cell < visits.length; cell++) {
 		buffers.offsets[cell] = offset;
-		for (const visit of visits[cell] ?? []) {
-			buffers.leaveYear[offset] = visit.leaveYear;
-			buffers.deepest[offset] = visit.deepest;
+		const latest = visits[cell];
+		offset += latest?.count ?? 0;
+		let index = offset;
+		for (let visit = latest; visit; visit = visit.previous) {
+			index--;
+			buffers.leaveYear[index] = visit.leaveYear;
+			buffers.deepest[index] = visit.deepest;
 			if (visit.event) {
-				buffers.kind[offset] = 1;
-				buffers.share[offset] = visit.event.share;
-				buffers.eventOrdinal[offset] = visit.event.ordinal;
+				buffers.kind[index] = 1;
+				buffers.share[index] = visit.event.share;
+				buffers.eventOrdinal[index] = visit.event.ordinal;
 			}
-			offset++;
 		}
 	}
 	buffers.offsets[visits.length] = offset;

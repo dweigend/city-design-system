@@ -1,47 +1,33 @@
 import { millimetersPerMeter, readPolylineBend } from '../../core/polyline';
 import { readCrossing } from './topology';
+import { required } from '../../core/invariant';
+import { readEntry, type Journal } from './journal';
 import type { ChannelHistory, ChannelInterval, ChannelStep } from './types';
 
 export function copyInterval(interval: ChannelInterval): ChannelInterval {
 	return Object.freeze({ ...interval, from: interval.from.slice(), to: interval.to.slice() });
 }
 
-export function keyframes(
-	steps: readonly ChannelStep[],
-	keySteps: number
-): readonly ChannelInterval[] {
-	const intervals: ChannelInterval[] = [];
-	let start = steps[0];
-	for (let i = 1; i < steps.length; i++) {
-		const frame = steps[i];
-		const isCutoff = frame.cutoffs.length > 0;
-		const isLast = i === steps.length - 1;
-		if (!isCutoff && !isLast && i % keySteps !== 0) continue;
-		intervals.push({
-			fromYear: start.year,
-			toYear: frame.year,
-			from: start.nodesMm,
-			to: frame.beforeCutMm
-		});
-		start = frame;
-		if (isCutoff && isLast)
-			intervals.push({
-				fromYear: frame.year,
-				toYear: frame.year,
-				from: frame.nodesMm,
-				to: frame.nodesMm
-			});
-	}
-	return intervals;
-}
-
-export function stepInterval(steps: readonly ChannelStep[], year: number, history: ChannelHistory) {
+export function stepInterval(steps: Journal<ChannelStep>, year: number, history: ChannelHistory) {
 	const index = Math.min(
 		steps.length - 1,
 		Math.floor((year - history.startYear) / history.stepYears)
 	);
-	const start = steps[index];
-	const end = steps[index + 1] ?? start;
+	const candidate = required(readEntry(steps, index), 'channel step');
+	const following = readEntry(steps, index + 1);
+	// The arithmetic index is an estimate. Stored years decide which side of a cutoff owns the query.
+	const [start, end] =
+		following && following.year <= year
+			? [
+					following,
+					readEntry(
+						steps,
+						index + /* Exact arithmetic: the successor of the following step. */ 2
+					) ?? following
+				]
+			: candidate.year <= year
+				? [candidate, following ?? candidate]
+				: [required(readEntry(steps, index - 1), 'preceding channel step'), candidate];
 	return {
 		from: start.nodesMm,
 		to: end === start ? start.nodesMm : end.beforeCutMm,
