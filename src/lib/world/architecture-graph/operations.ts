@@ -304,7 +304,7 @@ export const gravityOp = Object.freeze({
 	run: ({ graph, loads, transfers }) => ({ ok: true, value: runGravity(graph, loads, transfers) })
 } satisfies Op<StructuralLoadCase, GravityResult, undefined>);
 
-export const operations = [
+export const architectureBaseOps = [
 	addressSpaceOp,
 	definePortOp,
 	matchPortsOp,
@@ -315,4 +315,4 @@ export const operations = [
 ] as const;
 
 /** Ordered operations from addressed site construction through gravity analysis. */
-export const architectureGraph = createOpRegistry(operations);
+export const architectureGraph = createOpRegistry(architectureBaseOps);

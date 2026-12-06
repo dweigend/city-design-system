@@ -5,8 +5,9 @@ import {
 } from '../../../lib/domain/module-body';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import type { InspectorGroup } from '../../../lib/ui/inspector';
+import { readLiveNodes } from '../../../lib/world/architecture-studies';
 import { latticeChoices, planGridChoices } from '../../../lib/world/architecture-site';
-import { studyNumberControls } from './study-graph';
+import { hasStudyInputs, readPrimaryNode, studyNumberControls } from './study-graph';
 import { subdivisions, type ModuleStudy } from './study-model.svelte';
 
 const radiansPerDegree = /* Exact arithmetic: radians in one degree. */ Math.PI / 180;
@@ -29,20 +30,30 @@ export function readAddressGroup(
 	guide: boolean,
 	setGuide: (value: boolean) => void
 ): InspectorGroup {
+	const doc = study.effectiveDoc;
+	const live = readLiveNodes(doc);
+	const planWired = doc.inputs?.some(({ id, to }) => id === 'plan' && live.has(to.node));
+	const address = readPrimaryNode(doc, 'storeys');
+	const addressWired = address && hasStudyInputs(doc, address);
+	const growth = readPrimaryNode(doc, 'steps');
 	return {
 		id: 'grid',
 		label: 'Address space',
 		controls: [
-			{
-				id: 'planGrid',
-				label: 'Plan grid',
-				kind: 'choice',
-				default: defaultPlanGrid,
-				value: study.grid,
-				options: gridItems,
-				onChange: (value: string | number) => study.setGrid(value)
-			},
-			...(study.canSubdivide
+			...(planWired
+				? [
+						{
+							id: 'planGrid',
+							label: 'Plan grid',
+							kind: 'choice' as const,
+							default: defaultPlanGrid,
+							value: study.grid,
+							options: gridItems,
+							onChange: (value: string | number) => study.setGrid(value)
+						}
+					]
+				: []),
+			...(planWired && study.canSubdivide
 				? [
 						{
 							id: 'subdivision',
@@ -55,23 +66,27 @@ export function readAddressGroup(
 						}
 					]
 				: []),
-			{
-				id: 'lattice',
-				label: 'Lattice',
-				kind: 'choice',
-				default: defaultLattice,
-				value: study.lattice,
-				options: latticeItems,
-				onChange: (value: string | number) => study.setLattice(value)
-			},
-			{
-				...studyNumberControls.storeys,
-				max: study.storeyCap,
-				value: study.parameters.storeys,
-				commit: 'release',
-				onChange: (value: number) => study.setStoreys(value)
-			},
-			...(study.doc.nodes.some(({ op }) => op === 'grow-along-axis')
+			...(addressWired
+				? [
+						{
+							id: 'lattice',
+							label: 'Lattice',
+							kind: 'choice' as const,
+							default: defaultLattice,
+							value: study.lattice,
+							options: latticeItems,
+							onChange: (value: string | number) => study.setLattice(value)
+						},
+						{
+							...studyNumberControls.storeys,
+							max: study.storeyCap,
+							value: study.parameters.storeys,
+							commit: 'release' as const,
+							onChange: (value: number) => study.setStoreys(value)
+						}
+					]
+				: []),
+			...(growth && hasStudyInputs(doc, growth)
 				? [
 						{
 							id: 'grow',
@@ -83,14 +98,18 @@ export function readAddressGroup(
 						}
 					]
 				: []),
-			{
-				id: 'basement',
-				label: 'Basement',
-				kind: 'boolean',
-				default: false,
-				value: study.basement,
-				onChange: (value: boolean) => study.setParameter('basement', value)
-			},
+			...(addressWired
+				? [
+						{
+							id: 'basement',
+							label: 'Basement',
+							kind: 'boolean' as const,
+							default: false,
+							value: study.basement,
+							onChange: (value: boolean) => study.setParameter('basement', value)
+						}
+					]
+				: []),
 			{
 				id: 'guide',
 				label: 'Grid guide',

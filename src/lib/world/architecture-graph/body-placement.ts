@@ -307,9 +307,9 @@ function readGeometry(state: BodyState): BodyModelGeometry {
 		],
 		ports: [
 			...bodies.flatMap(({ ports }) => ports),
-			...supports.flatMap(({ seat, bearing, ground }) => [
+			...supports.flatMap(({ seat, bearing, ground, wall }) => [
 				...(bodies.some(({ id }) => id === seat.owner) ? [] : [seat]),
-				...(ground ? [bearing] : [])
+				...(ground || wall ? [bearing] : [])
 			])
 		],
 		cutPorts: cutPorts ?? [],

@@ -6,6 +6,7 @@
 	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import { defaults, shellStudyDefaults } from '../../../config/module-study';
+	import { BodyStudyGraph } from './body-study-graph.svelte';
 	import BodyStudyShell from './BodyStudyShell.svelte';
 	import StageViewer from '../../StageViewer.svelte';
 	import {
@@ -13,45 +14,60 @@
 		pierceSelections,
 		readPierceBearing,
 		readPierceStudy,
-		type PierceCore,
-		type PierceSelection,
 		type PierceStudyParams
 	} from './pierce-study';
 
 	let { seed, params, tile }: { seed: number; params: PierceStudyParams; tile: boolean } = $props();
-	let core = $state<PierceCore>();
-	let selection = $state<PierceSelection>();
-	let protrusion = $state<number>();
-	let facets = $state<number>();
+	let recovery = $state.raw<Readonly<{ key: string; values: Partial<PierceStudyParams> }>>();
 	let view = $state<View>('iso');
+	const paramsKey = $derived(JSON.stringify(params));
+	const effectiveParams = $derived<PierceStudyParams>({
+		...params,
+		...(recovery?.key === paramsKey ? recovery.values : {})
+	});
+	const recover = <K extends keyof PierceStudyParams>(key: K, value: PierceStudyParams[K]) => {
+		recovery = {
+			key: paramsKey,
+			values: { ...(recovery?.key === paramsKey ? recovery.values : {}), [key]: value }
+		};
+	};
+	$effect(() => {
+		if (recovery && recovery.key !== paramsKey) recovery = undefined;
+	});
 	const result = $derived.by(() => {
 		try {
 			return {
-				study: readPierceStudy(seed, {
-					...params,
-					core: core ?? params.core,
-					selection: selection ?? params.selection,
-					protrusion: protrusion ?? params.protrusion,
-					facets: facets ?? params.facets
-				})
+				study: readPierceStudy(seed, effectiveParams)
 			};
 		} catch (error) {
 			return { error: error instanceof Error ? error.message : String(error) };
 		}
 	});
 	const study = $derived(result.study);
+	const graph = new BodyStudyGraph(
+		() => study,
+		undefined,
+		() => seed,
+		() => JSON.stringify(effectiveParams)
+	);
+	const run = $derived(graph.run);
+	const recipe = $derived(
+		graph.recipeResult as
+			Pick<ReturnType<typeof readPierceStudy>, 'core' | 'choices' | 'guests'> | undefined
+	);
+	const bodyGeometry = $derived(run?.geometry);
 	const drawables = $derived(
-		study ? projectBodyGeometry(study.geometry, study.bearing.foundations) : []
+		bodyGeometry && run ? projectBodyGeometry(bodyGeometry, run.foundations) : []
 	);
 	const fit: ViewFit | undefined = $derived(
-		study && {
-			bearing: readPierceBearing(study.guests),
+		bodyGeometry && {
+			bearing: readPierceBearing(bodyGeometry),
 			elevation: shellStudyDefaults.shellStudyElevationRad,
 			fill: shellStudyDefaults.shellStudyFit,
-			focus: bounds(study.geometry.faces.flatMap(({ outerM }): Vec3[] => [...outerM]))
+			focus: bounds(bodyGeometry.faces.flatMap(({ outerM }): Vec3[] => [...outerM]))
 		}
 	);
-	const pierced = $derived(study?.guests.filter((guest) => guest.pierces).length ?? 0);
+	const pierced = $derived(bodyGeometry?.pierces?.length ?? 0);
 	const range = bodyPierceDefaults.protrusion;
 	const group: InspectorGroup = $derived({
 		id: 'pierce',
@@ -63,9 +79,12 @@
 				kind: 'choice',
 				default: pierceCores[0],
 				options: pierceCores.map((value) => ({ value, label: value })),
-				value: core ?? params.core ?? study?.core ?? pierceCores[0],
+				value: String(
+					graph.readChoice('core') ?? effectiveParams.core ?? study?.core ?? pierceCores[0]
+				),
 				onChange: (value) => {
-					core = pierceCores.find((entry) => entry === value);
+					const next = pierceCores.find((entry) => entry === value);
+					if (next && !graph.setChoice('core', next)) recover('core', next);
 				}
 			},
 			{
@@ -76,9 +95,15 @@
 				kind: 'choice',
 				default: pierceSelections[0],
 				options: pierceSelections.map((value) => ({ value, label: value })),
-				value: selection ?? params.selection ?? study?.selection ?? pierceSelections[0],
+				value: String(
+					graph.readChoice('selection') ??
+						effectiveParams.selection ??
+						study?.selection ??
+						pierceSelections[0]
+				),
 				onChange: (value) => {
-					selection = pierceSelections.find((entry) => entry === value);
+					const next = pierceSelections.find((entry) => entry === value);
+					if (next && !graph.setChoice('selection', next)) recover('selection', next);
 				}
 			},
 			{
@@ -88,9 +113,11 @@
 				kind: 'number',
 				unit: 'ratio',
 				...range,
-				value: protrusion ?? params.protrusion ?? range.default,
+				value: Number(
+					graph.readChoice('protrusion') ?? effectiveParams.protrusion ?? range.default
+				),
 				onChange: (value: number) => {
-					protrusion = value;
+					if (!graph.setChoice('protrusion', value)) recover('protrusion', value);
 				}
 			},
 			{
@@ -99,9 +126,15 @@
 				kind: 'choice',
 				default: defaults.pierceStudyFacets[0],
 				options: defaults.pierceStudyFacets.map((value) => ({ value, label: String(value) })),
-				value: facets ?? params.facets ?? study?.choices.facets ?? bodyShellRanges.facets.default,
+				value: Number(
+					graph.readChoice('facets') ??
+						effectiveParams.facets ??
+						study?.choices.facets ??
+						bodyShellRanges.facets.default
+				),
 				onChange: (value) => {
-					facets = defaults.pierceStudyFacets.find((entry) => entry === value);
+					const next = defaults.pierceStudyFacets.find((entry) => entry === value);
+					if (next !== undefined && !graph.setChoice('facets', next)) recover('facets', next);
 				}
 			}
 		]
@@ -124,22 +157,23 @@
 
 {#if tile}
 	{@render model()}
-	{#if result.error}<p role="alert">{result.error}</p>{/if}
+	{#if !run && result.error}<p role="alert">{result.error}</p>{/if}
 {:else}
 	<BodyStudyShell
 		heroLabel={`Pierce study · ${seed}`}
 		bind:view
 		{model}
-		doc={study?.doc}
+		{graph}
 		openSections={['pierce']}
 	>
 		{#snippet sections(portalTo)}
 			<SidebarSection value={group.id} label={group.label}>
 				<InspectorControls {group} {portalTo} />
 				<p role="status">
-					{result.error ??
-						(study
-							? `${study.core} core · ${study.choices.facets} facets · ${pierced} of ${study.guests.length} guests pierce`
+					{graph.diagnostics[0]?.message ??
+						(!run ? result.error : undefined) ??
+						(recipe
+							? `${recipe.core} core · ${recipe.choices.facets} facets · ${pierced} of ${recipe.guests.length} guests pierce`
 							: '')}
 				</p>
 			</SidebarSection>

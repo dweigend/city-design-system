@@ -67,16 +67,43 @@ export function readDefaultReach(blocked = false) {
 	return blocked ? spanReach.default : defaults.spanStudyReachDefaultM;
 }
 
+const stepsPerMetre = 1 / spanReach.step;
+const minimumReach =
+	Math.ceil((defaults.spanStudyMinGapM / defaults.spanStudyReachShare) * stepsPerMetre) /
+	stepsPerMetre;
+
+/** Reach control for the open ensemble, whose turned wings need a minimum gap. */
+export const spanStudyReach = { ...spanReach, min: minimumReach, default: readDefaultReach() };
+
+/** Applies the open ensemble's minimum reach to older documents and URL choices. */
+export function readSpanStudyReach(reach: number | undefined, blocked: boolean): number {
+	const value = reach ?? readDefaultReach(blocked);
+	if (!Number.isFinite(value) || value < spanReach.min || value > spanReach.max)
+		throw new RangeError('Span outside reach');
+	return blocked ? value : Math.max(spanStudyReach.min, value);
+}
+
 /** The pair stands as far apart as the reach allows, so the bridge follows the reach control
  * (#300), but never closer than two turned volumes can stand. */
 function readSpanGap(reach: number) {
 	return Math.max(defaults.spanStudyMinGapM, reach * defaults.spanStudyReachShare);
 }
 
+function readSpanSpacing(reach: number, pitch: number, blocked: boolean) {
+	const fullPose = /* Exact arithmetic: preserve the entire seeded pose. */ 1;
+	if (blocked)
+		return { compact: fullPose, gap: defaults.spanStudyBlockedGapM, spacing: pitch + pitch };
+	return {
+		compact: Math.min(fullPose, (reach - minimumReach) / (readDefaultReach() - minimumReach)),
+		gap: readSpanGap(reach),
+		spacing: pitch
+	};
+}
+
 function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 	const seed = context.runKey.seed;
 	const { mode = defaultSpanMode, blocked = false } = params;
-	const reach = params.maxSpanM ?? readDefaultReach(blocked);
+	const reach = readSpanStudyReach(params.maxSpanM, blocked);
 	const draw = (field: string, subject = siteId) => studyDraw(context, drawVersion, field, subject);
 	const wing = draw('extra wing').number() < defaults.spanStudyOptionalBodyChance;
 	const records = new Map([
@@ -100,9 +127,17 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 	const range = (field: string, id: string, [min, max]: readonly number[]) =>
 		draw(field, id).number({ min, max });
 	const height = range('main height', siteId, defaults.spanStudyHeightRange);
+	// The shortest arrangement aligns the selected landing ports. Blend back to the full seeded
+	// pose by the default reach, where the wings have room to turn and slide independently.
+	const { compact, gap, spacing } = readSpanSpacing(reach, pitch, blocked);
+	const variationByWing = new Map([
+		['west', compact],
+		['east', compact]
+	]);
 	const placed = readModuleBodies(site, occupancy).map((body) => {
 		const id = body.id;
-		const yawRad = range('frame yaw', id, defaults.spanStudyYawRange);
+		const variation = variationByWing.get(id) ?? 1;
+		const yawRad = range('frame yaw', id, defaults.spanStudyYawRange) * variation;
 		const side = id === 'west' ? -1 : 1;
 		const fill =
 			id === 'blocker'
@@ -125,11 +160,10 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 		if (!extent) throw new RangeError(`Missing study body ${id}`);
 		const pivotM = readLoopCenter([extent.min, extent.max]);
 		const halfSizeX = half * (extent.max[0] - extent.min[0]);
-		const gap = blocked ? defaults.spanStudyBlockedGapM : readSpanGap(reach);
-		const spacing = blocked ? pitch + pitch : pitch;
 		const dx =
 			id === 'blocker' || id === 'wing' ? datum : side * (halfSizeX + half * (gap - spacing));
-		const dy = id === 'blocker' ? datum : range('y shift', id, defaults.spanStudyShiftRangeM);
+		const dy =
+			id === 'blocker' ? datum : range('y shift', id, defaults.spanStudyShiftRangeM) * variation;
 		const frame: BodyFrameParameters = {
 			frame: id,
 			parent: 'world',
@@ -165,7 +199,7 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 
 export const spanRecipe = seededStudyOp(
 	'span-ensemble',
-	'4',
+	'5',
 	[defaults, spanReach, spanStock],
 	readLayout
 );

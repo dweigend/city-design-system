@@ -1,3 +1,4 @@
+import { readAddressedStudy } from '../../../lib/world/architecture-studies';
 import { expect, test } from 'bun:test';
 import { readClusters } from '../../../lib/domain/address-space';
 import { readModuleCells } from '../../../lib/domain/module-body';
@@ -18,7 +19,7 @@ const acceptance = [
 function readShowcase(grid: string, lattice: string) {
 	const site = createSite(grid, lattice as Parameters<typeof createSite>[1]);
 	const state = createExample(site);
-	return { site, state, study: readStudy(site, state, view) };
+	return { site, state, study: readStudy(site, readAddressedStudy(site, state, view), view) };
 }
 
 /** Joints of the occupied cells: the body lattice the frame must follow. */

@@ -12,7 +12,7 @@ import {
 	type BodyShellParameters
 } from '../../domain/module-body';
 import type { AddressSpaceParameters } from './address-space';
-import { operations } from './operations';
+import { architectureBaseOps } from './operations';
 import { growAlongAxisOp, type GrowthParameters } from './grow-along-axis';
 import { heightBandsOp, type HeightBandsParameters } from './height-bands';
 import { coreDockOp, type CoreDockParameters } from './core-dock';
@@ -28,9 +28,7 @@ import { createBodyPlacementDoc } from './placement-doc';
 
 import { occupiedSiteOp } from './occupied-site';
 
-/** Registry for the architecture pipeline, including its occupancy adapter. */
-export const architecturePipelineRegistry = createOpRegistry([
-	...operations,
+export const architecturePipelineOps = [
 	growAlongAxisOp,
 	occupiedSiteOp,
 	externalStairOp,
@@ -44,6 +42,12 @@ export const architecturePipelineRegistry = createOpRegistry([
 	bodySpanOp,
 	bodySupportOp,
 	placedSiteOp
+] as const;
+
+/** Registry for the architecture pipeline, including its occupancy adapter. */
+export const architecturePipelineRegistry = createOpRegistry([
+	...architectureBaseOps,
+	...architecturePipelineOps
 ]);
 
 /** Settings for the plan, connection, and bearing stages in the shared pipeline. */

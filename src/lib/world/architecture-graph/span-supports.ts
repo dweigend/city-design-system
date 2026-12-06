@@ -108,6 +108,7 @@ export type ResolvedSpanSupport = Readonly<{
 	contacts: readonly [Vec3, Vec3];
 	patchM: readonly Vec3[];
 	ground: boolean;
+	wall?: true;
 }>;
 
 export function resolveSpanSupport(

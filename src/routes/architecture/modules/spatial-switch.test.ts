@@ -4,9 +4,9 @@ import { latticeVolumes } from '../../../lib/domain/city-volume';
 import { addressSpaceOp } from '../../../lib/world/architecture-graph';
 import { createExample } from './example';
 import { clickModule } from './interaction';
-import { readCanonicalOccupied, runOccupiedStudy } from './study-execution';
+import { readCanonicalOccupied, readOccupiedStudy } from '../../../lib/world/architecture-studies';
 import { createStudyDoc } from './study-graph';
-import { createStudyRunner } from './study-runner';
+import { createStudyRunner } from '../../../lib/world/architecture-studies';
 import { createStudyPlan, readStudySite, studySizing } from './study-site';
 
 // Address-space v5 (#270) rejoins Voronoi fragments and snaps joints to exact storey planes.
@@ -122,7 +122,7 @@ test.each(references)(
 		const state = createExample(view);
 		const occupied = readCanonicalOccupied(view, state.occupancy, new Map(), 0);
 		if (!occupied) throw new Error('Expected occupied site');
-		const run = runOccupiedStudy(occupied, state.placed, { system: 'frame', suggestions: true });
+		const run = readOccupiedStudy(occupied, state.placed, { system: 'frame', suggestions: true });
 		expect(fingerprint(state)).toBe(presetHash);
 		expect(fingerprint([run.foundations, run.loads, run.gravity.reactions])).toBe(runHash);
 		if (grid === 'square') {

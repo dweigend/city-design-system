@@ -6,20 +6,17 @@ import type { BodyState } from '../architecture-graph';
 import type { SelectedStudySpan, StudySpan } from './study-recipe';
 
 function readEnds(bodies: readonly ModuleBody[], mode: SpanParameters['mode'], maxSpanM: number) {
-	const portTowards = (id: string, direction: number) =>
-		bodies
-			.find((body) => body.id === id)
-			?.ports.filter(({ role }) => role.facing === 'side')
-			.toSorted((a, b) => direction * (b.frame.normal[0] - a.frame.normal[0]))[0];
-	const eastward = /* Exact arithmetic: positive X. */ 1;
-	const west = portTowards('west', eastward);
-	const east = portTowards('east', -eastward);
-	if (!west || !east) throw new RangeError('Study requires two opposing sockets');
+	const wingPorts = (id: string) =>
+		bodies.find((body) => body.id === id)?.ports.filter(({ role }) => role.facing === 'side') ?? [];
+	const westPorts = wingPorts('west');
+	const eastPorts = wingPorts('east');
 	// Try the AIR-style search on the two intended wings. Keep their authored pair when it
 	// fails so the graph can publish the clearance reason alongside the blocked ensemble.
-	const sidePorts = bodies
-		.filter(({ id }) => id === 'west' || id === 'east')
-		.flatMap(({ ports }) => ports.filter(({ role }) => role.facing === 'side'));
+	const sidePorts = bodies.flatMap(({ id }) => {
+		if (id === 'west') return westPorts;
+		if (id === 'east') return eastPorts;
+		return [];
+	});
 	const search = readSpanCandidate(
 		sidePorts,
 		mode,
@@ -29,7 +26,11 @@ function readEnds(bodies: readonly ModuleBody[], mode: SpanParameters['mode'], m
 		})),
 		maxSpanM
 	);
-	return search ?? ({ mode, maxSpanM, ends: [readPortRef(west), readPortRef(east)] } as const);
+	if (search) return search;
+	const west = westPorts.toSorted((a, b) => b.frame.normal[0] - a.frame.normal[0])[0];
+	const east = eastPorts.toSorted((a, b) => a.frame.normal[0] - b.frame.normal[0])[0];
+	if (!west || !east) throw new RangeError('Study requires two opposing sockets');
+	return { mode, maxSpanM, ends: [readPortRef(west), readPortRef(east)] } as const;
 }
 
 type Parameters = { version: 'body-model/1' };

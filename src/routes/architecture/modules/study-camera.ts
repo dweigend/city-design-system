@@ -1,9 +1,10 @@
 import { bounds, type Bounds3, type Vec3 } from '../../../lib/core/geometry';
 import type { Part } from '../../../lib/core/object';
 import type { BodyPatch, ModuleBody, Occupancy } from '../../../lib/domain/module-body';
-import type { ViewFit } from '../../../lib/scene/stage';
-import { defaults } from '../../../config/module-study';
+import { projectFocus, type View, type ViewFit } from '../../../lib/scene/stage';
+import { addressEnvelopeMaxElevationRad, defaults } from '../../../config/module-study';
 import { readGroundSection } from './parts';
+import type { BodyModelGeometry } from '../../../lib/world/architecture-graph';
 import type { Site } from './study-site';
 
 /** What the study draws around its bodies: the resolved bodies, the lattice cells offered for
@@ -45,6 +46,51 @@ export function readAddressEnvelope(site: Site, ground: readonly Part[]): Bounds
 	};
 }
 
+function readOccupiedPoints(geometry: StudyFocusGeometry): Vec3[] {
+	return [
+		...geometry.bodies.flatMap(({ patches }) => patches.flatMap(({ inset }) => inset)),
+		...geometry.growth.flatMap((patches) => patches.flatMap(({ inset }) => inset)),
+		...geometry.foundations.flatMap(readPrismCorners)
+	];
+}
+
+/** World vertices of the occupied model, growth cells and its ground section. */
+export function readStudyFocusPoints(
+	site: Site,
+	geometry: StudyFocusGeometry,
+	guide = false
+): Vec3[] {
+	return [
+		...readOccupiedPoints(geometry),
+		...readStudyGround(site, geometry, guide).flatMap(readPrismCorners)
+	];
+}
+
+/** World vertices of a geometry study and its foundations. */
+export function readBodyStudyFocusPoints(
+	geometry: BodyModelGeometry,
+	foundations: readonly Part[]
+): Vec3[] {
+	return [
+		...geometry.faces.flatMap(({ outerM }) => outerM),
+		...foundations.flatMap(readPrismCorners)
+	];
+}
+
+/** Guide line endpoints as world positions. */
+export function readSegmentPoints(segments: readonly number[]): Vec3[] {
+	const stride = /* Exact arithmetic: XYZ components. */ 3;
+	const points: Vec3[] = [];
+	for (let i = 0; i < segments.length; i += stride)
+		points.push([segments[i], segments[i + 1], segments[i + 2]]);
+	return points;
+}
+
+/** Fits the drawn points in the current camera plane, including their world depth for clipping. */
+export function readStudySubject(view: View, fit: ViewFit, points: readonly Vec3[]): ViewFit {
+	return { ...fit, focus: bounds(points), subject: projectFocus(view, fit, points) };
+}
+
 /** The resolved bodies, the offered lattice cells and the ground block under them, down to its
  * lowest stratum, plus a margin on every side but the bottom: what the camera frames, so the
  * house fills the stage without cutting a roof, a lattice cell or the plinth (#221, #271).
@@ -61,9 +107,8 @@ export function readStudyFocus(
 	const ground = readStudyGround(site, geometry, guide);
 	const height = envelope ? readAddressEnvelope(site, ground) : undefined;
 	const box = bounds([
-		...geometry.bodies.flatMap(({ patches }) => patches.flatMap(({ inset }) => inset)),
-		...geometry.growth.flatMap((patches) => patches.flatMap(({ inset }) => inset)),
-		...[...ground, ...geometry.foundations].flatMap(readPrismCorners),
+		...readOccupiedPoints(geometry),
+		...ground.flatMap(readPrismCorners),
 		...(height ? [height.min, height.max] : [])
 	]);
 	if (!box) return undefined;
@@ -97,7 +142,8 @@ export function readCellFocus(
 	};
 }
 
-function readPrismCorners({ shape }: Part): Vec3[] {
+/** Base and top perimeter of a foundation or ground prism. */
+export function readPrismCorners({ shape }: Part): Vec3[] {
 	if (shape.kind !== 'prism') return [];
 	return shape.polygon.flatMap(([x, y]): Vec3[] => [
 		[x, y, shape.base],
@@ -105,12 +151,33 @@ function readPrismCorners({ shape }: Part): Vec3[] {
 	]);
 }
 
+/** Foreshortens a tall, mostly empty address outline while keeping all of its posts and cap in view. */
+export function readAddressFitElevation(
+	focus: Bounds3 | undefined,
+	{ bodies }: StudyFocusGeometry,
+	guide: boolean
+): number {
+	const normal = defaults.cameraElevationRad;
+	if (!focus || guide) return normal;
+	const built = bounds(bodies.flatMap(({ patches }) => patches.flatMap(({ inset }) => inset)));
+	if (!built) return normal;
+	const emptyHeight = focus.max[2] - defaults.focusMarginM - built.max[2];
+	if (emptyHeight <= 0) return normal;
+	const width = Math.max(built.max[0] - built.min[0], built.max[1] - built.min[1]);
+	const cosine = width / emptyHeight;
+	if (cosine >= Math.cos(normal)) return normal;
+	return Math.min(addressEnvelopeMaxElevationRad, Math.acos(cosine));
+}
+
 /** The study camera: a fixed bearing and elevation, framing the focus when there is one (#221).
  * An unchanged focus object keeps the reader's orbit. */
-export function readStudyFit(focus: Bounds3 | undefined): ViewFit {
+export function readStudyFit(
+	focus: Bounds3 | undefined,
+	elevation: number = defaults.cameraElevationRad
+): ViewFit {
 	return {
 		bearing: defaults.cameraBearingRad,
-		elevation: defaults.cameraElevationRad,
+		elevation,
 		fill: defaults.fitFill,
 		...(focus && { focus })
 	};

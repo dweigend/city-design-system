@@ -41,7 +41,7 @@ import {
 import { applyLimitedChange } from './study-limits';
 import { studyInputs } from './study-model.svelte';
 import { generateStudyHouse } from './study-random-house';
-import { createStudyRunner, readExecutionKey } from './study-runner';
+import { createStudyRunner, readExecutionKey } from '../../../lib/world/architecture-studies';
 import { readStudySite, studySizing } from './study-site';
 import {
 	canonical,
@@ -73,7 +73,12 @@ function withSecondBear(doc: GraphDoc): GraphDoc {
 		id: `${edge.id}-2`,
 		to: { ...edge.to, node: 'bear-2' }
 	}));
-	return { ...doc, nodes: [copy, ...doc.nodes], edges: [...doc.edges, ...wires] };
+	return {
+		...doc,
+		nodes: [copy, ...doc.nodes],
+		edges: [...doc.edges, ...wires],
+		outputs: { ...doc.outputs, comparisonLayout: { node: copy.id, port: 'layout' } }
+	};
 }
 
 function systemOf(doc: GraphDoc, id: string) {
@@ -331,6 +336,7 @@ test('a bypass fans the external input out, leaves the bypassed node idle and de
 	expect(occupancy.map(({ to }) => to.node).sort()).toEqual(['grow-along-axis', 'occupied-site']);
 	const graph = readEditorGraph(bypass, studyInputs, {}, editor);
 	expect(graph.nodes.find(({ id }) => id === opNodeId('grow-along-axis'))?.idle).toBe(true);
+	expect(graph.nodes.find(({ id }) => id === opNodeId('grow-along-axis'))?.parameters).toEqual([]);
 	expect(new Set(graph.edges.map(({ id }) => id)).size).toBe(graph.edges.length);
 	const runner = createStudyRunner();
 	expect(

@@ -193,6 +193,7 @@ function digest(value: unknown) {
 
 // Choices and geometry from fb0a4d12, except for span cut provenance and endpoint evidence.
 // Fingerprints and checkpoints track the current operation versions and serialized seating.
+// Span reach and wall bearings advance span-ensemble to version 5 and body-span to version 7.
 test.each([
 	{
 		id: 'ensemble-frames',
@@ -214,8 +215,8 @@ test.each([
 	},
 	{
 		id: 'span-ensemble',
-		fingerprint: '150064093bff57d125d461d68d9d5a222d4c37e985a8a55593dd9715c63eaabc',
-		checkpoint: 'bb9628d1aed90ca72270caf236acfe632833d55251b4e2ef120b5d7aa19774ec',
+		fingerprint: '3b792c429c75a1afbe29900cecc799db1fe315d163ba7ea7951170d8e3f4e233',
+		checkpoint: '48baf4319a136c63f25813f27dfcf5ebe8c2dc385295bf8fcb2158c69228b260',
 		choices: '19c3e0fb21ce2adfeac3f2dce3f06a408ddad415b282e87c453caeb892488596',
 		geometry: '48509f64482490e2a7fc0cd0f7b08fb912a116a5d881d347dc5ac49b50395073',
 		seed: 42,

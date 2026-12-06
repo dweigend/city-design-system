@@ -13,7 +13,7 @@
 	import { clickConnection, clickModule } from './interaction';
 	import { pickStudy } from './pick';
 	import { projectStudy } from './projection';
-	import { readStudyFit, readStudyFocus } from './study-camera';
+	import { readAddressFitElevation, readStudyFit, readStudyFocus } from './study-camera';
 	import type { Bounds3 } from '$lib/core/geometry';
 	import {
 		readAddressGroup,
@@ -62,20 +62,22 @@
 		plan: addressGroup.controls.filter(({ id }) => id === 'planGrid' || id === 'subdivision')
 	});
 
+	const generated = $derived(study.parameters.steps > 0);
+	const picked = $derived(study.current.picked);
+	const rejected = $derived(study.current.rejected);
 	const studyView = $derived({
 		system: study.system,
-		suggestions: study.suggestions,
-		generated: study.parameters.steps > 0,
+		generated,
 		connecting: tool === 'connection',
 		guide,
 		envelope: true,
 		// Only a body the reader picked or edited shows as selected; the default target stays calm.
 		selected: study.markedBodyId,
-		picked: study.current.picked,
-		rejected: study.current.rejected
+		picked,
+		rejected
 	});
 	const drawables = $derived(
-		projectStudy(study.site, study.current.state, studyView, study.run, study.geometry)
+		study.run ? projectStudy(study.site, study.run, studyView, study.geometry) : []
 	);
 	// The camera frames what is drawn: with the grid guide on, the plinth spans the whole plot.
 	// An unchanged extent keeps the same focus object, so an edit keeps the reader's orbit.
@@ -84,9 +86,10 @@
 		if (JSON.stringify(next) !== JSON.stringify(focus)) focus = next;
 		return focus;
 	}
-	const fit = $derived(
-		readStudyFit(holdFocus(readStudyFocus(study.site, study.geometry, guide, true)))
-	);
+	const fit = $derived.by(() => {
+		const frame = holdFocus(readStudyFocus(study.site, study.geometry, guide, true));
+		return readStudyFit(frame, readAddressFitElevation(frame, study.geometry, guide));
+	});
 
 	function setSeed(value: string) {
 		seed = value;

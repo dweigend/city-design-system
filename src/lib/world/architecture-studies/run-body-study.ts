@@ -1,28 +1,24 @@
 import type { GraphDoc, GraphEdge, GraphInputs, GraphNode } from '../../core/dataflow';
-import type { ModuleBody } from '../../domain/module-body';
-import type { GravityResult } from '../../domain/structure';
-import type { ConnectionLayout } from '../architecture-connections';
-import type { ArchitectureSite } from '../architecture-site';
 import type { AddressSpaceParameters } from '../architecture-graph';
 import type { FrameStudyGeometry } from './gangway-bearings';
 import type { BodyModelGeometry } from '../architecture-graph';
+import { createSpanStages, wire } from './span-mode';
 import { frameAddress, frameRecipe, type FrameStudyParams } from './frame-study';
 import type { BearResult } from '../architecture-graph';
 import { createArchitecturePipelineDoc } from '../architecture-graph';
-import { readArchitectureStudyGraph } from './registry';
+import { createStudyRunner } from './study-runner';
 import { pierceRecipe, type PierceStudyParams } from './pierce-study';
 import { shellAddress, shellRecipe, type ShellStudyParams } from './shell-study';
 import { sinkAddress, sinkRecipe, type SinkStudyParams } from './sink-study';
 import {
 	defaultSpanMode,
-	readDefaultReach,
+	readSpanStudyReach,
 	spanAddress,
 	spanRecipe,
 	type SpanStudyParams
 } from './span-study';
 import { studyVersion, type SelectedStudySpan } from './study-recipe';
 import { readStudySite } from './study-site';
-import { randomHouseConfigRevision, readHouseSeed, type RandomHouse } from './random-house';
 
 type Recipe =
 	| typeof frameRecipe
@@ -35,14 +31,6 @@ type RecipeOutput<R extends Recipe> = Extract<
 	ReturnType<R['runWithContext']>,
 	{ ok: true }
 >['value'];
-
-function wire(from: string, port: string, node: string, input = port): GraphEdge {
-	return {
-		id: `${from}/${port}/${node}/${input}`,
-		from: { node: from, port },
-		to: { node, port: input }
-	};
-}
 
 function createBodyStudyDoc<R extends Recipe>(
 	recipe: R,
@@ -92,18 +80,13 @@ function createBodyStudyDoc<R extends Recipe>(
 		last = 'insert-study-guests';
 	}
 	if (selectSpan) {
-		nodes.push(
-			{ id: 'select-span-ports', op: 'select-span-ports', params: { version: studyVersion } },
-			{ id: 'body-span', op: 'body-span', params: { version: studyVersion } }
+		const span = createSpanStages(
+			{ node: last, port: 'state' },
+			{ recipe: id, site: { node: 'occupied-site', port: 'structureSite' } }
 		);
-		edges.push(
-			wire(last, 'state', 'select-span-ports'),
-			wire(id, 'spanSettings', 'select-span-ports'),
-			wire(last, 'state', 'body-span'),
-			wire('select-span-ports', 'span', 'body-span'),
-			wire('occupied-site', 'structureSite', 'body-span', 'site')
-		);
-		last = 'body-span';
+		nodes.push(...span.nodes);
+		edges.push(...span.edges);
+		last = span.last;
 	}
 	edges.push(wire(last, 'state', 'placed-site'));
 	if (frame) {
@@ -150,21 +133,24 @@ function run<R extends Recipe>(
 		Object.entries(params).filter(([, value]) => value !== undefined)
 	) as RecipeParams<R>;
 	const doc = createBodyStudyDoc(recipe, choices, addressSpace, selectSpan);
-	const result = readArchitectureStudyGraph(doc, { seed, inputs });
+	const result = createStudyRunner().readRun(doc, inputs, { seed });
 	if (!result.ok) throw new RangeError(result.message);
-	const { nodes, outputs } = result.value;
+	const evaluated = result.value;
+	const nodes = evaluated.graphNodes ?? {};
 	const resolved = nodes[recipe.id] as RecipeOutput<R>;
 	return {
 		...resolved,
 		doc,
 		inputs,
 		selectedSpan: nodes['select-span-ports'] as SelectedStudySpan | undefined,
-		addressed: outputs.site as ArchitectureSite,
-		bodies: outputs.bodies as readonly ModuleBody[],
-		geometry: outputs.geometry as BodyModelGeometry,
+		addressed: evaluated.site,
+		seed,
+		run: evaluated,
+		bodies: evaluated.bodies,
+		geometry: evaluated.geometry as BodyModelGeometry,
 		bearing: nodes.bear as BearResult,
-		gravity: outputs.gravity as GravityResult,
-		connections: (nodes.connect as ConnectionLayout).connections,
+		gravity: evaluated.gravity,
+		connections: evaluated.connections,
 		revision: {
 			recipe: JSON.stringify([recipe.id, recipe.version, seed, resolved.choices]),
 			config: recipe.configRevision
@@ -196,7 +182,7 @@ export function readSinkStudy(seed: number, params: SinkStudyParams) {
 /** Resolves the span ensemble and selects ports on the placed bodies. */
 export function readSpanStudy(seed: number, params: SpanStudyParams = {}) {
 	const { mode = defaultSpanMode, blocked = false } = params;
-	const maxSpanM = params.maxSpanM ?? readDefaultReach(blocked);
+	const maxSpanM = readSpanStudyReach(params.maxSpanM, blocked);
 	const result = run(seed, spanRecipe, { mode, maxSpanM, blocked }, spanAddress, mode !== 'off');
 	return { ...result, mode, maxSpanM, frames: result.layout.frames };
 }
@@ -219,19 +205,3 @@ export type {
 	PierceStudyParams
 };
 export { shellStudyBody } from './shell-study';
-
-/** Generates the original sandbox house from the registered, replayable seed node. */
-export function buildStudyHouse(seed: string): RandomHouse {
-	const op = 'random-house';
-	const doc: GraphDoc = {
-		format: 'dataflow/1',
-		nodes: [
-			{ id: op, op, params: { version: studyVersion, configRevision: randomHouseConfigRevision } }
-		],
-		edges: [],
-		outputs: { house: { node: op, port: 'house' } }
-	};
-	const result = readArchitectureStudyGraph(doc, { seed: readHouseSeed(seed) });
-	if (!result.ok) throw new RangeError(result.message);
-	return result.value.outputs.house as RandomHouse;
-}

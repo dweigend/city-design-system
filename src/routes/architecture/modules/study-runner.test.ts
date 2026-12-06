@@ -1,22 +1,49 @@
 import { graphDefaults } from '$lib/world/architecture-graph';
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { compileModule } from 'svelte/compiler';
+import { encodeGraphDoc, readGraphDoc } from '../../../lib/core/dataflow';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import { type BodyModelGeometry } from '../../../lib/world/architecture-graph';
 import { createExample, readStudyPreset } from './example';
 import { projectStudy, projectStudyAttachments, readStudyGeometry } from './projection';
 import { applyStudyChange, edgeId, opNodeId, readStudyDiagnostic } from './study-editor';
-import { readCanonicalOccupied, runOccupiedStudy } from './study-execution';
+import {
+	createStudyRunner,
+	readCanonicalOccupied,
+	readAddressedStudy,
+	readOccupiedStudy
+} from '../../../lib/world/architecture-studies';
 import {
 	createStudyDoc,
+	normalizeStudyDoc,
 	readNodeParameters,
 	readStudyParameters,
 	setStudyParameter,
 	type StudyParameters
 } from './study-graph';
 import { studyInputs } from './study-model.svelte';
-import { createStudyRunner } from './study-runner';
 import { createSite, createStudyPlan, readStudySite } from './study-site';
 import { canonical, parameters, plan, readStudy, studyBindings } from './study-test-fixture';
+
+// Load a separate, compiled copy of ModuleStudy so Bun exercises its Svelte state.
+Bun.plugin({
+	name: 'study runes',
+	setup(build) {
+		build.onLoad({ filter: /study-model\.svelte\.ts\?runes$/ }, ({ path }) => {
+			const filename = path.slice(0, -'?runes'.length);
+			const source = new Bun.Transpiler({ loader: 'ts' }).transformSync(
+				readFileSync(filename, 'utf8')
+			);
+			return { contents: compileModule(source, { filename }).js.code, loader: 'js' };
+		});
+	}
+});
+
+function importStudyModel(): Promise<typeof import('./study-model.svelte')> {
+	const path = './study-model.svelte.ts?runes';
+	return import(path) as Promise<typeof import('./study-model.svelte')>;
+}
 
 const kinds = new Map(studyInputs.map(({ id, kind }) => [id, kind]));
 
@@ -83,9 +110,9 @@ test('a Frame result cannot change the reused occupancy or geometry of the next 
 	if (!occupied) throw new Error('Expected canonical occupancy');
 	const stackView = { system: 'stack', suggestions: false } as const;
 	const expectedFoundations = structuredClone(
-		runOccupiedStudy(occupied, [], stackView).foundations
+		readOccupiedStudy(occupied, [], stackView).foundations
 	);
-	const first = runOccupiedStudy(occupied, [], { system: 'frame', suggestions: false });
+	const first = readOccupiedStudy(occupied, [], { system: 'frame', suggestions: false });
 	expect(first.occupancy.size).toBe(2);
 	expect(first.bodies).toHaveLength(2);
 	first.occupancy.clear();
@@ -97,7 +124,7 @@ test('a Frame result cannot change the reused occupancy or geometry of the next 
 	expect(Reflect.set(footing.polygon[0], 0, footing.polygon[0][0] + 1)).toBe(true);
 	Array.prototype.pop.call(first.foundations);
 
-	const second = runOccupiedStudy(occupied, [], stackView);
+	const second = readOccupiedStudy(occupied, [], stackView);
 	expect(second.occupancy).toEqual(seed);
 	expect(second.bodies).toHaveLength(2);
 	expect(second.bodies).toBe(first.bodies);
@@ -129,16 +156,14 @@ test.each([
 			preset?.bodies
 		);
 		if (!occupied) throw new Error('Expected canonical occupancy');
-		const fitted = runOccupiedStudy(occupied, placed, view);
-		const geometry = readStudyGeometry(site, fitted.occupancy, fitted.bodies);
+		const fitted = readOccupiedStudy(occupied, placed, view);
+		const geometry = readStudyGeometry(site, fitted);
 		const evaluated = runner.readRun(doc, bindings);
 		if (!evaluated.ok) throw new Error(evaluated.message);
 		expect([...fitted.occupancy]).toEqual([...evaluated.value.occupancy]);
 		expect(fitted.placed).toEqual(evaluated.value.placed);
-		expect(
-			projectStudy(site, { ...state, occupancy: fitted.occupancy }, view, fitted, geometry)
-		).toEqual(
-			projectStudy(site, { ...state, occupancy: evaluated.value.occupancy }, view, evaluated.value)
+		expect(projectStudy(site, fitted, view, geometry)).toEqual(
+			projectStudy(site, evaluated.value, view)
 		);
 	}
 );
@@ -162,7 +187,9 @@ test('the graph run draws the same study as the direct operations', () => {
 		const run = runner.readRun(doc, bindings);
 		if (!run.ok) throw new Error(run.message);
 		const view = { system, suggestions: true, guide: false };
-		expect(projectStudy(site, state, view, run.value)).toEqual(projectStudy(site, state, view));
+		expect(projectStudy(site, run.value, view)).toEqual(
+			projectStudy(site, readAddressedStudy(site, state, view), view)
+		);
 	}
 });
 
@@ -176,6 +203,45 @@ test('a moved node keeps the cached run', () => {
 	);
 	expect(runner.readRun(moved, bindings)).toBe(runner.readRun(doc, bindings));
 });
+
+test('importing four storeys preserves its two saved growth steps', async () => {
+	const { ModuleStudy } = await importStudyModel();
+	const study = new ModuleStudy();
+	study.setStoreys(2);
+	study.setGrowth(true);
+	expect(study.parameters).toMatchObject({ storeys: 2, steps: 2 });
+	const saved = createStudyDoc({ ...study.parameters, storeys: 4 });
+	const imported = readGraphDoc(JSON.parse(encodeGraphDoc(saved)));
+	if (!imported.ok) throw new Error(imported.message);
+	const restored = normalizeStudyDoc(imported.value);
+	expect(study.isValid(restored)).toBe(true);
+	study.setDoc(restored);
+	expect(study.parameters).toMatchObject({ storeys: 4, steps: 2 });
+	study.setStoreys(3);
+	expect(study.parameters).toMatchObject({ storeys: 3, steps: 3 });
+});
+
+test.each(['manual', 'generated'])(
+	'moving an operation keeps the %s run, site and projection geometry',
+	async (mode) => {
+		const { ModuleStudy } = await importStudyModel();
+		const study = new ModuleStudy();
+		if (mode === 'generated') study.generateHouse('15');
+		const { doc, run, site, geometry } = study;
+		expect(run).toBeDefined();
+		const moved = applyStudyChange(
+			doc,
+			{ kind: 'move', nodeId: opNodeId('bear'), position: { x: 12, y: 34 } },
+			kinds
+		);
+		expect(moved).not.toBe(doc);
+		study.setDoc(moved);
+		expect(study.doc).toBe(moved);
+		expect(study.run).toBe(run);
+		expect(study.site).toBe(site);
+		expect(study.geometry).toBe(geometry);
+	}
+);
 
 test('a cut wire is a declared missing input on its port, and rewiring restores the run', () => {
 	const { runner, bindings } = setup();

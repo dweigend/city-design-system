@@ -1,3 +1,4 @@
+import { readAddressedStudy } from '../../../lib/world/architecture-studies';
 import { expect, test } from 'bun:test';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import { required } from '../../../lib/core/invariant';
@@ -24,7 +25,7 @@ function example(
 ) {
 	const site = createSite(grid, lattice);
 	const state = createExample(site);
-	return { site, state, study: readStudy(site, state, view) };
+	return { site, state, study: readStudy(site, readAddressedStudy(site, state, view), view) };
 }
 
 const parcelsOf = (site: Site, cells: readonly string[]) =>
@@ -63,7 +64,10 @@ test.each([
 		expect(feet.every(({ position }) => position[2] === 0)).toBe(true);
 		const stack = readLoadPath('stack', connectionSite, study.connections);
 		expect([...stack.unsupported]).toEqual(['m4']);
-		expect(projectStudy(site, state, { ...view, system: 'stack' }).length).toBeGreaterThan(0);
+		const stackView = { ...view, system: 'stack' };
+		expect(
+			projectStudy(site, readAddressedStudy(site, state, stackView), stackView).length
+		).toBeGreaterThan(0);
 	}
 );
 
@@ -130,7 +134,8 @@ test('two cells of one module make one body and no connector; removal splits it'
 
 test('a port click pair places a fitting connection and rejects one that does not fit', () => {
 	const { site, state, study } = example();
-	const withoutSuggestions = readStudy(site, state, { ...view, suggestions: false });
+	const quiet = { ...view, suggestions: false };
+	const withoutSuggestions = readStudy(site, readAddressedStudy(site, state, quiet), quiet);
 	expect(withoutSuggestions.connections.map(({ spec }) => spec.source)).toEqual(['placed']);
 	const [first, second] = study.connections.filter(({ spec }) => spec.kind === 'collar');
 	const [a, b] = first.spec.ends;
@@ -200,7 +205,7 @@ test('nested hex resets to valid bodies and respects parcel rights', () => {
 	const subdivision = 'corner-quad';
 	const site = createSite('hex', 'braced', undefined, subdivision);
 	const state = createExample(site);
-	const reset = readStudy(site, state, view);
+	const reset = readStudy(site, readAddressedStudy(site, state, view), view);
 	expect(site.kind).toBe('nested');
 	expect(site.parcels).toHaveLength(2);
 	expect(reset.bodies.some(({ cells }) => parcelsOf(site, cells).size === 2)).toBe(true);
@@ -208,8 +213,10 @@ test('nested hex resets to valid bodies and respects parcel rights', () => {
 	expect(reset.loadPath.unsupported.size).toBe(0);
 	const restricted = createSite('hex', 'braced', [], subdivision);
 	expect(
-		readStudy(restricted, createExample(restricted), view).bodies.every(
-			({ cells }) => parcelsOf(restricted, cells).size === 1
-		)
+		readStudy(
+			restricted,
+			readAddressedStudy(restricted, createExample(restricted), view),
+			view
+		).bodies.every(({ cells }) => parcelsOf(restricted, cells).size === 1)
 	).toBe(true);
 });

@@ -1,21 +1,15 @@
 import { createOpRegistry, type GraphDoc, type GraphOptions } from '../../core/dataflow';
-import { required } from '../../core/invariant';
 import {
-	architectureGraph,
-	architecturePipelineRegistry,
+	architectureBaseOps,
+	architecturePipelineOps,
 	createArchitectureGraphEvaluator
 } from '../architecture-graph';
 import { bodyStudyOps } from './body-study-ops';
 
-const architectureOperations = architecturePipelineRegistry.ids.map((id) =>
-	required(architecturePipelineRegistry.get(id), id)
-);
-
-const pipelineStart = architectureGraph.ids.length;
 export const architectureStudyRegistry = createOpRegistry([
-	...architectureOperations.slice(0, pipelineStart),
+	...architectureBaseOps,
 	...bodyStudyOps,
-	...architectureOperations.slice(pipelineStart)
+	...architecturePipelineOps
 ]);
 
 export function createArchitectureStudyEvaluator() {

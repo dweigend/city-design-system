@@ -1,15 +1,12 @@
 import type { GraphDoc, GraphFailure } from '../../../../lib/core/dataflow';
-import type { Vec3 } from '../../../../lib/core/geometry';
-import type { PlaceableObject } from '../../../../lib/core/object';
 import { readModuleBodies, type Occupancy } from '../../../../lib/domain/module-body';
 import type { ConnectionSpec } from '../../../../lib/domain/module-connection';
-import type { MemberGraph } from '../../../../lib/domain/structure';
-import { type BearResult } from '../../../../lib/world/architecture-graph';
-import { createArchitectureStudyEvaluator } from '../../../../lib/world/architecture-studies';
+import {
+	validateOutputKinds,
+	createStudyRunner,
+	type StudyResult
+} from '../../../../lib/world/architecture-studies';
 import type { ResolvedDockBearing } from '../../../../lib/world/architecture-structure';
-import type { ArchitectureSite } from '../../../../lib/world/architecture-site';
-import type { StudyRun } from '../projection';
-import { checkOutputKinds, readUpstreamDoc } from '../study-runner';
 import type { Site } from '../study-site';
 import {
 	createSpecimenDoc,
@@ -31,14 +28,9 @@ export type PreparedSpecimen = Readonly<{
 }>;
 
 /** One evaluated specimen and any external stair included in its projection. */
-export type SpecimenRun = StudyRun &
+export type SpecimenRun = StudyResult &
 	Readonly<{
 		site: Site;
-		occupancy: Occupancy;
-		placed: readonly ConnectionSpec[];
-		stair?: PlaceableObject;
-		route?: readonly Vec3[];
-		loadGraph?: MemberGraph;
 		docks?: readonly ResolvedDockBearing[];
 	}>;
 
@@ -76,41 +68,35 @@ function readOutputNames(doc: GraphDoc, specimen: StudySpecimen) {
 /** Addresses the specimen plan through its own graph, occupies the massing and resolves the
  * stair's level ports, so the document carries concrete module and socket addresses. */
 export function prepareSpecimen(specimen: StudySpecimen): PreparedSpecimen {
-	const evaluator = createArchitectureStudyEvaluator();
+	const runner = createStudyRunner();
 	const plan = { revision: specimen.id, value: createSpecimenPlan(specimen) };
-	const draft = readUpstreamDoc(createSpecimenDoc(specimen), 'site');
-	if (!draft) throw new RangeError('A specimen document needs a site output');
-	const addressed = evaluator.evaluateGraph(draft, { inputs: { plan } });
+	const addressed = runner.readSite(createSpecimenDoc(specimen), plan);
 	if (!addressed.ok) throw new RangeError(addressed.message);
-	const site = readSpecimenSite(addressed.value.outputs.site as ArchitectureSite, specimen);
+	const site = readSpecimenSite(addressed.value, specimen);
 	const seed = readSpecimenOccupancy(site, specimen);
 	const massing = readSpecimenMassing(site, specimen);
-	const fillDoc = readUpstreamDoc(createSpecimenDoc(specimen, [], massing), 'occupancy');
+	const fillDoc = createSpecimenDoc(specimen, [], massing);
 	const inputs = {
 		plan,
 		occupancy: { revision: `${specimen.id}/massing`, value: seed },
 		placed: { revision: 'none', value: placed }
 	};
 	let occupancy = seed;
-	if (fillDoc && (massing.heightBands || massing.coreDock)) {
-		const filled = evaluator.evaluateGraph(fillDoc, {
-			inputs: { plan, occupancy: inputs.occupancy },
-			seed: specimen.seed
-		});
+	if (massing.heightBands || massing.coreDock) {
+		const filled = runner.readOccupancy(fillDoc, inputs, specimen.seed);
 		if (!filled.ok) throw new RangeError(filled.message);
-		occupancy = filled.value.outputs.occupancy as Occupancy;
+		occupancy = filled.value;
 	}
 	const stops = readSpecimenStops(site, specimen, readModuleBodies(site, occupancy));
 
+	const adapted = new WeakMap<StudyResult, SpecimenRun>();
 	const evaluate = (doc: GraphDoc): SpecimenOutcome => {
 		const names = readOutputNames(doc, specimen);
-		const mismatch = checkOutputKinds(doc, names);
+		const mismatch = validateOutputKinds(doc, names);
 		if (mismatch) return mismatch;
-		const result = evaluator.evaluateGraph(doc, { inputs, seed: specimen.seed });
+		const result = runner.readRun(doc, inputs, { seed: specimen.seed });
 		if (!result.ok) return result;
-		const outputs = result.value.outputs;
-		const bearing = result.value.nodes[doc.outputs.layout.node] as BearResult;
-		const missing = names.find((name) => outputs[name] == null);
+		const missing = names.find((name) => name !== 'docks' && result.value[name] == null);
 		if (missing)
 			return {
 				ok: false,
@@ -118,14 +104,15 @@ export function prepareSpecimen(specimen: StudySpecimen): PreparedSpecimen {
 				message: `Missing ${missing} output value`,
 				outputName: missing
 			};
-		return {
-			ok: true,
-			value: {
-				...(outputs as unknown as Omit<SpecimenRun, 'site' | 'docks'>),
-				docks: bearing.dockContacts,
-				site: readSpecimenSite(outputs.site as ArchitectureSite, specimen)
-			}
+		const cached = adapted.get(result.value);
+		if (cached) return { ok: true, value: cached };
+		const value: SpecimenRun = {
+			...result.value,
+			docks: result.value.dockContacts,
+			site: readSpecimenSite(result.value.site, specimen)
 		};
+		adapted.set(result.value, value);
+		return { ok: true, value };
 	};
 	return {
 		specimen,

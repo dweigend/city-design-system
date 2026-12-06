@@ -30,6 +30,11 @@ export {
 export {
 	/** Runs the sandbox house recipe for a decimal or text seed. */
 	buildStudyHouse,
+	/** Reads the complete evaluated result of a generated house. */
+	readStudyHouseRun
+} from './run-study-house';
+
+export {
 	/** Evaluates a seeded ensemble of locally framed bodies. */
 	readFrameStudy,
 	/** Evaluates the seeded pocket insertion study. */
@@ -54,9 +59,16 @@ export {
 	type SinkStudyParams
 } from './sink-study';
 export {
+	/** Updates the fixture span topology when the editor switches its mode. */
+	createSpanModeDoc
+} from './span-mode';
+
+export {
 	/** Supported span modes. */ spanModes,
 	/** Initial span mode in the span study. */
 	defaultSpanMode,
+	/** Reach range for the open span ensemble. */
+	spanStudyReach,
 	/** Mode, reach and obstruction choices for the span study. */
 	type SpanStudyParams
 } from './span-study';
@@ -112,7 +124,10 @@ export { /** Sink study bay dimension in metres. */ sinkCellM } from './sink-stu
 export { readStudyInsertId } from './study-layout';
 
 /** Whether a fitted gangway is high enough to require end seats in the frame study. */
-export { readGangwayRaised } from './gangway-bearings';
+export {
+	readGangwayRaised,
+	/** Reads the structural end seats of a frame result. */ readFrameSeats
+} from './gangway-bearings';
 
 export {
 	/** Every registered operation with its editor label, palette parameters and editable fields. */
@@ -134,3 +149,35 @@ export {
 	/** Label, palette parameters and editable fields of one operation. */
 	type NodeDescription
 } from './node-catalog';
+
+export {
+	/** Checks named study output port kinds before consuming their values. */
+	validateOutputKinds
+} from './study-results';
+
+export {
+	/** Creates a cached evaluator for addressed and complete study results. */
+	createStudyRunner,
+	/** External value and its cache revision. */
+	type StudyBinding
+} from './study-runner';
+
+export {
+	/** Identifies a study's effective executable document. */
+	readExecutionKey,
+	/** Finds every node contributing to a named output. */
+	readLiveNodes,
+	/** Reads the upstream subgraph for one named output. */
+	readUpstreamDoc
+} from './study-document';
+
+export {
+	/** Prepares canonical growth and memoizable occupied bodies. */
+	readCanonicalOccupied,
+	/** Evaluates the canonical downstream pipeline over already prepared bodies. */
+	readOccupiedStudy,
+	/** Evaluates the canonical downstream pipeline over a fixed addressed specimen. */
+	readAddressedStudy,
+	/** Resolved model and load case shared by graph and canonical execution. */
+	type StudyResult
+} from './study-execution';

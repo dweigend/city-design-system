@@ -1,25 +1,41 @@
 <script lang="ts">
 	import type { GraphDoc } from '$lib/core/dataflow';
-	import { GraphEditor, type GraphEditorChange } from '$lib/ui/graph-editor';
-	import { applyStudyChange, readEditorGraph } from './study-editor';
+	import type { BodyStudyGraph } from './body-study-graph.svelte';
 
-	let { doc }: { doc: GraphDoc } = $props();
-	let positioned = $state.raw<{ base: GraphDoc; draft: GraphDoc }>();
-	const shown = $derived(positioned?.base === doc ? positioned.draft : doc);
-	let selected = $state<string>();
-	const graph = $derived(readEditorGraph(shown, [], {}, { input: () => [], node: () => [] }));
+	let { graph, portalTo }: { graph: BodyStudyGraph; portalTo?: HTMLElement } = $props();
+
+	const panel = import('./GraphPanel.svelte');
+	const canonical = $derived(graph.canonicalDoc);
+	const inputs = $derived(
+		(canonical?.inputs ?? []).map(({ id, kind }) => ({ id, kind: kind ?? id }))
+	);
 </script>
 
-<div class="module-graph-panel">
-	<GraphEditor
-		label="Architecture pipeline"
-		nodes={graph.nodes}
-		edges={graph.edges}
-		{selected}
-		onChange={(change: GraphEditorChange) => {
-			if (change.kind === 'select') selected = change.nodeId;
-			if (change.kind === 'move')
-				positioned = { base: doc, draft: applyStudyChange(shown, change, new Map()) };
-		}}
-	/>
-</div>
+{#snippet status(message: string)}
+	<div class="module-graph-panel">
+		<section class="graph-editor" aria-label="Architecture pipeline">
+			<p class="graph-editor-status small" role="status">{message}</p>
+		</section>
+	</div>
+{/snippet}
+
+{#await panel}
+	{@render status('Loading graph…')}
+{:then { default: GraphPanel }}
+	{#if graph.doc && canonical}
+		<GraphPanel
+			doc={graph.doc}
+			{canonical}
+			{inputs}
+			results={graph.run?.graphNodes}
+			diagnostics={graph.diagnostics}
+			inputControls={{}}
+			choices={{}}
+			validate={(next: GraphDoc) => graph.isValid(next)}
+			onDoc={(next: GraphDoc) => graph.setDoc(next)}
+			{portalTo}
+		/>
+	{/if}
+{:catch}
+	{@render status('Could not load the graph editor.')}
+{/await}

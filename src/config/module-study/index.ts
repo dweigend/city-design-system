@@ -201,10 +201,21 @@ const cartesianStudySettings = defineSettings({
 		rationale: 'Rectangular cells show the independently spaced X and Y axes.'
 	}
 });
-export const settings = joinSettings(sharedSettings, cartesianStudySettings);
+const addressFitSettings = defineSettings({
+	addressEnvelopeMaxElevationRad: {
+		value: (5 * Math.PI) / 12,
+		unit: 'rad',
+		meaning: 'Steepest initial view of an address outline above a much shorter house',
+		principle: 'GRID-8',
+		rationale: 'Keeps the cap of the outline and faces of the building legible together.'
+	}
+});
+
+export const settings = joinSettings(sharedSettings, cartesianStudySettings, addressFitSettings);
 export const defaults = settingValues(sharedSettings);
 /** Default world-Y spacing of the Cartesian study plan, in meters. */
 export const { cartesianDepthM } = settingValues(cartesianStudySettings);
+export const { addressEnvelopeMaxElevationRad } = settingValues(addressFitSettings);
 
 export const defaultPlanGrid = 'frontage-strip';
 export const defaultLattice = 'box';

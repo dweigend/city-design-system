@@ -1,8 +1,8 @@
 import type { GraphNode } from '../../core/dataflow';
-import { bodyFrameRanges, bodyPierceDefaults, bodyShellRanges } from '../../domain/module-body';
 import { spanReach } from '../../domain/module-connection';
+import { bodyFrameRanges, bodyPierceDefaults, bodyShellRanges } from '../../domain/module-body';
 import { latticeChoices, planGridChoices } from '../architecture-site';
-import { defaultLattice, defaultPlanGrid, spanStudyDefaults } from '../../../config/module-study';
+import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import {
 	architectureNodeSpecs,
 	boxInsertDescription,
@@ -18,7 +18,7 @@ import {
 import { architectureStudyRegistry } from './registry';
 import { frameRecipe, frameStudyRules } from './frame-study';
 import { sinkRanges, sinkRecipe } from './sink-study';
-import { defaultSpanMode, spanModes, spanRecipe } from './span-study';
+import { defaultSpanMode, spanModes, spanRecipe, spanStudyReach } from './span-study';
 import { shellCores, shellRecipe } from './shell-study';
 import { pierceCores, pierceRecipe, pierceSelections } from './pierce-study';
 import { randomHouseConfigRevision } from './random-house';
@@ -87,12 +87,7 @@ const descriptions: readonly NodeDescription[] = [
 	]),
 	recipe(spanRecipe, 'Span study', [
 		createChoiceParameter(['mode'], 'Mode', spanModes, defaultSpanMode),
-		createNumberParameter(
-			['maxSpanM'],
-			'Reach',
-			{ ...spanReach, default: spanStudyDefaults.spanStudyReachDefaultM },
-			'm'
-		),
+		createNumberParameter(['maxSpanM'], 'Reach', spanStudyReach, 'm'),
 		createToggleParameter(['blocked'], 'Blocked')
 	]),
 	recipe(shellRecipe, 'Shell study', [
@@ -155,9 +150,18 @@ function readValue(spec: NodeParameterSpec, raw: unknown) {
 	return accepts(spec, value) ? value : undefined;
 }
 
+function parameterSpecs(node: GraphNode): readonly NodeParameterSpec[] {
+	const specs = readNodeDescription(node.op)?.parameters ?? [];
+	if (node.op !== spanRecipe.id || readAt(node.params, ['choices', 'blocked']) !== true)
+		return specs;
+	return specs.map((spec) =>
+		spec.kind === 'number' && spec.path[1] === 'maxSpanM' ? { ...spec, ...spanReach } : spec
+	);
+}
+
 /** Reads recipe choices from the evaluated node, then authored values and defaults. */
 export function readNodeParameters(node: GraphNode, result?: unknown): NodeParameter[] {
-	return (readNodeDescription(node.op)?.parameters ?? []).map((spec) => {
+	return parameterSpecs(node).map((spec) => {
 		const authored = readAt(node.params, spec.path);
 		const isPierceChoice =
 			node.op === pierceRecipe.id && (spec.path[1] === 'core' || spec.path[1] === 'selection');
@@ -186,7 +190,7 @@ function writeAt(params: unknown, [key, ...rest]: Path, value: unknown): unknown
 /** A copy of the node with one parameter set, or the node itself when the ID or value is not
  * valid for its operation. Degrees convert to radians where the parameter is stored so. */
 export function createEditedNode(node: GraphNode, id: string, value: unknown): GraphNode {
-	const spec = readNodeDescription(node.op)?.parameters.find(({ path }) => path.join('.') === id);
+	const spec = parameterSpecs(node).find(({ path }) => path.join('.') === id);
 	if (!spec || !accepts(spec, value)) return node;
 	const radians = spec.kind === 'number' && spec.radians && typeof value === 'number';
 	const stored = radians ? value / degreesPerRadian : value;

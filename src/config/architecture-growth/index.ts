@@ -67,6 +67,14 @@ const growthSettings = defineSettings({
 		meaning: 'Editing increment of the external stair width',
 		rationale: 'Fine enough to fit a stair against a facade.'
 	},
+	spanWallBearingMaxRunM: {
+		value: 3,
+		unit: 'm',
+		meaning: 'Longest deck supported by wall brackets at both landings',
+		principle: 'FORM-13',
+		rationale:
+			'The stock deck can close short runs with end bearings while keeping the space beneath free.'
+	},
 	foundationDepthM: {
 		value: 0.65,
 		unit: 'm',
@@ -163,7 +171,7 @@ const values = settingValues(growthSettings);
 export const growthStepRange = Object.freeze({ min: values.minSteps, max: values.maxSteps });
 
 /** Compact bearing pad below the lowest addressed storey, in meters (FORM-14). */
-export const { columnFootingWidthM, foundationDepthM } = values;
+export const { columnFootingWidthM, foundationDepthM, spanWallBearingMaxRunM } = values;
 
 /** Proportion, setbacks and docked plates of a grown tower (FORM-2, FORM-4). */
 export const towerForm = Object.freeze({

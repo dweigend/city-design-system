@@ -1,20 +1,20 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { GraphDoc } from '$lib/core/dataflow';
+	import type { BodyStudyGraph } from './body-study-graph.svelte';
 	import type { View } from '$lib/scene/stage';
 	import { IconButton } from '$lib/ui/icon-button';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import StudyGraphView from './StudyGraphView.svelte';
 
 	let {
-		doc,
+		graph,
 		heroLabel,
 		model,
 		openSections,
 		sections,
 		view = $bindable<View>('iso')
 	}: {
-		doc?: GraphDoc;
+		graph: BodyStudyGraph;
 		heroLabel: string;
 		model: Snippet;
 		openSections?: readonly string[];
@@ -23,7 +23,7 @@
 	} = $props();
 
 	let panel = $state<'graph' | 'settings'>();
-	const graphOpen = $derived(panel === 'graph' && doc !== undefined);
+	const graphOpen = $derived(panel === 'graph' && graph.doc !== undefined);
 
 	function toggleGraph() {
 		panel = graphOpen ? undefined : 'graph';
@@ -31,7 +31,7 @@
 </script>
 
 {#snippet graphToggle()}
-	{#if doc}
+	{#if graph.doc}
 		<IconButton
 			icon="workflow"
 			label={graphOpen ? 'Hide graph' : 'Show graph'}
@@ -54,7 +54,7 @@
 				{@render model()}
 				{@render quickBar?.()}
 			</div>
-			{#if graphOpen && doc}<StudyGraphView {doc} />{/if}
+			{#if graphOpen}<StudyGraphView {graph} {portalTo} />{/if}
 		</div>
 	{/snippet}
 	{#snippet quick()}{@render graphToggle()}{/snippet}

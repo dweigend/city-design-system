@@ -1,3 +1,4 @@
+import { readAddressedStudy, readOccupiedStudy } from '../../../lib/world/architecture-studies';
 import { expect, test } from 'bun:test';
 import { scaled, sum, type Vec3 } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
@@ -20,7 +21,7 @@ import {
 import { createExample } from './example';
 import { clickModule } from './interaction';
 import { pickStudy } from './pick';
-import { projectStudy, readStudyGeometry, runStudy } from './projection';
+import { projectStudy, readStudyGeometry } from './projection';
 import {
 	createStudyDoc,
 	normalizeStudyDoc,
@@ -167,7 +168,7 @@ test.each([false, true])(
 		const { site } = fixture('frontage-strip', 'box', basement);
 		const upper = cellAt(site, 1);
 		const { structureSite } = createOccupiedSite({ site, occupancy: new Map([[upper.id, 'm1']]) });
-		const frame = runStudy(structureSite, { placed: [] }, settings);
+		const frame = readOccupiedStudy({ site, structureSite }, [], settings);
 		const pinned = frame.graph.joints.filter(({ support }) => support === 'pinned');
 		expect(pinned.length).toBeGreaterThan(0);
 		expect(frame.foundations).toHaveLength(pinned.length);
@@ -184,7 +185,7 @@ test.each([false, true])(
 				)
 			).toBe(true);
 		}
-		const stack = runStudy(structureSite, { placed: [] }, { ...settings, system: 'stack' });
+		const stack = readOccupiedStudy({ site, structureSite }, [], { ...settings, system: 'stack' });
 		expect(stack.foundations).toEqual([]);
 		expect(readUnsupportedModules(stack.layout, structureSite.occupancy, stack.gravity)).toEqual(
 			new Set(['m1'])
@@ -193,7 +194,7 @@ test.each([false, true])(
 );
 
 function expectBasementReactions(
-	{ graph, gravity }: ReturnType<typeof runStudy>,
+	{ graph, gravity }: ReturnType<typeof readOccupiedStudy>,
 	datumZ: number,
 	levelHeightM: number
 ) {
@@ -219,7 +220,7 @@ test('a partially occupied Voronoi basement carries the full Frame reaction belo
 	const { structureSite } = createOccupiedSite({ site, occupancy: new Map([[ground, 'm1']]) });
 	expect(structureSite.occupancy.size).toBe(2);
 	expectBasementReactions(
-		runStudy(structureSite, { placed: [] }, settings),
+		readOccupiedStudy({ site, structureSite }, [], settings),
 		site.lattice.datumZ,
 		site.lattice.levelHeightM
 	);
@@ -246,7 +247,7 @@ test.each(['frame', 'stack'] as const)(
 		const site = addressed.value;
 		const floor = cellAt(site, 0);
 		const { structureSite } = createOccupiedSite({ site, occupancy: new Map([[floor.id, 'm1']]) });
-		const run = runStudy(structureSite, { placed: [] }, { ...settings, system });
+		const run = readOccupiedStudy({ site, structureSite }, [], { ...settings, system });
 		expectBasementReactions(run, datumZ, length);
 		expect(run.foundations.map(({ shape }) => shape.kind === 'prism' && shape.top)).toEqual([9]);
 	}
@@ -315,7 +316,11 @@ test('the ray hits the rendered basement wall strip immediately above the footin
 	const line: Vec3 = [x, y, floor + moduleInsetM / 2];
 	const ray = { origin: sum(line, scaled(normal, 0.1)), direction: scaled(normal, -1) };
 	expect(pickStudy(ray, structureSite.bodies, [])).toBeUndefined();
-	const geometry = readStudyGeometry(site, occupancy, structureSite.bodies, foundations);
+	const geometry = readStudyGeometry(site, {
+		occupancy,
+		bodies: structureSite.bodies,
+		foundations
+	});
 	expect(pickStudy(ray, geometry.bodies, [])).toMatchObject({
 		kind: 'module',
 		module: 'm1',
@@ -323,9 +328,8 @@ test('the ray hits the rendered basement wall strip immediately above the footin
 	});
 	const parts = projectStudy(
 		site,
-		{ occupancy, placed: [], counter: 2 },
+		readAddressedStudy(site, { occupancy, placed: [] }, settings),
 		{ ...settings, guide: false },
-		undefined,
 		geometry
 	);
 	const drawn = required(
@@ -394,7 +398,10 @@ test('saved Basement settings toggle the drawing and preserve the foundations', 
 		expect(params.basement).toBe(basement);
 		const { site, seed } = fixture('polar', params.lattice, params.basement ?? false);
 		const { occupancy } = createOccupiedSite({ site, occupancy: seed.occupancy });
-		const parts = projectStudy(site, { ...seed, occupancy }, { ...settings, guide: false });
+		const parts = projectStudy(site, readAddressedStudy(site, { ...seed, occupancy }, settings), {
+			...settings,
+			guide: false
+		});
 		expect(parts.some(({ id }) => id.startsWith('basement/'))).toBe(basement);
 		expect(parts.some(({ id }) => id.includes('"foundation"'))).toBe(true);
 	}

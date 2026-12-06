@@ -150,3 +150,10 @@ export const gangwayBearingsOp = {
 	Readonly<{ geometry: FrameStudyGeometry; site: StructureSite }>,
 	undefined
 >;
+
+/** Reads the structural end seats when the graph publishes them. */
+export function readFrameSeats(geometry?: BodyModelGeometry): readonly Part[] {
+	return geometry && 'gangwayEndBearings' in geometry
+		? (geometry as FrameStudyGeometry).gangwayEndBearings
+		: [];
+}

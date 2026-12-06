@@ -5,27 +5,27 @@ import {
 	type BodyPlacementParameters
 } from '../../../lib/domain/module-body';
 import type { GraphDoc } from '../../../lib/core/dataflow';
+import { createBodyPlacementDoc, type BodyModelNode } from '../../../lib/world/architecture-graph';
 import {
-	readEditedOccupancy,
-	createBodyPlacementDoc,
-	type BodyModelNode,
-	type OccupancyEdits
-} from '../../../lib/world/architecture-graph';
-import { readHouseSeed, readStudyPlacementEdit } from '../../../lib/world/architecture-studies';
+	createStudyRunner,
+	readExecutionKey,
+	readHouseSeed,
+	readLiveNodes,
+	readStudyPlacementEdit,
+	readStudyHouseRun,
+	readAddressedStudy
+} from '../../../lib/world/architecture-studies';
 import { structuralSystems } from '../../../lib/world/architecture-structure';
 import {
 	latticeChoices,
 	parcelSubdivisionChoices,
 	planGridChoices,
-	type ArchitectureSite,
 	type ParcelSubdivision
 } from '../../../lib/world/architecture-site';
 import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
-import { readStudyPreset, type StudyState } from './example';
 import { recordStudyEdits } from './study-edits';
 import type { StudySession } from './interaction';
 import { readStudyGeometry } from './projection';
-import { readCanonicalOccupied, runOccupiedStudy } from './study-execution';
 import { readStudyDiagnostic } from './study-editor';
 import {
 	createStudyDoc,
@@ -34,11 +34,12 @@ import {
 	setStudyParameter,
 	type StudyParameters
 } from './study-graph';
-import { createStudyRunner, readExecutionKey } from './study-runner';
 import { createStudyPlan, readStudySite } from './study-site';
 import { clampStudyStoreys, createStoreyCaps } from './study-height';
 import { generateStudyHouse } from './study-random-house';
 import { limitNumberEdit } from './study-limits';
+import { createStudyInputReader, type StudyInputs, type StudySessions } from './study-inputs';
+import { pruneStudyPlacements } from './study-placement-pruning';
 import { createFrameEditDoc, createShapeEditDoc, readDefaultBody } from './study-target';
 
 /** Subdivision choices of a carrier grid, led by none. */
@@ -59,48 +60,18 @@ export const studyInputs = (createStudyDoc(initialParameters).inputs ?? []).map(
 	kind: kind ?? id
 }));
 
-type SessionEdits = Readonly<{
-	edits: OccupancyEdits;
-	placed?: StudyState['placed'];
-	counter: number;
-	selection: Omit<StudySession, 'state'>;
-}>;
-
 type PlacementNode = Extract<BodyModelNode, { op: 'body-placement' }>;
 
 function readPlacements(doc: GraphDoc): BodyPlacementParameters[] {
+	const live = readLiveNodes(doc);
 	return doc.nodes.flatMap((node) =>
-		node.op === 'body-placement' && (node as PlacementNode).params?.version === 'body-model/1'
+		live.has(node.id) &&
+		node.op === 'body-placement' &&
+		(node as PlacementNode).params?.version === 'body-model/1'
 			? [(node as PlacementNode).params]
 			: []
 	);
 }
-
-type FrameNode = Extract<BodyModelNode, { op: 'body-frame' }>;
-
-function readFrames(doc: GraphDoc): BodyFrameParameters[] {
-	return doc.nodes.flatMap((node) =>
-		node.op === 'body-frame' && (node as FrameNode).params?.version === 'body-model/1'
-			? [(node as FrameNode).params]
-			: []
-	);
-}
-
-function usedFrames(
-	frames: readonly BodyFrameParameters[],
-	placements: readonly BodyPlacementParameters[]
-) {
-	const byId = new Map(frames.map((frame) => [frame.frame, frame]));
-	const used = placements.map(({ frame }) => frame);
-	for (const id of used) {
-		const frame = byId.get(id);
-		if (frame && !used.includes(frame.parent)) used.push(frame.parent);
-	}
-	return frames.filter(({ frame }) => used.includes(frame));
-}
-
-const emptyEdits: OccupancyEdits = new Map();
-const emptyState: StudyState = { occupancy: new Map(), placed: [], counter: 1 };
 
 /** The live study: one graph document, one shared evaluator and the session built on its site.
  * The sidebar and the graph panel edit the same document. While the live graph fails, the
@@ -113,21 +84,15 @@ export class ModuleStudy {
 	readonly #runner = createStudyRunner();
 	#generated =
 		$state.raw<Readonly<{ house: ReturnType<typeof generateStudyHouse>; doc: GraphDoc }>>();
+	readonly #generatedRun = $derived(
+		this.#generated ? readStudyHouseRun(this.#generated.house) : undefined
+	);
 	readonly #generatedPlan = $derived.by(() => {
 		const house = this.#generated?.house;
 		if (house?.grid === this.grid && house.subdivision === this.#planSubdivision) return house;
 	});
-	readonly #generatedSite = $derived.by(() =>
-		this.#generatedPlan?.lattice === this.lattice ? this.#generatedPlan : undefined
-	);
-	readonly #examples = new WeakMap<ArchitectureSite, ReturnType<typeof readStudyPreset>>();
-	#sessions = $state.raw<
-		Readonly<{
-			key: string;
-			manual?: SessionEdits;
-			grown?: SessionEdits;
-		}>
-	>();
+	readonly #readInputs = createStudyInputReader(this.#runner);
+	#sessions = $state.raw<StudySessions>();
 
 	readonly #requested = $derived(readStudyParameters(this.doc, initialParameters, choices));
 	readonly lattice = $derived(this.#requested.lattice);
@@ -162,141 +127,63 @@ export class ModuleStudy {
 	readonly basement = $derived(this.parameters.basement ?? false);
 	readonly system = $derived(this.parameters.system);
 	readonly suggestions = $derived(this.parameters.suggestions);
-	readonly #steps = $derived(this.parameters.steps);
-	readonly canonicalDoc = $derived(
-		this.effectiveDoc === this.#initialDoc
-			? this.#initialDoc
-			: createStudyDoc(this.parameters, this.#generated?.house.growth)
+	readonly canonicalDoc = $derived(this.#canonicalFor(this.effectiveDoc, this.parameters));
+	readonly #liveInputs = $derived(this.#inputsFor(this.effectiveDoc, this.parameters));
+	readonly #canonicalInputs = $derived(
+		this.canonicalDoc === this.effectiveDoc
+			? this.#liveInputs
+			: this.#inputsFor(this.canonicalDoc, this.parameters)
 	);
-	readonly #canonical = $derived(
-		this.effectiveDoc === this.canonicalDoc ||
-			readExecutionKey(this.effectiveDoc) === readExecutionKey(this.canonicalDoc)
-	);
-	readonly #liveSite = $derived.by(() => {
-		const house = this.#generatedSite;
-		if (
-			house &&
-			this.#canonical &&
-			house.storeys === this.parameters.storeys &&
-			house.basement === this.basement
-		)
-			return { ok: true as const, value: house.site };
-		return this.#runner.readSite(this.effectiveDoc, this.#plan, this.canonicalDoc);
-	});
-	readonly #rawSite = $derived.by(() => {
-		const addressed = this.#liveSite.ok
-			? this.#liveSite
-			: this.#runner.readSite(this.canonicalDoc, this.#plan, this.canonicalDoc);
-		if (!addressed.ok) throw new RangeError(addressed.message);
-		return addressed.value;
-	});
-	readonly site = $derived(readStudySite(this.#rawSite, this.#plan.value, this.lattice));
-	readonly #sessionKey = $derived(`${this.#plan.revision}/${this.lattice}`);
-	readonly #mode = $derived(this.#steps > 0 ? 'grown' : 'manual');
-	readonly #session = $derived(
-		this.#sessions?.key === this.#sessionKey ? this.#sessions[this.#mode] : undefined
-	);
-	readonly #generatedPreset = $derived.by(() => {
-		const house = this.#generatedSite;
-		const mode = house?.growth.steps ? 'grown' : 'manual';
-		if (mode === this.#mode) return house;
-	});
-	readonly #edits = $derived(this.#session?.edits ?? this.#generatedPreset?.edits ?? emptyEdits);
-	readonly #presetSite = $derived.by(() => {
-		if (this.#mode === 'grown' || this.#generatedPreset) return undefined;
-		// The carrier preset contains only above-grade bays and has no placed connections.
-		if (
-			this.#canonical &&
-			this.parameters.storeys === graphDefaults.defaultStoreys &&
-			(!this.basement || this.#plan.value.kind === 'carrier')
-		)
-			return this.#rawSite;
-		// Preset ownership is allocated at its design height, even when the view is clipped.
-		const presetDoc = (doc: GraphDoc) =>
-			setStudyParameter(
-				setStudyParameter(doc, 'storeys', Math.min(graphDefaults.defaultStoreys, this.storeyCap)),
-				'basement',
-				false
-			);
-		const doc = presetDoc(this.effectiveDoc);
-		const canonical = presetDoc(this.canonicalDoc);
-		const addressed = this.#runner.readSite(doc, this.#plan, canonical);
-		return addressed.ok ? addressed.value : this.#rawSite;
-	});
-	readonly #presetData = $derived.by(() => {
-		const site = this.#presetSite;
-		if (!site) return undefined;
-		let preset = this.#examples.get(site);
-		if (!preset) {
-			preset = readStudyPreset(readStudySite(site, this.#plan.value, this.lattice));
-			this.#examples.set(site, preset);
-		}
-		return preset;
-	});
-	readonly #preset = $derived.by((): StudyState => {
-		const house = this.#generatedPreset;
-		return house
-			? { occupancy: house.base, placed: house.run.placed, counter: house.counter }
-			: (this.#presetData?.state ?? emptyState);
-	});
-	readonly #manualEdits = $derived(this.#mode === 'manual' ? this.#edits : emptyEdits);
-	readonly #growthEdits = $derived(this.#mode === 'grown' ? this.#edits : emptyEdits);
-	readonly #manualSeed = $derived(
-		readEditedOccupancy(this.#rawSite.space, this.#preset.occupancy, this.#manualEdits)
-	);
-	readonly #placed = $derived(this.#session?.placed ?? this.#preset.placed);
-	readonly #bindings = $derived({
-		plan: this.#plan,
-		occupancy: this.#runner.bind(
-			this.#manualSeed,
-			this.#manualEdits.size ? undefined : [this.#rawSite, this.#preset]
-		),
-		edits: this.#runner.bind(this.#growthEdits),
-		placed: this.#runner.bind(this.#placed)
-	});
-	readonly #canonicalOccupied = $derived.by(() => {
-		const presetBodies =
-			this.#canonical &&
-			this.#rawSite === this.#presetSite &&
-			this.#rawSite.lattice.basementLevel === undefined &&
-			!this.#manualEdits.size
-				? this.#presetData?.bodies
-				: undefined;
-		return readCanonicalOccupied(
-			this.#rawSite,
-			this.#manualSeed,
-			this.#growthEdits,
-			this.#steps,
-			presetBodies,
-			this.#generated?.house.growth
-		);
-	});
 	readonly #liveRun = $derived.by(() => {
 		const generated = this.#generated;
-		if (this.effectiveDoc === generated?.doc && this.#generatedPreset && !this.#session)
-			return { ok: true as const, value: generated.house.run };
-		return this.#readRun(this.effectiveDoc);
+		const inputs = this.#liveInputs;
+		if (!inputs.ok) return inputs;
+		const run = this.#generatedRun;
+		if (
+			generated &&
+			run &&
+			inputs.value.generated &&
+			!inputs.value.session &&
+			readExecutionKey(this.effectiveDoc) === readExecutionKey(generated.doc)
+		)
+			return { ok: true as const, value: run };
+		return this.#readRun(this.effectiveDoc, this.parameters, inputs.value);
 	});
+	readonly #activeInputs = $derived(this.#liveRun.ok ? this.#liveInputs : this.#canonicalInputs);
+	readonly #input = $derived.by(() => {
+		if (!this.#activeInputs.ok) throw new RangeError(this.#activeInputs.message);
+		return this.#activeInputs.value;
+	});
+	readonly #addressedSite = $derived(this.#input.rawSite);
+	readonly site = $derived(readStudySite(this.#addressedSite, this.#plan.value, this.lattice));
 	readonly run = $derived.by(() => {
-		const evaluated = this.#liveRun.ok ? this.#liveRun : this.#readRun(this.canonicalDoc);
-		return evaluated.ok ? evaluated.value : undefined;
+		if (this.#liveRun.ok) return this.#liveRun.value;
+		const fallback = this.#readRun(this.canonicalDoc, this.parameters, this.#input);
+		if (fallback.ok) return fallback.value;
+		try {
+			const { manualSeed: occupancy, placed } = this.#input;
+			return readAddressedStudy(this.site, { occupancy, placed }, this.parameters);
+		} catch (error) {
+			if (!(error instanceof RangeError)) throw error;
+		}
 	});
 	/** The graph's actual occupancy also drives drawing, picking and placement. */
 	readonly current: StudySession = $derived({
-		...(this.#session?.selection ?? {}),
+		...(this.#input.session?.selection ?? {}),
 		state: {
-			occupancy: this.run?.occupancy ?? this.#manualSeed,
-			placed: this.run?.placed ?? this.#placed,
-			counter: this.#session?.counter ?? this.#preset.counter
+			occupancy: this.run?.occupancy ?? this.#input.manualSeed,
+			placed: this.run?.placed ?? this.#input.placed,
+			counter: this.#input.session?.counter ?? this.#input.preset.counter
 		}
 	});
-	readonly #occupancy = $derived(this.current.state.occupancy);
-	readonly #bodies = $derived(this.run?.bodies);
 	readonly geometry = $derived(
-		readStudyGeometry(this.site, this.#occupancy, this.#bodies, this.run?.foundations)
+		readStudyGeometry(
+			this.site,
+			this.run ?? { occupancy: this.current.state.occupancy, bodies: [], foundations: [] }
+		)
 	);
+
 	readonly diagnostics = $derived.by(() => {
-		if (!this.#liveSite.ok) return [readStudyDiagnostic(this.#liveSite)];
 		return this.#liveRun.ok ? [] : [readStudyDiagnostic(this.#liveRun)];
 	});
 
@@ -308,8 +195,9 @@ export class ModuleStudy {
 	/** The body drawn as selected: only one the reader picked or edited. The untouched study keeps
 	 * its calm model look, so the default target is not highlighted (#296). */
 	readonly markedBodyId = $derived.by(() => {
-		if (this.current.selected) return this.current.selected;
+		const { selected } = this.current;
 		const { bodies } = this.geometry;
+		if (selected && bodies.some(({ id }) => id === selected)) return selected;
 		return readPlacements(this.doc).findLast(({ body }) => bodies.some(({ id }) => id === body))
 			?.body;
 	});
@@ -346,14 +234,60 @@ export class ModuleStudy {
 		this.doc = this.readFrameDoc(change);
 	}
 
-	/** Whether the study evaluates this document over the current site and built state, as the
-	 * stage would after the edit. */
-	isValid(doc: GraphDoc): boolean {
+	#canonicalFor(doc: GraphDoc, parameters: StudyParameters) {
+		return doc === this.#initialDoc
+			? this.#initialDoc
+			: createStudyDoc(parameters, this.#generated?.house.growth);
+	}
+
+	#inputsFor(doc: GraphDoc, parameters: StudyParameters) {
+		return this.#readInputs({
+			doc,
+			parameters,
+			plan: this.#plan,
+			canonical: this.#canonicalFor(doc, parameters),
+			storeyCap: this.#capOf(parameters.lattice, parameters.basement ?? false),
+			house: this.#generatedPlan,
+			sessions: this.#sessions
+		});
+	}
+
+	#prepareChange(doc: GraphDoc) {
 		const effective = clampStudyStoreys(doc, this.#capOf);
-		return (
-			this.#runner.readSite(effective, this.#plan).ok &&
-			this.#runner.readRun(effective, this.#bindings).ok
-		);
+		const parameters = readStudyParameters(effective, initialParameters, choices);
+		const inputs = this.#inputsFor(effective, parameters);
+		const next = { doc, effective, parameters, inputs };
+		if (
+			!inputs.ok ||
+			!readPlacements(this.doc).length ||
+			readExecutionKey(effective) === readExecutionKey(this.effectiveDoc)
+		)
+			return next;
+		const prior = this.#liveInputs;
+		if (!prior.ok) return next;
+		const previous = this.#liveRun;
+		const before = previous.ok
+			? { ok: true as const, value: previous.value.occupancy }
+			: this.#runner.readOccupancy(this.effectiveDoc, prior.value.bindings);
+		const after = this.#runner.readOccupancy(effective, inputs.value.bindings);
+		if (!before.ok || !after.ok) return next;
+		const kept = pruneStudyPlacements(doc, this.doc, before.value, after.value);
+		return {
+			...next,
+			doc: kept,
+			effective: kept === doc ? effective : clampStudyStoreys(kept, this.#capOf)
+		};
+	}
+
+	/** Whether the candidate evaluates with the addressing and session it will commit. */
+	isValid(doc: GraphDoc): boolean {
+		const { effective, parameters, inputs } = this.#prepareChange(doc);
+		return inputs.ok && this.#readRun(effective, parameters, inputs.value).ok;
+	}
+
+	/** Commits graph edits, dropping existing placement edits only when their owners disappear. */
+	setDoc(doc: GraphDoc) {
+		this.doc = this.#prepareChange(doc).doc;
 	}
 
 	/** Moves one number setting from its current value toward the request and stops at the last
@@ -364,52 +298,47 @@ export class ModuleStudy {
 		const fits = (doc: GraphDoc) =>
 			this.isValid(this.system === 'frame' ? setStudyParameter(doc, 'system', 'stack') : doc);
 		if (this.diagnostics.length || fits(next)) {
-			this.doc = next;
+			this.setDoc(next);
 			return;
 		}
 		const value = limitNumberEdit(from, to, step, (candidate) => fits(build(candidate)));
-		if (value !== from) this.doc = build(value);
+		if (value !== from) this.setDoc(build(value));
 	}
 
-	#readRun(doc: GraphDoc) {
-		return this.#runner.readRun(doc, this.#bindings, () => {
-			if (!this.#canonical) return;
-			try {
-				const occupied = this.#canonicalOccupied;
-				if (!occupied) return;
-				return runOccupiedStudy(occupied, this.#placed, {
-					system: this.system,
-					suggestions: this.suggestions
-				});
-			} catch {
-				// The graph driver owns failure addresses and canonical fallback diagnostics.
-				return;
-			}
+	#readRun(doc: GraphDoc, parameters: StudyParameters, input: StudyInputs) {
+		return this.#runner.readRun(doc, input.bindings, {
+			canonical: input.canonical
+				? {
+						site: input.rawSite,
+						occupancy: input.manualSeed,
+						edits: input.growthEdits,
+						placed: input.placed,
+						presetBodies: input.presetBodies,
+						system: parameters.system,
+						suggestions: parameters.suggestions,
+						growth: {
+							branchStoreys: graphDefaults.growthBranchStoreys,
+							...this.#generated?.house.growth,
+							steps: parameters.steps
+						}
+					}
+				: undefined
 		});
 	}
 
 	setSession({ state, ...selection }: StudySession) {
-		const sessions = this.#sessions?.key === this.#sessionKey ? this.#sessions : {};
+		const { sessionKey: key, mode, session, edits, rawSite } = this.#input;
+		const sessions = this.#sessions?.key === key ? this.#sessions : {};
 		const previous = this.current.state;
-		if (state.occupancy !== previous.occupancy) {
-			const owners = [...state.occupancy.values()];
-			const placements = readPlacements(this.doc);
-			const kept = placements.filter(({ body }) => owners.includes(body));
-			if (kept.length !== placements.length)
-				this.doc = createBodyPlacementDoc(this.doc, kept, usedFrames(readFrames(this.doc), kept));
-		}
+		if (state.occupancy !== previous.occupancy)
+			this.doc = pruneStudyPlacements(this.doc, this.doc, previous.occupancy, state.occupancy);
 		this.#sessions = {
 			...sessions,
-			key: this.#sessionKey,
-			[this.#mode]: {
+			key,
+			[mode]: {
 				selection,
-				edits: recordStudyEdits(
-					this.#edits,
-					previous.occupancy,
-					state.occupancy,
-					this.#rawSite.space
-				),
-				placed: state.placed === previous.placed ? this.#session?.placed : state.placed,
+				edits: recordStudyEdits(edits, previous.occupancy, state.occupancy, rawSite.space),
+				placed: state.placed === previous.placed ? session?.placed : state.placed,
 				counter: state.counter
 			}
 		};
@@ -423,7 +352,7 @@ export class ModuleStudy {
 		if (
 			this.#generated?.doc === this.doc &&
 			this.appliedSeed === readHouseSeed(seed) &&
-			!this.#session
+			!this.#input.session
 		)
 			return;
 		const house = generateStudyHouse(seed);
@@ -446,9 +375,10 @@ export class ModuleStudy {
 	}
 
 	reset() {
+		const { sessionKey, mode } = this.#input;
 		this.doc = createBodyPlacementDoc(this.doc, []);
-		if (this.#sessions?.key !== this.#sessionKey) return;
-		this.#sessions = { ...this.#sessions, [this.#mode]: undefined };
+		if (this.#sessions?.key === sessionKey)
+			this.#sessions = { ...this.#sessions, [mode]: undefined };
 	}
 
 	#clearGeneratedPlan() {
@@ -478,19 +408,19 @@ export class ModuleStudy {
 	}
 
 	setParameter<K extends keyof StudyParameters>(key: K, value: StudyParameters[K]) {
-		this.doc = setStudyParameter(this.doc, key, value);
+		this.setDoc(setStudyParameter(this.doc, key, value));
 	}
 
 	/** The one height control: sets the address space and, while the tower grows, its growth. */
 	setStoreys(value: number) {
 		const storeys = Math.min(value, this.storeyCap);
 		const doc = setStudyParameter(this.doc, 'storeys', storeys);
-		this.doc = this.parameters.steps > 0 ? setStudyParameter(doc, 'steps', storeys) : doc;
+		const { storeys: previous, steps } = this.parameters;
+		this.setDoc(steps > 0 && storeys !== previous ? setStudyParameter(doc, 'steps', storeys) : doc);
 	}
 
 	/** Grows the tower up to the current height, or returns to the manual preset. */
 	setGrowth(grow: boolean) {
-		this.doc = createBodyPlacementDoc(this.doc, []);
 		this.setParameter('steps', grow ? this.parameters.storeys : 0);
 	}
 

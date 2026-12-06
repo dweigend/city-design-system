@@ -85,21 +85,13 @@
 		<LabStudy scene={lab} />
 	{/key}
 {:else if shellStudy === 'study' || shellStudy === 'tile'}
-	{#key page.url.search}
-		<ShellStudy seed={frameSeed} params={shellParams} tile={shellStudy === 'tile'} />
-	{/key}
+	<ShellStudy seed={frameSeed} params={shellParams} tile={shellStudy === 'tile'} />
 {:else if pierceStudy === 'study' || pierceStudy === 'tile'}
-	{#key page.url.search}
-		<PierceStudy seed={frameSeed} params={pierceParams} tile={pierceStudy === 'tile'} />
-	{/key}
+	<PierceStudy seed={frameSeed} params={pierceParams} tile={pierceStudy === 'tile'} />
 {:else if spanStudy === 'study' || spanStudy === 'tile'}
-	{#key page.url.search}
-		<SpanStudy seed={frameSeed} params={spanParams} tile={spanStudy === 'tile'} />
-	{/key}
+	<SpanStudy seed={frameSeed} params={spanParams} tile={spanStudy === 'tile'} />
 {:else if sinkStudy === 'study' || sinkStudy === 'tile'}
-	{#key page.url.search}
-		<SinkStudy seed={frameSeed} params={sinkParams} tile={sinkStudy === 'tile'} />
-	{/key}
+	<SinkStudy seed={frameSeed} params={sinkParams} tile={sinkStudy === 'tile'} />
 {:else if frameRule}
 	<FrameStudy seed={frameSeed} rule={frameRule} />
 {:else if specimen}

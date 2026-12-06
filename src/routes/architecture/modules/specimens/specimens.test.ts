@@ -103,4 +103,22 @@ describe('study specimens', () => {
 		});
 		expect(evaluate(doc).ok).toBe(true);
 	});
+
+	test('moving a specimen graph node preserves the evaluated run and site references', () => {
+		const { doc, evaluate } = prepareSpecimen(studySpecimens[0]);
+		const before = evaluate(doc);
+		expect(before.ok).toBe(true);
+		const moved = {
+			...doc,
+			nodes: doc.nodes.map((node, index) =>
+				index === 0 ? { ...node, position: { x: 42, y: 84 } } : node
+			)
+		};
+		const after = evaluate(moved);
+		expect(after.ok).toBe(true);
+		if (before.ok && after.ok) {
+			expect(after.value).toBe(before.value);
+			expect(after.value.site).toBe(before.value.site);
+		}
+	});
 });

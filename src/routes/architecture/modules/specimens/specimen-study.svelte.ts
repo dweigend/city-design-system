@@ -92,18 +92,17 @@ export class SpecimenStudy {
 	readonly plinth = $derived(this.#stair.plinth === true);
 	readonly rail = $derived(this.#stair.rail === true);
 
-	readonly #view: StudyView = { system: 'stack', suggestions: false, guide: false };
+	readonly #view: StudyView = { system: 'stack', guide: false };
 	readonly drawables = $derived.by((): Drawable[] => {
 		const run = this.run;
 		if (!run) return [];
-		const { site, occupancy, placed } = run;
+		const { site } = run;
 		const geometry = {
-			...readStudyGeometry(site, occupancy, undefined, run.foundations),
+			...readStudyGeometry(site, run),
 			growth: []
 		};
-		const state = { occupancy, placed, counter: 1 };
 		const view = { ...this.#view, system: this.specimen.system };
-		const parts = projectStudy(site, state, view, run, geometry);
+		const parts = projectStudy(site, run, view, geometry);
 		const { massSlots } = this.specimen;
 		return [
 			...(massSlots ? projectSpecimenMassing(parts, geometry.bodies, massSlots, run.docks) : parts),

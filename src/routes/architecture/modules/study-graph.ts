@@ -9,7 +9,9 @@ import {
 	type GrowthParameters
 } from '../../../lib/world/architecture-graph';
 import {
+	architectureStudyRegistry,
 	createEditedNode,
+	readUpstreamDoc,
 	readNodeParameters as readCatalogParameters
 } from '../../../lib/world/architecture-studies';
 import { studySizing } from './study-site';
@@ -100,17 +102,29 @@ const parameterOutputs = Object.freeze({
 	system: 'layout'
 } as const);
 
-/** The node the sidebar shows for a setting: the one that feeds the study output the setting
- * shapes, or else the first node of the owning operation. */
+/** The operation feeding the result that a sidebar setting controls. */
 export function readPrimaryNode(doc: GraphDoc, key: keyof StudyParameters) {
 	const op = parameterOps[key];
-	const fed = doc.outputs[parameterOutputs[key]]?.node;
-	const source =
-		key === 'steps' && doc.nodes.find(({ id }) => id === fed)?.op === 'occupied-site'
-			? doc.edges.find(({ to }) => to.node === fed && to.port === 'occupancy')?.from.node
-			: fed;
-	const feeding = doc.nodes.find((node) => node.id === source && node.op === op);
-	return feeding ?? doc.nodes.find((node) => node.op === op);
+	const upstream = readUpstreamDoc(doc, parameterOutputs[key]);
+	if (!upstream) return undefined;
+	const fed = upstream.outputs[parameterOutputs[key]].node;
+	const direct = upstream.nodes.find((node) => node.id === fed && node.op === op);
+	if (direct || key !== 'steps') return direct;
+	const source = upstream.edges.find(({ to }) => to.node === fed && to.port === 'occupancy')?.from;
+	return upstream.nodes.find((node) => node.id === source?.node && node.op === op);
+}
+
+/** Whether every required input of an operation has a writer in the document. */
+export function hasStudyInputs(doc: GraphDoc, node: GraphNode): boolean {
+	const specs = architectureStudyRegistry.get(node.op)?.portSpecs?.inputs ?? [];
+	const wired = ({ node: target, port }: { node: string; port: string }, name: string) =>
+		target === node.id && port === name;
+	return specs.every(
+		(spec) =>
+			('optional' in spec && spec.optional === true) ||
+			doc.edges.some(({ to }) => wired(to, spec.name)) ||
+			doc.inputs?.some(({ to }) => wired(to, spec.name))
+	);
 }
 
 /** Resets the generated growth settings when the plan addresses change. */
@@ -143,7 +157,9 @@ export function readStudyParameters(
 	const system = readSetting(doc, 'system');
 	return {
 		storeys: readNumber('storeys', readSetting(doc, 'storeys'), fallback.storeys),
-		steps: readNumber('steps', readSetting(doc, 'steps'), fallback.steps),
+		steps: readPrimaryNode(doc, 'steps')
+			? readNumber('steps', readSetting(doc, 'steps'), fallback.steps)
+			: 0,
 		lattice: choices.lattices.includes(lattice as string)
 			? (lattice as AddressLatticeVariant)
 			: fallback.lattice,

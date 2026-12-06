@@ -39,7 +39,9 @@ export {
 	/** Routes loads on a member graph. */
 	gravityOp,
 	/** Ordered registry of the seven architecture operations. */
-	architectureGraph
+	architectureGraph,
+	/** Foundational architecture operations, in registry order. */
+	architectureBaseOps
 } from './operations';
 
 export type {
@@ -56,6 +58,8 @@ export type {
 export {
 	/** Registry for validation and execution of the canonical architecture pipeline. */
 	architecturePipelineRegistry,
+	/** Additional pipeline and body operations, in registry order. */
+	architecturePipelineOps,
 	/** Wires plan, occupancy and placements through addressing, connections, bearings and gravity. */
 	createArchitecturePipelineDoc,
 	/** Creates an architecture evaluator with a caller-owned cache and checkpoint driver. */

@@ -15,10 +15,10 @@ import {
 	architectureStudyRegistry,
 	createArchitectureNode,
 	readNodeDescription,
-	readNodeLabel
+	readNodeLabel,
+	readLiveNodes
 } from '../../../lib/world/architecture-studies';
-import { setEditorParameter } from './study-graph';
-import { readLiveNodes } from './study-runner';
+import { hasStudyInputs, setEditorParameter } from './study-graph';
 
 // Every editor ID carries the namespace of what it stands for, so no document ID can collide
 // with an external input or its binding, and every callback translates back without guessing.
@@ -227,6 +227,8 @@ export function readEditorGraph(
 	const declared = doc.inputs ?? [];
 	const inputIds = [...new Set([...inputs.map(({ id }) => id), ...declared.map(({ id }) => id)])];
 	const kindOf = new Map(inputs.map(({ id, kind }) => [id, kind]));
+	const live = readLiveNodes(doc);
+	const liveInputs = new Set(declared.filter(({ to }) => live.has(to.node)).map(({ id }) => id));
 	const inputNodes = inputIds.map((id): GraphEditorNode => {
 		const kind = kindOf.get(id) ?? declared.find((input) => input.id === id)?.kind;
 		return {
@@ -237,10 +239,9 @@ export function readEditorGraph(
 			position: readOwnRecord(inputPositions, id),
 			inputs: [],
 			outputs: [{ name: 'value', kind }],
-			parameters: describe.input(id)
+			parameters: liveInputs.has(id) ? describe.input(id) : []
 		};
 	});
-	const live = readLiveNodes(doc);
 	const opNodes = doc.nodes.map((node): GraphEditorNode => ({
 		id: opNodeId(node.id),
 		label: readNodeLabel(node),
@@ -248,7 +249,7 @@ export function readEditorGraph(
 		op: node.op,
 		position: node.position,
 		...readPorts(doc, node),
-		parameters: describe.node(node),
+		parameters: live.has(node.id) && hasStudyInputs(doc, node) ? describe.node(node) : [],
 		...(!live.has(node.id) && { idle: true })
 	}));
 	const bindings = declared.map(({ id, to }) => ({

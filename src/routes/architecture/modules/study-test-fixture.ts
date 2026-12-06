@@ -3,7 +3,7 @@ import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import { createExample } from './example';
 import { projectStudy } from './projection';
 import { createStudyDoc, type StudyParameters } from './study-graph';
-import { createStudyRunner } from './study-runner';
+import { createStudyRunner } from '../../../lib/world/architecture-studies';
 import { createStudyPlan, readStudySite } from './study-site';
 
 export const parameters: StudyParameters = {
@@ -49,9 +49,8 @@ export function readStudy(doc: GraphDoc, fallback = canonical, { growth = false 
 		liveRun,
 		run,
 		draw: () => {
-			if (!run.ok) return projectStudy(site, state, view);
-			const { occupancy, placed } = run.value;
-			return projectStudy(site, { ...state, occupancy, placed }, view, run.value);
+			if (!run.ok) throw new Error(run.message);
+			return projectStudy(site, run.value, view);
 		}
 	};
 }

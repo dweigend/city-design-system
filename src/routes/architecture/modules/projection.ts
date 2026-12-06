@@ -1,4 +1,3 @@
-import type { Part } from '../../../lib/core/object';
 import type { FacePatch } from '../../../lib/domain/address-space';
 import { encodePair } from '../../../lib/core/ref';
 import { latticeVariants } from '../../../lib/domain/city-volume';
@@ -14,40 +13,27 @@ import {
 	projectSpatialModuleGrowth
 } from '../../../lib/scene/architecture-projection';
 import type { Drawable } from '../../../lib/scene/surface';
-import type { StudyState } from './example';
 import {
 	readBodyPatches,
 	readFacing,
 	readGrowthCells,
 	readPortIndex,
-	readModuleBodies,
 	readPortKey,
 	type BodyPatch,
 	type ModuleBody,
 	type Occupancy,
 	type PortRef
 } from '../../../lib/domain/module-body';
-import { readStudyConnections } from './study-connections';
 import { createStudyObject, seatStudyBodies } from './parts';
 import type { Site } from './study-site';
 import { required } from '../../../lib/core/invariant';
-import {
-	architectureGraph,
-	readFoundations,
-	type BearResult,
-	type BodyModelGeometry
-} from '../../../lib/world/architecture-graph';
-import type { ConnectionSpec, FittedConnection } from '../../../lib/domain/module-connection';
-import type { GravityResult } from '../../../lib/domain/structure';
+import type { StudyResult } from '../../../lib/world/architecture-studies';
+import type { FittedConnection } from '../../../lib/domain/module-connection';
 import { readUnsupportedModules } from '../../../lib/world/architecture-structure';
-
-const bear = required(architectureGraph.get('bear'), 'bear operation');
-const routeGravity = required(architectureGraph.get('gravity'), 'gravity operation');
 
 /** Display choices of the study. */
 export type StudyView = Readonly<{
 	system: string;
-	suggestions: boolean;
 	guide: boolean;
 	generated?: boolean;
 	/** The connect tool is active: suggested passages show as well. */
@@ -57,18 +43,6 @@ export type StudyView = Readonly<{
 	selected?: string;
 	picked?: PortRef;
 	rejected?: PortRef;
-}>;
-
-/** Connections, bearings and gravity of the built state, as the architecture pipeline returns them. */
-export type StudyRun = Readonly<{
-	connections: readonly FittedConnection[];
-	foundations?: readonly Part[];
-	layout: BearResult['layout'];
-	graph: BearResult['graph'];
-	loads: BearResult['loads'];
-	gravity: GravityResult;
-	/** Published body geometry, present once the graph places, shells, cuts or spans bodies. */
-	geometry?: BodyModelGeometry;
 }>;
 
 function spatialLattice(site: Site) {
@@ -83,27 +57,10 @@ function readStudyGrowth(site: Site, occupancy: Occupancy) {
 	);
 }
 
-/** Runs the connect, bear and gravity operations of the canonical wiring. */
-export function runStudy(
-	connectionSite: Parameters<typeof bear.run>[0]['site'],
-	state: Pick<StudyState, 'placed'>,
-	view: Pick<StudyView, 'suggestions' | 'system'>
-): StudyRun & { placed: readonly ConnectionSpec[]; foundations: BearResult['foundations'] } {
-	const { connections, placed } = readStudyConnections(
-		{ site: connectionSite, placed: state.placed },
-		view.suggestions
-	);
-	const bearing = bear.run({ site: connectionSite, connections }, { system: view.system });
-	if (!bearing.ok) throw new RangeError(bearing.message);
-	return { connections, placed, ...bearing.value, gravity: routeGravity.run(bearing.value).value };
-}
-
 /** Site and occupancy determine the pick and projection geometry. */
 export function readStudyGeometry(
 	site: Site,
-	occupancy: Occupancy,
-	bodies: readonly ModuleBody[] = readModuleBodies(site, occupancy),
-	foundations: readonly Part[] = readFoundations(site, occupancy)
+	{ occupancy, bodies, foundations }: Pick<StudyResult, 'occupancy' | 'bodies' | 'foundations'>
 ) {
 	return {
 		bodies: seatStudyBodies(bodies, foundations, site.lattice),
@@ -114,35 +71,25 @@ export function readStudyGeometry(
 
 type StudyGeometry = ReturnType<typeof readStudyGeometry>;
 
-/** Everything derived from the site and the built state in one pass: bodies, growth cells,
- * connections and the load path of the chosen system. A graph run supplies the connections,
- * bearings and gravity; without one, the same operations run directly. */
+/** Assembles pick and drawing data from a resolved study and its display site. */
 export function readStudy(
 	site: Site,
-	state: StudyState,
+	run: StudyResult,
 	view: StudyView,
-	run?: StudyRun,
-	geometry?: StudyGeometry
+	drawing = readStudyGeometry(site, run)
 ) {
-	const { occupancy } = state;
-	const bodiesForStructure = geometry?.bodies ?? readModuleBodies(site, occupancy);
-	const connectionSite = { site, occupancy, bodies: bodiesForStructure };
-	const { connections, layout, graph, loads, gravity, foundations } =
-		run ?? runStudy(connectionSite, state, view);
-	const drawing = geometry ?? readStudyGeometry(site, occupancy, bodiesForStructure, foundations);
-	const loadPath = {
-		system: view.system,
-		graph,
-		loads,
-		gravity,
-		unsupported: readUnsupportedModules(layout, occupancy, gravity)
-	};
+	const { occupancy, bodies, connections, layout, graph, loads, gravity } = run;
 	return {
 		...drawing,
-		foundations: foundations ?? drawing.foundations,
 		connections,
-		connectionSite,
-		loadPath
+		connectionSite: { site, occupancy, bodies },
+		loadPath: {
+			system: view.system,
+			graph,
+			loads,
+			gravity,
+			unsupported: readUnsupportedModules(layout, occupancy, gravity)
+		}
 	};
 }
 
@@ -237,7 +184,7 @@ function readShownConnections(connections: readonly FittedConnection[], view: St
  * supports, span landings, reveals and collars. A carved body's mesh already has its
  * insertion pocket walls. Span landing pockets are carried separately by the graph. */
 export function projectStudyAttachments(
-	{ geometry }: Pick<StudyRun, 'geometry'> = {},
+	{ geometry }: Pick<StudyResult, 'geometry'> = {},
 	bodies: readonly ModuleBody[] = []
 ): Drawable[] {
 	if (!geometry) return [];
@@ -292,12 +239,11 @@ function projectAddressEnvelope(
  * markers and, when switched on, the grid guide. */
 export function projectStudy(
 	site: Site,
-	state: StudyState,
+	run: StudyResult,
 	view: StudyView,
-	run?: StudyRun,
 	geometry?: StudyGeometry
 ): Drawable[] {
-	const study = readStudy(site, state, view, run, geometry);
+	const study = readStudy(site, run, view, geometry);
 	const spatial = spatialLattice(site);
 	const outlineGrowth = spatial || view.generated;
 	const ports = view.picked || view.rejected ? readPortIndex(study.bodies) : undefined;
@@ -323,7 +269,7 @@ export function projectStudy(
 		...projectStudyAttachments(run, study.bodies)
 	];
 	if (outlineGrowth) {
-		const growth = readGrowthOutline(study.growth, state.occupancy);
+		const growth = readGrowthOutline(study.growth, run.occupancy);
 		if (growth.length) parts.push(projectSpatialModuleGrowth(growth));
 	}
 	if (!view.guide) {

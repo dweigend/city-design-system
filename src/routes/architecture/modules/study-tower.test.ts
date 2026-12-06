@@ -1,3 +1,4 @@
+import { readAddressedStudy } from '../../../lib/world/architecture-studies';
 import { graphDefaults } from '$lib/world/architecture-graph';
 import { expect, test } from 'bun:test';
 import { defaults } from '../../../config/module-study';
@@ -10,7 +11,7 @@ import { clampStudyStoreys, readStoreyCap, type StoreyCap } from './study-height
 import { createExample } from './example';
 import { projectStudy, readStudy, readStudyGeometry } from './projection';
 import { readStudyFocus } from './study-camera';
-import { createStudyRunner } from './study-runner';
+import { createStudyRunner } from '../../../lib/world/architecture-studies';
 import { createSite, createStudyPlan, studySizing } from './study-site';
 
 const cells = (grid: string, lattice: 'bcc' | 'box', storeys: number, basement = false) => {
@@ -94,7 +95,18 @@ test('an imported sizing height is clamped like a storeys parameter', () => {
 test('the camera frames bodies, lattice cells and plinth, not the carrier plot (#221, #271)', () => {
 	const site = createSite('hex', 'box');
 	const [first, second] = site.space.cells;
-	const geometry = readStudyGeometry(site, new Map([[first.id, 'm1']]).set(second.id, 'm1'));
+	const { occupancy, bodies, foundations } = readAddressedStudy(
+		site,
+		{
+			occupancy: new Map([
+				[first.id, 'm1'],
+				[second.id, 'm1']
+			]),
+			placed: []
+		},
+		settings
+	);
+	const geometry = readStudyGeometry(site, { occupancy, bodies, foundations });
 	const focus = required(readStudyFocus(site, geometry), 'focus');
 	const plot = site.parcels.flatMap(({ corners }) => corners.map(({ position }) => position[0]));
 	const plotWidth = Math.max(...plot) - Math.min(...plot);
@@ -112,7 +124,12 @@ test('the camera frames bodies, lattice cells and plinth, not the carrier plot (
 		expect(z).toBeLessThan(focus.max[2]);
 	}
 	expect(focus.min[2]).toBeLessThan(site.lattice.datumZ);
-	expect(readStudyFocus(site, readStudyGeometry(site, new Map()))).toBeUndefined();
+	expect(
+		readStudyFocus(
+			site,
+			readStudyGeometry(site, { occupancy: new Map(), bodies: [], foundations: [] })
+		)
+	).toBeUndefined();
 });
 
 test('storey beams on a flat shaft are hairlines; the roof rim stays primary (FORM-6, MAT-6)', () => {
@@ -148,7 +165,9 @@ test('a load joint split into FCC face fragments shows one collar, not a dashed 
 	const site = createSite('frontage-strip', 'fcc');
 	const state = createExample(site);
 	const view = { system: 'frame', suggestions: true, guide: false } as const;
-	const loads = readStudy(site, state, view).connections.filter(({ fit }) => fit.role === 'load');
+	const loads = readStudy(site, readAddressedStudy(site, state, view), view).connections.filter(
+		({ fit }) => fit.role === 'load'
+	);
 	const joints = new Set(
 		loads.map(({ spec }) =>
 			spec.ends
@@ -159,8 +178,10 @@ test('a load joint split into FCC face fragments shows one collar, not a dashed 
 	);
 	expect(loads.length).toBeGreaterThan(joints.size);
 	const collars = (connecting: boolean) =>
-		projectStudy(site, state, { ...view, connecting }).filter(({ id }) => id.startsWith('collar/'));
-	const passages = readStudy(site, state, view).connections.filter(
+		projectStudy(site, readAddressedStudy(site, state, view), { ...view, connecting }).filter(
+			({ id }) => id.startsWith('collar/')
+		);
+	const passages = readStudy(site, readAddressedStudy(site, state, view), view).connections.filter(
 		({ spec, fit }) => spec.source === 'suggested' && fit.role !== 'load'
 	);
 	expect(passages.length).toBeGreaterThan(0);

@@ -1,3 +1,4 @@
+import { readAddressedStudy } from '../../../lib/world/architecture-studies';
 import { expect, test } from 'bun:test';
 import { defaultPlanGrid } from '../../../config/module-study';
 import { latticeVariants } from '../../../lib/domain/city-volume';
@@ -15,7 +16,7 @@ test.each(spatial)(
 	'%s keeps opaque bodies, stroke-only structural members and an exterior guide',
 	(lattice) => {
 		const site = createSite(defaultPlanGrid, lattice);
-		const parts = projectStudy(site, createExample(site), view);
+		const parts = projectStudy(site, readAddressedStudy(site, createExample(site), view), view);
 		const frame = parts.filter(({ id }) => id.startsWith('structure/'));
 		expect(frame.length).toBeGreaterThan(0);
 		expect(
@@ -34,7 +35,7 @@ test.each(spatial)(
 
 test('the box study keeps the original frame and full guide', () => {
 	const site = createSite(defaultPlanGrid, 'box');
-	const parts = projectStudy(site, createExample(site), view);
+	const parts = projectStudy(site, readAddressedStudy(site, createExample(site), view), view);
 	expect(
 		parts.some(
 			({ id, shape }) =>

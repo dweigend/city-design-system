@@ -14,12 +14,8 @@ import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode, ResolvedBodySpan } from './body-model';
 import { readSpanLandings } from './span-landings';
 import type { BodyState } from './body-placement';
-import {
-	createSpanSeat,
-	readCantileverRatio,
-	resolveSpanSupport,
-	type ResolvedSpanSupport
-} from './span-supports';
+import { readCantileverRatio } from './span-supports';
+import { readSpanSeats } from './span-seats';
 
 type Params = Extract<BodyModelNode, { op: 'body-span' }>['params'];
 type Launch = Readonly<{
@@ -52,18 +48,14 @@ function readRun({ state, site }: Launch, params: Params, pair: PortPair, owner:
 	const occupied = [...materials, ...readAttachedMaterials(state)];
 	const span = buildBodySpan(pair, params, occupied);
 	if (typeof span === 'string') return span;
-	const supports: ResolvedSpanSupport[] = [];
-	for (const [i, seat] of span.seats.entries()) {
-		const id = `${span.id}/support/${i}`;
-		const support = resolveSpanSupport(
-			id,
-			createSpanSeat(span.id, id, pair[0].role.cell, seat),
-			{ ...site, bodies: state.bodies },
-			[...occupied, ...span.material, ...supports.map(({ material }) => material)]
-		);
-		if (typeof support === 'string') return support;
-		supports.push(support);
-	}
+	const supports = readSpanSeats(
+		span,
+		pair,
+		params.mode,
+		{ ...site, bodies: state.bodies },
+		occupied
+	);
+	if (typeof supports === 'string') return supports;
 	const ratio = readCantileverRatio(
 		span.along,
 		span.material.flatMap(({ facesM }) => facesM.flat()),
@@ -189,7 +181,7 @@ export const bodySpanOp = {
 			writes: Array.isArray(ends) ? bodyKeys(...ends.map((end) => end?.module)) : 'all'
 		};
 	},
-	version: '6',
+	version: '7',
 	ports: { inputs: ['state', 'site', 'span'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [

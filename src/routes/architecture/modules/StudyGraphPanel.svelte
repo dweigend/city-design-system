@@ -43,7 +43,7 @@
 			storeyCap={study.storeyCap}
 			validate={(next: GraphDoc) => study.isValid(next)}
 			{portalTo}
-			onDoc={(next: GraphDoc) => (study.doc = next)}
+			onDoc={(next: GraphDoc) => study.setDoc(next)}
 		/>
 	{:catch}
 		{@render graphStatus('Could not load the graph editor.')}

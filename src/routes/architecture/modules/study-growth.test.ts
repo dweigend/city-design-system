@@ -12,7 +12,7 @@ import {
 import { readUnsupportedModules } from '../../../lib/world/architecture-structure';
 import { recordStudyEdits } from './study-edits';
 import { createStudyDoc, readStudyParameters, setStudyParameter } from './study-graph';
-import { createStudyRunner } from './study-runner';
+import { createStudyRunner } from '../../../lib/world/architecture-studies';
 import { createStudyPlan, studySizing } from './study-site';
 import { roundTrip, studyBindings } from './study-test-fixture';
 

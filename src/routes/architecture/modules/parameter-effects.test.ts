@@ -1,3 +1,4 @@
+import { readLoopAreaVector } from '../../../lib/core/geometry';
 import { graphDefaults } from '$lib/world/architecture-graph';
 import { describe, expect, test } from 'bun:test';
 import { study as frameAcceptance } from '../../../../scripts/config/local-frame-acceptance';
@@ -19,6 +20,7 @@ import {
 	type ModuleBody
 } from '../../../lib/domain/module-body';
 import { spanReach } from '../../../lib/domain/module-connection';
+import { spanStudyReach } from './span-study';
 import { structuralSystems } from '../../../lib/world/architecture-structure';
 import {
 	createEditedStudyPlacementDoc,
@@ -43,7 +45,7 @@ import { opNodeId } from './study-editor';
 import { createStudyDoc, readNodeParameters, setStudyParameter } from './study-graph';
 import { readStoreyCap } from './study-height';
 import { applyLimitedChange, limitNumberEdit } from './study-limits';
-import { createStudyRunner } from './study-runner';
+import { createStudyRunner } from '../../../lib/world/architecture-studies';
 import { readStudySite } from './study-site';
 import { createFrameEditDoc, createShapeEditDoc, readDefaultBody } from './study-target';
 import { plan, studyBindings } from './study-test-fixture';
@@ -79,10 +81,9 @@ function readModuleStudy(doc: GraphDoc, view: Partial<StudyView> = {}) {
 	const bindings = studyBindings(runner, state);
 	const run = runner.readRun(doc, bindings);
 	if (!run.ok) return { ok: false as const, message: run.message };
-	const { occupancy, placed } = run.value;
-	const geometry = readStudyGeometry(site, occupancy, run.value.bodies, run.value.foundations);
-	const studyView: StudyView = { system, suggestions: true, guide: false, envelope: true, ...view };
-	const drawables = projectStudy(site, { ...state, occupancy, placed }, studyView, run.value, {
+	const geometry = readStudyGeometry(site, run.value);
+	const studyView: StudyView = { system, guide: false, envelope: true, ...view };
+	const drawables = projectStudy(site, run.value, studyView, {
 		...geometry
 	});
 	return { ok: true as const, site, run: run.value, geometry, drawables };
@@ -368,7 +369,7 @@ const sweeps: readonly Sweep[] = [
 	{
 		label: 'Span · Maximum reach',
 		seed: spanAcceptance.spanChangeSeed,
-		values: [spanReach.min, spanStudyDefaults.spanStudyReachDefaultM, spanReach.max],
+		values: [spanStudyReach.min, spanStudyDefaults.spanStudyReachDefaultM, spanReach.max],
 		read: (seed, maxSpanM) => readSpanStudy(seed, { maxSpanM }).geometry
 	},
 	...(['offsetM', 'facets', 'rimM'] as const).map((key): Sweep => ({
@@ -418,16 +419,21 @@ describe('the body study sidebars', () => {
 		sweepMs
 	);
 
-	test('the pierce camera faces a piercing guest', () => {
-		const { guests } = readPierceStudy(pierceAcceptance.pierceChangeSeed, { core: 'tower' });
-		const bearing = readPierceBearing(guests);
-		expect(
-			guests.some(
-				({ pierces, face: { normal } }) =>
-					pierces && normal[0] * Math.sin(bearing) - normal[1] * Math.cos(bearing) > 0
-			)
-		).toBe(true);
-	});
+	test.each(['flat', 'group', 'tower'] as const)(
+		'the pierce camera faces a %s shell exit',
+		(core) => {
+			const { geometry } = readPierceStudy(pierceAcceptance.pierceChangeSeed, { core });
+			const bearing = readPierceBearing(geometry);
+			const seen = (angle: number) =>
+				geometry.openings.filter(({ kind, rimM }) => {
+					const [nx, ny] = readLoopAreaVector(rimM);
+					return kind === 'pierce' && nx * Math.sin(angle) - ny * Math.cos(angle) > 0;
+				}).length;
+			expect(seen(bearing)).toBeGreaterThan(0);
+			for (const offset of [Math.PI / 2, Math.PI, (3 * Math.PI) / 2])
+				expect(seen(bearing)).toBeGreaterThanOrEqual(seen(bearing + offset));
+		}
+	);
 
 	test(
 		'the frame study offers its rule and every rule moves the frames',

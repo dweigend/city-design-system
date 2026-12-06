@@ -1,10 +1,19 @@
 import { expect, test } from 'bun:test';
 import { study } from '../../../../scripts/config/span-acceptance';
-import { hasSpanPortFit, spanStock } from '../../../lib/domain/module-connection';
+import { hasSpanPortFit, spanReach, spanStock } from '../../../lib/domain/module-connection';
 import { readPortKey, readPortRef } from '../../../lib/domain/module-body';
+import type { GraphDoc } from '../../../lib/core/dataflow';
+import { createEditedNode, createStudyRunner } from '../../../lib/world/architecture-studies';
 import { createArchitecturePipelineDoc } from '../../../lib/world/architecture-graph';
 import { readVariantAcceptance } from '../../../lib/world/variant-acceptance';
-import { defaultSpanMode, generate, readSpanStudy, type SpanStudyParams } from './span-study';
+import {
+	defaultSpanMode,
+	generate,
+	readSpanStudy,
+	spanStudyReach,
+	createSpanModeDoc,
+	type SpanStudyParams
+} from './span-study';
 
 const seed = study.spanChangeSeed;
 
@@ -108,4 +117,98 @@ test('the eight seeds change the ensemble and pass the world-space acceptance ch
 	});
 	expect(report.variants.flatMap(({ failures }) => failures)).toEqual([]);
 	expect(report.coherent).toBe(study.spanSeeds.length);
+});
+
+test('the shortest supported deck bears on the landing walls and keeps the bay below clear', () => {
+	const { geometry, bearing, gravity, addressed } = readSpanStudy(seed, {
+		maxSpanM: spanStudyReach.min
+	});
+	const brackets = geometry.links.filter(({ role }) => role === 'support');
+	expect(brackets).toHaveLength(2);
+	expect(geometry.links.find(({ role }) => role === 'deck')).toBeDefined();
+	const ports = new Map(geometry.ports.map((port) => [readPortKey(readPortRef(port)), port]));
+	for (const {
+		id,
+		ends: [, lower],
+		contactsM: [top, bottom]
+	} of brackets) {
+		expect(['west', 'east']).toContain(lower.module);
+		expect(ports.get(readPortKey(lower))?.frame.origin).toEqual(bottom);
+		expect(bottom[2]).toBeGreaterThan(addressed.lattice.datumZ);
+		expect(top[2]).toBeGreaterThan(bottom[2]);
+		expect(bearing.graph.joints.find(({ id: joint }) => joint === `${id}/foot`)?.support).toBe(
+			'free'
+		);
+		expect(gravity.members.find(({ id: member }) => member === id)?.verticalKN).toBe(
+			spanStock.supportLoadKN
+		);
+	}
+	expect(gravity.unsupported).toEqual([]);
+	expect(gravity.balanced).toBe(true);
+	const off = readSpanStudy(seed, { maxSpanM: spanStudyReach.min, mode: 'off' });
+	expect(gravity.appliedKN - off.gravity.appliedKN).toBeCloseTo(2 * spanStock.supportLoadKN);
+	const { report } = readVariantAcceptance({
+		generate,
+		seeds: [seed],
+		paramChanges: [{ label: 'Minimum reach', params: { maxSpanM: spanStudyReach.min } }]
+	});
+	expect(report.variants.flatMap(({ failures }) => failures)).toEqual([]);
+});
+
+test.each(['deck', 'tube', 'stair'] as const)('minimum %s reach fits the seeded wings', (mode) => {
+	for (const seed of [11, 19, 23, 24, 38, 42, 46]) {
+		const { geometry, maxSpanM } = readSpanStudy(seed, { mode, maxSpanM: spanReach.min });
+		expect(maxSpanM).toBe(spanStudyReach.min);
+		expect(geometry.links.some(({ role }) => role === mode)).toBe(true);
+	}
+});
+
+test('the span recipe Graph control switches through off without replacing positioned nodes', () => {
+	const base = readSpanStudy(seed);
+	const setMode = (doc: GraphDoc, mode: string) => {
+		const next = {
+			...doc,
+			nodes: doc.nodes.map((node) =>
+				node.op === 'span-ensemble' ? createEditedNode(node, 'choices.mode', mode) : node
+			)
+		};
+		return createSpanModeDoc(next, doc);
+	};
+	const runner = createStudyRunner();
+	const off = setMode(base.doc, 'off');
+	expect(off.nodes.some(({ op }) => op === 'body-span')).toBe(false);
+	const still = runner.readRun(off, base.inputs, { seed });
+	expect(still.ok && still.value.geometry?.links).toEqual([]);
+	const again = setMode(off, 'deck');
+	expect(again.nodes.find(({ op }) => op === 'place-study-bodies')).toBe(
+		base.doc.nodes.find(({ op }) => op === 'place-study-bodies')
+	);
+	const fitted = runner.readRun(again, base.inputs, { seed });
+	expect(fitted.ok && fitted.value.geometry).toEqual(base.geometry);
+});
+
+test('switching to off works when the span recipe omits explicit choices.mode', () => {
+	const base = readSpanStudy(seed);
+	const implicitDoc: GraphDoc = {
+		...base.doc,
+		nodes: base.doc.nodes.map((node) => {
+			if (node.op !== 'span-ensemble') return node;
+			const params = (node.params ?? {}) as { choices?: Record<string, unknown> };
+			const restChoices = Object.fromEntries(
+				Object.entries(params.choices ?? {}).filter(([key]) => key !== 'mode')
+			);
+			return { ...node, params: { ...params, choices: restChoices } };
+		})
+	};
+	const nextDoc: GraphDoc = {
+		...implicitDoc,
+		nodes: implicitDoc.nodes.map((node) =>
+			node.op === 'span-ensemble' ? createEditedNode(node, 'choices.mode', 'off') : node
+		)
+	};
+	const off = createSpanModeDoc(nextDoc, implicitDoc);
+	expect(off.nodes.some(({ op }) => op === 'select-span-ports' || op === 'body-span')).toBe(false);
+	const runner = createStudyRunner();
+	const result = runner.readRun(off, base.inputs, { seed });
+	expect(result.ok && result.value.geometry?.links).toEqual([]);
 });

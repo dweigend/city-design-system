@@ -6,9 +6,13 @@ import { readFoundationCaps, type Occupancy } from '../../domain/module-body';
 import type { ConnectionSpec } from '../../domain/module-connection';
 import type { ArchitectureSite } from '../architecture-site';
 import { readUnsupportedModules } from '../architecture-structure';
-import { growAlongAxisOp, type GrowthParameters, type OccupancyEdits } from '../architecture-graph';
-import { bearOp, gravityOp } from '../architecture-graph';
-import { createOccupiedSite } from '../architecture-graph';
+import {
+	createOccupiedSite,
+	growAlongAxisOp,
+	type GrowthParameters,
+	type OccupancyEdits
+} from '../architecture-graph';
+import { resolveStudyStructure } from './study-execution';
 
 type System = 'stack' | 'frame';
 
@@ -18,16 +22,15 @@ function readStructure(
 	system: System
 ) {
 	const { structureSite: site, occupancy } = occupied;
-	const bearing = bearOp.run({ site, connections }, { system });
-	if (!bearing.ok) throw new RangeError(bearing.message);
+	const { gravity, ...structure } = resolveStudyStructure(site, connections, system);
 	return {
-		...bearing.value,
+		...structure,
 		system,
 		placed,
 		connections,
 		occupancy,
 		bodies: site.bodies,
-		gravity: gravityOp.run(bearing.value).value
+		gravity
 	};
 }
 
