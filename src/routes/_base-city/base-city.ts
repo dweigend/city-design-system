@@ -1,5 +1,4 @@
-import type { Vec2, Vec3 } from '../../lib/core/geometry';
-import { readStoreyElevation } from '../../lib/domain/cell-space';
+import type { Vec3 } from '../../lib/core/geometry';
 import { cityVolumeParams, readCityColumns } from '../../lib/domain/city-volume';
 import {
 	cityPresentation,
@@ -22,88 +21,24 @@ import {
 	readCitySeed,
 	riverCityRecipe
 } from '../../lib/world/city-site';
-import type { PlacedParcelHouse } from '../../lib/world/house-site';
+import type { ModulePassportRegister } from '../../lib/domain/module-body';
 import { readCityFit, readCitySubject } from '../city/city';
+import { readHouses } from './houses';
+
+export type { BaseCityHouse } from './houses';
 
 /** Largest number of houses a chapter may stand on: the upper end of the City parcel budget. */
 export const baseCityHouseLimit = cityParcelBudget.max;
-
-/** One house of the base city: its roof cells in the local frame of the picture, its tallest
- * roof and the middle of its lane frontage on the ground, all in meters. */
-export type BaseCityHouse = Readonly<{
-	index: number;
-	portalId: string;
-	/** Middle of the frontage in world XY, where the house meets its lane. */
-	door: Vec2;
-	groundZ: number;
-	roofZ: number;
-	/** Roof of the occupied cell nearest the door: its elevation and its middle in the local
-	 * frame. A house without occupied cells keeps the door on the ground. */
-	front: Readonly<{ center: Vec2; topZ: number }>;
-	/** Occupied cells with the elevation of their roof: `outline` in the local frame of the
-	 * picture and `footprint` in world XY. */
-	roofs: readonly Readonly<{
-		outline: readonly Vec2[];
-		footprint: readonly Vec2[];
-		topZ: number;
-	}>[];
-}>;
-
-function readMiddle(outline: readonly Vec2[]): Vec2 {
-	let x = 0;
-	let y = 0;
-	for (const [px, py] of outline) {
-		x += px;
-		y += py;
-	}
-	return [x / outline.length, y / outline.length];
-}
-
-function readHouses(
-	buildings: readonly PlacedParcelHouse[],
-	toLocal: (x: number, y: number) => Vec2
-): BaseCityHouse[] {
-	return buildings.map(({ portal, space, house, groundZ }, index) => {
-		const roofs = house.cells.flatMap(({ fromStorey, toStorey }, cell) =>
-			toStorey > fromStorey
-				? [
-						{
-							outline: space.cells[cell].quad.map(([x, y]) => toLocal(x, y)),
-							footprint: space.cells[cell].quad,
-							topZ: readStoreyElevation(space, toStorey)
-						}
-					]
-				: []
-		);
-		const [[ax, ay], [bx, by]] = portal.points;
-		const door: Vec2 = [(ax + bx) / 2, (ay + by) / 2];
-		const nearest = roofs
-			.map((roof) => ({ roof, middle: readMiddle(roof.footprint) }))
-			.sort(
-				(a, b) =>
-					Math.hypot(a.middle[0] - door[0], a.middle[1] - door[1]) -
-					Math.hypot(b.middle[0] - door[0], b.middle[1] - door[1])
-			)[0];
-		return {
-			index,
-			portalId: portal.id,
-			door,
-			groundZ,
-			roofZ: Math.max(groundZ, ...roofs.map(({ topZ }) => topZ)),
-			front: nearest
-				? { center: readMiddle(nearest.roof.outline), topZ: nearest.roof.topZ }
-				: { center: toLocal(...door), topZ: groundZ },
-			roofs
-		};
-	});
-}
 
 /**
  * Builds the one small city every chapter after Landscape stands on: the City chapter's default
  * valley, organic plan, parcel budget and skyline for a seed, with its occupied houses. The same
  * seed returns the same city on every page, so each chapter adds a layer to one picture.
  */
-export function readBaseCity(seedText?: number | string | null) {
+export function readBaseCity(
+	seedText?: number | string | null,
+	passports?: ModulePassportRegister
+) {
 	const seed = readCitySeed(seedText);
 	const site = createCitySite(undefined, { seed, recipe: cityscapeRecipe });
 	const layout = readCityGrid(
@@ -128,7 +63,7 @@ export function readBaseCity(seedText?: number | string | null) {
 	);
 	const ground = [...terrain.drawables, ...planLines, ...parcelDrawables];
 	const stock = readCityStock(site, layout, holdings, columns, terrain, ground);
-	const houses = readHouses(stock.readBuildings(), terrain.toLocal);
+	const houses = readHouses(stock.readBuildings(), terrain.toLocal, passports);
 	const relief = site.valley.parameters.relief;
 	const tiles: readonly CityDrawable[] = stock.drawables;
 

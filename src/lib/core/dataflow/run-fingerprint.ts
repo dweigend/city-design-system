@@ -1,3 +1,4 @@
+import { createCheckpointWriter } from './checkpoint-values';
 import { canonicalJson, compareText, encodeValidatedDoc } from './document';
 import { sha256 } from './sha256';
 import type { GraphDoc, GraphInputs } from './types';
@@ -19,4 +20,11 @@ export function runFingerprint(
 	return sha256(
 		canonicalJson([encodeValidatedDoc({ ...doc, nodes }), seed, versions, inputRevisions])
 	);
+}
+
+/** Fingerprints a plain graph input, including ordered collections, aliases and special scalars. */
+export function readGraphInputRevision(value: unknown): string {
+	const writer = createCheckpointWriter([]);
+	const root = writer.pack(value);
+	return sha256(JSON.stringify([root, writer.objects]));
 }

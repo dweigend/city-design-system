@@ -22,7 +22,10 @@ export type AcceptanceSolid = Readonly<{ body: string; facesM: readonly (readonl
 /** A circulation port resolved to a door rim or a walkable deck face. */
 export type WalkablePort = Readonly<{
 	port: PortRef;
-	target: { door: string } | { deck: BodyFaceRef };
+	target:
+		| { door: string }
+		| { deck: BodyFaceRef }
+		| { threshold: { edge: 'floor' | 'top'; boundaryM: readonly Vec3[] } };
 }>;
 
 /** Geometry and evidence for the defining feature of a declared operation. */
@@ -68,6 +71,8 @@ export type AcceptanceInput = Readonly<{
 		level: number;
 		elevationM: number;
 	}>[];
+	/** Storey addresses assigned to particular link ends by the recipe. */
+	landingLinks?: readonly Readonly<{ link: string; port: PortRef; level: number }>[];
 	/** Uncut host boundaries, keyed by stable face address. Needed for a cut reaching an edge. */
 	hostBoundaries?: readonly Readonly<{ face: BodyFaceRef; outerM: readonly Vec3[] }>[];
 	/** Convex decomposition after cuts. Holes, recesses and inserts have their actual empty space. */
@@ -84,6 +89,14 @@ export type AcceptanceInput = Readonly<{
 	operations: readonly PresenceOperation[];
 	/** Count from generator source when available. */
 	freeNumbers?: number;
+	/** Opening groups declared to have uniform spacing and alignment. */
+	repeatingGroups?: readonly (string | Readonly<{ id: string; openings: readonly string[] }>)[];
+	/** Repeated physical bodies in authored order and the vector between their centres. */
+	repeatingBodies?: readonly Readonly<{ id: string; bodies: readonly string[]; stepM: Vec3 }>[];
+	/** Dimensions that must use registered section sizes. */
+	dimensionStock?: readonly Readonly<{ body: string; axis: 0 | 1 | 2; spanM: number }>[];
+	/** Additional authored relations measured against the published openings. */
+	pilotRelations?: PilotRelations;
 }>;
 
 /** A hard invariant violation with stable subject IDs and optional observed value. */
@@ -96,3 +109,39 @@ export type AcceptanceFailure = Readonly<{
 
 /** One named parameter set passed unchanged to the generator for each seed. */
 export type VariantParamChange<Params> = Readonly<{ label: string; params: Params }>;
+
+export type HorizontalAxis = 0 | 1;
+
+/** Independently authored opening relationships from the PILOT hybrid rule sheet. */
+export type PilotRelations = Readonly<{
+	glazing?: readonly Readonly<{
+		id: string;
+		axis: HorizontalAxis;
+		centerM: number;
+		jambM: number;
+	}>[];
+	ranks?: readonly Readonly<{ a: readonly string[]; b: readonly string[]; pitchM: number }>[];
+	slots?: readonly Readonly<{
+		sill: string;
+		crown: string;
+		slit: string;
+		axis: HorizontalAxis;
+		jambM: number;
+	}>[];
+	jambs?: readonly Readonly<{
+		door: string;
+		loggia: string;
+		axis: HorizontalAxis;
+		offsetM: number;
+	}>[];
+	stairs?: readonly (Readonly<{ link: string; ground: Vec3; landing: Vec3 }> &
+		({ door: string } | { port: PortRef }))[];
+	trays?: readonly Readonly<{
+		opening: string;
+		floor: BodyFaceRef;
+		crest: BodyFaceRef;
+		datumM: number;
+		floorM?: number;
+		rimM: number;
+	}>[];
+}>;

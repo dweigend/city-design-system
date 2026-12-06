@@ -29,6 +29,8 @@ export type ModulePassport = Readonly<{
 			capacity: number;
 			unit: 'm³' | 'kWh';
 			ports: readonly string[];
+			/** Interior water depth for a basin whose geometry derives from its storage. */
+			depthM?: number;
 		}>[];
 	}>;
 	metadata?: unknown;

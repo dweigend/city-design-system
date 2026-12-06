@@ -22,7 +22,7 @@
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import StageViewer from '../StageViewer.svelte';
-	import { readBaseCity } from '../_base-city/base-city';
+	import { readSupplyCity } from './roof-passports';
 	import { chapterAt } from '../chapters';
 	import { buildSupplyLoop, type SupplyLayer, type SupplyLoop } from './day-loop';
 	import { layerPresentation } from './layered';
@@ -54,7 +54,7 @@
 		mounted = true;
 	});
 
-	const base = $derived(mounted ? readBaseCity(seed) : undefined);
+	const base = $derived(mounted ? readSupplyCity(seed) : undefined);
 	const loop = $derived(base && buildSupplyLoop(base));
 	const plan = $derived(loop && planMotion(loop.score, loop.drawables, loop.bindings));
 	const timeline = $derived(loop ? readSupplyTimeline(loop.score, loop.lanes) : supplySchedule);

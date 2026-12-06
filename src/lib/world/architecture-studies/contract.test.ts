@@ -154,7 +154,7 @@ test('each raised gangway seat publishes a physical part and a supported load', 
 	}
 });
 
-test('the study registry adds only the fourteen fixtures and preserves the library operation identities', () => {
+test('the study registry adds only the fifteen fixtures and preserves the library operation identities', () => {
 	const library = new Set<string>(architecturePipelineRegistry.ids);
 	const fixtures = architectureStudyRegistry.ids.filter((id) => !library.has(id));
 	expect(fixtures).toEqual([
@@ -171,7 +171,8 @@ test('the study registry adds only the fourteen fixtures and preserves the libra
 		'select-span-ports',
 		'place-study-bodies',
 		'insert-study-guests',
-		'gangway-end-bearings'
+		'gangway-end-bearings',
+		'tectonic-house'
 	]);
 	for (const id of library)
 		expect(architectureStudyRegistry.get(id)).toBe(architecturePipelineRegistry.get(id));

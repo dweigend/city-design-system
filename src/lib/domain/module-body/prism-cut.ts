@@ -52,11 +52,24 @@ function readCutKey(body: ModuleBody, entry: BodyPatch, operation: string) {
 	return id;
 }
 
+function sourceOf(patch: BodyPatch) {
+	return patch.physical?.source ?? patch.id;
+}
+
+function readPanelEnvelope(body: ModuleBody, entry: BodyPatch, exit?: BodyPatch) {
+	const panels = body.physical?.panels;
+	if (!panels) return;
+	const panel = panels.find(({ skins }) => skins.includes(sourceOf(entry)));
+	if (panel && (!exit || panel.skins.includes(sourceOf(exit)))) return panel.envelope;
+	throw new RangeError('A folded cut must stay between skins of the same panel');
+}
+
 function prepareCut(body: ModuleBody, spec: PrismCutParameters, operation: string) {
-	const envelope = readPrismEnvelope(body);
 	const entry = readFace(body, spec.face);
 	const exit = spec.mode === 'pierce' ? readFace(body, spec.exit) : undefined;
 	if (entry === exit) throw new RangeError('Cut entry and exit must be distinct');
+	const panel = readPanelEnvelope(body, entry, exit);
+	const envelope = panel ?? readPrismEnvelope(body);
 	const id = readCutKey(body, entry, operation);
 	const { margin, voidFaces, front, back, pocket } = readPrismPath(spec, envelope, entry, exit);
 	const planes = readMaterialPlanes(voidFaces);
@@ -64,7 +77,7 @@ function prepareCut(body: ModuleBody, spec: PrismCutParameters, operation: strin
 		if (prismIntersects(old.faces, expandedPlanes(planes, Math.max(margin, old.marginM))))
 			throw new RangeError('Cut violates the web between hollows');
 	}
-	return { id, entry, exit, envelope, margin, voidFaces, front, back, pocket, planes };
+	return { id, entry, exit, envelope, panel, margin, voidFaces, front, back, pocket, planes };
 }
 
 function readCutEnds(
@@ -79,11 +92,8 @@ function readCutEnds(
 }
 
 export function buildPrismCut(body: ModuleBody, spec: PrismCutParameters, operation: string) {
-	const { id, entry, exit, envelope, margin, voidFaces, front, back, pocket, planes } = prepareCut(
-		body,
-		spec,
-		operation
-	);
+	const { id, entry, exit, envelope, panel, margin, voidFaces, front, back, pocket, planes } =
+		prepareCut(body, spec, operation);
 	const ends = readCutEnds(entry, exit, front, back);
 	const replacements = new Map([...ends].map(([face, ring]) => [face, remnant(face, ring, id)]));
 	const { records, ports } = survivingPorts(body, replacements, operation);
@@ -100,7 +110,7 @@ export function buildPrismCut(body: ModuleBody, spec: PrismCutParameters, operat
 		}
 	}));
 	const pieces = (body.physical?.pieces ?? [envelope]).flatMap((piece) =>
-		subtractPrism(piece, planes)
+		panel && !prismIntersects(piece, planes) ? [piece] : subtractPrism(piece, planes)
 	);
 	const resolved: ModuleBody = {
 		...body,
@@ -109,7 +119,7 @@ export function buildPrismCut(body: ModuleBody, spec: PrismCutParameters, operat
 		ports: [...ports, ...openings.ports],
 		physical: {
 			...body.physical,
-			envelope,
+			...(!panel && { envelope }),
 			pieces,
 			voids: [...(body.physical?.voids ?? []), { id, faces: voidFaces, marginM: margin }]
 		}

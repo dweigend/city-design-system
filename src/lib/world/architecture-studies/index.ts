@@ -8,7 +8,6 @@ export {
 	/** Evaluates a study document with the extended registry. */
 	readArchitectureStudyGraph
 } from './registry';
-
 export {
 	/** Applies an inspector edit to an explicit or recipe placement. */
 	createEditedStudyPlacementDoc,
@@ -26,14 +25,12 @@ export {
 	/** Address, graph inputs and evaluated load case of one generated house. */
 	type RandomHouse
 } from './random-house';
-
 export {
 	/** Runs the sandbox house recipe for a decimal or text seed. */
 	buildStudyHouse,
 	/** Reads the complete evaluated result of a generated house. */
 	readStudyHouseRun
 } from './run-study-house';
-
 export {
 	/** Evaluates a seeded ensemble of locally framed bodies. */
 	readFrameStudy,
@@ -120,8 +117,9 @@ export {
 } from './frame-study';
 export { /** Sink study bay dimension in metres. */ sinkCellM } from './sink-study';
 
-/** Stable graph operation ID of a study guest insertion. */
-export { readStudyInsertId } from './study-layout';
+export {
+	/** Stable graph operation ID of a study guest insertion. */ readStudyInsertId
+} from './study-layout';
 
 /** Whether a fitted gangway is high enough to require end seats in the frame study. */
 export {
@@ -181,3 +179,20 @@ export {
 	/** Resolved model and load case shared by graph and canonical execution. */
 	type StudyResult
 } from './study-execution';
+/** Generates a house from versioned tectonic choices and the graph seed. */
+export { buildTestHouse, type TestHouseParameters } from './tectonic-house-run';
+export {
+	/** Ordered catalogue of the procedural test house identities. */ testHouseIds,
+	/** Structured facts, fixed rules, free parameters and signatures. */ testHouseSheets,
+	/** Catalogue address of a procedural test house. */ type TestHouseId
+} from './tectonic-sheets';
+export {
+	/** Generates the flat, ensemble or tower form through one graph recipe. */ buildThreeScale,
+	/** Ordered scales of the shared tier recipe. */ tectonicScales,
+	/** Scale and optional storey height. */ type ThreeScaleParameters
+} from './tectonic-scale';
+export {
+	/** Solves the 250-cell layered neighborhood and measures its retained likeness. */ readLayeredNeighborhood
+} from './tectonic-neighborhood';
+/** Authored tower ranks and canopy members in their intended order. */
+export { westRank, frontRank, portalRibs } from './tectonic-pilot-openings';

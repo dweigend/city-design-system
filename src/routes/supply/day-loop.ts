@@ -11,6 +11,7 @@ import type { SupplyKind, SupplySystem } from './network';
 import { battery, rainfall, roofPlates, tones, waterworks } from './parts';
 import { conduit, readSystems, train, type SupplyLayer } from './systems';
 import { readSupplyLanes, supplyCycles } from './timeline';
+import { readWaterDay } from './water-day';
 
 export type { SupplyLayer };
 
@@ -39,7 +40,10 @@ function readParts(base: BaseCity, systems: readonly SupplySystem[]) {
 
 type Parts = ReturnType<typeof readParts>;
 
-function readTracks({ works, conduits, rain }: Parts): (CycleTrackSpec | FlowTrackSpec)[] {
+function readTracks(
+	{ works, conduits, rain }: Parts,
+	waterDay: ReturnType<typeof readWaterDay>
+): (CycleTrackSpec | FlowTrackSpec)[] {
 	const drain: FlowTrackSpec[] = works
 		? [
 				{
@@ -53,7 +57,10 @@ function readTracks({ works, conduits, rain }: Parts): (CycleTrackSpec | FlowTra
 				}
 			]
 		: [];
-	return [...supplyCycles, ...drain, ...conduits.flatMap(({ tracks }) => tracks), ...rain.tracks];
+	const cycles = supplyCycles.map((cycle) =>
+		waterDay && cycle.id === 'demand' ? { ...cycle, curve: waterDay.demandCurve } : cycle
+	);
+	return [...cycles, ...drain, ...conduits.flatMap(({ tracks }) => tracks), ...rain.tracks];
 }
 
 function readDrawables(
@@ -139,10 +146,11 @@ function readBindings(parts: Parts): MotionBinding[] {
 export function buildSupplyLoop(base: BaseCity) {
 	const { systems, landmarks } = readSystems(base);
 	const parts = readParts(base, systems);
+	const waterDay = readWaterDay(parts.water);
 	const score = createScore({
 		durationS: defaults.supplyDayS,
 		stillShare: defaults.supplyStillShare,
-		tracks: readTracks(parts)
+		tracks: readTracks(parts, waterDay)
 	});
 	const water = readDrawables(parts, 'water');
 	const power = readDrawables(parts, 'power');
@@ -158,6 +166,7 @@ export function buildSupplyLoop(base: BaseCity) {
 		bindings: readBindings(parts),
 		lanes: readSupplyLanes(systems.map(({ kind }) => kind)),
 		systems,
+		waterDay,
 		landmarks,
 		/** Styles the projected parts while retaining the complete score and stage geometry. */
 		presentParts(parts: readonly Drawable[], layer: SupplyLayer) {

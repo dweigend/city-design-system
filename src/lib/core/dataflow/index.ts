@@ -61,6 +61,10 @@ export {
 } from './document';
 
 export {
+	/** Value-based cache revision for a plain graph input. */ readGraphInputRevision
+} from './run-fingerprint';
+
+export {
 	/** Checks graph wiring and returns node IDs in deterministic topological order. */
 	resolveGraph
 } from './plan';

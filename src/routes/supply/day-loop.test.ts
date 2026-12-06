@@ -1,8 +1,11 @@
 import { expect, test } from 'bun:test';
+import { buildFreeBody } from '../../lib/domain/module-body';
+import { encodeKey } from '../../lib/core/ref';
 import { readScore } from '../../lib/domain/motion-score';
 import { planMotion } from '../../lib/scene/motion-projection';
 import { readBaseCity } from '../_base-city/base-city';
 import { buildSupplyLoop } from './day-loop';
+import { readSupplyCity } from './roof-passports';
 
 const base = readBaseCity();
 const loop = buildSupplyLoop(base);
@@ -99,4 +102,71 @@ test('changes system visibility without changing the order or geometry of the mo
 	expect(power).toContain('battery/plate');
 	expect(power).not.toContain('basin/plate');
 	expect(loop.presentParts(parts, 'all')).toBe(parts);
+});
+
+test('the regular supply page entry populates live roof water stores and waterDay', () => {
+	const city = readSupplyCity(7);
+	const regular = buildSupplyLoop(city);
+	const water = regular.systems.find(({ kind }) => kind === 'water');
+	expect(water?.waterStorage?.length).toBeGreaterThan(0);
+	expect(regular.waterDay?.capacityM3).toBeGreaterThan(0);
+});
+
+test('two stores sharing one 1 m3/h outlet never exceed 1 m3/h combined delivery', () => {
+	const east = encodeKey(['side', '1']);
+	const west = encodeKey(['side', '3']);
+	const sharedBody = buildFreeBody({
+		body: 'shared-roof',
+		frame: 'world',
+		originM: [base.houses[0].door[0], base.houses[0].door[1], base.houses[0].front.topZ],
+		sizeM: [4, 4, 2],
+		bearing: 'ground',
+		passport: {
+			infrastructure: {
+				ports: [
+					{
+						id: 'in-a',
+						socket: west,
+						service: 'water',
+						direction: 'in',
+						capacity: { value: 5, unit: 'm³/h' }
+					},
+					{
+						id: 'out-shared',
+						socket: east,
+						service: 'water',
+						direction: 'out',
+						capacity: { value: 1, unit: 'm³/h' }
+					}
+				],
+				storage: [
+					{
+						id: 'tank-a',
+						kind: 'basin',
+						capacity: 20,
+						unit: 'm³',
+						ports: ['in-a', 'out-shared'],
+						depthM: 1
+					},
+					{
+						id: 'tank-b',
+						kind: 'basin',
+						capacity: 20,
+						unit: 'm³',
+						ports: ['in-a', 'out-shared'],
+						depthM: 1
+					}
+				]
+			}
+		}
+	});
+	const sharedLoop = buildSupplyLoop({
+		...base,
+		houses: base.houses.map((house, i) => (i === 0 ? { ...house, modules: [sharedBody] } : house))
+	});
+	const peakDelivery = Math.max(
+		...(sharedLoop.waterDay?.readings.map(({ storageFlowM3h }) => storageFlowM3h) ?? [0])
+	);
+	expect(peakDelivery).toBeGreaterThan(0);
+	expect(peakDelivery).toBeLessThanOrEqual(1 + 1e-9);
 });

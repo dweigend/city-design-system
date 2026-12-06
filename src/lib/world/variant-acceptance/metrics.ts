@@ -15,13 +15,19 @@ const spread = (values: readonly number[]) =>
 const average = (values: readonly number[]) =>
 	values.length ? values.reduce((total, value) => total + value, 0) / values.length : 0;
 
-export function spacing({ openings }: Measurements) {
+export function spacing({ input, openings }: Measurements) {
+	const names = new Map(
+		(input.repeatingGroups ?? []).flatMap((group) =>
+			typeof group === 'string' ? [] : group.openings.map((id) => [id, group.id] as const)
+		)
+	);
 	const groups = new Map<string, typeof openings>();
 	for (const opening of openings) {
-		if (!opening.group) continue;
-		const group = groups.get(opening.group) ?? [];
+		const id = names.get(opening.id) ?? opening.group;
+		if (!id) continue;
+		const group = groups.get(id) ?? [];
 		group.push(opening);
-		groups.set(opening.group, group);
+		groups.set(id, group);
 	}
 	return [...groups].map(([group, members]) => {
 		const offsets = members.map(({ center }) => displacement(members[0].center, center));

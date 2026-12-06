@@ -91,11 +91,12 @@ export function readSystems(base: BaseCity): Systems {
 		{ offsetM: defaults.supplyStoreOffsetM, radiusM: storeRadius }
 	);
 	if (!sites) return { systems: [], landmarks: [] };
-	const houses = base.houses.map(({ index, portalId, door, front }): SupplyHouse => ({
+	const houses = base.houses.map(({ index, portalId, door, front, modules }): SupplyHouse => ({
 		index,
 		nodeId: movement.portalNodeIds.get(portalId),
 		door,
-		roofZ: front.topZ
+		roofZ: front.topZ,
+		modules
 	}));
 	const { bearing } = base.site.frame;
 	const diagonal = bearing + Math.PI / 4;

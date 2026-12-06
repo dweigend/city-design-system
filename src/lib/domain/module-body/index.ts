@@ -176,3 +176,6 @@ export { readExposedPrismGuest, type PrismOpening } from './prism-ports';
 export { hasBearingMaterial } from './bearing-contact';
 export { buildBearingSolid } from './bearing-solid';
 export { measureBodyOverhang } from './cantilever';
+
+/** Geometry dimensions and supply interfaces derived from the module passport. */
+export { readBasinDimensions, readWaterStorage, type WaterStorage } from './infrastructure';

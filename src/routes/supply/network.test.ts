@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { Vec2 } from '../../lib/core/geometry';
 import { createMovementNetwork } from '../../lib/domain/movement-network';
+import { buildTestHouse } from '../../lib/world/architecture-studies';
 import { readStoreSites, readSupplySystem, type SupplyHouse } from './network';
 
 // A lane that falls from west to east with one side lane: a — b — c, and d above b.
@@ -115,4 +116,29 @@ test('shifts a whole system sideways and rejects an unknown store node', () => {
 	expect(() =>
 		readSupplySystem('water', network, houses, { ...site, nodeId: 'missing' }, options)
 	).toThrow('unknown-store-node');
+});
+
+test('uses the live basin passport interfaces as the water storage and conduit source', () => {
+	const { bodies } = buildTestHouse(7, { id: 'th-23', storeyM: 20 });
+	const withBasin = [{ ...houses[0], modules: bodies }];
+	const water = readSupplySystem('water', network, withBasin, site, options);
+	const [storage] = water.waterStorage ?? [];
+	expect(storage?.capacityM3).toBeGreaterThan(0);
+	const outlet = storage?.outlets[0].aperture.frame.origin;
+	if (!outlet) throw new RangeError('Missing basin outlet');
+	const risers = water.branches.filter(({ role }) => role === 'riser');
+	expect(risers).toHaveLength(2);
+	expect(risers.map(({ points }) => points[0])).toContainEqual([
+		outlet[0],
+		outlet[1],
+		outlet[2] + options.liftM
+	]);
+	const withoutPorts = [{ ...houses[0], modules: bodies.map((body) => ({ ...body, ports: [] })) }];
+	const closed = readSupplySystem('water', network, withoutPorts, site, {
+		...options,
+		hasRiser: () => true
+	});
+	expect(closed.waterStorage).toBeUndefined();
+	expect(closed.branches.filter(({ role }) => role === 'riser')).toEqual([]);
+	expect(readSupplySystem('power', network, withBasin, site, options).waterStorage).toBeUndefined();
 });

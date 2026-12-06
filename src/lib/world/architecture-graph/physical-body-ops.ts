@@ -36,11 +36,12 @@ export function applyPhysicalChange(change: () => BodyState) {
 
 function definePhysicalBody<Id extends string, P extends { body: string; frame: string }>(
 	id: Id,
-	build: (state: BodyState, params: P, frame: typeof worldBodyFrame) => BodyState
+	build: (state: BodyState, params: P, frame: typeof worldBodyFrame) => BodyState,
+	version = '1'
 ): BodyOperation<BodyState, BodyState, Versioned<P>> & { readonly id: Id } {
 	return {
 		id,
-		version: '1',
+		version,
 		...physicalPorts,
 		bodyAccess: (params) => {
 			const body = (params as Partial<P> | undefined)?.body;
@@ -84,5 +85,6 @@ export const bodyRibbonOp = definePhysicalBody<'body-ribbon', RibbonParameters>(
 	(state, params, frame) => ({
 		...state,
 		bodies: [...state.bodies, buildRibbonBody(params, frame)]
-	})
+	}),
+	'2'
 );

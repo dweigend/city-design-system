@@ -36,6 +36,9 @@ const reverse = /* Exact arithmetic: opposite offset direction. */ -1;
 const sectionSize = /* Exact arithmetic: X and Z in a section point. */ 2;
 const segmentStart = (i: number) => i === 0;
 const topFace = /* Exact arithmetic: two caps precede the segment quad sides. */ 2;
+const underside = /* Exact arithmetic: the second skin follows the first joint face. */ 4;
+const faceKey = (segment: number, use: RibbonUse, face: number) =>
+	encodeKey(['ribbon', String(segment), face === topFace ? use : 'edge', String(face)]);
 
 function normals(path: readonly Vec2[]) {
 	return path.slice(1).map(([x, z], i) => {
@@ -137,13 +140,7 @@ export function buildRibbonBody(params: RibbonParameters, frame = worldBodyFrame
 		return faces.flatMap((face, faceIndex) => {
 			if (faceIndex === next && i < segments.length - 1) return [];
 			if (faceIndex === previous && !segmentStart(i)) return [];
-			const key = encodeKey([
-				'ribbon',
-				String(i),
-				faceIndex === topFace ? use : 'edge',
-				String(faceIndex)
-			]);
-			return [physicalPatch(key, face)];
+			return [physicalPatch(faceKey(i, use, faceIndex), face)];
 		});
 	});
 	return {
@@ -151,6 +148,13 @@ export function buildRibbonBody(params: RibbonParameters, frame = worldBodyFrame
 		cells: [],
 		patches,
 		ports: readPorts({ id: params.body, patches }),
-		physical: { free: params.bearing, pieces: segments.map(({ faces }) => faces) }
+		physical: {
+			free: params.bearing,
+			panels: segments.map(({ faces, use }, i) => ({
+				skins: [faceKey(i, use, topFace), faceKey(i, use, underside)],
+				envelope: faces
+			})),
+			pieces: segments.map(({ faces }) => faces)
+		}
 	};
 }

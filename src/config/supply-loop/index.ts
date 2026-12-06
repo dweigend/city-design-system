@@ -1,3 +1,4 @@
+import { waterDaySettings } from './water-day';
 import { defineSettings, settingValues } from '../setting';
 
 /** Geometry and timing of the Supply chapter's day loop on the base city, at 1:1 in meters. */
@@ -174,6 +175,7 @@ export const settings = defineSettings({
 		bounds: { exclusiveMin: 0 },
 		rationale: 'Thinner than a conduit, so the gauge stays behind the level it measures.'
 	},
+	...waterDaySettings,
 	supplyLaneSamples: {
 		value: 96,
 		unit: 'samples',

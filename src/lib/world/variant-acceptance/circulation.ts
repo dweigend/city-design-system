@@ -1,6 +1,11 @@
-import { bodyAlignment } from '../../domain/module-body';
+import {
+	bodyAlignment,
+	moduleInsetM,
+	readPortKey,
+	readPortRef,
+	type ModulePort
+} from '../../domain/module-body';
 import { displacement, dotProduct, type Vec3 } from '../../core/geometry';
-import { readPortKey, readPortRef } from '../../domain/module-body';
 import { faceKey, failed, near, type Measurements } from './context';
 import { insideOrOn, plane } from './measurement-geometry';
 import type { AcceptanceFailure, WalkablePort } from './types';
@@ -39,6 +44,49 @@ function meetsDeck(face: Measurements['input']['geometry']['faces'][number], poi
 	);
 }
 
+function meetsThreshold(
+	port: ModulePort,
+	point: Vec3,
+	{ edge, boundaryM }: Extract<WalkablePort['target'], { threshold: unknown }>['threshold']
+) {
+	const heights = boundaryM.map((vertex) => vertex[2]);
+	const elevation = edge === 'top' ? Math.max(...heights) : Math.min(...heights);
+	const apertureZ = port.aperture.map(
+		([u, v]) => port.frame.origin[2] + u * port.frame.u[2] + v * port.frame.v[2]
+	);
+	const apertureEdgeZ = edge === 'top' ? Math.max(...apertureZ) : Math.min(...apertureZ);
+	const offset = displacement(port.frame.origin, point);
+	const u = dotProduct(offset, port.frame.u);
+	const v = dotProduct(offset, port.frame.v);
+	const apertureV = port.aperture.map(([, y]) => y);
+	const edgeV = edge === 'top' ? Math.max(...apertureV) : Math.min(...apertureV);
+	const insetBound = moduleInsetM + bodyAlignment.positionToleranceM;
+	return (
+		port.role.facing === 'side' &&
+		near(point[2], elevation) &&
+		Math.abs(point[2] - apertureEdgeZ) <= insetBound &&
+		Math.abs(v - edgeV) <= insetBound &&
+		insideOrOn([u, edgeV], port.aperture, bodyAlignment.positionToleranceM)
+	);
+}
+
+function meetsPort(port: ModulePort, point: Vec3, target: WalkablePort['target']) {
+	const offset = displacement(port.frame.origin, point);
+	if (
+		!near(
+			dotProduct(offset, port.frame.normal),
+			/* Exact arithmetic: Zero distance on the port plane. */ 0
+		)
+	)
+		return false;
+	if ('threshold' in target) return meetsThreshold(port, point, target.threshold);
+	return insideOrOn(
+		[dotProduct(offset, port.frame.u), dotProduct(offset, port.frame.v)],
+		port.aperture,
+		bodyAlignment.positionToleranceM
+	);
+}
+
 export function measureCirculation(context: Measurements) {
 	const { input, openings, faces } = context;
 	const doors = new Map(openings.map((opening) => [opening.id, opening]));
@@ -54,42 +102,40 @@ export function measureCirculation(context: Measurements) {
 			const door = doors.get(target.door);
 			return door?.host.body === body && meetsDoor(door, point);
 		}
+		if ('threshold' in target) return true;
 		const face = faces.get(faceKey(target.deck));
 		return face?.parent === body && meetsDeck(face, point);
 	}
 
-	for (const link of input.geometry.links) {
-		if (link.role === 'support') continue;
-		const linkedDoors: string[] = [];
-		let complete = true;
-		for (const [index, endpoint] of link.ends.entries()) {
+	function readLink(link: Measurements['input']['geometry']['links'][number]) {
+		return link.ends.map((endpoint, index) => {
 			const key = readPortKey(endpoint);
 			const port = link.endPorts?.[index] ?? ports.get(key);
 			const target = targets.get(key);
 			const point = link.contactsM[index];
-			const offset = port && displacement(port.frame.origin, point);
 			if (
 				!port ||
 				!target ||
-				!offset ||
-				!near(
-					dotProduct(offset, port.frame.normal),
-					/* Exact arithmetic: Signed distance to the port plane is zero on contact. */ 0
-				) ||
-				!insideOrOn(
-					[dotProduct(offset, port.frame.u), dotProduct(offset, port.frame.v)],
-					port.aperture,
-					bodyAlignment.positionToleranceM
-				) ||
+				!meetsPort(port, point, target) ||
 				!meetsTarget(target, endpoint.module, point)
-			) {
-				failures.push(
-					failed('L7', [link.id, key], 'Circulation contact misses its door threshold or deck port')
-				);
-				complete = false;
-			} else if ('door' in target) linkedDoors.push(target.door);
-		}
-		if (complete) for (const id of linkedDoors) landedDoors.add(id);
+			)
+				return {
+					failure: failed(
+						'L7',
+						[link.id, key],
+						'Circulation contact misses its door threshold or deck port'
+					)
+				};
+			return { door: 'door' in target ? target.door : undefined };
+		});
+	}
+
+	for (const link of input.geometry.links) {
+		if (link.role === 'support') continue;
+		const ends = readLink(link);
+		const missed = ends.flatMap(({ failure }) => failure ?? []);
+		failures.push(...missed);
+		if (!missed.length) for (const { door } of ends) if (door) landedDoors.add(door);
 	}
 	return { failures, landedDoors };
 }

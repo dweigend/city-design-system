@@ -13,10 +13,11 @@ const configOwners = {
 	'lib/domain/module-connection': 'module-connection',
 	'lib/domain/panel-rationalize': 'panel-rationalize',
 	'lib/world/architecture-graph': 'architecture-growth',
-	'lib/world/architecture-studies': 'architecture-growth|module-study',
+	'lib/world/architecture-studies': 'architecture-growth|module-study|tectonic-studies',
 	'lib/world/architecture-site': 'architecture-site',
 	'lib/world/architecture-structure': 'architecture-structure',
-	'lib/world/variant-acceptance': 'variant-acceptance',
+	'lib/world/variant-acceptance':
+		'architecture-growth|module-connection|tectonic-studies|variant-acceptance',
 	'lib/domain/sandbox-document': 'sandbox-document',
 	'lib/core/geometry': 'geometry',
 	'lib/core/spatial-sampling': 'spatial-sampling',

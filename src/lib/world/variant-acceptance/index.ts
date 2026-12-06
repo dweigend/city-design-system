@@ -1,5 +1,7 @@
 /** Module: Measures architectural coherence and diversity on tagged world geometry. */
 
+import { readPilotRelations } from './pilot-relations';
+import { readPilotMeasures } from './pilot-measures';
 import { measureInput, failed } from './context';
 import { hardInvariants } from './hard-invariants';
 import { diversity, form, spacing } from './metrics';
@@ -29,13 +31,22 @@ function measureVariant(input: AcceptanceInput) {
 		(!Number.isInteger(input.freeNumbers) || input.freeNumbers < 0)
 	)
 		throw new RangeError('Free number count must be a nonnegative integer');
-	const failures = [...hardInvariants(context), ...presenceInvariants(context)];
+	const coherence = hardInvariants(context);
+	const { repetition, stockMisfits, ...pilot } = readPilotMeasures(context, coherence);
+	const failures = [
+		...coherence,
+		...repetition,
+		...stockMisfits,
+		...readPilotRelations(context),
+		...presenceInvariants(context)
+	];
 	return {
 		revision: input.revision,
 		failures,
 		measures: {
 			spacing: spacing(context),
 			freeNumbers: input.freeNumbers ?? null,
+			pilot,
 			form: form(context)
 		}
 	};
@@ -130,3 +141,11 @@ export {
 export {
 	/** Builds the pierce study and its opening and collar evidence. */ generate as buildPierceStudy
 } from './pierce-acceptance';
+
+export {
+	/** Reads acceptance evidence from a resolved catalogue house. */ readTestHouseEvidence,
+	/** Reads acceptance evidence from the shared scale proof. */ readThreeScaleEvidence
+} from './tectonic-evidence';
+
+/** Opening, landing and tray relations that a recipe may declare for acceptance. */
+export type { PilotRelations } from './types';

@@ -3,141 +3,16 @@ import { defaults } from '../../../config/variant-acceptance';
 import {
 	crossProduct,
 	displacement,
-	isSimpleRing,
 	isSegmentIntersection,
 	length,
 	type Vec2
 } from '../../core/geometry';
 import { measureCirculation } from './circulation';
+import { measureOpeningMargins } from './opening-margins';
+import { measureDatums } from './storey-datums';
 import { faceKey, failed, near, type Measurements } from './context';
-import {
-	clips,
-	edges,
-	insideOrOn,
-	plane,
-	regionGap,
-	ringGap,
-	section,
-	segmentGap
-} from './measurement-geometry';
+import { clips, edges, insideOrOn, plane, regionGap, ringGap } from './measurement-geometry';
 import type { AcceptanceFailure } from './types';
-
-function datums({ input, openings, bodyFaces }: Measurements) {
-	const elevations = Object.values(input.storeysM).filter(Number.isFinite);
-	return [
-		...(input.landings ?? []).flatMap(({ door, port, level }) => {
-			const opening = openings.find(({ id }) => id === door);
-			if (
-				opening?.kind !== 'door' ||
-				opening.host.body !== port.module ||
-				opening.host.face !== port.socket
-			)
-				return [failed('L1', [door], 'Expected landing has no door on its declared socket')];
-			return input.geometry.datums.some(
-				(datum) => datum.body === port.module && datum.level === level
-			)
-				? []
-				: [failed('L1', [door], 'Expected landing has no published datum')];
-		}),
-		...input.geometry.datums.flatMap(({ body, level, elevationM }) => {
-			const intended = input.storeysM[level];
-			const offset = Math.abs(elevationM - intended);
-			return bodyFaces.has(body) &&
-				Number.isFinite(intended) &&
-				near(offset, /* Exact arithmetic: Zero datum offset represents exact alignment. */ 0)
-				? []
-				: [failed('L1', [body, String(level)], 'Elevation misses its storey datum', offset)];
-		}),
-		...openings.flatMap(({ id, kind, rimM }) => {
-			if (kind !== 'door') return [];
-			const height = Math.min(...rimM.map((point) => point[2]));
-			const intended = input.landings?.find(({ door }) => door === id)?.elevationM;
-			if (input.landings && intended === undefined)
-				return [failed('L1', [id], 'Door has no declared landing')];
-			const offset =
-				intended === undefined
-					? Math.min(...elevations.map((datum) => Math.abs(height - datum)))
-					: Math.abs(height - intended);
-			return near(
-				offset,
-				/* Exact arithmetic: Zero threshold offset represents exact alignment. */ 0
-			)
-				? []
-				: [failed('L1', [id], 'Door threshold misses its storey datum', offset)];
-		})
-	];
-}
-
-function margins(context: Measurements, landedDoors: ReadonlySet<string>) {
-	return context.openings.flatMap((opening) => {
-		const { id, host, plane: face, hostBoundary, rimM } = opening;
-		if (!face || !hostBoundary)
-			return [failed('L2', [id], 'Opening has no resolved host boundary')];
-		const outline = hostBoundary.map(face.project);
-		const rim = rimM.map(face.project);
-		const tolerance = defaults.geometryToleranceM;
-		if (!isSimpleRing(rim) || rimM.some((point) => Math.abs(face.depth(point)) > tolerance))
-			return [failed('L2', [id], 'Opening rim is degenerate or off its host plane')];
-		const minimum = defaults.openingEdgeMarginM - tolerance;
-		const floor = Math.min(...rimM.map((point) => point[2]));
-		const failures = edges(outline).flatMap(([a, b], index) => {
-			const [from, to] = edges(hostBoundary)[index];
-			if (landedDoors.has(id) && near(from[2], floor) && near(to[2], floor)) return [];
-			const clearance = Math.min(...edges(rim).map(([c, d]) => segmentGap(a, b, c, d)));
-			return clearance >= minimum
-				? []
-				: [
-						failed(
-							'L2',
-							[id, faceKey(host), String(index)],
-							'Opening is too close to a host edge',
-							clearance
-						)
-					];
-		});
-		if (rim.some((point) => !insideOrOn(point, outline, tolerance))) {
-			failures.push(failed('L2', [id, faceKey(host)], 'Opening extends outside its host boundary'));
-		}
-		const gapByBody = new Map<string, number>();
-		const landingSpans = new Set(
-			context.input.geometry.links.flatMap(({ id, role, ends }) =>
-				role !== 'support' &&
-				landedDoors.has(opening.id) &&
-				ends.some(({ module, socket }) => module === host.body && socket === host.face)
-					? [id]
-					: []
-			)
-		);
-		const declaredGuests = new Set(
-			context.input.operations.flatMap((operation) =>
-				(operation.kind === 'pierce' && operation.openings.includes(id)) ||
-				(operation.kind === 'insert-intent' &&
-					operation.mode === 'pierce' &&
-					opening.group === operation.id)
-					? [operation.guest]
-					: []
-			)
-		);
-		for (const solid of context.solids) {
-			if (
-				solid.body === host.body ||
-				declaredGuests.has(solid.body) ||
-				landingSpans.has(solid.body)
-			)
-				continue;
-			const cut = section(solid, face);
-			const gap = regionGap(rim, cut);
-			if (gap < minimum)
-				gapByBody.set(solid.body, Math.min(gap, gapByBody.get(solid.body) ?? Infinity));
-		}
-		return [
-			...failures,
-			...[...gapByBody].map(([body, gap]) =>
-				failed('L2', [id, body], 'Opening is too close to neighboring material', gap)
-			)
-		];
-	});
-}
 
 function axes({ openings }: Measurements) {
 	return openings.flatMap(({ id, center, plane: host, bayAxisM: [from, to] }) => {
@@ -274,8 +149,8 @@ function materialClips({ solids, bodyFaces }: Measurements) {
 export function hardInvariants(context: Measurements) {
 	const circulation = measureCirculation(context);
 	return [
-		...datums(context),
-		...margins(context, circulation.landedDoors),
+		...measureDatums(context),
+		...measureOpeningMargins(context, circulation.landedDoors),
 		...axes(context),
 		...faceOffsets(context),
 		...openingJoints(context),
