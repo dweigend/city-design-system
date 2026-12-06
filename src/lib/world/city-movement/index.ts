@@ -91,7 +91,11 @@ export function readCityMovement(
 /** The lane and frontage inputs for movement, defaulting to the layout's city parcel plan. */
 export type { CityMovementHoldings } from './ground';
 
-export type { CityMovement, CityMovementInput } from './movement';
+/** Ordered movement graph and portal IDs detached from the construction cache. */
+export type { CityMovement } from './movement';
+
+/** Immutable layout, holdings and clearance inputs for a movement read, in world meters. */
+export type { CityMovementInput } from './movement';
 
 /** Inclusive XY bounds of a terrain change, in world meters. */
 export type { CityMovementBounds } from './lane-cache';
