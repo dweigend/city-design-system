@@ -5,7 +5,8 @@ integer millimeters and pinned at the ends. Curvature and upstream memory give
 the travel in meters for a step. An excessive move rejects with the
 unstable-step error before a frame is emitted. A resistance callback returns a
 value in [0, 1]. The step and keyframe durations are fixed for a history. The start
-and end years must span a positive whole number of steps.
+and end years must span a positive whole number of steps, allowing for rounding
+when expressing an exact step as a decimal year.
 
 A neck joins nodes at most one bankfull width apart, with at least three widths
 of channel between them. The scan takes the earliest upstream node and the

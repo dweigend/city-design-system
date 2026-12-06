@@ -2,6 +2,7 @@ import { millimetersPerMeter, readPolylineBend } from '../../core/polyline';
 import { readCrossing } from './topology';
 import { required } from '../../core/invariant';
 import { readEntry, type Journal } from './journal';
+import { resolveStepPosition } from './step-position';
 import type { ChannelHistory, ChannelInterval, ChannelStep } from './types';
 
 export function copyInterval(interval: ChannelInterval): ChannelInterval {
@@ -11,7 +12,7 @@ export function copyInterval(interval: ChannelInterval): ChannelInterval {
 export function stepInterval(steps: Journal<ChannelStep>, year: number, history: ChannelHistory) {
 	const index = Math.min(
 		steps.length - 1,
-		Math.floor((year - history.startYear) / history.stepYears)
+		Math.floor(resolveStepPosition(year, history.startYear, history.stepYears))
 	);
 	const candidate = required(readEntry(steps, index), 'channel step');
 	const following = readEntry(steps, index + 1);

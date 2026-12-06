@@ -8,11 +8,36 @@ import {
 
 const bend = [0, 0, 200, 30, 400, 90, 600, 80, 800, 0];
 const parameters = { xy: bend, width: 50, depth: 2, startYear: 0, endYear: 100 };
+const decimalYears = { ...parameters, startYear: 1.1, stepYears: 0.1, keyIntervalYears: 1 };
 
 // Each edge is a multiple of 100 m. The incoming limb touches the return limb at exactly a width.
 const loop = [-400, 0, 300, 0, 300, 200, 0, 200, 0, 100, -80, 160, -160, 220, -240, 280];
 
 describe('channel migration', () => {
+	test('accepts a decimal end year on the integration grid', () => {
+		const years: number[] = [];
+		const history = runChannelMigration({
+			...decimalYears,
+			endYear: 1.3,
+			onStep: ({ year }) => years.push(year)
+		});
+		expect(history.endYear).toBe(1.3);
+		expect(years).toEqual([1.1, 1.2000000000000002, 1.3]);
+	});
+
+	test('continues to either representation of the next decimal year', () => {
+		const history = runChannelMigration({ ...decimalYears, endYear: 1.6 });
+		for (const throughYear of [1.7, 1.7000000000000002]) {
+			const years: number[] = [];
+			const continued = runChannelContinuation(history, throughYear, ({ year }) =>
+				years.push(year)
+			);
+			expect(continued.endYear).toBe(1.7000000000000002);
+			expect(years).toEqual([continued.endYear]);
+		}
+		expect(() => runChannelContinuation(history, 1.65)).toThrow('invalid-years');
+	});
+
 	test('continuation matches an uninterrupted run including a partial keyframe interval', () => {
 		const whole = runChannelMigration(parameters);
 		const short = runChannelMigration({ ...parameters, endYear: 37.5 });

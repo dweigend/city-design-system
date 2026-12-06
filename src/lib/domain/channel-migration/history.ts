@@ -4,6 +4,7 @@ import { advance, cutChannel, uniformMm, validateOptions } from './migration';
 import { readCrossing } from './topology';
 import { readJournal, readLast } from './journal';
 import { appendStep, createTimeline, readIntervals, type Timeline } from './timeline';
+import { resolveStepPosition } from './step-position';
 
 import type {
 	ChannelCutoff,
@@ -68,7 +69,7 @@ function integrate(
 	previousContext?: ChannelStepContext
 ): ChannelHistory {
 	const { startYear, stepYears, migration, depth, keySteps } = integration;
-	const count = (throughYear - startYear) / stepYears;
+	const count = resolveStepPosition(throughYear, startYear, stepYears);
 	if (!Number.isSafeInteger(count) || count < prior.steps.length - 1 || count <= 0)
 		throw new RangeError('invalid-years');
 	const stop = Math.min(defaults.maximumSteps, count);

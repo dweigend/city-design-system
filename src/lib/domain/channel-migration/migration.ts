@@ -6,6 +6,7 @@ import {
 	encodeMillimeters
 } from '../../core/polyline';
 import { cutCrossings } from './topology';
+import { resolveStepPosition } from './step-position';
 
 export const channelMigrationRateMPerYear = defaults.migrationRateMPerYear;
 
@@ -155,8 +156,12 @@ export function validateOptions(
 	stepYears: number,
 	keyIntervalYears: number
 ) {
-	const keySteps = keyIntervalYears / stepYears;
-	const count = (endYear - startYear) / stepYears;
+	const keySteps = resolveStepPosition(
+		keyIntervalYears,
+		/* Exact arithmetic: a duration is measured from zero. */ 0,
+		stepYears
+	);
+	const count = resolveStepPosition(endYear, startYear, stepYears);
 	if (
 		!Number.isFinite(startYear) ||
 		![keySteps, count].every((n) => Number.isSafeInteger(n) && n > 0)
