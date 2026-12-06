@@ -10,6 +10,17 @@ export type CityMovementKind = 'lane' | 'bridge-approach' | 'bridge' | 'stair' |
 export type Link = MovementLink<CityMovementKind>;
 export type CommittedBridgeDecks = ReadonlyMap<string, Required<Pick<Link, 'via' | 'supports'>>>;
 
+function linkLength(a: Vec3, b: Vec3, via: readonly Vec3[]) {
+	let previous = a;
+	let cost = 0;
+	for (let i = 0; i <= via.length; i++) {
+		const point = i === via.length ? b : via[i];
+		cost += Math.hypot(point[0] - previous[0], point[1] - previous[1], point[2] - previous[2]);
+		previous = point;
+	}
+	return cost;
+}
+
 export function link(
 	id: string,
 	kind: CityMovementKind,
@@ -19,13 +30,7 @@ export function link(
 	supports?: Link['supports'],
 	lane?: Link['lane']
 ): Link {
-	const points = [a.position, ...via, b.position];
-	let cost = 0;
-	for (let i = 1; i < points.length; i++) {
-		const [x, y, z] = points[i];
-		const [u, v, w] = points[i - 1];
-		cost += Math.hypot(x - u, y - v, z - w);
-	}
+	const cost = linkLength(a.position, b.position, via);
 	const ratio =
 		kind === 'stair' || lane?.surface === 'stairs'
 			? defaults.stairCostRatio

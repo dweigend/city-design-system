@@ -82,18 +82,6 @@ function dryBox(bank: number, dx: number, dy: number) {
 	);
 }
 
-function readCellHeight(
-	read: CityTerrainSampler,
-	center: Ground,
-	x: number,
-	y: number,
-	probeX: number,
-	probeY: number
-) {
-	const probe = probeX === x && probeY === y ? center : read(probeX, probeY);
-	return surfaceHeight(probe, dryClearance(probe), probeX, probeY);
-}
-
 function valleyCellClears(height: number, size: number, halfWidth: number, clearance: number) {
 	// The valley margin increases with probe radius. These bounds decide cases away from equality.
 	const halfRun = size / 2;
@@ -104,8 +92,38 @@ function valleyCellClears(height: number, size: number, halfWidth: number, clear
 	return upper <= clearance;
 }
 
-/** Evaluates the same swept strip as the general bound, using one terrain reading for the dry
- * test and valley bound when the one-cell strip's probe is exactly the box center. */
+function valleyPatchFits(
+	sampleGround: CityTerrainSampler,
+	minX: number,
+	minY: number,
+	maxX: number,
+	maxY: number,
+	width: number,
+	depth: number,
+	dryM: number,
+	wetM: number
+) {
+	const alongX = width >= depth;
+	const half = Math.min(width, depth) / 2;
+	const size = Math.max(width, depth);
+	const x = (minX + maxX) / 2;
+	const y = (minY + maxY) / 2;
+	// Match the generic strip's start + half-span probe arithmetic exactly.
+	const probeX = alongX ? minX + width / 2 : x;
+	const probeY = alongX ? y : minY + depth / 2;
+	const sharesCenter = probeX === x && probeY === y;
+	const probe = sharesCenter ? sampleGround(x, y) : sampleGround(probeX, probeY);
+	const height = surfaceHeight(probe, dryClearance(probe), probeX, probeY);
+	const wetFits = valleyCellClears(height, size, half, wetM);
+	if (wetM === dryM) return wetFits;
+	const dryFits = valleyCellClears(height, size, half, dryM);
+	if (wetFits === dryFits) return wetFits;
+	const center = sharesCenter ? probe : sampleGround(x, y);
+	return dryBox(center.waterClearance, maxX - x, maxY - y) ? dryFits : wetFits;
+}
+
+/** Evaluates the swept strip and reads bank clearance only when the dry and wet limits
+ * would give different results. A one-cell valley strip can reuse its center probe. */
 export function createBridgePatchCheck(site: SiteSurface) {
 	const readBound = readSurfaceBound(site);
 	if (!readBound) return undefined;
@@ -114,23 +132,17 @@ export function createBridgePatchCheck(site: SiteSurface) {
 	return (minX: number, minY: number, maxX: number, maxY: number, dryM: number, wetM: number) => {
 		const width = maxX - minX;
 		const depth = maxY - minY;
+		if (valley && Math.max(width, depth) <= defaults.groundTraceStepM)
+			return valleyPatchFits(sampleGround, minX, minY, maxX, maxY, width, depth, dryM, wetM);
 		const alongX = width >= depth;
 		const half = Math.min(width, depth) / 2;
 		const x = (minX + maxX) / 2;
 		const y = (minY + maxY) / 2;
-		const center = sampleGround(x, y);
-		const dry = dryBox(center.waterClearance, maxX - x, maxY - y);
-		const clearance = dry ? dryM : wetM;
-		const size = Math.max(width, depth);
-		if (!valley || size > defaults.groundTraceStepM)
-			return (
-				readBound(alongX ? [minX, y] : [x, minY], alongX ? [maxX, y] : [x, maxY], half) <= clearance
-			);
-		// Match the generic strip's start + half-span probe arithmetic before reusing the center.
-		const probeX = alongX ? minX + width / 2 : x;
-		const probeY = alongX ? y : minY + depth / 2;
-		const height = readCellHeight(sampleGround, center, x, y, probeX, probeY);
-		return valleyCellClears(height, size, half, clearance);
+		const isDry = dryBox(sampleGround(x, y).waterClearance, maxX - x, maxY - y);
+		return (
+			readBound(alongX ? [minX, y] : [x, minY], alongX ? [maxX, y] : [x, maxY], half) <=
+			(isDry ? dryM : wetM)
+		);
 	};
 }
 

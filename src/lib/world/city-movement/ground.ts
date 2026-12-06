@@ -1,5 +1,6 @@
-import type { Vec2 } from '../../core/geometry';
+import type { Vec2, Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
+import type { ParcelPlan } from '../../domain/parcels';
 import type { MovementNode } from '../../domain/movement-network';
 import { planEdges } from '../../domain/terrain-grid';
 import { readCityParcels, type CityGrid, type CitySite, type PublicCrossing } from '../city-site';
@@ -7,55 +8,138 @@ import { parcelClearance } from './parcel-clearance';
 import { connectLane, drape } from './lane-links';
 import { link, type CommittedBridgeDecks, type Link } from './links';
 import { createCityBridge } from './bridge';
+import { createLaneCache, type CityMovementBounds, type LaneCache } from './lane-cache';
 
 const groundId = (id: string) => 'ground/' + id;
 
-export function groundSurvey(site: CitySite, layout: CityGrid) {
-	const { grid, selectedCrossings } = layout;
-	const holdings = readCityParcels(site, layout);
+export type CityMovementHoldings = Pick<
+	ParcelPlan,
+	'lanes' | 'portals' | 'parcels' | 'linearToleranceM'
+>;
+
+export function groundSurvey(
+	site: CitySite,
+	layout: CityGrid,
+	holdings: CityMovementHoldings = readCityParcels(site, layout)
+) {
+	const { grid } = layout;
 	const reserved = new Set(holdings.lanes.map(({ edgeId }) => edgeId));
 	const edges = planEdges(grid).filter(({ id }) => reserved.has(id));
-	const active = new Set<string>();
-	for (const lane of holdings.lanes) for (const id of lane.nodeIds) active.add(id);
-	for (const crossing of selectedCrossings)
-		for (const { nodeId } of crossing.heads) active.add(nodeId);
-	const nodes = new Map<string, MovementNode>(
-		grid.vertices
-			.filter(({ id }) => active.has(id))
-			.map(({ id, position }) => [id, { id: groundId(id), position, level: 'ground' }])
-	);
-	const clear = parcelClearance(holdings.parcels);
-	return { nodes, edges, clear, holdings };
+	return {
+		nodes: groundNodes(layout, holdings.lanes),
+		edges,
+		clear: parcelClearance(holdings.parcels)
+	};
 }
+
+function groundNodes(layout: CityGrid, lanes: ParcelPlan['lanes']) {
+	const active = new Set<string>();
+	for (const lane of lanes) for (const id of lane.nodeIds) active.add(id);
+	for (const crossing of layout.selectedCrossings)
+		for (const { nodeId } of crossing.heads) active.add(nodeId);
+	const nodes = new Map<string, MovementNode>();
+	for (const { id, position } of layout.grid.vertices)
+		if (active.has(id)) nodes.set(id, { id: groundId(id), position, level: 'ground' });
+	return nodes;
+}
+
+type SurveyedBridge = Readonly<{
+	from: MovementNode;
+	to: MovementNode;
+	via: readonly Vec3[];
+	link: Link | undefined;
+}>;
+
+export type SurveyedBridges = ReadonlyMap<string, SurveyedBridge>;
+
+function samePosition(a: Vec3, b: Vec3) {
+	return a === b || a.every((coordinate, i) => Object.is(coordinate, b[i]));
+}
+
+function surveyBridge(
+	site: CitySite,
+	id: string,
+	from: MovementNode,
+	to: MovementNode,
+	via: readonly Vec3[],
+	previous: SurveyedBridge | undefined
+): SurveyedBridge {
+	if (
+		previous &&
+		from.id === previous.from.id &&
+		to.id === previous.to.id &&
+		samePosition(from.position, previous.from.position) &&
+		samePosition(to.position, previous.to.position) &&
+		via.length === previous.via.length &&
+		via.every((point, i) => samePosition(point, previous.via[i]))
+	)
+		return previous;
+	return { from, to, via, link: createCityBridge(id, from, to, via, site) };
+}
+
+export type GroundCacheOptions = Readonly<{
+	previous?: LaneCache;
+	terrainBounds?: readonly CityMovementBounds[];
+	bridges?: SurveyedBridges;
+}>;
 
 export function groundLanes(
 	site: CitySite,
 	layout: CityGrid,
 	publicCrossing?: PublicCrossing,
-	committedBridges?: CommittedBridgeDecks
+	committedBridges?: CommittedBridgeDecks,
+	holdings: CityMovementHoldings = readCityParcels(site, layout),
+	cacheOptions?: GroundCacheOptions
 ) {
-	const { plan, selectedCrossings } = layout;
-	const { nodes, clear, holdings } = groundSurvey(site, layout);
+	const nodes = groundNodes(layout, holdings.lanes);
+	const clear = parcelClearance(holdings.parcels);
+	const cache =
+		cacheOptions &&
+		createLaneCache(
+			site,
+			holdings.parcels,
+			holdings.linearToleranceM,
+			cacheOptions.previous,
+			cacheOptions.terrainBounds
+		);
 	const portalNodeIds = new Map<string, string>();
 	const frontage = new Map<string, MovementNode>();
 	const node = (id: string) => required(nodes.get(id), 'ground lane node');
 	const portals = Map.groupBy(holdings.portals, ({ laneId }) => laneId);
 	const frontageClear = (a: Vec2, b: Vec2) => clear.segment(a, b, holdings.linearToleranceM);
 	const links: Link[] = [];
-	for (const lane of holdings.lanes)
-		connectLane(
-			site,
-			lane,
-			node(lane.nodeIds[0]),
-			node(lane.nodeIds[1]),
-			portals.get(lane.id) ?? [],
-			frontage,
-			portalNodeIds,
-			frontageClear,
-			links
-		);
-	const points = new Map(plan.vertices.map(({ id, position }) => [id, position]));
+	const output = { nodes: frontage, portalNodeIds, links };
+	const noPortals: ParcelPlan['portals'] = [];
+	for (const lane of holdings.lanes) {
+		const from = node(lane.nodeIds[0]);
+		const to = node(lane.nodeIds[1]);
+		const lanePortals = portals.get(lane.id) ?? noPortals;
+		if (cache) cache.addLane({ lane, from, to, portals: lanePortals }, frontageClear, output);
+		else
+			connectLane(site, lane, from, to, lanePortals, frontage, portalNodeIds, frontageClear, links);
+	}
 	if (publicCrossing) appendPublicCrossing(publicCrossing, site, nodes, links);
+	const bridges = appendSelectedCrossings(
+		site,
+		layout,
+		node,
+		links,
+		committedBridges,
+		cacheOptions
+	);
+	return { nodes, frontage, portalNodeIds, links, clear, cache, bridges };
+}
+
+function appendSelectedCrossings(
+	site: CitySite,
+	{ plan, selectedCrossings }: CityGrid,
+	node: (id: string) => MovementNode,
+	links: Link[],
+	committedBridges?: CommittedBridgeDecks,
+	cacheOptions?: GroundCacheOptions
+) {
+	let points: Map<string, Vec3> | undefined;
+	const bridges = cacheOptions && new Map<string, SurveyedBridge>();
 
 	for (const {
 		id,
@@ -72,11 +156,16 @@ export function groundLanes(
 		}
 		const via = span
 			? []
-			: path.nodeIds.slice(1, -1).map((id) => required(points.get(id), 'bridge node'));
-		const bridge = createCityBridge(id, from, to, via, site);
-		if (bridge) links.push(bridge);
+			: path.nodeIds.slice(1, -1).map((id) => {
+					points ??= new Map(plan.vertices.map(({ id, position }) => [id, position]));
+					return required(points.get(id), 'bridge node');
+				});
+		const previous = cacheOptions?.bridges?.get(id);
+		const surveyed = surveyBridge(site, id, from, to, via, previous);
+		bridges?.set(id, surveyed);
+		if (surveyed.link) links.push(surveyed.link);
 	}
-	return { nodes, frontage, portalNodeIds, links, clear };
+	return bridges;
 }
 
 function appendPublicCrossing(

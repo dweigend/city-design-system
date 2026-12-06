@@ -5,11 +5,13 @@ import { defaults } from '../../../config/city-movement';
 import type { CitySite } from '../city-site';
 import { link, type Link } from './links';
 
-export function drape(a: Vec3, b: Vec3, site: CitySite): Vec3[] {
+const noIntermediatePoints: readonly Vec3[] = Object.freeze([]);
+
+export function drape(a: Vec3, b: Vec3, site: CitySite): readonly Vec3[] {
 	const dx = b[0] - a[0];
 	const dy = b[1] - a[1];
 	const count = Math.ceil(Math.hypot(dx, dy) / defaults.groundTraceStepM);
-	if (!(count > 1)) return [];
+	if (!(count > 1)) return noIntermediatePoints;
 	const points = new Array<Vec3>(count - 1);
 	for (let i = 1; i < count; i++) {
 		const t = i / count;

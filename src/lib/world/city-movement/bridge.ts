@@ -6,7 +6,7 @@ import type { CitySite, CityTerrainSampler } from '../city-site';
 import { defaults } from '../../../config/city-movement';
 import { link, type Link } from './links';
 import { createBridgePatchCheck, type BridgePatchCheck } from './terrain-bound';
-import { bridgeClears } from './bridge-clearance';
+import { readBridgeClearanceFailure, type BridgeClearanceFailure } from './bridge-clearance';
 
 function run(a: Vec3, b: Vec3) {
 	return Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -125,9 +125,12 @@ function clearBridge(
 ) {
 	const survey = raisedBridgeProfiles(path, sampleGround);
 	if (!survey) return undefined;
+	let failure: BridgeClearanceFailure | undefined;
 	for (const profile of survey.profiles) {
 		const deck = profile.map(({ point }) => point);
-		if (gradeFits(deck) && bridgeClears(profile, survey.length, patchFits)) return deck;
+		if (!gradeFits(deck)) continue;
+		failure = readBridgeClearanceFailure(profile, survey.length, patchFits, failure);
+		if (!failure) return deck;
 	}
 	return undefined;
 }
