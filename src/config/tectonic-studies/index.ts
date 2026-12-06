@@ -2,7 +2,7 @@ import { pilotSettings } from './pilot';
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
-	cellM: { value: 5, unit: 'm', meaning: 'Square carrier bay', principle: 'GRID-10' },
+	tectonicCellM: { value: 5, unit: 'm', meaning: 'Square carrier bay', principle: 'GRID-10' },
 	siteWidthM: {
 		value: 40,
 		unit: 'm',

@@ -2,21 +2,37 @@
 
 /** Module body geometry, port addresses and their lookup. */
 export {
+	/** Whether the body has been fitted, inserted or carved. */
 	isAlteredBody,
+	/** Module body inset in meters, shared with geometry that meets the body. */
 	moduleInsetM,
+	/** Defines an owner-bound aperture on a dockable outer patch, if a valid aperture fits. */
 	modulePorts,
+	/** Reads outward physical triangles, including remnant triangulation. */
 	readBodyPatchTriangles,
+	/** Classifies a face normal as a side, floor or roof. */
 	readFacing,
+	/** Reads face-connected module bodies and their ports in module ID order. */
 	readModuleBodies,
+	/** Reads the port index keyed by module and socket. */
 	readPortIndex,
+	/** Creates the lookup key for a port address. */
 	readPortKey,
+	/** Reads a module-and-socket address from a port. */
 	readPortRef,
+	/** Reads the dockable ports of a body in patch order. */
 	readPorts,
+	/** A module's exposed face and its inset loop. */
 	type BodyPatch,
+	/** An occupied body, its cell addresses, patches and ports. */
 	type ModuleBody,
+	/** An owner-bound aperture with an outward right-handed frame. */
 	type ModulePort,
+	/** A port's orientation on its body. */
 	type PortFacing,
+	/** The stable pair of module ID and socket address. */
 	type PortRef,
+	/** The source and adjacent cell addresses and facing of a port. */
 	type PortRole
 } from './body';
 /** Reads exposed patches in cell and boundary order. */
@@ -27,10 +43,15 @@ export {
 } from './foundation';
 /** Occupancy edits, module membership and growth eligibility. */
 export {
+	/** Applies a preset or edits a cell, returning occupancy and sorted module reassignments. */
 	moduleOccupancy,
+	/** Reads address-ordered cells for each module in ID order. */
 	readModuleCells,
+	/** Reads eligible growth cells from ground, faces and supported tree feet. */
 	readGrowthCells,
+	/** Maps each occupied address to its module ID. */
 	type Occupancy,
+	/** One cell's reassignment between module IDs. */
 	type OccupancyMove
 } from './occupancy';
 export type {
@@ -42,11 +63,17 @@ export type {
 
 /** Named faces, transforms, cuts and port outcomes. */
 export type {
+	/** A face in its body's stable address space. */
 	BodyFaceRef,
+	/** Rigid transform from a named child frame to its parent. */
 	BodyFrameParameters,
+	/** One guest pose and the ordered entry faces of its atomic cut. */
 	BodyInsertParameters,
+	/** Plates around the pre-attachment extent of the selected core bodies. */
 	BodyShellParameters,
+	/** Kind of a through-opening in a host face. */
 	BodyOpeningKind,
+	/** Original aperture identity and its unique surviving face, or its rejection. */
 	CutPortRecord
 } from './body-model';
 
@@ -64,26 +91,43 @@ export {
 
 /** Validated body frames and world-space transforms. */
 export {
+	/** Inspector ranges for yaw and horizontal offset. */
 	bodyFrameRanges,
+	/** Greatest vertical gap allowed for a direct bearing. */
 	directBearingGapM,
+	/** Whether a body is physically placed in a named frame. */
 	hasLocalBodyFrame,
+	/** Composes a validated child frame after its parent. */
 	buildBodyFrame,
+	/** Maps a local point to world metres, including the frame translation. */
 	readBodyFramePoint,
+	/** Reserved identity transform. */
 	worldBodyFrame,
+	/** Composed local-to-world rigid transform. */
 	type ResolvedBodyFrame
 } from './local-frame';
 
 /** Box insertion, surviving surfaces and material solids. */
 export {
+	/** Poses a guest and atomically cuts its ordered box hosts. */
 	buildSinkInsertion,
+	/** Whether the body is a plain, non-physical box in its frame that a sink insertion can cut. */
 	isBoxInsertionBody,
+	/** Faces exposed to air after the sink and contact suppression. */
 	readSinkFaces,
+	/** Closed convex material after cuts, in world metres. */
 	readSinkSolids,
+	/** Cuts a span landing into the named wall of a placed box body. */
 	clipBodyLanding,
+	/** Resolves remnant faces and surviving apertures on a cut host. */
 	readCutHost,
+	/** Checks a sink's resolved volume against a nonparticipant. */
 	hasSinkCrossing,
+	/** Local box material and its ordered cuts. */
 	type SinkMaterial,
+	/** An immutable sink transaction. */
 	type SinkInsertion,
+	/** One convex post-cut volume for measurements. */
 	type SinkSolid
 } from './insert';
 
@@ -106,12 +150,19 @@ export {
 
 /** Shell piercing, exit geometry and editable clearance settings. */
 export {
+	/** Cuts a framed opening where a posed guest crosses an outer shell plate face. */
 	buildPiercedShell,
+	/** The plate index named by an outer plate face. */
 	readPierceablePlate,
+	/** Closed convex material of every shell piece, including cut plates and collars. */
 	readShellParts,
+	/** The plate a horizontal guest axis leaves the shell through, with face distances. */
 	readShellExit,
+	/** Collar, margin and protrusion settings and the inspector range of pierce. */
 	bodyPierceDefaults,
+	/** A guest box crossing a shell. */
 	type PierceGuest,
+	/** The resolved opening of one pierced plate. */
 	type PierceOpening
 } from './shell-pierce';
 
@@ -122,7 +173,12 @@ export {
 	readShellOutline
 } from './shell-outline';
 
-export { bodyAlignment, bodyInsertRanges } from './body-settings';
+export {
+	/** Physical thresholds for flush contacts and deliberate offsets between body faces. */
+	bodyAlignment,
+	/** Editable insertion depth and per-side clearance ranges in metres. */
+	bodyInsertRanges
+} from './body-settings';
 
 export {
 	/** Builds an independent convex prism with its own faces and apertures. */
@@ -171,11 +227,26 @@ export {
 } from './infrastructure';
 
 /** A named end aperture of a prism cut. */
-export { readExposedPrismGuest, type PrismOpening } from './prism-ports';
+export {
+	/** Reads the named end apertures of a prism cut. */
+	readExposedPrismGuest,
+	/** A named end aperture of a prism cut. */
+	type PrismOpening
+} from './prism-ports';
 
+/** Tests the complete convex footprint against the body's outward, coplanar material faces. */
 export { hasBearingMaterial } from './bearing-contact';
+/** The outward cap rings and side quads of a square bearing member, in stable face order. */
 export { buildBearingSolid } from './bearing-solid';
+/** Measures the worst horizontal projection against the receiver's width in that direction. */
 export { measureBodyOverhang } from './cantilever';
 
 /** Geometry dimensions and supply interfaces derived from the module passport. */
-export { readBasinDimensions, readWaterStorage, type WaterStorage } from './infrastructure';
+export {
+	/** Resolves a square basin from its gross volume, water depth and declared water service IDs. */
+	readBasinDimensions,
+	/** Reads water storage connected to live apertures. */
+	readWaterStorage,
+	/** Water storage volume and supply interfaces of a module. */
+	type WaterStorage
+} from './infrastructure';

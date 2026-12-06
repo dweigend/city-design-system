@@ -121,6 +121,7 @@ export {
 
 /** Whether a fitted gangway is high enough to require end seats in the frame study. */
 export {
+	/** Whether a fitted gangway is high enough to require end seats in the frame study. */
 	readGangwayRaised,
 	/** Reads the structural end seats of a frame result. */ readFrameSeats
 } from './gangway-bearings';
@@ -172,8 +173,12 @@ export {
 	/** Resolved model and load case shared by graph and canonical execution. */
 	type StudyResult
 } from './study-execution';
-/** Generates a house from versioned tectonic choices and the graph seed. */
-export { buildTestHouse, type TestHouseParameters } from './tectonic-house-run';
+export {
+	/** Generates a house from versioned tectonic choices and the graph seed. */
+	buildTestHouse,
+	/** Versioned tectonic choices of one test house. */
+	type TestHouseParameters
+} from './tectonic-house-run';
 export {
 	/** Ordered catalogue of the procedural test house identities. */ testHouseIds,
 	/** Structured facts, fixed rules, free parameters and signatures. */ testHouseSheets,
@@ -187,5 +192,11 @@ export {
 export {
 	/** Solves the 250-cell layered neighborhood and measures its retained likeness. */ readLayeredNeighborhood
 } from './tectonic-neighborhood';
-/** Authored tower ranks and canopy members in their intended order. */
-export { westRank, frontRank, portalRibs } from './tectonic-pilot-openings';
+export {
+	/** Authored west tower rank in its intended order. */
+	westRank,
+	/** Authored front tower rank in its intended order. */
+	frontRank,
+	/** Authored portal ribs of the canopy. */
+	portalRibs
+} from './tectonic-pilot-openings';

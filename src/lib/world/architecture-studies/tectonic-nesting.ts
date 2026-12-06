@@ -38,7 +38,7 @@ export function nestedHouse(
 		[site.cell(annexBay, ground), annex],
 		[site.cell(wingBay, ground), wing]
 	]);
-	const widthRatio = (defaults.portalM * variation) / defaults.cellM;
+	const widthRatio = (defaults.portalM * variation) / defaults.tectonicCellM;
 	const heightRatio = defaults.portalM / storey;
 	const frame = {
 		frame: 'outer-house-frame',
@@ -78,7 +78,7 @@ export function nestedHouse(
 	const pose = buildBodyFrame(frame, worldBodyFrame);
 	const resolved = buildShell(shell, points, pose, origin[2]);
 	const anchor = readGridPort(site, occupancy, room, homeBay, ground, east);
-	const center = [defaults.cellM, defaults.cellM * half, storey * half] as const;
+	const center = [defaults.tectonicCellM, defaults.tectonicCellM * half, storey * half] as const;
 	const separation = defaults.portalM * variation * half;
 	const exit = required(
 		readShellExit(

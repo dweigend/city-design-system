@@ -38,7 +38,11 @@ function projectedCells(cells: readonly Vec3[], bearing: number, elevation: numb
 	];
 	const outlines = cells.map(([x, y, z]) =>
 		corners.map(([dx, dy, dz]) =>
-			project(defaults.cellM * (x + dx), defaults.cellM * (y + dy), defaults.storeyM * (z + dz))
+			project(
+				defaults.tectonicCellM * (x + dx),
+				defaults.tectonicCellM * (y + dy),
+				defaults.storeyM * (z + dz)
+			)
 		)
 	);
 	const points = outlines.flat();

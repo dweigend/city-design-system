@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { paintBodyContrast } from '../../../lib/scene/architecture-projection';
-import { buildStudyHouse, readStudySite } from '../../../lib/world/architecture-studies';
+import {
+	buildStudyHouse,
+	readStudyHouseRun,
+	readStudySite
+} from '../../../lib/world/architecture-studies';
 import { projectStudy } from './projection';
 import { displayOptions, readStudyDisplay, readStudyScheme, schemeOptions } from './study-display';
 
@@ -39,18 +43,13 @@ test.each(['2', '6', '19'])(
 	(seed) => {
 		const house = buildStudyHouse(seed);
 		const site = readStudySite(house.site, house.plan, house.lattice);
-		const state = {
-			occupancy: house.run.occupancy,
-			placed: house.run.connections.map(({ spec }) => spec),
-			counter: /* Exact arithmetic: zero starts the connection counter. */ 0
-		};
 		const view = {
 			system: house.run.system,
 			suggestions: house.suggestions,
 			guide: true,
 			generated: true
 		} as const;
-		const base = paintBodyContrast(projectStudy(site, state, view, house.run));
+		const base = paintBodyContrast(projectStudy(site, readStudyHouseRun(house), view));
 		const toneOf = (drawables: typeof base, id: string) =>
 			drawables.find((drawable) => drawable.id === id)?.color;
 
@@ -73,7 +72,7 @@ test.each(['2', '6', '19'])(
 		for (const drawable of base) expect('contrastBody' in drawable).toBe(false);
 
 		const selected = paintBodyContrast(
-			projectStudy(site, state, { ...view, selected: 'm1' }, house.run)
+			projectStudy(site, readStudyHouseRun(house), { ...view, selected: 'm1' })
 		);
 		expect(toneOf(selected, 'module/m1')).toBe('--scheme-selected');
 		const unchanged = base.filter(({ id }) => id.startsWith('module/') && id !== 'module/m1');

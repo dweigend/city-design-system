@@ -21,7 +21,7 @@ function buildPlan(seed: number, levels: number): TectonicPlan {
 	const grid = TerrainGrid.create({
 		variant: 'square',
 		seed,
-		parameters: { cellSize: defaults.cellM },
+		parameters: { cellSize: defaults.tectonicCellM },
 		site: {
 			origin: /* Exact arithmetic: origin of the study carrier. */ [0, 0],
 			bearing: /* Exact arithmetic: axis-aligned carrier. */ 0,
@@ -59,7 +59,7 @@ export function createTectonicSite(
 		site.columns.map(({ planCellId, corners }) => {
 			const [x, y] = readVertexMean(corners.map(({ position }) => position));
 			return [
-				[Math.floor(x / defaults.cellM), Math.floor(y / defaults.cellM)].join('/'),
+				[Math.floor(x / defaults.tectonicCellM), Math.floor(y / defaults.tectonicCellM)].join('/'),
 				planCellId
 			];
 		})
