@@ -1,8 +1,10 @@
-import { defaults } from '../../../config/valley-evolution';
+import { readChronology } from './chronology';
 import { readEase } from '../../core/time-curve';
-import { readChannelBed, readPointBar, scrollIntervalYears } from '../../domain/floodplain';
-import { readSweep, type SweepRecord, type SweepVisit } from '../../domain/sweep-record';
-import { type DrainageLake, type Valley } from '../../domain/valley';
+import { readChannelBed, readPointBar } from '../../domain/floodplain';
+import { type SweepRecord, type SweepVisit } from '../../domain/sweep-record';
+import { required } from '../../core/invariant';
+import type { DrainageLake, Valley } from '../../domain/valley';
+import { createWaterReader, readChannelSurface, type TerrainSample } from './water';
 import { readNearest, type EvolvedCourse } from './course';
 import { oxbowBed } from './oxbows';
 import type { EvolutionGrid } from './window';
@@ -15,50 +17,9 @@ type TerrainInputs = {
 	water: Float64Array;
 	cuts: Float64Array;
 	wet: ReadonlyMap<number, DrainageLake>;
+	lakes: readonly DrainageLake[];
 	year: number;
 };
-
-type TerrainSample = ReturnType<Valley['sampleTerrain']>;
-
-function readMigrationVisit(record: SweepRecord, index: number, year: number) {
-	const visit = readSweep(record, index, year);
-	return visit?.event ? undefined : visit;
-}
-
-function readChronology(
-	record: SweepRecord,
-	layout: EvolutionGrid,
-	x: number,
-	y: number,
-	year: number
-) {
-	const [column, row] = layout.coordinates(x, y);
-	const i = Math.round(column);
-	const j = Math.round(row);
-	const index = layout.index(i, j);
-	const visit = readSweep(record, index, year);
-	if (!visit || visit.event)
-		return { index, visit, spacingCells: /* Exact arithmetic: no readable tread spacing. */ 0 };
-	const xSide = column < i ? -1 : 1;
-	const ySide = row < j ? -1 : 1;
-	const east = readMigrationVisit(record, layout.index(i + xSide, j), year);
-	const north = readMigrationVisit(record, layout.index(i, j + ySide), year);
-	const diagonal = readMigrationVisit(record, layout.index(i + xSide, j + ySide), year);
-	if (!east || !north || !diagonal)
-		return { index, visit, spacingCells: /* Exact arithmetic: no readable tread spacing. */ 0 };
-	const t = Math.abs(column - i);
-	const s = Math.abs(row - j);
-	const dx = east.leaveYear - visit.leaveYear;
-	const dy = north.leaveYear - visit.leaveYear;
-	const leaveYear =
-		(1 - s) * (visit.leaveYear + t * dx) + s * ((1 - t) * north.leaveYear + t * diagonal.leaveYear);
-	const gradient = Math.sqrt(dx * dx + dy * dy);
-	return {
-		index,
-		visit: { ...visit, leaveYear },
-		spacingCells: gradient === 0 ? Infinity : scrollIntervalYears / gradient
-	};
-}
 
 type Surface = { sample: TerrainSample; cut?: number; visit?: SweepVisit };
 type Nearest = ReturnType<typeof readNearest>;
@@ -78,19 +39,18 @@ function liveBed(nearest: Nearest, bank: number, curvature: number, visit?: Swee
 }
 
 function abandonedBed(
-	lake: DrainageLake | undefined,
-	visit: SweepVisit | undefined,
+	lake: DrainageLake,
+	visit: SweepVisit,
 	water: number,
 	cut: number,
-	cell: number,
+	bank: number,
 	year: number
-): Surface | undefined {
-	if (!lake || !visit?.event) return undefined;
+): Surface {
 	return {
 		sample: {
 			height: oxbowBed(visit, water, water - cut, year),
 			water: lake.level,
-			bank: -cell / 2,
+			bank,
 			waterKind: 'lake',
 			lakeId: lake.id
 		},
@@ -99,8 +59,16 @@ function abandonedBed(
 	};
 }
 
-function keptWater(sample: TerrainSample) {
-	return sample.waterKind === 'lake' || sample.waterKind === 'tributary';
+function drySurface(original: TerrainSample, bank: number): Surface {
+	return {
+		sample: {
+			height: Math.max(original.height, original.water),
+			water: original.water,
+			bank,
+			waterKind: null,
+			lakeId: null
+		}
+	};
 }
 
 function readBar(
@@ -131,7 +99,7 @@ function exposedBed(
 		sample: {
 			height,
 			water: Math.min(nearest.water, height),
-			bank: Math.min(defaults.bankLimitM, bank),
+			bank,
 			waterKind: null,
 			lakeId: null
 		},
@@ -147,7 +115,7 @@ function readUncutBank(
 	cell: number,
 	isInnerBank: boolean
 ): Surface {
-	if (!isInnerBank || bank >= cell) return { sample: original };
+	if (!isInnerBank || bank >= cell) return drySurface(original, bank);
 	const bar = Math.max(original.height, nearest.water);
 	const { sample } = exposedBed(nearest, bank, isInnerBank, bar, cell, original);
 	return { sample };
@@ -161,28 +129,51 @@ export function createTerrain({
 	water,
 	cuts,
 	wet,
+	lakes,
 	year
 }: TerrainInputs) {
 	const { cell } = layout.grid;
+	const readWater = createWaterReader(course.reaches, lakes);
 
 	function read(x: number, y: number): Surface {
 		const original = base.sampleTerrain(x, y);
-		const nearest = readNearest(course.stations, x, y);
-		if (nearest.atEnd) return { sample: original };
 		const { index, visit, spacingCells } = readChronology(record, layout, x, y, year);
-		const bank = nearest.distance - nearest.width / 2;
+		const surface = readWater(x, y, original, wet.get(index));
+		if (surface.kind === 'inherited') return { sample: { ...original, bank: surface.bank } };
+		if (surface.kind === 'oxbow')
+			return abandonedBed(
+				surface.lake,
+				required(visit, 'oxbow departure'),
+				water[index],
+				cuts[index],
+				surface.bank,
+				year
+			);
+		const nearest = readNearest(course.stations, x, y);
 		const curvature =
 			(1 - nearest.share) * course.curvature[nearest.index] +
 			nearest.share * course.curvature[nearest.index + 1];
-		if (bank <= 0) return liveBed(nearest, bank, curvature, visit);
-		if (keptWater(original)) return { sample: original };
-		const oxbow = abandonedBed(wet.get(index), visit, water[index], cuts[index], cell, year);
-		if (oxbow) return oxbow;
+		if (surface.kind === 'channel') {
+			if (surface.channel.kind === 'river' && !nearest.atEnd)
+				return liveBed(nearest, surface.bank, curvature, visit);
+			return { sample: readChannelSurface(surface.channel, original) };
+		}
+		if (nearest.atEnd) return drySurface(original, surface.bank);
 		const isInnerBank = nearest.side * curvature >= 0;
+		const riverBank = Math.max(0, nearest.distance - nearest.width / 2);
 		const unchanged = !visit && original.waterKind !== 'river';
-		if (unchanged) return readUncutBank(original, nearest, bank, cell, isInnerBank);
-		const bar = readBar(visit, water[index], cuts[index], nearest.water, year, spacingCells);
-		return exposedBed(nearest, bank, isInnerBank, bar, cell, original, visit);
+		const shape = unchanged
+			? readUncutBank(original, nearest, riverBank, cell, isInnerBank)
+			: exposedBed(
+					nearest,
+					riverBank,
+					isInnerBank,
+					readBar(visit, water[index], cuts[index], nearest.water, year, spacingCells),
+					cell,
+					original,
+					visit
+				);
+		return { ...shape, sample: { ...shape.sample, bank: surface.bank } };
 	}
 
 	return {

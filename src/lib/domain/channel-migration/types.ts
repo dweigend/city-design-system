@@ -36,6 +36,11 @@ export type ChannelState = Readonly<{
 	oxbows: readonly ChannelCutoff[];
 }>;
 
+export type ChannelStepContext = Readonly<{
+	readResistance: NonNullable<Migration['readResistance']>;
+	addStep: (step: ChannelStep) => void;
+}>;
+
 export type ChannelMigrationOptions = Readonly<{
 	xy: ArrayLike<number>;
 	width: number;
@@ -47,6 +52,8 @@ export type ChannelMigrationOptions = Readonly<{
 	stepYears?: number;
 	keyIntervalYears?: number;
 	readResistance?: Migration['readResistance'];
+	/** Creates fresh state for a resistance reader that depends on previous accepted steps. */
+	createStepContext?: () => ChannelStepContext;
 	validateStep?: (step: ChannelStep) => void;
 	onStep?: (step: ChannelStep) => void;
 }>;
@@ -58,4 +65,5 @@ export type Integration = Readonly<{
 	startYear: number;
 	keySteps: number;
 	validateStep?: ChannelMigrationOptions['validateStep'];
+	createStepContext?: ChannelMigrationOptions['createStepContext'];
 }>;

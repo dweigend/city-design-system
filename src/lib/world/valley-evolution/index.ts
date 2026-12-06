@@ -5,11 +5,15 @@ import { millimetersPerMeter } from '../../core/polyline';
 import {
 	channelMigrationRateMPerYear,
 	readChannel,
+	readChannelSteps,
+	runChannelContinuation,
 	runChannelMigration,
+	type ChannelHistory,
 	type ChannelStep
 } from '../../domain/channel-migration';
-import { createSedimentProfile, type Valley } from '../../domain/valley';
-import { createReaches, createSource, readNearest } from './course';
+import type { SweepRecord } from '../../domain/sweep-record';
+import { createSedimentProfile, createValleyWaterIndex, type Valley } from '../../domain/valley';
+import { createReaches, createSource } from './course';
 import { createFieldReaders } from './field';
 import { createOxbowReader } from './oxbows';
 import { createSweep } from './sweep';
@@ -41,6 +45,26 @@ export type ValleyEvolutionOptions = Readonly<{
 	endYear?: number;
 	mobility?: number;
 }>;
+
+/** Frozen forecast reads and branchable continuation from an accepted channel history. */
+export type ValleyEvolution = Readonly<{
+	seed: number;
+	revision: number;
+	window: EvolutionWindow;
+	history: ChannelHistory;
+	record: SweepRecord;
+	events: readonly Readonly<{
+		year: number;
+		id: ChannelHistory['cutoffs'][number]['id'];
+		kind: 'cutoff';
+	}>[];
+	slots: typeof evolutionSedimentSlots;
+	readYear: (year: number) => ValleyEvolutionYear;
+	/** Returns a new forecast continued to a whole-step year at or after the current end. */
+	advance: (throughYear: number) => ValleyEvolution;
+	readReadings: ReturnType<typeof createReadings>;
+}> &
+	ReturnType<typeof createFieldReaders>;
 
 function createLakeGuard({ lakes }: Valley) {
 	if (!lakes.length) return undefined;
@@ -75,13 +99,13 @@ export function createValleyEvolution({
 	startYear = defaults.forecastStartYear,
 	endYear = defaults.forecastEndYear,
 	mobility = defaults.forecastMobility
-}: ValleyEvolutionOptions) {
+}: ValleyEvolutionOptions): ValleyEvolution {
 	const frame = createFrame(window);
 	const layout = createGrid(frame, defaults.fieldPaddingM);
 	const visible = createGrid(frame, /* Exact arithmetic: visible grid has no extra cells. */ 0);
 	const source = createSource(valley, frame);
-	const wetWidth = valley.course.wetWidth;
-	const sweep = createSweep(source, layout, wetWidth);
+	const createRecorder = () => createSweep(source, layout, valley.course.wetWidth);
+	const bindResistance = createResistance(valley, frame, layout);
 	const history = runChannelMigration({
 		xy: source.xy,
 		width: valley.course.bankfullWidth,
@@ -89,20 +113,12 @@ export function createValleyEvolution({
 		rate: mobility * channelMigrationRateMPerYear,
 		startYear,
 		endYear,
-		readResistance: createResistance(valley, frame, layout, sweep.hasSwept),
-		onStep: sweep.addStep,
+		createStepContext() {
+			const sweep = createRecorder();
+			return { readResistance: bindResistance(sweep.hasSwept), addStep: sweep.addStep };
+		},
 		validateStep: createLakeGuard(valley)
 	});
-	const record = sweep.read();
-	const cutoffs = history.cutoffs;
-	const readOxbows = createOxbowReader(
-		record,
-		layout,
-		sweep.cuts,
-		sweep.water,
-		valley.lakes,
-		cutoffs
-	);
 	const sediments = createSedimentProfile(valley.seed);
 	const anchor = Object.freeze({
 		...Object.getOwnPropertyDescriptors(valley),
@@ -118,47 +134,70 @@ export function createValleyEvolution({
 		Object.defineProperties({}, anchor)
 	) as ValleyEvolutionYear;
 
-	function readYear(year: number): ValleyEvolutionYear {
-		if (year === startYear) return original;
-		const channel = readChannel(history, year);
-		const course = createReaches(valley, source, channel);
-		const { columns } = layout.grid;
-		const { lakes, wet } = readOxbows(year, (cell) => {
-			const point = layout.position(cell % columns, Math.floor(cell / columns));
-			const nearest = readNearest(course.stations, ...point);
-			return !nearest.atEnd && nearest.distance <= nearest.width / 2;
-		});
-		const terrain = createTerrain({
-			base: valley,
-			course,
+	function createForecast(history: ChannelHistory): ValleyEvolution {
+		const sweep = createRecorder();
+		readChannelSteps(history, sweep.addStep);
+		const record = sweep.read();
+		const cutoffs = history.cutoffs;
+		const readOxbows = createOxbowReader(
 			record,
 			layout,
-			water: sweep.water,
-			cuts: sweep.cuts,
-			wet,
-			year
-		});
-		return createValleyYear(
-			valley,
-			course,
-			lakes,
-			terrain,
-			createColumnReader(sediments, terrain.readStrata)
+			sweep.cuts,
+			sweep.water,
+			valley.lakes,
+			cutoffs
 		);
+		function readYear(year: number): ValleyEvolutionYear {
+			if (year === startYear) return original;
+			const channel = readChannel(history, year);
+			const course = createReaches(valley, source, channel);
+			const { columns } = layout.grid;
+			const channelIndex = cutoffs.length
+				? createValleyWaterIndex(course.reaches, valley.lakes)
+				: undefined;
+			const { lakes, wet } = readOxbows(year, (cell) => {
+				const point = layout.position(cell % columns, Math.floor(cell / columns));
+				const channel = channelIndex?.channel(...point);
+				return channel !== null && channel !== undefined && channel.bank < 0;
+			});
+			const terrain = createTerrain({
+				base: valley,
+				course,
+				record,
+				layout,
+				water: sweep.water,
+				cuts: sweep.cuts,
+				wet,
+				lakes,
+				year
+			});
+			return createValleyYear(
+				valley,
+				course,
+				lakes,
+				terrain,
+				createColumnReader(sediments, terrain.readStrata)
+			);
+		}
+
+		return Object.freeze({
+			seed: valley.seed,
+			revision: history.revision,
+			window: frame.window,
+			history,
+			record,
+			events: Object.freeze(
+				cutoffs.map(({ year, id }) => Object.freeze({ year, id, kind: 'cutoff' as const }))
+			),
+			slots: evolutionSedimentSlots,
+			advance(throughYear: number): ValleyEvolution {
+				return createForecast(runChannelContinuation(history, throughYear));
+			},
+			readYear,
+			...createFieldReaders(visible, readYear),
+			readReadings: createReadings(valley, visible, layout, record, cutoffs, readYear)
+		});
 	}
 
-	return Object.freeze({
-		seed: valley.seed,
-		revision: history.revision,
-		window: frame.window,
-		history,
-		record,
-		events: Object.freeze(
-			cutoffs.map(({ year, id }) => Object.freeze({ year, id, kind: 'cutoff' as const }))
-		),
-		slots: evolutionSedimentSlots,
-		readYear,
-		...createFieldReaders(visible, readYear),
-		readReadings: createReadings(valley, visible, layout, record, cutoffs, readYear)
-	});
+	return createForecast(history);
 }

@@ -1,6 +1,7 @@
 import { defaults } from './settings';
+import { Random } from '../../core/random';
 import { millimetersPerMeter, encodeMillimeters } from '../../core/polyline';
-import type { ValleyAxis } from './valley-axis';
+import { createValleyFloors } from './valley-axis';
 
 const { valleyRasterWindowM, valleyRasterCellSizeM } = defaults;
 
@@ -33,13 +34,13 @@ const cellSize = valleyRasterCellSizeM;
 const half = windowSize / 2;
 export function heightGrid(
 	sample: (x: number, y: number) => { height: number; water: number; bank: number },
-	axis: ValleyAxis
+	floors: ReturnType<typeof createValleyFloors>
 ): HeightGrid {
 	const side = windowSize / cellSize + 1;
 	const heights = new Array<number>(side ** 2);
 	const waterHeights = new Array<number>(side ** 2);
 	const bands = new Array<ValleyBand>(side ** 2);
-	const [floodplain, lower, upper] = axis.floors;
+	const [floodplain, lower, upper] = floors;
 	const lowerEdge = encodeMillimeters((floodplain.levelM + lower.levelM) / 2);
 	const upperEdge = encodeMillimeters((lower.levelM + upper.levelM) / 2);
 	for (let row = 0; row < side; row++) {
@@ -67,4 +68,9 @@ export function heightGrid(
 		waterHeights: Object.freeze(waterHeights),
 		bands: Object.freeze(bands)
 	});
+}
+
+/** Resamples the canonical 2 km grid with the seed's terrace thresholds and the supplied terrain. */
+export function createValleyGrid(seed: number, sample: Parameters<typeof heightGrid>[0]) {
+	return heightGrid(sample, createValleyFloors(Random.create({ seed }).derive('ground')));
 }

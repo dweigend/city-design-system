@@ -105,13 +105,6 @@ export const settings = defineSettings({
 		meaning: 'Half span for point slope readings',
 		rationale: 'Forecast model calibration',
 		bounds: { min: 0 }
-	},
-	bankLimitM: {
-		value: 160,
-		unit: 'm',
-		meaning: 'Maximum reported dry-bank distance',
-		rationale: 'Forecast model calibration',
-		bounds: { min: 0 }
 	}
 });
 

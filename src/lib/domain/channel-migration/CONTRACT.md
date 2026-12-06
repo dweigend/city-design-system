@@ -18,5 +18,7 @@ Reads interpolate each keyframe interval using paired nodes. At the year of a
 cutoff they read the shortened channel. Actual integration frames are also
 retained in order for sweep replay. All exposed coordinate buffers are copies.
 Continuation resumes from the actual final frame and preserves the integration
-settings and event ordinal. Resistance and validation callbacks used for
-continuation must give the same answer for the same coordinates and year.
+settings and event ordinal. Use the context factory when resistance depends on
+accepted steps. Each run creates a fresh context and replays its saved frames
+before advancing. The context owns the resistance reader when supplied.
+The external step callback sees the newly accepted frames on continuation.

@@ -27,15 +27,23 @@ const floorId = {
 	upperTerrace: /* Exact arithmetic: floor band indices above the channel. */ 3
 } as const;
 
-/** Builds the alluvial profile and an independently tilted axis in the course frame. */
-export function createValleyAxis(random: Random, course: RiverCourse, openSide: number) {
-	const width = random.derive('setbacks').number();
+export function createValleyFloors(random: Random) {
 	const height = random.derive('elevations').number();
-	const tiltRad = sampleBand(defaultBands.axisTilt, random.derive('tilt').number());
-	const reach = reachChord(course, profile.axisReachM);
 	const floodplain = profile.floodplainLevelM;
 	const lower = floodplain + sampleBand(profile.firstRiseM, height);
 	const upper = lower + sampleBand(profile.secondRiseM, height);
+	return Object.freeze([
+		Object.freeze({ id: floorId.floodplain, kind: 'floodplain', levelM: floodplain }),
+		Object.freeze({ id: floorId.lowerTerrace, kind: 'lower-terrace', levelM: lower }),
+		Object.freeze({ id: floorId.upperTerrace, kind: 'upper-terrace', levelM: upper })
+	] as const);
+}
+
+/** Builds the alluvial profile and an independently tilted axis in the course frame. */
+export function createValleyAxis(random: Random, course: RiverCourse, openSide: number) {
+	const width = random.derive('setbacks').number();
+	const tiltRad = sampleBand(defaultBands.axisTilt, random.derive('tilt').number());
+	const reach = reachChord(course, profile.axisReachM);
 	return Object.freeze({
 		profile,
 		anchorX: reach.x,
@@ -47,11 +55,7 @@ export function createValleyAxis(random: Random, course: RiverCourse, openSide: 
 		closeEdgeM: sampleBand(profile.closeEdgeM, width),
 		openEdgeM: sampleBand(profile.openEdgeM, width),
 		wideningM: sampleBand(profile.wideningM, width),
-		floors: Object.freeze([
-			Object.freeze({ id: floorId.floodplain, kind: 'floodplain', levelM: floodplain }),
-			Object.freeze({ id: floorId.lowerTerrace, kind: 'lower-terrace', levelM: lower }),
-			Object.freeze({ id: floorId.upperTerrace, kind: 'upper-terrace', levelM: upper })
-		] as const)
+		floors: createValleyFloors(random)
 	});
 }
 

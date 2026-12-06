@@ -1,4 +1,9 @@
+import { millimetersPerMeter, readPolylineBend } from '../../core/polyline';
 import type { ChannelInterval, ChannelStep } from './types';
+
+export function copyInterval(interval: ChannelInterval): ChannelInterval {
+	return Object.freeze({ ...interval, from: interval.from.slice(), to: interval.to.slice() });
+}
 
 export function keyframes(
 	steps: readonly ChannelStep[],
@@ -38,4 +43,13 @@ export function intervalAt(intervals: readonly ChannelInterval[], year: number) 
 		else upper = middle;
 	}
 	return intervals[lower];
+}
+
+export function interpolateChannel(interval: ChannelInterval, year: number) {
+	const { from, to, fromYear, toYear } = interval;
+	const share = toYear === fromYear ? 0 : (year - fromYear) / (toYear - fromYear);
+	const xy = Float64Array.from(from, (mm, i) => (mm + share * (to[i] - mm)) / millimetersPerMeter);
+	const curvature = new Float64Array(xy.length / 2);
+	for (let i = 2; i < xy.length - 2; i += 2) curvature[i / 2] = readPolylineBend(xy, i).curvature;
+	return { xy, curvature };
 }

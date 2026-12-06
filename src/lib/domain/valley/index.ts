@@ -56,6 +56,14 @@ export { valleyParams } from './parameters';
 export { peakHeightM } from './uplifts';
 /** Index order for named ground bands on the raster. */
 export { valleyBands } from './ground';
+/** Samples another surface on the canonical grid using the seed's ground-band thresholds. */
+export { createValleyGrid } from './ground';
+export {
+	/** Indexes signed bank distance and water levels over the supplied year's channels and lakes. */
+	waterIndex as createValleyWaterIndex,
+	/** Maximum reported positive distance to a bank, in meters. */
+	bankLimit as valleyBankLimit
+} from './water-index';
 export type {
 	/** A downstream channel between sources, junctions, lakes and exits. */
 	Reach,
@@ -259,7 +267,7 @@ function buildValley(
 	const course = trunkCourse(terrain, bearing, xy);
 	const { sampleTerrain: sample, hasRunoffInfluence } = terrainSampler(terrain, settings.relief);
 	let grid: HeightGrid | undefined;
-	const readGrid = () => (grid ??= heightGrid(sample, axis));
+	const readGrid = () => (grid ??= heightGrid(sample, axis.floors));
 	if (onTiming) {
 		readGrid();
 		onTiming(Object.freeze({ ...terrain.timing, gridMs: performance.now() - rasterStart }));

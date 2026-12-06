@@ -24,12 +24,7 @@ function createLattice(layout: EvolutionGrid, read: (x: number, y: number) => nu
 	};
 }
 
-export function createResistance(
-	valley: Valley,
-	frame: Frame,
-	sweep: EvolutionGrid,
-	hasSwept: (cell: number) => boolean
-) {
+export function createResistance(valley: Valley, frame: Frame, sweep: EvolutionGrid) {
 	const padding = defaults.reachPaddingM + valley.course.bankfullWidth;
 	const terrain = createGrid(frame, padding, defaults.resistanceSampleM);
 	const bluff = createLattice(terrain, (x, y) => {
@@ -41,7 +36,7 @@ export function createResistance(
 	const erodibility = createLattice(createGrid(frame, padding, defaults.resistanceLatticeM), () =>
 		random.number({ min: defaults.erodibilityMin, max: defaults.erodibilityMax })
 	);
-	return (x: number, y: number) => {
+	return (hasSwept: (cell: number) => boolean) => (x: number, y: number) => {
 		const baseline = erodibility(x, y);
 		return hasSwept(sweep.cellIndex(x, y)) ? baseline : baseline * bluff(x, y);
 	};

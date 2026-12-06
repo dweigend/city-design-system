@@ -1,27 +1,13 @@
 import { defaults } from '../../../config/valley-evolution';
-import type { DrainageLake, HeightGrid, Valley } from '../../domain/valley';
+import {
+	createValleyGrid,
+	type DrainageLake,
+	type HeightGrid,
+	type Valley
+} from '../../domain/valley';
 import type { EvolvedCourse } from './course';
 import type { ValleyEvolutionYear } from './columns';
 import type { createTerrain } from './terrain';
-
-function readGrid(base: HeightGrid, sampleTerrain: Valley['sampleTerrain']): HeightGrid {
-	const [west, north] = base.origin;
-	const { side, cellSize } = base;
-	const heights: number[] = [];
-	const waterHeights: number[] = [];
-	for (let row = 0; row < side; row++) {
-		for (let column = 0; column < side; column++) {
-			const sample = sampleTerrain(west + column * cellSize, north - row * cellSize);
-			heights.push(sample.height);
-			waterHeights.push(sample.water);
-		}
-	}
-	return Object.freeze({
-		...base,
-		heights: Object.freeze(heights),
-		waterHeights: Object.freeze(waterHeights)
-	});
-}
 
 export function createValleyYear(
 	base: Valley,
@@ -45,7 +31,7 @@ export function createValleyYear(
 		sampleTerrain,
 		readColumn,
 		get grid() {
-			return (grid ??= readGrid(base.grid, sampleTerrain));
+			return (grid ??= createValleyGrid(base.seed, sampleTerrain));
 		},
 		heightAt(x: number, y: number) {
 			base.heightAt(x, y);

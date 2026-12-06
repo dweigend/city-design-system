@@ -13,6 +13,8 @@ export {
 export type {
 	/** Setup, geometry, and optional erosion callbacks for a forecast. */
 	ChannelMigrationOptions,
+	/** Fresh resistance reader and accepted-step sink for a single integration or replay. */
+	ChannelStepContext,
 	/** Frozen keyframe history whose coordinate buffers are detached on access. */
 	ChannelHistory,
 	/** Detached channel and signed curvature in inverse meters at the requested time. */

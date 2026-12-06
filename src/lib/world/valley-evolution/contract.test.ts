@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test';
 import { Valley, type Valley as ValleyData } from '../../domain/valley';
 import { createValleyEvolution, type ValleyEvolutionYear } from './index';
+import { oxbowFixture } from './cutoff-fixture.evidence';
 
 let valley: ValleyData;
 let evolution: ReturnType<typeof createValleyEvolution>;
@@ -57,27 +58,7 @@ test('raster and perimeter reads fill caller buffers in fixed order', () => {
 });
 
 test('a cutoff returns a lake with the sampled identity, then leaves a dry scar', () => {
-	const xy = [-400, 0, 300, 0, 300, 200, 0, 200, 0, 100, -80, 160, -160, 220, -240, 280];
-	const stations = Array.from({ length: xy.length / 2 }, (_, index) => ({
-		xy: [xy[2 * index], xy[2 * index + 1]] as const,
-		width: 90,
-		depth: 2,
-		water: 1,
-		discharge: 30
-	}));
-	const fixture: ValleyData = {
-		...valley,
-		course: { xy, wetWidth: 90, bankfullWidth: 100, bearing: 0 },
-		reaches: [{ id: 1, trunk: true, downstream: null, stations }],
-		lakes: [],
-		sampleTerrain: () => ({ height: 2, water: 1, bank: 160, waterKind: null, lakeId: null })
-	};
-	const forecast = createValleyEvolution({
-		valley: fixture,
-		endYear: 900,
-		mobility: 0,
-		window: { origin: [0, 0], bearing: 0, length: 1200, width: 800 }
-	});
+	const forecast = oxbowFixture(valley, 900);
 	const point = [260, 200] as const;
 	expect(forecast.events).toEqual([{ id: 'cutoff/0', kind: 'cutoff', year: 2.5 }]);
 	const cutoff = forecast.readYear(2.5);

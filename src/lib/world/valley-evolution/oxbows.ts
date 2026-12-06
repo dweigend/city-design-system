@@ -1,22 +1,12 @@
-import type { Vec2 } from '../../core/geometry';
 import type { ChannelCutoff } from '../../domain/channel-migration';
 import { readOxbowBed, readPointBar } from '../../domain/floodplain';
 import { readSweep, type SweepRecord, type SweepVisit } from '../../domain/sweep-record';
 import type { DrainageLake } from '../../domain/valley';
 import type { EvolutionGrid } from './window';
+import { createCellShore } from './cell-shore';
 
 const ordinalPrefix = 'cutoff/';
 const neckShare = /* Exact arithmetic: the ring's end has zero proximity to the middle. */ 0;
-const quadTriangles = /* Exact arithmetic: indices of two triangles in a four-corner cell. */ [
-	0, 1, 2, 0, 2, 3
-];
-const quadOffset = /* Exact arithmetic: half-cell corners in counterclockwise order. */ [
-	[-0.5, -0.5],
-	[0.5, -0.5],
-	[0.5, 0.5],
-	[-0.5, 0.5]
-] as const;
-
 export function oxbowBed(visit: SweepVisit, water: number, depth: number, year: number) {
 	const age = year - visit.leaveYear;
 	return readOxbowBed(
@@ -62,11 +52,9 @@ function readLake(
 	water: Float64Array,
 	isOccupied: OxbowRaster
 ) {
-	const { cell, columns } = layout.grid;
+	const { cell } = layout.grid;
 	let level = Infinity;
 	for (const index of cells) level = Math.min(level, water[index]);
-	const vertices: Vec2[] = [];
-	const indices: number[] = [];
 	const waterCells: number[] = [];
 	let depth = 0;
 	for (const index of cells) {
@@ -75,30 +63,19 @@ function readLake(
 		const bed = oxbowBed(visit, water[index], water[index] - cuts[index], year);
 		if (bed >= level) continue;
 		depth = Math.max(depth, level - bed);
-		const column = index % columns;
-		const row = Math.floor(index / columns);
-		const first = vertices.length;
-		for (const [dx, dy] of quadOffset)
-			vertices.push(Object.freeze(layout.position(column + dx, row + dy)));
-		for (const corner of quadTriangles) indices.push(first + corner);
 		waterCells.push(index);
 	}
 	if (!waterCells.length) return undefined;
-	const rings = waterCells.map((_, i) => {
-		const quad = vertices.slice(i * quadOffset.length, (i + 1) * quadOffset.length);
-		return Object.freeze([...quad, quad[0]]);
-	});
+	const shape = createCellShore(waterCells, layout);
 	const lake: DrainageLake = Object.freeze({
 		id,
 		level,
 		sillElevation: level,
 		area: waterCells.length * cell * cell,
-		outlet: vertices[0],
+		outlet: shape.vertices[0],
 		downstream: null,
 		depth,
-		rings: Object.freeze(rings),
-		vertices: Object.freeze(vertices),
-		indices: Object.freeze(indices)
+		...shape
 	});
 	return { lake, waterCells };
 }
