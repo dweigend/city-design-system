@@ -8,6 +8,7 @@ const layers = {
 };
 const configOwners = {
 	'lib/domain/address-space': 'address-space',
+	'lib/domain/branching-growth': 'branching-growth',
 	'lib/domain/module-body': 'module-body',
 	'lib/domain/module-connection': 'module-connection',
 	'lib/world/architecture-graph': 'architecture-growth|module-study',
