@@ -154,3 +154,14 @@ export {
 	/** Detached swept body, optional collars and endpoint anchors. */
 	type SweptTube
 } from './tube';
+
+export {
+	createDrawMesh,
+	readShapeArrays,
+	readShapeTriangleCount,
+	type CapTriangulator,
+	type DrawMesh,
+	type ShapeArrays
+} from './draw';
+export { readBoundaryEdges, readCreaseEdges, readCreaseGroups } from './draw-edges';
+export type { DrawEdges } from './draw-edge-output';

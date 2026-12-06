@@ -161,7 +161,13 @@ type Chunk = {
 	members: Set<BatchedPart>;
 	packed?: ReturnType<typeof packChunk>;
 };
-type Part = BatchedPart & { chunk?: Chunk };
+type Part = BatchedPart & { chunk?: Chunk; fillChunk?: Chunk };
+
+const alphaKey = 'alpha';
+
+function hasAuthoredAlpha({ finish, fillAlpha, opacity }: Drawable) {
+	return finish === 'glass' || (fillAlpha ?? 1) < 1 || opacity !== undefined;
+}
 
 /** A color-only row update leaves mesh visibility, ordering and bounds alone. */
 function updateBatchLook(part: Part, look: PartLook) {
@@ -203,6 +209,7 @@ export function createContent(
 	const individuals = new Group();
 	group.add(individuals);
 	const rows = createRows();
+	const inactiveRow = rows.allocate();
 	const year = uniform(/* Exact arithmetic: default timeline origin. */ 0);
 	let requestedYear = year.value;
 	const materials = batchMaterials(rows, palette, strokes, landscape, year);
@@ -212,6 +219,8 @@ export function createContent(
 	const restyle = new Set<Part>();
 	const terrain = new Set<Part>();
 	const individualParts = new Set<Part>();
+	const sortableOutsideArena = new Set<Part>();
+	let useOrdered = true;
 	let parts: Part[] = [];
 	let ground: ReturnType<typeof projectGround> | undefined;
 	const box = new Box3();
@@ -266,9 +275,9 @@ export function createContent(
 
 	/** The positions a part casts from, with the version of an attribute updated in place. */
 	function readCastSource(part: Part): CastSource | undefined {
-		if (part.arrays)
+		if (part.castPositions)
 			return {
-				positions: part.arrays.positions,
+				positions: part.castPositions,
 				version: /* Exact arithmetic: plain arrays never change in place. */ 0
 			};
 		const attribute = part.fill?.mesh.geometry.getAttribute('position');
@@ -359,6 +368,25 @@ export function createContent(
 		restyle.add(part);
 	}
 
+	function joinChunk(key: string, part: Part) {
+		const chunk = chunks.get(key) ?? { key, group: new Group(), members: new Set<BatchedPart>() };
+		chunk.members.add(part);
+		chunks.set(key, chunk);
+		repack.add(key);
+		return chunk;
+	}
+
+	function routePart(part: Part) {
+		const { drawable } = part;
+		const hasFill = !!part.arrays?.indices.length;
+		if (hasFill || part.sources.length) {
+			part.row = rows.allocate();
+			part.globalFill = landscape && hasFill && hasAuthoredAlpha(drawable);
+			if (part.globalFill) part.fillChunk = joinChunk(alphaKey, part);
+			if (!part.globalFill || part.sources.length) part.chunk = joinChunk(chunkKey(part), part);
+		}
+	}
+
 	function add(drawable: Drawable) {
 		const part: Part = {
 			...projectPart(drawable, standalone, palette, landscape),
@@ -371,28 +399,26 @@ export function createContent(
 		}
 		for (const { line } of part.individual) individuals.add(line);
 		if (drawable.finish === 'terrain') terrain.add(part);
-		if ((part.arrays?.indices.length && drawable.finish !== 'line') || part.sources.length) {
-			part.row = rows.allocate();
-			const key = chunkKey(part);
-			const chunk = chunks.get(key) ?? { key, group: new Group(), members: new Set() };
-			chunk.members.add(part);
-			part.chunk = chunk;
-			chunks.set(key, chunk);
-			repack.add(key);
-		}
+		routePart(part);
 		restyle.add(part);
 		return part;
+	}
+
+	function leaveChunks(part: Part) {
+		for (const chunk of [part.chunk, part.fillChunk]) {
+			if (!chunk) continue;
+			chunk.members.delete(part);
+			repack.add(chunk.key);
+		}
+		if (part.chunk || part.fillChunk) rows.release(part.row);
 	}
 
 	function remove(part: Part) {
 		restyle.delete(part);
 		terrain.delete(part);
 		individualParts.delete(part);
-		if (part.chunk) {
-			part.chunk.members.delete(part);
-			repack.add(part.chunk.key);
-			rows.release(part.row);
-		}
+		sortableOutsideArena.delete(part);
+		leaveChunks(part);
 		const { fill, individual } = part;
 		if (fill) {
 			fill.mesh.removeFromParent();
@@ -605,7 +631,8 @@ export function createContent(
 			return builds;
 		},
 		update(read: (drawable: Drawable, hasFill: boolean) => PartLook, all: boolean) {
-			if (!all && !restyle.size && !repack.size) return;
+			if (!all && !restyle.size && !repack.size && useOrdered === (sortableOutsideArena.size === 0))
+				return;
 			if (all) {
 				materials.outer.color.copy(strokes.outer.color);
 				materials.crease.color.copy(strokes.crease.color);
@@ -613,11 +640,24 @@ export function createContent(
 			const refresh = new Set<Chunk>();
 			for (const part of all ? parts : restyle) {
 				const look = read(part.drawable, part.bounds.isEmpty() === false);
-				if (part.chunk) {
-					if (updateBatchLook(part, look)) refresh.add(part.chunk);
+				if (part.chunk || part.fillChunk) {
+					if (updateBatchLook(part, look)) {
+						if (part.chunk) refresh.add(part.chunk);
+						if (part.fillChunk) refresh.add(part.fillChunk);
+					}
 					rows.write(part.row, part.drawable, look);
 				}
 				if (part.fill) styleIndividual(part, look, standalone, landscape);
+				// Standalone alpha and normally opaque fills may use the same pass order.
+				// Keep their original interleaving whenever they coexist with the arena.
+				if (
+					!part.globalFill &&
+					look.opacity > 0 &&
+					look.opacity < 1 &&
+					(part.fill || part.arrays?.indices.length)
+				)
+					sortableOutsideArena.add(part);
+				else sortableOutsideArena.delete(part);
 			}
 			restyle.clear();
 			for (const key of repack) {
@@ -625,7 +665,10 @@ export function createContent(
 				if (!chunk) continue;
 				if (chunk.members.size) {
 					if (!chunk.packed) {
-						chunk.packed = packChunk(materials, chunk.group, landscape);
+						chunk.packed = packChunk(materials, chunk.group, {
+							inactiveRow,
+							global: key === alphaKey
+						});
 						group.add(chunk.group);
 					}
 					chunk.packed.repack(chunk.members);
@@ -638,7 +681,13 @@ export function createContent(
 				chunkBuilds++;
 			}
 			repack.clear();
-			for (const chunk of refresh) chunk.packed?.refresh();
+			const ordered = sortableOutsideArena.size === 0;
+			if (ordered !== useOrdered) {
+				useOrdered = ordered;
+				const alpha = chunks.get(alphaKey);
+				if (alpha) refresh.add(alpha);
+			}
+			for (const chunk of refresh) chunk.packed?.refresh(ordered);
 			rows.flush();
 		},
 		delete() {
@@ -653,6 +702,7 @@ export function createContent(
 			rows.delete();
 			chunks.clear();
 			terrain.clear();
+			sortableOutsideArena.clear();
 			restyle.clear();
 			repack.clear();
 			parts = [];

@@ -488,6 +488,20 @@ test('builds a rotated box, triangulates both prism windings and preserves index
 	expect(shapeArrays(prism).indices).toHaveLength(24);
 	expect(shapeArrays({ ...prism, top: prism.base }).indices).toHaveLength(3);
 
+	const concave = {
+		kind: 'prism',
+		polygon: [
+			[-23.125, 7],
+			[8, 7],
+			[8, 20],
+			[1, 11],
+			[-23.125, 20]
+		],
+		base: 4.125,
+		top: 4.125
+	} as const;
+	expect(shapeArrays(concave).indices).toEqual([3, 4, 0, 1, 2, 3, 3, 0, 1]);
+
 	const { shape } = stageExample().drawables[2];
 	if (shape.kind !== 'mesh') throw new Error('Expected a mesh fixture');
 	expect(shapeArrays(shape)).toEqual({ positions: shape.positions, indices: shape.indices });
@@ -1122,8 +1136,8 @@ test.each([true, false])('packs exact fill and stroke buffers (smooth: %s)', (sm
 	const positions: number[] = [];
 	const indices: number[] = [];
 	const owners: number[] = [];
-	for (const { arrays, row } of content.parts) {
-		if (!arrays) throw new Error('Expected a packed source');
+	for (const { drawable, row } of content.parts) {
+		const arrays = shapeArrays(drawable.shape);
 		const offset = owners.length;
 		const points = smooth
 			? arrays.positions
@@ -1146,13 +1160,13 @@ test.each([true, false])('packs exact fill and stroke buffers (smooth: %s)', (sm
 	const sources = content.parts.flatMap(({ sources }) => sources.map(({ edges }) => edges));
 	const strokeGeometry = line.geometry;
 	expect(segmentData(strokeGeometry).array).toEqual(
-		new Float32Array(sources.flatMap(({ segments }) => segments))
+		new Float32Array(sources.flatMap(({ segments }) => [...segments]))
 	);
 	expect(strokeGeometry.getAttribute('edgeFront').array).toEqual(
-		new Float32Array(sources.flatMap(({ fronts }) => fronts))
+		new Float32Array(sources.flatMap(({ fronts }) => [...fronts]))
 	);
 	expect(strokeGeometry.getAttribute('edgeBack').array).toEqual(
-		new Float32Array(sources.flatMap(({ backs }) => backs))
+		new Float32Array(sources.flatMap(({ backs }) => [...backs]))
 	);
 	expect(strokeGeometry.getAttribute('aPartIndex').array).toEqual(
 		new Uint32Array(
@@ -1210,7 +1224,7 @@ test('moving to sorted alpha and back retains the geometry and tile build count'
 });
 
 test('restores the tie order of a released translucent range', () => {
-	const { content } = contentOf();
+	const content = createContent(strokeMaterials(false), drawingPalette(), false);
 	const first = { ...boxAt('first', 4), fillAlpha: 0.5 };
 	const second = { ...boxAt('second', 4), fillAlpha: 0.5 };
 	content.show([first, second]);
@@ -1323,8 +1337,8 @@ test('extracts the same strokes from touching bodies when their crease groups ar
 	});
 	const sources = [project(left), project(right)];
 	for (const key of ['segments', 'fronts', 'backs'] as const)
-		expect(merged.sources[0].edges[key]).toEqual(
-			sources.flatMap(({ sources }) => sources[0].edges[key])
+		expect([...merged.sources[0].edges[key]]).toEqual(
+			sources.flatMap(({ sources }) => [...sources[0].edges[key]])
 		);
 });
 
@@ -1530,7 +1544,7 @@ test('exploding and cutting retained massing slices leave fill and stroke upload
 });
 
 test('a mixed tile retains the visible stroke pass and disposes a removed veil independently', () => {
-	const { content } = contentOf();
+	const content = createContent(strokeMaterials(false), drawingPalette(), false);
 	const tinted = { ...boxAt('tinted', 5), fillAlpha: 0.5, occlude: true };
 	const hidden = { ...boxAt('hidden', 10), visible: false };
 	content.show([tinted, hidden]);
@@ -1559,7 +1573,7 @@ test('a mixed tile retains the visible stroke pass and disposes a removed veil i
 	content.show([tinted, boxAt('changed', 11)]);
 	content.update(appearance, false);
 	expect(released).toBe(1);
-	expect(opaque.geometry.id).not.toBe(before);
+	expect(opaque.geometry.id).toBe(before);
 	for (const child of retained) expect(child.parent?.id).toBe(tile.id);
 	content.delete();
 	expect(released).toBe(passes.length);
@@ -1825,5 +1839,244 @@ test('shared warp materials keep each object’s stroke color and warp amount', 
 	expect([a.line, b.line].map(readPartWarp)).toEqual([-1, 0.5]);
 	for (const part of content.parts)
 		for (const { line } of part.individual) expectLineBufferCount(line.geometry);
+	content.delete();
+});
+
+test('reuses the released fill and stroke ranges and compacts fragmented capacity', () => {
+	const { content } = contentOf();
+	const parts = [2, 4, 6, 8, 10].map((x) => ({ ...boxAt('box-' + x, x), creaseAngleRad: 0.5 }));
+	const publish = (next: Drawable[]) => {
+		content.show(next);
+		content.update(appearance, false);
+	};
+	publish(parts);
+	const tile = required(content.parts[0].chunk, 'edit tile').group;
+	const mesh = required(
+		tile.children.find(
+			(item): item is Mesh => item instanceof Mesh && !(item instanceof LineSegments2)
+		),
+		'opaque mesh'
+	);
+	const line = required(
+		tile.children.find((item) => item instanceof LineSegments2),
+		'crease line'
+	);
+	const fill = mesh.geometry;
+	const stroke = line.geometry;
+	const owners = stroke.getAttribute('aPartIndex');
+	const vertices = fill.getAttribute('position');
+	if ('data' in vertices) throw new Error('Expected noninterleaved fill positions');
+	const firstPart = [...vertices.array.slice(0, 24)];
+	const index = required(fill.index, 'index');
+	publish([parts[0], ...parts.slice(2)]);
+	expect(mesh.geometry).toBe(fill);
+	expect(line.geometry).toBe(stroke);
+	expect([...index.array.slice(36, 72)]).toEqual(new Array<number>(36).fill(0));
+	expect([...owners.array.slice(12, 24)]).toEqual(new Array<number>(12).fill(0));
+	const replacement = { ...parts[1], shape: boxAt('replacement', 5).shape };
+	publish([parts[0], replacement, ...parts.slice(2)]);
+	expect(mesh.geometry).toBe(fill);
+	expect(line.geometry).toBe(stroke);
+	expect([...vertices.array.slice(0, 24)]).toEqual(firstPart);
+	expect(vertices.updateRanges).toEqual([{ start: 24, count: 24 }]);
+	expect(segmentData(stroke).updateRanges).toEqual([{ start: 72, count: 72 }]);
+	expect(index.array.slice(36, 72).every((value) => value > 0)).toBe(true);
+
+	const a = shapeArrays(parts[1].shape);
+	const b = shapeArrays(parts[3].shape);
+	const combined: Drawable = {
+		...parts[1],
+		shape: {
+			kind: 'mesh',
+			positions: [...a.positions, ...b.positions],
+			indices: [...a.indices, ...b.indices.map((idx) => idx + a.positions.length / 3)]
+		}
+	};
+	publish([parts[0], combined, parts[2], parts[4]]);
+	expect(mesh.geometry).not.toBe(fill);
+	expect(line.geometry).not.toBe(stroke);
+	expect(mesh.geometry.getAttribute('position').count).toBe(vertices.count);
+	expect(mesh.geometry.drawRange.count).toBe(180);
+	expect(line.geometry.instanceCount).toBe(60);
+	expect([...mesh.geometry.getAttribute('position').array.slice(0, 24)]).toEqual(firstPart);
+	content.delete();
+});
+
+test('submits one back-to-front alpha stream and a filtered depth veil across tiles', () => {
+	const { content } = contentOf();
+	const far = { ...boxAt('far', 20), fillAlpha: 0.5, occlude: true };
+	const near = { ...boxAt('near', 220), fillAlpha: 0.5 };
+	content.show([near, far]);
+	content.update(appearance, false);
+	const arena = required(content.parts[0].fillChunk, 'alpha arena').group;
+	const fills = arena.children.filter((part): part is Mesh => part instanceof Mesh && part.visible);
+	expect(fills).toHaveLength(2);
+	const body = required(
+		fills.find(({ material }) => !Array.isArray(material) && material.transparent),
+		'alpha stream'
+	);
+	const veil = required(
+		fills.find(({ material }) => !Array.isArray(material) && !material.colorWrite),
+		'depth stream'
+	);
+	const camera = new OrthographicCamera(-500, 500, 500, -500, 0.1, 1000);
+	camera.position.set(400, 0, 30);
+	camera.lookAt(50, 0, 0);
+	camera.updateMatrixWorld();
+	const beforeRender = body.onBeforeRender as (...args: unknown[]) => void;
+	beforeRender(null, null, camera);
+	const indices = required(body.geometry.index, 'alpha indices');
+	const veilIndices = required(veil.geometry.index, 'veil indices');
+	const rows = body.geometry.getAttribute('aPartIndex').array;
+	expect(body.geometry.drawRange.count).toBe(72);
+	expect(veil.geometry.drawRange.count).toBe(36);
+	expect(rows[indices.array[0]]).toBe(content.parts[1].row);
+	expect(rows[veilIndices.array[0]]).toBe(content.parts[1].row);
+	camera.position.x = -400;
+	camera.lookAt(100, 0, 0);
+	camera.updateMatrixWorld();
+	beforeRender(null, null, camera);
+	expect(rows[indices.array[0]]).toBe(content.parts[0].row);
+	indices.clearUpdateRanges();
+	camera.position.x -= 5;
+	camera.updateMatrixWorld();
+	beforeRender(null, null, camera);
+	expect(indices.updateRanges).toHaveLength(0);
+
+	const separate = { ...boxAt('styled-separately', 100), finish: 'terrain' } as const;
+	content.show([near, far, separate]);
+	content.update(
+		(part) => ({ ...appearance(part), ...(part === separate && { opacity: 0.5 }) }),
+		false
+	);
+	expect(body.visible).toBe(false);
+	const individual = arena.children.filter(
+		(part): part is Mesh => part instanceof Mesh && part.visible && part.material.transparent
+	);
+	expect(individual).toHaveLength(2);
+	expect(individual.every(({ geometry }) => geometry.drawRange.count === 36)).toBe(true);
+
+	content.delete();
+});
+
+test('releases translucent-only arena attributes on compaction and deletion', () => {
+	const { content } = contentOf();
+	const parts = [2, 4, 6, 8].map((x) => ({
+		...boxAt('box-' + x, x),
+		fillAlpha: 0.5,
+		occlude: true
+	}));
+	const publish = (next: Drawable[]) => {
+		content.show(next);
+		content.update(appearance, false);
+	};
+	const watchAttributes = () => {
+		const arena = required(content.parts[0].fillChunk, 'alpha arena').group;
+		const opaque = arena.children[0] as Mesh;
+		expect(opaque.visible).toBe(false);
+		const stream = required(
+			arena.children.find(
+				(part): part is Mesh => part instanceof Mesh && part.visible && part.material.transparent
+			),
+			'alpha stream'
+		);
+		const disposed: string[] = [];
+		for (const name of ['position', 'normal', 'aPartIndex']) {
+			const attribute = stream.geometry.getAttribute(name);
+			expect(attribute).toBe(opaque.geometry.getAttribute(name));
+			if ('data' in attribute) throw new Error('Expected noninterleaved fill attributes');
+			attribute.addEventListener('dispose', () => disposed.push(name));
+		}
+		return { disposed, capacity: required(opaque.geometry.index, 'source index').count };
+	};
+
+	publish(parts);
+	const original = watchAttributes();
+	const left = shapeArrays(parts[1].shape);
+	const right = shapeArrays(parts[3].shape);
+	const combined: Drawable = {
+		...parts[1],
+		shape: {
+			kind: 'mesh',
+			positions: [...left.positions, ...right.positions],
+			indices: [...left.indices, ...right.indices.map((index) => index + left.positions.length / 3)]
+		}
+	};
+	publish([parts[0], combined, parts[2]]);
+	expect(original.disposed).toEqual(['position', 'normal', 'aPartIndex']);
+	const compacted = watchAttributes();
+	expect(compacted.capacity).toBe(original.capacity);
+	publish([]);
+	expect(compacted.disposed).toEqual(['position', 'normal', 'aPartIndex']);
+});
+
+test('bounds pending source index uploads during translucent-only edits', () => {
+	const { content } = contentOf();
+	const parts = [2, 4].map((x) => ({ ...boxAt('box-' + x, x), fillAlpha: 0.5 }));
+	const publish = (next: Drawable[]) => {
+		content.show(next);
+		content.update(appearance, false);
+	};
+	publish(parts);
+	const arena = required(content.parts[0].fillChunk, 'alpha arena').group;
+	const opaque = arena.children[0] as Mesh;
+	const index = required(opaque.geometry.index, 'source index');
+	for (let cycle = 0; cycle < 50; cycle++) {
+		publish(parts.slice(0, 1));
+		publish(parts);
+		expect(opaque.visible).toBe(false);
+		expect(opaque.geometry.index).toBe(index);
+		expect(index.updateRanges.length).toBeLessThanOrEqual(1);
+	}
+	expect(index.updateRanges).toEqual([{ start: 36, count: 36 }]);
+	content.delete();
+});
+
+test('preserves the first translucent tie order when the stream falls back to meshes', () => {
+	const { content } = contentOf();
+	const a = { ...boxAt('a', 4), opacity: '--alpha-hull' } as const;
+	const b = { ...boxAt('b', 4), opacity: '--alpha-hull' } as const;
+	const alphaA = { ...a, fillAlpha: 0.5 };
+	const alphaB = { ...b, fillAlpha: 0.5 };
+	content.show([a, b]);
+	content.update(appearance, false);
+	content.style([a, alphaB]);
+	content.update(appearance, false);
+	content.style([alphaA, alphaB]);
+	content.update(appearance, false);
+
+	const arena = required(content.parts[0].fillChunk, 'alpha arena').group;
+	const alpha = () =>
+		arena.children.filter(
+			(part): part is Mesh => part instanceof Mesh && part.visible && part.material.transparent
+		);
+	const [body] = alpha();
+	const camera = new OrthographicCamera(-50, 50, 50, -50, 0.1, 100);
+	camera.position.set(0, 0, 30);
+	camera.updateMatrixWorld();
+	(body.onBeforeRender as (...args: unknown[]) => void)(null, null, camera);
+	const firstRow = ({ geometry }: Mesh, offset: number) => {
+		const index = required(geometry.index, 'alpha index');
+		return geometry.getAttribute('aPartIndex').array[
+			index.array[geometry.drawRange.start + offset]
+		];
+	};
+	const streamOrder = [firstRow(body, 0), firstRow(body, 36)];
+	expect(streamOrder).toEqual([content.parts[1].row, content.parts[0].row]);
+
+	const third = { ...boxAt('third', 4), finish: 'terrain', fillAlpha: 0.5 } as const;
+	content.show([alphaA, alphaB, third]);
+	content.update(appearance, false);
+	expect(body.visible).toBe(false);
+	const entries = alpha().map((object) => ({
+		object,
+		id: object.id,
+		groupOrder: 0,
+		renderOrder: object.renderOrder,
+		z: 0
+	}));
+	expect(entries.sort(sortTranslucent).map(({ object }) => firstRow(object, 0))).toEqual(
+		streamOrder
+	);
 	content.delete();
 });

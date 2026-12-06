@@ -17,6 +17,7 @@ import {
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import type { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { Drawable } from '../surface';
+import { createDrawMesh } from '../../core/mesh';
 import { individualSectionMask, sectionPlane } from './dissection';
 import { boundaries, creases, lineGeometry, type Edges } from './edges';
 import { shapeArrays } from '../surface';
@@ -34,6 +35,8 @@ import {
 
 type IndividualMaterials = ReturnType<typeof individualMaterials>;
 
+const noNormals = new Float32Array(/* Exact arithmetic: explicit lines have no normal data. */ 0);
+
 type StrokeSpec = { kind: 'edge' | 'grid' | 'rim' | 'explicit'; edges: Edges };
 export type StrokeSource = StrokeSpec & { bounds: Box3 };
 
@@ -45,23 +48,14 @@ export function renderOrder(drawable: Drawable) {
 function partsEdges(drawable: Drawable, { positions, indices }: ReturnType<typeof shapeArrays>) {
 	const vertices = drawable.warp ? [] : undefined;
 	const faces = drawable.warp ? { fronts: [], backs: [] } : undefined;
-	if (!drawable.creaseGroups)
-		return creases(positions, indices, drawable.creaseAngleRad, vertices, faces);
-	const merged: Edges = { segments: [], fronts: [], backs: [], vertices, faces };
-	let start = 0;
-	for (const end of drawable.creaseGroups) {
-		const own = creases(
-			positions,
-			indices.slice(start, end),
-			drawable.creaseAngleRad,
-			vertices,
-			faces
-		);
-		for (const key of ['segments', 'fronts', 'backs'] as const)
-			for (const value of own[key]) merged[key].push(value);
-		start = end;
-	}
-	return merged;
+	return creases(
+		positions,
+		indices,
+		drawable.creaseAngleRad,
+		vertices,
+		faces,
+		drawable.creaseGroups
+	);
 }
 
 function strokeSources(
@@ -69,30 +63,36 @@ function strokeSources(
 	arrays: ReturnType<typeof shapeArrays>,
 	landscape: boolean
 ): StrokeSpec[] {
-	const { positions, indices } = arrays;
 	if (drawable.strokeSegments)
 		return [
 			{
 				kind: 'explicit',
-				edges: { segments: [...drawable.strokeSegments], fronts: [], backs: [] }
+				edges: {
+					segments: new Float32Array(drawable.strokeSegments),
+					fronts: noNormals,
+					backs: noNormals
+				}
 			}
 		];
-	if (landscape && drawable.finish === 'line')
+	if (landscape && drawable.finish === 'line') return landscapeEdges(drawable, arrays);
+	if (!landscape || drawable.creaseAngleRad !== undefined)
+		return [{ kind: 'edge', edges: partsEdges(drawable, arrays) }];
+	return landscapeEdges(drawable, arrays);
+}
+
+function landscapeEdges(
+	drawable: Drawable,
+	{ positions, indices }: ReturnType<typeof shapeArrays>
+): StrokeSpec[] {
+	if (drawable.finish === 'line')
 		return [
 			{ kind: 'grid', edges: boundaries(positions, indices, true, drawable.warp ? [] : undefined) },
 			{ kind: 'rim', edges: boundaries(positions, indices, false, drawable.warp ? [] : undefined) }
 		];
-	const fold = drawable.creaseAngleRad !== undefined;
-	const edges =
-		!landscape || fold
-			? partsEdges(drawable, arrays)
-			: boundaries(
-					positions,
-					drawable.boundaryStroke ? indices : [],
-					false,
-					drawable.warp ? [] : undefined
-				);
-	return [{ kind: 'edge', edges }];
+	if (!drawable.boundaryStroke) return [];
+	return [
+		{ kind: 'edge', edges: boundaries(positions, indices, false, drawable.warp ? [] : undefined) }
+	];
 }
 
 /** The interleaved XYZ endpoints owned by r187 LineSegmentsGeometry. */
@@ -290,6 +290,12 @@ function separateStrokes(
 	});
 }
 
+function needsIndividualFill({ finish, warp, terrainField }: Drawable) {
+	return (
+		finish === 'terrain' || finish === 'shadow' || warp !== undefined || terrainField !== undefined
+	);
+}
+
 export function projectPart(
 	drawable: Drawable,
 	materials: IndividualMaterials,
@@ -301,12 +307,8 @@ export function projectPart(
 	const sources = strokeSources(drawable, arrays, landscape).filter(
 		({ edges }) => edges.segments.length > 0
 	);
-	const standalone =
-		drawable.finish === 'terrain' ||
-		drawable.finish === 'shadow' ||
-		drawable.warp !== undefined ||
-		drawable.terrainField !== undefined;
-	const fill = standalone
+
+	const fill = needsIndividualFill(drawable)
 		? separateFill(drawable, arrays, palette, landscape, materials.vertex)
 		: undefined;
 	const individual =
@@ -325,7 +327,11 @@ export function projectPart(
 		bounds,
 		fill,
 		individual,
-		arrays: fill ? undefined : arrays,
+		castPositions: fill ? undefined : arrays.positions,
+		arrays:
+			fill || drawable.finish === 'line' || !arrays.indices.length
+				? undefined
+				: createDrawMesh(arrays, landscape),
 		sources: individual.length
 			? []
 			: sources.map((source) => ({

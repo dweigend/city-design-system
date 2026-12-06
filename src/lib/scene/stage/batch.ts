@@ -2,20 +2,26 @@ import {
 	Box3,
 	BufferGeometry,
 	BufferAttribute,
+	Frustum,
+	Matrix4,
+	Vector3,
+	type Camera,
+	type InterleavedBuffer,
 	InstancedBufferAttribute,
 	Mesh,
 	Sphere,
 	type Group,
-	type Object3D
+	Object3D
 } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { defaults } from '../../../config/stage';
 import { lineGeometry } from './edges';
-import { renderOrder, type ProjectedPart, type StrokeSource } from './part';
+import { renderOrder, segmentData, type ProjectedPart, type StrokeSource } from './part';
 import type { batchMaterials, PartLook } from './rows';
 
 export type BatchedPart = ProjectedPart & {
 	row: number;
+	globalFill?: boolean;
 	look?: Pick<
 		PartLook,
 		'opacity' | 'strokeOpacity' | 'hidden' | 'visible' | 'veil' | 'scale' | 'offset'
@@ -72,88 +78,192 @@ function transformBoundsZ(output: Box3, scale: number, offset: number) {
 }
 
 const xyz = /* Exact arithmetic: components per vertex or normal. */ 3;
-const zOffset = /* Exact arithmetic: Z component offset in an XYZ vertex. */ 2;
 const scalar = /* Exact arithmetic: one component per owner or index. */ 1;
 const segmentStride = /* Exact arithmetic: two XYZ endpoints per segment. */ 6;
-
-function fillSize(parts: readonly BatchedPart[], smooth: boolean) {
-	let vertices = 0;
-	let indices = 0;
-	for (const { arrays } of parts) {
-		if (!arrays) continue;
-		vertices += smooth ? arrays.positions.length / xyz : arrays.indices.length;
-		indices += arrays.indices.length;
-	}
-	return { vertices, indices };
-}
-
-// Three switches width at the primitive restart index. A smooth mesh can have unused vertices.
 const firstUint32Index = /* Exact arithmetic: reserved maximum uint16 index. */ 0xffff;
+const first = /* Exact arithmetic: first buffer index or empty count. */ 0;
+const growth = /* Exact arithmetic: geometric buffer growth doubles capacity. */ 2;
 
-function needsWideIndex(parts: readonly BatchedPart[], smooth: boolean, vertices: number) {
-	if (vertices <= firstUint32Index) return false;
-	if (!smooth) return true;
-	let end = vertices;
-	for (let i = parts.length - 1; i >= 0 && end > firstUint32Index; i--) {
-		const { arrays } = parts[i];
-		if (!arrays) continue;
-		end -= arrays.positions.length / xyz;
-		if (arrays.indices.some((index) => end + index >= firstUint32Index)) return true;
-	}
-	return false;
+function freeList(capacity: number) {
+	const holes: Range[] = [];
+	let end = 0;
+	return {
+		capacity,
+		get end() {
+			return end;
+		},
+		take(count: number): Range | undefined {
+			const index = holes.findIndex((hole) => hole.count >= count);
+			if (index >= 0) {
+				const hole = holes[index];
+				const range = { start: hole.start, count };
+				hole.start += count;
+				hole.count -= count;
+				if (!hole.count) holes.splice(index, 1);
+				return range;
+			}
+			if (end + count > capacity) return;
+			const range = { start: end, count };
+			end += count;
+			return range;
+		},
+		release({ start, count }: Range) {
+			let index = holes.findIndex((hole) => hole.start > start);
+			if (index < 0) index = holes.length;
+			const previous = holes[index - 1];
+			const next = holes[index];
+			if (previous && previous.start + previous.count === start) {
+				start = previous.start;
+				count += previous.count;
+				holes.splice(--index, 1);
+			}
+			if (next && start + count === next.start) {
+				count += next.count;
+				holes.splice(index, 1);
+			}
+			if (start + count === end) end = start;
+			else
+				holes.splice(index, /* Exact arithmetic: insert without deleting a hole. */ 0, {
+					start,
+					count
+				});
+		}
+	};
 }
+
+function grownCapacity(needed: number, previous = first) {
+	return needed > previous ? Math.max(needed, previous * growth) : previous;
+}
+
+// In r187 DynamicDrawUsage also uploads unchanged attributes. Versioned ranges are sufficient.
+function mark(
+	attribute: BufferAttribute | InterleavedBuffer,
+	{ start, count }: Range,
+	stride: number
+) {
+	if (!count) return;
+	attribute.addUpdateRange(start * stride, count * stride);
+	attribute.needsUpdate = true;
+}
+
+type FillRange = Range & { vertices: Range };
 
 function fillBatch(
 	parts: readonly BatchedPart[],
 	materials: Materials,
-	smooth: boolean,
-	mesh?: Mesh<BufferGeometry, Materials['opaque']>
-) {
-	const size = fillSize(parts, smooth);
-	if (!size.indices) return;
-	const positions = new Float32Array(size.vertices * xyz);
-	const owners = new Uint32Array(size.vertices);
-	const indices = needsWideIndex(parts, smooth, size.vertices)
-		? new Uint32Array(size.indices)
-		: new Uint16Array(size.indices);
-	const ranges = new Map<BatchedPart, Range>();
-	let vertex = 0;
-	let start = 0;
-	for (const part of parts) {
-		const source = part.arrays;
-		if (!source) continue;
-		const count = source.indices.length;
-		const vertices = smooth ? source.positions.length / xyz : count;
-		owners.fill(part.row, vertex, vertex + vertices);
-		if (smooth) {
-			positions.set(source.positions, vertex * xyz);
-			for (let i = 0; i < count; i++) indices[start + i] = vertex + source.indices[i];
-		} else {
-			// Flat faces cannot share vertices across a hard fold.
-			for (let i = 0; i < count; i++) {
-				const from = source.indices[i] * xyz;
-				const to = (vertex + i) * xyz;
-				positions[to] = source.positions[from];
-				positions[to + 1] = source.positions[from + 1];
-				positions[to + zOffset] = source.positions[from + zOffset];
-				indices[start + i] = vertex + i;
-			}
-		}
-		ranges.set(part, { start, count });
-		start += count;
-		vertex += vertices;
+	previous?: FillBatch
+): FillBatch {
+	let vertexCount = 0;
+	let indexCount = 0;
+	for (const { arrays } of parts) {
+		if (!arrays) continue;
+		vertexCount += arrays.positions.length / xyz;
+		indexCount += arrays.indices.length;
 	}
+	const vertices = freeList(grownCapacity(vertexCount, previous?.vertices.capacity));
+	const indices = freeList(grownCapacity(indexCount, previous?.indices.capacity));
+	const positions = new BufferAttribute(new Float32Array(vertices.capacity * xyz), xyz);
+	const normals = new BufferAttribute(new Float32Array(vertices.capacity * xyz), xyz);
+	const owners = new BufferAttribute(new Uint32Array(vertices.capacity), scalar);
+	const index = new BufferAttribute(
+		vertices.capacity <= firstUint32Index
+			? new Uint16Array(indices.capacity)
+			: new Uint32Array(indices.capacity),
+		scalar
+	);
 	const geometry = new BufferGeometry()
-		.setAttribute('position', new BufferAttribute(positions, xyz))
-		.setAttribute('aPartIndex', new BufferAttribute(owners, scalar))
-		.setIndex(new BufferAttribute(indices, scalar));
-	geometry.computeVertexNormals();
-	const opaque = mesh ?? new Mesh(geometry, materials.opaque);
+		.setAttribute('position', positions)
+		.setAttribute('normal', normals)
+		.setAttribute('aPartIndex', owners)
+		.setIndex(index);
+	const opaque = previous?.opaque ?? new Mesh(geometry, materials.opaque);
 	opaque.geometry = geometry;
 	opaque.renderOrder = renderOrder(parts[0].drawable);
 	const sphere = new Sphere();
 	geometry.boundingSphere = sphere;
-	return { opaque, geometry, ranges, sphere };
+	const fill = {
+		opaque,
+		geometry,
+		ranges: new Map<BatchedPart, FillRange>(),
+		sphere,
+		vertices,
+		indices,
+		positions,
+		normals,
+		owners,
+		index
+	};
+	for (const part of parts) writeFill(fill, part, false);
+	geometry.setDrawRange(first, indices.end);
+	return fill;
+}
+
+type FillBatch = {
+	opaque: Mesh<BufferGeometry, Materials['opaque']>;
+	geometry: BufferGeometry;
+	ranges: Map<BatchedPart, FillRange>;
+	sphere: Sphere;
+	vertices: ReturnType<typeof freeList>;
+	indices: ReturnType<typeof freeList>;
+	positions: BufferAttribute;
+	normals: BufferAttribute;
+	owners: BufferAttribute;
+	index: BufferAttribute;
+};
+
+function writeFill(fill: FillBatch, part: BatchedPart, update: boolean) {
+	const source = part.arrays;
+	if (!source) return false;
+	const vertices = fill.vertices.take(source.positions.length / xyz);
+	if (!vertices) return false;
+	const indices = fill.indices.take(source.indices.length);
+	if (!indices) {
+		fill.vertices.release(vertices);
+		return false;
+	}
+	const { start, count } = indices;
+	fill.positions.array.set(source.positions, vertices.start * xyz);
+	fill.normals.array.set(source.normals, vertices.start * xyz);
+	fill.owners.array.fill(part.row, vertices.start, vertices.start + vertices.count);
+	for (let i = 0; i < count; i++) fill.index.array[start + i] = vertices.start + source.indices[i];
+	fill.ranges.set(part, { start, count, vertices });
+	if (update) {
+		mark(fill.positions, vertices, xyz);
+		mark(fill.normals, vertices, xyz);
+		mark(fill.owners, vertices, scalar);
+		markSourceIndex(fill.index, indices);
+	}
+	return true;
+}
+
+function releaseFillRange(fill: FillBatch, part: BatchedPart, range: FillRange) {
+	fill.ranges.delete(part);
+	fill.vertices.release(range.vertices);
+	fill.indices.release(range);
+	// A hole in the live draw range consists of degenerate triangles.
+	fill.index.array.fill(first, range.start, range.start + range.count);
+	markSourceIndex(fill.index, range);
+}
+
+function markSourceIndex(index: BufferAttribute, range: Range) {
+	// The sorted streams can read this index for many frames without uploading it.
+	const pending = index.updateRanges[0];
+	if (!pending) {
+		mark(index, range, scalar);
+		return;
+	}
+	const start = Math.min(pending.start, range.start);
+	const end = Math.max(pending.start + pending.count, range.start + range.count);
+	pending.start = start;
+	pending.count = end - start;
+	index.needsUpdate = true;
+}
+
+function releaseFillGeometry({ geometry, positions, normals, owners, index }: FillBatch) {
+	// A translucent-only arena can upload shared attributes without rendering its owning geometry.
+	// WebGPU registers attribute disposal on upload, independently of the geometry listener.
+	for (const attribute of [positions, normals, owners, index]) attribute.dispose();
+	geometry.dispose();
 }
 
 type StrokeMember = { part: BatchedPart; source: StrokeSource };
@@ -163,39 +273,25 @@ function strokeBatch(
 	kind: StrokeKind,
 	members: readonly StrokeMember[],
 	materials: Materials,
-	previous?: readonly LineSegments2[]
+	previous?: StrokeBatch
 ) {
-	let endpoints = 0;
-	let normalCount = 0;
-	for (const {
-		source: { edges }
-	} of members) {
-		endpoints += edges.segments.length;
-		normalCount += edges.fronts.length;
-	}
-	const edges = {
-		segments: new Float32Array(endpoints),
+	const count = members.reduce(
+		(sum, { source }) => sum + source.edges.segments.length / segmentStride,
+		0
+	);
+	const arena = freeList(grownCapacity(count, previous?.arena.capacity));
+	const normalCount = kind === 'explicit' ? 0 : arena.capacity * xyz;
+	const geometry = lineGeometry({
+		segments: new Float32Array(arena.capacity * segmentStride),
 		fronts: new Float32Array(normalCount),
 		backs: new Float32Array(normalCount)
-	};
-	const rows = new Uint32Array(endpoints / segmentStride);
-	let start = 0;
-	let normal = 0;
-	for (const { part, source } of members) {
-		const next = start + source.edges.segments.length;
-		edges.segments.set(source.edges.segments, start);
-		edges.fronts.set(source.edges.fronts, normal);
-		edges.backs.set(source.edges.backs, normal);
-		rows.fill(part.row, start / segmentStride, next / segmentStride);
-		start = next;
-		normal += source.edges.fronts.length;
-	}
-	const geometry = lineGeometry(edges);
+	});
 	geometry.boundingSphere = new Sphere();
-	geometry.setAttribute(
-		'aPartIndex',
-		new InstancedBufferAttribute(rows, /* Exact arithmetic: one owner index per stroke. */ 1)
-	);
+	const owners = new InstancedBufferAttribute(new Uint32Array(arena.capacity), scalar);
+	geometry.setAttribute('aPartIndex', owners);
+	const endpoints = segmentData(geometry);
+	const front = normalCount ? (geometry.getAttribute('edgeFront') as BufferAttribute) : undefined;
+	const back = normalCount ? (geometry.getAttribute('edgeBack') as BufferAttribute) : undefined;
 	const painters = {
 		explicit: [materials.front, materials.back],
 		edge: [materials.crease, materials.outer],
@@ -203,7 +299,7 @@ function strokeBatch(
 		rim: [materials.rim]
 	}[kind];
 	const lines = painters.map((material, index) => {
-		const line = previous?.[index] ?? new LineSegments2(geometry, material);
+		const line = previous?.lines[index] ?? new LineSegments2(geometry, material);
 		line.geometry = geometry;
 		line.renderOrder =
 			kind === 'explicit'
@@ -211,7 +307,64 @@ function strokeBatch(
 				: defaults.stageDerivedStrokeBaseOrder + index;
 		return line;
 	});
-	return { geometry, lines, members };
+	const stroke = {
+		geometry,
+		lines,
+		members: new Map<StrokeSource, StrokeMember & Range>(),
+		arena,
+		owners,
+		endpoints,
+		front,
+		back
+	};
+	for (const member of members) writeStroke(stroke, member, false);
+	geometry.instanceCount = arena.end;
+	return stroke;
+}
+
+type StrokeBatch = {
+	geometry: ReturnType<typeof lineGeometry>;
+	lines: LineSegments2[];
+	members: Map<StrokeSource, StrokeMember & Range>;
+	arena: ReturnType<typeof freeList>;
+	owners: InstancedBufferAttribute;
+	endpoints: ReturnType<typeof segmentData>;
+	front?: BufferAttribute;
+	back?: BufferAttribute;
+};
+
+function writeStroke(stroke: StrokeBatch, member: StrokeMember, update: boolean) {
+	const {
+		source: { edges },
+		part
+	} = member;
+	const range = stroke.arena.take(edges.segments.length / segmentStride);
+	if (!range) return false;
+	const { start, count } = range;
+	stroke.endpoints.array.set(edges.segments, start * segmentStride);
+	stroke.front?.array.set(edges.fronts, start * xyz);
+	stroke.back?.array.set(edges.backs, start * xyz);
+	stroke.owners.array.fill(part.row, start, start + count);
+	stroke.members.set(member.source, { ...member, ...range });
+	if (update) {
+		mark(stroke.endpoints, range, segmentStride);
+		if (stroke.front) mark(stroke.front, range, xyz);
+		if (stroke.back) mark(stroke.back, range, xyz);
+		mark(stroke.owners, range, scalar);
+	}
+	return true;
+}
+
+function releaseStrokeRange(
+	stroke: StrokeBatch,
+	member: StrokeMember & Range,
+	inactiveRow: number
+) {
+	stroke.members.delete(member.source);
+	stroke.arena.release(member);
+	// The zero row has an empty time interval. No ribbon is rasterized, even after its old owner is reused.
+	stroke.owners.array.fill(inactiveRow, member.start, member.start + member.count);
+	mark(stroke.owners, member, scalar);
 }
 
 function refreshStrokes(
@@ -222,7 +375,7 @@ function refreshStrokes(
 	box.makeEmpty();
 	let front = false;
 	let back = false;
-	for (const member of members) {
+	for (const member of members.values()) {
 		const {
 			part: { look },
 			source
@@ -273,13 +426,130 @@ export function sortTranslucent(a: RenderItem, b: RenderItem) {
 	);
 }
 
-type FillBatch = NonNullable<ReturnType<typeof fillBatch>>;
+type OrderedRange = {
+	range: FillRange;
+	sphere: Sphere;
+	veil: boolean;
+	depth: number;
+	order: number;
+};
+
+/** A camera-ordered index stream borrows the arena's vertices. Retained ranges at the
+ * same destination need no upload, even if the camera or another range changed. */
+function writeOrder(
+	index: BufferAttribute,
+	source: BufferAttribute,
+	previous: Map<number, Range>,
+	ranges: Iterable<Range>
+) {
+	const next = new Map<number, Range>();
+	let cursor = 0;
+	let pending: Range | undefined;
+	for (const range of ranges) {
+		next.set(cursor, range);
+		if (previous.get(cursor) !== range) {
+			index.array.set(source.array.subarray(range.start, range.start + range.count), cursor);
+			if (pending && pending.start + pending.count === cursor) {
+				pending.count += range.count;
+			} else {
+				if (pending) mark(index, pending, scalar);
+				pending = { start: cursor, count: range.count };
+			}
+		}
+		cursor += range.count;
+	}
+	if (pending) mark(index, pending, scalar);
+	return { spans: next, count: cursor };
+}
+
+function orderedFill(fill: FillBatch, materials: Materials, group: Group) {
+	function pass(material: Materials['alpha'], renderOrder: number) {
+		const geometry = new BufferGeometry();
+		geometry.attributes = { ...fill.geometry.attributes };
+		const Type = fill.index.array instanceof Uint16Array ? Uint16Array : Uint32Array;
+		const index = new BufferAttribute(new Type(fill.indices.capacity), scalar);
+		geometry.setIndex(index);
+		geometry.boundingSphere = fill.sphere;
+		geometry.setDrawRange(first, first);
+		const mesh = new Mesh(geometry, material);
+		mesh.frustumCulled = false;
+		mesh.renderOrder = renderOrder;
+		group.add(mesh);
+		return { mesh, index, geometry, spans: new Map<number, Range>() };
+	}
+	const body = pass(materials.alpha, fill.opaque.renderOrder);
+	const veil = pass(materials.veil, defaults.stageVeilOrder);
+	const view = new Matrix4();
+	const previous = new Matrix4();
+	const center = new Vector3();
+	const frustum = new Frustum();
+	let entries: OrderedRange[] = [];
+	let dirty = true;
+
+	function write(camera: Camera) {
+		view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+		if (!dirty && previous.equals(view)) return;
+		previous.copy(view);
+		dirty = false;
+		frustum.setFromProjectionMatrix(view, camera.coordinateSystem, camera.reversedDepth);
+		const visible = [];
+		for (const entry of entries) {
+			if (!frustum.intersectsSphere(entry.sphere)) continue;
+			entry.depth = center.copy(entry.sphere.center).applyMatrix4(view).z;
+			visible.push(entry);
+		}
+		visible.sort((a, b) => b.depth - a.depth || a.order - b.order);
+		const bodyOrder = writeOrder(
+			body.index,
+			fill.index,
+			body.spans,
+			visible.map(({ range }) => range)
+		);
+		const veilOrder = writeOrder(
+			veil.index,
+			fill.index,
+			veil.spans,
+			visible.flatMap(({ range, veil }) => (veil ? [range] : []))
+		);
+		body.spans = bodyOrder.spans;
+		veil.spans = veilOrder.spans;
+		body.geometry.setDrawRange(first, bodyOrder.count);
+		veil.geometry.setDrawRange(first, veilOrder.count);
+	}
+	for (const { mesh } of [body, veil])
+		mesh.onBeforeRender = (_renderer, _scene, camera) => write(camera);
+	return {
+		refresh(next: OrderedRange[]) {
+			entries = next;
+			dirty = true;
+			body.mesh.visible = next.length > 0;
+			veil.mesh.visible = next.some(({ veil }) => veil);
+		},
+		hide() {
+			body.mesh.visible = veil.mesh.visible = false;
+		},
+		delete() {
+			for (const { mesh, geometry } of [body, veil]) {
+				mesh.removeFromParent();
+				mesh.dispose();
+				geometry.attributes = {};
+				geometry.dispose();
+			}
+		}
+	};
+}
+
 type AlphaRange = { body: Mesh; sphere: Sphere; veil?: Mesh };
 
-export function packChunk(materials: Materials, group: Group, smooth: boolean) {
+export function packChunk(
+	materials: Materials,
+	group: Group,
+	{ inactiveRow = first, global = false }: { inactiveRow?: number; global?: boolean } = {}
+) {
 	const fills: (FillBatch | undefined)[] = [];
 	const strokes = new Map<StrokeKind, ReturnType<typeof strokeBatch>>();
 	const sorted = new Map<BatchedPart, AlphaRange>();
+	const ordered = new Map<FillBatch, ReturnType<typeof orderedFill>>();
 	const order = new WeakMap<BatchedPart, number>();
 	const box = new Box3();
 	const scratch = new Box3();
@@ -305,6 +575,8 @@ export function packChunk(materials: Materials, group: Group, smooth: boolean) {
 	}
 
 	function replaceRanges(previous: FillBatch, fill: FillBatch) {
+		ordered.get(previous)?.delete();
+		ordered.delete(previous);
 		for (const part of previous.ranges.keys()) {
 			const alpha = sorted.get(part);
 			if (!alpha) continue;
@@ -320,17 +592,20 @@ export function packChunk(materials: Materials, group: Group, smooth: boolean) {
 			if (alpha.veil) alpha.veil.geometry = view;
 			releaseRangeGeometry(oldView);
 		}
-		previous.geometry.dispose();
+		releaseFillGeometry(previous);
 	}
 
-	function releaseFill({ opaque, geometry, ranges }: FillBatch) {
+	function releaseFill(fill: FillBatch) {
+		const { opaque, ranges } = fill;
+		ordered.get(fill)?.delete();
+		ordered.delete(fill);
 		for (const part of ranges.keys()) {
 			const alpha = sorted.get(part);
 			if (alpha) releaseAlpha(part, alpha);
 		}
 		opaque.removeFromParent();
 		opaque.dispose();
-		geometry.dispose();
+		releaseFillGeometry(fill);
 	}
 
 	function releaseStroke({ geometry, lines }: ReturnType<typeof strokeBatch>) {
@@ -339,18 +614,45 @@ export function packChunk(materials: Materials, group: Group, smooth: boolean) {
 		geometry.dispose();
 	}
 
+	function updateFill(previous: FillBatch, parts: readonly BatchedPart[]) {
+		const retained = new Set(parts);
+		for (const [part, range] of previous.ranges) {
+			if (retained.has(part)) continue;
+			const alpha = sorted.get(part);
+			if (alpha) releaseAlpha(part, alpha);
+			releaseFillRange(previous, part, range);
+		}
+		for (const part of parts)
+			if (!previous.ranges.has(part) && !writeFill(previous, part, true)) return false;
+		previous.geometry.setDrawRange(first, previous.indices.end);
+		return true;
+	}
+
 	function repackFills(layers: readonly BatchedPart[][]) {
 		for (const [index, layer] of layers.entries()) {
 			const previous = fills[index];
-			const retained = previous && [...previous.ranges.keys()];
-			if (retained?.length === layer.length && layer.every((part, i) => part === retained[i]))
+			if (!layer.length) {
+				if (previous) releaseFill(previous);
+				fills[index] = undefined;
 				continue;
-			const fill = fillBatch(layer, materials, smooth, previous?.opaque);
+			}
+			if (previous && updateFill(previous, layer)) continue;
+			const fill = fillBatch(layer, materials, previous);
 			fills[index] = fill;
-			if (previous && fill) replaceRanges(previous, fill);
-			else if (previous) releaseFill(previous);
-			else if (fill) group.add(fill.opaque);
+			if (previous) replaceRanges(previous, fill);
+			else group.add(fill.opaque);
 		}
+	}
+
+	function updateStroke(previous: StrokeBatch, members: StrokeMember[]) {
+		const retained = new Set(members.map(({ source }) => source));
+		for (const [source, member] of previous.members)
+			if (!retained.has(source)) releaseStrokeRange(previous, member, inactiveRow);
+		for (const member of members)
+			if (!previous.members.has(member.source) && !writeStroke(previous, member, true))
+				return false;
+		previous.geometry.instanceCount = previous.arena.end;
+		return true;
 	}
 
 	function repackStrokes(members: Map<StrokeKind, StrokeMember[]>) {
@@ -361,12 +663,8 @@ export function packChunk(materials: Materials, group: Group, smooth: boolean) {
 		}
 		for (const [kind, parts] of members) {
 			const previous = strokes.get(kind);
-			if (
-				previous?.members.length === parts.length &&
-				parts.every(({ source }, i) => source === previous.members[i].source)
-			)
-				continue;
-			const stroke = strokeBatch(kind, parts, materials, previous?.lines);
+			if (previous && updateStroke(previous, parts)) continue;
+			const stroke = strokeBatch(kind, parts, materials, previous);
 			strokes.set(kind, stroke);
 			if (previous) previous.geometry.dispose();
 			else group.add(...stroke.lines);
@@ -409,14 +707,67 @@ export function packChunk(materials: Materials, group: Group, smooth: boolean) {
 		}
 	}
 
+	function orderedEntry(
+		part: BatchedPart,
+		range: FillRange,
+		look: NonNullable<BatchedPart['look']>
+	) {
+		const alpha = sorted.get(part);
+		if (alpha) releaseAlpha(part, alpha);
+		if (look.opacity <= 0 || look.opacity >= 1) return;
+		// Reserve a Three object ID so a later fallback still ties correctly against other meshes.
+		const firstOrder = order.get(part) ?? new Object3D().id;
+		order.set(part, firstOrder);
+		return {
+			range,
+			sphere: scratch.getBoundingSphere(new Sphere()),
+			veil: look.veil,
+			depth: first,
+			order: firstOrder
+		};
+	}
+
+	function refreshFill(fill: FillBatch, compact: boolean) {
+		const { opaque, ranges, sphere } = fill;
+		const entries: OrderedRange[] = [];
+		box.makeEmpty();
+		for (const [part, range] of ranges) {
+			const look = part.look;
+			if (!look) continue;
+			displayedBounds(part, scratch, look.scale, look.offset);
+			if (look.opacity >= 1) box.union(scratch);
+			if (compact) {
+				const entry = orderedEntry(part, range, look);
+				if (entry) entries.push(entry);
+			} else refreshAlpha(fill, part, range, look);
+		}
+		opaque.visible = !box.isEmpty();
+		box.getBoundingSphere(sphere);
+		refreshOrdered(fill, entries);
+	}
+
+	function refreshOrdered(fill: FillBatch, entries: OrderedRange[]) {
+		let pass = ordered.get(fill);
+		if (!entries.length) {
+			pass?.hide();
+			return;
+		}
+		if (!pass) {
+			pass = orderedFill(fill, materials, group);
+			ordered.set(fill, pass);
+		}
+		pass.refresh(entries);
+	}
+
 	return {
-		/** Only batches whose source membership changed need new GPU buffers. */
+		/** Reuse GPU buffer capacity and write only added or vacated ranges. */
 		repack(parts: Set<BatchedPart>) {
 			const layers: BatchedPart[][] = [[], []];
 			const members = new Map<StrokeKind, StrokeMember[]>();
 			for (const part of parts) {
-				if (part.arrays?.indices.length && part.drawable.finish !== 'line')
+				if (part.arrays?.indices.length && global === !!part.globalFill)
 					layers[part.drawable.strokeSegments ? 1 : 0].push(part);
+				if (global) continue;
 				for (const source of part.sources) {
 					const group = members.get(source.kind) ?? [];
 					group.push({ part, source });
@@ -426,21 +777,8 @@ export function packChunk(materials: Materials, group: Group, smooth: boolean) {
 			repackFills(layers);
 			repackStrokes(members);
 		},
-		refresh() {
-			for (const fill of fills) {
-				if (!fill) continue;
-				const { opaque, ranges, sphere } = fill;
-				box.makeEmpty();
-				for (const [part, range] of ranges) {
-					const look = part.look;
-					if (!look) continue;
-					displayedBounds(part, scratch, look.scale, look.offset);
-					if (look.opacity >= 1) box.union(scratch);
-					refreshAlpha(fill, part, range, look);
-				}
-				opaque.visible = !box.isEmpty();
-				box.getBoundingSphere(sphere);
-			}
+		refresh(useOrdered = false) {
+			for (const fill of fills) if (fill) refreshFill(fill, global && useOrdered);
 			for (const stroke of strokes.values()) refreshStrokes(stroke, box, scratch);
 		},
 		delete() {

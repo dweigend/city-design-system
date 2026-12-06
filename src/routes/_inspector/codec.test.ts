@@ -96,6 +96,51 @@ test('rejects Float32 overflow and invalid indices', () => {
 
 const emptyMesh = { kind: 'mesh', positions: [], indices: [] } as const;
 
+test('rejects invalid crease group ends before publishing a frame or transferring its meshes', () => {
+	const accepted = frame({
+		...triangle,
+		positions: [...triangle.positions, 1, 1, 0],
+		indices: [0, 1, 2, 1, 3, 2]
+	});
+	const encoded = encodeOutput(accepted, schema);
+	for (const creaseGroups of [
+		[1, 6],
+		[3, 7],
+		[3, -1],
+		[3, 2.5],
+		[3, 0],
+		[3, Infinity],
+		[3, NaN]
+	]) {
+		const rejected = { ...accepted.drawables[0], id: 'invalid', creaseGroups };
+		expect(() =>
+			encodeOutput({ ...accepted, drawables: [...accepted.drawables, rejected] }, schema)
+		).toThrow(RangeError);
+	}
+	expect(decodeOutput(encoded.output)).toEqual(accepted);
+	expect(encoded.transfer.every((buffer) => buffer.byteLength > 0)).toBe(true);
+});
+
+test('checks prism crease groups against actual cap and wall indices', () => {
+	const value = frame({
+		kind: 'prism',
+		polygon: [
+			[0, 0],
+			[1, 0],
+			[0, 1]
+		],
+		base: 1,
+		top: 1
+	});
+	const withGroups = (creaseGroups: number[]) => ({
+		...value,
+		drawables: [{ ...value.drawables[0], creaseGroups }]
+	});
+	const accepted = withGroups([0, 3, 3]);
+	expect(decodeOutput(encodeOutput(accepted, schema).output)).toEqual(accepted);
+	expect(() => encodeOutput(withGroups([6]), schema)).toThrow(RangeError);
+});
+
 test('accepts a stroke-only mesh with its fill hidden', () => {
 	const value = frame(emptyMesh);
 	const strokes = {

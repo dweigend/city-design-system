@@ -1,3 +1,5 @@
+import earcut from 'earcut';
+import { readCreaseGroups, readShapeTriangleCount } from '$lib/core/mesh';
 import { resolveExtrusionProfile } from '$lib/core/object';
 import type { InputSchema } from '$lib/core/params';
 import { invalid, normalizeInput } from './input';
@@ -106,7 +108,12 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 		terrainField: optional((value, path) => readTerrain(value, path, budget)),
 		boundaryStroke: optional(bool),
 		creaseAngleRad: optional(coordinate),
-		creaseGroups: optional(numbers),
+		creaseGroups: optional((value, path) =>
+			readArray(value, path, defaults.codeMaxVertices * 3, (end, at) => {
+				if (typeof end !== 'number') throw new RangeError(`${at}: expected an integer index`);
+				return end;
+			})
+		),
 		strokeSegments: optional(numbers),
 		visible: optional(bool),
 		time: optional(object({ born: coordinate, died: optional(coordinate) }, ['born'])),
@@ -136,6 +143,7 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 			'color',
 			'finish'
 		]);
+		validateCreaseGroups(drawable);
 		if (
 			drawable.shape.kind === 'mesh' &&
 			drawable.shape.indices.length === 0 &&
@@ -145,6 +153,13 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 		validateWarp(drawable, path);
 		return drawable;
 	};
+}
+
+function validateCreaseGroups({ shape, creaseGroups }: WireDrawable) {
+	if (!creaseGroups?.length) return;
+	const indexCount =
+		shape.kind === 'mesh' ? shape.indices.length : readShapeTriangleCount(shape, earcut) * 3;
+	readCreaseGroups(indexCount, creaseGroups);
 }
 
 function validateWarp({ shape, strokeSegments, warp }: WireDrawable, path: string) {

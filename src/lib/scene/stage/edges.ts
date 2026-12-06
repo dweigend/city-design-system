@@ -1,5 +1,6 @@
 import { defaults } from '../../../config/stage';
 import type { Bounds3 } from '../../core/geometry';
+import { readBoundaryEdges, readCreaseEdges, type DrawEdges } from '../../core/mesh';
 import {
 	GreaterDepth,
 	type OrthographicCamera,
@@ -24,99 +25,41 @@ import {
 	viewZToOrthographicDepth
 } from 'three/tsl';
 
-type Edge = {
-	start: number;
-	end: number;
-	front: Vector3;
-	back?: Vector3;
-	frontTriangle?: readonly number[];
-	backTriangle?: readonly number[];
-};
-type EdgeFaces = { fronts: number[]; backs: number[] };
 const xyzComponents = /* Exact arithmetic: XYZ components per vertex. */ 3;
-const triangleVertices = /* Exact arithmetic: vertices per triangle. */ 3;
-const planNormal = /* Exact arithmetic: a plan edge has an upward unit normal. */ [
-	0, 0, 1
-] as const;
-const weldPerMeter = defaults.stageEdgeWeldPerM;
-const creaseDot = Math.cos(defaults.stageCreaseAngleRad);
+
+export type Edges = DrawEdges;
 
 export function creases(
 	positions: readonly number[],
 	indices: readonly number[],
 	creaseAngleRad?: number,
 	vertices?: number[],
-	faces?: EdgeFaces
+	faces?: DrawEdges['faces'],
+	groups?: readonly number[]
 ): Edges {
-	const limit = creaseAngleRad === undefined ? creaseDot : Math.cos(creaseAngleRad);
-	const edges = new Map<string, Edge>();
-	const keys = new Map<number, string>();
-	const a = new Vector3();
-	const b = new Vector3();
-	const c = new Vector3();
-
-	function keyAt(index: number) {
-		let key = keys.get(index);
-		if (key === undefined) {
-			key = vertexKey(positions, index * xyzComponents);
-			keys.set(index, key);
-		}
-		return key;
-	}
-
-	for (let i = 0; i < indices.length; i += triangleVertices) {
-		const triangle = [indices[i], indices[i + 1], indices[i + 2]];
-		a.fromArray(positions, triangle[0] * xyzComponents);
-		b.fromArray(positions, triangle[1] * xyzComponents);
-		c.fromArray(positions, triangle[2] * xyzComponents);
-		b.sub(a).cross(c.sub(a)).normalize();
-		if (!b.lengthSq()) continue;
-		const front = b.clone();
-		for (let j = 0; j < triangleVertices; j += 1) {
-			const start = triangle[j];
-			const end = triangle[(j + 1) % triangleVertices];
-			const from = keyAt(start);
-			const to = keyAt(end);
-			const key = from < to ? from + '/' + to : to + '/' + from;
-			const edge = edges.get(key);
-			if (edge) {
-				if (!edge.back) {
-					edge.back = front;
-					if (faces) edge.backTriangle = triangle;
-				}
-			} else {
-				edges.set(key, { start, end, front, frontTriangle: faces ? triangle : undefined });
-			}
-		}
-	}
-	const segments: number[] = [];
-	const fronts = [];
-	const backs = [];
-	for (const { start, end, front, back, frontTriangle, backTriangle } of edges.values()) {
-		if (back && front.dot(back) > limit) continue;
-		appendPoint(segments, positions, start);
-		appendPoint(segments, positions, end);
-		vertices?.push(start, end);
-		fronts.push(front.x, front.y, front.z);
-		const other = back ?? front;
-		backs.push(other.x, other.y, other.z);
-		if (faces && frontTriangle) {
-			faces.fronts.push(...frontTriangle);
-			faces.backs.push(...(backTriangle ?? frontTriangle));
-		}
-	}
-	return { segments, fronts, backs, vertices, faces };
+	return readCreaseEdges(positions, indices, {
+		dot: Math.cos(creaseAngleRad ?? defaults.stageCreaseAngleRad),
+		perMeter: defaults.stageEdgeWeldPerM,
+		vertices,
+		faces,
+		groups
+	});
 }
 
-export type Edges = {
-	segments: number[];
-	fronts: number[];
-	backs: number[];
-	vertices?: number[];
-	faces?: EdgeFaces;
-};
+export function boundaries(
+	positions: readonly number[],
+	indices: readonly number[],
+	perCell = false,
+	vertices?: number[]
+): Edges {
+	return readBoundaryEdges(positions, indices, {
+		perMeter: defaults.stageEdgeWeldPerM,
+		perCell,
+		vertices
+	});
+}
 
-type LineArrays = Edges | { segments: Float32Array; fronts: Float32Array; backs: Float32Array };
+type LineArrays = { [K in 'segments' | 'fronts' | 'backs']: number[] | Float32Array };
 
 function floatArray(values: number[] | Float32Array) {
 	return values instanceof Float32Array ? values : new Float32Array(values);
@@ -156,72 +99,6 @@ export function edgeGeometry(
 	creaseAngleRad?: number
 ) {
 	return lineGeometry(creases(positions, indices, creaseAngleRad));
-}
-
-function appendPoint(output: number[], positions: readonly number[], index: number) {
-	const i = index * xyzComponents;
-	output.push(positions[i], positions[i + 1], positions[i + 2]);
-}
-
-function vertexKey(positions: readonly number[], i: number) {
-	return `${Math.round(positions[i] * weldPerMeter)},${Math.round(positions[i + 1] * weldPerMeter)},${Math.round(positions[i + 2] * weldPerMeter)}`;
-}
-
-function weldVertices(positions: readonly number[]) {
-	const keys = new Map<string, number>();
-	const welded = new Array<number>(positions.length / 3);
-	for (let i = 0; i < welded.length; i++) {
-		const key = vertexKey(positions, i * xyzComponents);
-		const existing = keys.get(key);
-		if (existing === undefined) keys.set(key, i);
-		welded[i] = existing ?? i;
-	}
-	return welded;
-}
-
-function edgeKey(a: number, b: number, vertexCount: number) {
-	return Math.min(a, b) * vertexCount + Math.max(a, b);
-}
-
-function openEdges(indices: readonly number[], vertexCount: number) {
-	const edges = new Set<number>();
-	for (let i = 0; i < indices.length; i += 3) {
-		for (let side = 0; side < triangleVertices; side++) {
-			const a = indices[i + side];
-			const b = indices[i + ((side + 1) % triangleVertices)];
-			if (a === b) continue;
-			const key = edgeKey(a, b, vertexCount);
-			if (!edges.delete(key)) edges.add(key);
-		}
-	}
-	return edges;
-}
-
-export function boundaries(
-	positions: readonly number[],
-	indices: readonly number[],
-	perCell = false,
-	vertices?: number[]
-): Edges {
-	if (!indices.length) return { segments: [], fronts: [], backs: [] };
-	const welded = weldVertices(positions);
-	// With separate cell indices, extract each rim before deduplicating shared segments.
-	const edges = openEdges(perCell ? indices : indices.map((index) => welded[index]), welded.length);
-	const segments: number[] = [];
-	const normals = [];
-	const drawn = new Set<number>();
-	for (const key of edges) {
-		const a = welded[Math.floor(key / welded.length)];
-		const b = welded[key % welded.length];
-		const segment = edgeKey(a, b, welded.length);
-		if (a === b || drawn.has(segment)) continue;
-		drawn.add(segment);
-		appendPoint(segments, positions, a);
-		appendPoint(segments, positions, b);
-		normals.push(...planNormal);
-		vertices?.push(a, b);
-	}
-	return { segments, fronts: normals, backs: normals, vertices };
 }
 
 export function pencilMaterials(landscape: boolean) {
