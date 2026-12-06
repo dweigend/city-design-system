@@ -4,6 +4,7 @@ import {
 	type CladObject,
 	type Family,
 	type FamilySlot,
+	type RoofSurfaceSlot,
 	modelTones,
 	type ModelTone
 } from '../../domain/material';
@@ -21,6 +22,16 @@ const matte = (color: `--${string}`, grain?: Surface['grain']): Surface =>
 	grain ? { color, finish: 'matte', grain } : { color, finish: 'matte' };
 const token = (tone: ModelTone) => `--model-${tone}` as const;
 
+/** The luminous panel of lit acrylic (MAT-14). The flat fill retains its light in Model,
+ * reads as quiet glass in Drawing and takes the neutral hull veil in Transparency. */
+export const litAcrylicSurface = Object.freeze({
+	color: '--model-acrylic-lit',
+	finish: 'glass',
+	flat: true,
+	surfaceRole: 'body',
+	opacity: '--alpha-acrylic'
+} as const satisfies Surface);
+
 /** Families whose face takes the material's tone, and the tone they take by default. */
 const tintedDefault: Readonly<Partial<Record<Family, ModelTone>>> = {
 	board: 'white',
@@ -32,13 +43,12 @@ export function readDefaultTone(family: Family): ModelTone | undefined {
 	return Object.hasOwn(tintedDefault, family) ? tintedDefault[family] : undefined;
 }
 
-/** Model colours by family and slot (MAT-11): one even tone per face, black and white laminate,
- * dark perforations, milky acrylic over flat glowing dots, grain only on cork and card. */
+/** Model colours by family and slot (MAT-11), with grain evaluated at near detail. */
 function normalRow(family: Family, tone: ModelTone | undefined): Row {
 	const tint = token(tone ?? tintedDefault[family] ?? 'white');
 	switch (family) {
 		case 'board':
-			return { face: matte(tint) };
+			return { face: matte(tint, modelGrain.plaster) };
 		case 'card':
 			return { face: matte('--model-grey', modelGrain.card) };
 		case 'cork':
@@ -49,11 +59,11 @@ function normalRow(family: Family, tone: ModelTone | undefined): Row {
 			return { face: matte(tint), mark: matte('--model-hole') };
 		case 'acrylic':
 			return {
-				face: { ...matte('--model-acrylic'), opacity: '--alpha-acrylic' },
+				face: litAcrylicSurface,
 				mark: { ...matte('--model-glow'), flat: true }
 			};
 		case 'ground':
-			return { face: matte('--model-ground', modelGrain.card) };
+			return { face: matte('--model-ground', modelGrain.terrazzo) };
 	}
 }
 
@@ -61,6 +71,10 @@ function normalRow(family: Family, tone: ModelTone | undefined): Row {
 const stock = (color: `--${string}`): Surface => ({ ...matte(color), preserveColor: true });
 const modelDisplays = ['normal', 'transparency'] as const satisfies readonly Display[];
 const veil: Row = { face: stock('--stock-veil'), mark: stock('--stock-line') };
+const acrylicVeil = Object.freeze({ ...litAcrylicSurface, color: '--stock-veil' } as const);
+const veils: Readonly<Partial<Record<Family, Row>>> = {
+	acrylic: { face: acrylicVeil, mark: acrylicVeil }
+};
 
 /** The pencil level: paper fill with graphite hatching and joint lines (COLOR-5). */
 const pencil: Surface = Object.freeze({
@@ -93,14 +107,14 @@ export function readMaterialSurface(
 	if (!readFamily(family).slots.includes(slot))
 		throw new RangeError(`No surface for ${family} slot "${slot}"`);
 	const tint = readTone(family, tone);
-	const row = display === 'normal' ? normalRow(family, tint) : veil;
+	const row = display === 'normal' ? normalRow(family, tint) : (veils[family] ?? veil);
 	const surface = Object.hasOwn(row, slot) ? row[slot] : undefined;
 	if (!surface) throw new RangeError(`No surface for ${family} slot "${slot}"`);
 	return surface;
 }
 
-/** The surface of a plain body in a model material: the family's face in its tone, as a flat
- * matte tone on any form, with its grain only when `grain` is set (MAT-7). */
+/** The surface of a plain body in a model material, with its family finish and tone on any
+ * form, and grain only when `grain` is set (MAT-7). */
 export function readModelSurface(
 	material: ModelMaterial,
 	display: MaterialDisplay,
@@ -180,5 +194,12 @@ export function projectGrove(object: PlaceableObject): Drawable[] {
 		canopy: matte('--model-canopy')
 	}).map((part) => (part.id === 'lawn' ? { ...part, strokeSegments: [] } : part));
 }
+
+/** Roof and occupancy surfaces for S6, independent of geometry generation. */
+export const roofSurfaces = Object.freeze({
+	roof: { ...matte('--model-roof', modelGrain.terrazzo), surfaceRole: 'body' },
+	greenery: { ...matte('--model-lawn', modelGrain.cork), surfaceRole: 'body' },
+	solar: { color: '--model-solar', finish: 'gloss', surfaceRole: 'body' }
+} satisfies Record<RoofSurfaceSlot, Surface>);
 
 export { modelTones, type ModelTone };

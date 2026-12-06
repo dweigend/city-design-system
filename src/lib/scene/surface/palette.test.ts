@@ -2,7 +2,15 @@ import { expect, test } from 'bun:test';
 import * as appearance from '../material';
 import { createClad, familyNames, readFamily, type Patch } from '../../domain/material';
 import { functionColourDistance, sedimentLightnessGap } from '../material';
-import { existing, modelTones, paintClad, readMaterialSurface, readModelSurface } from './index';
+import {
+	existing,
+	litAcrylicSurface,
+	modelTones,
+	paintClad,
+	readMaterialSurface,
+	readModelSurface,
+	roofSurfaces
+} from './index';
 
 const css = await Bun.file(new URL('../../../app.css', import.meta.url)).text();
 const block = (selector: string) => {
@@ -98,6 +106,37 @@ test('every model tone stays the configured distance from every flow colour in b
 	for (const theme of [lightTheme, dark])
 		for (const tone of modelTones)
 			for (const flow of flows) expectColourDistance(theme, `--model-${tone}`, flow);
+});
+
+test('lit acrylic uses a dedicated glass tone distinct from all flow colors in both themes', () => {
+	expect(readMaterialSurface('acrylic', 'face', 'normal')).toBe(litAcrylicSurface);
+	expect(litAcrylicSurface).toMatchObject({
+		color: '--model-acrylic-lit',
+		finish: 'glass',
+		flat: true,
+		surfaceRole: 'body'
+	});
+	for (const slot of ['face', 'mark'] as const)
+		expect(readMaterialSurface('acrylic', slot, 'transparency')).toMatchObject({
+			color: '--stock-veil',
+			finish: 'glass',
+			flat: true
+		});
+	for (const theme of [lightTheme, dark]) {
+		expect(defined(theme, litAcrylicSurface.color)).toBe(true);
+		for (const flow of flows) expectColourDistance(theme, litAcrylicSurface.color, flow);
+	}
+});
+
+test('roof occupancy and clear glazing stay distinct from flow colors in both themes', () => {
+	for (const theme of [lightTheme, dark]) {
+		for (const { color } of Object.values(roofSurfaces)) {
+			for (const flow of flows) expectColourDistance(theme, color, flow);
+		}
+		for (const flow of flows) expectColourDistance(theme, '--model-glazing', flow);
+	}
+	expect(roofSurfaces.greenery.grain).toBeDefined();
+	expect(roofSurfaces.solar.finish).toBe('gloss');
 });
 
 const studyBodies = ['body-1', 'body-2', 'body-3', 'body-4'].map((role) => `--scheme-${role}`);

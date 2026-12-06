@@ -39,6 +39,24 @@ export const settings = defineSettings({
 		bounds: { min: 0 },
 		principle: 'MAT-8'
 	},
+	plasterGrainLightness: {
+		value: 0.034,
+		unit: 'Oklab L',
+		meaning: 'Lightness swing of the fine tooth on plaster and matte board',
+		principle: 'MAT-8'
+	},
+	terrazzoGrainLightness: {
+		value: 0.104,
+		unit: 'Oklab L',
+		meaning: 'Lightness swing of fine mineral aggregate in concrete and terrazzo',
+		principle: 'MAT-8'
+	},
+	frostGrainLightness: {
+		value: 0.04,
+		unit: 'Oklab L',
+		meaning: 'Lightness swing of the satin tooth on frosted acrylic',
+		principle: 'MAT-8'
+	},
 	functionColourDistance: {
 		value: 0.08,
 		unit: 'Oklab ΔE',
@@ -59,6 +77,24 @@ export const settings = defineSettings({
 		unit: 'm',
 		meaning: 'Size of one grain speck in world meters',
 		bounds: { exclusiveMin: 0 },
+		principle: 'MAT-8'
+	},
+	corkGrainCellM: {
+		value: 0.058,
+		unit: 'm',
+		meaning: 'Size of the fine cork grain before elongating the fibres',
+		principle: 'MAT-8'
+	},
+	plasterGrainCellM: {
+		value: 0.043,
+		unit: 'm',
+		meaning: 'Size of the primary matte board and plaster grain cell',
+		principle: 'MAT-8'
+	},
+	terrazzoGrainCellM: {
+		value: 0.075,
+		unit: 'm',
+		meaning: 'Size of the fine mineral grain cell before scaling the coarse aggregate layer',
 		principle: 'MAT-8'
 	}
 });

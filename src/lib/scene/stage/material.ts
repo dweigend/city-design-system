@@ -8,12 +8,10 @@ import {
 	type Node
 } from 'three/webgpu';
 import {
-	hash,
 	materialColor,
 	mix,
 	modelNormalMatrix,
 	normalWorldGeometry,
-	positionWorld,
 	uniform,
 	vec2
 } from 'three/tsl';
@@ -22,7 +20,15 @@ import { readDisplayPresentation } from '../focus';
 import type { Display, Finish, TerrainField } from '../surface';
 import { projectTerrainField } from './field';
 import { objectHatching } from './hatching';
-import { flatTolerance, graphite, grain, levels, sun, type drawingPalette } from './tone';
+import {
+	flatTolerance,
+	graphite,
+	grain,
+	levels,
+	studioDetail,
+	sun,
+	type drawingPalette
+} from './tone';
 import { terrainColor } from './terrain';
 
 const opaqueFill = /* Exact arithmetic: full opacity renders an opaque fill. */ 1;
@@ -117,7 +123,7 @@ export function fillMaterial(
 	};
 }
 
-/** One pencil treatment for both retained batches and individually drawn surfaces. */
+/** One faceted studio treatment for retained batches and individually drawn surfaces. */
 export function pencilFill(
 	palette: ReturnType<typeof drawingPalette>,
 	color: Node<'vec3'>,
@@ -128,24 +134,20 @@ export function pencilFill(
 	hatch: Node<'float'>
 ) {
 	const roof = normal.z.greaterThan(defaults.stageRoofNormalZ);
-	const facesLight = normal.xy.dot(vec2(...sun)).greaterThanEqual(-flatTolerance);
-	const top = roof.and(facesLight);
-	const shadow = roof.or(facesLight).not();
-	const level = top.select(faces.x, shadow.select(faces.z, faces.y));
+	const facing = normal.xy.dot(vec2(...sun));
+	const top = roof.and(facing.greaterThanEqual(-flatTolerance));
+	const [shadowThreshold, directThreshold] = defaults.stageWallFacingSteps;
+	const direct = facing.greaterThanEqual(directThreshold);
+	const shadow = facing.lessThan(shadowThreshold);
+	const mid = mix(faces.y, faces.z, defaults.stageMidFacetShare);
+	const level = top.select(faces.x, direct.select(faces.y, shadow.select(faces.z, mid)));
 	const pressure = top.select(grain.top, shadow.select(grain.shadow, grain.lit));
-	// Fine even grain of cork and card: one random lightness per world-space speck. The cell index
-	// wraps every 509 specks, so the hash input stays exact in single precision at city scale.
-	const speck = positionWorld.div(grainCell).floor().mod(defaults.stageSpeckPeriod);
-	const speckle = hash(
-		speck.x
-			.add(speck.y.mul(defaults.stageSpeckPeriod))
-			.add(speck.z.mul(defaults.stageSpeckPeriod ** 2))
-	).sub(/* Exact arithmetic: center the normalized phase around zero. */ 0.5);
+	const detail = studioDetail(palette, normal, grainAmount, grainCell);
 	const fill = graphite(
 		color,
 		level
 			.add(palette.dark.mul(defaults.stageDarkFillLift))
-			.add(speckle.mul(grainAmount))
+			.add(detail)
 			.mul(palette.hull.oneMinus()),
 		mix(pressure, grain.top, palette.hull)
 	);
@@ -153,11 +155,11 @@ export function pencilFill(
 		/* Exact arithmetic: zero omits the drawing hatch from roofs. */ 0,
 		palette.pencil.mul(defaults.stageDrawingHatch)
 	);
-	const shadeHatch = shadow.select(
-		hatch,
-		/* Exact arithmetic: zero omits the authored hatch on lit faces. */ 0
-	);
-	const hatching = objectHatching.mul(shadeHatch.max(drawingHatch));
+	const shadeHatch = roof
+		.not()
+		.and(facing.lessThan(-flatTolerance))
+		.select(hatch, /* Exact arithmetic: zero omits the authored hatch on lit faces. */ 0);
+	const hatching = objectHatching.mul(shadeHatch.max(drawingHatch), palette.hull.oneMinus());
 	return mix(fill, palette.ink, hatching.mul(defaults.stageHatchInkShare));
 }
 

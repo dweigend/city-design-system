@@ -16,7 +16,12 @@ const diagnostic = { finish: 'matte', flat: true, surfaceRole: 'diagnostic' } as
 const stateSurfaces = {
 	selected: { ...diagnostic, color: '--scheme-selected' },
 	unsupported: { ...diagnostic, color: '--scheme-diagnostic' },
-	ghost: { color: '--model-acrylic', finish: 'glass', surfaceRole: 'body' },
+	ghost: {
+		color: '--model-acrylic',
+		finish: bodySurfaces.shell.finish,
+		surfaceRole: bodySurfaces.shell.surfaceRole,
+		grain: bodySurfaces.shell.grain
+	},
 	rejected: { ...diagnostic, color: '--scheme-diagnostic' }
 } as const satisfies Record<ArchitecturePartState, Surface>;
 

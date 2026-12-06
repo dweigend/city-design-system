@@ -14,6 +14,7 @@ import {
 } from '../../domain/house-court';
 import type { ParcelBlock } from '../../domain/parcels';
 import { projectCityDistricts, projectCityTerrain } from '../city-volume-projection';
+import { readDisplayPresentation, readDistanceDetail } from '../focus';
 import {
 	blockTriangleBudget,
 	faceAreaM2,
@@ -235,7 +236,25 @@ export function planTownSheet(
 		}))
 	);
 
-	function readDetails(cap?: number, presentedShells?: ReadonlyMap<string, unknown>) {
+	const ground = visible.flatMap(({ block }) => block.outline.map(groundAt));
+	const framedHouses = visible.flatMap(({ placed }) => placed);
+	const low = Math.min(...ground, ...framedHouses.map(({ groundZ }) => groundZ));
+	const top = Math.max(
+		...ground,
+		...framedHouses.map(({ space, house }) => readStoreyElevation(space, house.storeys))
+	);
+	const points = visible.flatMap(({ block }) =>
+		block.outline.flatMap(([x, y]) => [toLocal([x, y, low]), toLocal([x, y, top])])
+	);
+
+	function readDetails(
+		cap?: number,
+		presentedShells?: ReadonlyMap<string, unknown>,
+		viewSpanM?: number
+	) {
+		const presentation = readDisplayPresentation(setup.level);
+		if (!presentation.visible) return [];
+		if (presentation.treatment !== 'pencil' && presentation.detail !== 'full') return [];
 		const levels = readHouseSalience(
 			visible.flatMap(({ block, placed }) =>
 				placed
@@ -249,9 +268,15 @@ export function planTownSheet(
 			setup.seed,
 			cap
 		);
+		const resolveLevel = (id: string) => {
+			const granted = levels.get(id);
+			if (granted === undefined || granted === 'plain') return undefined;
+			if (viewSpanM !== undefined) return readDistanceDetail(viewSpanM, setup.level, granted);
+			return presentation.treatment === 'pencil' ? 'pencil' : granted;
+		};
 		return visible.flatMap(({ style, placed }) => {
 			const salient = placed.filter(({ space }) => {
-				const level = levels.get(space.id);
+				const level = resolveLevel(space.id);
 				return level !== undefined && level !== 'plain';
 			});
 			function readFaces() {
@@ -268,32 +293,25 @@ export function planTownSheet(
 			}
 			let blockFaces: ReturnType<typeof readFaces> | undefined;
 			let area = 0;
-			return salient.map((house, index) => ({
-				id: house.space.id,
-				build: () => {
-					if (!blockFaces) {
-						blockFaces = readFaces();
-						area = blockFaces.reduce((sum, house) => sum + house.area, 0);
+			return salient.map((house, index) => {
+				const level = resolveLevel(house.space.id) ?? 'plain';
+				return {
+					id: house.space.id,
+					level,
+					build: () => {
+						if (!blockFaces) {
+							blockFaces = readFaces();
+							area = blockFaces.reduce((sum, house) => sum + house.area, 0);
+						}
+						const { adjoining, faces, area: ownArea } = blockFaces[index];
+						const budget = area > 0 ? (blockTriangleBudget * ownArea) / area : 0;
+						return project(house, style, detail, level, adjoining, faces, budget);
 					}
-					const { adjoining, faces, area: ownArea } = blockFaces[index];
-					const budget = area > 0 ? (blockTriangleBudget * ownArea) / area : 0;
-					const level = levels.get(house.space.id) ?? 'plain';
-					return project(house, style, detail, level, adjoining, faces, budget);
-				}
-			}));
+				};
+			});
 		});
 	}
 
-	const ground = visible.flatMap(({ block }) => block.outline.map(groundAt));
-	const framedHouses = visible.flatMap(({ placed }) => placed);
-	const low = Math.min(...ground, ...framedHouses.map(({ groundZ }) => groundZ));
-	const top = Math.max(
-		...ground,
-		...framedHouses.map(({ space, house }) => readStoreyElevation(space, house.storeys))
-	);
-	const points = visible.flatMap(({ block }) =>
-		block.outline.flatMap(([x, y]) => [toLocal([x, y, low]), toLocal([x, y, top])])
-	);
 	return {
 		drawables,
 		placed,
@@ -311,7 +329,8 @@ export function projectTownSheet(
 	scope: TownScope,
 	setup: HouseSetup,
 	styles: TownStyles = 'one',
-	grant: TownDetail = 'salient'
+	grant: TownDetail = 'salient',
+	viewSpanM?: number
 ) {
 	const { drawables, placed, houses, points, readDetails, unbuildable } = planTownSheet(
 		town,
@@ -320,7 +339,10 @@ export function projectTownSheet(
 		styles
 	);
 	const details = new Map(
-		(grant === 'plain' ? [] : readDetails()).map(({ id, build }) => [id, build])
+		(grant === 'plain' ? [] : readDetails(undefined, undefined, viewSpanM)).map(({ id, build }) => [
+			id,
+			build
+		])
 	);
 	const projected = houses.map(({ id, build }) => (details.get(id) ?? build)());
 	const triangles = projected.reduce((sum, { triangles }) => sum + triangles, 0);

@@ -17,3 +17,6 @@ export const modelTones = Object.freeze([
 ] as const);
 /** One tone of the model palette. */
 export type ModelTone = (typeof modelTones)[number];
+
+/** Paint slots for an empty roof, planted tray, or solar array (#206 S6). */
+export type RoofSurfaceSlot = 'roof' | 'greenery' | 'solar';

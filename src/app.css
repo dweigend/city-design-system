@@ -296,6 +296,9 @@
 	--model-ink: var(--neutral-900);
 	--model-hole: var(--neutral-800);
 	--model-acrylic: var(--neutral-50);
+	--model-acrylic-lit: var(--neutral-100);
+	--model-glazing: color-mix(in oklab, var(--neutral-400) 82%, var(--cobalt-400));
+	--model-solar: color-mix(in oklab, var(--neutral-800) 70%, var(--cobalt-900));
 	--model-glow: var(--amber-50);
 	--model-ground: var(--neutral-50);
 	--model-section-grade: color-mix(in oklab, var(--ground-sand) 45%, var(--paper));
@@ -315,10 +318,10 @@
 	--scheme-span: var(--model-orange);
 	--scheme-port: var(--model-blue);
 	--scheme-shell: var(--model-acrylic);
-	--scheme-coping: var(--model-acrylic);
+	--scheme-coping: var(--neutral-300);
 	--scheme-recess: var(--cobalt-900);
 	--scheme-structure: var(--model-section-pad);
-	--scheme-glazing: var(--scheme-shell);
+	--scheme-glazing: var(--model-glazing);
 	--scheme-collar: var(--scheme-span);
 	--scheme-selected: var(--model-yellow);
 	--scheme-diagnostic: var(--model-red);
@@ -442,6 +445,8 @@
 	--lab-citi-pink: #f08cb4;
 	--lab-citi-dot: #b9b7b2;
 	--alpha-acrylic: 0.72;
+	--alpha-frosted-shell: 0.57;
+	--alpha-clear-glazing: 0.36;
 	/* Ramp: L moves toward the paper (1–3) or toward the ink (5), chroma drops along */
 	--step-1: calc(l + (0.955 - l) * 1) min(calc(c * 0.14), 0.016) h;
 	--step-2: calc(l + (0.955 - l) * 0.72) calc(c * 0.45) h;
@@ -582,6 +587,9 @@
 	--model-ink: var(--neutral-950);
 	--model-hole: var(--neutral-950);
 	--model-acrylic: var(--neutral-400);
+	--model-acrylic-lit: var(--neutral-100);
+	--model-glazing: color-mix(in oklab, var(--neutral-400) 80%, var(--cobalt-400));
+	--model-solar: color-mix(in oklab, var(--neutral-600) 72%, var(--cobalt-700));
 	--model-glow: var(--amber-100);
 	--model-ground: var(--neutral-800);
 	--model-section-grade: var(--neutral-500);

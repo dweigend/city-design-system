@@ -84,7 +84,9 @@ export {
 	/** The public tones of the model palette (MAT-11). */
 	modelTones,
 	/** One tone of the model palette. */
-	type ModelTone
+	type ModelTone,
+	/** Role slots for the roof surface and its occupancy. */
+	type RoofSurfaceSlot
 } from './tones';
 
 /** Clips a convex ring against a convex counterclockwise outline in the same plane. */

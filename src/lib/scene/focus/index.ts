@@ -1,5 +1,6 @@
 /** Module: Resolves the display level of each subsystem from a focus choice. */
 import type { SurfaceLevel } from '../../domain/material';
+import { readSurfaceDistanceLevel } from '../surface';
 
 /** The five display levels of COLOR-6, from the subject to the omitted context. */
 export const displayLevels = Object.freeze([
@@ -148,4 +149,42 @@ export function readSurfaceLevel(level: DisplayLevel): SurfaceLevel | undefined 
 	if (!visible) return undefined;
 	if (treatment === 'pencil') return 'pencil';
 	return detail === 'full' ? 'near' : 'far';
+}
+
+const detailRank = {
+	plain: /* Exact arithmetic: coarsest level. */ 0,
+	far: /* Exact arithmetic: coarse distance tier. */ 1,
+	mid: /* Exact arithmetic: middle distance tier. */ 2,
+	near: /* Exact arithmetic: finest distance tier. */ 3
+} as const;
+
+function validateGrantedDetail(granted?: SurfaceLevel) {
+	if (granted === undefined || granted === 'pencil' || Object.hasOwn(detailRank, granted)) return;
+	throw new RangeError(`Unknown surface detail "${granted}"`);
+}
+
+function clampGrantedDetail(distance: SurfaceLevel, granted?: SurfaceLevel): SurfaceLevel {
+	if (granted === undefined) return distance;
+	if (granted === 'pencil') return 'pencil';
+	if (granted === 'plain') return 'plain';
+	const limit = distance as keyof typeof detailRank;
+	return detailRank[granted] <= detailRank[limit] ? granted : limit;
+}
+
+/** Resolves surface detail from the horizontal orthographic view span in meters (MAT-5,
+ * MAT-15) and an optional salience-granted surface level. Full focus demotes granted detail
+ * down to the distance limit without promoting plain or coarser levels. Unfocused,
+ * silhouette and transparent context stay plain. Pencil keeps its treatment and hidden
+ * returns undefined. Throws RangeError for invalid span, focus level or granted detail. */
+export function readDistanceDetail(
+	viewSpanM: number,
+	focus: DisplayLevel = 'silhouette',
+	granted?: SurfaceLevel
+): SurfaceLevel | undefined {
+	const distance = readSurfaceDistanceLevel(viewSpanM);
+	const { detail, treatment, visible } = readDisplayPresentation(focus);
+	validateGrantedDetail(granted);
+	if (!visible) return undefined;
+	if (treatment === 'pencil') return 'pencil';
+	return detail === 'full' ? clampGrantedDetail(distance, granted) : 'plain';
 }

@@ -1,19 +1,32 @@
 import { defaults, shadowDirection, shadowReach } from '../../../config/stage';
-import { hash, uniform, screenCoordinate, screenDPR, vec3 } from 'three/tsl';
-import { Color, type Node } from 'three/webgpu';
-import type { Vec3 } from '../../core/geometry';
+import {
+	attribute,
+	float,
+	hash,
+	materialColor,
+	mix,
+	mx_noise_float,
+	positionWorld,
+	uniform,
+	screenCoordinate,
+	screenDPR,
+	vec3
+} from 'three/tsl';
+import { Color, Vector2, type Node } from 'three/webgpu';
+import type { Bounds3, Vec3 } from '../../core/geometry';
 
 export function drawingPalette() {
 	return {
 		dark: uniform(/* Exact arithmetic: zero initially disables the palette adjustment. */ 0),
 		hull: uniform(/* Exact arithmetic: zero initially disables the palette adjustment. */ 0),
 		pencil: uniform(/* Exact arithmetic: zero keeps the Model hatch unchanged. */ 0),
+		groundZ: uniform(/* Exact arithmetic: default ground plane at the stage origin. */ 0),
 		ink: uniform(new Color())
 	};
 }
 
 export const sun = defaults.stageSunXY;
-/** A level roof whose normal leans less than this toward the sun still reads as lit from above. */
+/** Allowance for roundoff on level roofs and near-tangent hatch faces. */
 export const flatTolerance = defaults.stageFlatFacingTolerance;
 export { shadowDirection, shadowReach };
 
@@ -89,4 +102,101 @@ export function graphite(rgb: Node<'vec3'>, offset: Node<'float'>, pressure: Nod
 		vec3(/* Exact arithmetic: minimum normalized channel. */ 0),
 		vec3(/* Exact arithmetic: maximum normalized channel. */ 1)
 	);
+}
+
+function grainWeight(point: Node<'vec3'>) {
+	const span = point.fwidth();
+	return span.x
+		.max(span.y)
+		.max(span.z)
+		.smoothstep(...defaults.stageGrainFadeCells)
+		.oneMinus();
+}
+
+function surfaceGrain(cellM: Node<'float'>) {
+	const point = positionWorld.div(cellM);
+	const fibre = point.div(vec3(...defaults.stageGrainFibreScale));
+	const aggregate = point.div(defaults.stageGrainAggregateScale);
+	const fine = mx_noise_float(fibre).mul(grainWeight(fibre));
+	const mineral = mx_noise_float(aggregate);
+	const tail = defaults.stageGrainAggregateTail;
+	const flecks = mineral
+		.smoothstep(...tail)
+		.sub(mineral.negate().smoothstep(...tail))
+		.mul(grainWeight(aggregate), defaults.stageGrainAggregateShare);
+	return fine.add(flecks);
+}
+
+function studioContact(normal: Node<'vec3'>, groundZ: Node<'float'>) {
+	const contact = positionWorld.z
+		.sub(groundZ)
+		.smoothstep(
+			/* Exact arithmetic: distance above the ground starts at zero. */ 0,
+			defaults.stageContactFadeM
+		)
+		.oneMinus()
+		.mul(normal.xy.length(), defaults.stageContactLightness);
+	const soffit = normal.z
+		.negate()
+		.smoothstep(defaults.stageRoofNormalZ, /* Exact arithmetic: a flat soffit has unit Z. */ 1)
+		.mul(defaults.stageSoffitLightness);
+	return contact.add(soffit);
+}
+
+/** Material grain and contact darkening, subdued under technical Drawing hatching. */
+export function studioDetail(
+	palette: ReturnType<typeof drawingPalette>,
+	normal: Node<'vec3'>,
+	grainAmount: Node<'float'>,
+	grainCell: Node<'float'>
+) {
+	const share = mix(
+		/* Exact arithmetic: Model keeps the full material treatment. */ 1,
+		defaults.stageDrawingTextureShare,
+		palette.pencil
+	);
+	return surfaceGrain(grainCell)
+		.mul(grainAmount)
+		.sub(studioContact(normal, palette.groundZ))
+		.mul(share);
+}
+
+/** Contact and cast shadow coverage over the footprint, in world meters. */
+export function createGroundTone(bounds: Bounds3, footprint: Bounds3) {
+	const lower = uniform(new Vector2());
+	const upper = uniform(new Vector2());
+	const reach = uniform(defaults.stageGroundShadowContactM);
+	const coverage = uniform(/* Exact arithmetic: full cast shadow in Model. */ 1);
+	let groundZ = bounds.min[2];
+
+	function fit(bounds: Bounds3, footprint: Bounds3) {
+		groundZ = bounds.min[2];
+		lower.value.set(footprint.min[0], footprint.min[1]);
+		upper.value.set(footprint.max[0], footprint.max[1]);
+		reach.value = Math.max(
+			defaults.stageGroundShadowContactM,
+			(bounds.max[2] - groundZ) * shadowReach
+		);
+	}
+	fit(bounds, footprint);
+
+	// Contact follows the footprint while the interpolated rim fades along the cast outline.
+	const point = positionWorld.xy;
+	const zero = /* Exact arithmetic: zero distance on or inside the footprint. */ 0;
+	const distance = lower.sub(point).max(point.sub(upper)).max(zero).length();
+	const contact = distance.smoothstep(zero, defaults.stageGroundShadowContactM).oneMinus();
+	const cast = distance.smoothstep(zero, reach).oneMinus();
+	const edge = attribute('shadowEdge', 'float').smoothstep(
+		/* Exact arithmetic: no coverage at the outer hull. */ 0,
+		/* Exact arithmetic: full coverage at the inset core. */ 1
+	);
+	return {
+		color: graphite(materialColor, float(zero), float(grain.shadow)),
+		opacity: mix(cast, contact, defaults.stageGroundShadowContactShare).mul(edge, coverage),
+		coverage,
+		fit,
+		get groundZ() {
+			return groundZ;
+		}
+	};
 }

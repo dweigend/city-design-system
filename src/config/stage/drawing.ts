@@ -49,6 +49,12 @@ export const drawingSettings = defineSettings({
 		meaning: 'Opacity retained by authored body strokes in dark Transparency',
 		rationale: 'Lets the flow colors stand out where several translucent hulls overlap.'
 	},
+	stageGlazingHullShare: {
+		value: 0.62,
+		unit: 'ratio',
+		meaning: 'Share of the veil opacity retained by clear glazing in Transparency',
+		rationale: 'Distinguishes a thin pane from the frosted envelope around a body.'
+	},
 	stageGridDepthFactor: {
 		value: -1,
 		unit: 'depth slope factor',
@@ -146,12 +152,6 @@ export const drawingSettings = defineSettings({
 		meaning: 'Lightness added to pencil fills in the dark palette',
 		rationale: 'Preserves separation from the dark background.'
 	},
-	stageSpeckPeriod: {
-		value: 509,
-		unit: 'cells',
-		meaning: 'World grain repeat period along each axis',
-		rationale: 'Keeps flattened hash inputs exact in Float32.'
-	},
 	stageHatchSpacingPx: {
 		value: 5,
 		unit: 'CSS px',
@@ -201,10 +201,35 @@ export const drawingSettings = defineSettings({
 		rationale: 'Keeps creases subordinate to the terrain silhouette.'
 	},
 	stageGroundShadowInkShare: {
-		value: [0.32, 0.016],
+		value: [0.43, 0.8],
 		unit: 'ratio',
-		meaning: 'Ink share of ground shadow for light and dark themes',
-		rationale: 'Keeps cast shadows legible against each paper color.'
+		meaning: 'Model ink share at full cast-shadow coverage in light and dark themes',
+		rationale: 'Keeps both themes darker at contact while preserving their paper tint (MAT-2).'
+	},
+	stageGroundShadowContactM: {
+		value: 1.4,
+		unit: 'm',
+		meaning: 'Distance over which the ground shadow loses its dense contact component',
+		principle: 'MAT-2'
+	},
+	stageGroundShadowContactShare: {
+		value: 0.48,
+		unit: 'ratio',
+		meaning: 'Peak share of the cast shadow concentrated at the footprint',
+		principle: 'MAT-2'
+	},
+	stageGroundShadowFeatherShare: {
+		value: 0.25,
+		unit: 'ratio',
+		meaning: 'Inset of the fully covered cast shadow core toward the hull centroid',
+		rationale: 'Softens every cast edge while keeping the shadow dense at footprint contact.',
+		principle: 'MAT-2'
+	},
+	stagePaperShadowShare: {
+		value: [0.72, 0.48],
+		unit: 'ratio',
+		meaning: 'Cast shadow coverage retained by Drawing and Transparency',
+		rationale: 'Lets the drawing strokes and infrastructure read before the ground shade.'
 	},
 	stagePaperTintInkShare: {
 		value: [0.19, 0.09],
@@ -224,6 +249,72 @@ export const drawingSettings = defineSettings({
 		meaning: 'Negative facing allowance for nearly horizontal lit roofs',
 		rationale: 'Keeps level tops lit through numeric roundoff.'
 	},
+	stageWallFacingSteps: {
+		value: [-0.28, 0.45],
+		unit: 'XY normal-to-light dot product',
+		meaning: 'Lower and upper facing thresholds for the grazing facet',
+		rationale: 'Separates cross-lit angled walls from those in direct light or shade (MAT-2).'
+	},
+	stageMidFacetShare: {
+		value: 0.48,
+		unit: 'ratio',
+		meaning: 'Share of the way from a lit wall to a shaded wall for the grazing facet',
+		rationale: 'Derives the fourth value even when a drawable supplies only three face offsets.'
+	},
+	stageContactFadeM: {
+		value: 1.8,
+		unit: 'm',
+		meaning: 'Height above the casting ground plane over which wall contact shade falls away',
+		principle: 'MAT-2'
+	},
+	stageContactLightness: {
+		value: 0.045,
+		unit: 'Oklab lightness',
+		meaning: 'Peak lightness lost where a wall meets the casting ground plane',
+		principle: 'MAT-2'
+	},
+	stageSoffitLightness: {
+		value: 0.052,
+		unit: 'Oklab lightness',
+		meaning: 'Lightness lost on a horizontal underside',
+		rationale: 'Distinguishes downward faces from shaded walls under the overhead studio key.'
+	},
+	stageDrawingTextureShare: {
+		value: 0.22,
+		unit: 'ratio',
+		meaning: 'Contact shading and material grain retained under Drawing hatching',
+		principle: 'COLOR-5'
+	},
+	stageGrainFibreScale: {
+		value: [1, 1.5, 2.4],
+		unit: 'ratio',
+		meaning: 'Fine grain cell aspect ratio along the three world axes',
+		rationale: 'Suggests fine cut cork fibres without board seams.'
+	},
+	stageGrainAggregateScale: {
+		value: 3.2,
+		unit: 'ratio',
+		meaning: 'Mineral aggregate cell size relative to the fine grain',
+		rationale: 'Retains a second subtle texture scale when the finer grain is too small to resolve.'
+	},
+	stageGrainAggregateTail: {
+		value: [0.24, 0.55],
+		unit: 'ratio',
+		meaning: 'Noise magnitude range shaping the rare light and dark mineral flecks',
+		principle: 'MAT-8'
+	},
+	stageGrainAggregateShare: {
+		value: 0.5,
+		unit: 'ratio',
+		meaning: 'Lightness swing of the sparse aggregate relative to the fine grain',
+		principle: 'MAT-8'
+	},
+	stageGrainFadeCells: {
+		value: [0.45, 1.25],
+		unit: 'cells/pixel',
+		meaning: 'Derivative range over which a grain layer fades to its mean',
+		rationale: 'Avoids speckle shimmer when cells become subpixel.'
+	},
 	stageShadowReachPerM: {
 		value: 0.6,
 		unit: 'm/m',
@@ -231,10 +322,10 @@ export const drawingSettings = defineSettings({
 		rationale: 'Keeps shadows short enough to fit beside the model.'
 	},
 	stageFaceLightness: {
-		value: [0.028, -0.055, -0.145],
+		value: [0.038, -0.022, -0.152],
 		unit: 'Oklab lightness',
 		meaning: 'Offsets for the top, lit wall and shaded wall',
-		rationale: 'Gives objects three distinct face values.'
+		rationale: 'Sets the anchors of the four-step studio ramp (MAT-2).'
 	},
 	stageFaceGrain: {
 		value: [0.014, 0.008, 0.026],

@@ -20,6 +20,8 @@ export type {
 export {
 	/** Blueprint tones by district density, plus the ground shade surface. */
 	districtSurfaces,
+	/** Opacity token identifying clear glazing for the stage's paper treatments. */
+	clearGlazingOpacity,
 	/** The house's neutral stock assignment, with one explicit finish per slot. */
 	existing,
 	/** Paper ground and the pale step of the existing water color. */
@@ -48,6 +50,8 @@ export {
 	/** Checks assigned colors against the supplied token names without modifying either input. */
 	validateTokens
 } from './surfaces';
+/** Reads the highest model surface detail allowed by a horizontal view span in meters. */
+export { readSurfaceDistanceLevel } from './surfaces';
 /** The model palette by family, slot, tone and display, and the assignment boundary of clad
  * objects and of plain bodies in a model material. */
 export {
@@ -61,13 +65,17 @@ export {
 	projectGrove,
 	/** Resolves a family slot surface and applies the selected tone for tinted families. */
 	readMaterialSurface,
-	/** Reads a flat matte body surface with optional grain in the family tone (MAT-7). */
+	/** Reads a plain body in the family finish and tone, with optional grain (MAT-7). */
 	readModelSurface,
+	/** Assigns the roof substrate, planted trays, and solar arrays their studio finishes. */
+	roofSurfaces,
 	/** Registered material family and optional tone for tinted families. */
 	type ModelMaterial,
 	/** One tone of the model palette. */
 	type ModelTone
 } from './palette';
+/** Luminous flat glass for a model panel (MAT-14), with paper treatments in the stage. */
+export { litAcrylicSurface } from './palette';
 
 /** Counts submitted faces of the given drawables using the stage's extrusion rules. */
 export { readDrawableTriangleCount } from './triangles';
@@ -76,6 +84,8 @@ export { readDrawableTriangleCount } from './triangles';
 export { shapeArrays } from './geometry';
 /** Checks surface contact using their 3D bounds and the metric contact tolerance. */
 export { readSurfaceContact } from './geometry';
+/** Reads the convex outline of a repeatable point traversal without sorting its interior points. */
+export { readConvexOutline } from './geometry';
 
 export type {
 	/** Horizontal framing in true meters and CSS pixels. */

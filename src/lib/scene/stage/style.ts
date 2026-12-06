@@ -1,6 +1,12 @@
 import { defaults } from '../../../config/stage';
 import { Color, type Scene } from 'three/webgpu';
-import type { Display, Drawable, Surface, SurfaceRole } from '../surface';
+import {
+	clearGlazingOpacity,
+	type Display,
+	type Drawable,
+	type Surface,
+	type SurfaceRole
+} from '../surface';
 import type { createContent } from './content';
 import { verticalTransform } from './dissection';
 import type { strokeMaterials } from './edges';
@@ -42,7 +48,9 @@ export function readSurfacePresentation(display: Display, hull: number) {
 		const tone = readSurfaceTone(surface, treatment);
 		const veiled =
 			treatment === 'ghost' && (isPaper(tone) || (surfaceRole === undefined && preserveColor));
-		return { opacity: veiled ? hull : opacity, tone };
+		const veil =
+			surface.opacity === clearGlazingOpacity ? hull * defaults.stageGlazingHullShare : hull;
+		return { opacity: veiled ? veil : opacity, tone };
 	};
 }
 
@@ -135,6 +143,7 @@ export function createStyle(
 	let previousScheme: string | undefined;
 	let previousDisplay: Display | undefined;
 	const tint = new Color();
+	palette.groundZ.onRenderUpdate(() => content.ground?.groundZ ?? 0);
 	return (display: Display, dark: boolean, scheme?: string) => {
 		const themeChanged = previousDark !== dark || previousScheme !== scheme;
 		if (themeChanged) {
@@ -162,13 +171,22 @@ export function createStyle(
 			palette.hull.value = Number(treatment === 'ghost');
 			palette.pencil.value = Number(treatment === 'pencil');
 		}
-		content.ground?.shadow.material.color
-			.copy(paper)
-			.lerp(ink, defaults.stageGroundShadowInkShare[Number(dark)]);
+		const ground = content.ground;
+		if (ground) {
+			ground.shadow.material.color
+				.copy(paper)
+				.lerp(
+					color(dark ? '--ground-shadow' : '--model-ink'),
+					defaults.stageGroundShadowInkShare[Number(dark)]
+				);
+			ground.coverage.value =
+				treatment === 'solid' ? 1 : defaults.stagePaperShadowShare[Number(treatment === 'ghost')];
+		}
 		const style = readSurfacePresentation(display, hull);
 		content.update((drawable: Drawable, hasFill) => {
 			const { opacity: displayOpacity, tone } = style(drawable);
-			const usePaper = isPaper(tone);
+			const clearPane = tone === 'drawing' && drawable.opacity === clearGlazingOpacity;
+			const usePaper = isPaper(tone) && !clearPane;
 			const visible = drawable.visible !== false;
 			const opacity = readFillOpacity(drawable, hasFill, visible, usePaper, displayOpacity, css);
 			const stroke = drawable.stroke;

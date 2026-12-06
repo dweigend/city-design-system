@@ -1,6 +1,7 @@
 import earcut from 'earcut';
 import type { Box3 } from 'three';
 import { defaults } from '../../../config/surface';
+import { convexHull, type Vec2 } from '../../core/geometry';
 import { readShapeArrays, type ShapeArrays } from '../../core/mesh';
 import type { Shape } from '../../core/object';
 
@@ -94,4 +95,61 @@ export function readSurfaceContact(a: Box3, b: Box3, others: readonly Box3[] = [
 	return !others.some(
 		(other) => other !== a && other !== b && segmentIntersectsBox(start, end, other)
 	);
+}
+
+function strictlyInside(ring: readonly Vec2[], x: number, y: number) {
+	for (let i = 0; i < ring.length; i++) {
+		const a = ring[i];
+		const b = ring[(i + 1) % ring.length];
+		if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) <= 0) return false;
+	}
+	return ring.length >= 3;
+}
+
+function recordExtremes(x: number, y: number, axes: number[], scores: number[], extremes: Vec2[]) {
+	axes[0] = x;
+	axes[1] = y;
+	axes[2] = x + y;
+	axes[3] = x - y;
+	for (let a = 0; a < axes.length; a++) {
+		const score = axes[a];
+		if (score < scores[2 * a]) {
+			scores[2 * a] = score;
+			extremes[2 * a] = [x, y];
+		}
+		if (score > scores[2 * a + 1]) {
+			scores[2 * a + 1] = score;
+			extremes[2 * a + 1] = [x, y];
+		}
+	}
+}
+
+type VisitPoints = (visit: (x: number, y: number) => void) => void;
+
+/** Reads the convex hull of a stable point traversal. The first pass finds eight extreme
+ * points. The second keeps points on or outside their hull for the final sort (Akl–Toussaint). */
+export function readConvexOutline(visitPoints: VisitPoints) {
+	const extremes: Vec2[] = [];
+	const axes = /* Exact arithmetic: x, y and the two diagonals. */ [0, 0, 0, 0];
+	const scores = [
+		Infinity,
+		-Infinity,
+		Infinity,
+		-Infinity,
+		Infinity,
+		-Infinity,
+		Infinity,
+		-Infinity
+	];
+	let count = 0;
+	visitPoints((x, y) => {
+		count++;
+		recordExtremes(x, y, axes, scores, extremes);
+	});
+	const core = convexHull(extremes);
+	const boundary: Vec2[] = [];
+	visitPoints((x, y) => {
+		if (!strictlyInside(core, x, y)) boundary.push([x, y]);
+	});
+	return { count, outline: convexHull(boundary) };
 }

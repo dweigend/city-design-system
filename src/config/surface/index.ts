@@ -1,6 +1,14 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
+	surfaceDetailViewSpansM: {
+		value: [36, 100],
+		unit: 'm',
+		meaning: 'Inclusive horizontal view spans for near and mid detail on a focused building',
+		rationale:
+			'Keeps fine marks and grain in close model views, openings at building scale and only large patterns in the wider context. Plain stock retains its own detail ceiling.',
+		principle: 'MAT-5'
+	},
 	bodyContactToleranceM: {
 		value: 0.95,
 		unit: 'm',

@@ -2,6 +2,7 @@ import { defaults } from '../../../config/surface';
 import type { Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import type { PlaceableObject, Shape } from '../../core/object';
+import type { SurfaceLevel } from '../../domain/material';
 
 /** Surface finish, with line reserved for pencil outlines and shadow for flat ground shade that
  * darkens what lies below it without stacking. */
@@ -9,6 +10,18 @@ export type Finish = 'matte' | 'gloss' | 'glass' | 'line' | 'terrain' | 'shadow'
 
 /** A surface's semantic treatment in Drawing and Transparency. */
 export type SurfaceRole = 'body' | 'structure' | 'flow' | 'accent' | 'diagnostic' | 'ground';
+
+/** Clear panes retain their thin appearance in the stage's paper treatments. */
+export const clearGlazingOpacity = '--alpha-clear-glazing';
+
+/** Highest model surface detail allowed by the horizontal view span in meters. */
+export function readSurfaceDistanceLevel(viewSpanM: number): SurfaceLevel {
+	if (!Number.isFinite(viewSpanM) || viewSpanM <= 0)
+		throw new RangeError('Expected a finite positive view span in meters');
+	const [near, mid] = defaults.surfaceDetailViewSpansM;
+	if (viewSpanM <= near) return 'near';
+	return viewSpanM <= mid ? 'mid' : 'far';
+}
 
 /** One CSS color token and finish for a slot. Flat fills retain the token color on all faces. */
 export type Surface = Readonly<{
@@ -19,8 +32,8 @@ export type Surface = Readonly<{
 	/** Keeps the authored fill color when the display applies its paper veil. */
 	preserveColor?: boolean;
 	opacity?: `--alpha-${string}`;
-	/** Fine even grain of a model material (MAT-8): an Oklab lightness swing of speckles of
-	 * `cellM` meters, fixed in world space. */
+	/** Grain of a model material (MAT-8): its Oklab lightness swing and primary cell size
+	 * in world meters. */
 	grain?: Readonly<{ amount: number; cellM: number }>;
 	stroke?: Readonly<{
 		color: `--${string}`;
@@ -93,8 +106,8 @@ export type Drawable = Surface &
 		occlude?: boolean;
 		/** Strength from 0 to 1 of pencil hatching on the faces turned from the sun. */
 		hatch?: number;
-		/** Oklab lightness offsets of the roof, the lit wall and the wall in shade; the stage's
-		 * own values apply when absent. */
+		/** Oklab lightness offsets of the roof, the lit wall and the wall in shade.
+		 * The stage interpolates the grazing wall value from the two wall offsets. */
 		faces?: Readonly<{ top: number; lit: number; shadow: number }>;
 		warp?: Warp;
 	}>;
