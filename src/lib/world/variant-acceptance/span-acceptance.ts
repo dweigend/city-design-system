@@ -1,6 +1,6 @@
 import { readStudyBearings, readSupportJoints } from './study-bearings';
 import { encodeKey } from '../../core/ref';
-import { readConnectionKey } from '../../domain/module-connection';
+import { readSpanId } from '../architecture-connections';
 import type { AcceptanceInput } from './types';
 import { readSpanStudy, type SpanStudyParams } from '../architecture-studies';
 /** Generates the measured seeded span ensemble, including the deliberate blocking case. */
@@ -31,11 +31,11 @@ export function generate(seed: number, params: SpanStudyParams): AcceptanceInput
 	const cutBodies = new Set(cut.map(({ body }) => body));
 	const declaredDatums = datums ?? [];
 	const landings =
-		selectedSpan && 'ends' in selectedSpan && !params.blocked
+		selectedSpan && !params.blocked
 			? selectedSpan.ends.map((port) => {
 					const datum = declaredDatums.find(({ body }) => body === port.module);
 					if (!datum) throw new RangeError(`Missing landing target for ${port.module}`);
-					const span = `span/${readConnectionKey(selectedSpan.ends)}`;
+					const span = readSpanId(selectedSpan.ends);
 					return {
 						door: encodeKey([span, 'landing', port.module, port.socket]),
 						port,

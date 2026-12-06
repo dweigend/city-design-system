@@ -2,7 +2,6 @@ import { shellStudyDefaults as defaults } from '../../../config/module-study';
 import type { Vec2, Vec3 } from '../../core/geometry';
 import { readLoopCenter } from '../../domain/address-space';
 import {
-	bodyPlacementDefaults,
 	bodyShellRanges,
 	bodyShellThicknessM,
 	type BodyFrameParameters,
@@ -13,7 +12,7 @@ import {
 } from '../../domain/module-body';
 import { TerrainGrid } from '../../domain/terrain-grid';
 import { addressSpaceOp, type AddressSpaceParameters } from '../architecture-graph';
-import { seededStudyOp } from './study-recipe';
+import { seededStudyOp, studyPlacementDefaults } from './study-recipe';
 import type { NodeExecutionContext } from '../../core/dataflow';
 import type { PlanInput } from '../architecture-site';
 import {
@@ -110,12 +109,12 @@ function readOccupancy(
 
 function readPlacements(choices: ShellChoices): BodyPlacementParameters[] {
 	return [
-		{ ...bodyPlacementDefaults, body: 'main' },
+		{ ...studyPlacementDefaults, body: 'main' },
 		...choices.wings.map(({ id, side, fill }): BodyPlacementParameters => {
 			const across = side === 'east' || side === 'west';
-			const unit = bodyPlacementDefaults.fill[0];
+			const unit = studyPlacementDefaults.fill[0];
 			return {
-				...bodyPlacementDefaults,
+				...studyPlacementDefaults,
 				body: id,
 				fill: across ? [unit, fill, unit] : [fill, unit, unit]
 			};
@@ -168,7 +167,7 @@ export function readShellLayout(
 			placements: [
 				...readPlacements(choices),
 				...(extension?.guests ?? []).map(({ id, fill }): BodyPlacementParameters => ({
-					...bodyPlacementDefaults,
+					...studyPlacementDefaults,
 					body: id,
 					fill
 				}))
@@ -180,7 +179,7 @@ export function readShellLayout(
 const shellConfig = [defaults, bodyShellRanges];
 export const shellRecipe = seededStudyOp(
 	'shell-ensemble',
-	'1',
+	'2',
 	shellConfig,
 	(params: ShellStudyParams, context: NodeExecutionContext) =>
 		readShellLayout(context.runKey.seed, readShellChoices(context, params), params)

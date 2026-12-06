@@ -207,7 +207,7 @@ test('a later placement cannot overwrite one of the cut bodies', () => {
 		ok: false,
 		code: 'invalid-parameters',
 		nodeId: id,
-		message: 'Body west must be placed before insertion'
+		message: 'Body west must be placed before insertion or landing cuts'
 	});
 });
 

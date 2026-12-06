@@ -89,6 +89,10 @@ function readEndBearing(
 }
 
 /** Publishes frame-study gangway seats after connection fitting. */
+/** Additional measured end seats emitted by the frame study. */
+export type FrameStudyGeometry = BodyModelGeometry &
+	Readonly<{ gangwayEndBearings: readonly Part[] }>;
+
 export const gangwayBearingsOp = {
 	id: 'gangway-end-bearings' as const,
 	version: '2',
@@ -143,6 +147,6 @@ export const gangwayBearingsOp = {
 		connections: readonly FittedConnection[];
 		site: StructureSite;
 	}>,
-	Readonly<{ geometry: BodyModelGeometry; site: StructureSite }>,
+	Readonly<{ geometry: FrameStudyGeometry; site: StructureSite }>,
 	undefined
 >;

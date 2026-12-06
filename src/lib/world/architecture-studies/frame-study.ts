@@ -4,7 +4,6 @@ import { readLoopCenter } from '../../domain/address-space';
 import { encodeKey } from '../../core/ref';
 import {
 	bodyFrameRanges,
-	bodyPlacementDefaults,
 	worldBodyFrame,
 	type BodyFrameParameters,
 	type Occupancy
@@ -12,7 +11,7 @@ import {
 import { TerrainGrid } from '../../domain/terrain-grid';
 import { addressSpaceOp, type AddressSpaceParameters } from '../architecture-graph';
 import type { PlanInput } from '../architecture-site';
-import { seededStudyOp } from './study-recipe';
+import { seededStudyOp, studyPlacementDefaults } from './study-recipe';
 import type { NodeExecutionContext } from '../../core/dataflow';
 const radians = /* Exact arithmetic: radians in one degree. */ Math.PI / 180;
 const datum = /* Exact arithmetic: flat site datum in metres. */ 0;
@@ -139,7 +138,7 @@ function readPlan(seed: number) {
 
 export const frameRecipe = seededStudyOp(
 	ruleId,
-	version,
+	'2',
 	defaults,
 	(params: FrameStudyParams, context) => {
 		const seed = context.runKey.seed;
@@ -179,7 +178,7 @@ export const frameRecipe = seededStudyOp(
 			};
 		});
 		const bodyPlacements = frames.map(({ frame }, i) => ({
-			...bodyPlacementDefaults,
+			...studyPlacementDefaults,
 			body: choices[i].id,
 			frame
 		}));

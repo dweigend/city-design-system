@@ -7,4 +7,6 @@ export type BodyPlacementParameters = Readonly<{
 	profile: 'cell-union' | 'box' | 'faceted-round';
 	fill: Vec3;
 	setbackM: number;
+	/** Defaults to a founded fit. Centered fits preserve the local bounds centre. */
+	seating?: 'foundation' | 'centered';
 }>;

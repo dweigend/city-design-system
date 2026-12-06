@@ -1,3 +1,4 @@
+import { architectureConnections } from '../architecture-connections';
 import type { Op } from '../../core/dataflow';
 import { studyVersion } from './study-recipe';
 import { examplePreset } from '../../../config/module-study';
@@ -11,7 +12,6 @@ import {
 	type Occupancy
 } from '../../domain/module-body';
 import { carrierShowcaseOp, sculptPreset } from './showcase';
-import { connectOp } from '../architecture-graph';
 import type { Site } from './study-site';
 
 /** What the designer has built: the occupancy, the connections placed directly and the module
@@ -183,14 +183,14 @@ function placeExampleGangway(
 	for (const a of from.ports) {
 		for (const [, b] of byStart.get(a) ?? []) {
 			if (b.owner !== tower) continue;
-			const { placement } = connectOp.run(
+			const { placement } = architectureConnections.connect(
 				{
 					site: connectionSite,
 					placed: [],
 					ends: [readPortRef(a), readPortRef(b)]
 				},
 				{ suggestions: false }
-			).value;
+			);
 			if (placement?.kind === 'gangway') return [placement];
 		}
 	}

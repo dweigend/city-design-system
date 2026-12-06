@@ -1,3 +1,4 @@
+import { graphDefaults } from '$lib/world/architecture-graph';
 import {
 	bodyPlacementDefaults,
 	type BodyFrameParameters,
@@ -19,7 +20,7 @@ import {
 	type ArchitectureSite,
 	type ParcelSubdivision
 } from '../../../lib/world/architecture-site';
-import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
+import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import { readStudyPreset, type StudyState } from './example';
 import { recordStudyEdits } from './study-edits';
 import type { StudySession } from './interaction';
@@ -44,9 +45,9 @@ import { createFrameEditDoc, createShapeEditDoc, readDefaultBody } from './study
 export const subdivisions = ['none', ...parcelSubdivisionChoices] as const;
 const initialParameters: StudyParameters = {
 	lattice: defaultLattice,
-	storeys: defaults.defaultStoreys,
+	storeys: graphDefaults.defaultStoreys,
 	basement: false,
-	steps: defaults.defaultGrowthSteps,
+	steps: graphDefaults.defaultGrowthSteps,
 	suggestions: true,
 	system: structuralSystems.ids[0]
 };
@@ -205,14 +206,14 @@ export class ModuleStudy {
 		// The carrier preset contains only above-grade bays and has no placed connections.
 		if (
 			this.#canonical &&
-			this.parameters.storeys === defaults.defaultStoreys &&
+			this.parameters.storeys === graphDefaults.defaultStoreys &&
 			(!this.basement || this.#plan.value.kind === 'carrier')
 		)
 			return this.#rawSite;
 		// Preset ownership is allocated at its design height, even when the view is clipped.
 		const presetDoc = (doc: GraphDoc) =>
 			setStudyParameter(
-				setStudyParameter(doc, 'storeys', Math.min(defaults.defaultStoreys, this.storeyCap)),
+				setStudyParameter(doc, 'storeys', Math.min(graphDefaults.defaultStoreys, this.storeyCap)),
 				'basement',
 				false
 			);

@@ -1,3 +1,4 @@
+import { graphDefaults } from '$lib/world/architecture-graph';
 import { expect, test } from 'bun:test';
 import { defaults } from '../../../config/module-study';
 import { required } from '../../../lib/core/invariant';
@@ -42,12 +43,12 @@ const addressParams = (doc: GraphDoc) =>
 
 test('Hex × BCC never builds more cells than the study budget, even at 32 storeys', () => {
 	const cap = readStoreyCap(createStudyPlan('hex'), 'bcc');
-	expect(cap).toBeLessThan(defaults.maxStoreys);
-	expect(cap).toBeGreaterThanOrEqual(defaults.defaultStoreys);
+	expect(cap).toBeLessThan(graphDefaults.maxStoreys);
+	expect(cap).toBeGreaterThanOrEqual(graphDefaults.defaultStoreys);
 	expect(cells('hex', 'bcc', cap)).toBeLessThanOrEqual(defaults.maxAddressCells);
 	expect(cells('hex', 'bcc', cap + 1)).toBeGreaterThan(defaults.maxAddressCells);
 	// The box lattice stays under the budget at full height.
-	expect(readStoreyCap(createStudyPlan('frontage-strip'), 'box')).toBe(defaults.maxStoreys);
+	expect(readStoreyCap(createStudyPlan('frontage-strip'), 'box')).toBe(graphDefaults.maxStoreys);
 }, 120_000);
 
 test('the basement takes its cells from the budget first (Organic × BCC)', () => {
@@ -176,7 +177,7 @@ test('a memoized address space keeps the shared rights the tower grows under (#2
 	const grow = (site: typeof addressed.value) => {
 		const grown = growAlongAxisOp.run(
 			{ site, occupancy: new Map() },
-			{ steps: 30, branchStoreys: defaults.growthBranchStoreys }
+			{ steps: 30, branchStoreys: graphDefaults.growthBranchStoreys }
 		);
 		if (!grown.ok) throw new Error(grown.message);
 		return { cells: grown.value.size, owners: new Set(grown.value.values()).size };

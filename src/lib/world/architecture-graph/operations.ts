@@ -107,7 +107,7 @@ export const connectOp = Object.freeze({
 		inputs: Object.freeze(['site', 'placed', 'ends']),
 		outputs: Object.freeze(['placed', 'connections', 'placement'])
 	}),
-	version: '2',
+	version: '3',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'connection-site' },
@@ -120,11 +120,7 @@ export const connectOp = Object.freeze({
 			{ name: 'placement', kind: 'connection-spec', optional: true }
 		]
 	},
-	run: (input, parameters) => ({
-		ok: true,
-		value: architectureConnections.connect(input, parameters)
-	}),
-	runWithContext(input, parameters) {
+	run(input, parameters) {
 		const rejected = new Set(
 			input.site.cutPorts?.flatMap(({ source, status }) =>
 				status === 'rejected' ? [readPortKey(source)] : []
@@ -167,7 +163,7 @@ export const bearOp = Object.freeze({
 		inputs: Object.freeze(['site', 'connections', 'docks']),
 		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers', 'foundations'])
 	}),
-	version: '7',
+	version: '8',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },

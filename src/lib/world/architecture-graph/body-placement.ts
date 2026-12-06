@@ -121,22 +121,22 @@ export const bodyPlacementOp = {
 		const bodies = bodyKeys((params as Partial<PlacementParams> | undefined)?.body);
 		return { reads: bodies, writes: bodies };
 	},
-	version: '2',
+	version: '3',
 	ports: { inputs: ['state'], outputs: ['state'] },
 	portSpecs: { inputs: [statePort], outputs: [statePort] },
-	run(state, params, seatOnFoundation = true) {
+	run(state, params) {
 		if (params?.version !== 'body-model/1')
 			return {
 				ok: false,
 				code: 'invalid-parameters',
 				message: 'Expected body placement parameters body-model/1'
 			};
-		const { body, frame, profile, fill, setbackM } = params;
+		const { body, frame, profile, fill, setbackM, seating } = params;
 		const source = state.bodies.find(({ id }) => id === body);
 		if (!source)
 			return { ok: false, code: 'invalid-parameters', message: `Unknown occupied body ${body}` };
-		if (source.inserted || source.carved)
-			return invalid(`Body ${body} must be placed before insertion`);
+		if (source.inserted || source.carved || state.sinkMaterials?.some(({ id }) => id === body))
+			return invalid(`Body ${body} must be placed before insertion or landing cuts`);
 		if (state.placed.includes(body))
 			return {
 				ok: false,
@@ -146,10 +146,10 @@ export const bodyPlacementOp = {
 		try {
 			const pose = readFrame(state, frame);
 			if (!pose) return invalid(`Unknown placement frame ${frame}`);
-			const foundationZ = seatOnFoundation ? state.foundationLevels?.get(body) : undefined;
+			const foundationZ = state.foundationLevels?.get(body);
 			const resolved = fitModuleBody(
 				source,
-				{ body, frame, profile, fill, setbackM },
+				{ body, frame, profile, fill, setbackM, ...(seating !== undefined && { seating }) },
 				pose,
 				foundationZ
 			);
@@ -349,7 +349,7 @@ function publishSite(
 	state: BodyState,
 	attachments: readonly SinkSolid[] = readAttachments(state)
 ) {
-	const { bodies, supports: authored, cutPorts } = state;
+	const { bodies, supports: authored, cutPorts, spans } = state;
 	const supports = readAllSupports(state);
 	const inserted = state.bodies.filter(({ inserted }) => inserted);
 	const placementSolids = [
@@ -361,6 +361,7 @@ function publishSite(
 		...(placementSolids.length && { placementSolids }),
 		bodies,
 		...(cutPorts && { cutPorts }),
+		...(spans?.length && { occupiedPorts: spans.flatMap(({ link }) => link.ends) }),
 		...(supports.length && {
 			spanBearings: supports.map(({ id, seat, bearing, contacts, ground }) => ({
 				id,
@@ -385,7 +386,7 @@ function publish({ site, state }: PublishInput, attachments: readonly SinkSolid[
 
 export const placedSiteOp = {
 	id: 'placed-site' as const,
-	version: '5',
+	version: '6',
 	ports: {
 		inputs: ['site', 'state'],
 		outputs: ['structureSite', 'connectionSite', 'bodies', 'geometry']

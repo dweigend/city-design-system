@@ -1,3 +1,4 @@
+import { isAlteredBody } from '../../domain/module-body';
 import { dotProduct, type Vec3 } from '../../core/geometry';
 import { readLevelMatch, readLatticeBay, type CityLattice } from '../../domain/city-volume';
 import { createMemberGraph, type StructuralMember } from '../../domain/structure';
@@ -190,7 +191,7 @@ function isPrimary(
 export const frame: StructuralSystem = {
 	id: 'frame',
 	layout({ site, occupancy, bodies }) {
-		const fitted = bodies.find(({ placement }) => placement);
+		const fitted = bodies.find(isAlteredBody);
 		if (fitted)
 			throw new RangeError(
 				`Frame uses shared lattice joints. Choose Stack to use a fitted body. Body: ${fitted.id}.`

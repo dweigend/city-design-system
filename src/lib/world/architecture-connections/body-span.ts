@@ -130,6 +130,11 @@ function clearanceFault(clearance: readonly Piece[], materials: readonly SinkSol
 	}
 }
 
+/** Stable ID of the span across its two addressed endpoints. */
+export function readSpanId(ends: SpanParameters['ends']) {
+	return `span/${readConnectionKey(ends)}`;
+}
+
 /** Fits and resolves stock into measured convex pieces, or returns the first fit rejection. */
 export function buildBodySpan(
 	ports: PortPair,
@@ -148,7 +153,7 @@ export function buildBodySpan(
 	const { pieces, clearance, seats } = readStock(fitted, ports, params.mode);
 	const blocked = clearanceFault(clearance, materials);
 	if (blocked) return blocked;
-	const id = `span/${readConnectionKey(params.ends)}`;
+	const id = readSpanId(params.ends);
 	return {
 		id,
 		contacts: fitted.contacts,

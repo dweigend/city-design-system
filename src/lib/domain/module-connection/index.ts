@@ -57,6 +57,8 @@ export {
 	readSpanLoft,
 	/** Minimum, maximum, default and step for span reach in meters. */
 	spanReach,
+	/** Supported physical span modes. */
+	spanModes,
 	/** Dimensions and tolerances for deck, tube and stair span stock. */
 	spanStock,
 	/** Checks whether two convex solids overlap beyond the span tolerance. */

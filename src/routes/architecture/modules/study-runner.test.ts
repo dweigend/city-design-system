@@ -1,5 +1,6 @@
+import { graphDefaults } from '$lib/world/architecture-graph';
 import { expect, test } from 'bun:test';
-import { defaultLattice, defaultPlanGrid, defaults } from '../../../config/module-study';
+import { defaultLattice, defaultPlanGrid } from '../../../config/module-study';
 import { type BodyModelGeometry } from '../../../lib/world/architecture-graph';
 import { createExample, readStudyPreset } from './example';
 import { projectStudy, projectStudyAttachments, readStudyGeometry } from './projection';
@@ -43,11 +44,11 @@ test('steps just above the supported range are declined by the graph and use the
 		lattices: [defaultLattice],
 		systems: ['stack']
 	});
-	expect(shown.steps).toBe(defaults.defaultGrowthSteps);
+	expect(shown.steps).toBe(graphDefaults.defaultGrowthSteps);
 	const node = doc.nodes.find(({ op }) => op === 'grow-along-axis');
 	if (!node) throw new Error('Expected the growth node');
 	expect(readNodeParameters(node, { lattice: [], system: [] })).toMatchObject([
-		{ id: 'steps', value: defaults.defaultGrowthSteps, max: 32 },
+		{ id: 'steps', value: graphDefaults.defaultGrowthSteps, max: 32 },
 		{ id: 'branchStoreys' }
 	]);
 	const study = readStudy(doc, createStudyDoc(shown));

@@ -23,6 +23,7 @@ const verbs = {
 		'create',
 		'fit',
 		'has',
+		'is',
 		'lower',
 		'measure',
 		'read',

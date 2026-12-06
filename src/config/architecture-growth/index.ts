@@ -7,6 +7,66 @@ export { externalStair } from './external-stair';
 
 /** Bounds on the work requested by the core growth operation and the form of the grown tower. */
 const growthSettings = defineSettings({
+	defaultStoreys: {
+		value: 4,
+		unit: 'storeys',
+		meaning: 'Initial storeys of the address space above the parcels',
+		principle: 'GRID-8'
+	},
+	minStoreys: {
+		value: 1,
+		unit: 'storeys',
+		meaning: 'Smallest address space above the parcels',
+		principle: 'GRID-8'
+	},
+	maxStoreys: {
+		value: 32,
+		unit: 'storeys',
+		meaning: 'Tallest address space above the parcels',
+		principle: 'GRID-8'
+	},
+	storeyStep: {
+		value: 1,
+		unit: 'storeys',
+		meaning: 'Step of every storey and growth-step control in the graph editor',
+		principle: 'GRID-8'
+	},
+	defaultGrowthSteps: {
+		value: 0,
+		unit: 'count',
+		meaning: 'Initial growth steps along the vertical core',
+		rationale: 'The study opens on the editable manual preset.'
+	},
+	growthBranchStoreys: {
+		value: 5,
+		unit: 'storeys',
+		meaning: 'Maximum height of the tallest lateral branch',
+		rationale: 'Lower grounded neighbors form a base as the core grows above them.'
+	},
+	defaultStoreyHeightM: {
+		value: 3,
+		unit: 'm',
+		meaning: 'Height of one storey and one lattice level',
+		principle: 'GRID-8'
+	},
+	stairControlMinM: {
+		value: 1,
+		unit: 'm',
+		meaning: 'Narrowest external stair the node inspector offers',
+		rationale: 'One person passes; narrower flights stop reading as a stair.'
+	},
+	stairControlMaxM: {
+		value: 3,
+		unit: 'm',
+		meaning: 'Widest external stair the node inspector offers',
+		rationale: 'Wider runs read as a terrace, not as a stair beside the facade.'
+	},
+	stairControlStepM: {
+		value: 0.1,
+		unit: 'm',
+		meaning: 'Editing increment of the external stair width',
+		rationale: 'Fine enough to fit a stair against a facade.'
+	},
 	foundationDepthM: {
 		value: 0.65,
 		unit: 'm',
@@ -116,4 +176,18 @@ export const towerForm = Object.freeze({
 	dockTopClearanceStoreys: values.dockTopClearanceStoreys,
 	dockSpanColumns: values.dockSpanColumns,
 	dockTurn: values.dockTurn
+});
+
+/** Addressing and operation defaults shared with graph editors. */
+export const graphDefaults = Object.freeze({
+	defaultStoreys: values.defaultStoreys,
+	minStoreys: values.minStoreys,
+	maxStoreys: values.maxStoreys,
+	storeyStep: values.storeyStep,
+	defaultGrowthSteps: values.defaultGrowthSteps,
+	growthBranchStoreys: values.growthBranchStoreys,
+	defaultStoreyHeightM: values.defaultStoreyHeightM,
+	stairControlMinM: values.stairControlMinM,
+	stairControlMaxM: values.stairControlMaxM,
+	stairControlStepM: values.stairControlStepM
 });

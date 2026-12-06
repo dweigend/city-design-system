@@ -355,6 +355,16 @@ function resolveHost(body: ModuleBody, resolved: SinkMaterial): ModuleBody {
 	return { ...body, patches, carved: true };
 }
 
+/** Resolves remnant faces and the surviving apertures of a cut host. */
+export function readCutHost(
+	body: ModuleBody,
+	material: SinkMaterial,
+	surroundings: readonly SinkMaterial[],
+	cut: string
+) {
+	return resolvePorts({ ...body, carved: true }, material, surroundings, cut);
+}
+
 /** Places one rectangular guest once and carves every named box host in an immutable transaction.
  * Metres are resolved in the host frame. The box hosts become the bodies the guest may bear on
  * through its pocket floors. In pierce mode they anchor the guest exactly as in sink mode; the

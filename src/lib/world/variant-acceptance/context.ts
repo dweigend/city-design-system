@@ -1,4 +1,4 @@
-import { defaults } from '../../../config/variant-acceptance';
+import { bodyAlignment } from '../../domain/module-body';
 import { scaled, sum, type Vec3 } from '../../core/geometry';
 import type { BodyFaceRef } from '../../domain/module-body';
 import { plane, prepareSolid } from './measurement-geometry';
@@ -68,4 +68,4 @@ export function failed(
 	};
 }
 
-export const near = (a: number, b: number) => Math.abs(a - b) <= defaults.positionToleranceM;
+export const near = (a: number, b: number) => Math.abs(a - b) <= bodyAlignment.positionToleranceM;

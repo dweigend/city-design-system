@@ -3,21 +3,23 @@ import { bounds, type Vec2 } from '../../core/geometry';
 import type { NodeExecutionContext } from '../../core/dataflow';
 import { readLoopCenter } from '../../domain/address-space';
 import {
-	bodyPlacementDefaults,
 	fitModuleBody,
 	readModuleBodies,
 	type BodyFrameParameters,
 	type BodyPlacementParameters,
 	type Occupancy
 } from '../../domain/module-body';
-import { spanReach, spanStock } from '../../domain/module-connection';
+import {
+	spanReach,
+	spanStock,
+	spanModes as physicalSpanModes
+} from '../../domain/module-connection';
 import { TerrainGrid } from '../../domain/terrain-grid';
 import { addressSpaceOp, type AddressSpaceParameters } from '../architecture-graph';
 import type { PlanInput } from '../architecture-site';
-import { seededStudyOp, studyDraw } from './study-recipe';
-const version = '3';
+import { seededStudyOp, studyDraw, studyPlacementDefaults } from './study-recipe';
 const drawVersion = '1';
-export const spanModes = ['off', 'deck', 'tube', 'stair'] as const;
+export const spanModes = ['off', ...physicalSpanModes] as const;
 /** The study opens on a visible deck, so its operation shows at first sight (#267). */
 export const defaultSpanMode = 'deck' satisfies (typeof spanModes)[number];
 export type SpanStudyParams = Readonly<{
@@ -113,7 +115,7 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 							: height
 					] as const);
 		const placement: BodyPlacementParameters = {
-			...bodyPlacementDefaults,
+			...studyPlacementDefaults,
 			body: id,
 			frame: id,
 			fill
@@ -163,7 +165,7 @@ function readLayout(params: SpanStudyParams, context: NodeExecutionContext) {
 
 export const spanRecipe = seededStudyOp(
 	'span-ensemble',
-	version,
+	'4',
 	[defaults, spanReach, spanStock],
 	readLayout
 );

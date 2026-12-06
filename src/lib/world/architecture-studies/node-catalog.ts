@@ -1,123 +1,32 @@
 import type { GraphNode } from '../../core/dataflow';
-import {
-	bodyFrameRanges,
-	bodyPierceDefaults,
-	bodyPlacementDefaults,
-	bodyPlacementRanges,
-	bodyShellRanges,
-	bodyShellThicknessM,
-	worldBodyFrame,
-	type BodyPlacementParameters
-} from '../../domain/module-body';
+import { bodyFrameRanges, bodyPierceDefaults, bodyShellRanges } from '../../domain/module-body';
 import { spanReach } from '../../domain/module-connection';
 import { latticeChoices, planGridChoices } from '../architecture-site';
-import { structuralSystems } from '../architecture-structure';
+import { defaultLattice, defaultPlanGrid, spanStudyDefaults } from '../../../config/module-study';
 import {
-	defaultLattice,
-	defaultPlanGrid,
-	defaults,
-	spanStudyDefaults
-} from '../../../config/module-study';
+	architectureNodeSpecs,
+	boxInsertDescription,
+	createChoiceParameter,
+	readShortId,
+	createNumberParameter,
+	createToggleParameter,
+	type NodeDescription,
+	type NodeParameter,
+	type NodeParameterSpec,
+	type Path
+} from '../architecture-graph';
 import { architectureStudyRegistry } from './registry';
-import { growthStepRange } from '../architecture-graph';
-import { externalStairFigures } from '../architecture-graph';
 import { frameRecipe, frameStudyRules } from './frame-study';
 import { sinkRanges, sinkRecipe } from './sink-study';
 import { defaultSpanMode, spanModes, spanRecipe } from './span-study';
 import { shellCores, shellRecipe } from './shell-study';
 import { pierceCores, pierceRecipe, pierceSelections } from './pierce-study';
-import { studySizing } from './study-site';
+import { randomHouseConfigRevision } from './random-house';
 import { studyVersion } from './study-recipe';
 
-type Path = readonly (string | number)[];
-type Range = Readonly<{ min: number; max: number; step: number; default: number }>;
-
-/** One editable scalar inside a node's parameters, addressed by its path. */
-export type NodeParameterSpec = Readonly<{ path: Path; label: string; unit?: string }> &
-	(
-		| (Readonly<{ kind: 'number' }> &
-				Range &
-				/** Stored in radians while the range and the display use degrees. */
-				Readonly<{ radians?: boolean }>)
-		| Readonly<{ kind: 'boolean'; default: boolean }>
-		| Readonly<{ kind: 'choice'; options: readonly string[]; default: string }>
-	);
-
-/** A parameter spec with its stable ID and the node's current value. Numbers in radians are
- * reported in degrees, as the range is. */
-export type NodeParameter = NodeParameterSpec &
-	Readonly<{ id: string; value: number | boolean | string }>;
-
-/** What an operation looks like in an editor: its label, new parameters and editable fields. */
-export type NodeDescription = Readonly<{
-	op: string;
-	label: string;
-	/** The editor cannot author all the addresses required by this operation. */
-	requiresAddresses?: true;
-	/** Geometric preconditions of the operation. */
-	description?: string;
-	/** Parameters of a node added from a palette. */
-	create: () => unknown;
-	parameters: readonly NodeParameterSpec[];
-	/** The body, guest or frame a node acts on, shown after the label. */
-	subject?: (params: Readonly<Record<string, unknown>>) => string | undefined;
-}>;
+export type { NodeDescription, NodeParameter, NodeParameterSpec };
 
 const versioned = { version: studyVersion } as const;
-const profiles = [
-	'cell-union',
-	'box',
-	'faceted-round'
-] as const satisfies readonly BodyPlacementParameters['profile'][];
-const storeyRange: Range = {
-	min: defaults.minStoreys,
-	max: defaults.maxStoreys,
-	step: defaults.storeyStep,
-	default: defaults.defaultStoreys
-};
-const axes = ['X', 'Y', 'Z'] as const;
-const boxInsertDescription =
-	'Sink and pierce anchors need axis-aligned box bodies. Host faces share one frame, and the cut poses the guest into that frame.';
-const builtSpanModes = spanModes.filter((mode) => mode !== 'off');
-
-const number = (path: Path, label: string, range: Range, unit?: string): NodeParameterSpec => ({
-	path,
-	label,
-	kind: 'number',
-	min: range.min,
-	max: range.max,
-	step: range.step,
-	default: range.default,
-	...(unit && { unit })
-});
-const toggle = (path: Path, label: string, initial = false): NodeParameterSpec => ({
-	path,
-	label,
-	kind: 'boolean',
-	default: initial
-});
-const choice = (
-	path: Path,
-	label: string,
-	options: readonly string[],
-	initial = options[0]
-): NodeParameterSpec => ({ path, label, kind: 'choice', options, default: initial });
-const perAxis = (path: string, label: string, range: Range, unit?: string) =>
-	axes.map((axis, index) => number([path, index], `${label} ${axis}`, range, unit));
-const yaw = (path: Path, label: string): NodeParameterSpec => {
-	const { min, max, step, default: initial } = bodyFrameRanges.yawDeg;
-	return {
-		path,
-		label,
-		kind: 'number',
-		min,
-		max,
-		step,
-		default: initial,
-		unit: '°',
-		radians: true
-	};
-};
 
 function recipe(
 	op: { id: string; configRevision: string },
@@ -134,66 +43,19 @@ function recipe(
 }
 
 const shellChoices = [
-	number(['offsetM'], 'Shell offset', bodyShellRanges.offsetM, 'm'),
-	number(['facets'], 'Facets', bodyShellRanges.facets),
-	number(['rimM'], 'Rim', bodyShellRanges.rimM, 'm'),
-	number(['yawDeg'], 'Shell yaw', bodyFrameRanges.yawDeg, '°')
+	createNumberParameter(['offsetM'], 'Shell offset', bodyShellRanges.offsetM, 'm'),
+	createNumberParameter(['facets'], 'Facets', bodyShellRanges.facets),
+	createNumberParameter(['rimM'], 'Rim', bodyShellRanges.rimM, 'm'),
+	createNumberParameter(['yawDeg'], 'Shell yaw', bodyFrameRanges.yawDeg, '°')
 ];
 
-function last(id: string): string {
-	try {
-		const parts: unknown = JSON.parse(id);
-		const tail: unknown = Array.isArray(parts) ? (parts as unknown[]).at(-1) : undefined;
-		if (typeof tail === 'string') return last(tail);
-	} catch {
-		// A plain ID is its own subject.
-	}
-	return id;
-}
-
-const text = (value: unknown) => (typeof value === 'string' && value ? last(value) : undefined);
-const owner = (value: unknown) =>
-	text((value as Readonly<{ module?: unknown }> | undefined)?.module);
-
 const descriptions: readonly NodeDescription[] = [
-	{
-		op: 'address-space',
-		label: 'Address space',
-		create: () => ({
-			lattice: defaultLattice,
-			sizing: studySizing,
-			storeys: defaults.defaultStoreys,
-			basement: false
-		}),
-		parameters: [
-			choice(['lattice'], 'Lattice', latticeChoices, defaultLattice),
-			number(['storeys'], 'Storeys', storeyRange),
-			toggle(['basement'], 'Basement')
-		]
-	},
-	{ op: 'define-port', label: 'Port', create: () => undefined, parameters: [] },
-	{ op: 'match-ports', label: 'Port matches', create: () => undefined, parameters: [] },
-	{ op: 'check-clearance', label: 'Clearance check', create: () => undefined, parameters: [] },
-	{
-		op: 'connect',
-		label: 'Connections',
-		create: () => ({ suggestions: true }),
-		parameters: [toggle(['suggestions'], 'Suggestions', true)]
-	},
-	{
-		op: 'bear',
-		label: 'Structure',
-		description: 'Frame uses shared lattice joints and rejects non-identity body fits.',
-		create: () => ({ system: structuralSystems.ids[0] }),
-		parameters: [choice(['system'], 'System', structuralSystems.ids)]
-	},
-	{ op: 'gravity', label: 'Gravity', create: () => undefined, parameters: [] },
 	{
 		op: 'study-site',
 		label: 'Study plan',
 		create: () => ({ ...versioned, grid: defaultPlanGrid }),
 		parameters: [
-			choice(
+			createChoiceParameter(
 				['grid'],
 				'Plan grid',
 				planGridChoices.map(({ id }) => id),
@@ -205,39 +67,44 @@ const descriptions: readonly NodeDescription[] = [
 		op: 'identify-study-site',
 		label: 'Study site',
 		create: () => ({ ...versioned, lattice: defaultLattice }),
-		parameters: [choice(['lattice'], 'Lattice', latticeChoices, defaultLattice)]
+		parameters: [createChoiceParameter(['lattice'], 'Lattice', latticeChoices, defaultLattice)]
 	},
 	{ op: 'study-preset', label: 'Study preset', create: () => versioned, parameters: [] },
 	{ op: 'carrier-showcase', label: 'Carrier showcase', create: () => versioned, parameters: [] },
-	{ op: 'random-house', label: 'Random house', create: () => versioned, parameters: [] },
-	recipe(frameRecipe, 'Frame study', [choice(['rule'], 'Rule', frameStudyRules)], {
+	{
+		op: 'random-house',
+		label: 'Random house',
+		create: () => ({ ...versioned, configRevision: randomHouseConfigRevision }),
+		parameters: []
+	},
+	recipe(frameRecipe, 'Frame study', [createChoiceParameter(['rule'], 'Rule', frameStudyRules)], {
 		rule: frameStudyRules[0]
 	}),
 	recipe(sinkRecipe, 'Sink study', [
-		number(['depthM'], 'Insertion depth', sinkRanges.depthM, 'm'),
-		number(['clearanceM'], 'Joint', sinkRanges.clearanceM, 'm'),
-		toggle(['twoHosts'], 'Two hosts')
+		createNumberParameter(['depthM'], 'Insertion depth', sinkRanges.depthM, 'm'),
+		createNumberParameter(['clearanceM'], 'Joint', sinkRanges.clearanceM, 'm'),
+		createToggleParameter(['twoHosts'], 'Two hosts')
 	]),
 	recipe(spanRecipe, 'Span study', [
-		choice(['mode'], 'Mode', spanModes, defaultSpanMode),
-		number(
+		createChoiceParameter(['mode'], 'Mode', spanModes, defaultSpanMode),
+		createNumberParameter(
 			['maxSpanM'],
 			'Reach',
 			{ ...spanReach, default: spanStudyDefaults.spanStudyReachDefaultM },
 			'm'
 		),
-		toggle(['blocked'], 'Blocked')
+		createToggleParameter(['blocked'], 'Blocked')
 	]),
 	recipe(shellRecipe, 'Shell study', [
 		...shellChoices,
-		choice(['core'], 'Core', shellCores),
-		toggle(['guest'], 'Roof guest')
+		createChoiceParameter(['core'], 'Core', shellCores),
+		createToggleParameter(['guest'], 'Roof guest')
 	]),
 	recipe(pierceRecipe, 'Pierce study', [
 		...shellChoices,
-		choice(['core'], 'Core', pierceCores),
-		choice(['selection'], 'Selection', pierceSelections),
-		number(['protrusion'], 'Protrusion', bodyPierceDefaults.protrusion)
+		createChoiceParameter(['core'], 'Core', pierceCores),
+		createChoiceParameter(['selection'], 'Selection', pierceSelections),
+		createNumberParameter(['protrusion'], 'Protrusion', bodyPierceDefaults.protrusion)
 	]),
 	{ op: 'select-span-ports', label: 'Span ports', create: () => versioned, parameters: [] },
 	{ op: 'place-study-bodies', label: 'Study bodies', create: () => undefined, parameters: [] },
@@ -248,170 +115,10 @@ const descriptions: readonly NodeDescription[] = [
 		create: () => undefined,
 		parameters: []
 	},
-	{ op: 'gangway-end-bearings', label: 'Gangway seats', create: () => undefined, parameters: [] },
-	{
-		op: 'grow-along-axis',
-		label: 'Growth',
-		create: () => ({
-			steps: defaults.defaultGrowthSteps,
-			branchStoreys: defaults.growthBranchStoreys
-		}),
-		parameters: [
-			number(['steps'], 'Growth steps', {
-				...growthStepRange,
-				step: defaults.storeyStep,
-				default: defaults.defaultGrowthSteps
-			}),
-			number(['branchStoreys'], 'Branch storeys', {
-				...storeyRange,
-				default: defaults.growthBranchStoreys
-			})
-		]
-	},
-	{ op: 'occupied-site', label: 'Occupied site', create: () => undefined, parameters: [] },
-	{
-		op: 'external-stair',
-		requiresAddresses: true,
-		label: 'External stair',
-		create: () => ({ id: 'stair', figure: externalStairFigures[0], stops: [] }),
-		parameters: [
-			choice(['figure'], 'Figure', externalStairFigures),
-			number(
-				['widthM'],
-				'Width',
-				{
-					min: defaults.stairControlMinM,
-					max: defaults.stairControlMaxM,
-					step: defaults.stairControlStepM,
-					default: defaults.stairControlWidthM
-				},
-				'm'
-			),
-			toggle(['plinth'], 'Plinth'),
-			toggle(['rail'], 'Rail')
-		]
-	},
-	{
-		op: 'height-bands',
-		requiresAddresses: true,
-		label: 'Height bands',
-		create: () => ({ bands: [] }),
-		parameters: []
-	},
-	{
-		op: 'core-dock',
-		requiresAddresses: true,
-		label: 'Core dock',
-		create: () => ({ id: 'core', storeys: defaults.defaultStoreys, docks: [] }),
-		parameters: [number(['storeys'], 'Core storeys', storeyRange)],
-		subject: ({ id }) => text(id)
-	},
-	{ op: 'body-state', label: 'Body state', create: () => undefined, parameters: [] },
-	{
-		op: 'body-frame',
-		label: 'Frame',
-		create: () => ({
-			...versioned,
-			frame: 'frame',
-			parent: worldBodyFrame.frame,
-			pivotM: worldBodyFrame.originM,
-			offsetM: worldBodyFrame.originM,
-			yawRad: worldBodyFrame.yawRad
-		}),
-		parameters: [
-			yaw(['yawRad'], 'Yaw'),
-			...axes
-				.slice(0, -1)
-				.map((axis, index) =>
-					number(['offsetM', index], `Offset ${axis}`, bodyFrameRanges.offsetM, 'm')
-				)
-		],
-		subject: ({ frame }) => text(frame)
-	},
-	{
-		op: 'body-placement',
-		requiresAddresses: true,
-		description: 'An occupied slot owns each placed body. This operation requires a slot address.',
-		label: 'Body',
-		create: () => ({
-			...versioned,
-			...bodyPlacementDefaults,
-			body: '',
-			frame: worldBodyFrame.frame
-		}),
-		parameters: [
-			choice(['profile'], 'Profile', profiles, bodyPlacementDefaults.profile),
-			...perAxis('fill', 'Fill', bodyPlacementRanges.fill),
-			number(['setbackM'], 'Setback', bodyPlacementRanges.setbackM, 'm')
-		],
-		subject: ({ body }) => text(body)
-	},
-	{
-		op: 'body-shell',
-		requiresAddresses: true,
-		label: 'Shell',
-		create: () => ({
-			...versioned,
-			body: 'shell',
-			core: [],
-			frame: worldBodyFrame.frame,
-			offsetM: bodyShellRanges.offsetM.default,
-			thicknessM: bodyShellThicknessM,
-			facets: bodyShellRanges.facets.default,
-			rimM: bodyShellRanges.rimM.default
-		}),
-		parameters: [
-			number(['offsetM'], 'Offset', bodyShellRanges.offsetM, 'm'),
-			number(['facets'], 'Facets', bodyShellRanges.facets),
-			number(['rimM'], 'Rim', bodyShellRanges.rimM, 'm')
-		],
-		subject: ({ body }) => text(body)
-	},
-	{
-		op: 'body-insert',
-		description: boxInsertDescription,
-		requiresAddresses: true,
-		label: 'Insert',
-		create: () => ({
-			...versioned,
-			guest: '',
-			hosts: [],
-			depthM: sinkRanges.depthM.default,
-			clearanceM: sinkRanges.clearanceM.default,
-			mode: 'sink'
-		}),
-		parameters: [
-			choice(['mode'], 'Mode', ['sink', 'pierce']),
-			number(['depthM'], 'Depth', sinkRanges.depthM, 'm'),
-			number(['clearanceM'], 'Joint', sinkRanges.clearanceM, 'm')
-		],
-		subject: ({ guest }) => text(guest)
-	},
-	{
-		op: 'body-span',
-		description: 'Each landing cut needs an axis-aligned box in the same local frame as its cut.',
-		requiresAddresses: true,
-		label: 'Span',
-		create: () => ({ ...versioned, mode: defaultSpanMode, ends: [] }),
-		parameters: [
-			choice(['mode'], 'Mode', builtSpanModes, defaultSpanMode),
-			number(['maxSpanM'], 'Reach', spanReach, 'm')
-		],
-		subject: ({ ends }) =>
-			Array.isArray(ends) && ends.length === 2 ? `${owner(ends[0])} – ${owner(ends[1])}` : undefined
-	},
-	{
-		op: 'body-support',
-		requiresAddresses: true,
-		label: 'Support',
-		create: () => versioned,
-		parameters: [],
-		subject: ({ seat }) => owner(seat)
-	},
-	{ op: 'placed-site', label: 'Placed site', create: () => undefined, parameters: [] }
+	{ op: 'gangway-end-bearings', label: 'Gangway seats', create: () => undefined, parameters: [] }
 ];
 
-const byOp = new Map(descriptions.map((entry) => [entry.op, entry]));
+const byOp = new Map([...architectureNodeSpecs, ...descriptions].map((entry) => [entry.op, entry]));
 
 /** Every registered operation with its editor description, in registry order. */
 export function listArchitectureNodes(): readonly NodeDescription[] {
@@ -490,13 +197,13 @@ export function createEditedNode(node: GraphNode, id: string, value: unknown): G
  * several nodes of one operation need telling apart. */
 export function readNodeLabel(node: GraphNode): string {
 	const description = readNodeDescription(node.op);
-	if (!description) return last(node.id);
+	if (!description) return readShortId(node.id);
 	const subject = description.subject?.(record(node.params));
 	if (subject) return `${description.label} ${subject}`;
 	if (node.id === node.op) return description.label;
 	const copy = node.id.startsWith(`${node.op}-`)
 		? node.id.slice(node.op.length + 1)
-		: last(node.id);
+		: readShortId(node.id);
 	return `${description.label} ${copy}`;
 }
 

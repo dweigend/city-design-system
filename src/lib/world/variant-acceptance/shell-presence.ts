@@ -1,3 +1,4 @@
+import { bodyAlignment } from '../../domain/module-body';
 import { defaults } from '../../../config/variant-acceptance';
 import { distance, interpolation, type Vec2, type Vec3 } from '../../core/geometry';
 import type { TaggedBodyFace } from '../architecture-graph';
@@ -76,7 +77,7 @@ function clearHeight(faces: readonly TaggedBodyFace[], cuts: readonly Band[]) {
 	const z = figureHeight(faces);
 	const zs = heights(faces);
 	const [base, top] = [Math.min(...zs), Math.max(...zs)];
-	const step = defaults.positionToleranceM;
+	const step = bodyAlignment.positionToleranceM;
 	const open = (height: number) => cuts.every(([low, high]) => height < low || height > high);
 	const candidates = [z, ...cuts.flatMap(([low, high]) => [low - step, high + step])].filter(
 		(height) => height > base && height < top && open(height)

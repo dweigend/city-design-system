@@ -134,13 +134,8 @@ module.exports = {
 		),
 		error(
 			'config-data-only',
-			{ path: '^src/config/([^/]+)/', pathNot: '^src/config/module-study/pierces\\.ts$' },
+			{ path: '^src/config/([^/]+)/' },
 			{ pathNot: '^src/config/(?:$1/|setting\\.ts$)' }
-		),
-		error(
-			'pierce-study-config-data-only',
-			{ path: '^src/config/module-study/pierces\\.ts$' },
-			{ pathNot: '^src/config/(?:module-study/|setting\\.ts$|variant-acceptance/index\\.ts$)' }
 		),
 		error(
 			'script-config-data-only',

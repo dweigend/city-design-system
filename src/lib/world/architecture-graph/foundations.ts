@@ -5,14 +5,14 @@ import { encodeKey } from '../../core/ref';
 import type { AddressCell, FacePatch } from '../../domain/address-space';
 import { readLevelMatch, type CityLattice } from '../../domain/city-volume';
 import {
+	isAlteredBody,
 	readBodyPatches,
-	readFacing,
 	type ModuleBody,
 	type Occupancy
 } from '../../domain/module-body';
 import type { ArchitectureSite } from '../architecture-site';
 import {
-	readFittedGroundContact,
+	readFittedGroundPatch,
 	type BearingLayout,
 	type StructureSite
 } from '../architecture-structure';
@@ -71,16 +71,13 @@ export function readFoundations(
 ): Part[] {
 	const parts: Part[] = [];
 	const placed = new Map(
-		bodies
-			.filter((body) => body.inserted || body.placement)
-			.map(({ id, cells, patches, placement }) => [
-				id,
-				{
-					patches,
-					floors: Map.groupBy(patches, ({ cell }) => cell),
-					nominal: placement ? readBodyPatches({ space, rights: [] }, cells) : undefined
-				}
-			])
+		bodies.filter(isAlteredBody).map(({ id, cells, patches }) => [
+			id,
+			{
+				patches,
+				nominal: readBodyPatches({ space, rights: [] }, cells)
+			}
+		])
 	);
 	const coveredFeet = frame && new Set<string>();
 	for (const id of occupancy.keys()) {
@@ -92,10 +89,7 @@ export function readFoundations(
 			if (coveredFeet) for (const joint of face.vertices) coveredFeet.add(joint);
 			const owner = occupancy.get(id);
 			const fitted = owner === undefined ? undefined : placed.get(owner);
-			if (fitted?.nominal && !readFittedGroundContact(fitted.patches, fitted.nominal, id)) continue;
-			const bottom = fitted?.floors
-				.get(id)
-				?.find((patch) => patch.id === face.id || readFacing(patch.normal) === 'floor');
+			const bottom = fitted && readFittedGroundPatch(fitted.patches, fitted.nominal, id);
 			if (fitted && !bottom) continue;
 			const ring = bottom?.inset ?? face.loop;
 			const polygon = ring.toReversed().map(([x, y]): Vec2 => [x, y]);

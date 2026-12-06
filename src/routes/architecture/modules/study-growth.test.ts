@@ -1,5 +1,5 @@
+import { graphDefaults } from '$lib/world/architecture-graph';
 import { expect, test } from 'bun:test';
-import { defaults } from '../../../config/module-study';
 import { required } from '../../../lib/core/invariant';
 import { readClusters, type CellRef } from '../../../lib/domain/address-space';
 import { runGravity } from '../../../lib/domain/structure';
@@ -98,7 +98,7 @@ test.each([
 	['polar', 'tree']
 ] as const)('%s × %s grows deterministically on stable addresses', (grid, lattice) => {
 	const site = address(createStudyPlan(grid), lattice, 2);
-	const params = { steps: 2, branchStoreys: defaults.growthBranchStoreys };
+	const params = { steps: 2, branchStoreys: graphDefaults.growthBranchStoreys };
 	const input = { site, occupancy: empty };
 	const first = growAlongAxisOp.run(input, params);
 	const second = growAlongAxisOp.run(input, params);
@@ -111,7 +111,7 @@ test('manual address edits override growth and survive temporary clipping and gr
 	const plan = createStudyPlan('frontage-strip');
 	const tall = address(plan, 'box', 8);
 	const short = address(plan, 'box', 2);
-	const params = { steps: 8, branchStoreys: defaults.growthBranchStoreys };
+	const params = { steps: 8, branchStoreys: graphDefaults.growthBranchStoreys };
 	const initial = growAlongAxisOp.run({ site: tall, occupancy: empty }, params);
 	if (!initial.ok) throw new Error(initial.message);
 	const removed = required(

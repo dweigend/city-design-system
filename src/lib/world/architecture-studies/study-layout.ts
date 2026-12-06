@@ -45,7 +45,7 @@ function applyEdits<T, E>(
 export const studyPlacementOp = {
 	id: 'place-study-bodies' as const,
 	bodyAccess: () => ({ reads: 'all', writes: 'all' }),
-	version: '4',
+	version: '5',
 	ports,
 	portSpecs,
 	run({ state, layout }, edits?: StudyPlacementEdits) {
@@ -70,14 +70,8 @@ export const studyPlacementOp = {
 			if (!result.ok) return result;
 			state = result.value;
 		}
-		// Replay recipe placements as authored. A shape edit uses the explicit placement's seating.
-		const edited = new Set(edits?.placements?.map(({ body }) => body));
 		for (const placement of placements) {
-			const result = bodyPlacementOp.run(
-				state,
-				{ ...placement, version: studyVersion },
-				edited.has(placement.body)
-			);
+			const result = bodyPlacementOp.run(state, { ...placement, version: studyVersion });
 			if (!result.ok) return result;
 			state = result.value;
 		}

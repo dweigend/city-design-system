@@ -1,3 +1,4 @@
+import { graphDefaults } from '$lib/world/architecture-graph';
 import { describe, expect, test } from 'bun:test';
 import { study as frameAcceptance } from '../../../../scripts/config/local-frame-acceptance';
 import { study as pierceAcceptance } from '../../../../scripts/config/pierce-acceptance';
@@ -63,8 +64,8 @@ const storeyCap = readStoreyCap(plan.value, defaultLattice);
 const system = structuralSystems.ids[0];
 const canonical = createStudyDoc({
 	lattice: defaultLattice,
-	storeys: defaults.defaultStoreys,
-	steps: defaults.defaultGrowthSteps,
+	storeys: graphDefaults.defaultStoreys,
+	steps: graphDefaults.defaultGrowthSteps,
 	suggestions: true,
 	system
 });
@@ -134,7 +135,7 @@ function expectGraphNumbers(
 
 describe('the open module study', () => {
 	test('storeys change the picture across the whole range, also in the manual preset', () => {
-		const values = [defaults.minStoreys, defaults.defaultStoreys, storeyCap];
+		const values = [graphDefaults.minStoreys, graphDefaults.defaultStoreys, storeyCap];
 		expectDistinct(
 			'Storeys',
 			values.map(
@@ -246,7 +247,7 @@ describe('the open module study', () => {
 				{ yawRad: radiansPerDegree },
 				nodes
 			);
-			const grown = setStudyParameter(canonical, 'steps', defaults.defaultStoreys);
+			const grown = setStudyParameter(canonical, 'steps', graphDefaults.defaultStoreys);
 			const draw = (doc: GraphDoc) => drawModuleStudy(doc).drawables;
 			const fitting = expectGraphNumbers(framed, readValid, draw, { storeyCap }, (op) =>
 				op.startsWith('body-')
@@ -309,7 +310,7 @@ describe('the open module study', () => {
 		if (!growth) throw new Error('Expected a growth node');
 		const ids = (node: typeof growth) => readNodeParameters(node).map(({ id }) => id);
 		expect(ids(growth)).not.toContain('branchStoreys');
-		const grown = setStudyParameter(canonical, 'steps', defaults.defaultStoreys);
+		const grown = setStudyParameter(canonical, 'steps', graphDefaults.defaultStoreys);
 		const grownNode = required(
 			grown.nodes.find(({ op }) => op === 'grow-along-axis'),
 			'growth node'

@@ -1,5 +1,4 @@
 import { defineSettings, settingValues } from '../setting';
-import { settings as acceptance } from '../variant-acceptance';
 
 /** Guests, their seeded draws and the camera of the pierce study (#232). */
 export const pierceStudySettings = defineSettings({
@@ -72,12 +71,6 @@ export const pierceStudySettings = defineSettings({
 		meaning: 'Least clear space between two guests',
 		principle: 'FORM-15',
 		rationale: 'NEST3 volume gap: two openings plus their collars and a strip of plate.'
-	},
-	pierceStudyReadableM: {
-		value: [acceptance.positionToleranceM.value, acceptance.readableOffsetM.value],
-		unit: 'm',
-		meaning: 'Offsets between parallel faces that read as neither flush nor stepped',
-		rationale: 'Uses the L5 thresholds so the study avoids ambiguous offsets.'
 	},
 	pierceStudyParkLevel: {
 		value: 5,

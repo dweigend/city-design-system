@@ -51,7 +51,14 @@ test('a new palette node starts with parameters inside its declared ranges', () 
 test('parameters derive from the node itself, with defaults for unset or invalid values', () => {
 	expect(
 		Object.fromEntries(readNodeParameters(placement).map(({ id, value }) => [id, value]))
-	).toEqual({ profile: 'box', 'fill.0': 0.8, 'fill.1': 1, 'fill.2': 1, setbackM: 0.1 });
+	).toEqual({
+		profile: 'box',
+		seating: 'foundation',
+		'fill.0': 0.8,
+		'fill.1': 1,
+		'fill.2': 1,
+		setbackM: 0.1
+	});
 	const frame = {
 		id: 'f',
 		op: 'body-frame',

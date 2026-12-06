@@ -1,3 +1,4 @@
+import { isAddress, isPositiveNumber } from './parameter-validation';
 import type { BodyOperation } from './body-access';
 import {
 	buildShell,
@@ -17,7 +18,6 @@ type Params = Extract<BodyModelNode, { op: 'body-shell' }>['params'];
 const invalid = (message: string) => ({ ok: false as const, code: 'invalid-shell', message });
 
 function readCoreFailure(state: BodyState, { core, frame }: Params) {
-	if (!Array.isArray(core) || !core.length) return 'Shell selects no core';
 	const missing = core.find((id) => !state.placed.includes(id));
 	if (missing) return `Shell core ${missing} is not placed`;
 	if (core.some((id) => state.placementFrames?.get(id) === frame))
@@ -83,10 +83,28 @@ function resolve(
 type Input = Readonly<{ state: BodyState; site: StructureSite; shell?: BodyShellParameters }>;
 type Overrides = Partial<Params> & Pick<Params, 'version'>;
 
+function isShellParameters(params: Partial<Params>): params is Params {
+	const { version, body, core, frame, offsetM, thicknessM, facets, rimM } = params;
+	return (
+		version === 'body-model/1' &&
+		isAddress(body) &&
+		isAddress(frame) &&
+		Array.isArray(core) &&
+		core.length > 0 &&
+		Array.from(core).every(isAddress) &&
+		isPositiveNumber(offsetM) &&
+		isPositiveNumber(thicknessM) &&
+		Number.isSafeInteger(facets) &&
+		isPositiveNumber(rimM)
+	);
+}
+
 function applyShell({ state, site, shell: defaults }: Input, params: Overrides, owner?: string) {
-	if (params?.version !== 'body-model/1') return invalid('Expected shell parameters body-model/1');
+	const merged = { ...defaults, ...params, version: params?.version };
+	if (!isShellParameters(merged))
+		return invalid('Expected versioned shell, frame, cores and dimensions');
 	try {
-		const shell = resolve(state, site, { ...defaults, ...params } as Params, owner);
+		const shell = resolve(state, site, merged, owner);
 		if (typeof shell === 'string') return invalid(shell);
 		return { ok: true as const, value: { ...state, shells: [...(state.shells ?? []), shell] } };
 	} catch (error) {
@@ -103,7 +121,7 @@ export const bodyShellOp = {
 		const body = (params as Partial<Params> | undefined)?.body;
 		return { reads: 'all', writes: typeof body === 'string' ? [body] : 'all' };
 	},
-	version: '5',
+	version: '6',
 	ports: { inputs: ['state', 'site', 'shell'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [

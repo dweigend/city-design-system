@@ -1,3 +1,4 @@
+import { graphDefaults } from '../architecture-graph';
 import type { Op } from '../../core/dataflow';
 import { studyVersion } from './study-recipe';
 import { readVertexMean } from '../../core/geometry';
@@ -15,12 +16,8 @@ import {
 } from '../architecture-site';
 import { defaults } from '../../../config/module-study';
 
-const {
-	parcelWidthM: width,
-	parcelDepthM: depth,
-	studyStoreyHeightM: levelHeightM,
-	defaultStoreys: storeys
-} = defaults;
+const { parcelWidthM: width, parcelDepthM: depth } = defaults;
+const { defaultStoreyHeightM: levelHeightM, defaultStoreys: storeys } = graphDefaults;
 const datum = /* Exact arithmetic: level site origin and elevation. */ 0;
 const half = /* Exact arithmetic: half width and half length. */ 0.5;
 const carrierSizing = { length: defaults.carrierLengthM, width: defaults.carrierWidthM };
@@ -189,7 +186,7 @@ export function createStudyPlan(
 export const studySizing = Object.freeze({
 	datumZ: datum,
 	levelHeightM,
-	maxLevels: defaults.maxStoreys
+	maxLevels: graphDefaults.maxStoreys
 });
 
 /** Adds the display parcels and building rights of the study to an addressed site. */

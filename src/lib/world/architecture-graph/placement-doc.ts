@@ -20,16 +20,6 @@ import { bodyInsertOp } from './body-insert';
 import { bodyShellOp } from './body-shell';
 import type { BodyModelNode } from './body-model';
 import { bodyFrameOp, bodyPlacementOp, bodyStateOp, placedSiteOp } from './body-placement';
-type PlacementLayout = Readonly<{
-	frames?: readonly BodyFrameParameters[];
-	placements: readonly BodyPlacementParameters[];
-}>;
-type PlacementEdits = Readonly<{
-	frames?: readonly BodyFrameParameters[];
-	placements?: readonly (Pick<BodyPlacementParameters, 'body'> &
-		Partial<BodyPlacementParameters>)[];
-}>;
-
 type PlacementParams = Extract<BodyModelNode, { op: 'body-placement' }>['params'];
 
 type FrameParams = Extract<BodyModelNode, { op: 'body-frame' }>['params'];
@@ -244,7 +234,7 @@ export function createBodyPlacementDoc(
 	};
 }
 
-function readPlacementChain(doc: GraphDoc) {
+export function readPlacementChain(doc: GraphDoc) {
 	const publishes = doc.nodes.filter(({ op }) => op === placedSiteOp.id);
 	const byId = new Map(doc.nodes.map((node) => [node.id, node]));
 	const stateWires = new Map(
@@ -283,7 +273,7 @@ function readFrameNode(chain: readonly GraphNode[], frame: string) {
 	);
 }
 
-function readInput<T>(
+export function readPlacementInput<T>(
 	doc: GraphDoc,
 	node: GraphNode,
 	port: string,
@@ -297,26 +287,11 @@ function readInput<T>(
 	);
 }
 
-function layoutEdits(node?: GraphNode): Required<PlacementEdits> {
-	const params = node?.params as PlacementEdits | undefined;
-	return {
-		placements: Array.isArray(params?.placements)
-			? params.placements.filter(
-					(entry: Pick<BodyPlacementParameters, 'body'>) => typeof entry?.body === 'string'
-				)
-			: [],
-		frames: Array.isArray(params?.frames)
-			? params.frames.filter((entry: BodyFrameParameters) => typeof entry?.frame === 'string')
-			: []
-	};
-}
-
-function isSharedFrame(
+export function readFrameSharing(
 	doc: GraphDoc,
 	body: string,
 	frame: string,
-	results?: Readonly<Record<string, unknown>>,
-	layoutOp?: string
+	results?: Readonly<Record<string, unknown>>
 ) {
 	return doc.nodes.some((node) => {
 		const { op, params } = node;
@@ -328,51 +303,18 @@ function isSharedFrame(
 		if (op === bodyShellOp.id)
 			return (
 				((params as BodyShellParameters | undefined)?.frame ??
-					readInput<BodyShellParameters>(doc, node, 'shell', results)?.frame) === frame
+					readPlacementInput<BodyShellParameters>(doc, node, 'shell', results)?.frame) === frame
 			);
-		if (op !== layoutOp) return false;
-		const edits = layoutEdits(node);
-		const layout = readInput<PlacementLayout>(doc, node, 'layout', results);
-		return (
-			[...(layout?.frames ?? []), ...edits.frames].some(({ parent }) => parent === frame) ||
-			[...(layout?.placements ?? []), ...edits.placements].some(
-				(entry) => entry.body !== body && entry.frame === frame
-			)
-		);
+		return false;
 	});
 }
 
-/** Reads the addressed body's explicit or layout-local inspector edits. */
-export function readBodyPlacementEdit(
-	doc: GraphDoc,
-	body: string,
-	results?: Readonly<Record<string, unknown>>,
-	layoutOp?: string
-) {
+/** Reads the addressed body's explicit placement and frame. */
+export function readBodyPlacementEdit(doc: GraphDoc, body: string, frame?: string) {
 	const { chain } = readPlacementChain(doc);
-	const layoutNode = chain.find(({ op }) => op === layoutOp);
-	const edits = layoutEdits(layoutNode);
-	const layout = layoutNode && readInput<PlacementLayout>(doc, layoutNode, 'layout', results);
-	const placement = {
-		...bodyPlacementDefaults,
-		...layout?.placements.find((entry) => entry.body === body),
-		...edits.placements.find((entry) => entry.body === body),
-		...readPlacementNode(chain, body)?.params,
-		body
-	};
-	return {
-		placement,
-		frame:
-			readFrameNode(chain, placement.frame)?.params ??
-			edits.frames.find(({ frame }) => frame === placement.frame) ??
-			layout?.frames?.find(({ frame }) => frame === placement.frame)
-	};
-}
-
-function replaceByKey<T>(entries: readonly T[], next: T, matches: (entry: T) => boolean) {
-	return entries.some(matches)
-		? entries.map((entry) => (matches(entry) ? next : entry))
-		: [...entries, next];
+	const explicit = readPlacementNode(chain, body)?.params;
+	const placement = { ...bodyPlacementDefaults, ...explicit, body };
+	return { placement, frame: readFrameNode(chain, frame ?? placement.frame)?.params, explicit };
 }
 
 /** Edits the placement feeding the body publication, keeping existing attachments and outputs. */
@@ -381,40 +323,16 @@ export function createEditedPlacementDoc(
 	body: string,
 	change: Partial<Omit<BodyPlacementParameters, 'body'>>,
 	frame?: BodyFrameParameters,
-	results?: Readonly<Record<string, unknown>>,
-	layoutOp?: string
+	results?: Readonly<Record<string, unknown>>
 ): GraphDoc {
-	if (frame && isSharedFrame(doc, body, frame.frame, results, layoutOp)) {
+	if (frame && readFrameSharing(doc, body, frame.frame, results)) {
 		const ownFrame = encodeKey([frame.frame, 'body-edit', body]);
 		frame = { ...frame, frame: ownFrame };
 		change = { ...change, frame: ownFrame };
 	}
 	const { chain, publication, stateWires } = readPlacementChain(doc);
 	const current = readPlacementNode(chain, body);
-	const layoutNode = chain.find(({ op }) => op === layoutOp);
-	if (!current && layoutNode) {
-		const params = layoutEdits(layoutNode);
-		const matches = (entry: { body: string }) => entry.body === body;
-		const placements = params.placements;
-		const next = { ...placements.find(matches), ...change, body };
-		return {
-			...doc,
-			nodes: doc.nodes.map((node) =>
-				node === layoutNode
-					? {
-							...node,
-							params: {
-								...(layoutNode.params as object | undefined),
-								placements: replaceByKey(placements, next, matches),
-								...(frame && {
-									frames: replaceByKey(params.frames, frame, (entry) => entry.frame === frame.frame)
-								})
-							}
-						}
-					: node
-			)
-		};
-	}
+
 	const params = {
 		...bodyPlacementDefaults,
 		...current?.params,

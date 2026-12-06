@@ -8,7 +8,7 @@ import {
 	type ConnectionSpec,
 	type FittedConnection
 } from '../../domain/module-connection';
-import type { PortRef } from '../../domain/module-body';
+import { readPortKey, type PortRef } from '../../domain/module-body';
 
 /** Existing placements and an optional ordered pair for an explicit placement. Suggestions are discarded from the placement input. */
 export type ConnectionInput = Readonly<{
@@ -24,10 +24,23 @@ export type ConnectionLayout = Readonly<{
 	placement?: ConnectionSpec;
 }>;
 
+function readAvailableRequests({ site, placed, ends }: ConnectionInput) {
+	const occupied = new Set(site.occupiedPorts?.map(readPortKey));
+	const isAvailable = (ends: readonly PortRef[]) =>
+		ends.every((end) => !occupied.has(readPortKey(end)));
+	return {
+		placed: placed.filter((spec) => spec.source === 'placed' && isAvailable(spec.ends)),
+		ends: ends && isAvailable(ends) ? ends : undefined,
+		isAvailable
+	};
+}
+
 function connect(
-	{ site, placed, ends }: ConnectionInput,
+	input: ConnectionInput,
 	{ suggestions }: Readonly<{ suggestions: boolean }>
 ): ConnectionLayout {
+	const { site } = input;
+	const { placed, ends, isAvailable } = readAvailableRequests(input);
 	const readFit = createConnectionFitter(site);
 	const fit = (spec: ConnectionSpec): readonly FittedConnection[] => {
 		const result = readFit(spec);
@@ -36,7 +49,6 @@ function connect(
 	const kept: FittedConnection[] = [];
 	const taken = new Set<string>();
 	for (const spec of placed) {
-		if (spec.source !== 'placed') continue;
 		const key = readConnectionKey(spec.ends);
 		if (taken.has(key)) continue;
 		const fitted = fit(spec);
@@ -55,7 +67,7 @@ function connect(
 	const matches = suggestions
 		? moduleConnections.matchPorts(site).filter(({ ends }) => {
 				const key = readConnectionKey(ends);
-				if (taken.has(key)) return false;
+				if (taken.has(key) || !isAvailable(ends)) return false;
 				taken.add(key);
 				return true;
 			})
@@ -76,5 +88,7 @@ export {
 	/** Checks that all vertices of a span solid lie inside its face planes. */
 	validateSpanSolid,
 	/** Builds a fitted span and checks it against surrounding body material. */
-	buildBodySpan
+	buildBodySpan,
+	/** Stable span ID from its pair of addressed endpoints. */
+	readSpanId
 } from './body-span';

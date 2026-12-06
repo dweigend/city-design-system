@@ -6,6 +6,39 @@ import { shellSettings } from './shell';
 
 /** Module body inset and port orientation. */
 const bodySettings = defineSettings({
+	insertDepthRangeM: {
+		value: [0.55, 0.72, 0.9],
+		unit: 'm',
+		meaning: 'Minimum, default and maximum insertion depth',
+		principle: 'FORM-15'
+	},
+	insertClearanceRangeM: {
+		value: [0, 0.32, 0.4],
+		unit: 'm',
+		meaning: 'Minimum, default and maximum clearance per side',
+		principle: 'FORM-15',
+		rationale:
+			'The default joint stays several pixels wide at tile scale, so the pocket reads (#267).'
+	},
+	insertEditStepM: {
+		value: 0.01,
+		unit: 'm',
+		meaning: 'Inspector step for depth and joint',
+		rationale:
+			'A centimetre step makes adjustments visible without changing the box topology at incidental noise.'
+	},
+	positionToleranceM: {
+		value: 0.05,
+		unit: 'm',
+		meaning: 'Allowed error at an intended datum, bay axis or contact',
+		rationale: 'Allows small fitting differences at architectural scale.'
+	},
+	readableOffsetM: {
+		value: 0.5,
+		unit: 'm',
+		meaning: 'Smallest intentional stagger between nearby parallel faces',
+		rationale: 'Makes a step legible as a deliberate offset.'
+	},
 	spanLandingDepthM: {
 		value: 1.1,
 		unit: 'm',

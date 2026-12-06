@@ -3,7 +3,7 @@ import type { Vec2, Vec3 } from '../../core/geometry';
 import { encodeKey } from '../../core/ref';
 import { readLoopCenter } from '../../domain/address-space';
 import {
-	bodyPlacementDefaults,
+	bodyInsertRanges,
 	readModuleBodies,
 	type BodyFaceRef,
 	type BodyInsertParameters,
@@ -14,7 +14,7 @@ import {
 import { TerrainGrid } from '../../domain/terrain-grid';
 import { addressSpaceOp, type AddressSpaceParameters } from '../architecture-graph';
 import type { PlanInput } from '../architecture-site';
-import { seededStudyOp } from './study-recipe';
+import { seededStudyOp, studyPlacementDefaults } from './study-recipe';
 import type { NodeExecutionContext } from '../../core/dataflow';
 const cellM = defaults.sinkStudyCellM;
 const datum = /* Exact arithmetic: origin of the level study. */ 0;
@@ -23,17 +23,7 @@ const levels = /* Exact arithmetic: ground hosts and one reserved roof level. */
 const siteId = 'insertion-house';
 const version = '1';
 const recipeId = 'sink-house';
-const ranges = (values: readonly [number, number, number]) => ({
-	min: values[0],
-	default: values[1],
-	max: values[2],
-	step: defaults.sinkStudyStepM
-});
-
-export const sinkRanges = {
-	depthM: ranges(defaults.sinkStudyDepthM),
-	clearanceM: ranges(defaults.sinkStudyJointM)
-};
+export const sinkRanges = bodyInsertRanges;
 export type SinkStudyParams = Readonly<{
 	depthM?: number;
 	clearanceM?: number;
@@ -143,13 +133,13 @@ function readInserts(
 function readPlacement(body: string, bridge: boolean): BodyPlacementParameters {
 	const [x, y, z] = body === 'wall-box' ? defaults.sinkStudyWallFill : defaults.sinkStudyRoofFill;
 	const fill: Vec3 = [x, bridge && body === guests[0].id ? defaults.sinkStudyBridgeFillY : y, z];
-	return { ...bodyPlacementDefaults, body, fill };
+	return { ...studyPlacementDefaults, body, fill };
 }
 
 export const sinkRecipe = seededStudyOp(
 	recipeId,
-	version,
-	defaults,
+	'2',
+	[defaults, bodyInsertRanges],
 	(params: SinkStudyParams, context) => {
 		const choices = readChoices(params, context);
 		const active = guests.slice(0, choices.count);

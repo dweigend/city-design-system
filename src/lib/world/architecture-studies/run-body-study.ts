@@ -4,6 +4,7 @@ import type { GravityResult } from '../../domain/structure';
 import type { ConnectionLayout } from '../architecture-connections';
 import type { ArchitectureSite } from '../architecture-site';
 import type { AddressSpaceParameters } from '../architecture-graph';
+import type { FrameStudyGeometry } from './gangway-bearings';
 import type { BodyModelGeometry } from '../architecture-graph';
 import { frameAddress, frameRecipe, type FrameStudyParams } from './frame-study';
 import type { BearResult } from '../architecture-graph';
@@ -179,7 +180,12 @@ export function readFrameStudy(seed: number, params: FrameStudyParams) {
 		result.plan,
 		frameAddress.lattice
 	);
-	return { ...result, site, frames: result.layout.frames };
+	return {
+		...result,
+		geometry: result.geometry as FrameStudyGeometry,
+		site,
+		frames: result.layout.frames
+	};
 }
 
 /** Resolves the insertion ensemble through the shared architecture graph. */

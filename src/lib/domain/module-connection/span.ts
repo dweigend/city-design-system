@@ -13,9 +13,11 @@ import type { ModulePort, PortRef, SinkSolid } from '../module-body';
 import { hasPortOpening } from './opening';
 import type { PortPair } from './types';
 
+export const spanModes = ['deck', 'tube', 'stair'] as const;
+
 /** Straight circulation link fitted between two addressed apertures. */
 export type SpanParameters = Readonly<{
-	mode: 'deck' | 'tube' | 'stair';
+	mode: (typeof spanModes)[number];
 	ends: readonly [PortRef, PortRef];
 	maxSpanM?: number;
 }>;
@@ -106,7 +108,7 @@ export function fitBodySpan(
 	maxSpanM: number = spanReach.default
 ) {
 	const [a, b] = ports;
-	if (!['deck', 'tube', 'stair'].includes(mode)) return 'Unknown span mode';
+	if (!spanModes.includes(mode)) return 'Unknown span mode';
 	if (
 		a.owner === b.owner ||
 		ports.some(({ role, frame }) => role.facing !== 'side' || Math.abs(frame.normal[2]) > epsilon)

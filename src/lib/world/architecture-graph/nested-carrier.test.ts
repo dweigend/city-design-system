@@ -100,18 +100,25 @@ test('nested carrier rights, a collar and a gangway feed frame and stack gravity
 	const connect = required(architectureGraph.get('connect'), 'connect operation');
 	const bear = required(architectureGraph.get('bear'), 'bear operation');
 	const gravity = required(architectureGraph.get('gravity'), 'gravity operation');
-	const suggested = connect.run({ site: connectionSite, placed: [] }, { suggestions: true }).value;
+	const suggested = connect.run({ site: connectionSite, placed: [] }, { suggestions: true });
+	if (!suggested.ok) throw new Error(suggested.message);
 	const collar = required(
-		suggested.connections.find(({ fit, spec }) => spec.kind === 'collar' && fit.role === 'load'),
+		suggested.value.connections.find(
+			({ fit, spec }) => spec.kind === 'collar' && fit.role === 'load'
+		),
 		'vertical collar'
 	);
 	const placed = connect.run(
 		{ site: connectionSite, placed: [], ends: collar.spec.ends },
 		{ suggestions: false }
-	).value;
-	expect(placed.placement?.kind).toBe('collar');
+	);
+	if (!placed.ok) throw new Error(placed.message);
+	expect(placed.value.placement?.kind).toBe('collar');
 	for (const system of ['frame', 'stack']) {
-		const bearing = bear.run({ site: connectionSite, connections: placed.connections }, { system });
+		const bearing = bear.run(
+			{ site: connectionSite, connections: placed.value.connections },
+			{ system }
+		);
 		if (!bearing.ok) throw new Error(bearing.message);
 		const bearings = bearing.value;
 		const routed = gravity.run(bearings).value;
@@ -130,8 +137,9 @@ test('nested carrier rights, a collar and a gangway feed frame and stack gravity
 			[id, 'm2']
 		]);
 		const fixture = { site, occupancy, bodies: readModuleBodies(site, occupancy) };
-		const layout = connect.run({ site: fixture, placed: [] }, { suggestions: true }).value;
-		return layout.connections.flatMap(({ spec }) =>
+		const layout = connect.run({ site: fixture, placed: [] }, { suggestions: true });
+		if (!layout.ok) throw new Error(layout.message);
+		return layout.value.connections.flatMap(({ spec }) =>
 			spec.kind === 'gangway'
 				? [
 						connect.run({ site: fixture, placed: [], ends: spec.ends }, { suggestions: false })

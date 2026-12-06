@@ -41,7 +41,10 @@ test.each(['deck', 'tube', 'stair'] as const)(
 		expect(span.role).toBe(mode);
 		const ports = new Map(geometry.ports.map((port) => [readPortKey(readPortRef(port)), port]));
 		for (const [i, ref] of span.ends.entries()) {
-			const port = ports.get(readPortKey(ref));
+			const port = span.endPorts?.[i];
+			expect(geometry.cutPorts.some(({ source }) => readPortKey(source) === readPortKey(ref))).toBe(
+				true
+			);
 			expect(port && hasSpanPortFit(port, [span.contactsM[i]])).toBe(true);
 		}
 		const frames = span.ends.map(

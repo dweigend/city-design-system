@@ -35,7 +35,7 @@ function readEnds(bodies: readonly ModuleBody[], mode: SpanParameters['mode'], m
 type Parameters = { version: 'body-model/1' };
 export const selectSpanPortsOp = {
 	id: 'select-span-ports' as const,
-	version: '1',
+	version: '2',
 	ports: { inputs: ['state', 'spanSettings'], outputs: ['span'] },
 	portSpecs: {
 		inputs: [
@@ -52,7 +52,12 @@ export const selectSpanPortsOp = {
 				message: 'Expected versioned span selection parameters'
 			};
 		const { mode, maxSpanM } = spanSettings;
-		if (mode === 'off') return { ok: true, value: { mode } };
+		if (mode === 'off')
+			return {
+				ok: false,
+				code: 'invalid-parameters',
+				message: 'Omit span selection and placement when the mode is off'
+			};
 		try {
 			return { ok: true, value: readEnds(state.bodies, mode, maxSpanM) };
 		} catch (error) {

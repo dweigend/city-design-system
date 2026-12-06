@@ -25,7 +25,9 @@ export type {
 } from './systems';
 
 export {
-	/** Measures the fitted ground contact of a posed body. */ readFittedGroundContact
+	/** Measures the fitted ground contact of a posed body. */ readFittedGroundContact,
+	/** Finds the actual floor carrying a posed body at its nominal ground seat. */
+	readFittedGroundPatch
 } from './frame-bearings';
 
 const catalog = createCatalog<StructuralSystem>({ rows: [frame, stack] });

@@ -1,5 +1,6 @@
+import { graphDefaults } from '$lib/world/architecture-graph';
 import { expect, test } from 'bun:test';
-import { defaultLattice, defaults } from '../../../config/module-study';
+import { defaultLattice } from '../../../config/module-study';
 import { readGraphDoc, type GraphDoc } from '../../../lib/core/dataflow';
 import { bodyPlacementDefaults, worldBodyFrame } from '../../../lib/domain/module-body';
 import { type GraphEditorChange } from '../../../lib/ui/graph-editor';
@@ -473,7 +474,7 @@ test('a generated tower graph stays serializable after changing its plan or subd
 	const changed = resetStudyGrowth(generated);
 	expect(readPrimaryNode(roundTrip(changed), 'steps')?.params).toEqual({
 		steps: growth.steps,
-		branchStoreys: defaults.growthBranchStoreys
+		branchStoreys: graphDefaults.growthBranchStoreys
 	});
 });
 
@@ -570,7 +571,7 @@ test('an imported legacy graph uses direct occupancy and can raise its address s
 	const imported = roundTrip(doc);
 	const normalized = normalizeStudyDoc(imported);
 	expect(normalized.nodes.find(({ op }) => op === 'address-space')?.params).toMatchObject({
-		sizing: { maxLevels: defaults.maxStoreys }
+		sizing: { maxLevels: graphDefaults.maxStoreys }
 	});
 	const tall = setStudyParameter(imported, 'storeys', 30);
 	const runner = createStudyRunner();

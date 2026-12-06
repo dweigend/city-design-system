@@ -1,4 +1,4 @@
-import { defaults } from '../../../config/variant-acceptance';
+import { bodyAlignment } from '../../domain/module-body';
 import { displacement, dotProduct, type Vec3 } from '../../core/geometry';
 import { readPortKey, readPortRef } from '../../domain/module-body';
 import { faceKey, failed, near, type Measurements } from './context';
@@ -15,7 +15,7 @@ function meetsDoor(opening: Measurements['openings'][number], point: Vec3) {
 			/* Exact arithmetic: Signed plane distance is zero on the target. */ 0
 		) &&
 		near(point[2], Math.min(...rimM.map((vertex) => vertex[2]))) &&
-		insideOrOn(host.project(point), rimM.map(host.project), defaults.positionToleranceM)
+		insideOrOn(host.project(point), rimM.map(host.project), bodyAlignment.positionToleranceM)
 	);
 }
 
@@ -28,7 +28,7 @@ function meetsDeck(face: Measurements['input']['geometry']['faces'][number], poi
 		return false;
 	const uv = deck.project(point);
 	return (
-		insideOrOn(uv, face.outerM.map(deck.project), defaults.positionToleranceM) &&
+		insideOrOn(uv, face.outerM.map(deck.project), bodyAlignment.positionToleranceM) &&
 		!face.holesM.some((hole) =>
 			insideOrOn(
 				uv,
@@ -64,7 +64,7 @@ export function measureCirculation(context: Measurements) {
 		let complete = true;
 		for (const [index, endpoint] of link.ends.entries()) {
 			const key = readPortKey(endpoint);
-			const port = ports.get(key);
+			const port = link.endPorts?.[index] ?? ports.get(key);
 			const target = targets.get(key);
 			const point = link.contactsM[index];
 			const offset = port && displacement(port.frame.origin, point);
@@ -79,7 +79,7 @@ export function measureCirculation(context: Measurements) {
 				!insideOrOn(
 					[dotProduct(offset, port.frame.u), dotProduct(offset, port.frame.v)],
 					port.aperture,
-					defaults.positionToleranceM
+					bodyAlignment.positionToleranceM
 				) ||
 				!meetsTarget(target, endpoint.module, point)
 			) {

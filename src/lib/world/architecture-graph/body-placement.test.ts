@@ -17,6 +17,7 @@ import {
 	createEditedPlacementDoc,
 	readBodyPlacementEdit,
 	readArchitectureGraph,
+	type BearResult,
 	type BodyModelGeometry
 } from './index';
 import { connectionExample, pipelineExample } from './example';
@@ -465,4 +466,19 @@ test('a founded body with half Z fill seats its physical floor and port at the d
 	);
 	expect(floor.frame.origin[2]).toBeCloseTo(0);
 	expect(patch.inset.every(([, , z]) => Math.abs(z) < 1e-8)).toBe(true);
+});
+
+test('full-height lateral fill preserves the stock Stack rest above its fitted body', () => {
+	const { doc, options } = readExample();
+	const placed = createBodyPlacementDoc(doc, [{ ...identity, fill: [0.8, 0.8, 1] }]);
+	const result = readArchitectureGraph(placed, options);
+	if (!result.ok) throw new RangeError(result.message);
+	const { graph } = result.value.nodes.bear as BearResult;
+	const [body] = result.value.outputs.bodies as readonly ModuleBody[];
+	expect(Math.min(...body.patches.flatMap(({ inset }) => inset.map(([, , z]) => z)))).toBe(0);
+	expect(
+		graph.members.some(
+			({ from, to }) => [from, to].includes('body/m2') && [from, to].includes('body/m1')
+		)
+	).toBe(true);
 });

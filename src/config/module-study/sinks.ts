@@ -8,27 +8,6 @@ export const sinkStudySettings = defineSettings({
 		rationale:
 			'The stock inset leaves wide enough walls for a roof pocket and a wall pocket in one bay.'
 	},
-	sinkStudyDepthM: {
-		value: [0.55, 0.72, 0.9],
-		unit: 'm',
-		meaning: 'Minimum, default and maximum insertion depth',
-		principle: 'FORM-15'
-	},
-	sinkStudyJointM: {
-		value: [0, 0.32, 0.4],
-		unit: 'm',
-		meaning: 'Minimum, default and maximum clearance per side',
-		principle: 'FORM-15',
-		rationale:
-			'The default joint stays several pixels wide at tile scale, so the pocket reads (#267).'
-	},
-	sinkStudyStepM: {
-		value: 0.01,
-		unit: 'm',
-		meaning: 'Inspector step for depth and joint',
-		rationale:
-			'A centimetre step makes adjustments visible without changing the box topology at incidental noise.'
-	},
 	sinkStudyRoofFill: {
 		value: [0.64, 0.66, 0.34],
 		unit: 'ratio',

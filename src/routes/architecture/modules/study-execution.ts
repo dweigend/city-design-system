@@ -1,4 +1,4 @@
-import { defaults } from '../../../config/module-study';
+import { graphDefaults } from '$lib/world/architecture-graph';
 import type { ModuleBody, Occupancy } from '../../../lib/domain/module-body';
 import type { ConnectionSpec } from '../../../lib/domain/module-connection';
 import {
@@ -36,7 +36,7 @@ export function readCanonicalOccupied(
 	edits: OccupancyEdits,
 	steps: number,
 	presetBodies?: readonly ModuleBody[],
-	growth: Omit<GrowthParameters, 'steps'> = { branchStoreys: defaults.growthBranchStoreys }
+	growth: Omit<GrowthParameters, 'steps'> = { branchStoreys: graphDefaults.growthBranchStoreys }
 ) {
 	const grown = growAlongAxisOp.run({ site, occupancy, edits }, { ...growth, steps });
 	return grown.ok ? createOccupiedSite({ site, occupancy: grown.value }, presetBodies) : undefined;

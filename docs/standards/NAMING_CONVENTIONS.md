@@ -78,12 +78,12 @@ A domain verb names an operation the table does not cover. Keep `validate`, `par
 
 ### Layer verb table
 
-| Layer  | Public function verbs                                                                                                    | Examples                                                                             |
-| ------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Core   | `clip`, `create`, `define`, `draw`, `encode`, `equal`, `is`, `measure`, `move`, `read`, `resolve`                        | `measurePolygon(points)`, `encodePair(a, b)`                                         |
-| Domain | `build`, `clip`, `create`, `fit`, `has`, `lower`, `measure`, `read`, `restore`, `run`, `subdivide`, `survey`, `validate` | `createCellSpace(parcel, rounds)`, `buildSurface(family, patch, options)`            |
-| World  | `advance`, `build`, `create`, `list`, `place`, `read`, `sample`, `validate`                                              | `readCityGrid(site, citySize, variant, seed)`, `advanceCityGrowth(run, throughYear)` |
-| Scene  | `create`, `paint`, `plan`, `project`, `read`, `resolve`, `select`, `share`, `validate`                                   | `projectCityTerrain(city, grid, plan)`, `resolveSurfaces(object, surfaces)`          |
+| Layer  | Public function verbs                                                                                                          | Examples                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Core   | `clip`, `create`, `define`, `draw`, `encode`, `equal`, `is`, `measure`, `move`, `read`, `resolve`                              | `measurePolygon(points)`, `encodePair(a, b)`                                         |
+| Domain | `build`, `clip`, `create`, `fit`, `has`, `is`, `lower`, `measure`, `read`, `restore`, `run`, `subdivide`, `survey`, `validate` | `createCellSpace(parcel, rounds)`, `buildSurface(family, patch, options)`            |
+| World  | `advance`, `build`, `create`, `list`, `place`, `read`, `sample`, `validate`                                                    | `readCityGrid(site, citySize, variant, seed)`, `advanceCityGrowth(run, throughYear)` |
+| Scene  | `create`, `paint`, `plan`, `project`, `read`, `resolve`, `select`, `share`, `validate`                                         | `projectCityTerrain(city, grid, plan)`, `resolveSurfaces(object, surfaces)`          |
 
 Use `build` to realize a recipe or registered asset. A computed query can use the exact name of its result, such as `cellCenter`, `latticeVolumes`, or `cityWindow`. The naming check lists these names explicitly so each new noun has a reviewable entry. `required` is the core invariant assertion.
 

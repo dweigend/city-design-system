@@ -1,4 +1,5 @@
 import type { NodeExecutionContext, Op } from '../../core/dataflow';
+import { bodyPlacementDefaults } from '../../domain/module-body';
 import { encodeKey } from '../../core/ref';
 import type {
 	BodyFrameParameters,
@@ -19,7 +20,7 @@ export type StudyLayout = Readonly<{
 }>;
 
 export type StudySpan = Readonly<{ mode: 'off' | SpanParameters['mode']; maxSpanM: number }>;
-export type SelectedStudySpan = SpanParameters | Readonly<{ mode: 'off' }>;
+export type SelectedStudySpan = SpanParameters;
 
 type StudyRecipe = Readonly<{
 	plan: PlanInput;
@@ -29,6 +30,15 @@ type StudyRecipe = Readonly<{
 	shell?: BodyShellParameters;
 	spanSettings?: StudySpan;
 }>;
+
+export const invalidStudyRevision = () => ({
+	ok: false as const,
+	code: 'config-revision-mismatch',
+	message: 'Saved recipe config revision differs from the active revision'
+});
+
+/** Recipe-authored fits keep their centred local shape. */
+export const studyPlacementDefaults = { ...bodyPlacementDefaults, seating: 'centered' } as const;
 
 export const studyVersion = 'body-model/1';
 
@@ -79,6 +89,7 @@ export function seededStudyOp<Id extends string, P, Output extends StudyRecipe>(
 					code: 'invalid-parameters',
 					message: 'Expected versioned study choices'
 				};
+			if (params.configRevision !== configRevision) return invalidStudyRevision();
 			try {
 				return { ok: true, value: build(params.choices, context) };
 			} catch (error) {

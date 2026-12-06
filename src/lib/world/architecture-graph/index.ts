@@ -141,7 +141,13 @@ export {
 	/** Applies an inspector edit without rebuilding the published state chain. */
 	createEditedPlacementDoc,
 	/** Reads the placement and frame overrides that feed body publication. */
-	readBodyPlacementEdit
+	readBodyPlacementEdit,
+	/** Reads the state chain feeding an explicit publication. */
+	readPlacementChain,
+	/** Reads the value resolved at a node input. */
+	readPlacementInput,
+	/** Checks whether an explicit frame is referenced by other nodes. */
+	readFrameSharing
 } from './placement-doc';
 
 export {
@@ -192,3 +198,34 @@ export {
 	/** Tests overlap of two closed material meshes. */
 	readSolidOverlap
 } from './solid-clearance';
+
+export {
+	/** Shared defaults for addressing and library operation parameters. */
+	graphDefaults
+} from '../../../config/architecture-growth';
+export {
+	/** A parameter specification for each library operation, in registry order. */
+	architectureNodeSpecs
+} from './parameter-specs';
+export {
+	/** Preconditions for sink and pierce anchors. */
+	boxInsertDescription
+} from './body-parameter-specs';
+export {
+	/** Creates a named choice parameter at the supplied path. */
+	createChoiceParameter,
+	/** Reads the final component of an encoded identifier for display. */
+	readShortId,
+	/** Creates a named numeric parameter with its unit and range. */
+	createNumberParameter,
+	/** Creates a named boolean parameter at the supplied path. */
+	createToggleParameter,
+	/** Editable parameters and defaults for an operation. */
+	type NodeDescription,
+	/** One scalar with a stable ID and its resolved value. */
+	type NodeParameter,
+	/** The settings for an editable scalar. */
+	type NodeParameterSpec,
+	/** Property names and array offsets for reaching a parameter. */
+	type Path
+} from './parameter-fields';

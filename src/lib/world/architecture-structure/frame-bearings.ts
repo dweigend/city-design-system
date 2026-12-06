@@ -10,6 +10,7 @@ import {
 import { readLoopCenter } from '../../domain/address-space';
 import {
 	directBearingGapM,
+	isAlteredBody,
 	readFacing,
 	type BodyPatch,
 	type ModuleBody
@@ -41,31 +42,45 @@ function roofHit({ inset, normal, holes }: BodyPatch, [x, y, z]: Vec3) {
 		: undefined;
 }
 
-function floorRange(patches: readonly BodyPatch[], surface: 'loop' | 'inset') {
-	const heights = patches.flatMap((patch) => patch[surface].map(([, , z]) => z));
+function floorRange(patch: BodyPatch, surface: 'loop' | 'inset') {
+	const heights = patch[surface].map(([, , z]) => z);
 	return heights.length ? [Math.min(...heights), Math.max(...heights)] : undefined;
 }
 
-/** Tests the fitted floor against the ground and the original inset bearing seat.
- * A floor can sit directly on the ground or on the stock clearance above it. */
+function touchesGround(floor: BodyPatch, bearing: BodyPatch) {
+	const fitted = floorRange(floor, 'inset');
+	const ground = floorRange(bearing, 'loop');
+	const seat = floorRange(bearing, 'inset');
+	if (!fitted || !ground || !seat) return false;
+	const tolerance = defaults.frameBearingToleranceM;
+	return (
+		fitted.every((z, i) => z >= ground[i] - tolerance && z <= seat[i] + tolerance) &&
+		hasContactArea(floor, bearing, bearing.loop)
+	);
+}
+
+/** Finds an actual floor in the cell's bearing interval. Pocket ceilings can face down
+ * on the same cell, so each patch must pass the height and area tests on its own. */
+export function readFittedGroundPatch(
+	placed: readonly BodyPatch[],
+	nominal: readonly BodyPatch[],
+	cell: string
+) {
+	const isCellFloor = (patch: BodyPatch) =>
+		patch.cell === cell && readFacing(patch.normal) === 'floor';
+	const seats = nominal.filter(isCellFloor);
+	return placed.find(
+		(patch) => isCellFloor(patch) && seats.some((seat) => touchesGround(patch, seat))
+	);
+}
+
+/** Tests whether a fitted floor sits directly on the ground or on the stock clearance above it. */
 export function readFittedGroundContact(
 	placed: readonly BodyPatch[],
 	nominal: readonly BodyPatch[],
 	cell: string
 ): boolean {
-	const isCellFloor = (patch: BodyPatch) =>
-		patch.cell === cell && readFacing(patch.normal) === 'floor';
-	const floors = placed.filter(isCellFloor);
-	const seats = nominal.filter(isCellFloor);
-	const floor = floorRange(floors, 'inset');
-	const ground = floorRange(seats, 'loop');
-	const seat = floorRange(seats, 'inset');
-	if (!floor || !ground || !seat) return false;
-	const tolerance = defaults.frameBearingToleranceM;
-	return (
-		floor.every((z, i) => z >= ground[i] - tolerance && z <= seat[i] + tolerance) &&
-		floors.some((patch) => seats.some((bearing) => hasContactArea(patch, bearing, bearing.loop)))
-	);
+	return readFittedGroundPatch(placed, nominal, cell) !== undefined;
 }
 
 function hasContactArea(floor: BodyPatch, roof: BodyPatch, outer = roof.inset) {
@@ -110,9 +125,7 @@ export function readFrameRests(
 	rests: readonly [string, string][],
 	grounded: ReadonlyMap<string, number>
 ): [string, string][] {
-	const framed = new Set(
-		bodies.filter((body) => body.inserted || body.carved || body.placement).map(({ id }) => id)
-	);
+	const framed = new Set(bodies.filter(isAlteredBody).map(({ id }) => id));
 	if (!framed.size) return [...rests];
 	const altered = new Set(
 		bodies.filter(({ inserted, carved }) => inserted || carved).map(({ id }) => id)

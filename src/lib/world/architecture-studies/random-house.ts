@@ -1,8 +1,9 @@
+import { graphDefaults } from '../architecture-graph';
 import { randomHouse } from '../../../config/architecture-growth';
 import { defaults, defaultPlanGrid } from '../../../config/module-study';
 import type { Op } from '../../core/dataflow';
 import { bearOp } from '../architecture-graph';
-import { studyVersion } from './study-recipe';
+import { invalidStudyRevision, studyVersion } from './study-recipe';
 import { createStudyPlan, studySizing } from './study-site';
 import { required } from '../../core/invariant';
 import { Random, uint32Limit } from '../../core/random';
@@ -187,7 +188,7 @@ function buildHouse(word: number, options: RandomHouseOptions): RandomHouse {
 const studyHouseOptions: RandomHouseOptions = {
 	createPlan: (grid, subdivision) => createStudyPlan(grid, undefined, subdivision),
 	sizing: studySizing,
-	limits: { cells: defaults.maxAddressCells, storeys: defaults.maxStoreys },
+	limits: { cells: defaults.maxAddressCells, storeys: graphDefaults.maxStoreys },
 	fallbackGrid: defaultPlanGrid
 };
 
@@ -201,7 +202,7 @@ function saveHouse({ site, run, ...house }: RandomHouse) {
 
 export const randomHouseOp = {
 	id: 'random-house' as const,
-	version: '1',
+	version: '2',
 	ports: { inputs: [], outputs: ['house'] },
 	portSpecs: { inputs: [], outputs: [{ name: 'house', kind: 'random-house' }] },
 	run: () => ({
@@ -216,6 +217,7 @@ export const randomHouseOp = {
 				code: 'invalid-parameters',
 				message: 'Expected versioned random house parameters'
 			};
+		if (params.configRevision !== randomHouseConfigRevision) return invalidStudyRevision();
 		// random-house/1 predates the graph. Use the evaluator's normalized seed with the frozen
 		// legacy derivation so the saved recipe and every published seed retain their identity.
 		return { ok: true, value: buildHouse(runKey.seed, studyHouseOptions) };
@@ -233,4 +235,9 @@ export const randomHouseOp = {
 	}
 } satisfies Op<undefined, RandomHouse, { version: typeof studyVersion; configRevision: string }>;
 
-export const randomHouseConfigRevision = JSON.stringify([randomHouse, defaults, defaultPlanGrid]);
+export const randomHouseConfigRevision = JSON.stringify([
+	randomHouse,
+	defaults,
+	graphDefaults,
+	defaultPlanGrid
+]);

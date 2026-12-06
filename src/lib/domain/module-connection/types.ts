@@ -29,6 +29,7 @@ export type ConnectionSite = Readonly<{
 	occupancy: Occupancy;
 	bodies: readonly ModuleBody[];
 	cutPorts?: readonly CutPortRecord[];
+	occupiedPorts?: readonly PortRef[];
 }>;
 
 export type ConnectionType = Readonly<{

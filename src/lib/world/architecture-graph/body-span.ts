@@ -1,18 +1,19 @@
-import { readBodyMaterials } from './body-materials';
+import { isAddress } from './parameter-validation';
+import { readAttachedMaterials, readBodyMaterials } from './body-materials';
 import { bodyKeys, type BodyOperation } from './body-access';
 import { readPortIndex, readPortKey } from '../../domain/module-body';
 import {
-	readConnectionKey,
+	spanModes,
+	spanReach,
 	spanStock,
 	type PortPair,
 	type SpanParameters
 } from '../../domain/module-connection';
-import { validateSpanSolid, buildBodySpan } from '../architecture-connections';
+import { validateSpanSolid, buildBodySpan, readSpanId } from '../architecture-connections';
 import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode, ResolvedBodySpan } from './body-model';
 import { readSpanLandings } from './span-landings';
 import type { BodyState } from './body-placement';
-import { readShellSolids } from './shell-state';
 import {
 	createSpanSeat,
 	readCantileverRatio,
@@ -24,46 +25,33 @@ type Params = Extract<BodyModelNode, { op: 'body-span' }>['params'];
 type Launch = Readonly<{
 	state: BodyState;
 	site: StructureSite;
-	span?: SpanParameters | Readonly<{ mode: 'off' }>;
+	span?: SpanParameters;
 }>;
-
-export function readSpanAttachments(state: BodyState) {
-	return [
-		...(state.spans?.flatMap(({ material, supports }) => [
-			...material,
-			...supports.map((support) => support.material)
-		]) ?? []),
-		...(state.supports?.map(({ material }) => material) ?? []),
-		...readShellSolids(state.shells),
-		...(state.shells?.flatMap(({ legs }) => legs.map(({ material }) => material)) ?? [])
-	];
-}
 
 function readSpanPorts({ state, site }: Launch, ends: Params['ends']): PortPair | undefined {
 	const ports = readPortIndex(state.bodies);
-	const rejected = new Set(
-		state.cutPorts?.flatMap(({ source, status }) =>
+	const unavailable = new Set([
+		...(state.cutPorts?.flatMap(({ source, status }) =>
 			status === 'rejected' ? [readPortKey(source)] : []
-		)
-	);
+		) ?? []),
+		...(state.spans?.flatMap(({ link }) => link.ends.map(readPortKey)) ?? [])
+	]);
 	const [start, end] = ends.map((ref) => {
 		const key = readPortKey(ref);
+		if (unavailable.has(key)) return;
 		const port = ports.get(key);
-		if (port && !rejected.has(key) && site.occupancy.get(port.role.cell) === port.owner)
-			return port;
+		return port && site.occupancy.get(port.role.cell) === port.owner ? port : undefined;
 	});
 	if (start && end) return [start, end];
 }
 
-function readRun({ state, site }: Launch, params: Params, pair: PortPair) {
+function readRun({ state, site }: Launch, params: Params, pair: PortPair, owner: string) {
 	const materials = readBodyMaterials(state);
 	const complex = materials.find((solid) => !validateSpanSolid(solid));
 	if (complex) return `No convex clearance pieces for ${complex.body}`;
-	const occupied = [...materials, ...readSpanAttachments(state)];
+	const occupied = [...materials, ...readAttachedMaterials(state)];
 	const span = buildBodySpan(pair, params, occupied);
 	if (typeof span === 'string') return span;
-	if (state.spans?.some(({ link }) => link.id === span.id))
-		return { ok: false as const, code: 'invalid-parameters', message: 'Duplicate span' };
 	const supports: ResolvedSpanSupport[] = [];
 	for (const [i, seat] of span.seats.entries()) {
 		const id = `${span.id}/support/${i}`;
@@ -85,18 +73,49 @@ function readRun({ state, site }: Launch, params: Params, pair: PortPair) {
 		return 'Span exceeds cantilever ratio';
 	let landings;
 	try {
-		landings = readSpanLandings(state, span.id, pair, span.contacts, span.along);
+		landings = readSpanLandings(state, span.id, owner, pair, span.contacts, span.along);
 	} catch (error) {
 		if (!(error instanceof RangeError)) throw error;
 		return error.message;
 	}
 	return {
 		...landings,
-		link: { id: span.id, ends: params.ends, role: params.mode, contactsM: span.contacts },
+		link: {
+			id: span.id,
+			ends: params.ends,
+			role: params.mode,
+			contactsM: span.contacts,
+			endPorts: pair
+		},
 		axis: [span.along[0], span.along[1]] as const,
 		material: span.material,
 		supports
 	} satisfies Omit<ResolvedBodySpan, 'owner'> & ReturnType<typeof readSpanLandings>;
+}
+
+function isSpanEnd(end: Params['ends'][number] | undefined) {
+	return isAddress(end?.module) && isAddress(end?.socket);
+}
+
+function isSpanReach(value: unknown) {
+	return (
+		value === undefined ||
+		(typeof value === 'number' && value >= spanReach.min && value <= spanReach.max)
+	);
+}
+
+function isSpanParameters(params: Partial<Params>): params is Params {
+	const { version, mode, ends, maxSpanM } = params;
+	return (
+		version === 'body-model/1' &&
+		mode !== undefined &&
+		spanModes.includes(mode) &&
+		Array.isArray(ends) &&
+		ends.length === /* Exact arithmetic: a span has two ends. */ 2 &&
+		isSpanEnd(ends[0]) &&
+		isSpanEnd(ends[1]) &&
+		isSpanReach(maxSpanM)
+	);
 }
 
 function applySpan(
@@ -104,20 +123,16 @@ function applySpan(
 	parameters: Partial<Params> & Pick<Params, 'version'>,
 	owner?: string
 ) {
-	if (input.span?.mode === 'off' && parameters?.version === 'body-model/1')
-		return { ok: true as const, value: input.state };
-	const params = { ...input.span, ...parameters } as Partial<Params>;
-	if (
-		params?.version !== 'body-model/1' ||
-		!Array.isArray(params.ends) ||
-		params.ends.length !== 2 ||
-		params.ends.some((end) => !end?.module || !end.socket)
-	)
+	const params = { ...input.span, ...parameters, version: parameters?.version };
+	if (!isSpanParameters(params))
 		return {
 			ok: false as const,
 			code: 'invalid-parameters',
-			message: 'Expected versioned span and two port addresses'
+			message: 'Expected a versioned deck, tube or stair with two port addresses and a valid reach'
 		};
+	const id = readSpanId(params.ends);
+	if (input.state.spans?.some(({ link }) => link.id === id))
+		return { ok: false as const, code: 'invalid-parameters', message: 'Duplicate span' };
 	const pair = readSpanPorts(input, params.ends);
 	if (!pair)
 		return {
@@ -125,37 +140,37 @@ function applySpan(
 			code: 'cut-port-rejected',
 			message: 'Span has a missing or rejected port'
 		};
-	const run = readRun(input, params as Params, pair);
-	if (typeof run !== 'string' && run.ok === false) return run;
-	const state =
-		typeof run === 'string'
-			? {
-					...input.state,
-					spanRejections: [
-						...(input.state.spanRejections ?? []),
-						{
-							id: `span/${readConnectionKey(params.ends)}`,
-							mode: (params as Params).mode,
-							reason: run
-						}
-					]
-				}
-			: {
-					...input.state,
-					sinkMaterials: run.materials,
-					openings: [...(input.state.openings ?? []), ...run.openings],
-					spans: [
-						...(input.state.spans ?? []),
-						{
-							owner: owner ?? run.link.id,
-							link: run.link,
-							axis: run.axis,
-							material: run.material,
-							supports: run.supports
-						}
-					]
-				};
-	return { ok: true as const, value: state };
+	const author = owner ?? id;
+	const run = readRun(input, params, pair, author);
+	return {
+		ok: true as const,
+		value:
+			typeof run === 'string'
+				? {
+						...input.state,
+						spanRejections: [
+							...(input.state.spanRejections ?? []),
+							{ id, mode: params.mode, reason: run }
+						]
+					}
+				: addSpan(input.state, run, author)
+	};
+}
+
+function addSpan(
+	state: BodyState,
+	run: Exclude<ReturnType<typeof readRun>, string>,
+	owner: string
+): BodyState {
+	const { bodies, cutPorts, materials, openings, ...span } = run;
+	return {
+		...state,
+		bodies,
+		cutPorts: [...(state.cutPorts ?? []), ...cutPorts],
+		sinkMaterials: materials,
+		openings: [...(state.openings ?? []), ...openings],
+		spans: [...(state.spans ?? []), { owner, ...span }]
+	};
 }
 
 export const bodySpanOp = {
@@ -167,7 +182,7 @@ export const bodySpanOp = {
 			writes: Array.isArray(ends) ? bodyKeys(...ends.map((end) => end?.module)) : 'all'
 		};
 	},
-	version: '4',
+	version: '5',
 	ports: { inputs: ['state', 'site', 'span'], outputs: ['state'] },
 	portSpecs: {
 		inputs: [

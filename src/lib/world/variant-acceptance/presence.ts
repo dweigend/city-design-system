@@ -1,3 +1,4 @@
+import { bodyAlignment } from '../../domain/module-body';
 import { readPortPoint } from '../../core/object';
 import {
 	buildBodyFrame,
@@ -52,7 +53,7 @@ const frame: Check<Extract<PresenceOperation, { kind: 'frame' }>> = (
 		if (!(error instanceof RangeError)) throw error;
 		return unresolved();
 	}
-	const tolerance = defaults.positionToleranceM;
+	const tolerance = bodyAlignment.positionToleranceM;
 	const matches = (measured: Vec3, local: Vec3) =>
 		distance(measured, readBodyFramePoint(pose, local)) <= tolerance;
 	const patches = source.patches;
@@ -134,8 +135,8 @@ function meetsBearing(
 					isSimpleRing(patch) &&
 					Math.abs(measurePolygon(patch).area) > epsilon ** 2 &&
 					patch.every((point) => insideOrOn(point, outline, epsilon)) &&
-					Math.abs(face.depth(site.position)) <= defaults.positionToleranceM &&
-					insideOrOn(face.project(site.position), patch, defaults.positionToleranceM)
+					Math.abs(face.depth(site.position)) <= bodyAlignment.positionToleranceM &&
+					insideOrOn(face.project(site.position), patch, bodyAlignment.positionToleranceM)
 				);
 			})
 		);

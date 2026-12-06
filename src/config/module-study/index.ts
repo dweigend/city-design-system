@@ -32,30 +32,6 @@ const studySettings = defineSettings({
 		meaning: 'Depth of both study parcels from the street',
 		rationale: 'Three strip rows deep, so a module can run along the shared seam.'
 	},
-	defaultStoreys: {
-		value: 4,
-		unit: 'storeys',
-		meaning: 'Initial storeys of the address space above the parcels',
-		principle: 'GRID-8'
-	},
-	minStoreys: {
-		value: 1,
-		unit: 'storeys',
-		meaning: 'Smallest address space above the parcels',
-		principle: 'GRID-8'
-	},
-	storeyStep: {
-		value: 1,
-		unit: 'storeys',
-		meaning: 'Step of every storey and growth-step control in the graph editor',
-		principle: 'GRID-8'
-	},
-	maxStoreys: {
-		value: 32,
-		unit: 'storeys',
-		meaning: 'Tallest address space above the parcels',
-		principle: 'GRID-8'
-	},
 	maxAddressCells: {
 		value: 24000,
 		unit: 'count',
@@ -63,24 +39,6 @@ const studySettings = defineSettings({
 		rationale:
 			'Hex × BCC at 32 storeys builds 38 720 cells in 3.2 GB and blanks the browser tab; free-quad × octet at 4 storeys (29 256 cells) still rendered.',
 		bounds: { min: 1 }
-	},
-	defaultGrowthSteps: {
-		value: 0,
-		unit: 'count',
-		meaning: 'Initial growth steps along the vertical core',
-		rationale: 'The study opens on the editable manual preset.'
-	},
-	growthBranchStoreys: {
-		value: 5,
-		unit: 'storeys',
-		meaning: 'Maximum height of the tallest lateral branch',
-		rationale: 'Lower grounded neighbors form a base as the core grows above them.'
-	},
-	studyStoreyHeightM: {
-		value: 3,
-		unit: 'm',
-		meaning: 'Height of one storey and one lattice level',
-		principle: 'GRID-8'
 	},
 	cornerQuadRounds: {
 		value: 1,
@@ -174,30 +132,6 @@ const studySettings = defineSettings({
 		meaning: 'Largest pointer travel that still counts as a click',
 		rationale: 'Separates a pick from an orbit drag, as on the material board.',
 		bounds: { min: 0 }
-	},
-	stairControlWidthM: {
-		value: 1.6,
-		unit: 'm',
-		meaning: 'Width an external stair node shows when its own width is missing or out of range',
-		rationale: 'Matches the default external stair width (#205).'
-	},
-	stairControlMinM: {
-		value: 1,
-		unit: 'm',
-		meaning: 'Narrowest external stair the node inspector offers',
-		rationale: 'One person passes; narrower flights stop reading as a stair.'
-	},
-	stairControlMaxM: {
-		value: 3,
-		unit: 'm',
-		meaning: 'Widest external stair the node inspector offers',
-		rationale: 'Wider runs read as a terrace, not as a stair beside the facade.'
-	},
-	stairControlStepM: {
-		value: 0.1,
-		unit: 'm',
-		meaning: 'Editing increment of the external stair width',
-		rationale: 'Fine enough to fit a stair against a facade.'
 	},
 	cameraBearingRad: {
 		value: Math.PI / 2 - Math.PI / 7,

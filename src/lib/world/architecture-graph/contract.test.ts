@@ -15,6 +15,7 @@ import { addressSpace, connectionExample, example, pipelineExample, plan } from 
 import {
 	addressSpaceOp,
 	architectureGraph,
+	architectureNodeSpecs,
 	architecturePipelineRegistry,
 	createArchitecturePipelineDoc,
 	createArchitectureGraphEvaluator,
@@ -81,7 +82,8 @@ test.each([
 	['2', 'the line hierarchy'],
 	['3', 'the lattice-following frame'],
 	['4', 'span support load paths'],
-	['6', 'physical placement bearings']
+	['6', 'physical placement bearings'],
+	['7', 'altered-body foundation checks']
 ])('a version %s bearing checkpoint from before %s is rejected (PD-11)', (version) => {
 	const doc = createArchitecturePipelineDoc({ addressSpace, suggestions: false, system: 'frame' });
 	const current = addressSpaceOp.run(plan, addressSpace);
@@ -98,7 +100,7 @@ test.each([
 		}
 	};
 	const bear = required(architecturePipelineRegistry.get('bear'), 'bear operation');
-	expect(bear.version).toBe('7');
+	expect(bear.version).toBe('8');
 	const legacy = createGraphEvaluator(
 		createOpRegistry(
 			architecturePipelineRegistry.ids.map((id) =>
@@ -116,6 +118,11 @@ test.each([
 	const resumed = createArchitectureGraphEvaluator().advanceGraph(doc, budget, options, saved);
 	expect(resumed.status).toBe('error');
 	if (resumed.status === 'error') expect(resumed.code).toBe('invalid-continuation');
+});
+
+test('library parameter specs cover the pipeline registry in order', () => {
+	const described: readonly string[] = architectureNodeSpecs.map(({ op }) => op);
+	expect(described).toEqual(architecturePipelineRegistry.ids);
 });
 
 test('the first registered operation exposes the shared plan-to-site pipeline', () => {
@@ -192,6 +199,13 @@ test('the registered port, matching, clearance and connection operations share o
 			connections: [{ fit: { role: 'load' } }]
 		}
 	});
+	if (!connected.ok) throw new Error(connected.message);
+	const occupied = { ...site, occupiedPorts: [spec.ends[0]] };
+	const suggestions = connect.run({ site: occupied, placed: [] }, { suggestions: true });
+	if (!suggestions.ok) throw new Error(suggestions.message);
+	expect(suggestions.value.connections.flatMap(({ spec }) => spec.ends)).not.toContainEqual(
+		spec.ends[0]
+	);
 	const [placedCollar] = connected.value.placed;
 	expect(
 		connect.run({ site, placed: [placedCollar, placedCollar] }, { suggestions: false })

@@ -1,6 +1,8 @@
 /** Module: Owns occupied addresses, face-connected module bodies and their oriented ports. */
 
 export {
+	/** Whether the body has been fitted, inserted or carved. */
+	isAlteredBody,
 	/** Module body inset in meters, shared with geometry that meets the body. */
 	moduleInsetM,
 	/** Defines an owner-bound aperture on a dockable outer patch, if a valid aperture fits. */
@@ -110,6 +112,8 @@ export {
 	readSinkSolids,
 	/** Cuts a span landing into the named wall of a placed box body. */
 	clipBodyLanding,
+	/** Resolves remnant faces and surviving apertures on a cut host. */
+	readCutHost,
 	/** Checks a sink's resolved volume against a nonparticipant. */
 	hasSinkCrossing,
 	/** Local box material and its ordered cuts. */
@@ -160,3 +164,21 @@ export {
 	/** Joins per-core facet outlines into one plan with re-entrant notches. */
 	readShellOutline
 } from './shell-outline';
+
+import { defaults as bodySettings } from '../../../config/module-body';
+
+/** Physical thresholds for flush contacts and deliberate offsets between body faces. */
+export const bodyAlignment = {
+	positionToleranceM: bodySettings.positionToleranceM,
+	readableOffsetM: bodySettings.readableOffsetM
+} as const;
+
+function insertRange([min, initial, max]: readonly number[]) {
+	return { min, max, default: initial, step: bodySettings.insertEditStepM };
+}
+
+/** Editable insertion depth and per-side clearance ranges in metres. */
+export const bodyInsertRanges = {
+	depthM: insertRange(bodySettings.insertDepthRangeM),
+	clearanceM: insertRange(bodySettings.insertClearanceRangeM)
+};

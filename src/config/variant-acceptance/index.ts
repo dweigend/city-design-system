@@ -8,18 +8,6 @@ export const settings = defineSettings({
 		meaning: 'Minimum clear distance from an opening to host edges and neighboring material',
 		rationale: 'Keeps a readable strip of wall at a bay edge.'
 	},
-	positionToleranceM: {
-		value: 0.05,
-		unit: 'm',
-		meaning: 'Allowed error at an intended datum, bay axis or contact',
-		rationale: 'Allows small fitting differences at architectural scale.'
-	},
-	readableOffsetM: {
-		value: 0.5,
-		unit: 'm',
-		meaning: 'Smallest intentional stagger between nearby parallel faces',
-		rationale: 'Makes a step legible as a deliberate offset.'
-	},
 	geometryToleranceM: {
 		value: 0.0001,
 		unit: 'm',

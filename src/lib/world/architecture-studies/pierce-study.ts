@@ -1,3 +1,4 @@
+import { bodyAlignment } from '../../domain/module-body';
 import { pierceStudyDefaults as defaults } from '../../../config/module-study';
 import { bounds, type Bounds3, type Vec3 } from '../../core/geometry';
 import type { NodeExecutionContext } from '../../core/dataflow';
@@ -51,7 +52,6 @@ export type PierceStudyParams = Pick<
 	}>;
 
 const siteId = 'pierce-site';
-const version = '3';
 const drawVersion = '1';
 const datum = /* Exact arithmetic: grade and zero displacement. */ 0;
 const one = /* Exact arithmetic: normalized endpoint and full fill. */ 1;
@@ -175,7 +175,7 @@ function boxGap(a: Bounds3, b: Bounds3) {
 
 /** Whether two parallel faces of the boxes sit neither flush nor clearly offset (acceptance L5). */
 function crowds(a: Bounds3, b: Bounds3) {
-	const [flush, readable] = defaults.pierceStudyReadableM;
+	const { positionToleranceM: flush, readableOffsetM: readable } = bodyAlignment;
 	return axes.some((axis) => {
 		const others = axes.filter((i) => i !== axis);
 		const apart = Math.hypot(
@@ -193,7 +193,7 @@ function crowds(a: Bounds3, b: Bounds3) {
 
 /** Plate bottom, rim and coping top of the shell: horizontal faces a guest must not crowd. */
 function crowdsShell(box: Bounds3, shell: ShellGeometry) {
-	const [flush, readable] = defaults.pierceStudyReadableM;
+	const { positionToleranceM: flush, readableOffsetM: readable } = bodyAlignment;
 	const levels = readShellParts(shell)
 		.flat()
 		.filter((face) => face.every((point) => Math.abs(point[2] - face[0][2]) < flush))
@@ -539,7 +539,7 @@ function readPierceRecipe(params: PierceStudyParams, random: NodeExecutionContex
 
 export const pierceRecipe = seededStudyOp(
 	'pierce-ensemble',
-	version,
-	[defaults, bodyPierceDefaults, shellConfig],
+	'4',
+	[{ ...defaults, ...bodyAlignment }, bodyPierceDefaults, shellConfig],
 	readPierceRecipe
 );

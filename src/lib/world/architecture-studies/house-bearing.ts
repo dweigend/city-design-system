@@ -1,3 +1,4 @@
+import { architectureConnections, type ConnectionLayout } from '../architecture-connections';
 import { randomHouse } from '../../../config/architecture-growth';
 import type { Random } from '../../core/random';
 import { readClusters } from '../../domain/address-space';
@@ -6,14 +7,14 @@ import type { ConnectionSpec } from '../../domain/module-connection';
 import type { ArchitectureSite } from '../architecture-site';
 import { readUnsupportedModules } from '../architecture-structure';
 import { growAlongAxisOp, type GrowthParameters, type OccupancyEdits } from '../architecture-graph';
-import { bearOp, connectOp, gravityOp } from '../architecture-graph';
+import { bearOp, gravityOp } from '../architecture-graph';
 import { createOccupiedSite } from '../architecture-graph';
 
 type System = 'stack' | 'frame';
 
 function readStructure(
 	occupied: ReturnType<typeof createOccupiedSite>,
-	{ placed, connections }: ReturnType<typeof connectOp.run>['value'],
+	{ placed, connections }: ConnectionLayout,
 	system: System
 ) {
 	const { structureSite: site, occupancy } = occupied;
@@ -35,12 +36,17 @@ function placeConnection(
 	random: Random
 ) {
 	if (random.number() >= randomHouse.placementChance) return [];
-	const { connections } = connectOp.run({ site, placed: [] }, { suggestions: true }).value;
+	const { connections } = architectureConnections.connect(
+		{ site, placed: [] },
+		{ suggestions: true }
+	);
 	const passages = connections.filter(({ fit }) => fit.role === 'passage');
 	const [chosen] = random.sample(passages.length ? passages : connections);
 	if (!chosen) return [];
-	return connectOp.run({ site, placed: [], ends: chosen.spec.ends }, { suggestions: false }).value
-		.placed;
+	return architectureConnections.connect(
+		{ site, placed: [], ends: chosen.spec.ends },
+		{ suggestions: false }
+	).placed;
 }
 
 function readGrowth(
@@ -86,7 +92,10 @@ export function readHouse(
 	)
 		return;
 	const placed: readonly ConnectionSpec[] = placeConnection(occupied.connectionSite, random);
-	const connections = connectOp.run({ site: occupied.connectionSite, placed }, view).value;
+	const connections = architectureConnections.connect(
+		{ site: occupied.connectionSite, placed },
+		view
+	);
 	// Tree caps transfer load at points. The frame makes that load path visible (FORM-8).
 	const pointBearing = [...readFoundationCaps(occupied.structureSite.site)].some(
 		([upper, lower]) =>

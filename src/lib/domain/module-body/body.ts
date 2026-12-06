@@ -211,3 +211,8 @@ export type PortRef = Readonly<{ module: string; socket: string }>;
 
 export const readPortKey = ({ module, socket }: PortRef) => JSON.stringify([module, socket]);
 export const readPortRef = ({ owner, socket }: ModulePort): PortRef => ({ module: owner, socket });
+
+/** Whether physical geometry can differ from the nominal occupied slots. */
+export function isAlteredBody(body: ModuleBody): boolean {
+	return Boolean(body.placement || body.inserted || body.carved);
+}

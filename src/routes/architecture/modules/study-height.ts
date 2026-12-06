@@ -1,3 +1,4 @@
+import { graphDefaults } from '$lib/world/architecture-graph';
 import type { GraphDoc } from '../../../lib/core/dataflow';
 import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
 import { readAddressStoreyCap } from '../../../lib/world/architecture-graph';
@@ -11,13 +12,16 @@ export type StoreyCap = (lattice: unknown, basement: boolean) => number;
 /** Tallest address space the shared cell budget allows for the plan, lattice and basement. */
 export function readStoreyCap(input: PlanInput, lattice: AddressLatticeVariant, basement = false) {
 	return Math.max(
-		defaults.minStoreys,
+		graphDefaults.minStoreys,
 		readAddressStoreyCap(input, { lattice, sizing: studySizing, basement }, studyAddressLimits) ??
-			defaults.maxStoreys
+			graphDefaults.maxStoreys
 	);
 }
 
-export const studyAddressLimits = { cells: defaults.maxAddressCells, storeys: defaults.maxStoreys };
+export const studyAddressLimits = {
+	cells: defaults.maxAddressCells,
+	storeys: graphDefaults.maxStoreys
+};
 
 /** Storey caps on one plan, measured once per lattice and basement choice. An unknown lattice
  * keeps the full height; the address space reports it. */
@@ -28,7 +32,7 @@ export function createStoreyCaps(
 	const caps = new Map<string, number>();
 	return (lattice, basement) => {
 		const valid = lattices.find((id) => id === lattice);
-		if (!valid) return defaults.maxStoreys;
+		if (!valid) return graphDefaults.maxStoreys;
 		const key = `${valid}/${basement}`;
 		let cap = caps.get(key);
 		if (cap === undefined) caps.set(key, (cap = readStoreyCap(plan, valid, basement)));

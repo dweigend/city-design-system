@@ -1,4 +1,4 @@
-import { readBodyMaterials } from './body-materials';
+import { readAttachedMaterials, readBodyMaterials } from './body-materials';
 import type { BodyOperation } from './body-access';
 import { readPortIndex, readPortKey } from '../../domain/module-body';
 import { readConnectionKey } from '../../domain/module-connection';
@@ -6,7 +6,6 @@ import { validateSpanSolid } from '../architecture-connections';
 import type { StructureSite } from '../architecture-structure';
 import type { BodyModelNode } from './body-model';
 import type { BodyState } from './body-placement';
-import { readSpanAttachments } from './body-span';
 import { resolveSpanSupport } from './span-supports';
 
 type Params = Extract<BodyModelNode, { op: 'body-support' }>['params'];
@@ -43,7 +42,7 @@ function applySupport({ state, site }: Input, params: Params, owner?: string) {
 		id,
 		seat,
 		{ ...site, bodies: state.bodies },
-		[...materials, ...readSpanAttachments(state)],
+		[...materials, ...readAttachedMaterials(state)],
 		params.bearing
 	);
 	if (typeof result === 'string') return invalid(result);

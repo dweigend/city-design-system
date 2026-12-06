@@ -1,3 +1,4 @@
+import { graphDefaults } from '$lib/world/architecture-graph';
 import type { GraphDoc, GraphNode } from '../../../lib/core/dataflow';
 import type { GraphEditorParameter } from '../../../lib/ui/graph-editor';
 import type { AddressLatticeVariant } from '../../../lib/domain/city-volume';
@@ -11,7 +12,6 @@ import {
 	createEditedNode,
 	readNodeParameters as readCatalogParameters
 } from '../../../lib/world/architecture-studies';
-import { defaults } from '../../../config/module-study';
 import { studySizing } from './study-site';
 
 /** The node settings the sidebar shares with the graph. */
@@ -38,7 +38,7 @@ export const parameterOps = Object.freeze({
 export function createStudyDoc(
 	{ lattice, storeys, basement = false, steps, suggestions, system }: StudyParameters,
 	{ branchStoreys, anchor }: Omit<GrowthParameters, 'steps'> = {
-		branchStoreys: defaults.growthBranchStoreys
+		branchStoreys: graphDefaults.growthBranchStoreys
 	}
 ): GraphDoc {
 	return createArchitecturePipelineDoc({
@@ -119,7 +119,7 @@ export function resetStudyGrowth(doc: GraphDoc): GraphDoc {
 	if (!node) return doc;
 	const params = { ...record(node.params) };
 	delete params.anchor;
-	params.branchStoreys = defaults.growthBranchStoreys;
+	params.branchStoreys = graphDefaults.growthBranchStoreys;
 	return {
 		...doc,
 		nodes: doc.nodes.map((entry) => (entry === node ? { ...node, params } : entry))
@@ -174,18 +174,18 @@ export const studyNumberControls = {
 		kind: 'number',
 		label: 'Storeys',
 		id: 'storeys',
-		default: defaults.defaultStoreys,
-		min: defaults.minStoreys,
-		max: defaults.maxStoreys,
-		step: defaults.storeyStep
+		default: graphDefaults.defaultStoreys,
+		min: graphDefaults.minStoreys,
+		max: graphDefaults.maxStoreys,
+		step: graphDefaults.storeyStep
 	},
 	steps: {
 		kind: 'number',
 		label: 'Growth steps',
 		id: 'steps',
-		default: defaults.defaultGrowthSteps,
+		default: graphDefaults.defaultGrowthSteps,
 		...growthStepRange,
-		step: defaults.storeyStep
+		step: graphDefaults.storeyStep
 	}
 } as const;
 

@@ -1,3 +1,4 @@
+import { bodyAlignment } from '../../domain/module-body';
 import { defaults } from '../../../config/variant-acceptance';
 import {
 	crossProduct,
@@ -164,7 +165,7 @@ function axes({ openings }: Measurements) {
 }
 
 function isNearMiss(offset: number) {
-	return offset > defaults.positionToleranceM && offset < defaults.readableOffsetM;
+	return offset > bodyAlignment.positionToleranceM && offset < bodyAlignment.readableOffsetM;
 }
 
 function faceOffsets({ input }: Measurements) {
@@ -190,7 +191,7 @@ function faceOffsets({ input }: Measurements) {
 			const offset = Math.abs(local.depth(b.outerM[0]));
 			return isNearMiss(offset) &&
 				regionGap(a.outerM.map(local.project), b.outerM.map(local.project)) <
-					defaults.readableOffsetM
+					bodyAlignment.readableOffsetM
 				? [
 						failed(
 							'L5',
