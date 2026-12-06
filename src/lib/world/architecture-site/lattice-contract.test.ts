@@ -1,4 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import {
+	isPointInsideSimpleRing,
+	isSegmentIntersection,
+	isSegmentMidpointInsideSimpleRing,
+	type Vec2
+} from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import {
@@ -117,6 +123,53 @@ describe.each(planGridChoices.map((choice) => [choice.id, choice] as const))(
 		}
 	}
 );
+
+test('a centered concave bay keeps its hub and braces in its own parcel', () => {
+	const ring = [
+		[0, 0],
+		[12, 0],
+		[12, 12],
+		[8, 12],
+		[8, 4],
+		[4, 4],
+		[4, 12],
+		[0, 12]
+	] as const;
+	const notch = [
+		[4, 4],
+		[8, 4],
+		[8, 12],
+		[4, 12]
+	] as const;
+	const grid = TerrainGrid.fromPolygons([
+		{ id: 'u', ring },
+		{ id: 'notch', ring: notch }
+	]);
+	const result = createArchitectureSite({ kind: 'carrier', grid, levels: 2 }, 'centered', sizing);
+	if (!result.ok) throw new Error(result.message);
+	const { cells, nodes, edges } = result.value.lattice;
+	const joints = new Map(nodes.map((node) => [node.id, node.position]));
+	for (const bay of cells.filter(({ planCellId }) => planCellId === 'u')) {
+		const id = `${bay.id}/center`;
+		const [x, y] = required(joints.get(id), 'concave bay hub');
+		const hub: Vec2 = [x, y];
+		expect(isPointInsideSimpleRing(hub, ring)).toBe(true);
+		expect(isPointInsideSimpleRing(hub, notch)).toBe(false);
+		const braces = edges.filter(({ from, to }) => from === id || to === id);
+		expect(braces.length).toBeGreaterThanOrEqual(6);
+		for (const { from, to } of braces) {
+			const [u, v] = required(joints.get(from === id ? to : from), 'brace corner');
+			const end: Vec2 = [u, v];
+			expect(isSegmentMidpointInsideSimpleRing(hub, end, ring)).toBe(true);
+			for (const [i, a] of ring.entries()) {
+				const b = ring[(i + 1) % ring.length];
+				expect(isSegmentIntersection(hub, hub, a, b)).toBe(false);
+				if ((u === a[0] && v === a[1]) || (u === b[0] && v === b[1])) continue;
+				expect(isSegmentIntersection(hub, end, a, b)).toBe(false);
+			}
+		}
+	}
+});
 
 const newPlans = planGridChoices.filter(({ id }) =>
 	['townscaper-quad', 'cartesian', 'polygon-block'].includes(id)

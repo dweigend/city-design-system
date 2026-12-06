@@ -1,5 +1,6 @@
 import { taperDefaults as config } from '../../../config/city-volume';
 import { readVertexMean, type Vec2, type Vec3 } from '../../core/geometry';
+import { readFrameHub } from './frame-plan';
 import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import { columnPlanes, levelHeight, planeIndex, requireLevelSpacing } from './foundation';
@@ -73,7 +74,8 @@ const planKey = (x: number, y: number) =>
 /** Builds the city's taper field: the full horizontal retreat in world meters of a point of the
  * city volume. Signed use scales it, 1 retreats toward the taller columns like a zoning setback and
  * −1 overhangs the lower ones. A plan corner moves along its ring; a cell centre and an edge
- * midpoint move with the mean of their corners; a cell also answers at the mean of its corners. Between two level planes the move is linear in Z.
+ * midpoint move with the mean of their corners. A prism hub moves with its defining corners.
+ * Between two level planes the move is linear in Z.
  * Throws RangeError for a point that is none of these plan addresses. */
 export function createCityTaper(
 	columns: readonly StructuralColumn[],
@@ -100,10 +102,16 @@ export function createCityTaper(
 	for (const [id, [x, y]] of topology.centres) {
 		const { corners } = required(topology.columns.get(id), 'taper column');
 		const centre = (level: number) => readVertexMean(corners.map((c) => atCorner(c.id, level)));
-		// A cell answers at its area centroid and at the mean of its corners (a prism hub).
-		const [mx, my] = readVertexMean(corners.map(({ position }) => position));
+		const positions = corners.map(({ position }): Vec2 => [position[0], position[1]]);
+		const [mx, my] = readVertexMean(positions);
 		addresses.set(planKey(x, y), centre);
 		addresses.set(planKey(mx, my), centre);
+		const hub = readFrameHub(positions);
+		if (hub) {
+			addresses.set(planKey(...hub.point), (level) =>
+				readVertexMean(hub.anchors.map((i) => atCorner(corners[i].id, level)))
+			);
+		}
 	}
 	for (const { ends } of topology.edges.values()) {
 		const [[ax, ay], [bx, by]] = ends.map(({ position }) => position);

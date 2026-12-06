@@ -1,7 +1,15 @@
 import { expect, test } from 'bun:test';
 import { distance, measurePolygon, type Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
-import { planEdges, TerrainGrid, terrainGridQuality, type TerrainGridOptions } from './index';
+import { encodeKey } from '../../core/ref';
+import {
+	planEdges,
+	readPlanCell,
+	readPlanCellRef,
+	TerrainGrid,
+	terrainGridQuality,
+	type TerrainGridOptions
+} from './index';
 
 const options = {
 	seed: 1201,
@@ -175,6 +183,34 @@ test('caller polygon vertex and edge IDs survive moving a shared corner', () => 
 		...moved,
 		0
 	]);
+});
+
+test('saved polygon cell references survive vertex edits within their namespace', () => {
+	const namespace = 'editable plan';
+	const before = TerrainGrid.fromPolygons([west, east], namespace);
+	const edited = [{ ...west, ring: [[-1, 0] as const, ...west.ring.slice(1)] }, east];
+	const after = TerrainGrid.fromPolygons(edited, namespace);
+	const other = TerrainGrid.fromPolygons(edited, 'another editable plan');
+	const withoutNamespace = TerrainGrid.fromPolygons(edited);
+
+	for (const [i, { id }] of before.cells.entries()) {
+		const saved: unknown = JSON.parse(JSON.stringify(readPlanCellRef(before, id)));
+		expect(readPlanCell(after, saved)).toEqual({ status: 'resolved', value: after.cells[i] });
+		expect(readPlanCell(other, saved)).toEqual({ status: 'different-world' });
+		expect(readPlanCell(withoutNamespace, saved)).toEqual({ status: 'different-world' });
+	}
+	const previousScope = encodeKey([
+		'terrain-polygons/1',
+		namespace,
+		...[west, east].map(({ id, ring }) => encodeKey([id, ...ring.map(encodeKey)]))
+	]);
+	const legacy = { ...readPlanCellRef(before, east.id), world: previousScope };
+	expect(readPlanCell(after, legacy)).toEqual({ status: 'resolved', value: after.cells[1] });
+	expect(readPlanCell(other, legacy)).toEqual({ status: 'different-world' });
+	const anonymous = TerrainGrid.fromPolygons([west, east]);
+	expect(readPlanCell(withoutNamespace, readPlanCellRef(anonymous, east.id))).toEqual({
+		status: 'different-world'
+	});
 });
 
 test('caller polygons allow concave rings and corner-only contact', () => {

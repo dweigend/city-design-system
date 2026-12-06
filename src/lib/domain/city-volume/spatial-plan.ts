@@ -14,7 +14,7 @@ function turn(a: Vec2, b: Vec2, c: Vec2) {
 	return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 }
 
-function touches(point: Vec2, a: Vec2, b: Vec2, c: Vec2) {
+function touches(point: Vec2, a: Vec2, b: Vec2, c: Vec2, tolerance: number) {
 	return (
 		turn(a, b, point) >= -tolerance &&
 		turn(b, c, point) >= -tolerance &&
@@ -22,7 +22,7 @@ function touches(point: Vec2, a: Vec2, b: Vec2, c: Vec2) {
 	);
 }
 
-function readEars(points: readonly Vec2[], order: number[]) {
+function readEars(points: readonly Vec2[], order: number[], tolerance: number) {
 	const ears: number[][] = [];
 	while (order.length > 3) {
 		const at = order.findIndex((b, i) => {
@@ -30,7 +30,11 @@ function readEars(points: readonly Vec2[], order: number[]) {
 			const c = order[(i + 1) % order.length];
 			if (turn(points[a], points[b], points[c]) <= tolerance) return false;
 			return order.every(
-				(p) => p === a || p === b || p === c || !touches(points[p], points[a], points[b], points[c])
+				(p) =>
+					p === a ||
+					p === b ||
+					p === c ||
+					!touches(points[p], points[a], points[b], points[c], tolerance)
 			);
 		});
 		if (at < 0) throw new RangeError('Spatial bay ring cannot be triangulated');
@@ -42,6 +46,19 @@ function readEars(points: readonly Vec2[], order: number[]) {
 		order.splice(at, 1);
 	}
 	return [...ears, order];
+}
+
+/** Returns a boundary-preserving split only when a counterclockwise ring has a reflex turn. */
+export function readConcaveTriangles(ring: readonly Vec2[]) {
+	const concave = ring.some(
+		(a, i) => turn(a, ring[(i + 1) % ring.length], ring[(i + 2) % ring.length]) < 0
+	);
+	if (concave)
+		return readEars(
+			ring,
+			ring.map((_, i) => i),
+			/* Exact arithmetic: preserve all nonzero plan turns when choosing frame triangles. */ 0
+		);
 }
 
 /** Selects convex plan parts once per column. A shared strip seam can insert a collinear
@@ -62,7 +79,7 @@ export function readPlanRings({ bottom, top }: BayRings, normalize: (p: Vec3) =>
 				points[order[(i + 2) % order.length]]
 			) > tolerance
 	);
-	if (!strict) return readEars(points, order);
+	if (!strict) return readEars(points, order, tolerance);
 	if (isFlat(bottom) && isFlat(top)) return [order];
 	return fanTriangles(order.map((i) => bottom[i])).map((triangle) =>
 		triangle.map((point) => bottom.indexOf(point))

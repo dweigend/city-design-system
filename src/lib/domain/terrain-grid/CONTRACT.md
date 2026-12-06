@@ -43,5 +43,8 @@ share the vertex ID of the corner in the smallest incident polygon ID. This ID u
 polygon ID and corner index, so moving a corner with the same incidence retains the
 vertex and edge IDs. Complete reversed edges give reciprocal neighbors. A crossing,
 overlap or partially shared edge invalidates the plan. Cells follow input order and use
-the supplied IDs. The scope includes the ordered input geometry and an optional caller
-namespace. Values are copied into a frozen grid.
+the supplied IDs. An explicit namespace is the plan's stable scope across vertex edits.
+Use a distinct namespace for each independent plan. A saved reference resolves by cell ID
+within that namespace, including references saved with the earlier geometry-bearing scope.
+Without a namespace, the ordered input geometry identifies the plan. Values are copied into
+a frozen grid.

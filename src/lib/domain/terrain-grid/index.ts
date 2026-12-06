@@ -503,6 +503,26 @@ export function readPlanCellRef(grid: TerrainGrid, cellId: string) {
 	return createWorldReference(grid.identity.scope, 'plan-cell', cellId);
 }
 
+const polygonScopeTag = 'terrain-polygons/1';
+
+function polygonReferenceScope(world: string) {
+	// Earlier named plans included their geometry after the namespace.
+	try {
+		const key: unknown = JSON.parse(world);
+		if (
+			Array.isArray(key) &&
+			key[0] === polygonScopeTag &&
+			typeof key[1] === 'string' &&
+			key.length > 2 &&
+			key.slice(2).every((atom) => typeof atom === 'string')
+		)
+			return encodeKey([polygonScopeTag, key[1]]);
+	} catch {
+		// Other worlds need not use the tuple codec.
+	}
+	return world;
+}
+
 /** Reads a cell from a serialized reference in this plan's namespace. */
 export function readPlanCell(
 	grid: TerrainGrid,
@@ -510,7 +530,9 @@ export function readPlanCell(
 ): ReferenceResolution<TerrainGridCell> {
 	const ref = readWorldReference(input);
 	if (!ref) return { status: 'invalid-reference' };
-	if (ref.world !== grid.identity.scope) return { status: 'different-world' };
+	const { variant, scope } = grid.identity;
+	if (ref.world !== scope && (variant !== 'polygons' || polygonReferenceScope(ref.world) !== scope))
+		return { status: 'different-world' };
 	if (ref.kind !== 'plan-cell') return { status: 'unsupported-kind' };
 	const value = grid.cells.find(({ id }) => id === ref.key);
 	return value ? { status: 'resolved', value } : { status: 'missing' };
@@ -525,18 +547,21 @@ export type {
  * reverse incidences define neighbors. A vertex may touch
  * another ring at a shared corner. Empty input, duplicate or empty IDs, invalid rings, crossings,
  * overlaps and partial seams throw RangeError. The result is deeply frozen and the inputs are
- * never mutated. An optional caller scope distinguishes plans with the same ordered geometry. */
-function fromPolygons(polygons: readonly TerrainGridPolygon[], scope?: string): TerrainGrid {
+ * never mutated. A caller namespace identifies an editable plan across geometry changes. */
+function fromPolygons(polygons: readonly TerrainGridPolygon[], namespace?: string): TerrainGrid {
 	const candidates = readPolygonCandidates(polygons);
 	const identity = Object.freeze({
 		variant: 'polygons' as const,
-		scope: encodeKey([
-			'terrain-polygons/1',
-			scope ?? null,
-			...candidates.map(({ id, corners }) =>
-				encodeKey([id, ...corners.map(({ xy }) => encodeKey(xy))])
-			)
-		])
+		scope:
+			namespace === undefined
+				? encodeKey([
+						polygonScopeTag,
+						null,
+						...candidates.map(({ id, corners }) =>
+							encodeKey([id, ...corners.map(({ xy }) => encodeKey(xy))])
+						)
+					])
+				: encodeKey([polygonScopeTag, namespace])
 	});
 	const datumZ = /* Exact arithmetic: elevation of the XY plane. */ 0;
 	return toTerrainGrid(

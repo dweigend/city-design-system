@@ -1,5 +1,5 @@
 import type { StructuralColumn } from './columns';
-import { readVertexMean, type Vec3 } from '../../core/geometry';
+import type { Vec2, Vec3 } from '../../core/geometry';
 import { encodePair } from '../../core/ref';
 import {
 	bayAddresses,
@@ -9,6 +9,8 @@ import {
 	type LatticePoint
 } from './bay-addresses';
 import { cornerReader } from './foundation';
+import { readFrameHub } from './frame-plan';
+import { readConcaveTriangles } from './spatial-plan';
 import { capHeight, fanTriangles, hasCollapsedDiagonal, prismParts } from './foundation-prism';
 import { cleanFaces, closeSolid, prismFaces, type LatticeSolid } from './solid';
 
@@ -58,13 +60,10 @@ function hubCapHeight(ring: readonly Node[], x: number, y: number) {
 	return ring.every(({ position }) => position[2] === z) ? z : capHeight(ring, x, y);
 }
 
-function centered(level: Level, connect: Connect) {
+function centered(level: Level, connect: Connect, plan: ReturnType<typeof readFrameHub>) {
 	box(level, connect);
-	const corners = [...level.bottom, ...level.top];
-	const [x, y] = readVertexMean(
-		level.bottom.map(({ position }) => position),
-		'before-sum'
-	);
+	if (!plan) return;
+	const [x, y] = plan.point;
 	const bottom = hubCapHeight(level.bottom, x, y);
 	const top = hubCapHeight(level.top, x, y);
 	if (bottom === undefined || top === undefined) return;
@@ -81,12 +80,31 @@ function centered(level: Level, connect: Connect) {
 		position: Object.freeze(position),
 		...(z === level.groundAtHub && { groundContact: true as const })
 	});
-	for (const corner of corners) connect(hub, corner);
+	for (const i of plan.braces) connect(hub, level.bottom[i]);
+	for (const i of plan.braces) connect(hub, level.top[i]);
 }
 
-function tetrahedral(level: Level, connect: Connect) {
+function tetrahedral(
+	level: Level,
+	connect: Connect,
+	triangles: ReturnType<typeof readConcaveTriangles>
+) {
 	braced(level, connect);
 	const { bottom, top } = level;
+	if (triangles) {
+		for (const triangle of triangles) {
+			for (const [i, a] of triangle.entries()) {
+				const b = triangle[(i + 1) % triangle.length];
+				const span = Math.abs(a - b);
+				if (span === 1 || span === bottom.length - 1) continue;
+				const [from, to] = bottom[a].id < bottom[b].id ? [a, b] : [b, a];
+				connect(bottom[from], bottom[to]);
+				connect(top[from], top[to]);
+				connect(bottom[from], top[to]);
+			}
+		}
+		return;
+	}
 	// A fan from the least-addressed corner fixes both copies of every horizontal face.
 	const origin = bottom.reduce((least, node, i) => (node.id < bottom[least].id ? i : least), 0);
 	for (let offset = 2; offset < bottom.length - 1; offset++) {
@@ -98,15 +116,21 @@ function tetrahedral(level: Level, connect: Connect) {
 	}
 }
 
-const frames = {
-	box,
-	braced,
-	centered,
-	tetrahedral
-};
+const frames = { box, braced, centered, tetrahedral };
 
 export type PrismVariant = keyof typeof frames;
 export const prismVariants = Object.freeze(Object.keys(frames) as PrismVariant[]);
+
+function columnMembers(variant: PrismVariant, bottom: readonly Node[]) {
+	if (variant === 'box' || variant === 'braced') return frames[variant];
+	const ring = bottom.map(({ position: [x, y] }): Vec2 => [x, y]);
+	if (variant === 'centered') {
+		const hub = readFrameHub(ring);
+		return (bay: Level, connect: Connect) => centered(bay, connect, hub);
+	}
+	const triangles = readConcaveTriangles(ring);
+	return (bay: Level, connect: Connect) => tetrahedral(bay, connect, triangles);
+}
 
 export function createFrame(
 	columns: readonly StructuralColumn[],
@@ -114,7 +138,7 @@ export function createFrame(
 	variant: PrismVariant,
 	levelHeightM: number
 ): CityLattice {
-	const addMembers = frames[variant];
+	let addMembers = box;
 	const nodes = new Map<string, Node>();
 	const edges = new Map<string, Edge>();
 	const solids: LatticeSolid[] = [];
@@ -127,6 +151,7 @@ export function createFrame(
 		if (!edges.has(id)) edges.set(id, Object.freeze({ id, from, to }));
 	}
 	let triangulate = false;
+
 	const addresses = bayAddresses(
 		columns,
 		datumZ,
@@ -134,7 +159,10 @@ export function createFrame(
 		levelHeightM,
 		(bay, first) => {
 			const { id, bottom, top } = bay;
-			if (first) triangulate = hasCollapsedDiagonal(bottom, top);
+			if (first) {
+				triangulate = hasCollapsedDiagonal(bottom, top);
+				addMembers = columnMembers(variant, bottom);
+			}
 			addMembers(bay, connect);
 			if (!triangulate) {
 				solids.push(closeSolid(id, id, cleanFaces(prismFaces(bottom, top))));

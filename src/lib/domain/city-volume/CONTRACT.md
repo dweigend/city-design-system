@@ -10,7 +10,9 @@ Assigns district identity, density and levels to an immutable plan, then builds 
   `densityRegionId` identifies one connected patch of a single density for display.
 - Ground joints sit at the terrain corners. Above ground, every joint on an upright lies
   on a shared level plane. Body-centered hubs use the triangulated bay caps and sampled
-  ground at their own horizontal position. If those bounds leave no room, the bay has no hub.
+  ground at their own horizontal position. A concave bay uses a strictly interior hub, with
+  a triangle centroid as a fallback, and braces to the corners it can reach within its plan.
+  If the vertical bounds leave no room, the bay has no hub.
 - A joint clamped to terrain carries `groundContact: true`. The flag does not enter its address.
 - A column roof has the assigned number of levels above the plane at or above the highest
   corner. Structural columns can come from the district profile or from a supplied level and kind
