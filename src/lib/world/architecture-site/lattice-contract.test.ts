@@ -394,6 +394,32 @@ test('the tetrahedral diagonal stays inside an almost collinear concave quad', (
 		expect(isSegmentMidpointInsideSimpleRing(ring[a], ring[b], ring)).toBe(true);
 });
 
+test('a centered concave bay respects groundAtHub when its hub sits at the sampled center', () => {
+	const ring = [
+		[0, 0],
+		[12, 0],
+		[12, 12],
+		[8, 10],
+		[0, 12]
+	] as const;
+	const base = TerrainGrid.fromPolygons([{ id: 'pentagon', ring }]);
+	const grid = {
+		...base,
+		cells: base.cells.map((cell) => ({ ...cell, centerHeight: 4 }))
+	};
+	const result = createArchitectureSite(
+		{ kind: 'carrier', grid, levels: 3 },
+		'centered',
+		concaveSizing
+	);
+	if (!result.ok) throw new Error(result.message);
+	const hubs = result.value.lattice.nodes.filter(
+		({ id }) => id.endsWith('/center') || id.endsWith('/ground-center')
+	);
+	expect(hubs.length).toBeGreaterThan(0);
+	for (const hub of hubs) expect(hub.position[2]).toBeGreaterThanOrEqual(4);
+});
+
 const newPlans = planGridChoices.filter(({ id }) =>
 	['townscaper-quad', 'cartesian', 'polygon-block'].includes(id)
 );

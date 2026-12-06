@@ -2,11 +2,10 @@ import {
 	isPointInsideSimpleRing,
 	isSegmentIntersection,
 	isSegmentMidpointInsideSimpleRing,
-	readOrientation2D,
 	readVertexMean,
 	type Vec2
 } from '../../core/geometry';
-import { readConcaveTriangles, type PlanTriangle } from './spatial-plan';
+import { isProperSegmentCrossing, readConcaveTriangles, type PlanTriangle } from './spatial-plan';
 
 function onBoundary(point: Vec2, ring: readonly Vec2[]) {
 	return ring.some((a, i) => isSegmentIntersection(point, point, a, ring[(i + 1) % ring.length]));
@@ -20,11 +19,7 @@ export function isMemberInsidePlan(a: Vec2, b: Vec2, ring: readonly Vec2[]) {
 	const cuts = [a, b];
 	for (const [i, p] of ring.entries()) {
 		const q = ring[(i + 1) % ring.length];
-		if (
-			readOrientation2D(a, b, p) * readOrientation2D(a, b, q) < 0 &&
-			readOrientation2D(p, q, a) * readOrientation2D(p, q, b) < 0
-		)
-			return false;
+		if (isProperSegmentCrossing(a, b, p, q)) return false;
 		if (isSegmentIntersection(p, p, a, b)) cuts.push(p);
 	}
 	const axis = a[0] !== b[0] ? 0 : 1;

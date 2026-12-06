@@ -1,4 +1,5 @@
-import { readOrientation2D, type Vec2 } from '../../core/geometry';
+import type { Vec2 } from '../../core/geometry';
+import { isProperSegmentCrossing } from './spatial-plan';
 import { encodePair } from '../../core/ref';
 import { cityVolumeConfig } from '../../../config/city-volume';
 import { required } from '../../core/invariant';
@@ -160,11 +161,7 @@ const cellSolids: Record<string, (context: Context, column: StructuralColumn) =>
 
 function crossesSharedSide(a: Joint, b: Joint, d: Joint, e: Joint) {
 	const xy = ({ position: [x, y] }: Joint): Vec2 => [x, y];
-	const [start, end] = [xy(d), xy(e)];
-	return (
-		readOrientation2D(start, end, xy(a)) * readOrientation2D(start, end, xy(b)) < 0 &&
-		readOrientation2D(xy(a), xy(b), start) * readOrientation2D(xy(a), xy(b), end) < 0
-	);
+	return isProperSegmentCrossing(xy(d), xy(e), xy(a), xy(b));
 }
 
 /** Between plan and dual planes, every inner plan edge spans a tetrahedron to its two centres. */

@@ -142,9 +142,16 @@ function columnMembers(
 	if (variant === 'box' || variant === 'braced') return frames[variant];
 	if (variant === 'centered') {
 		const hub = readFrameHub(ring, triangles);
-		const ground =
+		const triangulatedGround =
 			triangles && hub
 				? required(hubCapHeight(first.bottom, hub.point, triangles), 'concave hub ground height')
+				: undefined;
+		const atSampledCenter = hub !== undefined && hub.anchors.length === ring.length;
+		const ground =
+			triangulatedGround !== undefined
+				? atSampledCenter && first.groundAtHub !== undefined
+					? Math.max(triangulatedGround, first.groundAtHub)
+					: triangulatedGround
 				: first.groundAtHub;
 		return (bay: Level, connect: Connect) =>
 			centered(

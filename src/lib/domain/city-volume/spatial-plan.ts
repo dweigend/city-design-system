@@ -6,6 +6,14 @@ import { fanTriangles } from './foundation-prism';
 
 export type PlanTriangle = readonly [number, number, number];
 
+/** Tests whether two finite XY segments cross strictly inside both spans. */
+export function isProperSegmentCrossing(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+	return (
+		readOrientation2D(a, b, c) * readOrientation2D(a, b, d) < 0 &&
+		readOrientation2D(c, d, a) * readOrientation2D(c, d, b) < 0
+	);
+}
+
 const planPoint = ({ position: [x, y] }: LatticePoint): Vec2 => [x, y];
 const isFlat = (ring: readonly LatticePoint[]) =>
 	ring.every(({ position }) => position[2] === ring[0].position[2]);
