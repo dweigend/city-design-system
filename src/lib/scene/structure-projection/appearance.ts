@@ -44,6 +44,7 @@ export function memberAppearance(
 	return {
 		color,
 		finish: 'matte',
+		surfaceRole: 'structure',
 		flat: true,
 		stroke: {
 			color,
@@ -57,8 +58,8 @@ export function memberAppearance(
 
 /** The force and bearing slots used on the standalone frame. */
 export const markerSurfaces = {
-	'pinned-support': { color: '--ink-2', finish: 'matte', flat: true },
-	'fixed-support': { color: '--ink', finish: 'matte', flat: true },
-	load: { color: '--ink-2', finish: 'matte', flat: true },
-	reaction: { color: '--blueprint', finish: 'matte', flat: true }
+	'pinned-support': { color: '--ink-2', finish: 'matte', surfaceRole: 'structure', flat: true },
+	'fixed-support': { color: '--ink', finish: 'matte', surfaceRole: 'structure', flat: true },
+	load: { color: '--ink-2', finish: 'matte', surfaceRole: 'diagnostic', flat: true },
+	reaction: { color: '--blueprint', finish: 'matte', surfaceRole: 'diagnostic', flat: true }
 } as const satisfies Record<string, Surface>;

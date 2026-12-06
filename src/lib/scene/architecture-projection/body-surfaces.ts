@@ -9,53 +9,46 @@ const sectionStroke = {
 	hidden: /* Exact arithmetic: an occluded section line has zero opacity. */ 0
 } as const;
 
-const foundation = {
-	color: moduleSectionPalette.foundation,
+const structure = {
+	color: '--scheme-structure',
 	finish: 'matte',
-	preserveColor: true
+	surfaceRole: 'structure'
 } as const;
 
 const acrylic = {
-	color: '--model-acrylic',
 	finish: 'glass',
-	opacity: '--alpha-acrylic',
-	preserveColor: true
+	surfaceRole: 'body',
+	opacity: '--alpha-acrylic'
 } as const;
 
-const acrylicRim = { color: '--model-acrylic', finish: 'matte', preserveColor: true } as const;
-const recess = { color: '--cobalt-900', finish: 'matte', preserveColor: true } as const;
+const matte = { finish: 'matte' } as const;
+const body = { ...matte, surfaceRole: 'body' } as const;
+const accent = { ...matte, surfaceRole: 'accent' } as const;
+const ground = { ...matte, surfaceRole: 'ground', stroke: sectionStroke } as const;
+const acrylicRim = { ...body, color: '--scheme-coping' } as const;
+const recess = { ...body, color: '--scheme-recess' } as const;
 
 /** Base surfaces for architectural material slots. */
 export const bodySurfaces = {
-	module: { color: '--model-pink', finish: 'matte', preserveColor: true },
-	guest: { color: '--model-yellow', finish: 'matte', preserveColor: true },
+	module: { ...body, color: '--model-pink' },
+	guest: { ...body, color: '--scheme-guest' },
 	pocket: recess,
 	reveal: recess,
-	glazing: acrylic,
-	shell: acrylic,
+	glazing: { ...acrylic, color: '--scheme-glazing' },
+	shell: { ...acrylic, color: '--scheme-shell' },
 	coping: acrylicRim,
 	collar: acrylicRim,
-	carrier: foundation,
-	span: { color: '--model-orange', finish: 'matte', preserveColor: true },
+	carrier: structure,
+	span: { ...accent, color: '--scheme-span' },
 	// The pier and its footing read as one material (#267).
-	support: foundation,
-	gangway: { color: '--model-cork', finish: 'matte', preserveColor: true },
-	port: { color: '--model-blue', finish: 'matte', preserveColor: true },
-	plinth: { color: moduleSectionPalette.grade, finish: 'matte', stroke: sectionStroke },
-	foundation,
-	basement: { color: moduleSectionPalette.basement, finish: 'matte', preserveColor: true },
-	root: foundation,
-	'stratum-upper': {
-		color: moduleSectionPalette.upper,
-		finish: 'matte',
-		preserveColor: true,
-		stroke: sectionStroke
-	},
-	'stratum-lower': {
-		color: moduleSectionPalette.lower,
-		finish: 'matte',
-		preserveColor: true,
-		stroke: sectionStroke
-	},
+	support: structure,
+	gangway: { ...matte, color: '--cat-business', surfaceRole: 'flow', flat: true },
+	port: { ...accent, color: '--scheme-port' },
+	plinth: { ...ground, color: '--scheme-plinth' },
+	foundation: structure,
+	basement: { ...body, color: '--scheme-basement' },
+	root: structure,
+	'stratum-upper': { ...ground, color: '--scheme-stratum-upper' },
+	'stratum-lower': { ...ground, color: '--scheme-stratum-lower' },
 	tunnel: recess
 } as const satisfies Record<ArchitectureSlot, Surface>;

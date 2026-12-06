@@ -9,14 +9,15 @@ import { bodySurfaces } from './body-surfaces';
 export const moduleStudySurfaces = {
 	...bodySurfaces,
 	module: { ...bodySurfaces.module, color: '--model-white' },
-	collar: bodySurfaces.span
-} as const;
+	collar: { ...bodySurfaces.collar, color: '--scheme-collar' }
+} as const satisfies Record<ArchitectureSlot, Surface>;
 
+const diagnostic = { finish: 'matte', flat: true, surfaceRole: 'diagnostic' } as const;
 const stateSurfaces = {
-	selected: bodySurfaces.guest,
-	unsupported: { color: '--model-red', finish: 'matte', preserveColor: true },
-	ghost: { color: '--model-acrylic', finish: 'glass' },
-	rejected: { color: '--model-red', finish: 'matte', preserveColor: true }
+	selected: { ...diagnostic, color: '--scheme-selected' },
+	unsupported: { ...diagnostic, color: '--scheme-diagnostic' },
+	ghost: { color: '--model-acrylic', finish: 'glass', surfaceRole: 'body' },
+	rejected: { ...diagnostic, color: '--scheme-diagnostic' }
 } as const satisfies Record<ArchitecturePartState, Surface>;
 
 /** Paints the module study's slots, then applies interactive and diagnostic surfaces by part ID. */
@@ -33,10 +34,10 @@ export function projectModuleStudyParts(
 	);
 	return resolveSurfaces(object, assignment).map((part, index) => {
 		const state = stateById?.get(part.id);
+		const { slot } = object.parts[index];
 		const painted = state ? { id: part.id, shape: part.shape, ...stateSurfaces[state] } : part;
 		if (state === 'ghost') return { ...painted, fillAlpha: defaults.moduleGhostOpacity };
-		if (object.parts[index].slot === 'plinth')
-			return { ...painted, fillAlpha: defaults.sectionFillOpacity };
+		if (slot === 'plinth') return { ...painted, fillAlpha: defaults.sectionFillOpacity };
 		return painted;
 	});
 }

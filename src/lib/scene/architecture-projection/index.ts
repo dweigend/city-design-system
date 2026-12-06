@@ -84,6 +84,9 @@ export {
 /** Draws the spatial module frame as depth-tested strokes. */
 export { projectSpatialModuleFrame } from './module-frame';
 
+/** Assigns contrast tones to module bodies with their existing geometry and role surfaces. */
+export { paintBodyContrast } from './body-contrast';
+
 export {
 	/** Paints an external stair object in its tone. */
 	projectExternalStair,

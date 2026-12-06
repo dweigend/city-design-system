@@ -7,6 +7,7 @@ export function drawingPalette() {
 	return {
 		dark: uniform(/* Exact arithmetic: zero initially disables the palette adjustment. */ 0),
 		hull: uniform(/* Exact arithmetic: zero initially disables the palette adjustment. */ 0),
+		pencil: uniform(/* Exact arithmetic: zero keeps the Model hatch unchanged. */ 0),
 		ink: uniform(new Color())
 	};
 }

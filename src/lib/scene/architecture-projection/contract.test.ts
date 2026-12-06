@@ -38,11 +38,35 @@ test('body projection accepts a face with only its parent, slot and boundary loo
 
 	expect(drawable).toMatchObject({
 		id: '["room","guest"]',
-		color: '--model-yellow',
+		color: '--scheme-guest',
 		shape: { kind: 'mesh', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0] }
 	});
 	if (drawable.shape.kind !== 'mesh') throw new Error('Expected a projected mesh');
 	expect(drawable.shape.indices.toSorted()).toEqual([0, 1, 2]);
+});
+
+test('fixed module faces keep the model pink and walkable gangways use path pink', () => {
+	const outerM = [
+		[0, 0, 0],
+		[1, 0, 0],
+		[0, 1, 0]
+	] as const;
+	const drawables = projectBodyGeometry(
+		{
+			faces: (['module', 'gangway'] as const).map((slot) => ({
+				parent: 'room',
+				slot,
+				outerM,
+				holesM: []
+			}))
+		},
+		[]
+	);
+	expect(drawables[0]).toMatchObject({ color: '--model-pink', surfaceRole: 'body' });
+	expect(drawables[1]).toMatchObject({ color: '--cat-business', surfaceRole: 'flow' });
+	expect(moduleStudySurfaces.module.color).toBe('--model-white');
+	expect(moduleStudySurfaces.span.surfaceRole).toBe('accent');
+	expect(moduleStudySurfaces.port.surfaceRole).toBe('accent');
 });
 
 test('the module study keeps interactive states separate from material slots', () => {
@@ -72,12 +96,19 @@ test('the module study keeps interactive states separate from material slots', (
 	);
 	expect(parts.map(({ color }) => color)).toEqual([
 		'--model-white',
-		'--model-yellow',
-		'--model-red',
+		'--scheme-selected',
+		'--scheme-diagnostic',
 		'--model-acrylic',
-		'--model-red'
+		'--scheme-diagnostic'
 	]);
 	expect(parts[3]).toMatchObject({ finish: 'glass', fillAlpha: defaults.moduleGhostOpacity });
+	expect(parts.map(({ surfaceRole }) => surfaceRole)).toEqual([
+		'body',
+		'diagnostic',
+		'diagnostic',
+		'body',
+		'diagnostic'
+	]);
 });
 
 test('crown cladding projects finite indexed faces in three dimensions', () => {

@@ -12,6 +12,7 @@ function stroke(color: Surface['color'], width: number, hidden?: number): Surfac
 	return Object.freeze({
 		color,
 		finish: 'matte',
+		surfaceRole: 'flow',
 		stroke: Object.freeze({
 			color,
 			width,
@@ -26,12 +27,12 @@ const accessDeck = stroke(pink, defaults.deckStrokePx);
 export const accessSurfaces = Object.freeze({
 	deck: accessDeck,
 	stairs: accessDeck,
-	bearing: Object.freeze({ color: pink, finish: 'matte' })
+	bearing: Object.freeze({ color: pink, finish: 'matte', surfaceRole: 'flow' })
 } satisfies SurfaceAssignment);
 
 export const railSurfaces = Object.freeze({
-	bearing: Object.freeze({ color: darkBrass, finish: 'matte' }),
-	platform: Object.freeze({ color: brass, finish: 'matte' })
+	bearing: Object.freeze({ color: darkBrass, finish: 'matte', surfaceRole: 'flow' }),
+	platform: Object.freeze({ color: brass, finish: 'matte', surfaceRole: 'flow' })
 } satisfies SurfaceAssignment);
 
 export const pathSurfaces = {

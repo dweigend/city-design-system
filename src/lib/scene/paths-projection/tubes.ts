@@ -33,6 +33,7 @@ export const serviceColors = {
 const pathSurface: Surface = {
 	color: '--path',
 	finish: 'matte',
+	surfaceRole: 'flow',
 	opacity: '--alpha-solid',
 	preserveColor: true
 };

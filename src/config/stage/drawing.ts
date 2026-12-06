@@ -43,6 +43,12 @@ export const drawingSettings = defineSettings({
 		meaning: 'Default object crease stroke width',
 		rationale: 'Keeps interior edges lighter than the silhouette.'
 	},
+	stageDarkHullStrokeShare: {
+		value: 0.62,
+		unit: 'ratio',
+		meaning: 'Opacity retained by authored body strokes in dark Transparency',
+		rationale: 'Lets the flow colors stand out where several translucent hulls overlap.'
+	},
 	stageGridDepthFactor: {
 		value: -1,
 		unit: 'depth slope factor',
@@ -163,6 +169,12 @@ export const drawingSettings = defineSettings({
 		unit: 'ratio',
 		meaning: 'Maximum ink mix of shadow-side hatching',
 		rationale: 'Lets the face color show through the hatch.'
+	},
+	stageDrawingHatch: {
+		value: 0.42,
+		unit: 'ratio',
+		meaning: 'Hatch strength on walls in Drawing mode',
+		rationale: 'Makes the pencil texture legible while keeping the silhouette stronger (COLOR-5).'
 	},
 	stageBatchNormalScaleFloor: {
 		value: 1e-4,

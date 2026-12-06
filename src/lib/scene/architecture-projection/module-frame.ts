@@ -41,6 +41,7 @@ export function projectSpatialModuleFrame(
 		{
 			id: 'structure/spatial-rims',
 			color: '--ink',
+			surfaceRole: 'body',
 			width: defaults.rimStrokePx,
 			opacity: /* Exact arithmetic: fully opaque rim stroke. */ 1,
 			segments: primary
@@ -48,29 +49,32 @@ export function projectSpatialModuleFrame(
 		{
 			id: 'structure/spatial-members',
 			color: '--ink-3',
+			surfaceRole: 'structure',
 			width: defaults.memberStrokePx,
 			opacity: defaults.spatialMemberOpacity,
 			segments: secondary
 		}
 	] as const;
-	return specifications.flatMap(({ id, color, width, opacity, segments }): Drawable[] =>
-		segments.length
-			? [
-					{
-						id,
-						color,
-						finish: 'line',
-						shape: { kind: 'mesh', positions: [], indices: [] },
-						fillVisible: false,
-						strokeSegments: segments,
-						stroke: {
+	return specifications.flatMap(
+		({ id, color, surfaceRole, width, opacity, segments }): Drawable[] =>
+			segments.length
+				? [
+						{
+							id,
 							color,
-							width,
-							opacity,
-							hidden: /* Exact arithmetic: no hidden-line contribution. */ 0
+							finish: 'line',
+							surfaceRole,
+							shape: { kind: 'mesh', positions: [], indices: [] },
+							fillVisible: false,
+							strokeSegments: segments,
+							stroke: {
+								color,
+								width,
+								opacity,
+								hidden: /* Exact arithmetic: no hidden-line contribution. */ 0
+							}
 						}
-					}
-				]
-			: []
+					]
+				: []
 	);
 }

@@ -9,6 +9,8 @@ export type {
 	Surface,
 	/** Explicit lookup of surfaces by slot name. */
 	SurfaceAssignment,
+	/** Semantic treatment in Drawing and Transparency, independent of the paint token. */
+	SurfaceRole,
 	/** South-first terrain samples. */
 	TerrainField,
 	/** Horizontal offsets in local meters, x and y per fill vertex and per explicit stroke endpoint. */
@@ -72,6 +74,8 @@ export { readDrawableTriangleCount } from './triangles';
 
 /** Returns the indexed triangles of a mesh, prism or box using the stage's winding. */
 export { shapeArrays } from './geometry';
+/** Checks surface contact using their 3D bounds and the metric contact tolerance. */
+export { readSurfaceContact } from './geometry';
 
 export type {
 	/** Horizontal framing in true meters and CSS pixels. */

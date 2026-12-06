@@ -84,20 +84,89 @@ test('the palette is complete for every family, slot, tone and display, in light
 	}
 });
 
-function expectColourDistance(theme: string, a: string, b: string, fallback = false) {
+function expectColourDistance(theme: string, a: string, b: string, fallback = false, context = '') {
 	const colour = (token: string) =>
 		oklab(theme, token) ?? (fallback ? oklab(lightTheme, token) : undefined);
 	const first = colour(a);
 	const second = colour(b);
 	if (!first || !second) throw new Error(`Missing palette color ${!first ? a : b}`);
 	const distance = Math.hypot(...first.map((component, i) => component - second[i]));
-	expect(distance, `${a} vs ${b}`).toBeGreaterThanOrEqual(functionColourDistance);
+	expect(distance, `${context}${a} vs ${b}`).toBeGreaterThanOrEqual(functionColourDistance);
 }
 
 test('every model tone stays the configured distance from every flow colour in both themes', () => {
 	for (const theme of [lightTheme, dark])
 		for (const tone of modelTones)
 			for (const flow of flows) expectColourDistance(theme, `--model-${tone}`, flow);
+});
+
+const studyBodies = ['body-1', 'body-2', 'body-3', 'body-4'].map((role) => `--scheme-${role}`);
+const studyRoles = ['guest', 'span', 'port', 'shell', 'coping', 'recess', 'structure'].map(
+	(role) => `--scheme-${role}`
+);
+
+const schemes = ['workshop', 'facet', 'pastel', 'gradient', 'graphite'] as const;
+const transparencyAccents = [
+	'--scheme-span',
+	'--scheme-port',
+	'--scheme-selected',
+	'--scheme-diagnostic'
+];
+
+function studyPalette(scheme: (typeof schemes)[number], theme: string) {
+	const selector = `[data-scheme='${scheme}'] {`;
+	const paint = block(`\n${selector}`);
+	const shade = block(`[data-theme='dark']${selector}`);
+	expect(defined(shade, '--scheme-lightness-shift')).toBe(true);
+	const shift = theme ? Number(declared(shade, '--scheme-lightness-shift')) : 0;
+	const tones = paint.replaceAll(
+		/calc\(([\d.]+) \+ var\(--scheme-lightness-shift\)\)/g,
+		(_, lightness: string) => String(Number(lightness) + shift)
+	);
+	return { paint, palette: `${tones}\n${theme}` };
+}
+
+test.each(schemes)(
+	'%s has distinct module tones and keeps the global palette in both themes',
+	(scheme) => {
+		for (const theme of ['', dark]) {
+			const { paint, palette } = studyPalette(scheme, theme);
+			for (const token of [...studyBodies, ...studyRoles]) {
+				expect(defined(lightTheme, token)).toBe(true);
+				expect(defined(paint, token)).toBe(true);
+				expect(oklab(palette, token)).toBeDefined();
+			}
+			for (const token of ['--paper', '--ink', ...flows])
+				expect(oklab(palette, token)).toEqual(oklab(theme, token));
+			const bodyColors = [...studyBodies, '--scheme-guest'];
+			for (const [index, color] of bodyColors.entries())
+				for (const other of [...bodyColors.slice(index + 1), ...flows])
+					expectColourDistance(palette, color, other);
+			expectColourDistance(palette, '--scheme-span', '--scheme-port');
+		}
+	}
+);
+
+test.each(schemes)('%s Transparency accents stay separated from all five flows', (scheme) => {
+	for (const [name, theme] of [
+		['light', ''],
+		['dark', dark]
+	] as const) {
+		const { palette } = studyPalette(scheme, theme);
+		for (const token of transparencyAccents)
+			for (const flow of flows)
+				expectColourDistance(palette, token, flow, false, `${scheme} ${name} `);
+	}
+});
+
+test('stage hull and structural tones resolve in both themes', () => {
+	for (const theme of ['', dark]) {
+		const hull = oklab(theme, '--stage-hull-fill');
+		const structure = oklab(theme, '--stage-structure-fill');
+		const edge = oklab(theme, '--stage-structure-stroke');
+		if (!hull || !structure || !edge) throw new Error('Missing a stage tone');
+		expect(hull[0]).toBeGreaterThan(structure[0]);
+	}
 });
 
 test('public-space focus stays distinct from path pink, flow colors and model surfaces', () => {

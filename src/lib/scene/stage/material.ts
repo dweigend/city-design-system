@@ -57,7 +57,7 @@ export function readStagePresentation(display: Display) {
 const solid = (finish: Finish) => ({ opacity: finishes.get(finish).opacity, paper: false });
 const displayStyles = {
 	solid,
-	pencil: solid,
+	pencil: (finish: Finish) => ({ ...solid(finish), paper: true }),
 	ghost: (finish: Finish, hull: number) => ({ opacity: finish === 'line' ? 0 : hull, paper: true })
 };
 
@@ -149,9 +149,15 @@ export function pencilFill(
 			.mul(palette.hull.oneMinus()),
 		mix(pressure, grain.top, palette.hull)
 	);
-	const hatching = objectHatching.mul(
-		shadow.select(hatch, /* Exact arithmetic: zero omits hatching on lit faces. */ 0)
+	const drawingHatch = roof.select(
+		/* Exact arithmetic: zero omits the drawing hatch from roofs. */ 0,
+		palette.pencil.mul(defaults.stageDrawingHatch)
 	);
+	const shadeHatch = shadow.select(
+		hatch,
+		/* Exact arithmetic: zero omits the authored hatch on lit faces. */ 0
+	);
+	const hatching = objectHatching.mul(shadeHatch.max(drawingHatch));
 	return mix(fill, palette.ink, hatching.mul(defaults.stageHatchInkShare));
 }
 

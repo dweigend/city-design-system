@@ -7,10 +7,14 @@ import type { PlaceableObject, Shape } from '../../core/object';
  * darkens what lies below it without stacking. */
 export type Finish = 'matte' | 'gloss' | 'glass' | 'line' | 'terrain' | 'shadow';
 
+/** A surface's semantic treatment in Drawing and Transparency. */
+export type SurfaceRole = 'body' | 'structure' | 'flow' | 'accent' | 'diagnostic' | 'ground';
+
 /** One CSS color token and finish for a slot. Flat fills retain the token color on all faces. */
 export type Surface = Readonly<{
 	color: `--${string}`;
 	finish: Finish;
+	surfaceRole?: SurfaceRole;
 	flat?: boolean;
 	/** Keeps the authored fill color when the display applies its paper veil. */
 	preserveColor?: boolean;
@@ -185,6 +189,7 @@ export const planOverlaySurfaces = Object.freeze({
 	crossings: {
 		color: '--path',
 		finish: 'matte',
+		surfaceRole: 'flow',
 		stroke: {
 			color: '--path',
 			width: defaults.cityCrossingStrokePx,
@@ -194,6 +199,7 @@ export const planOverlaySurfaces = Object.freeze({
 	lanes: {
 		color: '--path-plan',
 		finish: 'matte',
+		surfaceRole: 'flow',
 		flat: true,
 		stroke: {
 			color: '--path',

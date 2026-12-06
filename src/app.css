@@ -306,6 +306,31 @@
 	--model-section-edge: var(--ink-3);
 	--model-lawn: oklch(from var(--leaf-200) l calc(c * 0.45) h);
 	--model-canopy: oklch(from var(--leaf-500) l calc(c * 0.45) h);
+	/* Architecture study paints, layered over the default model palette. */
+	--scheme-body-1: var(--model-white);
+	--scheme-body-2: var(--model-pink);
+	--scheme-body-3: var(--model-cork);
+	--scheme-body-4: var(--model-blue);
+	--scheme-guest: var(--model-yellow);
+	--scheme-span: var(--model-orange);
+	--scheme-port: var(--model-blue);
+	--scheme-shell: var(--model-acrylic);
+	--scheme-coping: var(--model-acrylic);
+	--scheme-recess: var(--cobalt-900);
+	--scheme-structure: var(--model-section-pad);
+	--scheme-glazing: var(--scheme-shell);
+	--scheme-collar: var(--scheme-span);
+	--scheme-selected: var(--model-yellow);
+	--scheme-diagnostic: var(--model-red);
+	--scheme-plinth: var(--model-section-grade);
+	--scheme-basement: var(--model-section-room);
+	--scheme-stratum-upper: var(--model-section-upper);
+	--scheme-stratum-lower: var(--model-section-lower);
+	--scheme-lightness-shift: 0;
+	--stage-drawing-fill: var(--neutral-50);
+	--stage-hull-fill: var(--neutral-150);
+	--stage-structure-fill: var(--neutral-800);
+	--stage-structure-stroke: var(--neutral-900);
 	/* Test-house lab (#186): direct colours for the route-local evolution lab */
 	--lab-white: #f4f3f0;
 	--lab-paper: #ecebe7;
@@ -567,11 +592,107 @@
 	--model-section-edge: var(--neutral-150);
 	--model-lawn: oklch(from var(--leaf-500) l calc(c * 0.45) h);
 	--model-canopy: oklch(from var(--leaf-700) l calc(c * 0.45) h);
+	--stage-drawing-fill: var(--neutral-400);
+	--stage-hull-fill: var(--neutral-300);
+	--stage-structure-fill: var(--neutral-700);
+	--stage-structure-stroke: var(--neutral-400);
 	--step-1: calc(l + (0.25 - l) * 1) calc(c * 0.3) h;
 	--step-2: calc(l + (0.25 - l) * 0.7) calc(c * 0.5) h;
 	--step-3: calc(l + (0.25 - l) * 0.38) calc(c * 0.8) h;
 	--step-5: calc(l + (0.96 - l) * 0.55) calc(c * 0.55) h;
 	color-scheme: dark;
+}
+
+/* The study shares each scheme’s pigments across themes and shifts their lightness for dark paper. */
+
+[data-scheme='workshop'] {
+	--scheme-body-1: oklch(calc(0.92 + var(--scheme-lightness-shift)) 0.018 85);
+	--scheme-body-2: oklch(calc(0.68 + var(--scheme-lightness-shift)) 0.024 245);
+	--scheme-body-3: oklch(calc(0.6 + var(--scheme-lightness-shift)) 0.085 68);
+	--scheme-body-4: oklch(calc(0.53 + var(--scheme-lightness-shift)) 0.115 253);
+	--scheme-guest: oklch(calc(0.9 + var(--scheme-lightness-shift)) 0.12 86);
+	--scheme-span: oklch(calc(0.62 + var(--scheme-lightness-shift)) 0.144 51);
+	--scheme-port: oklch(calc(0.62 + var(--scheme-lightness-shift)) 0.155 249);
+	--scheme-shell: oklch(calc(0.94 + var(--scheme-lightness-shift)) 0.02 219);
+	--scheme-coping: oklch(calc(0.84 + var(--scheme-lightness-shift)) 0.046 228);
+	--scheme-recess: oklch(calc(0.38 + var(--scheme-lightness-shift)) 0.045 239);
+	--scheme-structure: oklch(calc(0.34 + var(--scheme-lightness-shift)) 0.015 77);
+}
+
+[data-theme='dark'][data-scheme='workshop'] {
+	--scheme-lightness-shift: -0.035;
+}
+
+[data-scheme='facet'] {
+	--scheme-body-1: oklch(calc(0.61 + var(--scheme-lightness-shift)) 0.105 67);
+	--scheme-body-2: oklch(calc(0.9 + var(--scheme-lightness-shift)) 0.114 93);
+	--scheme-body-3: oklch(calc(0.46 + var(--scheme-lightness-shift)) 0.1 316);
+	--scheme-body-4: oklch(calc(0.69 + var(--scheme-lightness-shift)) 0.12 330);
+	--scheme-guest: oklch(calc(0.81 + var(--scheme-lightness-shift)) 0.085 83);
+	--scheme-span: oklch(calc(0.59 + var(--scheme-lightness-shift)) 0.15 345);
+	--scheme-port: oklch(calc(0.51 + var(--scheme-lightness-shift)) 0.127 292);
+	--scheme-shell: oklch(calc(0.89 + var(--scheme-lightness-shift)) 0.033 328);
+	--scheme-coping: oklch(calc(0.78 + var(--scheme-lightness-shift)) 0.065 310);
+	--scheme-recess: oklch(calc(0.38 + var(--scheme-lightness-shift)) 0.057 315);
+	--scheme-structure: oklch(calc(0.33 + var(--scheme-lightness-shift)) 0.015 77);
+}
+
+[data-theme='dark'][data-scheme='facet'] {
+	--scheme-lightness-shift: -0.025;
+}
+
+[data-scheme='pastel'] {
+	--scheme-body-1: oklch(calc(0.88 + var(--scheme-lightness-shift)) 0.064 10);
+	--scheme-body-2: oklch(calc(0.43 + var(--scheme-lightness-shift)) 0.078 264);
+	--scheme-body-3: oklch(calc(0.77 + var(--scheme-lightness-shift)) 0.075 164);
+	--scheme-body-4: oklch(calc(0.95 + var(--scheme-lightness-shift)) 0.078 95);
+	--scheme-guest: oklch(calc(0.63 + var(--scheme-lightness-shift)) 0.105 91);
+	--scheme-span: oklch(calc(0.69 + var(--scheme-lightness-shift)) 0.124 28);
+	--scheme-port: oklch(calc(0.63 + var(--scheme-lightness-shift)) 0.12 260);
+	--scheme-shell: oklch(calc(0.92 + var(--scheme-lightness-shift)) 0.026 174);
+	--scheme-coping: oklch(calc(0.81 + var(--scheme-lightness-shift)) 0.044 183);
+	--scheme-recess: oklch(calc(0.37 + var(--scheme-lightness-shift)) 0.065 263);
+	--scheme-structure: oklch(calc(0.32 + var(--scheme-lightness-shift)) 0.013 77);
+}
+
+[data-theme='dark'][data-scheme='pastel'] {
+	--scheme-lightness-shift: -0.03;
+}
+
+[data-scheme='gradient'] {
+	--scheme-body-1: oklch(calc(0.48 + var(--scheme-lightness-shift)) 0.095 257);
+	--scheme-body-2: oklch(calc(0.63 + var(--scheme-lightness-shift)) 0.095 249);
+	--scheme-body-3: oklch(calc(0.73 + var(--scheme-lightness-shift)) 0.072 305);
+	--scheme-body-4: oklch(calc(0.88 + var(--scheme-lightness-shift)) 0.075 4);
+	--scheme-guest: oklch(calc(0.81 + var(--scheme-lightness-shift)) 0.104 60);
+	--scheme-span: oklch(calc(0.605 + var(--scheme-lightness-shift)) 0.14 350);
+	--scheme-port: oklch(calc(0.57 + var(--scheme-lightness-shift)) 0.153 264);
+	--scheme-shell: oklch(calc(0.93 + var(--scheme-lightness-shift)) 0.024 235);
+	--scheme-coping: oklch(calc(0.85 + var(--scheme-lightness-shift)) 0.039 227);
+	--scheme-recess: oklch(calc(0.36 + var(--scheme-lightness-shift)) 0.059 260);
+	--scheme-structure: oklch(calc(0.32 + var(--scheme-lightness-shift)) 0.014 77);
+}
+
+[data-theme='dark'][data-scheme='gradient'] {
+	--scheme-lightness-shift: 0.015;
+}
+
+[data-scheme='graphite'] {
+	--scheme-body-1: oklch(calc(0.96 + var(--scheme-lightness-shift)) 0.02 83);
+	--scheme-body-2: oklch(calc(0.84 + var(--scheme-lightness-shift)) 0.025 72);
+	--scheme-body-3: oklch(calc(0.7 + var(--scheme-lightness-shift)) 0.022 78);
+	--scheme-body-4: oklch(calc(0.52 + var(--scheme-lightness-shift)) 0.02 74);
+	--scheme-guest: oklch(calc(0.84 + var(--scheme-lightness-shift)) 0.11 75);
+	--scheme-span: oklch(calc(0.64 + var(--scheme-lightness-shift)) 0.152 26);
+	--scheme-port: oklch(calc(0.55 + var(--scheme-lightness-shift)) 0.14 255);
+	--scheme-shell: oklch(calc(0.91 + var(--scheme-lightness-shift)) 0.012 222);
+	--scheme-coping: oklch(calc(0.78 + var(--scheme-lightness-shift)) 0.021 222);
+	--scheme-recess: oklch(calc(0.39 + var(--scheme-lightness-shift)) 0.014 72);
+	--scheme-structure: oklch(calc(0.3 + var(--scheme-lightness-shift)) 0.013 77);
+}
+
+[data-theme='dark'][data-scheme='graphite'] {
+	--scheme-lightness-shift: -0.035;
 }
 /* prettier-ignore */
 @layer interface {

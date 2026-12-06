@@ -1,6 +1,13 @@
 import { defineSettings, settingValues } from '../setting';
 
 export const settings = defineSettings({
+	bodyContactToleranceM: {
+		value: 0.95,
+		unit: 'm',
+		meaning: 'Largest unobstructed 3D gap counted as neighbor adjacency between module body bounds',
+		rationale:
+			'Bridges paired cell-setback gaps (~0.70 m across neighboring occupied cells) regardless of bay width while rejecting gaps blocked by an intervening body or spanning an empty bay.'
+	},
 	districtEnvelopeStrokePx: {
 		value: 0.9,
 		unit: 'CSS px',

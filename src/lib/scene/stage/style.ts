@@ -1,11 +1,125 @@
 import { defaults } from '../../../config/stage';
 import { Color, type Scene } from 'three/webgpu';
-import type { Display, Drawable } from '../surface';
+import type { Display, Drawable, Surface, SurfaceRole } from '../surface';
 import type { createContent } from './content';
 import { verticalTransform } from './dissection';
 import type { strokeMaterials } from './edges';
 import { readColors, readDisplay, readStagePresentation } from './material';
 import type { drawingPalette } from './tone';
+
+type FillTone = 'authored' | 'drawing' | 'structure' | 'hull' | 'veil';
+type Treatment = 'pencil' | 'ghost';
+
+const authored = { pencil: 'authored', ghost: 'authored' } as const;
+const surfaceTones = {
+	body: { pencil: 'drawing', ghost: 'hull' },
+	structure: { pencil: 'structure', ghost: 'structure' },
+	flow: authored,
+	accent: authored,
+	diagnostic: authored,
+	ground: { pencil: 'drawing', ghost: 'veil' }
+} as const satisfies Record<SurfaceRole, Record<Treatment, FillTone>>;
+
+function readSurfaceTone(
+	{ finish, preserveColor, surfaceRole }: Surface,
+	treatment: Treatment
+): FillTone {
+	if (surfaceRole) return surfaceTones[surfaceRole][treatment];
+	if (preserveColor) return 'authored';
+	if (finish === 'terrain') return treatment === 'ghost' ? 'veil' : 'authored';
+	return surfaceTones.body[treatment];
+}
+
+/** Resolves the fill treatment before visibility, author opacity and stage shading. */
+export function readSurfacePresentation(display: Display, hull: number) {
+	const { treatment } = readStagePresentation(display);
+	const model = readDisplay('normal');
+	return (surface: Surface): { opacity: number; tone: FillTone } => {
+		const { finish, preserveColor, surfaceRole } = surface;
+		const opacity = model(finish, hull).opacity;
+		if (treatment === 'solid' || finish === 'line' || finish === 'shadow')
+			return { opacity, tone: 'authored' };
+		const tone = readSurfaceTone(surface, treatment);
+		const veiled =
+			treatment === 'ghost' && (isPaper(tone) || (surfaceRole === undefined && preserveColor));
+		return { opacity: veiled ? hull : opacity, tone };
+	};
+}
+
+function isPaper(tone: FillTone) {
+	return tone === 'drawing' || tone === 'hull' || tone === 'veil';
+}
+
+function readFillOpacity(
+	drawable: Drawable,
+	hasFill: boolean,
+	visible: boolean,
+	usePaper: boolean,
+	opacity: number,
+	css: CSSStyleDeclaration
+) {
+	if (!visible || !hasFill || drawable.fillVisible === false) return 0;
+	if (drawable.finish === 'shadow') return 1;
+	const alpha =
+		!usePaper && drawable.opacity
+			? Number(css.getPropertyValue(drawable.opacity) || opacity)
+			: opacity;
+	return (drawable.fillAlpha ?? 1) * alpha;
+}
+
+function paintFill(
+	tint: Color,
+	drawable: Drawable,
+	tone: FillTone,
+	color: ReturnType<typeof readColors>,
+	dark: boolean
+) {
+	switch (tone) {
+		case 'drawing':
+			return tint.copy(color('--stage-drawing-fill'));
+		case 'structure':
+			return tint.copy(color('--stage-structure-fill'));
+		case 'hull':
+			return tint.copy(color('--stage-hull-fill'));
+		case 'veil':
+			return tint
+				.copy(color('--paper'))
+				.lerp(color('--ink'), defaults.stagePaperTintInkShare[Number(dark)]);
+		case 'authored':
+			if (drawable.finish === 'shadow')
+				return tint.copy(color('--paper')).lerp(color(drawable.color), drawable.fillAlpha ?? 1);
+			tint.copy(color(drawable.color));
+			if (drawable.colorMix) tint.lerp(color(drawable.colorMix.token), drawable.colorMix.amount);
+			return tint;
+	}
+}
+
+function readStrokeColor(
+	drawable: Drawable,
+	tone: FillTone,
+	ink: Color,
+	color: ReturnType<typeof readColors>
+) {
+	if (tone === 'structure') return color('--stage-structure-stroke');
+	if (isPaper(tone) && (drawable.stroke || drawable.strokeSegments)) return ink;
+	return color(drawable.stroke?.color ?? drawable.color);
+}
+
+/** Keeps the dark Transparency hull linework subordinate to structure and flow strokes. */
+export function readStrokeOpacity(drawable: Drawable, display: Display, dark: boolean) {
+	if (drawable.visible === false) return 0;
+	const opacity = drawable.stroke?.opacity ?? 1;
+	const body =
+		drawable.surfaceRole === 'body' ||
+		(drawable.surfaceRole === undefined && !drawable.preserveColor);
+	return dark && display === 'transparency' && body
+		? opacity * defaults.stageDarkHullStrokeShare
+		: opacity;
+}
+
+function hasVeil(drawable: Drawable, opacity: number) {
+	return opacity > 0 && opacity < 1 && drawable.occlude === true;
+}
 
 export function createStyle(
 	canvas: HTMLCanvasElement,
@@ -34,7 +148,8 @@ export function createStyle(
 		const color = colors;
 		const paper = color('--paper');
 		const hull = Number(css.getPropertyValue('--alpha-hull'));
-		const ink = color('--ink-2');
+		const treatment = readStagePresentation(display).treatment;
+		const ink = color(treatment === 'pencil' ? '--ink' : '--ink-2');
 		if (changed) {
 			scene.background = paper;
 			palette.ink.value.copy(ink);
@@ -44,43 +159,29 @@ export function createStyle(
 				strokes.crease.color.lerp(paper, defaults.stageLandscapeCreasePaperShare[Number(dark)]);
 			strokes.ground.color.copy(paper).lerp(ink, defaults.stageGroundInkShare);
 			palette.dark.value = Number(dark);
-			palette.hull.value = Number(readStagePresentation(display).treatment === 'ghost');
+			palette.hull.value = Number(treatment === 'ghost');
+			palette.pencil.value = Number(treatment === 'pencil');
 		}
 		content.ground?.shadow.material.color
 			.copy(paper)
 			.lerp(ink, defaults.stageGroundShadowInkShare[Number(dark)]);
-		const style = readDisplay(display);
+		const style = readSurfacePresentation(display, hull);
 		content.update((drawable: Drawable, hasFill) => {
-			const shade = drawable.finish === 'shadow';
-			const { opacity: displayOpacity, paper: paperDisplay } = style(drawable.finish, hull);
-			const usePaper = paperDisplay && !drawable.preserveColor && !shade;
-			const alpha = shade
-				? 1
-				: (drawable.fillAlpha ?? 1) *
-					(!usePaper && drawable.opacity
-						? Number(css.getPropertyValue(drawable.opacity) || displayOpacity)
-						: displayOpacity);
+			const { opacity: displayOpacity, tone } = style(drawable);
+			const usePaper = isPaper(tone);
 			const visible = drawable.visible !== false;
-			const opacity = visible && hasFill && drawable.fillVisible !== false ? alpha : 0;
-			if (shade) tint.copy(paper).lerp(color(drawable.color), drawable.fillAlpha ?? 1);
-			else if (usePaper)
-				tint.copy(paper).lerp(color('--ink'), defaults.stagePaperTintInkShare[Number(dark)]);
-			else {
-				tint.copy(color(drawable.color));
-				if (drawable.colorMix) tint.lerp(color(drawable.colorMix.token), drawable.colorMix.amount);
-			}
+			const opacity = readFillOpacity(drawable, hasFill, visible, usePaper, displayOpacity, css);
 			const stroke = drawable.stroke;
 			return {
-				color: tint,
-				strokeColor:
-					usePaper && drawable.strokeSegments ? ink : color(stroke?.color ?? drawable.color),
+				color: paintFill(tint, drawable, tone, color, dark),
+				strokeColor: readStrokeColor(drawable, tone, ink, color),
 				opacity,
-				strokeOpacity: visible ? (stroke?.opacity ?? 1) : 0,
+				strokeOpacity: readStrokeOpacity(drawable, display, dark),
 				width: stroke?.width ?? 1,
 				hidden: stroke?.hidden ?? 0,
 				recede: stroke?.recede ?? 0,
 				visible,
-				veil: opacity > 0 && opacity < 1 && drawable.occlude === true,
+				veil: hasVeil(drawable, opacity),
 				...verticalTransform(drawable.vertical)
 			};
 		}, changed);

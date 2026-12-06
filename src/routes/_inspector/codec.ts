@@ -25,7 +25,7 @@ import {
 	type Reader
 } from './readers';
 import type { View } from '$lib/scene/stage';
-import type { Finish } from '$lib/scene/surface';
+import type { Finish, SurfaceRole } from '$lib/scene/surface';
 import type { KpiReading } from '$lib/ui/inspector';
 import { defaults } from '../../config/inspector';
 import type { Frame, FrameDrawable, PresetOutput } from './types';
@@ -54,6 +54,14 @@ const finish = oneOf<Finish>({
 	line: true,
 	terrain: true,
 	shadow: true
+});
+const surfaceRole = oneOf<SurfaceRole>({
+	body: true,
+	structure: true,
+	flow: true,
+	accent: true,
+	diagnostic: true,
+	ground: true
 });
 
 function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Reader<WireDrawable> {
@@ -87,6 +95,7 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 		shape: (value, path) => readShape(value, path, registry, budget),
 		color,
 		finish,
+		surfaceRole: optional(surfaceRole),
 		flat: optional(bool),
 		preserveColor: optional(bool),
 		opacity: optional(opacity),
