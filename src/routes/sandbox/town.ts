@@ -132,33 +132,73 @@ export function restoreTownSandbox(open: ReturnType<typeof createTownSandbox>, j
 		throw new SandboxDataError('Invalid saved valley recipe');
 	const request = selected.dimensioned;
 	const site = createCitySite(undefined, { seed: selected.seed, relief, sinuosity, runoff });
-	const layout = readCityGrid(
-		site,
-		request?.sizeM ?? citySiteParams.citySize.default,
-		selected.variant,
-		selected.seed
-	);
-	const profile = request && { height: request.height, complexity: request.complexity };
-	const columns = new Map(
-		readCityColumns(layout.grid, readCityDistricts(site, layout, selected.seed, profile)).map(
-			(column) => [column.planCellId, column]
-		)
-	);
+	const built: { layout?: CityGrid } = {};
 	const { snapshot, document } = readDispatchedSandbox(json, () => {
-		if (!request) return createSandboxWorld(site, layout, columns);
-		const next = createDimensionedSandboxWorld(site, layout, columns, {
-			...profile,
-			houseRecipe: request.programmed ? townHouseRecipe(site.recipe) : undefined
-		});
+		if (!request) {
+			const found = readSavedSizeWorld(site, selected);
+			built.layout = found.layout;
+			return found.world;
+		}
+		const layout = readCityGrid(site, request.sizeM, selected.variant, selected.seed);
+		built.layout = layout;
+		const profile = { height: request.height, complexity: request.complexity };
+		const next = createDimensionedSandboxWorld(
+			site,
+			layout,
+			readColumns(site, layout, selected.seed, profile),
+			{ ...profile, houseRecipe: request.programmed ? townHouseRecipe(site.recipe) : undefined }
+		);
 		if (next.status === 'rejected')
 			throw new SandboxDataError(
 				'Saved parcel plan failed qualification at block ' + next.failures[0]?.blockId
 			);
 		return next.snapshot;
 	});
+	const { layout } = built;
+	if (!layout) throw new SandboxDataError('The saved city has no layout');
 	const outline = snapshot.holdings.blocks[0]?.outline;
 	if (!outline) throw new SandboxDataError('The saved city has no sandbox ground');
 	return { town: townSandbox(site, layout, snapshot, outline), document };
+}
+
+function readColumns(
+	site: CitySite,
+	layout: CityGrid,
+	seed: number,
+	profile?: Readonly<{ height?: number; complexity?: number }>
+) {
+	return new Map(
+		readCityColumns(layout.grid, readCityDistricts(site, layout, seed, profile)).map((column) => [
+			column.planCellId,
+			column
+		])
+	);
+}
+
+/** Selectable city sizes in search order: the initial size first, then ascending. */
+function candidateCitySizes() {
+	const { default: initial, min, max, step } = citySiteParams.citySize;
+	const sizes = [initial];
+	for (let size = min; size <= max; size += step) if (size !== initial) sizes.push(size);
+	return sizes;
+}
+
+/** Saves before city-plan/3 do not record their city size. Plan scope, world ID and terrain do
+ * not depend on it, so the first candidate checks them and the search compares only topology. */
+function readSavedSizeWorld(site: CitySite, selected: ReturnType<typeof readSandboxPlanSave>) {
+	const { world: saved, variant, seed } = selected;
+	for (const size of candidateCitySizes()) {
+		const layout = readCityGrid(site, size, variant, seed);
+		const world = createSandboxWorld(site, layout, readColumns(site, layout, seed));
+		if (
+			world.world.id !== saved.id ||
+			world.world.terrainRevision !== saved.terrainRevision ||
+			(saved.planScope !== undefined && world.world.planScope !== saved.planScope)
+		)
+			break;
+		if (world.world.topologyRevision === saved.topologyRevision) return { layout, world };
+	}
+	throw new SandboxDataError('This document belongs to a different world snapshot');
 }
 
 function townSandbox(

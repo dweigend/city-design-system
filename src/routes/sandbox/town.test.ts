@@ -1,9 +1,13 @@
 import { expect, test } from 'bun:test';
+import { readCityColumns } from '../../lib/domain/city-volume';
 import { createBuildQueue } from '../../lib/scene/sandbox-interaction';
 import type { Drawable } from '../../lib/scene/surface';
+import { createCitySite, readCityDistricts, readCityGrid } from '../../lib/world/city-site';
+import { createSandboxWorld } from '../../lib/world/sandbox-world';
 import {
 	collectPlacedDrawables,
 	createTownSandbox,
+	restoreTownSandbox,
 	submitPlacementRequests,
 	type Detail,
 	type PlacementRequest
@@ -83,3 +87,28 @@ test.each(['waiting', 'built'] as const)(
 		expect(collectPlacedDrawables(after, queue, bodies, town.previewBody)).toEqual([]);
 	}
 );
+
+test('opens a 600 m Voronoi city-plan/2 save at the city size its topology was saved with', () => {
+	const site = createCitySite();
+	const layout = readCityGrid(site, 600, 'voronoi');
+	const columns = new Map(
+		readCityColumns(layout.grid, readCityDistricts(site, layout)).map((column) => [
+			column.planCellId,
+			column
+		])
+	);
+	const saved = createSandboxWorld(site, layout, columns);
+	const document = saved.createDocument();
+	const edge = saved.movement.network.edges.find(({ kind }) => kind === 'lane');
+	if (!edge) throw Error('Expected a ground lane in the saved city');
+	document.apply([saved.place('access/walkway', { kind: 'graph-edge', id: edge.id })]);
+	const json = document.serialize();
+	expect(JSON.parse(json).world.id).toStartWith('["city-plan/2",');
+
+	const { town, document: opened } = restoreTownSandbox(createTownSandbox(), json);
+	expect(town.world.world).toEqual(saved.world);
+	expect(opened.serialize()).toBe(json);
+	expect(opened.readPlacements().map(town.world.build)).toEqual(
+		document.readPlacements().map(saved.build)
+	);
+}, 60_000);
