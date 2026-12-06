@@ -13,8 +13,10 @@
 	import { toStage } from '../_inspector/session';
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
+	import ArchitectureEditorial from './ArchitectureEditorial.svelte';
 	import { createArchitectureDemo } from './demo';
 	import { architectureGroups, parameters, readSheet, sheetItems } from './descriptor';
+	import SandboxSupplement from './SandboxSupplement.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -105,3 +107,6 @@
 	title="Planned body model"
 	ids={['GRID-7', 'GRID-10', 'FORM-5', 'FORM-15', 'FORM-16']}
 />
+
+<SandboxSupplement />
+<ArchitectureEditorial />

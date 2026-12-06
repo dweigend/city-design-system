@@ -6,6 +6,8 @@
 		label: string;
 		/** Optional accessible name when the visible label repeats across siblings. */
 		ariaLabel?: string;
+		/** Expanded state when the button opens or closes an adjacent region. */
+		ariaExpanded?: boolean;
 		/** Use "primary" for the main action. */
 		variant?: 'default' | 'primary';
 		/** Use "s" in a compact row. */
@@ -19,6 +21,7 @@
 	let {
 		label,
 		ariaLabel,
+		ariaExpanded,
 		variant = 'default',
 		size = 'm',
 		disabled = false,
@@ -32,6 +35,7 @@
 	data-variant={variant}
 	type="button"
 	aria-label={ariaLabel}
+	aria-expanded={ariaExpanded}
 	{disabled}
 	{onclick}
 >
