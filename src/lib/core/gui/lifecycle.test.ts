@@ -48,6 +48,24 @@ test('a removed layer revives the fetched controller with its state and fresh di
 	expect(finishes).toEqual(['wood']);
 });
 
+test('a removed layer keeps manual claims active while fetched layer controls go dormant', () => {
+	const part = createPart({ height, material });
+	const scene = createContainer([{ gui: part.target }]);
+	const gui = createGui(scene.container);
+	gui.add(part.target, 'height');
+	const fetched = gui.controller(part.target, 'material')?.name('Finish');
+	const heightDispatch = dispatchOf(gui.read(), 'height');
+	const materialDispatch = dispatchOf(gui.read(), 'material');
+
+	scene.setChildren([]);
+	expect(part.listeners.size).toBe(1);
+	expect(controls(gui.read())).toMatchObject([{ key: 'height', dispatchId: heightDispatch }]);
+	expect(gui.controller(part.target, 'material')).toBe(fetched);
+	gui.input(materialDispatch, 'wood', true);
+	gui.input(heightDispatch, 3, true);
+	expect(part.writes).toEqual([{ patch: { height: 3 }, final: true }]);
+});
+
 test('failed initialization releases the container and already subscribed children', () => {
 	const first = createPart({ height }, { id: 'first' });
 	const second = createPart({ height }, { id: 'second' });

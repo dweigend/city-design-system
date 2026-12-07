@@ -50,9 +50,7 @@ export function createGui<S extends InputSchema>(
 	target: GuiTarget<S>,
 	selection?: GuiSelection<NoInfer<S>>
 ): Gui;
-/** Creates a live GUI with one folder per child. Explicit children start open.
- * Selection objects ignore their values. Use target.set() to write values.
- */
+/** Creates a live GUI with one folder per child. Explicit children start open. */
 export function createGui(container: GuiContainer): Gui;
 /** Creates a live GUI. Selection objects ignore their values. Use target.set() to write values. */
 export function createGui(
@@ -61,14 +59,17 @@ export function createGui(
 ): Gui {
 	const container = targets.readContainer(origin);
 	const title = 'label' in origin ? origin.label : origin.title;
-	const sources = new Map<string, Source>();
 	const listeners = new Set<() => void>();
 	let serial = 0;
 	let closed = false;
 	let stopContainer: (() => void) | undefined;
 	const nextId = () => String(++serial);
 	const layout = createLayout(nextId, changed);
-	const updates = { sync, changed, closed: () => closed };
+	const { sources, connect, deleteSource, input } = targets.createSources({
+		sync,
+		changed,
+		closed: () => closed
+	});
 
 	function changed(): void;
 	function changed<T>(result: T): T;
@@ -88,18 +89,9 @@ export function createGui(
 		layout.sync(source);
 	}
 
-	function connect(target: Target) {
-		return targets.sourceFor(sources, target, (source) => {
-			if (closed) return;
-			sync(source);
-			if (!source.writing) changed();
-		});
-	}
-
 	function claim(folder: Folder | undefined, target: Target, key: string) {
 		requireOpen();
-		const source = connect(target);
-		source.retained = true;
+		const source = connect(target, true);
 		const control = source.controls.get(key) ?? createControl(target.id, key, changed);
 		folder ??= layout.reserve(target.label);
 		if (control.claim?.folder !== folder) control.claim = { folder, order: ++serial };
@@ -113,8 +105,8 @@ export function createGui(
 		const layers = layout.setLayers(children);
 		for (const [id, source] of sources) {
 			if (!source.layer || layers.has(id)) continue;
-			layout.removeLayer(source);
-			targets.removeSource(sources, id, source, sync);
+			layout.deleteLayer(source);
+			deleteSource(id, source);
 		}
 		for (const { gui: target } of children) {
 			const source = connect(target);
@@ -129,8 +121,7 @@ export function createGui(
 			return changed(layout.add(folder ?? layout.reserve('Actions'), target, key));
 		}
 		if (typeof target !== 'string' && typeof key === 'string') {
-			const source = connect(target);
-			source.retained = true;
+			const source = connect(target, true);
 			sync(source);
 			return changed(layout.add(folder ?? layout.reserve(target.label), key, source));
 		}
@@ -148,12 +139,11 @@ export function createGui(
 		},
 		addAction: action.bind(undefined, undefined),
 		// The string overload claims a typed key, and the selection overload returns this GUI.
-		add: ((target: Target, pick?: object | string) => {
+		add: ((target: Target, selection?: object | string) => {
+			if (typeof selection === 'string') return claim(undefined, target, selection);
 			requireOpen();
-			if (typeof pick === 'string') return claim(undefined, target, pick);
-			const source = connect(target);
-			source.retained = true;
-			source.selections.push(targets.selectKeys(pick));
+			const source = connect(target, true);
+			source.selections.push(targets.selectKeys(selection));
 			sync(source);
 			return changed(gui);
 		}) as Gui['add'],
@@ -167,10 +157,10 @@ export function createGui(
 			const folders = layout.read(sources.values());
 			return title === undefined ? { folders } : { title, folders };
 		},
-		input: (id, value, final) => targets.dispatchInput(sources.values(), id, value, final, updates),
-		subscribe(fn) {
-			if (!closed) listeners.add(fn);
-			return () => void listeners.delete(fn);
+		input,
+		subscribe(listener) {
+			if (!closed) listeners.add(listener);
+			return () => void listeners.delete(listener);
 		},
 		trigger: layout.trigger,
 		delete() {

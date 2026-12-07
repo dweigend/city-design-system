@@ -1,11 +1,12 @@
 import { resolveInput, type InputPrimitive, type InputSchema, type InputValues } from '../params';
-import type { Folder, GuiControlData } from './types';
+import type { Folder, GuiChoiceController, GuiControlData } from './types';
 
 type Field = InputSchema[string];
 type ChoiceField = Extract<Field, { kind: 'choice' }>;
 type Values = InputValues<InputSchema>;
 type Label = string | (() => string);
 type Kind = 'number' | 'boolean' | 'choice:string' | 'choice:number' | 'choice:mixed';
+type EditCallback = (value: InputPrimitive) => void;
 
 export function scopedId(...parts: string[]) {
 	return parts.map((part) => part.replaceAll('%', '%25').replaceAll(':', '%3A')).join(':');
@@ -32,7 +33,7 @@ export function appearance(entry: Binding, changed: () => void) {
 		};
 	}
 	return {
-		name(label: Label) {
+		name<T>(this: T, label: Label) {
 			entry.label = label;
 			changed();
 			return this;
@@ -48,34 +49,37 @@ export function readLabel(label: Label | undefined, fallback: string) {
 	return typeof label === 'function' ? label() : (label ?? fallback);
 }
 
-export function createControl(targetId: string, key: string, changed: () => void) {
+export type Control = {
+	entry: Binding;
+	key: string;
+	controller: GuiChoiceController;
+	claim?: { folder: Folder; order: number };
+	bound?: { field: Field; folder: Folder };
+	fetched?: boolean;
+	kind?: Kind;
+	subset?: ReadonlySet<string | number>;
+	change?: EditCallback;
+	finish?: EditCallback;
+};
+
+export function createControl(targetId: string, key: string, changed: () => void): Control {
 	const entry: Binding = { id: scopedId(targetId, key) };
-	const control = {
-		entry,
-		key,
-		fetched: false,
-		kind: undefined as Kind | undefined,
-		claim: undefined as { folder: Folder; order: number } | undefined,
-		bound: undefined as { field: Field; folder: Folder } | undefined,
-		subset: undefined as ReadonlySet<string | number> | undefined,
-		change: undefined as ((value: InputPrimitive) => void) | undefined,
-		finish: undefined as ((value: InputPrimitive) => void) | undefined,
-		controller: {
-			...appearance(entry, changed),
-			onChange: onEdit('change'),
-			onFinishChange: onEdit('finish'),
-			options(subset: readonly (string | number)[]) {
-				if (!control.kind?.startsWith('choice:'))
-					throw new TypeError(`Parameter "${key}" is not a choice`);
-				control.subset = new Set(subset);
-				changed();
-				return this;
-			}
+	const controller: GuiChoiceController = {
+		...appearance(entry, changed),
+		onChange: onEdit('change'),
+		onFinishChange: onEdit('finish'),
+		options(subset) {
+			if (!control.kind?.startsWith('choice:'))
+				throw new TypeError(`Parameter "${key}" is not a choice`);
+			control.subset = new Set(subset);
+			changed();
+			return this;
 		}
 	};
-	function onEdit(key: 'change' | 'finish') {
-		return function <T>(this: T, fn: (value: InputPrimitive) => void) {
-			control[key] = fn;
+	const control: Control = { entry, key, controller };
+	function onEdit(event: 'change' | 'finish') {
+		return function <T>(this: T, callback: EditCallback) {
+			control[event] = callback;
 			return this;
 		};
 	}
@@ -83,7 +87,6 @@ export function createControl(targetId: string, key: string, changed: () => void
 	return control;
 }
 
-export type Control = ReturnType<typeof createControl>;
 function fieldKind(field: Field): Kind {
 	if (field.kind !== 'choice') return field.kind ?? 'number';
 	const type = typeof field.default === 'string' ? 'string' : 'number';
@@ -150,19 +153,17 @@ export function readControl(control: Control, values: Values): GuiControlData | 
 	const { id, dispatchId } = entry;
 	if (!field || !dispatchId || entry.hidden || !visible(field, values)) return;
 	const value = values[key];
-	const label = readLabel(entry.label, field.label);
 	const common = {
 		id,
 		key,
 		dispatchId,
-		label,
+		label: readLabel(entry.label, field.label),
 		description: field.description,
 		disabled: !!entry.disabled
 	};
 	// The active schema field and the stored value at that key have the same kind.
-	if (field.kind === 'boolean') {
+	if (field.kind === 'boolean')
 		return { ...common, kind: field.kind, default: field.default, value: value as boolean };
-	}
 	if (field.kind === 'choice') {
 		const options = field.options
 			.filter(({ value }) => !control.subset || control.subset.has(value))

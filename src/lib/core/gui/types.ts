@@ -16,7 +16,7 @@ export interface GuiTarget<S extends InputSchema = InputSchema, A extends string
 	/** Applies a partial edit, with `final: true` by default. */
 	set(patch: Partial<InputValues<S>>, options?: { final: boolean }): void;
 	/** Registers a synchronous value or schema listener and returns its unsubscribe function. */
-	subscribe(fn: () => void): () => void;
+	subscribe(listener: () => void): () => void;
 	/** Operations keyed by their target-local names. */
 	actions: Readonly<Record<A, GuiAction>>;
 }
@@ -34,7 +34,7 @@ export interface GuiContainer {
 	/** Reads the child targets in display order. */
 	children(): readonly GuiContainerChild[];
 	/** Registers a listener for child changes and returns its unsubscribe function. */
-	subscribe(fn: () => void): () => void;
+	subscribe(listener: () => void): () => void;
 }
 
 export type GuiSelection<S extends InputSchema = InputSchema> =
@@ -89,9 +89,9 @@ export interface GuiController<
 	V extends InputPrimitive = InputPrimitive
 > extends GuiActionController {
 	/** Replaces the callback for changed GUI edits, receiving the stored value. */
-	onChange(fn: (value: V) => void): this;
+	onChange(callback: (value: V) => void): this;
 	/** Replaces the callback for valid final GUI edits, including unchanged releases. */
-	onFinishChange(fn: (value: V) => void): this;
+	onFinishChange(callback: (value: V) => void): this;
 }
 
 export interface GuiChoiceController<
@@ -134,7 +134,7 @@ export interface Gui extends GuiFolder {
 	/** Returns detached data for the currently visible entries. */
 	read(): GuiSnapshot;
 	/** Registers a snapshot listener and returns its unsubscribe function. */
-	subscribe(fn: () => void): () => void;
+	subscribe(listener: () => void): () => void;
 	/** Applies a valid edit using the dispatch ID of the active field. */
 	input(dispatchId: string, value: unknown, final: boolean): void;
 	/** Runs the visible, enabled action matching the dispatch ID. */

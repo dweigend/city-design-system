@@ -1,16 +1,17 @@
 import { defineInput, resolveInput, type InputSchema, type InputValues } from '../params';
 import { bindControl, createControl, deactivate, readEdit, type Control } from './binding';
-import type { Folder, GuiAction, GuiContainer, GuiTarget, Target } from './types';
+import type { Folder, Gui, GuiAction, GuiContainer, GuiTarget, Target } from './types';
 
 export type Source = {
 	target: Target;
 	controls: Map<string, Control>;
-	selections: ((key: string) => boolean)[];
+	selections: Selection[];
 	layer?: Folder;
 	stop?: () => void;
 	retained?: boolean;
 	writing?: boolean;
 };
+type Selection = (key: string) => boolean;
 
 export function readContainer(origin: Target | GuiContainer | { title?: string }) {
 	if ('schema' in origin || !('children' in origin)) return;
@@ -29,15 +30,12 @@ export function subscribeTo(target: Pick<Target, 'subscribe'>, notify: () => voi
 	};
 }
 
-export function selectKeys(selection?: object): (key: string) => boolean {
+export function selectKeys(selection?: object): Selection {
 	if (!selection) return () => true;
 	const omit: unknown = Object.getOwnPropertyDescriptor(selection, 'omit')?.value;
-	if (Array.isArray(omit)) {
-		const omitted = new Set<unknown>(omit);
-		return (key) => !omitted.has(key);
-	}
-	const keys = new Set(Object.keys(selection));
-	return (key) => keys.has(key);
+	const excludes = Array.isArray(omit);
+	const keys = new Set<unknown>(excludes ? omit : Object.keys(selection));
+	return (key) => (excludes ? !keys.has(key) : keys.has(key));
 }
 
 export function syncControls(
@@ -57,98 +55,87 @@ export function syncControls(
 
 	function refresh(key: string, control: Control) {
 		const field = Object.hasOwn(schema, key) ? schema[key] : undefined;
-		const folder = control.claim?.folder ?? source.layer ?? selectedFolder(key, field);
-		if (!field || !folder) deactivate(control);
-		else {
-			controls.set(
-				key,
-				bindControl(control, { field, folder }, nextId, () => create(key))
-			);
+		if (!field) return deactivate(control);
+		let folder = control.claim?.folder ?? source.layer;
+		if (!folder && selected(key)) folder = reserve(field.group ?? source.target.label);
+		if (!folder) return deactivate(control);
+		const binding = bindControl(control, { field, folder }, nextId, () => create(key));
+		controls.set(key, binding);
+	}
+}
+
+type Updates = {
+	sync(this: void, source: Source): void;
+	changed(this: void): void;
+	closed(this: void): boolean;
+};
+
+export function createSources({ sync, changed, closed }: Updates) {
+	const sources = new Map<string, Source>();
+	function connect(target: Target, retained = false) {
+		const source = sources.get(target.id) ?? createSource(target);
+		if (source.target !== target || !source.stop) {
+			const stop = subscribeTo(target, () => {
+				if (closed()) return;
+				sync(source);
+				if (!source.writing) changed();
+			});
+			const previousStop = source.stop;
+			source.target = target;
+			source.stop = stop;
+			previousStop?.();
+			sources.set(target.id, source);
+		}
+		if (retained) source.retained = true;
+		return source;
+	}
+	function deleteSource(id: string, source: Source) {
+		source.layer = undefined;
+		if (source.retained) return sync(source);
+		if (![...source.controls.values()].some((control) => control.fetched)) sources.delete(id);
+		for (const control of source.controls.values()) deactivate(control);
+		source.stop?.();
+		source.stop = undefined;
+	}
+	const input: Gui['input'] = (dispatchId, value, final) => {
+		if (!dispatchId) return;
+		for (const source of sources.values()) {
+			for (const control of source.controls.values()) {
+				if (control.entry.dispatchId === dispatchId) return write(source, control, value, final);
+			}
+		}
+	};
+	function write(source: Source, control: Control, value: unknown, final: boolean) {
+		if (source.writing) return;
+		const { key } = control;
+		const values = source.target.read();
+		const next = readEdit(control, values, value);
+		if (next === undefined) return;
+		const current = values[key];
+		const actual = Object.is(next, current) ? current : applyEdit(next);
+		if (final && actual !== undefined && !closed()) control.finish?.(actual);
+
+		function applyEdit(nextValue: typeof next) {
+			source.writing = true;
+			try {
+				source.target.set({ [key]: nextValue }, { final });
+			} finally {
+				source.writing = false;
+				if (!closed()) sync(source);
+			}
+			if (closed()) return;
+			// A synchronous schema change can make the original controller dormant during the write.
+			const actual = control.bound ? source.target.read()[key] : undefined;
+			changed();
+			if (!closed() && actual !== undefined) control.change?.(actual);
+			return actual;
 		}
 	}
-	function selectedFolder(key: string, field: InputSchema[string] | undefined) {
-		if (field && selected(key)) return reserve(field.group ?? source.target.label);
-	}
+	return { sources, connect, deleteSource, input };
 }
 
-export function dispatchInput(
-	sources: Iterable<Source>,
-	dispatchId: string,
-	value: unknown,
-	final: boolean,
-	update: { sync(source: Source): void; changed(): void; closed(): boolean }
-) {
-	if (!dispatchId) return;
-	for (const source of sources) {
-		for (const control of source.controls.values()) {
-			if (control.entry.dispatchId === dispatchId)
-				return writeControl(source, control, value, final, update);
-		}
-	}
-}
-
-function writeControl(
-	source: Source,
-	control: Control,
-	value: unknown,
-	final: boolean,
-	update: { sync(source: Source): void; changed(): void; closed(): boolean }
-) {
-	if (source.writing) return;
-	const { key } = control;
-	const values = source.target.read();
-	const next = readEdit(control, values, value);
-	if (next === undefined) return;
-	const current = values[key];
-	const actual = Object.is(next, current) ? current : applyEdit({ [key]: next });
-	if (final && actual !== undefined && !update.closed()) control.finish?.(actual);
-
-	function applyEdit(patch: Partial<InputValues<InputSchema>>) {
-		source.writing = true;
-		try {
-			source.target.set(patch, { final });
-		} finally {
-			source.writing = false;
-			if (!update.closed()) update.sync(source);
-		}
-		if (update.closed()) return;
-		// A synchronous schema change can make the original controller dormant during the write.
-		const actual = control.bound ? source.target.read()[key] : undefined;
-		update.changed();
-		if (!update.closed() && actual !== undefined) control.change?.(actual);
-		return actual;
-	}
-}
-
-export function sourceFor(
-	sources: Map<string, Source>,
-	target: Target,
-	notify: (source: Source) => void
-): Source {
-	const source: Source = sources.get(target.id) ?? { target, controls: new Map(), selections: [] };
-	if (source.target === target && source.stop) return source;
-	const stop = subscribeTo(target, () => notify(source));
-	const previousStop = source.stop;
-	source.target = target;
-	source.stop = stop;
-	previousStop?.();
-	sources.set(target.id, source);
-	return source;
-}
-
-export function removeSource(
-	sources: Map<string, Source>,
-	id: string,
-	source: Source,
-	sync: (source: Source) => void
-) {
-	source.layer = undefined;
-	const fetched = [...source.controls.values()].some((control) => control.fetched);
-	if (!fetched && source.retained) return sync(source);
-	if (!fetched) sources.delete(id);
-	for (const control of source.controls.values()) deactivate(control);
-	source.stop?.();
-	source.stop = undefined;
+function createSource(target: Target): Source {
+	return { target, controls: new Map(), selections: [] };
 }
 
 let objectCount = 0;
@@ -177,9 +164,9 @@ export function createObjectTarget<const S extends InputSchema, A extends string
 			values = next;
 			for (const listener of [...listeners]) listener();
 		},
-		subscribe(fn) {
-			listeners.add(fn);
-			return () => void listeners.delete(fn);
+		subscribe(listener) {
+			listeners.add(listener);
+			return () => void listeners.delete(listener);
 		},
 		// With no actions supplied, the inferred action key type defaults to never.
 		actions: options?.actions ?? ({} as Readonly<Record<A, GuiAction>>)
