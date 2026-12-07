@@ -4,11 +4,11 @@ Target architecture for the demo control layer on `rebuild`. Issue #334. Related
 
 ## Goal
 
-Live demos get a lil-gui/three.js-style parameter GUI that floats over the view. Parameters are data; a GUI is built in a few lines. The demo control layer becomes much simpler: **at most 50 % of today's code** for the same features.
+Issue #334 gives four schema-driven demos a lil-gui/three.js-style parameter GUI: `/interface/live`, `/landscape`, `/city` and `/surfaces`. Keep the live code editor, compiler, worker, playback and chapter prose. Aim for half the code as KISS/YAGNI guidance while preserving those features.
 
-Baseline at `rebuild 749e3efd` (non-test lines): `routes/_inspector` 2,903; `lib/ui/inspector` + `lib/ui/sidebar` 323; glue of the five schema routes (descriptors, demo modules, pages) 1,331; together **4,557**. Target: **≤ 2,280** including the new `core/gui`. The 264 lines of `/architecture` glue go with the house engine (HE5/HE6) and are reported separately, not as savings here.
+At `rebuild 749e3efd`, the full inspector and route glue totalled 4,557 non-test lines, including 264 lines of `/architecture` glue assigned to HE5/HE6. Report the full inspector and route glue and the control-binding layer separately, accounting for the new `core/gui`.
 
-## Current state
+## Before #334
 
 - 22 routes render `routes/_inspector/DemoShell.svelte`; its sidebar floats only in fullscreen.
 - 5 routes are schema-driven (`/interface/live`, `/landscape`, `/architecture`, `/city`, `/surfaces`): runnable preset modules export `inputs = defineInput(...)`; `createSession` owns values; `readGroups` maps schema and values to `InspectorGroup[]`; schemas cross a server `load` and the demo worker and stay plain data.
@@ -44,13 +44,13 @@ A selection object's values are ignored: `gui.add(t, { relief: 0.4 })` shows `re
 ## Decisions
 
 1. **One target contract.** `GuiTarget<S, A extends string = never> = { id; label; schema(): S; read(): InputValues<S>; set(patch, options?: { final: boolean }): void; subscribe(fn): () => void; actions: Readonly<Record<A, GuiAction>> }`. No preview channel: release fields keep their draft in `InspectorSlider` as today and write once on release; live fields write per step; a release with an unchanged value writes nothing.
-2. **One state owner.** For the five routes the session is the target. `createSession` gains a multi-listener `subscribe`. The adapter in `routes/_inspector` calls the route's write function with `(patch, merged, final)`; the default merges the patch into the current `snapshot.input` and calls `setInput`.
+2. **One state owner.** For the four migrated routes the session is the target. `createSession` gains a multi-listener `subscribe`. The adapter in `routes/_inspector` accepts a schema projection and calls the route's write function with `(patch, merged, final)`. The default write calls `setInput` with the patch merged into the current `snapshot.input`.
 3. **Synthetic controls are targets too.** `createObjectTarget(schema, initial)` in `core/gui` wraps a small local value object (for `Show`, `Specimen`). No separate plain-object code path.
 4. **Folders.** Top-level folders only. `add(target, selection)` creates or reuses one folder per schema `group` (folder ID = group label; default label = `target.label`). A key added by hand claims `(target.id, key)`; selections skip claimed keys. `gui.controller(target, key)` returns the controller of any bound key.
 5. **Schema change.** Read per notification. Controllers persist by key; a missing or kind-changed key goes dormant; every reactivation issues a new dispatch ID, so late events of an earlier binding write nothing.
 6. **Snapshot.** `gui.read()` is a core-owned plain DTO (folders, controls, actions, stable IDs, display rounding by step digits). Input comes back as `gui.input(id, value, final)` and `gui.trigger(id)`. `routes/_inspector` hydrates the DTO into `InspectorGroup[]`; DemoShell owns folder open state. `ui` never imports `core`.
-7. **No range narrowing in the GUI.** Ranges, steps and options belong to the schema, which each preset module already defines. Only `options(subset)` narrows a choice list, because `/surfaces` filters by value.
-8. **Visibility.** Schema fields may carry `visibleWhen: { key, equals } | { key, oneOf }` (plain data, `defineInput` only; absent key ⇒ visible). The worker readers accept it. Route-state visibility uses `controller.hide()/show()`.
+7. **Ranges and options.** Each preset schema defines ranges, steps and options. `/surfaces` projects the available body options from the current schema.
+8. **Visibility.** Schema fields may carry `visibleWhen: { key, equals } | { key, oneOf }` as plain data in `defineInput`. An absent key leaves the field visible. The worker readers accept it. `/city` projects the fields available on the current step.
 9. **Types.** Literal schemas get compile-time key and kind checks. Dynamic route schemas (`Record<string, …>`) get one wide controller with a runtime `TypeError` on kind mismatch. `addAction(target, key: NoInfer<A>)`.
 10. **Presentation.** DemoShell and `.demo-shell` CSS own the float: on desktop the sidebar floats over the view at the top right on the translucent blurred surface it uses in fullscreen today, with a hide toggle always available; it docks beside the view while the code editor is open; module-study and graph-split CSS stays untouched until the house engine removes the graph UI; on a phone it stays a sheet under the view. `ui/sidebar` stays layout-agnostic. No camera compensation; a framing inset in `scene/stage` is a separate issue. UI-3 and UI-6 are rewritten in the same package (IDs kept; the UI-6 demo points to `/city` or `/sandbox`). Browser fixtures (`unobstructedCanvas`) and assertions are updated.
 11. **#327 amendment.** Verbs follow NAMING_CONVENTIONS: `read`/`set`/`delete`, never `get`/`remove`. `core/gui` owns `GuiTarget` and `GuiContainer`; the scene facade (`#lib/catalog`, house engine HE5) implements `.gui` on scene, house and part, and `/architecture` is built on `core/gui` there. `createGui(scene)` sums `children()`: explicit layers open, implicit ones collapsed, default actions included.
@@ -66,4 +66,4 @@ A selection object's values are ignored: `gui.add(t, { relief: 0.4 })` shows `re
 
 ## Done when
 
-The five routes run on `core/gui`; all 22 routes float; contract, type, adapter and browser tests pass per package; the demo control layer is at most 2,280 non-test lines.
+The four routes run on `core/gui`, all 22 routes use the floating sidebar, and the contract, type, adapter and browser checks pass. The line counts cover the full inspector and route glue and the control-binding layer separately. HE5/HE6 covers `/architecture`.

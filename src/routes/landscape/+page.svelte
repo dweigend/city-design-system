@@ -1,10 +1,7 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { bounds } from '$lib/core/geometry';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { IconButton } from '$lib/ui/icon-button';
 	import StageViewer from '../StageViewer.svelte';
 	import { ParameterTable } from '$lib/ui/inspector';
@@ -47,36 +44,8 @@
 		return () => current.close();
 	});
 
-	function syncUrl(nextSeed: number, nextPreset: string) {
-		const location = page.shallow?.url ?? page.url;
-		const params = new SvelteURLSearchParams(location.search);
-		if (params.get('seed') === String(nextSeed) && params.get('preset') === nextPreset) return;
-		params.set('seed', String(nextSeed));
-		params.set('preset', nextPreset);
-		void goto(resolve(`/landscape?${params}${location.hash}`), {
-			shallow: true,
-			reset: false,
-			replace: true,
-			state: page.state
-		});
-	}
-
-	$effect(() => {
-		const currentSeed = session.snapshot.input.seed;
-		const currentPreset = session.snapshot.preset.id.slice('landscape/'.length);
-		const location = page.shallow?.url ?? page.url;
-		if (
-			typeof currentSeed === 'number' &&
-			(location.searchParams.has('seed') || location.searchParams.has('preset'))
-		) {
-			untrack(() => syncUrl(currentSeed, currentPreset));
-		}
-	});
-
 	function drawSeed() {
-		const next = demo.rerollSeed();
-		if (next === undefined) return;
-		syncUrl(next, session.snapshot.preset.id.slice('landscape/'.length));
+		demo.rerollSeed();
 	}
 </script>
 

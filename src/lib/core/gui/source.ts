@@ -72,29 +72,46 @@ type Updates = {
 
 export function createSources({ sync, changed, closed }: Updates) {
 	const sources = new Map<string, Source>();
-	function connect(target: Target, retained = false, schema?: InputSchema) {
+	function prepare(target: Target, schema: InputSchema) {
 		const source = sources.get(target.id) ?? createSource(target);
-		if (source.target !== target || !source.stop) {
-			const stop = subscribeTo(target, () => {
-				if (closed() || source.stop !== stop) return;
-				sync(source);
-				if (!source.writing) changed();
-			});
-			try {
-				schema ??= target.schema();
-			} catch (error) {
-				stop();
-				throw error;
+		if (source.target === target && source.stop) return { source, schema };
+		const stop = subscribeTo(target, () => {
+			if (closed() || source.stop !== stop) return;
+			sync(source);
+			if (!source.writing) changed();
+		});
+		return {
+			source,
+			schema,
+			stop,
+			activate() {
+				const previousStop = source.stop;
+				source.target = target;
+				source.stop = stop;
+				sources.set(target.id, source);
+				previousStop?.();
 			}
-			const previousStop = source.stop;
-			source.target = target;
-			source.stop = stop;
-			previousStop?.();
-			sources.set(target.id, source);
+		};
+	}
+	function connect(target: Target) {
+		const binding = prepare(target, target.schema());
+		binding.activate?.();
+		binding.source.retained = true;
+		return binding;
+	}
+	function connectChildren(children: readonly Target[]) {
+		const definitions = new Map(
+			children.map((target) => [target.id, { target, schema: target.schema() }])
+		);
+		const bindings: ReturnType<typeof prepare>[] = [];
+		try {
+			for (const { target, schema } of definitions.values()) bindings.push(prepare(target, schema));
+		} catch (error) {
+			for (const binding of bindings) binding.stop?.();
+			throw error;
 		}
-		schema ??= target.schema();
-		if (retained) source.retained = true;
-		return { source, schema };
+		for (const binding of bindings) binding.activate?.();
+		return bindings;
 	}
 	function deleteSource(id: string, source: Source) {
 		source.layer = undefined;
@@ -139,11 +156,11 @@ export function createSources({ sync, changed, closed }: Updates) {
 			// A synchronous schema change can invalidate the edit even if the controller rebinds.
 			const actual = active() ? source.target.read()[key] : undefined;
 			changed();
-			if (actual !== undefined && active()) control.change?.(actual);
+			if (actual !== undefined && !Object.is(actual, current) && active()) control.change?.(actual);
 			return actual;
 		}
 	}
-	return { sources, connect, deleteSource, input };
+	return { sources, connect, connectChildren, deleteSource, input };
 }
 
 function createSource(target: Target): Source {

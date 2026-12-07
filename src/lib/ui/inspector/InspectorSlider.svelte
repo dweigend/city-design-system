@@ -3,40 +3,23 @@
 	import type { InspectorNumberControl } from './types';
 
 	let { control }: { control: InspectorNumberControl } = $props();
-	let draft = $state<{ base: number; value: number } | null>(null);
+	let draft = $state<{ base: number; value: number; dispatchId?: string } | null>(null);
 	let editKey: string | undefined;
 	const sliderKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
 	const label = $derived(control.unit ? `${control.label} (${control.unit})` : control.label);
 	const activeDraft = $derived(
-		control.commit === 'release' && draft?.base === control.value ? draft : null
+		control.commit === 'release' &&
+			draft?.base === control.value &&
+			draft.dispatchId === control.dispatchId
+			? draft
+			: null
 	);
-
-	function decimalPlaces(number: number) {
-		const [mantissa, exponent = '0'] = String(number).split('e');
-		return Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(exponent));
-	}
-
-	function widgetValue(value: number) {
-		const { min, max, step } = control;
-		const digits = Math.max(decimalPlaces(step), decimalPlaces(min));
-		const fixedLimit = /* Exact arithmetic: Number.toFixed fraction digit limit. */ 100;
-		if (digits > fixedLimit) return value;
-		const rounded = Number(value.toFixed(digits));
-		if (rounded === value) return value;
-		const bounded = Math.max(min, Math.min(max, rounded));
-		const snapped = Math.min(max, min + Math.round((bounded - min) / step) * step);
-		return value !== max && Object.is(snapped, value) ? rounded : value;
-	}
-
-	function readValue() {
-		return widgetValue(activeDraft?.value ?? control.value);
-	}
 
 	function updateValue(value: number) {
 		if (control.disabled) return;
 		if (control.commit === 'release') {
-			draft = { base: control.value, value };
-		} else if (value !== widgetValue(control.value)) {
+			draft = { base: control.value, value, dispatchId: control.dispatchId };
+		} else if (value !== control.value) {
 			control.onChange(value);
 		}
 	}
@@ -50,6 +33,7 @@
 	}
 
 	function startKeyEdit(event: KeyboardEvent) {
+		if (event.metaKey || event.ctrlKey || event.altKey) return;
 		if (!control.disabled && control.onCommit && sliderKeys.includes(event.key))
 			editKey = event.key;
 	}
@@ -61,9 +45,13 @@
 	}
 
 	function cancelKeyEdit() {
-		if (editKey === undefined) return;
 		editKey = undefined;
-		draft = null;
+	}
+
+	function finishOnBlur() {
+		if (editKey === undefined && !activeDraft) return;
+		cancelKeyEdit();
+		commitValue();
 	}
 </script>
 
@@ -72,7 +60,7 @@
 	onkeydowncapture={startKeyEdit}
 	onkeyup={finishKeyEdit}
 	onpointerdowncapture={cancelKeyEdit}
-	onfocusout={cancelKeyEdit}
+	onfocusout={finishOnBlur}
 >
 	<Slider
 		{label}
@@ -80,8 +68,9 @@
 		min={control.min}
 		max={control.max}
 		step={control.step}
+		defaultValue={control.default}
 		valueText={activeDraft ? undefined : control.displayValue}
-		bind:value={readValue, updateValue}
+		bind:value={() => activeDraft?.value ?? control.value, updateValue}
 		onCommit={() => {
 			// Bits UI commits on keydown. Explicit finish callbacks wait for keyup.
 			if (editKey === undefined) commitValue();

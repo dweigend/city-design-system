@@ -72,18 +72,18 @@ type DefinedField<F> = {
 type DefinedSchema<S> = { readonly [K in keyof S]: DefinedField<S[K]> };
 type Values<S extends ParameterSchema> = { readonly [K in keyof S]: number };
 
-type ChoiceFieldInput = {
-	readonly label: string;
-	readonly default: ChoiceValue;
-	readonly options: readonly ChoiceOption<ChoiceValue>[];
-} & InputMetadata;
-
 /** Defines a detached choice field. The options determine the allowed default and value type. */
-export function defineChoice<const Field extends ChoiceFieldInput>(
+export function defineChoice<
+	const Options extends readonly ChoiceOption<ChoiceValue>[],
+	const Field extends object = object
+>(
 	field: Field & {
-		readonly default: NoInfer<Field['options'][number]['value']>;
-	} & RejectVisibility<Field>
-): ChoiceParam<Field['options'][number]['value']> {
+		readonly label: string;
+		readonly default: NoInfer<Options[number]['value']>;
+		readonly options: Options;
+	} & InputMetadata &
+		RejectVisibility<Field>
+): ChoiceParam<Options[number]['value']> {
 	rejectVisibility(field, field.label);
 	return freezeChoice({ ...field, kind: 'choice' }, field.label);
 }

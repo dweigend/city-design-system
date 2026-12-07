@@ -1,23 +1,27 @@
 import type { Gui, GuiAction, GuiTarget } from '$lib/core/gui';
 import type { InputSchema } from '$lib/core/params';
 import type { InspectorGroup } from '$lib/ui/inspector';
+import { createSubscriber } from 'svelte/reactivity';
 import type { createSession } from './session';
 import type { Input } from './types';
 
 type TargetOptions<A extends string> = Pick<GuiTarget, 'id' | 'label'> & {
 	actions?: Readonly<Record<A, GuiAction>>;
+	schema?: () => InputSchema;
 	write?: (patch: Partial<Input>, merged: Input, final: boolean) => void;
 };
 
-/** Binds the current schema and values. Writes merge defined patch values into the latest snapshot. */
+/** Binds the session's current schema and values. A route may supply a schema projection.
+ * Writes merge defined patch values into the latest snapshot.
+ */
 export function createSessionTarget<A extends string = never>(
 	session: ReturnType<typeof createSession>,
-	{ id, label, actions, write }: TargetOptions<A>
+	{ id, label, actions, schema = () => session.snapshot.inputs, write }: TargetOptions<A>
 ): GuiTarget<InputSchema, A> {
 	return {
 		id,
 		label,
-		schema: () => session.snapshot.inputs,
+		schema,
 		read: () => session.snapshot.input,
 		set(patch, options) {
 			const merged = { ...session.snapshot.input };
@@ -33,14 +37,23 @@ export function createSessionTarget<A extends string = never>(
 	};
 }
 
-/** Turns a detached GUI read into inspector groups bound to the current dispatch IDs. */
+const guiSubscribers = new WeakMap<Gui, () => void>();
+
+/** Reactively reads detached inspector groups bound to the current dispatch IDs. */
 export function readInspectorGroups(
 	gui: Gui,
 	{ showUnits = true, showFormattedValues = true } = {}
 ): InspectorGroup[] {
-	return gui.read().folders.map(({ id, label, controls, actions }) => ({
+	let subscribe = guiSubscribers.get(gui);
+	if (!subscribe) {
+		subscribe = createSubscriber((update) => gui.subscribe(update));
+		guiSubscribers.set(gui, subscribe);
+	}
+	subscribe();
+	return gui.read().folders.map(({ id, label, defaultOpen, controls, actions }) => ({
 		id,
 		label,
+		defaultOpen,
 		controls: controls.map((control) => {
 			const { dispatchId, kind } = control;
 			const onChange = (value: Input[string]) => gui.input(dispatchId, value, kind !== 'number');

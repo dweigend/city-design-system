@@ -69,11 +69,15 @@
 	let quickFullscreenButton = $state<HTMLElement | null>(null);
 	let fullscreenFailed = $state(false);
 	// Open sections apart from Code, whose state belongs to the session. Until the reader picks,
-	// the chapter's open sections and the current first group are open.
+	// use the chapter and inspector defaults.
 	let chosen = $state<string[]>();
-	const inspectorSections = $derived(
-		inspector.groups?.slice(0, 1).map(({ id }) => groupSection(id)) ?? []
-	);
+	const inspectorSections = $derived.by(() => {
+		const groups = inspector.groups ?? [];
+		const defaults = groups.some(({ defaultOpen }) => defaultOpen !== undefined)
+			? groups.filter(({ defaultOpen }) => defaultOpen)
+			: groups.slice(0, 1);
+		return defaults.map(({ id }) => groupSection(id));
+	});
 	const open = $derived(chosen ?? [...openSections, ...inspectorSections]);
 	const camera = provideCameraReset();
 	const snapshot = $derived(inspector.session?.snapshot);

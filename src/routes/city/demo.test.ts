@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'bun:test';
-import { resolveInput } from '$lib/core/params';
+import { defineInput, resolveInput, type InputSchema } from '$lib/core/params';
 import type { DemoRun } from '../_inspector/demo-wire';
 import { readInspectorGroups } from '../_inspector/gui-adapter';
 import { createSession } from '../_inspector/session';
@@ -7,7 +7,7 @@ import { createCityControls } from './demo';
 import { inputs as cityPlan } from './presets/1-plan';
 import { inputs as cityLattice } from './presets/4-lattice';
 
-function citySession() {
+function citySession(editedInputs: InputSchema = cityLattice) {
 	const presets = [
 		{ id: 'city/lattice', label: 'Lattice', source: '// lattice', inputs: cityLattice },
 		{ id: 'city/plan', label: 'Plan', source: '// plan', inputs: cityPlan }
@@ -21,7 +21,8 @@ function citySession() {
 		initialView: 'iso',
 		async run(job) {
 			jobs.push(job);
-			const inputs = job.preset === 'city/plan' ? cityPlan : cityLattice;
+			const presetInputs = job.preset === 'city/plan' ? cityPlan : cityLattice;
+			const inputs = job.source ? editedInputs : presetInputs;
 			if (job.source) edited.resolve();
 			return {
 				ok: true,
@@ -69,6 +70,29 @@ test('city taper changes presentation on shipped source and draws with accepted 
 	expect(jobs).toHaveLength(3);
 	expect(jobs[2]).toMatchObject({ source, values: { taper: -0.5 } });
 	expect(session.snapshot.frame.input.taper).toBe(-0.5);
+	controls.close();
+	session.close();
+});
+
+test('a live-edited City preset can switch Complexity from a slider to a switch', async () => {
+	const editedInputs = defineInput({
+		...cityLattice,
+		complexity: { kind: 'boolean', label: 'Complexity', default: false }
+	});
+	const { session, controls, fields, readSlider, edited } = citySession(editedInputs);
+	const previous = readSlider('Complexity');
+	session.setCodeOpen(true);
+	session.editSource('// edited complexity');
+	await edited.promise;
+	await Promise.resolve();
+
+	const complexity = fields().find(({ label }) => label === 'Complexity');
+	if (complexity?.kind !== 'boolean') throw new Error('Expected a Complexity switch');
+	expect(complexity.value).toBe(false);
+	previous.onCommit(0.5);
+	expect(session.snapshot.input.complexity).toBe(false);
+	complexity.onChange(true);
+	expect(session.snapshot.input.complexity).toBe(true);
 	controls.close();
 	session.close();
 });

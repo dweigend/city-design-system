@@ -28,6 +28,7 @@
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import type { DemoTiming } from '../_inspector/demo-wire';
 	import { readInspectorGroups } from '../_inspector/gui-adapter';
+	import { groupSection } from '../_inspector/sections';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
@@ -314,7 +315,12 @@
 	{timing}
 	modulePreset
 	presetPicker={false}
-	openSections={['Growth', layout, settlement, ...(firstExtraSection ? [firstExtraSection] : [])]}
+	openSections={[
+		'Growth',
+		groupSection(layout),
+		groupSection(settlement),
+		...(firstExtraSection ? [groupSection(firstExtraSection)] : [])
+	]}
 >
 	{#snippet primary()}
 		<div class="city-steps" bind:this={stepControls}>
@@ -381,7 +387,7 @@
 			{/if}
 		</SidebarSection>
 		{#each parameterSections as group (group.id)}
-			<SidebarSection value={group.id} label={group.label}>
+			<SidebarSection value={groupSection(group.id)} label={group.label}>
 				{#if group.controls.length || group.actions?.length}
 					<InspectorControls {group} {portalTo} />
 				{/if}

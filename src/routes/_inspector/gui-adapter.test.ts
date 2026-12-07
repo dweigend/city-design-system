@@ -75,6 +75,27 @@ const level = defineChoice({
 });
 const compareLevels = { kind: 'boolean', label: 'Compare levels', default: true } as const;
 
+test('reads a projected schema while writes use the full session input', () => {
+	const schema = defineInput({ height, level });
+	const session = localSession(schema, { height: 0.5, level: 'far' });
+	const target = createSessionTarget(session, {
+		...targetOptions,
+		schema: () => ({ level: session.snapshot.inputs.level })
+	});
+	const gui = createGui();
+	gui.addFolder('Material', { open: false });
+	gui.add(target);
+	const [group] = readInspectorGroups(gui);
+	expect(group.defaultOpen).toBe(false);
+	expect(group.controls.map(({ label }) => label)).toEqual(['Level']);
+	const [control] = group.controls;
+	if (control.kind !== 'choice') throw new Error('Expected a Level choice');
+	control.onChange('near');
+	expect(session.snapshot.input).toEqual({ height: 0.5, level: 'near' });
+	gui.delete();
+	session.close();
+});
+
 test('a route write rule sees the original patch, merged values and final flag', () => {
 	const session = localSession(defineInput({ level, compareLevels }));
 	const setInput = spyOn(session, 'setInput');

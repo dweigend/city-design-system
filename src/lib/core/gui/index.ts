@@ -65,7 +65,7 @@ export function createGui(
 	let stopContainer: (() => void) | undefined;
 	const nextId = () => String(++serial);
 	const layout = createLayout(nextId, changed);
-	const { sources, connect, deleteSource, input } = targets.createSources({
+	const { sources, connect, connectChildren, deleteSource, input } = targets.createSources({
 		sync,
 		changed,
 		closed: () => closed
@@ -91,7 +91,7 @@ export function createGui(
 
 	function claim(folder: Folder | undefined, target: Target, key: string) {
 		requireOpen();
-		const { source, schema } = connect(target, true);
+		const { source, schema } = connect(target);
 		const control = source.controls.get(key) ?? createControl(target.id, key, changed);
 		folder ??= layout.reserve(target.label);
 		if (control.claim?.folder !== folder) control.claim = { folder, order: ++serial };
@@ -102,17 +102,16 @@ export function createGui(
 
 	function syncChildren() {
 		const children = container?.children() ?? [];
-		// Read schemas before changing the layout so a failed replacement leaves it intact.
-		const definitions = children.map(({ gui: target }) => ({ target, schema: target.schema() }));
+		// A replacement must have working schemas and subscriptions before the layout changes.
+		const bindings = connectChildren(children.map(({ gui }) => gui));
 		const layers = layout.setLayers(children);
 		for (const [id, source] of sources) {
 			if (!source.layer || layers.has(id)) continue;
 			layout.deleteLayer(source);
 			deleteSource(id, source);
 		}
-		for (const { target, schema } of definitions) {
-			const { source } = connect(target, false, schema);
-			source.layer = layers.get(target.id);
+		for (const { source, schema } of bindings) {
+			source.layer = layers.get(source.target.id);
 			sync(source, schema);
 		}
 	}
@@ -123,7 +122,7 @@ export function createGui(
 			return changed(layout.add(folder ?? layout.reserve('Actions'), target, key));
 		}
 		if (typeof target !== 'string' && typeof key === 'string') {
-			const { source, schema } = connect(target, true);
+			const { source, schema } = connect(target);
 			sync(source, schema);
 			return changed(layout.add(folder ?? layout.reserve(target.label), key, source));
 		}
@@ -144,7 +143,7 @@ export function createGui(
 		add: ((target: Target, selection?: object | string) => {
 			if (typeof selection === 'string') return claim(undefined, target, selection);
 			requireOpen();
-			const { source, schema } = connect(target, true);
+			const { source, schema } = connect(target);
 			source.selections.push(targets.selectKeys(selection));
 			sync(source, schema);
 			return changed(gui);

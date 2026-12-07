@@ -60,6 +60,7 @@ export type InspectorControl =
 export type InspectorGroup = Readonly<{
 	id: string;
 	label: string;
+	defaultOpen?: boolean;
 	controls: readonly InspectorControl[];
 	actions?: readonly Readonly<{
 		id: string;

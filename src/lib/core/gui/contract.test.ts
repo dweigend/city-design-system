@@ -100,6 +100,22 @@ test('an unchanged release calls only the finish callback and skips target.set',
 	expect(finishes).toEqual([1]);
 });
 
+test('a write the target ignores does not report a value change', () => {
+	const part = createPart({ height });
+	const target = { ...part.target, set() {} };
+	const gui = createGui(target);
+	const changes: unknown[] = [];
+	const finishes: unknown[] = [];
+	gui
+		.controller(target, 'height')
+		?.onChange((value) => changes.push(value))
+		.onFinishChange((value) => finishes.push(value));
+
+	gui.input(dispatchOf(gui.read(), 'height'), 3, true);
+	expect(changes).toEqual([]);
+	expect(finishes).toEqual([1]);
+});
+
 test('a live drag writes once per distinct step and finishes on unchanged release', () => {
 	const { target, writes } = createPart({ height });
 	const gui = createGui(target);

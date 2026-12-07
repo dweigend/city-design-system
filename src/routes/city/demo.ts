@@ -102,6 +102,14 @@ export function createCityControls(
 	const target = createSessionTarget(session, {
 		id: 'city',
 		label: 'Parameters',
+		schema() {
+			const { inputs } = session.snapshot;
+			if (readStep() !== '01') return inputs;
+			const visible = { ...inputs };
+			delete visible.storeys;
+			delete visible.complexity;
+			return visible;
+		},
 		write(patch, merged) {
 			onParameterEdit();
 			const { source, preset } = session.snapshot;
@@ -118,17 +126,6 @@ export function createCityControls(
 			Object.entries(presetByStep).find(([, preset]) => preset === id)?.[0] ?? null
 		);
 	}
-
-	function syncVisibility() {
-		const plan = readStep() === '01';
-		for (const key of ['storeys', 'complexity']) {
-			const control = gui.controller(target, key);
-			if (plan) control?.hide();
-			else control?.show();
-		}
-	}
-	const unsubscribe = session.subscribe(syncVisibility);
-	syncVisibility();
 
 	return {
 		gui,
@@ -157,7 +154,6 @@ export function createCityControls(
 			session.selectPreset(session.snapshot.preset.id, values);
 		},
 		close() {
-			unsubscribe();
 			gui.delete();
 		}
 	};

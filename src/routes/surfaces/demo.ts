@@ -83,6 +83,16 @@ export function createSurfaceDemo(
 	const target = createSessionTarget(session, {
 		id: 'surface',
 		label: 'Material',
+		schema() {
+			const { inputs, input } = session.snapshot;
+			const body = inputs.body;
+			if (body?.kind !== 'choice' || input.body === 'ground' || body.default === 'ground')
+				return inputs;
+			return {
+				...inputs,
+				body: { ...body, options: body.options.filter(({ value }) => value !== 'ground') }
+			};
+		},
 		write(patch, merged) {
 			const { preset, inputs } = session.snapshot;
 			if (
@@ -113,15 +123,8 @@ export function createSurfaceDemo(
 	}
 
 	function syncControls() {
-		const { preset, inputs, input } = session.snapshot;
+		const { preset } = session.snapshot;
 		specimen.set({ specimen: preset.id === platesId ? 'board' : 'body' });
-		const field = inputs.body;
-		if (field?.kind === 'choice') {
-			const options = field.options
-				.map(({ value }) => value)
-				.filter((value) => value !== 'ground' || input.body === 'ground');
-			gui.controller(target, 'body')?.options(options);
-		}
 	}
 	const unsubscribe = session.subscribe(syncControls);
 	syncControls();

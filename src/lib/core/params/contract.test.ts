@@ -125,6 +125,26 @@ test('retains the choice literal union and matches number and string values exac
 	}
 });
 
+test('defineChoice accepts explicit option types and reserves visibility for mixed schemas', () => {
+	const options = [
+		{ value: 'a', label: 'A' },
+		{ value: 'b', label: 'B' }
+	] as const;
+	const field = { label: 'Mode', default: 'a', options } as const;
+	const choice = defineChoice<typeof options>(field);
+	expectTypeOf(choice.default).toEqualTypeOf<'a' | 'b'>();
+	expect(choice.default).toBe('a');
+
+	expect(() =>
+		// @ts-expect-error Visibility belongs to defineInput.
+		defineChoice<typeof options>({ ...field, visibleWhen: { key: 'mode', equals: 1 } })
+	).toThrow('only supports visibleWhen in defineInput');
+	expect(() =>
+		// @ts-expect-error Explicit option types also reject an undefined visibleWhen key.
+		defineChoice<typeof options>({ ...field, visibleWhen: undefined })
+	).toThrow('only supports visibleWhen in defineInput');
+});
+
 test('detaches choice options and rejects invalid mixed metadata', () => {
 	const options = [{ value: 1, label: 'One' }];
 	const choice = defineChoice({ label: 'Section', default: 1, options });

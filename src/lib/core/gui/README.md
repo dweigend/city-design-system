@@ -15,15 +15,12 @@ const schema = defineInput({
 
 const target = createObjectTarget(schema, { relief: 0.4 }, { id: 'valley', label: 'Valley' });
 
-// Selection: keys pick the controls; values of a selection object are ignored.
-const gui = createGui(target);
-gui.add(target, { omit: ['guides'] });
-gui.add(target, { relief: 0.9 }); // shows `relief`; does NOT write 0.9 — use target.set()
+// Select every field except guides.
+const gui = createGui(target, { omit: ['guides'] });
 
 // Manual bindings, callbacks and visibility.
 const folder = gui.addFolder('Tuning');
 folder.add(target, 'relief').onChange(preview).onFinishChange(log);
-gui.controller(target, 'guides')?.hide();
 
 // External writes sync the DTO without firing user edit callbacks.
 target.set({ relief: 0.6 });

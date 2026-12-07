@@ -61,6 +61,104 @@ journeys('lays out the landscape hero and inspector on mobile', async ({ page })
 });
 
 journeys(
+	'keeps landscape deep links unchanged when switching presets or rerolling',
+	async ({ page }) => {
+		const route = '/landscape?seed=42&relief=1&view=plan';
+		const canvas = await openLandscape(page, route);
+		const url = page.url();
+		await choose(page, 'Preset', 'River meander');
+		await expect(canvas).toHaveAttribute('data-stage-drawables', '1');
+		await expect(page).toHaveURL(url);
+		const seed = page.getByText(/^Seed \d+$/);
+		const originalSeed = await seed.textContent();
+		await page.getByRole('button', { name: 'New terrain' }).click();
+		await expect(seed).not.toHaveText(originalSeed ?? '');
+		await expect(page).toHaveURL(url);
+		await page.reload();
+		await expect(page.getByRole('combobox', { name: 'Preset' })).toHaveText(
+			'Tributary and side-lake'
+		);
+		await expect(seed).toHaveText('Seed 42');
+	}
+);
+
+journeys('steps and commits live schema sliders in their declared units', async ({ page }) => {
+	const canvas = await openLandscape(page);
+	const hero = page.getByRole('region', { name: 'River valley' });
+	const code = hero.getByRole('button', { name: 'Code', exact: true });
+	await code.click();
+	const shipped = await readFile(
+		new URL('../../src/routes/landscape/presets/1-overview.ts', import.meta.url),
+		'utf8'
+	);
+	await hero.locator('.cm-content').fill(
+		shipped
+			.replace(
+				'...valleyParams',
+				`...valleyParams,
+				offset: { label: 'Offset', unit: 'm', min: 0.25, max: 3.25, step: 1, default: 1.25 },
+				decimal: { label: 'Decimal', unit: 'm', min: 0.1, max: 0.7, step: 0.2, default: 0.1 },
+				offStep: { label: 'Off step', unit: 'm', min: 0, max: 1, step: 0.25, default: 0.35 },
+				release: { label: 'Release', unit: 'm', min: 0, max: 1, step: 0.3, default: 0, commit: 'release' },
+				capped: { label: 'Capped', unit: 'm', min: 0, max: 1, step: 0.4, default: 0 },
+				defaultCap: { label: 'Default cap', unit: 'm', min: 0, max: 1, step: 0.3, default: 1 }`
+			)
+			.replace('\n\t\tstage,', '\n\t\tstage: { ...stage, label: String(input.release) },')
+	);
+	await hero.getByRole('button', { name: 'Parameters', exact: true }).click();
+	const slider = (name: string) => hero.getByRole('slider', { name: `${name} (m)` });
+	const expectValue = async (control: Locator, value: number) => {
+		await expect(control).toHaveAttribute('aria-valuenow', String(value));
+	};
+	await expectValue(slider('Off step'), 0.35);
+	await expect(hero.getByText('Modified by inspector')).toHaveCount(0);
+	const offset = slider('Offset');
+	await expectValue(offset, 1.25);
+	for (const value of [2.25, 3.25]) {
+		await offset.press('ArrowRight');
+		await expectValue(offset, value);
+	}
+	for (const value of [2.25, 1.25, 0.25]) {
+		await offset.press('ArrowLeft');
+		await expectValue(offset, value);
+	}
+	const decimal = slider('Decimal');
+	for (const value of [0.1 + 0.2, 0.5]) {
+		await decimal.press('ArrowRight');
+		await expectValue(decimal, value);
+	}
+	const capped = slider('Capped');
+	await capped.press('End');
+	await expectValue(capped, 1);
+	await capped.press('ArrowLeft');
+	await expectValue(capped, 0.8);
+
+	const release = slider('Release');
+	const lastStep = 3 * 0.3;
+	await release.focus();
+	await page.keyboard.down('End');
+	await expectValue(release, lastStep);
+	await expect(canvas).toHaveAccessibleName('0');
+	await code.focus();
+	await expect(canvas).toHaveAccessibleName(String(lastStep));
+	await page.keyboard.up('End');
+	await release.focus();
+	await page.keyboard.down('Meta');
+	await page.keyboard.down('ArrowLeft');
+	await expect(canvas).toHaveAccessibleName('0');
+	await page.keyboard.up('ArrowLeft');
+	await page.keyboard.up('Meta');
+	const defaultCap = slider('Default cap');
+	await expectValue(defaultCap, 1);
+	await defaultCap.press('ArrowLeft');
+	await expectValue(defaultCap, lastStep);
+	await defaultCap.press('ArrowRight');
+	await expectValue(defaultCap, 1);
+	await expect(hero.getByLabel('Code diagnostics')).toHaveCount(0);
+	await capture(hero, 'landscape-schema-sliders');
+});
+
+journeys(
 	'switches landscape presets and updates the scene from live TypeScript',
 	async ({ page }) => {
 		const requested: string[] = [];
@@ -283,6 +381,72 @@ journeys('sends City taper changes to an edited preset', async ({ page }) => {
 	await taper.press('End');
 	await expect(canvas).toHaveAccessibleName('1');
 	await expect(source.getByLabel('Code diagnostics')).toHaveCount(0);
+});
+
+journeys(
+	'rebinds City Complexity and keeps chapter, group and Code sections independent',
+	async ({ page }) => {
+		await openStage(page, '/city?preset=districts');
+		const shell = page.locator('.demo-shell');
+		await expect(shell.getByRole('slider', { name: 'Complexity', exact: true })).toBeVisible();
+		const code = shell.getByRole('button', { name: 'Code', exact: true });
+		await code.click();
+		const source = shell.getByRole('region', { name: 'Preset source' });
+		const shipped = await readFile(
+			new URL('../../src/routes/city/presets/2-districts.ts', import.meta.url),
+			'utf8'
+		);
+		await source.locator('.cm-content').fill(
+			shipped
+				.replace(
+					'complexity: fields.complexity,',
+					`complexity: { kind: 'boolean', label: 'Complexity', default: false, group: 'Growth' },
+				testGroup: { kind: 'boolean', label: 'Separate group', default: false, group: 'shell:code' },`
+				)
+				.replace('prepare(input)', 'prepare({ ...input, complexity: 0.5 })')
+		);
+		const growth = shell.getByRole('button', { name: 'Growth', exact: true });
+		await expect(growth).toHaveCount(2);
+		await expect(growth.last()).toHaveAttribute('aria-expanded', 'false');
+		await growth.last().click();
+		const complexity = shell.getByRole('switch', { name: 'Complexity' });
+		await expect(complexity).toBeVisible();
+		await growth.first().click();
+		await expect(shell.getByRole('button', { name: 'Grow city', exact: true })).toBeHidden();
+		await complexity.click();
+		await expect(complexity).toBeChecked();
+		await shell.getByRole('button', { name: 'shell:code', exact: true }).click();
+		await expect(shell.getByRole('switch', { name: 'Separate group' })).toBeVisible();
+		await expect(source).toBeVisible();
+		await expect(shell.getByLabel('Code diagnostics')).toHaveCount(0);
+		await capture(shell, 'city-edited-switch');
+	}
+);
+
+journeys('rebinds the surface Walls choice as a switch after a live edit', async ({ page }) => {
+	await openStage(page, '/surfaces');
+	const shell = page.locator('.demo-shell');
+	await expect(shell.getByRole('combobox', { name: 'Walls' })).toBeVisible();
+	await shell.getByRole('button', { name: 'Code', exact: true }).click();
+	const shipped = await readFile(
+		new URL('../../src/routes/surfaces/presets/1-library.ts', import.meta.url),
+		'utf8'
+	);
+	await shell.locator('.cm-content').fill(
+		shipped
+			.replace('body: fields.body,', "body: { kind: 'boolean', label: 'Walls', default: false },")
+			.replace(
+				'const { body, seed, moduleScale, level } = input;',
+				`const { seed, moduleScale, level } = input;
+	const body = input.body ? 'cork' : 'stripe';`
+			)
+	);
+	const walls = shell.getByRole('switch', { name: 'Walls' });
+	await expect(walls).toBeVisible();
+	await walls.click();
+	await expect(walls).toBeChecked();
+	await expect(shell.getByLabel('Code diagnostics')).toHaveCount(0);
+	await capture(shell, 'surfaces-edited-switch');
 });
 
 for (const [route, preset, filename, edit] of [
