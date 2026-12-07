@@ -53,11 +53,18 @@ export function readPlacementConflict(
 }
 
 /** Checks added material against the selected lattice, excluding the existing occupied infill. */
-export function readFrameConflict(graph: MemberGraph, material: readonly SinkSolid[]) {
+export function readFrameConflict(
+	lattice: StructureSite['site']['lattice'],
+	graph: MemberGraph,
+	material: readonly SinkSolid[]
+) {
 	if (!material.length) return;
+	// Fitted seat links route internal body forces. The lattice edges are the physical frame.
+	const latticeEdges = new Set(lattice.edges.map(({ id }) => id));
 	const joints = new Map(graph.joints.map(({ id, position }) => [id, position]));
 	const solids = material.map(({ body, facesM }) => ({ body, ...boundSolid(facesM) }));
 	for (const { id, from, to, section } of graph.members) {
+		if (!latticeEdges.has(id)) continue;
 		const { positions, indices } = squareSegment(
 			required(joints.get(from), 'frame joint'),
 			required(joints.get(to), 'frame joint'),

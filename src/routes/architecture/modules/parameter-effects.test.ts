@@ -17,10 +17,13 @@ import {
 	bodyPierceDefaults,
 	bodyPlacementRanges,
 	bodyShellRanges,
+	isAlteredBody,
 	type ModuleBody
 } from '../../../lib/domain/module-body';
 import { spanReach } from '../../../lib/domain/module-connection';
 import { spanStudyReach } from './span-study';
+import { readSupportForceBalance, type GravityResult } from '../../../lib/domain/structure';
+import type { BearResult, BodyModelGeometry } from '../../../lib/world/architecture-graph';
 import { structuralSystems } from '../../../lib/world/architecture-structure';
 import {
 	createEditedStudyPlacementDoc,
@@ -455,25 +458,40 @@ describe('the body study sidebars', () => {
 	);
 });
 
+type StudyGeometryEvidence = 'sinks' | 'spanSolids' | 'shellSolids' | 'pierces';
+
 const frameVariants = [
 	[
 		'local frame',
 		frameAcceptance.frameChangeSeed,
-		(seed) => readFrameStudy(seed, { rule: 'maximum' })
+		(seed) => readFrameStudy(seed, { rule: 'maximum' }),
+		null
 	],
-	['sink', sinkAcceptance.sinkChangeSeed, (seed) => readSinkStudy(seed, {})],
-	['span', spanAcceptance.spanChangeSeed, (seed) => readSpanStudy(seed)],
-	['shell', shellAcceptance.shellChangeSeed, (seed) => readShellStudy(seed)],
-	['pierce', pierceAcceptance.pierceChangeSeed, (seed) => readPierceStudy(seed, { core: 'tower' })]
+	['sink', sinkAcceptance.sinkChangeSeed, (seed) => readSinkStudy(seed, {}), 'sinks'],
+	['span', spanAcceptance.spanChangeSeed, (seed) => readSpanStudy(seed), 'spanSolids'],
+	// The wider shell clears the outside frame column on this seed.
+	[
+		'shell',
+		shellAcceptance.shellChangeSeed,
+		(seed) => readShellStudy(seed, { offsetM: bodyShellRanges.offsetM.max }),
+		'shellSolids'
+	],
+	[
+		'pierce',
+		pierceAcceptance.pierceChangeSeed,
+		(seed) => readPierceStudy(seed, { core: 'tower' }),
+		'pierces'
+	]
 ] as const satisfies readonly (readonly [
 	string,
 	number,
-	(seed: number) => Pick<ReturnType<typeof readFrameStudy>, 'doc' | 'inputs'>
+	(seed: number) => Pick<ReturnType<typeof readFrameStudy>, 'doc' | 'inputs'>,
+	StudyGeometryEvidence | null
 ])[];
 
 test.each(frameVariants)(
-	'%s reports a fitted-body diagnostic when run under Frame',
-	(_, seed, run) => {
+	'%s applies its altered-body study and routes fitted loads under Frame',
+	(_, seed, run, evidence) => {
 		const { doc, inputs } = run(seed);
 		const frame = {
 			...doc,
@@ -482,16 +500,45 @@ test.each(frameVariants)(
 			)
 		};
 		const result = readArchitectureStudyGraph(frame, { seed, inputs });
-		expect(result.ok ? 'accepted' : [result.code, result.message]).toEqual([
-			'invalid-bearing-layout',
-			expect.stringContaining('Choose Stack to use a fitted body.')
-		]);
+		if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
+		const bearing = result.value.nodes.bear as BearResult;
+		const gravity = result.value.outputs.gravity as GravityResult;
+		const bodies = result.value.outputs.bodies as readonly ModuleBody[];
+		const fittedJoints = new Set(
+			bodies
+				.filter(isAlteredBody)
+				.flatMap(({ cells }) => cells.flatMap((cell) => bearing.layout.cellJoints.get(cell) ?? []))
+		);
+		const fittedLoads = bearing.loads.filter(
+			({ joint, forceKN }) => fittedJoints.has(joint) && forceKN > 0
+		);
+		expect(fittedLoads.length).toBeGreaterThan(0);
+		for (const { joint } of fittedLoads) expect(gravity.unsupported).not.toContain(joint);
+		expect(gravity.members.some(({ verticalKN }) => verticalKN > 0)).toBe(true);
+		expect(readSupportForceBalance(gravity).conserved).toBe(true);
+		if (evidence) {
+			const geometry = result.value.outputs.geometry as BodyModelGeometry;
+			expect(geometry[evidence]?.length).toBeGreaterThan(0);
+		}
 	}
 );
 
-test('slot body reports a fitted-body diagnostic when run under Frame', () => {
+test('slot body routes a partial fill to a Frame foundation', () => {
 	const { min, max } = bodyPlacementRanges.fill;
-	expect(() =>
-		generateSlotBody(slotAcceptance.slotHouseChangeSeed, { fill: [min, max, max], system: 'frame' })
-	).toThrow('Choose Stack to use a fitted body.');
+	const { bear, gravity, operations } = generateSlotBody(slotAcceptance.slotHouseChangeSeed, {
+		fill: [min, max, max],
+		system: 'frame'
+	});
+	expect(operations).toContainEqual(
+		expect.objectContaining({ kind: 'placement', fill: [min, max, max] })
+	);
+	const loadJoints = required(bear.bodyJoints.house, 'slot body load joints');
+	expect(loadJoints.length).toBeGreaterThan(0);
+	for (const joint of loadJoints) expect(gravity.unsupported).not.toContain(joint);
+	expect(
+		gravity.reactions.some(
+			({ joint, forceKN }) => bear.foundationJoints.includes(joint) && forceKN > 0
+		)
+	).toBe(true);
+	expect(gravity.balanced).toBe(true);
 });

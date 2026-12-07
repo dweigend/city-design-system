@@ -250,7 +250,8 @@ export const bearOp = Object.freeze({
 		}
 		const base = structuralSystems.resolveStructure(system, layout, connections, occupied);
 		const collision =
-			system === 'frame' && readFrameConflict(base.graph, site.placementSolids ?? []);
+			system === 'frame' &&
+			readFrameConflict(site.site.lattice, base.graph, site.placementSolids ?? []);
 		if (collision)
 			return { ok: false as const, code: 'frame-collision' as const, message: collision };
 		const supplemented = readSupplementedLoadCase(occupied, layout, base);
