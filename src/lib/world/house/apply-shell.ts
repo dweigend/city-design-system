@@ -57,14 +57,14 @@ function readBandShell(id: string, placed: PlacedBody, options: ShellOptions, de
 }
 
 function readSail(id: string, placed: PlacedBody, options: ShellOptions) {
-	const { min, max } = readBodyBounds(placed);
-	const top = max[2];
-	const corners: readonly [Vec3, Vec3, Vec3, Vec3] = [
-		[min[0], min[1], top],
-		[max[0], min[1], top],
-		[max[0], max[1], top],
-		[min[0], max[1], top]
-	];
+	const roof = readCutFace(placed, 'top');
+	const anchorCount = /* Exact arithmetic: a four-corner sail. */ 4;
+	if (!roof || roof.inset.length < anchorCount)
+		throw new RangeError('Sail needs four roof anchors');
+	const corners = Array.from(
+		{ length: anchorCount },
+		(_, index) => roof.inset[Math.floor((index * roof.inset.length) / anchorCount)]
+	);
 	const [first, second, third, fourth] = corners.map((position, index) => ({
 		id: `corner-${index + 1}`,
 		position

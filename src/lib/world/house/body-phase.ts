@@ -4,7 +4,7 @@ import { applyMass } from './apply-mass';
 import { applyPose } from './apply-pose';
 import { applyShell } from './apply-shell';
 import { applySpan } from './apply-span';
-import { readFinalPoseBearings } from './pose-bearings';
+import { readFinalBodyBearings } from './pose-bearings';
 import { readBodySite, type BodySite } from './body-site';
 import {
 	createBodyState,
@@ -19,14 +19,13 @@ import type {
 	PartReading,
 	PartSpec,
 	PartStatus,
-	SkipReason,
 	TypologyPart
 } from './contract';
-import { readPartSpec } from './parts';
 import {
 	isBodyPart,
 	orderParts,
 	readPipelinePart,
+	readPartFit,
 	type OrderedPart,
 	type PipelinePart
 } from './pipeline-order';
@@ -43,16 +42,6 @@ import {
 
 type BodyPhase = Readonly<{ house: HouseDocument; site: BodySite; state: BodyState }>;
 type ReadingPart = PartReading['part'];
-
-function readPartFit(part: ReadingPart): SkipReason | undefined {
-	if ('id' in part) return;
-	try {
-		readPartSpec(part);
-	} catch (error) {
-		if (error instanceof RangeError || error instanceof TypeError) return 'no-fit';
-		throw error;
-	}
-}
 
 function createReading(part: ReadingPart, status: PartStatus, body?: BodyId): PartReading {
 	// The order assigns a body to every mass and to no other kind.
@@ -95,7 +84,7 @@ function readSpan(source: Extract<PipelinePart, { kind: 'span' }>, key: string, 
 	const fit = readPartFit(part);
 	if (!isResolvedTarget(from) || !isResolvedTarget(to) || fit)
 		return createReading(part, readAllStatus(targets, failure ?? fit));
-	const result = applySpan([from, to], part.options, state.entries, key);
+	const result = applySpan([from, to], part.options, state, key);
 	if (typeof result === 'string') return createReading(part, readAllStatus(targets, result));
 	state.spans.push(result.span);
 	state.spanContacts.push(result.contact);
@@ -142,8 +131,7 @@ function readBodyPart(entry: OrderedPart, phase: BodyPhase): PartReading {
 	let firstEvaluated: ReadingPart | undefined;
 	const bodies = targets.map((target) => {
 		if (!isResolvedTarget(target)) return readBodyStatus(target.body, target.reason);
-		const part = readPipelinePart(source, { draw: true });
-		firstEvaluated ??= part;
+		const part = (firstEvaluated ??= readPipelinePart(source, { draw: true }));
 		return readBodyStatus(target.body, readPartFit(part) ?? applyToBody(part, key, target, phase));
 	});
 	return createReading(
@@ -178,7 +166,7 @@ export function runBodyPhase(
 		cutPorts: state.cutPorts,
 		openings: state.openings,
 		voidFaces: state.voidFaces,
-		physicalBearings: readFinalPoseBearings(state),
+		physicalBearings: readFinalBodyBearings(state),
 		spanContacts: state.spanContacts,
 		remainingParts: ordered.filter(({ source }) => !isBodyPart(source.kind))
 	};

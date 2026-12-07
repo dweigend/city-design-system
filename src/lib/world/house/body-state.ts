@@ -45,6 +45,9 @@ export type SpanContact = Readonly<{
 	from: BodyId;
 	to: BodyId;
 	contacts: readonly [Vec3, Vec3];
+	seats: readonly Vec3[];
+	key: string;
+	material: readonly HouseSpanGeometry['faces'][];
 	ends: readonly [PortRef, PortRef];
 }>;
 

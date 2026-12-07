@@ -98,7 +98,7 @@ function poseBearing(
 	const offset = readBearingOffset(placed, host, options, reach);
 	const moved = transformBody(placed, createBodyTransform(readRotation({}), origin, offset));
 	const mode = options.type === 'hang' ? 'tie' : 'moment';
-	const bearing = readPoseBearing(moved, host, { id: `${key}/${placed.id}`, mode, reach });
+	const bearing = readPoseBearing(moved, host, { id: `${key}/${placed.id}`, mode });
 	return bearing ? { placed: moved, bearing } : 'no-fit';
 }
 

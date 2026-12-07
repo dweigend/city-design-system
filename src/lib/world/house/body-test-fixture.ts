@@ -26,7 +26,10 @@ export function buildBodies(
 		},
 		house.id
 	);
-	return runBodyPhase(house, context, typologyParts, Random.create({ seed: house.seed }));
+	return {
+		...runBodyPhase(house, context, typologyParts, Random.create({ seed: house.seed })),
+		context
+	};
 }
 
 export const wing = (east: number) =>

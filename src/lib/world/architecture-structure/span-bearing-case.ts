@@ -12,7 +12,8 @@ export function readSpanLoadCase(
 	layout: BearingLayout,
 	base: StructuralLoadCase
 ) {
-	if (!site.spanBearings?.length) return base;
+	const bearings = site.spanBearings?.filter(({ hosts }) => hosts === undefined) ?? [];
+	if (!bearings.length) return base;
 	const joints = [...base.graph.joints];
 	const members = [...base.graph.members];
 	const loads = [...base.loads];
@@ -21,7 +22,7 @@ export function readSpanLoadCase(
 		contacts: [top, bottom],
 		lower,
 		upper
-	} of site.spanBearings) {
+	} of bearings) {
 		const seat = `${id}/seat`;
 		const foot = `${id}/foot`;
 		const support: StructuralJoint['support'] = lower ? 'free' : 'pinned';
@@ -60,7 +61,7 @@ export function readSpanLoadCase(
 					body.has(from) ? [to] : body.has(to) ? [from] : []
 				)
 			);
-			const continued = site.spanBearings.find(
+			const continued = bearings.find(
 				({ upper, contacts: [seat] }) =>
 					upper === lower && seat[2] < bottom[2] - spanStock.toleranceM
 			);
@@ -77,7 +78,7 @@ export function readSpanLoadCase(
 	}
 	const graph = createMemberGraph({ ...base.graph, joints, members });
 	const gravity = runGravity(graph, loads, base.transfers);
-	if (site.spanBearings.some(({ id }) => gravity.unsupported.includes(`${id}/seat`)))
+	if (bearings.some(({ id }) => gravity.unsupported.includes(`${id}/seat`)))
 		return 'Span has a support without a gravity path';
 	return { ...base, graph, loads };
 }

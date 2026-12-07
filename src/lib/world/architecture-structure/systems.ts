@@ -50,12 +50,28 @@ export type PhysicalBearing = Readonly<{
 	seat: PortRef;
 	bearing: PortRef;
 	contacts: readonly [Vec3, Vec3];
+	/** Position of the body load joint, when the placed body provides it. */
+	loadPoint?: Vec3;
 	leverArmM?: number;
 	ratio?: number;
 	material?: SinkSolid & Readonly<{ faceKeys: readonly string[] }>;
 }>;
 
 /** Module input of a structural system. */
+type SpanBearing = Readonly<{
+	id: string;
+	contacts: readonly [Vec3, Vec3];
+}> &
+	(
+		| Readonly<{ lower?: string; upper?: string; hosts?: never }>
+		| Readonly<{
+				hosts: readonly [string, string];
+				seats: readonly Vec3[];
+				upper?: never;
+				lower?: never;
+		  }>
+	);
+
 export type StructureSite = Readonly<{
 	site: Pick<ModuleSite, 'space' | 'rights'> &
 		Readonly<{ lattice: CityLattice; passport?: ModulePassportRegister }>;
@@ -65,12 +81,7 @@ export type StructureSite = Readonly<{
 	/** Final material added beyond the occupied infill, for clearance against the frame. */
 	placementSolids?: readonly SinkSolid[];
 	docks?: readonly ResolvedDockBearing[];
-	spanBearings?: readonly Readonly<{
-		id: string;
-		contacts: readonly [Vec3, Vec3];
-		lower?: string;
-		upper?: string;
-	}>[];
+	spanBearings?: readonly SpanBearing[];
 	spanFootings?: readonly Part[];
 	physicalBearings?: readonly PhysicalBearing[];
 }>;

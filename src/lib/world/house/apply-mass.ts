@@ -8,6 +8,7 @@ import type { BodyRegistry, PlacedBody } from './body-state';
 import { readRotation, up, worldEast, worldNorth } from './body-transform';
 import type { BodyId, HouseDocument, MassOptions, Port, SkipReason } from './contract';
 import { readMassPosition, readMassSize } from './mass-placement';
+import { placeSiteMass } from './site-placement';
 import { readPortSide, type ResolvedTarget } from './targets';
 
 type MassInput = Readonly<{
@@ -101,10 +102,25 @@ function buildMassRibbon(
 	);
 }
 
-function readAttachmentFields(options: MassOptions, targets: readonly ResolvedTarget[]) {
-	const hostId = options.on ? targets[0]?.body : undefined;
-	const attachedSide = options.on?.includes('.') ? readPortSide(options.on as Port) : undefined;
-	return { hostId, attachedSide, through: options.through ?? [] };
+function readAttachmentFields(
+	options: MassOptions,
+	targets: readonly ResolvedTarget[],
+	site: BodySite,
+	center: Vec3
+) {
+	const { on, through = [] } = options;
+	if (on) {
+		const attachedSide = on.includes('.') ? readPortSide(on as Port) : undefined;
+		return { hostId: targets[0]?.body, attachedSide, through };
+	}
+	if (through.length && center[2] > site.datumZ + bodyDefaults.bodyCollisionToleranceM) {
+		const lowest = targets.find(
+			({ placed }) =>
+				Math.abs(placed.pose.origin[2] - center[2]) <= bodyDefaults.bodyCollisionToleranceM
+		);
+		return { hostId: lowest?.body, attachedSide: 'west' as const, through };
+	}
+	return { through };
 }
 
 function checkMassDimensions(stories: number, dimensions: Vec3) {
@@ -117,7 +133,7 @@ function checkMassDimensions(stories: number, dimensions: Vec3) {
 }
 
 function buildMass(input: MassInput): PlacedBody {
-	const { body: id, options, house, site, entries, targets, user } = input;
+	const { body: id, options, house, site, targets } = input;
 	const { stories, size } = readMassSize(
 		options,
 		house.inputs.width,
@@ -130,14 +146,7 @@ function buildMass(input: MassInput): PlacedBody {
 		size,
 		style.fill.roundShareRatio || bodyDefaults.bodyRoundShareRatio
 	);
-	const { center, yaw, heightM } = readMassPosition(
-		options,
-		{ size, profile },
-		site,
-		entries,
-		targets,
-		user
-	);
+	const { center, yaw, heightM } = readMassPosition(options, { size, profile }, site, targets);
 	const [width, depth] = size;
 	const dimensions: Vec3 = [width, depth, heightM];
 	checkMassDimensions(stories, dimensions);
@@ -154,15 +163,21 @@ function buildMass(input: MassInput): PlacedBody {
 		dimensions,
 		profile,
 		pose: { origin, east, north, up },
-		...readAttachmentFields(options, targets)
+		...readAttachmentFields(options, targets, site, center)
 	};
-	const bearing = options.on || center[2] > site.datumZ ? 'attached' : 'ground';
+	const bearing =
+		options.on || center[2] > site.datumZ + bodyDefaults.bodyCollisionToleranceM
+			? 'attached'
+			: 'ground';
 	return { ...bodyProperties, module: buildMassBody(bodyProperties, bearing, yaw) };
 }
 
 export function applyMass(input: MassInput): PlacedBody | SkipReason {
 	try {
-		const placed = buildMass(input);
+		const candidate = buildMass(input);
+		const automatic = input.user && !input.targets.length && input.options.offsetM === undefined;
+		const placed = automatic ? placeSiteMass(candidate, input.site, input.entries) : candidate;
+		if (!placed) return 'collision';
 		if (collidesWithBodies(placed, input.entries)) return 'collision';
 		const pieces = readBodySolids(placed);
 		const missed = input.targets.some(

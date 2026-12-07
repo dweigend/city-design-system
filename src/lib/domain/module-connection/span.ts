@@ -49,7 +49,8 @@ export function readSpanEnd(point: Vec3, along: Vec3, { frame }: ModulePort): Ve
 	return sum(point, scaled(along, run));
 }
 
-function threshold(port: ModulePort): Vec3 {
+/** Reads the floor threshold below the centre of one aperture. */
+export function readSpanThreshold(port: ModulePort): Vec3 {
 	const [x, y, z] = port.frame.origin;
 	return [x, y, z - defaults.spanLandingLiftM];
 }
@@ -124,7 +125,8 @@ function readSpanSection(mode: SpanParameters['mode'], dimensions: SpanClearance
 	return { width, bottom, top, walkwayWidthM, headroomM };
 }
 
-function readSpanAxis(ports: PortPair, maxSpanM: number) {
+/** Fits the shared plan reach and alignment for spans. */
+export function readSpanAxis(ports: PortPair, maxSpanM: number) {
 	const [a, b] = ports;
 	if (
 		a.owner === b.owner ||
@@ -177,7 +179,7 @@ export function fitBodySpan(
 	if (typeof axis === 'string') return axis;
 	const [a, b] = ports;
 	const { along, run } = axis;
-	const contacts = [threshold(a), threshold(b)] as const;
+	const contacts = [readSpanThreshold(a), readSpanThreshold(b)] as const;
 	const rise = Math.abs(contacts[1][2] - contacts[0][2]);
 	if (!hasSpanRise(mode, rise, run))
 		return mode === 'stair' ? 'Stair rise outside limits' : 'Span needs level thresholds';

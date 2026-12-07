@@ -1,3 +1,4 @@
+import './body-more-variants.test';
 import { expect, test } from 'bun:test';
 import { measurePolygon } from '../../core/geometry';
 import { buildBodies, wing } from './body-test-fixture';
@@ -91,32 +92,6 @@ test.each(['cantilever', 'hang'] as const)('%s places a load-bearing contact', (
 	else expect(result.geometry.bodies[1]?.bounds.min[0]).toBe(0.5);
 });
 
-test.each(['court', 'well', 'passage', 'arch', 'recess', 'loggia', 'sink', 'pierce'] as const)(
-	'cut %s emits a rim and a void without closing the opening',
-	(type) => {
-		const result = buildBodies([wing(0), createTypologyPart('cut', { type, story: 1 })]);
-		expect(result.parts[1]?.status).toBe('applied');
-		expect(result.openings.length).toBeGreaterThanOrEqual(1);
-		expect(result.voidFaces.length).toBeGreaterThan(0);
-		expect(result.geometry.bodies[0]?.faces.some(({ holesM }) => holesM.length > 0)).toBe(true);
-	}
-);
-
-test('cut fit rejects out-of-range stories and insufficient material margins', () => {
-	const result = buildBodies([
-		wing(0),
-		createTypologyPart('cut', { type: 'sink', story: 0 }),
-		createTypologyPart('cut', { type: 'sink', widthM: 4 }),
-		createTypologyPart('cut', { type: 'sink', depthM: 4 })
-	]);
-	expect(result.parts.slice(1).map((part) => part.status === 'skipped' && part.reason)).toEqual([
-		'no-fit',
-		'no-fit',
-		'no-fit'
-	]);
-	expect(result.openings).toEqual([]);
-});
-
 test.each([
 	['deck', 0],
 	['stair', 1.75],
@@ -177,23 +152,35 @@ test('a steep ramp cannot fit, and a span with a missing port does not draw', ()
 	});
 	expect(draws).toBe(0);
 });
-test('body execution leaves the structure and dress parts in application order', () => {
-	const result = buildBodies(
-		[
-			createTypologyPart('dress', { type: 'roof', on: 'wing' }),
-			createTypologyPart('frame', { type: 'grid', on: 'wing' }),
-			wing(0)
-		],
-		[
-			{ kind: 'dress', options: { type: 'opening' } },
-			{ kind: 'frame', options: { type: 'braced' } }
-		]
-	);
-	expect(result.parts).toHaveLength(1);
-	expect(result.remainingParts.map(({ source }) => source.options.type)).toEqual([
-		'grid',
-		'braced',
-		'roof',
-		'opening'
+test('shifting a cantilever updates the moment arm to the final centroid', () => {
+	const result = buildBodies([
+		wing(0),
+		createTypologyPart('mass', { type: 'box', role: 'annex', width: 2, on: 'wing-1' }),
+		createTypologyPart('pose', { type: 'cantilever', on: 'annex-1', reachM: 1.5 }),
+		createTypologyPart('pose', { type: 'turn', on: 'annex-1', offset: [0, 2, 0] })
 	]);
+	expect(result.physicalBearings.find(({ mode }) => mode === 'moment')?.leverArmM).toBeCloseTo(2.5);
+});
+
+test('a rotated tensile sail anchors at the four roof vertices', () => {
+	const result = buildBodies([
+		wing(0),
+		createTypologyPart('pose', { type: 'turn', yaw: Math.PI / 4 }),
+		createTypologyPart('shell', { type: 'tensile-sail' })
+	]);
+	const roof = result.bodies[0]?.module.patches.find(({ id }) => id === 'top');
+	const sailPoints = result.geometry.shells[0]?.faces.flat();
+	if (sailPoints) {
+		const roofRadius = 2 * Math.SQRT2;
+		expect(
+			sailPoints.every(([east, north]) => Math.abs(east) + Math.abs(north) <= roofRadius + 0.3)
+		).toBe(true);
+	}
+	if (!roof || !sailPoints) throw new Error('Expected the roof and the sail');
+	for (const corner of roof.inset)
+		expect(
+			sailPoints.some((point) =>
+				point.every((value, axis) => Math.abs(value - corner[axis]) < 0.00001)
+			)
+		).toBe(true);
 });

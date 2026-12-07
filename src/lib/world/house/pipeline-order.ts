@@ -7,8 +7,10 @@ import {
 	type PartKind,
 	type PartSpec,
 	type Role,
+	type SkipReason,
 	type TypologyPart
 } from './contract';
+import { readPartSpec } from './parts';
 
 export type PipelinePart = Part | TypologyPart;
 
@@ -65,3 +67,14 @@ export function readPipelinePart(part: PipelinePart, { draw }: { draw: boolean }
 
 export const isBodyPart = (kind: PartKind) =>
 	partKinds.some((row) => row.kind === kind && row.phase === 'body');
+
+/** Classifies invalid numeric results of a lazy typology part without revalidating stored parts. */
+export function readPartFit(part: PartSpec | Part): SkipReason | undefined {
+	if ('id' in part) return;
+	try {
+		readPartSpec(part);
+	} catch (error) {
+		if (error instanceof RangeError || error instanceof TypeError) return 'no-fit';
+		throw error;
+	}
+}

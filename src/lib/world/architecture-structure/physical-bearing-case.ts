@@ -56,11 +56,13 @@ function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
 		id,
 		mode,
 		contacts: [start, end],
-		leverArmM
+		leverArmM,
+		loadPoint
 	} = support;
 	const { min, max } = readBounds(body);
 	const position: Vec3 =
-		mode === 'moment' ? [half * (min[0] + max[0]), half * (min[1] + max[1]), start[2]] : start;
+		loadPoint ??
+		(mode === 'moment' ? [half * (min[0] + max[0]), half * (min[1] + max[1]), start[2]] : start);
 	const from = bodyLoadJointId(body.id);
 	fork.joints.set(from, { id: from, position, support: 'free' });
 	const contact = encodeKey([id, 'contact']);

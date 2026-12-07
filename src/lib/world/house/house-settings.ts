@@ -31,16 +31,12 @@ const settingsKeys = [
 
 function readAlignment(value: unknown): HouseAlignment {
 	if (value === false) return false;
-	const alignment = readRecord(value, 'site alignment', ['grid', 'space', 'neighbors']);
-	const switches: { grid?: boolean; space?: boolean; neighbors?: boolean } = {};
-	for (const key of ['grid', 'space', 'neighbors'] as const) {
-		const enabled = alignment[key];
-		if (enabled === undefined) continue;
-		if (typeof enabled !== 'boolean')
-			throw new TypeError(`Expected ${key} alignment to be boolean`);
-		switches[key] = enabled;
-	}
-	return switches;
+	const alignment = readRecord(value, 'site alignment', ['neighbors']);
+	const enabled = alignment.neighbors;
+	if (enabled === undefined) return {};
+	if (typeof enabled !== 'boolean')
+		throw new TypeError('Expected neighbors alignment to be boolean');
+	return { neighbors: enabled };
 }
 
 function readPosition(value: unknown, label: string): Vec2 {

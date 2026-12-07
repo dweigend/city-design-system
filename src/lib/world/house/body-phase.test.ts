@@ -1,6 +1,11 @@
-import './body-variants.test';
 import { expect, test } from 'bun:test';
 import { buildBodies, wing } from './body-test-fixture';
+import {
+	readLoadedStructure,
+	readStructuralChecks,
+	readSupplementedLoadCase,
+	structuralSystems
+} from '../architecture-structure';
 import { createTypologyPart } from './index';
 
 test('application order, role matching and lazy draws include skipped mass identities', () => {
@@ -55,7 +60,7 @@ test('application order, role matching and lazy draws include skipped mass ident
 		reason: 'missing-target',
 		bodies: []
 	});
-	expect(draws).toBe(2);
+	expect(draws).toBe(1);
 });
 
 test('a flush side attachment applies and obstructs the host rotation', () => {
@@ -129,10 +134,12 @@ test('a cut updates material surfaces and every shell type publishes face loops'
 
 test('spans resolve ports in order, deduplicate a shared body and reject solid crossings', () => {
 	const link = createTypologyPart('span', { type: 'deck', from: 'wing-1.east', to: 'wing-2.west' });
-	const clear = buildBodies([wing(-5), wing(5), link]);
+	const clear = buildBodies([wing(-5), wing(5), link, link]);
 	expect(clear.parts[2]?.status).toBe('applied');
 	expect(clear.geometry.spans[0]?.faces).toHaveLength(6);
 	expect(clear.spanContacts[0]).toMatchObject({ from: 'wing-1', to: 'wing-2' });
+	expect(clear.spanContacts[0]?.seats.length).toBeGreaterThan(0);
+	expect(clear.parts[3]).toMatchObject({ status: 'skipped', reason: 'collision' });
 	const shared = buildBodies([
 		wing(0),
 		createTypologyPart('span', {
@@ -155,25 +162,45 @@ test('spans resolve ports in order, deduplicate a shared body and reject solid c
 	});
 });
 
-test('the tower core passes through the stack while the shaft twists in place', () => {
+test('an on-and-through core starts at the host roof and the stack carries every body', () => {
 	const result = buildBodies([
-		createTypologyPart('mass', { type: 'box', role: 'base', width: 8, stories: 2 }),
-		createTypologyPart('mass', { type: 'box', role: 'shaft', width: 6, stories: 3, on: 'base-1' }),
-		createTypologyPart('pose', { type: 'twist', on: 'shaft-1', angle: () => 0.3 }),
-		createTypologyPart('mass', { type: 'round', role: 'crown', stories: 1, on: 'shaft-1' }),
+		createTypologyPart('mass', { type: 'box', role: 'base', width: 8 }),
+		createTypologyPart('mass', { type: 'box', role: 'shaft', width: 4, on: 'base-1' }),
 		createTypologyPart('mass', {
 			type: 'box',
 			role: 'core',
-			through: ['base-1', 'shaft-1', 'crown-1']
+			width: 2,
+			on: 'base-1',
+			through: ['shaft-1']
 		})
 	]);
-	expect(result.parts.every(({ status }) => status === 'applied')).toBe(true);
-	expect(result.geometry.bodies.map(({ id }) => id)).toEqual([
-		'base-1',
-		'shaft-1',
-		'crown-1',
-		'core-1'
-	]);
-	expect(result.geometry.bodies[3]?.heightM).toBe(21);
-	expect(result.parts[4]?.part.options).toMatchObject({ angle: 0.3 });
+	expect(result.geometry.bodies[2]?.elevationM).toBe(3.5);
+	expect(result.geometry.bodies[2]?.heightM).toBe(3.5);
+	const structureSite = {
+		site: { space: result.context.addressSpace, lattice: result.context.lattice, rights: [] },
+		occupancy: new Map(),
+		bodies: result.bodies.map(({ module }) => module),
+		physicalBearings: result.physicalBearings
+	};
+	const layout = structuralSystems.layoutBearings('stack', structureSite);
+	const base = structuralSystems.resolveStructure('stack', layout, [], structureSite);
+	const supplemented = readSupplementedLoadCase(structureSite, layout, base);
+	expect(supplemented.ok).toBe(true);
+	if (!supplemented.ok) throw new Error(supplemented.message);
+	const checks = readStructuralChecks(
+		readLoadedStructure(supplemented.value.loadCase, layout, structureSite)
+	);
+	expect(checks.forceBalance.conserved).toBe(true);
+	expect(checks.unsupportedBodies).toEqual([]);
+});
+
+test('automatic user masses occupy free space within the site or skip when full', () => {
+	const annex = { kind: 'mass', options: { type: 'box', role: 'annex', width: 3 } } as const;
+	const fitting = buildBodies([wing(0)], [annex]);
+	expect(fitting.parts[1]?.status).toBe('applied');
+	expect(fitting.geometry.bodies[1]?.footprintM.flat().every((value) => Math.abs(value) <= 6)).toBe(
+		true
+	);
+	const full = buildBodies([createTypologyPart('mass', { type: 'box', role: 'base' })], [annex]);
+	expect(full.parts[1]).toMatchObject({ status: 'skipped', reason: 'collision' });
 });

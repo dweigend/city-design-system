@@ -9,13 +9,14 @@ import {
 } from '../../core/geometry';
 import {
 	hasSpanPortFit,
+	readSpanAxis,
+	readSpanThreshold,
 	readSpanEnd,
 	readSpanLoft,
 	spanReach,
 	spanStock,
 	type PortPair
 } from '../../domain/module-connection';
-import type { ModulePort } from '../../domain/module-body';
 import { up } from './body-transform';
 import type { SpanOptions } from './contract';
 
@@ -49,32 +50,13 @@ function readSpanRings(
 	] as const;
 }
 
-function portsFaceAtThresholds(first: ModulePort, second: ModulePort) {
-	return (
-		first.owner !== second.owner &&
-		[first, second].every(
-			({ role, frame }) =>
-				role.facing === 'side' && Math.abs(frame.normal[2]) <= spanStock.toleranceM
-		)
-	);
-}
-
-function readBasis([first, second]: PortPair, maxSpanM: number): SpanBasis | undefined {
-	if (!portsFaceAtThresholds(first, second)) return;
-	const [east, north, rise] = displacement(first.frame.origin, second.frame.origin);
-	const run = Math.hypot(east, north);
-	if (maxSpanM < spanReach.min || maxSpanM > spanReach.max || run < spanReach.min || run > maxSpanM)
-		return;
-	if (Math.abs(rise) > run * bodyDefaults.bodyRampMaxSlope) return;
-	const along: Vec3 = /* Exact arithmetic: span run lies in XY. */ [east / run, north / run, 0];
-	if (dotProduct(first.frame.normal, along) <= 0 || dotProduct(second.frame.normal, along) >= 0)
-		return;
-	const landing = scaled(up, -spanStock.landingLiftM);
-	return {
-		along,
-		side: crossProduct(up, along),
-		contacts: [sum(first.frame.origin, landing), sum(second.frame.origin, landing)]
-	};
+function readBasis(ports: PortPair, maxSpanM: number): SpanBasis | undefined {
+	const axis = readSpanAxis(ports, maxSpanM);
+	if (typeof axis === 'string') return;
+	const { along, run } = axis;
+	const contacts = [readSpanThreshold(ports[0]), readSpanThreshold(ports[1])] as const;
+	if (Math.abs(contacts[1][2] - contacts[0][2]) > run * bodyDefaults.bodyRampMaxSlope) return;
+	return { along, side: crossProduct(up, along), contacts };
 }
 
 export function fitHouseRamp(ports: PortPair, options: SpanOptions) {
@@ -106,6 +88,7 @@ export function fitHouseRamp(ports: PortPair, options: SpanOptions) {
 	);
 	return {
 		contacts: basis.contacts,
+		seats: basis.contacts.map((point) => sum(point, scaled(up, bottom))),
 		clearance: readSpanLoft(...rings),
 		faces: readSpanLoft(...deckRings)
 	};

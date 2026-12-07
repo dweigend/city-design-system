@@ -53,6 +53,10 @@ export {
 	hasSpanPortFit,
 	/** Projects a point along the span axis onto a port plane. */
 	readSpanEnd,
+	/** Fits the horizontal span axis within the stock reach and facing limits. */
+	readSpanAxis,
+	/** Reads the floor threshold of a span port. */
+	readSpanThreshold,
 	/** Builds the oriented faces between matching span end rings. */
 	readSpanLoft,
 	/** Minimum, maximum, default and step for span reach in meters. */

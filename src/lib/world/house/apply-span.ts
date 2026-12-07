@@ -1,16 +1,22 @@
 import type { Vec3 } from '../../core/geometry';
 import { readPortRef } from '../../domain/module-body';
-import type { PortPair } from '../../domain/module-connection';
+import { hasSpanOverlap, readConnectionKey, type PortPair } from '../../domain/module-connection';
 import { buildBodySpan } from '../architecture-connections';
 import { intersectsBody, readBodySolids } from './body-collision';
-import { readPlacedBodies, type BodyRegistry, type SpanContact } from './body-state';
+import {
+	readPlacedBodies,
+	type BodyRegistry,
+	type BodyState,
+	type SpanContact
+} from './body-state';
 import type { HouseSpanGeometry, SkipReason, SpanOptions } from './contract';
 import { fitHouseRamp } from './span-ramp';
 import type { ResolvedTarget } from './targets';
 
 type SpanFit = Readonly<{
 	contacts: readonly [Vec3, Vec3];
-	faces: HouseSpanGeometry['faces'];
+	seats: readonly Vec3[];
+	material: SpanContact['material'];
 }>;
 
 function readStockMaterials(entries: BodyRegistry) {
@@ -38,7 +44,11 @@ function fitStockSpan(
 	);
 	if (typeof fit === 'string')
 		return fit.startsWith('Span clearance blocked') ? 'collision' : 'no-fit';
-	return { contacts: fit.contacts, faces: fit.material.flatMap(({ facesM }) => facesM) };
+	return {
+		contacts: fit.contacts,
+		seats: fit.seats,
+		material: fit.material.map(({ facesM }) => facesM)
+	};
 }
 
 function fitSpan(
@@ -50,18 +60,27 @@ function fitSpan(
 	const fit = fitHouseRamp(ports, options);
 	if (!fit) return 'no-fit';
 	if (hasBlockedClearance(entries, fit.clearance)) return 'collision';
-	return fit;
+	return { ...fit, material: [fit.faces] };
 }
 
 export function applySpan(
 	[from, to]: readonly [ResolvedTarget, ResolvedTarget],
 	options: SpanOptions,
-	entries: BodyRegistry,
+	{ entries, spanContacts }: BodyState,
 	id: string
 ): { span: HouseSpanGeometry; contact: SpanContact } | SkipReason {
 	if (!from.port || !to.port) return 'missing-target';
+	const ends = [readPortRef(from.port), readPortRef(to.port)] as const;
+	const key = readConnectionKey(ends);
+	if (spanContacts.some((span) => span.key === key)) return 'collision';
 	const fit = fitSpan([from.port, to.port], options, entries);
 	if (typeof fit === 'string') return fit;
+	if (
+		spanContacts.some(({ material }) =>
+			material.some((existing) => fit.material.some((piece) => hasSpanOverlap(existing, piece)))
+		)
+	)
+		return 'collision';
 	return {
 		span: {
 			id,
@@ -69,14 +88,17 @@ export function applySpan(
 			from: options.from,
 			to: options.to,
 			slot: 'span',
-			faces: fit.faces
+			faces: fit.material.flat()
 		},
 		contact: {
 			id,
 			from: from.body,
 			to: to.body,
 			contacts: fit.contacts,
-			ends: [readPortRef(from.port), readPortRef(to.port)]
+			seats: fit.seats,
+			material: fit.material,
+			key,
+			ends
 		}
 	};
 }

@@ -1,4 +1,11 @@
-import { bounds, measurePolygon, type Vec2, type Vec3 } from '../../core/geometry';
+import {
+	bounds,
+	isConvexCounterclockwise,
+	measurePolygon,
+	type Vec2,
+	type Vec3
+} from '../../core/geometry';
+import type { FacePatch } from '../../domain/address-space';
 import type { Part } from '../../core/object';
 import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
@@ -12,9 +19,24 @@ import { bodyLoadJointId, type StructureSite } from './systems';
 const tolerance = spanStock.toleranceM;
 const xy = ([x, y]: Vec3): Vec2 => [x, y];
 
+function readFloorSections(face: FacePatch) {
+	const outline = face.loop.map(xy).reverse();
+	if (isConvexCounterclockwise(outline)) return [outline];
+	const points = new Map(face.vertices.map((vertex, index) => [vertex, face.loop[index]]));
+	return face.triangles.map((triangle) =>
+		triangle
+			.toReversed()
+			.map((vertex) => xy(required(points.get(vertex), 'ground triangle vertex')))
+	);
+}
+
 function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
 	const datum = site.lattice.datumZ;
 	const onDatum = ([, , z]: Vec3) => Math.abs(z - datum) <= tolerance;
+	const extent = required(bounds(body.patches.flatMap(({ inset }) => inset)), 'free body extent');
+	const buried = extent.min[2] < datum - tolerance && Math.abs(extent.max[2] - datum) <= tolerance;
+	const foundationZ = buried ? extent.min[2] : datum;
+	const onFoundation = ([, , z]: Vec3) => Math.abs(z - foundationZ) <= tolerance;
 	const ground = new Set(
 		site.lattice.nodes.flatMap(({ id, groundContact }) => (groundContact ? [id] : []))
 	);
@@ -23,12 +45,13 @@ function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
 			? faces.filter(({ normal, loop }) => normal[2] < 0 && loop.every(onDatum))
 			: []
 	);
+	const floorSections = floors.flatMap(readFloorSections);
 	const sections = body.patches.flatMap((patch) =>
-		patch.normal[2] < 0 && patch.inset.every(onDatum) ? readBodyPatchTriangles(patch) : []
+		patch.normal[2] < 0 && patch.inset.every(onFoundation) ? readBodyPatchTriangles(patch) : []
 	);
 	const contacts = sections.flatMap((section) =>
-		floors.flatMap(({ loop }) => {
-			const polygon = clipToOutline(section.map(xy).reverse(), loop.map(xy).reverse());
+		floorSections.flatMap((floor) => {
+			const polygon = clipToOutline(section.map(xy).reverse(), floor);
 			const { area, centroid } = measurePolygon(polygon);
 			return area > tolerance * tolerance && centroid ? [{ polygon, centroid, area }] : [];
 		})
@@ -41,9 +64,9 @@ function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
 	const footings = contacts.map(({ polygon }, index): Part => ({
 		id: encodeKey(['free-foundation', body.id, String(index)]),
 		slot: 'foundation',
-		shape: { kind: 'prism', polygon, base: datum - foundationDepthM, top: datum }
+		shape: { kind: 'prism', polygon, base: foundationZ - foundationDepthM, top: foundationZ }
 	}));
-	return { point: [...largest.centroid, datum] as Vec3, footings };
+	return { point: [...largest.centroid, foundationZ] as Vec3, footings };
 }
 
 /** Resolves the grounded free-body joints before either system searches for roof seats. */
