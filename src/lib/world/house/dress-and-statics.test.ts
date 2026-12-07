@@ -140,6 +140,35 @@ test('one active roof owns the roof load and dome caps alone', () => {
 	expect(build(addParts(neutral, [dome, field])).parts.at(-1)?.status).toBe('skipped');
 });
 
+test('replacing a dome refits its asset and drops its incompatible planter load', () => {
+	const settings = { typology: 'row', style: 'neutral' } as const;
+	const porthole = {
+		kind: 'dress',
+		options: { type: 'asset', on: 'base-1', asset: 'porthole', forceKN: 2 }
+	} as const;
+	const planter = {
+		kind: 'dress',
+		options: { type: 'planting', on: 'base-1', forceKN: 5 }
+	} as const;
+	const mounted = [roof('dome'), porthole, planter];
+	const flat = build(addParts(settings, [roof('flat'), porthole]));
+	const replacement = build(addParts(settings, [...mounted, roof('flat')]));
+	expect(replacement.geometry.dress.assets).toEqual(flat.geometry.dress.assets);
+	expect(replacement.figures.heightM).toBe(flat.figures.heightM);
+	expect(replacement.geometry.dress.plantings).toEqual([]);
+	expect(replacement.parts.at(-2)).toMatchObject({ status: 'skipped', reason: 'no-fit' });
+	expect(replacement.checks.forceBalance).toEqual(flat.checks.forceBalance);
+	const wedge = build(addParts(settings, [...mounted, roof('wedge')]));
+	expect(wedge.parts.slice(-3, -1)).toMatchObject([
+		{ status: 'skipped', reason: 'no-fit' },
+		{ status: 'skipped', reason: 'no-fit' }
+	]);
+	expect(wedge.geometry.dress.assets).toEqual([]);
+	expect(wedge.checks.forceBalance).toEqual(
+		build(addParts(settings, [roof('wedge')])).checks.forceBalance
+	);
+});
+
 test('site area supplies dress scale and a courtyard planting fits in the free center', () => {
 	expect([450, 451, 3999, 4000].map(readHouseScale)).toEqual([
 		'calm',

@@ -2,7 +2,7 @@ import type { Random } from '../../core/random';
 import type { DressLoadItem, HouseDressDefaults } from '../../domain/house-dress';
 import type { runBodyPhase } from './body-phase';
 import type { PlacedBody } from './body-state';
-import type { BodyId, HouseDocument, HouseDressGeometry } from './contract';
+import type { BodyId, HouseAssetGeometry, HouseDocument, HouseDressGeometry } from './contract';
 import type { OpeningDress } from './dress-openings';
 import type { RoofDecision } from './dress-roofs';
 import type { readBodyWalls } from './dress-walls';
@@ -19,7 +19,8 @@ export type DressedBody = {
 	opening: OpeningDress;
 	roof?: RoofDecision;
 	openingFaces: Set<string>;
-	planted?: boolean;
+	roofAttachments: Map<string, (roof: RoofDecision) => boolean>;
+	planter?: string;
 };
 
 export type DressState = {
@@ -29,6 +30,7 @@ export type DressState = {
 	bodies: Map<BodyId, DressedBody>;
 	geometry: DressGeometry;
 	loads: DressLoadItem[];
+	assets: Map<string, { geometry: HouseAssetGeometry; topM: number }>;
+	rejectedRoofAttachments: Set<string>;
 	treePlanted: boolean;
-	assetTopM: number;
 };

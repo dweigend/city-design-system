@@ -52,6 +52,7 @@ function readDressedBodies(
 			style,
 			opening,
 			openingFaces: new Set(),
+			roofAttachments: new Map(),
 			roof: readDefaultRoof(body, phase.bodies, style, opening)
 		});
 	}
@@ -70,7 +71,7 @@ function addStyleDress(target: DressedBody, state: DressState) {
 		geometry.roofs.push(...result.roofs);
 		geometry.rims.push(...result.rims);
 		loads.push(...result.loads);
-		if (style.parts.planters && roof.shape === 'dome' && !target.planted)
+		if (style.parts.planters && roof.shape === 'dome' && !target.planter)
 			geometry.plantings.push(buildPlantedCap(roof, `planter/${body.id}`));
 	}
 	if (style.parts.treeShareRatio > 0 && !state.treePlanted) {
@@ -101,16 +102,23 @@ export function runDressPhase(
 		geometry,
 		bodies: readDressedBodies(document, context, phase, random),
 		loads: [],
-		treePlanted: false,
-		assetTopM: phase.site.datumZ
+		assets: new Map(),
+		rejectedRoofAttachments: new Set(),
+		treePlanted: false
 	};
 	const entries = phase.remainingParts.filter(({ source }) => source.kind === 'dress');
-	const parts = entries.map((entry) => readDressPart(entry, state));
+	const readParts = entries.map((entry) => readDressPart(entry, state));
+	const survived = ({ id }: { id: string }) => !state.rejectedRoofAttachments.has(id);
+	let assetTopM = phase.site.datumZ;
+	for (const asset of state.assets.values()) {
+		geometry.assets.push(asset.geometry);
+		assetTopM = Math.max(assetTopM, asset.topM);
+	}
 	for (const body of state.bodies.values()) addStyleDress(body, state);
 	return {
-		geometry,
-		parts,
-		assetTopM: state.assetTopM,
-		deadLoads: readHouseDeadLoads(state.loads)
+		geometry: { ...geometry, plantings: geometry.plantings.filter(survived) },
+		parts: readParts.map((readPart) => readPart()),
+		assetTopM,
+		deadLoads: readHouseDeadLoads(state.loads.filter(survived))
 	};
 }

@@ -15,6 +15,12 @@ export const settings = defineSettings({
 		meaning: 'World-space resolution for deduplicating visible frame segment endpoints',
 		rationale: 'Keeps arithmetic drift below the visible detail of a bar.'
 	},
+	maxFrameBayStations: {
+		value: 4096,
+		unit: 'count',
+		meaning: 'Maximum number of visible frame stations along one wall panel or roof edge',
+		rationale: 'Bounds the work of subdividing a perimeter even at extreme authored offsets.'
+	},
 	levelToleranceM: {
 		value: 0.05,
 		unit: 'm',

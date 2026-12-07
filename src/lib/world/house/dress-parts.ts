@@ -14,11 +14,22 @@ import {
 	resolveAnyTargets
 } from './targets';
 
-function applyRoof(target: DressedBody, options: DressOptions, key: string): boolean {
+function applyRoof(
+	state: DressState,
+	target: DressedBody,
+	options: DressOptions,
+	key: string
+): boolean {
 	const shape = options.shape === undefined ? target.roof?.shape : readRoofShape(options.shape);
 	if (!shape || !target.roof) return false;
 	const { body, roof, style, opening } = target;
 	target.roof = readRoofDecision(body, roof, style, shape, opening.storyHeightM, key);
+	for (const [id, refit] of target.roofAttachments) {
+		if (refit(target.roof)) continue;
+		target.roofAttachments.delete(id);
+		state.rejectedRoofAttachments.add(id);
+		if (id === target.planter) target.planter = undefined;
+	}
 	return true;
 }
 
@@ -32,9 +43,11 @@ export function addTree(state: DressState, target: DressedBody, key: string): bo
 
 function applyPlanting(state: DressState, target: DressedBody, key: string) {
 	if (target.roof?.shape === 'dome') {
-		if (target.planted) return false;
-		state.geometry.plantings.push(buildPlantedCap(target.roof, `${key}/${target.body.id}`));
-		target.planted = true;
+		if (target.planter) return false;
+		const id = `${key}/${target.body.id}`;
+		state.geometry.plantings.push(buildPlantedCap(target.roof, id));
+		target.roofAttachments.set(id, (roof) => roof.shape === 'dome');
+		target.planter = id;
 		return true;
 	}
 	return addTree(state, target, key);
@@ -66,10 +79,18 @@ function applyAsset(
 ) {
 	const { roof } = target;
 	if (!roof || !assetId) return false;
-	const asset = readDressAsset(roof, assetId, key, random);
-	if (!asset) return false;
-	state.geometry.assets.push(asset.geometry);
-	state.assetTopM = Math.max(state.assetTopM, asset.topM);
+	const id = `${key}/${target.body.id}`;
+	const refit = (roof: NonNullable<DressedBody['roof']>) => {
+		const asset = readDressAsset(roof, assetId, key, random);
+		if (!asset) {
+			state.assets.delete(id);
+			return false;
+		}
+		state.assets.set(id, asset);
+		return true;
+	};
+	if (!refit(roof)) return false;
+	target.roofAttachments.set(id, refit);
 	return true;
 }
 
@@ -103,11 +124,11 @@ function applyDress(
 		case 'asset':
 			return applyAsset(state, target, options.asset, key, random);
 		case 'roof':
-			return applyRoof(target, options, key);
+			return applyRoof(state, target, options, key);
 	}
 }
 
-export function readDressPart({ source, key }: OrderedPart, state: DressState): PartReading {
+export function readDressPart({ source, key }: OrderedPart, state: DressState): () => PartReading {
 	if (source.kind !== 'dress') throw new TypeError('Expected a dress part');
 	const targets = resolveAnyTargets(state.phase.entries, source.options.on);
 	const part = readPipelinePart(source, { draw: targets.some(isResolvedTarget) });
@@ -133,5 +154,14 @@ export function readDressPart({ source, key }: OrderedPart, state: DressState): 
 			});
 		return readBodyStatus(target.body);
 	});
-	return { part, ...readAnyStatus(bodies) };
+	return () => ({
+		part,
+		...readAnyStatus(
+			bodies.map((reading) =>
+				state.rejectedRoofAttachments.has(`${key}/${reading.body}`)
+					? readBodyStatus(reading.body, 'no-fit')
+					: reading
+			)
+		)
+	});
 }

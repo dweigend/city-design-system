@@ -38,6 +38,20 @@ export function hasDatumFloor({ patches }: ModuleBody, datumZ: number) {
 	);
 }
 
+function readFoundationElevation(body: ModuleBody, datumZ: number) {
+	const extent = required(bounds(body.patches.flatMap(({ inset }) => inset)), 'free body extent');
+	const buried =
+		extent.min[2] < datumZ - tolerance && Math.abs(extent.max[2] - datumZ) <= tolerance;
+	return buried ? extent.min[2] : datumZ;
+}
+
+/** Reads the elevation in meters of a free body's floor at foundation level, if one survives.
+ * The separate ground bearing also needs material overlap with the site. */
+export function readFreeBodyFoundationFloor(body: ModuleBody, datumZ: number) {
+	const elevation = readFoundationElevation(body, datumZ);
+	if (hasDatumFloor(body, elevation)) return elevation;
+}
+
 export function createPhysicalLoadJoint(body: ModuleBody, elevationM?: number): StructuralJoint {
 	const extent = bounds(body.patches.flatMap(({ inset }) => inset));
 	if (!extent) throw new RangeError(`Free body ${body.id} has no extent`);
@@ -52,9 +66,7 @@ export function createPhysicalLoadJoint(body: ModuleBody, elevationM?: number): 
 function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
 	const datum = site.lattice.datumZ;
 	const onDatum = ([, , z]: Vec3) => Math.abs(z - datum) <= tolerance;
-	const extent = required(bounds(body.patches.flatMap(({ inset }) => inset)), 'free body extent');
-	const buried = extent.min[2] < datum - tolerance && Math.abs(extent.max[2] - datum) <= tolerance;
-	const foundationZ = buried ? extent.min[2] : datum;
+	const foundationZ = readFoundationElevation(body, datum);
 	const onFoundation = ([, , z]: Vec3) => Math.abs(z - foundationZ) <= tolerance;
 	const ground = new Set(
 		site.lattice.nodes.flatMap(({ id, groundContact }) => (groundContact ? [id] : []))

@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { readHouseScale } from '../../domain/house-dress';
+import { readLoadedStructure } from '../architecture-structure';
+import { readHouseBearings } from './bear-phase';
 import { readBodySite } from './body-site';
+import { runHouseBodyPhase } from './build-house';
+import { createHouseStream } from './streams';
 import {
 	buildHouse,
 	createEditedHouse,
@@ -153,6 +157,48 @@ test('an unhosted rooftop box carries the same load as a named attachment', () =
 	}
 });
 
+test('a box moved onto a roof has the same seat forces as a box built there', () => {
+	const footprint = [
+		[-12, -12],
+		[12, -12],
+		[12, 12],
+		[-12, 12]
+	] as const;
+	for (const structure of houseStructures) {
+		const settings = {
+			typology: 'row',
+			height: 3.5,
+			structure,
+			site: { kind: 'polygon', footprint }
+		} as const;
+		const options = { type: 'box', role: 'annex', width: 2, depth: 2, stories: 1 } as const;
+		const readForces = (parts: readonly PartSpec[]) => {
+			const { house, context } = prepare(settings, parts);
+			const result = buildHouse(house, context);
+			expect(result.parts.every(({ status }) => status === 'applied')).toBe(true);
+			const phase = runHouseBodyPhase(house, context, createHouseStream(house));
+			const { loadCase, layout, site } = readHouseBearings(house, context, phase);
+			const { members, reactions } = readLoadedStructure(loadCase, layout, site).gravity;
+			return { bodies: result.geometry.bodies, checks: result.checks, members, reactions };
+		};
+		const direct = readForces([
+			{ kind: 'mass', options: { ...options, offsetM: [0, 0], elevationM: 3.5 } }
+		]);
+		const posed = readForces([
+			{ kind: 'mass', options: { ...options, offsetM: [8, 0] } },
+			{ kind: 'pose', options: { type: 'turn', on: 'box-1', offset: [-8, 0, 3.5] } }
+		]);
+		expect(direct.checks.forceBalance.reactedKN).toBe(518);
+		expect(posed).toEqual(direct);
+		const ground = readForces([{ kind: 'mass', options: { ...options, offsetM: [8, 0] } }]);
+		const lowered = readForces([
+			{ kind: 'mass', options: { ...options, offsetM: [0, 0], elevationM: 3.5 } },
+			{ kind: 'pose', options: { type: 'turn', on: 'box-1', offset: [8, 0, -3.5] } }
+		]);
+		expect(lowered).toEqual(ground);
+	}
+});
+
 test('a cut roof ring carries the tower shaft and crown in both structures', () => {
 	const balances = houseStructures.map((structure) => {
 		const tower = build({ typology: 'tower', height: 14, structure }, [
@@ -212,6 +258,13 @@ test('visible frame bay pitch and perimeter offset move their bars', () => {
 			);
 		expect(furthestEast(2) - furthestEast(1)).toBeCloseTo(Math.SQRT1_2);
 		expect(perimeter(2).checks.forceBalance).toEqual(bare);
+		const oversized = build(settings, [
+			{ kind: 'frame', options: { type: 'exoskeleton', offsetM: 1e9, bayM: 0.1 } },
+			{ kind: 'frame', options: { type: 'grid', bayM: 3 } }
+		]);
+		expect(oversized.parts.at(-2)).toMatchObject({ status: 'skipped', reason: 'no-fit' });
+		expect(oversized.geometry.frameBars).toEqual(narrow.geometry.frameBars);
+		expect(oversized.checks.forceBalance).toEqual(bare);
 	}
 });
 

@@ -80,6 +80,8 @@ function readDiamond(ring: readonly Vec3[]): Segment[] {
 function readBayStations(widthM: number, bayM: number) {
 	const pitchM = Math.max(bayM, memberSections.light.widthM);
 	const count = Math.ceil(widthM / pitchM);
+	if (!Number.isSafeInteger(count) || count > defaults.maxFrameBayStations)
+		throw new RangeError('Visible frame bay exceeds the configured station limit');
 	return Array.from({ length: count }, (_, index) => (index * pitchM) / widthM);
 }
 
@@ -183,13 +185,10 @@ function readSegments({ type, body, bayM, offsetM }: FrameBarPart): Segment[] {
 		: readPerimeterSegments(fitted, type, bayM);
 }
 
-/** Generates visible additions in part and body traversal order. Quantized endpoint pairs are
- * undirected. The actual bearing frame owns an occupied segment first, then the earliest
- * visible part owns it. Collapsed segments are omitted. Input bodies and graphs are unchanged. */
-export function readFrameBars(
-	parts: readonly FrameBarPart[],
-	bearingFrame?: MemberGraph
-): readonly FrameBar[] {
+/** Starts one ordered traversal of visible frame targets. The returned reader reserves segments
+ * only after a target fits. A RangeError leaves the earlier reservations intact. Quantized
+ * undirected segments belong to the bearing frame first, then to the first successful target. */
+export function createFrameBarReader(bearingFrame?: MemberGraph) {
 	const seen = new Set<string>();
 	if (bearingFrame) {
 		const positions = new Map(
@@ -203,23 +202,34 @@ export function readFrameBars(
 				)
 			);
 	}
-	const bars: FrameBar[] = [];
-	for (const part of parts) {
-		for (const [segmentIndex, segment] of readSegments(part).entries()) {
+	return (part: FrameBarPart): readonly FrameBar[] => {
+		const segments = readSegments(part).map((segment) => {
 			const from = pointKey(segment.from);
 			const to = pointKey(segment.to);
-			const segmentKey = pairKey(from, to);
-			if (from === to || seen.has(segmentKey)) continue;
+			return { segment, segmentKey: from === to ? undefined : pairKey(from, to) };
+		});
+		return segments.flatMap(({ segment, segmentKey }, segmentIndex) => {
+			if (segmentKey === undefined || seen.has(segmentKey)) return [];
 			seen.add(segmentKey);
-			bars.push({
-				id: encodeKey([part.id, part.body.id, segmentIndex]),
-				from: [...segment.from],
-				to: [...segment.to],
-				role: segment.role
-			});
-		}
-	}
-	return bars;
+			return [
+				{
+					id: encodeKey([part.id, part.body.id, segmentIndex]),
+					from: [...segment.from],
+					to: [...segment.to],
+					role: segment.role
+				}
+			];
+		});
+	};
+}
+
+/** Generates detached visible additions in part and body traversal order. Collapsed or occupied
+ * segments are omitted. A target beyond the station or endpoint limits throws RangeError. */
+export function readFrameBars(
+	parts: readonly FrameBarPart[],
+	bearingFrame?: MemberGraph
+): readonly FrameBar[] {
+	return parts.flatMap(createFrameBarReader(bearingFrame));
 }
 
 /** Reads the drawn segments of the resolved load-bearing graph. */

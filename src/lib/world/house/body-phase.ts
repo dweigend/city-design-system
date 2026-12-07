@@ -3,7 +3,7 @@ import { applyMass } from './apply-mass';
 import { applyPose } from './apply-pose';
 import { applyShell } from './apply-shell';
 import { applySpan } from './apply-span';
-import { readFinalBodyBearings } from './pose-bearings';
+import { readFinalBodyBearings, resolveFreeBodySupports } from './pose-bearings';
 import { readBodySite, type BodySite } from './body-site';
 import {
 	createBodyState,
@@ -154,6 +154,7 @@ export function runBodyPhase(
 	const parts = ordered
 		.filter(({ source }) => isBodyPart(source.kind))
 		.map((part) => readBodyPart(part, phase));
+	resolveFreeBodySupports(state, site.datumZ);
 	return {
 		geometry: readBodyGeometryPhase(state),
 		shells: state.shells,

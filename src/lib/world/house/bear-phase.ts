@@ -2,13 +2,13 @@ import { restoreAddressSpace } from '../../domain/address-space';
 import { readPhysicalVolume } from '../../domain/module-body';
 import { hasSpanOverlap } from '../../domain/module-connection';
 import {
+	createFrameBarReader,
 	nominalMaterialLoadKNM3,
-	readFrameBars,
 	readLatticeBarSolids,
 	readSupplementedLoadCase,
 	structuralSystems,
 	type DeadLoad,
-	type FrameBarPart,
+	type FrameBar,
 	type StructureSite
 } from '../architecture-structure';
 import { readOccupiedBody, readSiteCellSections } from './body-cells';
@@ -59,8 +59,11 @@ function readStructureSite(
 	};
 }
 
-function readFrameParts({ entries, remainingParts }: BodyPhaseResult) {
-	const frames: FrameBarPart[] = [];
+function readFrameParts(
+	{ entries, remainingParts }: BodyPhaseResult,
+	readBars: ReturnType<typeof createFrameBarReader>
+) {
+	const frameBars: FrameBar[] = [];
 	const parts: PartReading[] = [];
 	for (const { key, source } of remainingParts) {
 		if (source.kind !== 'frame') continue;
@@ -72,12 +75,18 @@ function readFrameParts({ entries, remainingParts }: BodyPhaseResult) {
 			if (!isResolvedTarget(target)) return readBodyStatus(target.body, target.reason);
 			if (fit) return readBodyStatus(target.body, fit);
 			const { type, bayM, offsetM } = part.options;
-			frames.push({ id: key, type, bayM, offsetM, body: target.placed.module });
+			try {
+				for (const bar of readBars({ id: key, type, bayM, offsetM, body: target.placed.module }))
+					frameBars.push(bar);
+			} catch (error) {
+				if (error instanceof RangeError) return readBodyStatus(target.body, 'no-fit');
+				throw error;
+			}
 			return readBodyStatus(target.body);
 		});
 		parts.push({ part, ...readAnyStatus(bodies) });
 	}
-	return { frames, parts };
+	return { frameBars, parts };
 }
 
 export function readHouseBearings(
@@ -130,10 +139,10 @@ export function runBearPhase(
 	phase: BodyPhaseResult
 ) {
 	const bearings = readHouseBearings(document, context, phase);
-	const { frames, parts } = readFrameParts(phase);
 	const graph = document.structure === 'frame' ? bearings.loadCase.graph : undefined;
+	const frame = readFrameParts(phase, createFrameBarReader(graph));
 	const latticeBars =
 		graph && phase.shells.length ? readLatticeBarSolids(bearings.site.site.lattice, graph) : [];
 	const shells = readBearingShells(phase, latticeBars);
-	return { ...bearings, ...shells, parts, frameBars: readFrameBars(frames, graph) };
+	return { ...bearings, ...shells, ...frame };
 }

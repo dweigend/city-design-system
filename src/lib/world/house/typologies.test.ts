@@ -51,7 +51,7 @@ for (const typology of typologyIds)
 				}
 			}
 			expect(silhouettes.size).toBeGreaterThan(1);
-		}, 60_000);
+		}, 15_000);
 
 test.each(houseStructures)(
 	'the eight target-syntax user parts apply on a Memphis %s courtyard',

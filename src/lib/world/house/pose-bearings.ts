@@ -2,6 +2,7 @@ import { readFacing, readPortRef } from '../../domain/module-body';
 import {
 	readBearingRoofs,
 	readCoincidentRoofContact,
+	readFreeBodyFoundationFloor,
 	type PhysicalBearing
 } from '../architecture-structure';
 import { readPlacedBodies, type BodyState, type PlacedBody } from './body-state';
@@ -92,6 +93,19 @@ function readHostedBearing(placed: PlacedBody, host: PlacedBody, authored?: Phys
 	const portBearing = readMassBearing(placed, host);
 	if (portBearing || (placed.attachedSide ?? 'top') !== 'top') return portBearing;
 	return readRoofBearing(placed, readBearingRoofs([host.module]));
+}
+
+/** Reclassifies each independent free body using its surviving floors at the final pose. */
+export function resolveFreeBodySupports({ entries }: BodyState, datumZ: number) {
+	for (const entry of entries.values()) {
+		const placed = entry.placed;
+		const physical = placed?.module.physical;
+		if (!placed || !physical?.free || placed.hostId) continue;
+		const free =
+			readFreeBodyFoundationFloor(placed.module, datumZ) === undefined ? 'attached' : 'ground';
+		if (free !== physical.free)
+			entry.placed = { ...placed, module: { ...placed.module, physical: { ...physical, free } } };
+	}
 }
 
 /** Binds the bearings to surviving ports or faces after the final pose and cuts. */

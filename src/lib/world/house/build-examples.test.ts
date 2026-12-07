@@ -12,6 +12,7 @@ import {
 	createSceneDocument,
 	createTypologyPart,
 	readHouse,
+	validateHouse,
 	houseStructures,
 	styleIds,
 	typologyIds,
@@ -397,6 +398,8 @@ const testHouseFixtures = listTestHouseFixtures();
 for (const { id, document } of testHouseFixtures) {
 	test(`HE4: test house ${id} builds as a typology fixture`, () => {
 		const built = buildStudy(document);
+		const restored = validateHouse(JSON.parse(JSON.stringify(document)));
+		expect(buildStudy(restored)).toEqual(built);
 		const { checks, geometry, parts } = built;
 		const baseParts = parts.filter(({ part }) => !('id' in part));
 		expect(baseParts.length).toBeGreaterThan(0);

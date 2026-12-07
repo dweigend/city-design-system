@@ -21,11 +21,14 @@ import {
 export { readSupplementedLoadCase } from './bearing-case';
 /** Reads the physical square-section solids of the selected lattice. */
 export { readLatticeBarSolids } from './frame-material';
+export { readFreeBodyFoundationFloor } from './physical-ground';
 /** An added force in kN with a body and optional face address. */
 export type { DeadLoad } from './dead-loads';
 export {
 	/** The six visible frame types in vocabulary order. */
 	frameBarTypes,
+	/** Starts an ordered, build-local traversal of independently fitted frame targets. */
+	createFrameBarReader,
 	/** Emits visible frame segments and gives matching bearing members precedence. */
 	readFrameBars,
 	/** Publishes world-meter segments of the resolved bearing frame. */

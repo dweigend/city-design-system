@@ -2,7 +2,7 @@ import { bodyDefaults } from '../../../config/house';
 import { convexHull, scaled, sum, type Vec2, type Vec3 } from '../../core/geometry';
 import { createShapedOutline, houseDressStyles, readHouseScale } from '../../domain/house-dress';
 import { buildFreeBody, buildRibbonBody, worldBodyFrame } from '../../domain/module-body';
-import { collidesWithBodies, intersectsBody, readBodySolids } from './body-collision';
+import { collidesWithBodies, intersectsUnposedMass } from './body-collision';
 import type { BodySite } from './body-site';
 import { readBodyFootprint, type BodyRegistry, type PlacedBody } from './body-state';
 import { readRotation, up, worldEast, worldNorth } from './body-transform';
@@ -182,10 +182,9 @@ function buildMass(input: MassInput): PlacedBody {
 }
 
 function fitsThroughTargets(placed: PlacedBody, targets: readonly ResolvedTarget[]) {
-	const pieces = readBodySolids(placed);
 	return targets.every(
 		({ body, placed: target }) =>
-			!placed.through.includes(body) || pieces.some((piece) => intersectsBody(piece, target))
+			!placed.through.includes(body) || intersectsUnposedMass(placed, target)
 	);
 }
 
