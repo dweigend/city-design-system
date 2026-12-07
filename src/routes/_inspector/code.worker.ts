@@ -1,4 +1,4 @@
-import { defineInput, type InputSchema } from '$lib/core/params';
+import type { InputSchema } from '$lib/core/params';
 import { codeModules } from './code-modules';
 import { createMeshRegistry, encodeOutput } from './codec';
 import { CodeError, compileModule } from './transpile';
@@ -8,7 +8,6 @@ export type Evaluation = Readonly<{
 	source: string;
 	input: Input;
 	schema: InputSchema;
-	includeSchema?: boolean;
 }>;
 
 globalThis.addEventListener(
@@ -20,11 +19,10 @@ globalThis.addEventListener(
 		const meshes = createMeshRegistry();
 		try {
 			const run = compileModule(data.source, codeModules(meshes));
-			const schema = data.includeSchema ? defineInput(data.schema) : undefined;
 			void evaluate();
 			async function evaluate() {
 				try {
-					const result = await run(Object.freeze(data.input), schema);
+					const result = await run(Object.freeze(data.input));
 					const { output, transfer } = encodeOutput(result, data.schema, meshes);
 					send({ kind: 'result', output }, transfer);
 				} catch (error) {

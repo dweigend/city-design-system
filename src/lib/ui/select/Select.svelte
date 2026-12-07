@@ -14,16 +14,25 @@
 		portalTo?: string | Element;
 		/** Trigger reference for restoring focus after an adjacent action. */
 		ref?: HTMLButtonElement | null;
+		/** Prevents interaction when true. */
+		disabled?: boolean;
 	}
 
 	const id = $props.id();
-	let { label, items, value = $bindable(), portalTo, ref = $bindable(null) }: Props = $props();
+	let {
+		label,
+		items,
+		value = $bindable(),
+		portalTo,
+		ref = $bindable(null),
+		disabled
+	}: Props = $props();
 	const selectedLabel = $derived(items.find((item) => item.value === value)?.label ?? 'Choose…');
 </script>
 
 <label class="control-select-field">
 	<span class="label" {id}>{label}</span>
-	<Primitive.Root type="single" bind:value>
+	<Primitive.Root type="single" {disabled} bind:value>
 		<Primitive.Trigger
 			bind:ref
 			class="control control-button control-with-icon label"

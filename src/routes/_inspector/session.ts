@@ -19,7 +19,6 @@ export type SessionOptions = Readonly<{
 	initialFrame: Frame;
 	initialPreset?: string;
 	initialView: View;
-	includeSchema?: boolean;
 }> &
 	(
 		| {
@@ -58,7 +57,7 @@ type Snapshot = Readonly<{
 type Job = {
 	controller: AbortController;
 	viewRevision: number;
-	kind: 'source' | 'draft' | 'model' | 'preset';
+	kind: 'source' | 'model' | 'preset';
 };
 
 export function toStage({ frame, view }: Pick<Snapshot, 'frame' | 'view'>) {
@@ -104,6 +103,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	let closed = false;
 	let resumeSource = false;
 	let edited: { kind: 'frame'; source: string } | { kind: 'request' } | undefined;
+	const listeners = new Set<() => void>();
 
 	function update(patch: Partial<Snapshot>) {
 		if (closed) return;
@@ -114,7 +114,11 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			modified: canReset && next.modified,
 			canReset
 		};
+		const subscribers = [...listeners];
 		publish?.(snapshot);
+		for (const listener of subscribers) {
+			if (listeners.has(listener)) listener();
+		}
 	}
 
 	function cancel() {
@@ -140,11 +144,16 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		return active === job && !closed;
 	}
 
-	function accept(job: Job, frame: Frame) {
+	function accept(
+		job: Job,
+		frame: Frame,
+		nextEdited?: { kind: 'frame'; source: string } | { kind: 'request' }
+	) {
 		if (!current(job)) return;
 		const input = normalizeInput(schema, frame.input, true);
 		acceptedFrame = frame;
 		active = undefined;
+		if (nextEdited) edited = nextEdited;
 		update({
 			input,
 			frame,
@@ -179,8 +188,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			if (!produce) throw new Error('Inspector session has no production function');
 			const frame = await produce(input, job.controller.signal, production);
 			if (!current(job)) return;
-			accept(job, frame);
-			if (request) edited = { kind: 'request' };
+			accept(job, frame, request ? { kind: 'request' } : undefined);
 		} catch (error) {
 			report(job, error);
 		}
@@ -192,9 +200,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			const result = options.evaluate
 				? await options.evaluate(source, input, signal)
 				: await import('./code-client').then(({ runCode }) =>
-						current(job)
-							? runCode({ source, input, schema, includeSchema: options.includeSchema }, signal)
-							: undefined
+						current(job) ? runCode({ source, input, schema }, signal) : undefined
 					);
 			if (!result) return;
 			if (!current(job)) return;
@@ -202,8 +208,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			else if (result.output.kind === 'request') {
 				await generate(job, normalizeInput(schema, result.output.input), 'edited request');
 			} else {
-				accept(job, result.output);
-				edited = { kind: 'frame', source };
+				accept(job, result.output, { kind: 'frame', source });
 			}
 		} catch (error) {
 			report(job, error);
@@ -287,13 +292,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		} else void generate(job, input);
 	}
 
-	function commitModel(job: Job, input: Input) {
-		if (options.run) void draw(job, sourceAccepted);
-		else if (edited?.kind === 'frame') void evaluate(job, edited.source, input);
-		else void generate(job, input);
-	}
-
-	function setInput(input: Input, commit = true) {
+	function setInput(input: Input) {
 		if (closed) return;
 		if (active?.kind === 'source') resumeSource = true;
 		const normalized = normalizeInput(snapshot.inputs, input);
@@ -308,16 +307,23 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			};
 		}
 		const job = begin(
-			commit ? 'model' : 'draft',
+			'model',
 			{ input: normalized, modified: true },
 			options.run ? snapshot.diagnostics : []
 		);
-		if (commit) commitModel(job, normalized);
+		if (options.run) void draw(job, sourceAccepted);
+		else if (edited?.kind === 'frame') void evaluate(job, edited.source, normalized);
+		else void generate(job, normalized);
 	}
 
 	return {
 		get snapshot() {
 			return snapshot;
+		},
+		/** Notifies after each snapshot publish and returns a function that unsubscribes. */
+		subscribe(this: void, listener: () => void) {
+			if (!closed) listeners.add(listener);
+			return () => void listeners.delete(listener);
 		},
 		presets,
 		start() {
@@ -365,11 +371,6 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			presentationValues = { ...presentationValues, [key]: input[key] };
 			update({ input, modified: true });
 		},
-		commitInput() {
-			if (closed || active?.kind !== 'draft') return;
-			active.kind = 'model';
-			commitModel(active, snapshot.input);
-		},
 		setView(view: View) {
 			if (closed || snapshot.view === view) return;
 			viewRevision++;
@@ -382,6 +383,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		close() {
 			cancel();
 			closed = true;
+			listeners.clear();
 		}
 	};
 }

@@ -1,6 +1,6 @@
 import { createSession, type SessionOptions } from './session';
 
-/** A Svelte view of the same session used by headless tests and route adapters. */
+/** Adds a reactive snapshot to the session while sharing its methods and subscriptions. */
 export function createDemoSession(options: SessionOptions) {
 	const session = createSession(options, (next) => (snapshot = next));
 	let snapshot = $state.raw(session.snapshot);

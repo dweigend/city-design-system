@@ -38,13 +38,23 @@ type ControlValue<V> = Readonly<{ value: V; onChange: (value: V) => void }>;
 
 /** Numeric control metadata and its current value. The default commit cadence is live. */
 export type InspectorNumberControl = NumberParameter &
-	ControlValue<number> & { readonly commit?: 'live' | 'release' };
+	ControlValue<number> &
+	Readonly<{
+		commit?: 'live' | 'release';
+		disabled?: boolean;
+		/** Receives the final value at the end of a pointer or keyboard edit. */
+		onCommit?: (value: number) => void;
+		/** The active binding identity. Changing it discards a pending edit. */
+		dispatchId?: string;
+		/** Formatted text for the stored value. */
+		displayValue?: string;
+	}>;
 
 /** A controlled field. Choice options can change as the caller updates the descriptor. */
 export type InspectorControl =
 	| InspectorNumberControl
 	| (BooleanParameter & ControlValue<boolean> & { readonly disabled?: boolean })
-	| (ChoiceParameter & ControlValue<ChoiceValue>);
+	| (ChoiceParameter & ControlValue<ChoiceValue> & { readonly disabled?: boolean });
 
 /** A collapsible group of controls and named actions. IDs are stable and unique within the panel. */
 export type InspectorGroup = Readonly<{

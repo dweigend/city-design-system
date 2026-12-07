@@ -17,6 +17,8 @@
 		valueText?: string;
 		/** Called when pointer or keyboard adjustment is committed. */
 		onCommit?: (value: number) => void;
+		/** Prevents interaction when true. */
+		disabled?: boolean;
 	}
 
 	const id = $props.id();
@@ -24,7 +26,16 @@
 		maximumFractionDigits: defaults.sliderValueFractionDigits,
 		useGrouping: false
 	});
-	let { label, min, max, step, value = $bindable(), valueText, onCommit }: Props = $props();
+	let {
+		label,
+		min,
+		max,
+		step,
+		value = $bindable(),
+		valueText,
+		onCommit,
+		disabled
+	}: Props = $props();
 </script>
 
 <div class="control-slider-field">
@@ -39,6 +50,7 @@
 		type="single"
 		thumbPositioning="exact"
 		onValueCommit={onCommit}
+		{disabled}
 		{min}
 		{max}
 		{step}

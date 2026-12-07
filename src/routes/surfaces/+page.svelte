@@ -5,23 +5,30 @@
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
+	import { surfaceSchema } from '$lib/scene/surface-specimens';
 	import { ParameterTable } from '$lib/ui/inspector';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
+	import { readParameters } from '../_inspector/groups';
+	import { readInspectorGroups } from '../_inspector/gui-adapter';
 	import { toStage } from '../_inspector/session';
 	import { readStage } from '../_inspector/stage';
 	import { chapterAt } from '../chapters';
-	import { createSurfaceDemo } from './demo';
-	import { parameters, surfaceGroups } from './descriptor';
+	import { createSurfaceDemo, specimenField } from './demo';
 	import type { DemoTiming } from '../_inspector/demo-wire';
 
 	let { data }: PageProps = $props();
 	const chapter = chapterAt('/surfaces');
-	const demo = $derived(createSurfaceDemo(page.url.searchParams, data.presets));
+	const parameters = [{ ...specimenField, id: 'specimen' }, ...readParameters(surfaceSchema)];
+	const demo = $derived.by(() => {
+		const search = page.url.searchParams;
+		const { presets } = data;
+		return untrack(() => createSurfaceDemo(search, presets, setSpecimenUrl));
+	});
 	const session = $derived(demo.session);
-	const groups = $derived(surfaceGroups(session, setSpecimen));
+	const groups = $derived(readInspectorGroups(demo.gui));
 	const { frame, view } = $derived(session.snapshot);
 	const stageProps = $derived(
 		readStage(frame, view, () => ({ label: 'Material specimens', display: 'normal' }))
@@ -33,8 +40,7 @@
 		return () => current.close();
 	});
 
-	function setSpecimen(value: string) {
-		demo.setSpecimen(value);
+	function setSpecimenUrl(value: string) {
 		const location = page.shallow?.url ?? page.url;
 		const query = new SvelteURLSearchParams(location.search);
 		query.set('specimen', value);

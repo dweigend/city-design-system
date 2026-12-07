@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { createGui } from '$lib/core/gui';
 	import { defineInput, resolveInput } from '$lib/core/params';
 	import StageViewer from '../../StageViewer.svelte';
-	import type { InspectorGroup } from '$lib/ui/inspector';
 	import DemoShell from '../../_inspector/DemoShell.svelte';
 	import ChapterHeader from '../../ChapterHeader.svelte';
+	import { createSessionTarget, readInspectorGroups } from '../../_inspector/gui-adapter';
 	import { toStage } from '../../_inspector/session';
 	import { createDemoSession } from '../../_inspector/session.svelte';
 	import type { Frame, Input, Preset } from '../../_inspector/types';
@@ -52,23 +53,12 @@ export default { kind: 'request', input: { height } };
 		initialFrame: produce(presets[0].input),
 		produce
 	});
-	onDestroy(() => session.close());
-
-	const groups = $derived<readonly InspectorGroup[]>([
-		{
-			id: 'block',
-			label: 'Block',
-			controls: [
-				{
-					...schema.height,
-					id: 'height',
-					kind: 'number',
-					value: resolveInput(schema, session.snapshot.input).height,
-					onChange: (height: number) => session.setInput({ height })
-				}
-			]
-		}
-	]);
+	const gui = createGui(createSessionTarget(session, { id: 'block', label: 'Block' }));
+	const groups = $derived(readInspectorGroups(gui));
+	onDestroy(() => {
+		gui.delete();
+		session.close();
+	});
 </script>
 
 <svelte:head>

@@ -35,6 +35,29 @@ function options(overrides: Partial<ProductionOptions> = {}): ProductionOptions 
 	};
 }
 
+test('publishes synchronously to multiple listeners and skips an unsubscribed listener', async () => {
+	const calls: string[] = [];
+	const session = createSession(options(), ({ pending }) => calls.push(`publish:${pending}`));
+	const stopFirst = session.subscribe(() => {
+		calls.push(`first:${session.snapshot.pending}`);
+		stopSecond();
+	});
+	const stopSecond = session.subscribe(() => calls.push('second'));
+	session.subscribe(() => calls.push(`third:${session.snapshot.pending}`));
+	session.setInput({ height: 3 });
+	expect(calls).toEqual(['publish:true', 'first:true', 'third:true']);
+	stopFirst();
+	await Promise.resolve();
+	expect(calls).toEqual([
+		'publish:true',
+		'first:true',
+		'third:true',
+		'publish:false',
+		'third:false'
+	]);
+	session.close();
+});
+
 test('view changes compose accepted geometry and leave model work current', async () => {
 	const pending = Promise.withResolvers<Frame>();
 	const session = createSession(options({ produce: () => pending.promise }));
@@ -72,13 +95,11 @@ test('overlapping edit, slider move and preset switch reject stale replies', asy
 	session.setCodeOpen(true);
 	session.editSource('// keep this comment');
 	const codeSignal = await started.promise;
-	session.setInput({ height: 5 }, false);
+	session.setInput({ height: 5 });
 	expect(codeSignal.aborted).toBe(true);
 	expect(session.snapshot.source).toBe('// keep this comment');
 	expect(session.snapshot.modified).toBe(true);
 	const revision = session.snapshot.revision;
-	session.commitInput();
-	expect(session.snapshot.revision).toBe(revision);
 	session.selectPreset('large');
 	expect(sliderSignal?.aborted).toBe(true);
 	expect(session.snapshot.revision).toBe(revision + 1);
@@ -206,7 +227,7 @@ for (const timing of ['during-debounce', 'during-evaluation']) {
 
 test('a live frame can return a request on the next change and hand subsequent inputs to the model', async () => {
 	const evaluated = Promise.withResolvers<void>();
-	const requested = Promise.withResolvers<void>();
+	const completed = Promise.withResolvers<void>();
 	const productions: string[] = [];
 	let evaluations = 0;
 	const session = createSession(
@@ -221,7 +242,6 @@ test('a live frame can return a request on the next change and hand subsequent i
 			},
 			produce(input, _signal, { kind }) {
 				productions.push(kind);
-				requested.resolve();
 				return frame(input);
 			}
 		})
@@ -230,11 +250,18 @@ test('a live frame can return a request on the next change and hand subsequent i
 	session.editSource('// edited frame');
 	await evaluated.promise;
 	await Promise.resolve();
+	let forwarded = false;
+	const stop = session.subscribe(() => {
+		if (!forwarded && !session.snapshot.pending && session.snapshot.input.height === 3) {
+			forwarded = true;
+			session.setInput({ height: 4 });
+		} else if (forwarded && !session.snapshot.pending && session.snapshot.input.height === 4) {
+			completed.resolve();
+		}
+	});
 	session.setInput({ height: 3 });
-	await requested.promise;
-	await Promise.resolve();
-	session.setInput({ height: 4 });
-	await Promise.resolve();
+	await completed.promise;
+	stop();
 	expect(productions).toEqual(['request', 'request']);
 	expect(evaluations).toBe(2);
 	expect(session.snapshot.frame.input).toEqual({ height: 4 });

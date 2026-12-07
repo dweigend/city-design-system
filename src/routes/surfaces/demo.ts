@@ -1,6 +1,26 @@
+import { createGui, createObjectTarget } from '$lib/core/gui';
+import { defineChoice, resolveInput } from '$lib/core/params';
+import { familyNames, surfaceLevels } from '$lib/domain/material';
+import { specimenSettings, surfaceSchema } from '$lib/scene/surface-specimens';
 import { createChapterDemo, type PresetMetadata } from '../_inspector/chapter-demo.svelte';
+import { createSessionTarget } from '../_inspector/gui-adapter';
 import { readPresetEntries } from '../_inspector/preset-path';
-import { readSurfaceQuery } from './descriptor';
+import { readControl, readSpecimen } from './controls';
+
+export const specimenField = {
+	...defineChoice({
+		label: 'Specimen',
+		default: 'body',
+		options: [
+			{ value: 'body', label: 'Body' },
+			{ value: 'board', label: 'Plates' }
+		]
+	}),
+	description: 'Two-volume library or a board of material plates.'
+};
+
+const specimenPresets = { body: 'library', board: 'plates' } as const;
+const platesId = `surfaces/${specimenPresets.board}`;
 
 const sources = new Map(
 	readPresetEntries(
@@ -12,41 +32,107 @@ const sources = new Map(
 	)
 );
 
+function readSurfaceQuery(query: Pick<URLSearchParams, 'get' | 'has'>) {
+	const show = (query.get('show') ?? '')
+		.split(',')
+		.flatMap((value) => familyNames.find((family) => family === value) ?? []);
+	const levels = (query.get('levels') ?? '')
+		.split(',')
+		.flatMap((value) => surfaceLevels.find((level) => level === value) ?? []);
+	const zoom = (key: string) => {
+		const value = Number(query.get(key));
+		return query.has(key) && Number.isFinite(Math.fround(value)) && value > 0 ? value : undefined;
+	};
+	return {
+		input: resolveInput(surfaceSchema, {
+			body: query.get('body'),
+			level: query.get('level'),
+			transparency: query.get('display') === 'transparency',
+			moduleScale: readControl(query.get('module'), specimenSettings.moduleScaleBand),
+			seed: readControl(query.get('seed'), specimenSettings.seedBand),
+			compareLevels: levels.length > 0
+		}),
+		capture: { show, levels, zoom: zoom('zoom'), bodyZoom: zoom('bodyZoom') }
+	};
+}
+
 export function createSurfaceDemo(
 	search: Pick<URLSearchParams, 'get' | 'has'>,
-	manifest: readonly PresetMetadata[]
+	manifest: readonly PresetMetadata[],
+	onSpecimenChange: (value: string) => void
 ) {
-	const { preset, input, show, levels, zoom, bodyZoom } = readSurfaceQuery(search);
+	const initialSpecimen = readSpecimen(search);
+	const { input, capture } = readSurfaceQuery(search);
 	const demo = createChapterDemo({
 		chapter: 'surfaces',
 		manifest,
 		sources,
-		preset,
+		preset: specimenPresets[initialSpecimen],
 		values: {
 			...(search.has('body') ? { body: input.body } : {}),
 			...(search.has('level') ? { level: input.level } : {}),
 			...(search.has('display') ? { transparency: input.transparency } : {}),
 			...(search.has('module') ? { moduleScale: input.moduleScale } : {}),
 			...(search.has('seed') ? { seed: input.seed } : {}),
-			...(levels.length ? { compareLevels: true } : {})
+			...(input.compareLevels ? { compareLevels: true } : {})
 		},
 		view: search.get('view') === 'plan' ? 'plan' : 'iso',
-		capture: { show, levels, zoom, bodyZoom }
+		capture
 	});
+	const { session } = demo;
+	const target = createSessionTarget(session, {
+		id: 'surface',
+		label: 'Material',
+		write(patch, merged) {
+			const { preset, inputs } = session.snapshot;
+			if (
+				Object.hasOwn(patch, 'level') &&
+				preset.id === platesId &&
+				Object.hasOwn(inputs, 'compareLevels')
+			) {
+				session.setInput({ ...merged, compareLevels: false });
+			} else session.setInput(merged);
+		}
+	});
+	const specimen = createObjectTarget(
+		{ specimen: specimenField },
+		{ specimen: initialSpecimen },
+		{ id: 'specimen', label: target.label }
+	);
+	const gui = createGui(specimen).add(target);
+	gui.controller(specimen, 'specimen')?.onChange(setSpecimen);
+
 	let body: string = input.body;
 	let compareLevels = input.compareLevels;
+	function setSpecimen(value: keyof typeof specimenPresets) {
+		const { input } = session.snapshot;
+		if (typeof input.body === 'string') body = input.body;
+		if (typeof input.compareLevels === 'boolean') compareLevels = input.compareLevels;
+		session.selectPreset(`surfaces/${specimenPresets[value]}`, { ...input, body, compareLevels });
+		onSpecimenChange(value);
+	}
+
+	function syncControls() {
+		const { preset, inputs, input } = session.snapshot;
+		specimen.set({ specimen: preset.id === platesId ? 'board' : 'body' });
+		const field = inputs.body;
+		if (field?.kind === 'choice') {
+			const options = field.options
+				.map(({ value }) => value)
+				.filter((value) => value !== 'ground' || input.body === 'ground');
+			gui.controller(target, 'body')?.options(options);
+		}
+	}
+	const unsubscribe = session.subscribe(syncControls);
+	syncControls();
+
 	return {
-		...demo,
-		setSpecimen(value: string) {
-			const { input } = demo.session.snapshot;
-			if (typeof input.body === 'string') body = input.body;
-			if (typeof input.compareLevels === 'boolean') compareLevels = input.compareLevels;
-			const board = value === 'board';
-			demo.session.selectPreset(board ? 'surfaces/plates' : 'surfaces/library', {
-				...input,
-				body,
-				compareLevels
-			});
+		session,
+		gui,
+		close() {
+			unsubscribe();
+			gui.delete();
+			demo.close();
 		}
 	};
 }

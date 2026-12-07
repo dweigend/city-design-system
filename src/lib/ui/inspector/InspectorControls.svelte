@@ -23,7 +23,9 @@
 <div class="inspector-controls">
 	{#each group.controls as control (control.id)}
 		{#if control.kind === 'number'}
-			<InspectorSlider {control} />
+			{#key control.dispatchId}
+				<InspectorSlider {control} />
+			{/key}
 		{:else if control.kind === 'boolean'}
 			<Switch
 				label={control.label}
@@ -33,6 +35,7 @@
 		{:else}
 			<Select
 				label={control.label}
+				disabled={control.disabled}
 				items={control.options.map((option) => ({
 					...option,
 					value: choiceId(option.value)
