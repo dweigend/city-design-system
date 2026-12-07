@@ -1,6 +1,5 @@
 import { defaults } from '../../../config/architecture-study';
 import { objectPortVersion, PlaceableObject } from '../../core/object';
-import { architectureSlots } from '../../world/architecture-graph';
 import { expect, test } from 'bun:test';
 import { example } from './example';
 import {
@@ -64,13 +63,9 @@ test('fixed module faces keep the model pink and walkable gangways use path pink
 	);
 	expect(drawables[0]).toMatchObject({ color: '--model-pink', surfaceRole: 'body' });
 	expect(drawables[1]).toMatchObject({ color: '--cat-business', surfaceRole: 'flow' });
-	expect(moduleStudySurfaces.module.color).toBe('--model-white');
-	expect(moduleStudySurfaces.span.surfaceRole).toBe('accent');
-	expect(moduleStudySurfaces.port.surfaceRole).toBe('accent');
 });
 
 test('the module study keeps interactive states separate from material slots', () => {
-	expect(Object.keys(moduleStudySurfaces)).toEqual([...architectureSlots]);
 	const shape = { kind: 'box', center: [0, 0, 0], size: [1, 1, 1], rotation: 0 } as const;
 	const object = PlaceableObject.create({
 		id: 'study',

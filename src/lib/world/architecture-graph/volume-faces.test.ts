@@ -5,7 +5,7 @@ import { addressSpaceOp, createArchitectureGraphEvaluator } from './index';
 
 const owner = { ownerId: 'owner', ensembleId: 'site' };
 
-test('imported faces cannot fabricate adjacency between two occupied volumes', () => {
+function disconnectedCells() {
 	const addressed = addressSpaceOp.run(plan, addressSpace);
 	if (!addressed.ok) throw new Error(addressed.message);
 	const cells = addressed.value.space.cells.filter(({ level }) => level === 0);
@@ -13,6 +13,26 @@ test('imported faces cannot fabricate adjacency between two occupied volumes', (
 	const b = cells.find((cell) => cell !== a && a.faces.every(({ across }) => across !== cell.id));
 	if (!b) throw new Error('Expected nonadjacent cells');
 	const use = { use: 'vacant', owner, material: 'stone' };
+	return { a, b, use };
+}
+
+function evaluateSeparated(imported: GraphDoc, a: string, b: string) {
+	return createArchitectureGraphEvaluator().evaluateGraph(imported, {
+		inputs: {
+			plan: { revision: 'plan', value: plan },
+			occupancy: {
+				revision: 'separated',
+				value: new Map([
+					[a, 'left'],
+					[b, 'right']
+				])
+			}
+		}
+	});
+}
+
+test('imported faces cannot fabricate adjacency between two occupied volumes', () => {
+	const { a, b, use } = disconnectedCells();
 	const imported = JSON.parse(
 		JSON.stringify({
 			format: 'dataflow/1',
@@ -54,18 +74,7 @@ test('imported faces cannot fabricate adjacency between two occupied volumes', (
 			outputs: { passports: { node: 'passport', port: 'passports' } }
 		})
 	) as GraphDoc;
-	const result = createArchitectureGraphEvaluator().evaluateGraph(imported, {
-		inputs: {
-			plan: { revision: 'plan', value: plan },
-			occupancy: {
-				revision: 'separated',
-				value: new Map([
-					[a.id, 'left'],
-					[b.id, 'right']
-				])
-			}
-		}
-	});
+	const result = evaluateSeparated(imported, a.id, b.id);
 	expect(result).toMatchObject({
 		ok: false,
 		code: 'operation-error',
@@ -75,13 +84,7 @@ test('imported faces cannot fabricate adjacency between two occupied volumes', (
 });
 
 test('a second volume-passport node wired only by passports rejects fabricated cell adjacency', () => {
-	const addressed = addressSpaceOp.run(plan, addressSpace);
-	if (!addressed.ok) throw new Error(addressed.message);
-	const cells = addressed.value.space.cells.filter(({ level }) => level === 0);
-	const [a] = cells;
-	const b = cells.find((cell) => cell !== a && a.faces.every(({ across }) => across !== cell.id));
-	if (!b) throw new Error('Expected nonadjacent cells');
-	const use = { use: 'vacant', owner, material: 'stone' };
+	const { a, b, use } = disconnectedCells();
 	const imported = JSON.parse(
 		JSON.stringify({
 			format: 'dataflow/1',
@@ -135,18 +138,7 @@ test('a second volume-passport node wired only by passports rejects fabricated c
 			outputs: { passports: { node: 'second', port: 'passports' } }
 		})
 	) as GraphDoc;
-	const result = createArchitectureGraphEvaluator().evaluateGraph(imported, {
-		inputs: {
-			plan: { revision: 'plan', value: plan },
-			occupancy: {
-				revision: 'separated',
-				value: new Map([
-					[a.id, 'left'],
-					[b.id, 'right']
-				])
-			}
-		}
-	});
+	const result = evaluateSeparated(imported, a.id, b.id);
 	expect(result).toMatchObject({
 		ok: false,
 		code: 'operation-error',

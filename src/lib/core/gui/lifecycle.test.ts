@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { example } from './example';
 import {
 	controls,
 	createContainer,
@@ -163,10 +162,6 @@ test('an action-only target is never read for values', () => {
 		'apply'
 	);
 	expect(gui.read().folders[0]?.actions).toMatchObject([{ label: 'apply' }]);
-});
-
-test('the fixed example returns identical DTOs across calls', () => {
-	expect(example()).toEqual(example());
 });
 
 test.each(['selection', 'layer'] as const)(

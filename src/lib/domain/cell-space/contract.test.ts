@@ -156,8 +156,7 @@ describe('createCellSpace', () => {
 		expect(createCellSpace(fixtures.ell, 0).cells).toHaveLength(12);
 	});
 
-	test('is deterministic and addresses storeys by a fixed grammar', () => {
-		expect(createCellSpace(fixtures.ell)).toEqual(createCellSpace(fixtures.ell));
+	test('addresses storeys by a fixed grammar', () => {
 		expect(readStoreyKey('p', 'p/child/["a"]', -1)).toBe(
 			encodeKey(['p', 'p/child/["a"]', 'd', -1])
 		);

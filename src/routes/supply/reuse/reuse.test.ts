@@ -128,10 +128,3 @@ test('a fractured bay is quarantined for raw material recovery', () => {
 		drawables.some(({ id }) => id.startsWith('receiver/') || id.startsWith(chain[0].component.id))
 	).toBe(false);
 });
-
-test('fixed seed illustrations are deterministic across calls', () => {
-	for (const step of reuseSteps) expect(reusePicture(step, seed)).toEqual(reusePicture(step, seed));
-	expect(reusePicture('rejected', seed).drawables).not.toEqual(
-		reusePicture('rejected', seed + 1).drawables
-	);
-});

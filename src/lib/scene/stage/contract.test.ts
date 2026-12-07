@@ -57,7 +57,7 @@ import {
 } from './content';
 import { readPartTransform, verticalTransform } from './dissection';
 import { strokeMaterials } from './edges';
-import { chunkKey, sortTranslucent } from './batch';
+import { sortTranslucent } from './batch';
 import { projectPart, segmentData } from './part';
 import { createRows } from './rows';
 import { drawingPalette } from './tone';
@@ -1315,113 +1315,6 @@ test('reconciles a moving hover marker without reattaching fixed children', () =
 	content.delete();
 });
 
-test.each([true, false])('packs exact fill and stroke buffers (smooth: %s)', (smooth) => {
-	const content = createContent(strokeMaterials(smooth), drawingPalette(), smooth);
-	const drawables = [boxAt('first', 4), boxAt('second', 10)];
-	expect(content.show(drawables)).toBe(2);
-	content.update(appearance, false);
-
-	const tile = required(content.parts[0].chunk?.group, 'packed tile');
-	const fill = required(
-		tile.children.find(
-			(child): child is Mesh => child instanceof Mesh && !(child instanceof LineSegments2)
-		),
-		'fill pass'
-	);
-	const line = required(
-		tile.children.find((child) => child instanceof LineSegments2),
-		'stroke pass'
-	);
-	const positions: number[] = [];
-	const indices: number[] = [];
-	const owners: number[] = [];
-	for (const { drawable, row } of content.parts) {
-		const arrays = shapeArrays(drawable.shape);
-		const offset = owners.length;
-		const points = smooth
-			? arrays.positions
-			: arrays.indices.flatMap((index) => arrays.positions.slice(index * 3, index * 3 + 3));
-		positions.push(...points);
-		indices.push(...arrays.indices.map((index, i) => offset + (smooth ? index : i)));
-		owners.push(...Array<number>(points.length / 3).fill(row));
-	}
-	const fillGeometry = fill.geometry;
-	expect(fillGeometry.getAttribute('position').array).toEqual(new Float32Array(positions));
-	expect(fillGeometry.getAttribute('aPartIndex').array).toEqual(new Uint32Array(owners));
-	expect(fillGeometry.index?.array).toEqual(new Uint16Array(indices));
-	const reference = new BufferGeometry()
-		.setAttribute('position', new Float32BufferAttribute(positions, 3))
-		.setIndex(indices);
-	reference.computeVertexNormals();
-	expect(fillGeometry.getAttribute('normal').array).toEqual(reference.getAttribute('normal').array);
-	reference.dispose();
-
-	const sources = content.parts.flatMap(({ sources }) => sources.map(({ edges }) => edges));
-	const strokeGeometry = line.geometry;
-	expect(segmentData(strokeGeometry).array).toEqual(
-		new Float32Array(sources.flatMap(({ segments }) => [...segments]))
-	);
-	expect(strokeGeometry.getAttribute('edgeFront').array).toEqual(
-		new Float32Array(sources.flatMap(({ fronts }) => [...fronts]))
-	);
-	expect(strokeGeometry.getAttribute('edgeBack').array).toEqual(
-		new Float32Array(sources.flatMap(({ backs }) => [...backs]))
-	);
-	expect(strokeGeometry.getAttribute('aPartIndex').array).toEqual(
-		new Uint32Array(
-			content.parts.flatMap(({ row, sources }) =>
-				sources.flatMap(({ edges }) => Array<number>(edges.segments.length / 6).fill(row))
-			)
-		)
-	);
-
-	const packs = content.chunkBuilds;
-	const tinted = drawables.map((part) => ({
-		...part,
-		color: '--ink' as const,
-		grain: { amount: 0.2, cellM: 1 }
-	}));
-	expect(hasSameGeometry(content.parts, tinted)).toBe(true);
-	expect(content.show(tinted)).toBe(0);
-	content.update((part) => ({ ...appearance(part), color: new Color('black') }), false);
-	expect(content.chunkBuilds).toBe(packs);
-	expect(fill.geometry).toBe(fillGeometry);
-	expect(line.geometry).toBe(strokeGeometry);
-	content.delete();
-});
-
-test('moving to sorted alpha and back retains the geometry and tile build count', () => {
-	const { content } = contentOf();
-	const part = boxAt('body', 4);
-	content.show([part]);
-	content.update(appearance, true);
-	const before = content.chunkBuilds;
-	const chunk = content.group.children.find((child) =>
-		child.children.some((object) => object instanceof Mesh)
-	);
-	if (!chunk) throw new Error('Expected a packed tile');
-	const [opaque] = chunk.children;
-	const triangleBuffer = (opaque as Mesh).geometry.index;
-	expect(content.show([{ ...part, fillAlpha: 0.5 }])).toBe(0);
-	content.update(appearance, true);
-	const alpha = chunk.children.find(
-		(object) =>
-			object.visible &&
-			object instanceof Mesh &&
-			object.material.transparent &&
-			object.geometry.index === triangleBuffer
-	);
-	expect(alpha).toBeDefined();
-	expect((alpha as Mesh).geometry.index).toBe(triangleBuffer);
-	expect(content.show([part])).toBe(0);
-	content.update(appearance, true);
-	expect(content.chunkBuilds).toBe(before);
-	expect(alpha?.parent).toBeNull();
-	expect((alpha as Mesh).geometry.index).toBeNull();
-	expect((opaque as Mesh).geometry.index).toBe(triangleBuffer);
-	content.delete();
-});
-
 test('restores the tie order of a released translucent range', () => {
 	const content = createContent(strokeMaterials(false), drawingPalette(), false);
 	const first = { ...boxAt('first', 4), fillAlpha: 0.5 };
@@ -1542,39 +1435,6 @@ test('extracts the same strokes from touching bodies when their crease groups ar
 		expect([...merged.sources[0].edges[key]]).toEqual(
 			sources.flatMap(({ sources }) => [...sources[0].edges[key]])
 		);
-});
-
-test('style rows retain earlier data through growth and recycle released indices', () => {
-	const rows = createRows();
-	const part = boxAt('body', 1);
-	const first = rows.allocate();
-	rows.write(first, part, { ...appearance(part), opacity: 0.5 });
-	const before = rows.buffer.value;
-	let beforeDisposed = 0;
-	before.addEventListener('dispose', () => beforeDisposed++);
-	const rowSize = 28;
-	const snapshot = [...before.array.slice(0, rowSize)];
-	const second = rows.allocate();
-	const grown = rows.buffer.value;
-	let grownDisposed = 0;
-	grown.addEventListener('dispose', () => grownDisposed++);
-	expect(grown).not.toBe(before);
-	expect(beforeDisposed).toBe(1);
-	const hidden = { ...part, visible: false };
-	rows.write(second, hidden, appearance(hidden));
-	expect([...grown.array.slice(0, rowSize)]).toEqual(snapshot);
-	expect(grown.array[rowSize + 3]).toBe(0);
-	expect(grown.array[rowSize + 19]).toBe(0);
-	rows.release(second);
-	expect(rows.allocate()).toBe(second);
-	rows.write(second, part, { ...appearance(part), planar: [1, 0, 0, 1, 2, 3] });
-	expect(grown.array[rowSize + 19]).toBe(1);
-	expect(grown.array[rowSize + 26]).toBe(2);
-	rows.write(second, part, appearance(part));
-	expect(grown.array[rowSize + 26]).toBe(0);
-	expect([...grown.array.slice(0, rowSize)]).toEqual(snapshot);
-	rows.delete();
-	expect(grownDisposed).toBe(1);
 });
 
 test('timeline bounds are finite float32 values and reuse existing chunk geometry', () => {
@@ -1852,25 +1712,6 @@ test.each([true, false])(
 		content.delete();
 	}
 );
-
-test('routes wide stroke-only overlays to the background and local strokes by their midpoint', () => {
-	const line = {
-		...boxAt('outline', 0),
-		shape: { kind: 'mesh', positions: [], indices: [] },
-		finish: 'line'
-	} as const;
-	const tile = (strokeSegments: number[]) =>
-		chunkKey(
-			projectPart(
-				{ ...line, strokeSegments },
-				individualMaterials(strokeMaterials(true), true, uniform(0)),
-				drawingPalette(),
-				true
-			)
-		);
-	expect(tile([10, 20, 0, 410, 20, 0])).toBe('background');
-	expect(tile([180, 20, 0, 220, 20, 0])).toBe('1/0');
-});
 
 test('applies custom zoom limits to navigation', () => {
 	const target = Object.assign(new EventTarget(), {

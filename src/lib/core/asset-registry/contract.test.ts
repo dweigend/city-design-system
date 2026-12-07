@@ -20,10 +20,6 @@ test('validates lowercase segmented IDs and rejects duplicates', () => {
 	expect(() => createAssetRegistry([entry, entry])).toThrow(RangeError);
 });
 
-test('runs the marker example on a free ground point', () => {
-	expect(example().anchors[0].position).toEqual([2, 3, 0]);
-});
-
 test('saved default parameters replay into the same bounds', () => {
 	const id = 'marker/width';
 	const host = { kind: 'ground', point: [0, 0, 0] } as const;

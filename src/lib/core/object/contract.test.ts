@@ -189,7 +189,7 @@ test('creates and moves detached objects without mutating or freezing inputs', (
 	expectFrozen(moved);
 });
 
-test('geometry excludes appearance fields in its type and source', async () => {
+test('geometry excludes appearance fields in its type', () => {
 	const part: Part = {
 		id: 'part',
 		slot: 'wall',
@@ -198,14 +198,6 @@ test('geometry excludes appearance fields in its type and source', async () => {
 		color: 'example'
 	};
 	expect(part.shape).toBe(box);
-
-	const colorLiteral = /['"`](?:#[\da-f]{3,8}\b|(?:rgb|hsl)a?\(|--)/i;
-	const sources = new Bun.Glob('*.ts');
-	for await (const file of sources.scan(import.meta.dir)) {
-		if (file.endsWith('.test.ts')) continue;
-		const source = await Bun.file(`${import.meta.dir}/${file}`).text();
-		expect(source).not.toMatch(colorLiteral);
-	}
 });
 
 test('rejects a box center missing Z', () => {

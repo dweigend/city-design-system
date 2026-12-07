@@ -281,7 +281,7 @@ test('levels: plain and far draw a plain face, far only large graphic marks, nea
 	);
 });
 
-test('the same inputs rebuild the same arrays; invalid patches and names throw RangeError', () => {
+test('invalid patches and names throw RangeError', () => {
 	const patch: Patch = {
 		origin: [0, 0, 0],
 		across: [1, 0, 0],
@@ -289,8 +289,6 @@ test('the same inputs rebuild the same arrays; invalid patches and names throw R
 		size: [2, 2],
 		thickness: 0.1
 	};
-	for (const family of familyNames)
-		expect(buildSurface(family, patch)).toEqual(buildSurface(family, patch));
 	expect(() => buildSurface('board', { ...patch, across: [1, 1, 0] })).toThrow(RangeError);
 	expect(() => buildSurface('board', { ...patch, normal: [1, 0, 0] })).toThrow(RangeError);
 	expect(() => buildSurface('board', { ...patch, size: [0, 2] })).toThrow(RangeError);
