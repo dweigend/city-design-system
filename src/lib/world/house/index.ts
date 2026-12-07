@@ -158,8 +158,12 @@ export {
 	type HouseFunctions
 } from './contract';
 
-/** Reads the addressed site and neighbor faces for one house document. */
-export { createHouseBuildContext, createHousePolygonContext } from './site-context';
+export {
+	/** Reads the addressed site and neighbor faces for one house document in a scene. */
+	createHouseBuildContext,
+	/** Reads a single-house polygon site context with optional neighbor faces. */
+	createHousePolygonContext
+} from './site-context';
 
 export {
 	/** Creates a detached house with the default templates, metric inputs and seed for its id. */
