@@ -125,9 +125,11 @@ function fitsAsset(
 
 function readAssetPosition(roof: RoofDecision, tags: readonly string[]): Vec3 | undefined {
 	const [east, north] = readVertexMean(roof.footprint);
+	if (tags.includes(domeApexMountTag)) {
+		if (roof.shape === 'dome') return [east, north, roof.elevationM + roof.riseM];
+		return;
+	}
 	if (roof.shape === 'flat') return [east, north, roof.elevationM];
-	if (roof.shape === 'dome' && tags.includes(domeApexMountTag))
-		return [east, north, roof.elevationM + roof.riseM];
 }
 
 export function readDressAsset(
