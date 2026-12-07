@@ -477,6 +477,19 @@ test('builds closed mixed-height mass on all subgrids, including a caller-regist
 	}
 });
 
+test('builds all 44 Memphis parts when rectangular choices need no figure radius', () => {
+	const style: HouseStyle = {
+		...houseStyles.memphis,
+		opening: { ...houseStyles.memphis.opening, kinds: ['rect'], sizeM: 0, shareRatio: 1 }
+	};
+	const { space, house } = mixedStoreyExample(
+		'corner-quad',
+		cellSubgridCatalog,
+		houseStyles.memphis
+	);
+	expect(createHouseObject(space, house, 'full', style).parts).toHaveLength(44);
+});
+
 test('uses stable JSON refs to attach external functions to storeys and every house part', () => {
 	type FunctionKind = 'Public Space' | 'Workshop' | 'Office' | 'Housing' | 'City Farm';
 	const uses: readonly FunctionKind[] = [

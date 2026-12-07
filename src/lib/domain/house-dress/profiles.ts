@@ -44,21 +44,10 @@ export function inset(points: readonly Vec2[], distance: number): Vec2[] {
 /** The convex counterclockwise polygon with side i moved inward by `distances[i]` meters; empty
  * when nothing remains. */
 export function insetSides(points: readonly Vec2[], distances: readonly number[]): Vec2[] {
-	if (points.length < /* Exact arithmetic: minimum corners of a polygon. */ 3) {
-		throw new RangeError('Outline must have at least three vertices');
-	}
-	if (distances.length !== points.length) {
-		throw new RangeError(
-			`Expected one inset distance per side (${points.length} sides, ${distances.length} distances)`
-		);
-	}
-	for (const distance of distances) {
-		if (!Number.isFinite(distance)) throw new RangeError('Inset distance must be finite');
-	}
 	let polygon: Vec2[] = [...points];
 	points.forEach((_, i) => {
 		const { a, normal } = side(points, i);
-		polygon = clip(polygon, a, normal, distances[i]);
+		polygon = clip(polygon, a, normal, distances[i] ?? 0);
 	});
 	return polygon.length < 3 || doubleArea(polygon) <= 0 ? [] : polygon;
 }
@@ -78,10 +67,6 @@ function doubleArea(points: readonly Vec2[]): number {
  * gap + radius and grown back by radius along arcs, so it stays inside the original. The radius
  * halves until the inner polygon keeps an area. */
 export function rounded(points: readonly Vec2[], gap: number, radius: number): Vec2[] {
-	if (!Number.isFinite(gap) || !Number.isFinite(radius) || radius < 0) {
-		throw new RangeError('Rounding gap must be finite and radius must be non-negative and finite');
-	}
-	if (radius === 0) return inset(points, gap);
 	let r = radius;
 	let core = inset(points, gap + r);
 	while (!core.length && r > Number.EPSILON) {
@@ -134,7 +119,7 @@ export function measureInsetShare(outline: readonly Vec2[], gapM: number): numbe
 }
 
 export function createShapedOutline(
-	kind: DressFillKind | 'inset',
+	kind: DressFillKind,
 	outline: readonly Vec2[],
 	gapM: number,
 	roundShareRatio: number
@@ -150,7 +135,7 @@ export function createShapedOutline(
 			shape = chamfered(outline, gap, chamferShareRatio * inradius(outline));
 			break;
 		default:
-			// Pods follow the same inset as blocks. Their callers still omit flat-wall cladding.
+			// Pods use the same inset profile as boxes.
 			shape = inset(outline, gap);
 	}
 	return shape.length < 3 ? [...outline] : shape;

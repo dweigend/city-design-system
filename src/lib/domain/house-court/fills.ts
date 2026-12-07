@@ -40,13 +40,13 @@ export function pick<T>(random: Random, key: string, list: readonly T[]): T {
  * into one street front. */
 // Exact arithmetic: a flush side has no gap.
 function joined(ctx: Context, cell: FineCell, gap: number, from: number, to: number): Vec2[] {
-	const g = measureInsetDistance(cell.quad, gap);
+	const insetM = measureInsetDistance(cell.quad, gap);
 	const shape = createSideInsetOutline(
 		cell.quad,
-		cell.sides.map(({ neighbour, frontage, court }) => {
-			if (neighbour === null) return frontage || court ? g : 0;
-			const other = ctx.occupancy.get(neighbour);
-			return other && other.fromStorey <= from && other.toStorey >= to ? 0 : g;
+		cell.sides.map(({ neighbour: neighboringCell, frontage, court }) => {
+			if (neighboringCell === null) return frontage || court ? insetM : 0;
+			const other = ctx.occupancy.get(neighboringCell);
+			return other && other.fromStorey <= from && other.toStorey >= to ? 0 : insetM;
 		})
 	);
 	return shape.length < 3 ? [...cell.quad] : shape;
@@ -68,7 +68,7 @@ function solid(
 	const points = join
 		? joined(ctx, cell, gap, from, to)
 		: createShapedOutline(
-				kind === 'envelope' ? 'merged' : kind,
+				kind === 'envelope' || kind === 'block' ? 'box' : kind,
 				cell.quad,
 				gap,
 				ctx.style.fill.roundShareRatio

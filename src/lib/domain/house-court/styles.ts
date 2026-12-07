@@ -1,27 +1,23 @@
-import { defaults as d } from '../../../config/house-court';
+import { defaults as houseCourtDefaults } from '../../../config/house-court';
 import { createCatalog } from '../../core/catalog';
 import type { HouseOccupancyTendencies } from '../massing';
 import {
 	houseDressStyles,
-	type DressFillKind,
 	type RoofKind,
 	type OpeningKind,
 	type HouseDressDefaults
 } from '../house-dress';
 export type { RoofKind, OpeningKind };
 
-/** Legacy fill choice of `house-court`; maps `house-dress`'s `'merged'` back to `'envelope'`. */
-export type FillKind = 'envelope' | Exclude<DressFillKind, 'merged'>;
+/** A court run's fill, including its legacy merged envelope and inset block. */
+export type FillKind = 'envelope' | 'block' | 'round' | 'chamfer' | 'pod' | 'capsule';
 
-function toLegacyFillKinds(kinds: readonly DressFillKind[]): readonly FillKind[] {
-	return Object.freeze(kinds.map((kind) => (kind === 'merged' ? 'envelope' : kind)));
-}
-
-function toLegacyFill(
-	fill: HouseDressDefaults['fill']
-): Omit<HouseDressDefaults['fill'], 'kinds'> & Readonly<{ kinds: readonly FillKind[] }> {
-	return Object.freeze({ ...fill, kinds: toLegacyFillKinds(fill.kinds) });
-}
+type FillArrangement = Readonly<{
+	stackShareRatio: number;
+	stackInsetM: number;
+	capsuleShareRatio: number;
+	capsuleGapM: number;
+}>;
 
 /** A style is a parameter set of the one house rule (FORM-10): occupancy tendencies, how a cell
  * is filled, roofs, openings, which part kinds appear, and the role slots its parts carry. Lists
@@ -32,7 +28,9 @@ export type HouseStyle = Pick<HouseDressDefaults, 'roof' | 'opening' | 'slots'> 
 	Readonly<{
 		id: string;
 		occupancy: HouseOccupancyTendencies;
-		fill: Omit<HouseDressDefaults['fill'], 'kinds'> & Readonly<{ kinds: readonly FillKind[] }>;
+		fill: Omit<HouseDressDefaults['fill'], 'kinds'> &
+			FillArrangement &
+			Readonly<{ kinds: readonly FillKind[] }>;
 		parts: Readonly<{
 			rims: boolean;
 			accent: boolean;
@@ -52,9 +50,53 @@ export type HouseStyle = Pick<HouseDressDefaults, 'roof' | 'opening' | 'slots'> 
 		}>;
 	}>;
 
+const unsplitFill = /* Exact arithmetic: unsplit fills have no offsets or gaps. */ 0;
+const unarrangedFill: FillArrangement = {
+	stackShareRatio: unsplitFill,
+	stackInsetM: unsplitFill,
+	capsuleShareRatio: unsplitFill,
+	capsuleGapM: unsplitFill
+};
+
+function createCourtFill(
+	{ insetM, roundShareRatio }: HouseDressDefaults['fill'],
+	kinds: readonly FillKind[],
+	arrangement: Partial<FillArrangement> = {}
+): HouseStyle['fill'] {
+	return Object.freeze({
+		insetM,
+		roundShareRatio,
+		...unarrangedFill,
+		...arrangement,
+		kinds: Object.freeze([...kinds])
+	});
+}
+
 const disabledOccupancy = /* Exact arithmetic: zero disables an occupancy term. */ 0;
 const absentPart = /* Exact arithmetic: absent parts have zero share and height. */ 0;
-const none = { braceShareRatio: absentPart, tubeShareRatio: absentPart, mastStoreys: absentPart };
+const frameDefaults = {
+	braceShareRatio: absentPart,
+	tubeShareRatio: absentPart,
+	mastStoreys: absentPart
+};
+
+function createCourtParts(
+	{ treeShareRatio, rims, accent, planters }: HouseDressDefaults['parts'],
+	overrides: Partial<HouseStyle['parts']> = {}
+): HouseStyle['parts'] {
+	return {
+		...frameDefaults,
+		treeShareRatio,
+		rims,
+		accent,
+		galleries: false,
+		stair: true,
+		frame: false,
+		planters,
+		...overrides
+	};
+}
+
 const {
 	neutral: {
 		roles: { core: neutral }
@@ -70,60 +112,55 @@ const {
 	}
 } = houseDressStyles;
 const neutralOccupancy = {
-	rearDropRatio: d.rearDropRatio,
-	courtStepComplexityRatio: d.courtStepComplexityRatio,
-	courtStepStoreys: d.courtStepStoreys,
-	jitterComplexityRatio: d.jitterComplexityRatio,
-	jitterShareRatio: d.jitterShareRatio,
+	rearDropRatio: houseCourtDefaults.rearDropRatio,
+	courtStepComplexityRatio: houseCourtDefaults.courtStepComplexityRatio,
+	courtStepStoreys: houseCourtDefaults.courtStepStoreys,
+	jitterComplexityRatio: houseCourtDefaults.jitterComplexityRatio,
+	jitterShareRatio: houseCourtDefaults.jitterShareRatio,
 	jitterStoreys: /* Exact arithmetic: jitter changes by one story. */ 1,
 	groundOpenRatio: /* Exact arithmetic: the neutral body starts at the ground story. */ 0
 };
+
+function createLargeCourtStyle<const Style extends HouseStyle['large']>(style: Style): Style {
+	Object.freeze(style.fill);
+	Object.freeze(style.roof);
+	return style;
+}
 
 const styleRows = [
 	{
 		id: 'neutral',
 		occupancy: neutralOccupancy,
-		fill: toLegacyFill(neutral.fill),
+		fill: createCourtFill(neutral.fill, ['envelope']),
 		roof: neutral.roof,
 		opening: neutral.opening,
-		parts: {
-			...none,
-			treeShareRatio: neutral.parts.treeShareRatio,
-			rims: neutral.parts.rims,
-			accent: neutral.parts.accent,
-			galleries: true,
-			stair: true,
-			frame: false,
-			planters: neutral.parts.planters
-		},
+		parts: createCourtParts(neutral.parts, { galleries: true }),
 		slots: neutral.slots,
-		large: { fill: toLegacyFillKinds(neutral.large.fill), roof: neutral.large.roof, court: false }
+		large: createLargeCourtStyle({ fill: ['envelope'], roof: ['flat'], court: false })
 	},
 	{
 		id: 'memphis',
 		occupancy: {
 			...neutralOccupancy,
-			rearDropRatio: d.memphisRearDropRatio,
+			rearDropRatio: houseCourtDefaults.memphisRearDropRatio,
 			courtStepStoreys: disabledOccupancy,
 			jitterComplexityRatio: disabledOccupancy,
-			jitterShareRatio: d.memphisJitterShareRatio,
-			jitterStoreys: d.memphisJitterStoreys
+			jitterShareRatio: houseCourtDefaults.memphisJitterShareRatio,
+			jitterStoreys: houseCourtDefaults.memphisJitterStoreys
 		},
-		fill: toLegacyFill(memphis.fill),
+		fill: createCourtFill(
+			memphis.fill,
+			memphis.fill.kinds.map((kind) => (kind === 'box' ? 'block' : kind)),
+			{
+				stackShareRatio: houseCourtDefaults.memphisStackShareRatio,
+				stackInsetM: houseCourtDefaults.memphisStackInsetM
+			}
+		),
 		roof: memphis.roof,
 		opening: memphis.opening,
-		parts: {
-			...none,
-			treeShareRatio: memphis.parts.treeShareRatio,
-			rims: memphis.parts.rims,
-			accent: memphis.parts.accent,
-			galleries: false,
-			stair: true,
-			frame: false,
-			planters: memphis.parts.planters
-		},
+		parts: createCourtParts(memphis.parts),
 		slots: memphis.slots,
-		large: { fill: toLegacyFillKinds(memphis.large.fill), roof: memphis.large.roof, court: false }
+		large: createLargeCourtStyle({ fill: ['envelope'], roof: ['wedge'], court: false })
 	},
 	{
 		id: 'archigram',
@@ -132,55 +169,39 @@ const styleRows = [
 			rearDropRatio: disabledOccupancy,
 			courtStepStoreys: disabledOccupancy,
 			jitterComplexityRatio: disabledOccupancy,
-			jitterShareRatio: d.archigramJitterShareRatio,
-			groundOpenRatio: d.archigramGroundOpenRatio
+			jitterShareRatio: houseCourtDefaults.archigramJitterShareRatio,
+			groundOpenRatio: houseCourtDefaults.archigramGroundOpenRatio
 		},
-		fill: toLegacyFill(archigram.fill),
+		fill: createCourtFill(archigram.fill, archigram.fill.kinds, {
+			capsuleShareRatio: houseCourtDefaults.archigramCapsuleShareRatio,
+			capsuleGapM: houseCourtDefaults.archigramCapsuleGapM
+		}),
 		roof: archigram.roof,
 		opening: archigram.opening,
-		parts: {
-			...none,
-			treeShareRatio: archigram.parts.treeShareRatio,
-			rims: archigram.parts.rims,
-			accent: archigram.parts.accent,
+		parts: createCourtParts(archigram.parts, {
 			galleries: true,
-			stair: true,
 			frame: true,
-			planters: archigram.parts.planters,
-			braceShareRatio: d.archigramBraceShareRatio,
-			tubeShareRatio: d.archigramTubeShareRatio,
-			mastStoreys: d.archigramMastStoreys
-		},
+			braceShareRatio: houseCourtDefaults.archigramBraceShareRatio,
+			tubeShareRatio: houseCourtDefaults.archigramTubeShareRatio,
+			mastStoreys: houseCourtDefaults.archigramMastStoreys
+		}),
 		slots: archigram.slots,
-		large: {
-			fill: toLegacyFillKinds(archigram.large.fill),
-			roof: archigram.large.roof,
-			court: false
-		}
+		large: createLargeCourtStyle({ fill: ['capsule'], roof: ['flat'], court: false })
 	},
 	{
 		id: 'organic',
 		occupancy: {
 			...neutralOccupancy,
-			rearDropRatio: d.organicRearDropRatio,
+			rearDropRatio: houseCourtDefaults.organicRearDropRatio,
 			courtStepComplexityRatio: /* Exact arithmetic: court stepping starts at zero complexity. */ 0,
-			jitterShareRatio: d.organicJitterShareRatio
+			jitterShareRatio: houseCourtDefaults.organicJitterShareRatio
 		},
-		fill: toLegacyFill(organic.fill),
+		fill: createCourtFill(organic.fill, organic.fill.kinds),
 		roof: organic.roof,
 		opening: organic.opening,
-		parts: {
-			...none,
-			treeShareRatio: organic.parts.treeShareRatio,
-			rims: organic.parts.rims,
-			accent: organic.parts.accent,
-			galleries: false,
-			stair: true,
-			frame: false,
-			planters: organic.parts.planters
-		},
+		parts: createCourtParts(organic.parts),
 		slots: organic.slots,
-		large: { fill: toLegacyFillKinds(organic.large.fill), roof: organic.large.roof, court: true }
+		large: createLargeCourtStyle({ fill: ['pod'], roof: ['dome'], court: true })
 	}
 ] as const satisfies readonly HouseStyle[];
 

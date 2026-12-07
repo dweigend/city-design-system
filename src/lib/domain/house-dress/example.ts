@@ -21,7 +21,7 @@ export function example() {
 	const dome = buildRoofFaces('dome', courtyardOutline, 6, 2);
 	const wall = readWallFrame(courtyardOutline, 0);
 	const windows = buildWindowBand(wall, { elevationM: 3, heightM: 2, ground: false, scale: 1 });
-	const tree = buildCourtTree(courtyardOutline, [6, 4], 0);
+	const tree = buildCourtTree(courtyardOutline, 0);
 	const loads = readDressDeadLoads([
 		{ id: 'verge', host: 'main', load: { kind: 'area', areaM2: 12, densityKNPerM2: 0.5 } }
 	]);

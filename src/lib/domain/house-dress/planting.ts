@@ -1,5 +1,5 @@
 import { defaults } from '../../../config/house-dress';
-import type { Vec2 } from '../../core/geometry';
+import { readVertexMean, type Vec2 } from '../../core/geometry';
 import { inradius, rounded } from './profiles';
 import { dome } from './roofs';
 import { buildSquareBar, type DressFaces } from './solids';
@@ -17,12 +17,8 @@ const {
 
 export type CourtTree = Readonly<{ trunk: () => DressFaces; crown: () => DressFaces }>;
 
-export function buildCourtTree(
-	outline: readonly Vec2[],
-	center: Vec2,
-	elevationM: number
-): CourtTree {
-	const [east, north] = center;
+export function buildCourtTree(outline: readonly Vec2[], elevationM: number): CourtTree {
+	const [east, north] = readVertexMean(outline);
 	const crown = Math.min(treeCrownM, inradius(outline) * capShareRatio);
 	const crownPlan = rounded(outline, inradius(outline) - crown, crown * capShareRatio);
 	return {

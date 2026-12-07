@@ -54,22 +54,11 @@ export function sweepWallFigure(
 
 /** A square bar of side `thickness` from a to b. */
 export function buildSquareBar(a: Vec3, b: Vec3, thickness: number): DressFaces {
-	if (
-		!a.every(Number.isFinite) ||
-		!b.every(Number.isFinite) ||
-		!Number.isFinite(thickness) ||
-		thickness <= 0
-	) {
-		throw new RangeError('Bar endpoints must be finite and thickness must be positive');
-	}
 	const axis: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
 	const length = Math.hypot(...axis);
-	if (!Number.isFinite(length) || length === 0) {
-		throw new RangeError('Bar endpoints must be distinct');
-	}
-	const d: Vec3 = [axis[0] / length, axis[1] / length, axis[2] / length];
+	const axisDirection: Vec3 = [axis[0] / length, axis[1] / length, axis[2] / length];
 	const helper: Vec3 =
-		Math.abs(d[2]) < 1 / 2
+		Math.abs(axisDirection[2]) < 1 / 2
 			? /* Exact arithmetic: positive Z axis. */ [0, 0, 1]
 			: /* Exact arithmetic: positive X axis. */ [1, 0, 0];
 	const cross = (p: Vec3, q: Vec3): Vec3 => [
@@ -77,13 +66,16 @@ export function buildSquareBar(a: Vec3, b: Vec3, thickness: number): DressFaces 
 		p[2] * q[0] - p[0] * q[2],
 		p[0] * q[1] - p[1] * q[0]
 	];
-	const raw = cross(helper, d);
+	const raw = cross(helper, axisDirection);
 	const size = Math.hypot(...raw);
-	const v: Vec3 = [raw[0] / size, raw[1] / size, raw[2] / size];
-	const w = cross(d, v);
+	const acrossDirection: Vec3 = [raw[0] / size, raw[1] / size, raw[2] / size];
+	const upDirection = cross(axisDirection, acrossDirection);
 	const corner = (j: number, k: number): Vec3 =>
 		/* Exact arithmetic: XYZ coordinate indices. */ [0, 1, 2].map(
-			(i) => a[i] + (j - 1 / 2) * thickness * v[i] + (k - 1 / 2) * thickness * w[i]
+			(i) =>
+				a[i] +
+				(j - 1 / 2) * thickness * acrossDirection[i] +
+				(k - 1 / 2) * thickness * upDirection[i]
 		) as unknown as Vec3;
 	const low = /* Exact arithmetic: unit square minimum. */ 0;
 	const high = /* Exact arithmetic: unit square maximum. */ 1;

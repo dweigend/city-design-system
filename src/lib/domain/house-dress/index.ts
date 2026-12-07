@@ -18,35 +18,21 @@ export {
 } from './styles';
 
 export {
-	/** Builds an inset, round, chamfer, capsule or pod on a convex counter-clockwise outline. */
-	createShapedOutline,
-	/** Clips a convex outline inward by a uniform distance in meters. */
-	inset as createInsetOutline,
-	/** Clips a convex outline inward by a per-side distance in meters. */
-	insetSides as createSideInsetOutline,
-	/** Builds an inset outline with rounded corners. */
-	rounded as createRoundedOutline,
-	/** Caps a requested inset by the configured fraction of the outline's inradius. */
-	measureInsetDistance,
-	/** Reads the capped inset as a fraction of the outline's inradius. */
-	measureInsetShare
+	/** Builds a box, round, chamfer, capsule or pod on a convex counter-clockwise outline. */
+	createShapedOutline
 } from './profiles';
 
 export {
 	/** Builds an ordered solid over an outline or returns no extra faces for a flat roof. */
-	buildRoofFaces,
-	/** Builds a closed prism between two elevations in meters. */
-	buildPrismFaces
+	buildRoofFaces
 } from './roofs';
 
 export {
-	/** Builds the mitred parapet solid along one outline edge. */
+	/** Builds the mitered parapet solid along one outline edge. */
 	buildRoofRim
 } from './rims';
 
 export {
-	/** Builds a square-section bar of the given thickness between metric endpoints. */
-	buildSquareBar,
 	/** Ordered polygons of a closed solid, wound outward. */
 	type DressFaces
 } from './solids';
@@ -54,8 +40,6 @@ export {
 export {
 	/** Reads an oriented wall segment from the given outline edge. */
 	readWallFrame,
-	/** Reads whether a complete opening fits in one exposed wall rectangle. */
-	fitsOpening as hasOpeningFit,
 	/** A metric wall segment with its along direction and outward normal. */
 	type WallFrame,
 	/** A rectangle in side meters and world elevations. */
@@ -82,7 +66,7 @@ export {
 } from './openings';
 
 export {
-	/** Builds a court tree within an outline, with independently evaluated trunk and crown. */
+	/** Centers a court tree at the outline's vertex mean and returns lazy trunk and crown solids. */
 	buildCourtTree,
 	/** Builds a planted cap given a metric roof plan, base and rise. */
 	buildRoofCap,
@@ -93,14 +77,7 @@ export {
 } from './planting';
 
 export {
-	/** Reads the first-edge planar basis and rebased outline of a nondegenerate ring. */
-	readDressFaceFrame,
-	/** First-edge basis, size and convex outline in face meters. */
-	type DressFaceFrame
-} from './face-frame';
-
-export {
-	/** Reads a cladding patch from a planar body face with rectangular holes. */
+	/** Reads a cladding patch with finite nonnegative thickness in meters from a planar body face. */
 	readBodyDressPatch,
 	/** Builds a patterned facade field and reads its physical area in square meters. */
 	buildDressField,
@@ -122,3 +99,39 @@ export {
 	/** The resolved force in kN for one dress item and host. */
 	type DressDeadLoad
 } from './dead-loads';
+
+// HE6 compatibility
+export {
+	/** Clips a convex outline inward by a uniform distance in meters. */
+	inset as createInsetOutline,
+	/** Clips a convex outline inward by a per-side distance in meters. */
+	insetSides as createSideInsetOutline,
+	/** Builds an inset outline with rounded corners. */
+	rounded as createRoundedOutline,
+	/** Caps a requested inset by the configured fraction of the outline's inradius. */
+	measureInsetDistance,
+	/** Reads the capped inset as a fraction of the outline's inradius. */
+	measureInsetShare
+} from './profiles';
+
+export {
+	/** Builds a closed prism between two elevations in meters. */
+	buildPrismFaces
+} from './roofs';
+
+export {
+	/** Builds a square-section bar of the given thickness between metric endpoints. */
+	buildSquareBar
+} from './solids';
+
+export {
+	/** Reads the first-edge planar basis and rebased outline of a nondegenerate ring. */
+	readDressFaceFrame,
+	/** First-edge basis, size and convex outline in face meters. */
+	type DressFaceFrame
+} from './face-frame';
+
+export {
+	/** Reads whether a complete opening fits in one exposed wall rectangle. */
+	fitsOpening as hasOpeningFit
+} from './wall';

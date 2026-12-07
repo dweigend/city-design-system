@@ -20,7 +20,7 @@ export function buildPrismFaces(points: readonly Vec2[], base: number, top: numb
 	];
 }
 
-/** A closed solid whose rings shrink toward the polygon's centre as `profile(t)` gives
+/** A closed solid whose rings shrink toward the polygon's center as `profile(t)` gives
  * [scale, height share] for t from 0 to 1, ending in an apex. */
 function lathe(
 	points: readonly Vec2[],

@@ -1,8 +1,8 @@
 # House Engine
 
-One universal, style-free house engine: one pure TypeScript pipeline over one `HouseDocument`, one shared vocabulary, no dataflow graph and no graph editor for houses. It replaces the two building systems of `/architecture`: house-court on `cell-space`, and the module/body dataflow graph with its labs. Epic #335; this page is delivered by HE1 (#336).
+One universal, style-free house engine: one pure TypeScript pipeline over one `HouseDocument`, one shared vocabulary, no dataflow graph and no graph editor for houses. It replaces the two building systems of `/architecture`: house-court on `cell-space`, and the module/body dataflow graph with its labs. Epic #335; HE1 (#336) established this contract.
 
-Status: target design. HE1 delivers the vocabulary, the document and read shapes and the signatures of the world functions in [`world/house`](../../src/lib/world/house/index.ts), and the accepted examples in [`contract.test.ts`](../../src/lib/world/house/contract.test.ts) and [`build-examples.test.ts`](../../src/lib/world/house/build-examples.test.ts) (world level, no facade) and [`house-examples.test.ts`](../../src/lib/world/house/house-examples.test.ts) (facade level). Nothing builds a house through this engine yet. Planned modules below are marked **planned**; they are not delivered functionality.
+Status: target design with HE2 domain modules available. HE1 delivered the vocabulary, the document and read shapes and the signatures of the world functions in [`world/house`](../../src/lib/world/house/index.ts), and the accepted examples in [`contract.test.ts`](../../src/lib/world/house/contract.test.ts) and [`build-examples.test.ts`](../../src/lib/world/house/build-examples.test.ts) (world level, no facade) and [`house-examples.test.ts`](../../src/lib/world/house/house-examples.test.ts) (facade level). HE2 delivered the domain kernels and site readers. The complete house pipeline arrives in HE4.
 
 ## Owner decisions
 
@@ -71,7 +71,7 @@ Disambiguation: a house `part` is not the `Part` of a placeable object in `core/
 | `frame` | `grid`, `braced`, `diagrid`, `exoskeleton`, `mast`, `fanned-truss`                          | structure | city-volume lattice bars, house-court mast and frame                          |
 | `dress` | `roof`, `opening`, `field`, `planting`, `asset` (takes `asset: '<asset id>'`)               | dress     | house-court roofs, openings, dress and faces, roof occupancy, assets          |
 
-[`partKinds`](../../src/lib/world/house/contract.ts) holds this table as data, in application order. The types of each kind are derived from it. A contract test keeps every type name distinct from the roles and from the types of the other kinds. `world/house` owns the role and style names (`houseRoles`, `styleIds`); `domain/house-dress` (HE2) keys its rows by the same plain strings, and a world contract test asserts both lists are equal once HE2 lands. `structure: 'stack' | 'frame'` is a document field, not a part kind, so the `frame` kind and the `frame` load path are deliberately one word with two owners (decision 5); the glossary's _stack_ zone is a different term.
+[`partKinds`](../../src/lib/world/house/contract.ts) holds this table as data, in application order. The types of each kind are derived from it. A contract test keeps every type name distinct from the roles and from the types of the other kinds. `world/house` owns the role and style names (`houseRoles`, `styleIds`); `domain/house-dress` (HE2) keys its rows by the same plain strings, and a world contract test asserts both lists match. `structure: 'stack' | 'frame'` is a document field, not a part kind, so the `frame` kind and the `frame` load path are deliberately one word with two owners (decision 5); the glossary's _stack_ zone is a different term.
 
 ### Bodies and addressing
 
@@ -219,7 +219,7 @@ type SceneDocument = Readonly<{
 
 ## Contract examples
 
-The accepted examples are written in the target syntax as `test.todo` until the milestone in their name lands. Run them early with `bun test --todo`. Fix the implementation, never the examples.
+The accepted examples use the target syntax. Examples for upcoming milestones use `test.todo`. Run them early with `bun test --todo` and fix the implementation to match the examples.
 
 World level, documents, [`contract.test.ts`](../../src/lib/world/house/contract.test.ts):
 
@@ -231,7 +231,7 @@ World level, documents, [`contract.test.ts`](../../src/lib/world/house/contract.
 6. HE4: world owns the scene seed, house id and house seed defaults.
 7. HE4: variants are detached documents with the next variations.
 8. HE4: edits fail with `TypeError` for bad shapes and `RangeError` for bad ids or counts.
-9. HE2/HE4: `domain/house-dress` keys its rows by the style and role names of `world/house`.
+9. Delivered in HE2. The test checks that `domain/house-dress` and `world/house` share the same ordered style and role names.
 
 World level, builds, [`build-examples.test.ts`](../../src/lib/world/house/build-examples.test.ts):
 
@@ -281,22 +281,23 @@ Facade level, [`house-examples.test.ts`](../../src/lib/world/house/house-example
 
 ## Modules after migration
 
-| Layer  | Module                                                          | Status   | Role                                                                                                                                                   | Replaces                                                   |
-| ------ | --------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| domain | `cell-space`                                                    | kept     | 2D parcel subdivision, parcel story sizing                                                                                                             | + helpers from `house-site` and `massing`                  |
-| domain | `address-space`                                                 | kept     | The only 3D grid                                                                                                                                       | —                                                          |
-| domain | `module-body`                                                   | kept     | Bodies, faces (`BodyFace` moves here), ports, cut kernels, shell including the tensile patch                                                           | + `envelope` patch                                         |
-| domain | `house-dress`                                                   | planned  | Style rows, roofs, openings, fields, planting, dead loads; peers `module-body`, `material`                                                             | house-court styles, dress, faces, roofs                    |
-| domain | `module-connection`, `structure`, `material`, `volume-passport` | kept     | —                                                                                                                                                      | —                                                          |
-| world  | `house`                                                         | contract | `HouseDocument`, `SceneDocument`, part table, typologies, pipeline and the [world functions](#world-functions); `readHouseObject` for city stock (HE5) | `architecture-graph`, `architecture-studies`, `house-site` |
-| world  | `architecture-site`                                             | kept     | Site to address space, `polygon` plan kind, shared block space                                                                                         | —                                                          |
-| world  | `architecture-structure`                                        | kept     | Stack, frame (accepts altered bodies), frame parts, load resolution                                                                                    | + one bar generator                                        |
-| world  | `city-site`                                                     | kept     | Non-house leftovers of `house-site` (park mask, story elevation)                                                                                       | —                                                          |
-| scene  | `house-projection`                                              | kept     | One `projectHouse` for chapter, sandbox and city stock; its input changes from `PlaceableObject` to `HouseBuild` (HE5)                                 | `architecture-projection`                                  |
-| facade | `catalog`                                                       | planned  | `createScene`, handles, `toJSON`, a lazy `mount` onto a stage (HE5)                                                                                    | —                                                          |
-| config | `module-body`                                                   | kept     | Tunables of bodies                                                                                                                                     | —                                                          |
-| config | `house-dress`, `house`                                          | planned  | Tunables, including the document defaults of `house`                                                                                                   | `house-court`, `module-study`, `architecture-study`        |
-| routes | `architecture`                                                  | kept     | One viewer and an inspector listing parts                                                                                                              | labs, study session, graph panel                           |
+| Layer  | Module                                                          | Status    | Role                                                                                                                                                   | Replaces                                                   |
+| ------ | --------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| domain | `cell-space`                                                    | kept      | 2D parcel subdivision and story sizing, including the rehomed parcel readers                                                                           | + helpers from `house-site` and `massing`                  |
+| domain | `address-space`                                                 | kept      | The only 3D grid                                                                                                                                       | —                                                          |
+| domain | `module-body`                                                   | kept      | Bodies, ports and cut kernels. HE2 added `BodyFace` and surveyed shell builders including the tensile patch                                            | + `envelope` patch                                         |
+| domain | `house-dress`                                                   | delivered | Style rows, roofs, openings, fields, planting, dead loads; peers `module-body`, `material`                                                             | house-court styles, dress, faces, roofs                    |
+| domain | `module-connection`, `structure`, `material`, `volume-passport` | kept      | —                                                                                                                                                      | —                                                          |
+| world  | `house`                                                         | contract  | `HouseDocument`, `SceneDocument`, part table, typologies, pipeline and the [world functions](#world-functions); `readHouseObject` for city stock (HE5) | `architecture-graph`, `architecture-studies`, `house-site` |
+| world  | `architecture-site`                                             | kept      | Site to address space, `polygon` plan kind, shared block space                                                                                         | —                                                          |
+| world  | `architecture-structure`                                        | kept      | Stack, frame (accepts altered bodies), frame parts, load resolution                                                                                    | + one bar generator                                        |
+| world  | `city-site`                                                     | delivered | Park masks, city story elevations and shared block-site facts                                                                                          | —                                                          |
+| scene  | `house-projection`                                              | kept      | One `projectHouse` for chapter, sandbox and city stock; its input changes from `PlaceableObject` to `HouseBuild` (HE5)                                 | `architecture-projection`                                  |
+| facade | `catalog`                                                       | planned   | `createScene`, handles, `toJSON`, a lazy `mount` onto a stage (HE5)                                                                                    | —                                                          |
+| config | `module-body`                                                   | kept      | Tunables for bodies and surveyed shells                                                                                                                | —                                                          |
+| config | `house-dress`                                                   | delivered | Metric defaults for dress geometry and styles                                                                                                          | `house-court` dress settings                               |
+| config | `house`                                                         | planned   | House document defaults (HE4)                                                                                                                          | —                                                          |
+| routes | `architecture`                                                  | kept      | One viewer and an inspector listing parts                                                                                                              | labs, study session, graph panel                           |
 
 `scene/structure-projection` stays: `src/routes/town/town.ts` projects the city structure graph of `world/city-structure` with it, which is no house. Its `/architecture` consumers leave with the routes in HE6.
 
@@ -313,7 +314,7 @@ Each milestone closes with a council.
 | ID  | Issue | Milestone                                                                                                                                                                                |
 | --- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | HE1 | #336  | Contracts and rules: this page, the facade layer in [Architecture](../standards/ARCHITECTURE.md#facade-layer), vocabulary, `world/house` contract, examples, delete `panel-rationalize`. |
-| HE2 | #337  | Domain: `BodyFace` into `module-body`, build `house-dress`, fold `envelope` into `shell`, rehome `house-site` and `massing` helpers.                                                     |
+| HE2 | #337  | Delivered `BodyFace` and surveyed shells in `module-body`, `house-dress` and its config, and site and sizing readers in `city-site` and `cell-space`.                                    |
 | HE3 | #338  | Structure and site: frame accepts altered bodies, one bar generator for `frame` parts, dead loads into gravity, `polygon` site, neighbor context, statics budget (#321).                 |
 | HE4 | #339  | Engine: `world/house` with the four typologies (#295) and the 27 test houses as fixtures (#234, #233).                                                                                   |
 | HE5 | #340  | Consumers: facade (#327, #330), one projection, `/5` conversion, city stock, sandbox, vertical city, story valley, `/architecture` viewer.                                               |
@@ -343,6 +344,7 @@ These parts of the contract are opaque on purpose. The named milestone fixes eac
 | `HouseResult.figures`                          | HE4   | Measured figures of a build.                                                                                                                                                   |
 | `HouseBuild.geometry`                          | HE4   | The geometry `projectHouse` draws.                                                                                                                                             |
 | Per-type parameters                            | HE4   | Parameters beyond those in the syntax, such as `pose` `pivot` and `offset` and the roof `shape` list.                                                                          |
+| Shell geometry                                 | HE4   | Unify surveyed meshes from `createBandShell` and `createTensileSail` with body-attached `ShellGeometry`.                                                                       |
 | Document defaults                              | HE4   | The typology, style, structure and inputs of a zero-argument house (`config/house`).                                                                                           |
 | `SlotOverrides`                                | HE5   | The value of a slot override.                                                                                                                                                  |
 | `scene.gui` fields                             | HE5   | Which scene settings the scene GUI target exposes, with P2 (#343).                                                                                                             |

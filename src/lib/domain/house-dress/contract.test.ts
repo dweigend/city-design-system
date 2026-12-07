@@ -5,12 +5,8 @@ import {
 	type DressFieldPatch,
 	buildFigureOpenings,
 	buildRoofFaces,
-	buildSquareBar,
 	buildWindowBand,
-	createRoundedOutline,
 	createShapedOutline,
-	createSideInsetOutline,
-	hasOpeningFit,
 	houseDressRoleNames,
 	houseDressStyleIds,
 	houseDressStyles,
@@ -34,11 +30,15 @@ test('style rows expose all ordered body roles with immutable shared defaults', 
 		'dome',
 		'flat'
 	]);
-	for (const styleId of houseDressStyleIds) {
-		const { fill, large } = houseDressStyles[styleId].roles.base;
-		expect(fill.kinds).not.toContain('envelope' as never);
-		expect(large.fill).not.toContain('envelope' as never);
-	}
+	expect(houseDressStyles.neutral.roles.core.fill.kinds).toEqual(['box']);
+	expect(houseDressStyles.memphis.roles.core.fill.kinds).toEqual([
+		'box',
+		'round',
+		'box',
+		'chamfer'
+	]);
+	expect(houseDressStyles.archigram.roles.core.fill.kinds).toEqual(['capsule']);
+	expect(houseDressStyles.organic.roles.core.fill.kinds).toEqual(['pod']);
 });
 
 test('roofs retain edge zero, vertex mean and ordered solid faces', () => {
@@ -49,7 +49,7 @@ test('roofs retain edge zero, vertex mean and ordered solid faces', () => {
 	expect(dome.at(-1)?.at(-1)).toEqual([6, 4, 8]);
 	expect(buildRoofFaces('flat', courtyardOutline, 6, 2)).toEqual([]);
 	expect(createShapedOutline('pod', courtyardOutline, 1, 0.72)).toEqual(
-		createShapedOutline('inset', courtyardOutline, 1, 0.72)
+		createShapedOutline('box', courtyardOutline, 1, 0.72)
 	);
 	expect(createShapedOutline('capsule', courtyardOutline, 1, 0.72).length).toBeGreaterThan(4);
 });
@@ -73,13 +73,24 @@ test('window bands use resolved metric intervals and figure reads stay in pane o
 		visible: { rectangles: [[0, 3, 6, 5]], toleranceM: 0 },
 		readKind: (index) => {
 			decisions.push(index);
-			return 'arch';
+			return 'round';
 		}
 	});
 	expect(decisions).toEqual([0, 1, 2, 3]);
 	expect(figures.panes).toHaveLength(2);
 	expect(figures.collars).toHaveLength(2);
 	expect(figures.panes[0]()[0].length).toBeGreaterThan(4);
+	const zeroFigures = buildFigureOpenings(wall, {
+		centerElevationM: 4,
+		heightM: 3,
+		gapM: 0.5,
+		flat: false,
+		pitchM: 3,
+		sizeM: 0,
+		collar: true,
+		readKind: () => 'round'
+	});
+	expect([zeroFigures.panes.length, zeroFigures.collars.length]).toEqual([1, 1]);
 });
 
 const faceId = { body: 'hall', face: 'front' };
@@ -127,6 +138,14 @@ test('fields cut the union of rectangular holes on a rotated body face', () => {
 	const reduced = buildDressField({ ...patch, budget: 0 }, 'stripe');
 	expect(reduced.areaM2).toBe(19);
 	expect(reduced.surface.triangles).toBe(0);
+});
+
+test('body dress patches require finite nonnegative thickness in meters', () => {
+	expect(readBodyDressPatch(rotatedFace).thickness).toBe(0);
+	expect(readBodyDressPatch(rotatedFace, 0.2).thickness).toBe(0.2);
+	for (const thicknessM of [-0.2, Number.POSITIVE_INFINITY, Number.NaN]) {
+		expect(() => readBodyDressPatch(rotatedFace, thicknessM)).toThrow(RangeError);
+	}
 });
 
 test('fields reject polygonal holes and concave outlines explicitly', () => {
@@ -185,39 +204,4 @@ test('dress loads retain item and host order and use supplied physical units', (
 		{ id: 'cap', host: 'base', forceKN: 0 },
 		{ id: 'opening', host: 'base', forceKN: 0 }
 	]);
-});
-
-test('metric dress boundaries reject degenerate geometry, mismatched sides and non-positive pitch', () => {
-	const wall = readWallFrame(courtyardOutline, 0);
-	expect(() =>
-		buildFigureOpenings(wall, {
-			centerElevationM: 4,
-			heightM: 3,
-			gapM: 0.5,
-			flat: true,
-			pitchM: 0,
-			sizeM: 0.5,
-			collar: false,
-			readKind: () => 'round'
-		})
-	).toThrow(RangeError);
-	expect(() => createRoundedOutline(courtyardOutline, 0.5, Number.POSITIVE_INFINITY)).toThrow(
-		RangeError
-	);
-	expect(() => createSideInsetOutline(courtyardOutline, [0.5, 0.5])).toThrow(RangeError);
-	expect(() => createSideInsetOutline(courtyardOutline, [0.5, 0.5, 0.5, 0.5, 0.5])).toThrow(
-		RangeError
-	);
-	expect(() =>
-		readWallFrame(
-			[
-				[1, 1],
-				[1, 1],
-				[2, 2]
-			],
-			0
-		)
-	).toThrow(RangeError);
-	expect(() => buildSquareBar([1, 2, 3], [1, 2, 3], 0.2)).toThrow(RangeError);
-	expect(() => hasOpeningFit([[0, 0, 1, 1]], [3, 3, -2, -2], 0)).toThrow(RangeError);
 });

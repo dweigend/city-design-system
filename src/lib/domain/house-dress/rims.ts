@@ -7,16 +7,16 @@ import { readWallFrame as side } from './wall';
 const { parapetHeightM, rimWidthM } = defaults;
 
 /** The inner corner k of a rim of `rimWidthM` along a counter-clockwise outline: the corner moved
- * inward along the bisector, so neighbouring rim sides meet in a mitre inside the outline. */
+ * inward along the bisector, so neighboring rim sides meet in a miter inside the outline. */
 // Exact arithmetic: unit outward normals of the two sides meeting at the corner.
-function mitre(outline: readonly Vec2[], k: number): Vec2 {
+function miter(outline: readonly Vec2[], k: number): Vec2 {
 	const n = outline.length;
 	const [a, b] = [side(outline, (k + n - 1) % n).normal, side(outline, k).normal];
 	const scale = rimWidthM / Math.max(1 + a[0] * b[0] + a[1] * b[1], 1 / 2);
 	return [outline[k][0] - (a[0] + b[0]) * scale, outline[k][1] - (a[1] + b[1]) * scale];
 }
 
-/** A parapet rim along side i of a flat roof outline: the band between the side and its mitred
+/** A parapet rim along side i of a flat roof outline: the band between the side and its mitered
  * inner line, standing on the roof at height z. */
 // Exact arithmetic: index arithmetic of a reversed ring.
 export function buildRoofRim(outline: readonly Vec2[], i: number, z: number): DressFaces {
@@ -30,7 +30,7 @@ export function buildRoofRim(outline: readonly Vec2[], i: number, z: number): Dr
 				n
 			: i;
 	const j = (k + 1) % ring.length;
-	return buildPrismFaces([ring[k], ring[j], mitre(ring, j), mitre(ring, k)], z, z + parapetHeightM);
+	return buildPrismFaces([ring[k], ring[j], miter(ring, j), miter(ring, k)], z, z + parapetHeightM);
 }
 
 // Exact arithmetic: the shoelace sum; positive for a counter-clockwise outline.

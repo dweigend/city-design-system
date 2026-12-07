@@ -1,6 +1,6 @@
 import { groundStoreyRuns, lazyFaceParts, type HousePart, type StoreyRun } from './part-refs';
 import { defaults } from '../../../config/house-court';
-import { readStoreyElevation, readStoreyHeight, cellCenter } from '../cell-space';
+import { readStoreyElevation, readStoreyHeight } from '../cell-space';
 import { side } from './boxes';
 import { pick, type CellSolid } from './fills';
 import { builtAt, type Context } from './context';
@@ -20,9 +20,9 @@ function openingKey(ctx: Context, solid: CellSolid, side: number, storey: number
 	return `${solid.key}/opening/${side}/${storey}`;
 }
 
-function figuresOn(ctx: Context, s: CellSolid, i: number, storey: number) {
+function figuresOn(ctx: Context, solid: CellSolid, i: number, storey: number) {
 	const { opening } = ctx.style;
-	const wall = side(s.cell.quad, i);
+	const wall = side(solid.cell.quad, i);
 	// Keep the uniform and mixed schedules' distinct coordinate arithmetic.
 	const heightM = readStoreyHeight(ctx.space, storey);
 	const centerElevationM =
@@ -44,40 +44,40 @@ function figuresOn(ctx: Context, s: CellSolid, i: number, storey: number) {
 		...opening,
 		heightM,
 		centerElevationM,
-		gapM: s.gapM,
-		flat: s.flat,
+		gapM: solid.gapM,
+		flat: solid.flat,
 		visible,
-		readKind: () => pick(ctx.random, openingKey(ctx, s, i, storey), opening.kinds)
+		readKind: () => pick(ctx.random, openingKey(ctx, solid, i, storey), opening.kinds)
 	});
 }
 
 /** Figure openings (and collars) on every exposed side of every storey of each solid. */
 export function figureOpenings(ctx: Context, solids: readonly CellSolid[]): HousePart[] {
-	return solids.flatMap((s) => {
-		if (s.key.endsWith('/roof')) return [];
+	return solids.flatMap((solid) => {
+		if (solid.key.endsWith('/roof')) return [];
 		const panes: (() => Faces)[] = [];
 		const collars: (() => Faces)[] = [];
 		const paneRuns: StoreyRun[] = [];
 		const collarRuns: StoreyRun[] = [];
-		for (let storey = s.fromStorey; storey < s.toStorey; storey += 1)
-			s.cell.sides.forEach(({ neighbour }, i) => {
-				if (builtAt(ctx, neighbour, storey)) return;
+		for (let storey = solid.fromStorey; storey < solid.toStorey; storey += 1)
+			solid.cell.sides.forEach(({ neighbour: neighboringCell }, i) => {
+				if (builtAt(ctx, neighboringCell, storey)) return;
 				if (
-					ctx.random.derive(`${openingKey(ctx, s, i, storey)}/share`).number() >=
+					ctx.random.derive(`${openingKey(ctx, solid, i, storey)}/share`).number() >=
 					ctx.style.opening.shareRatio
 				)
 					return;
-				const result = figuresOn(ctx, s, i, storey);
+				const result = figuresOn(ctx, solid, i, storey);
 				panes.push(...result.panes);
 				collars.push(...result.collars);
-				if (result.panes.length) paneRuns.push([s.cell.id, storey, storey + 1]);
-				if (result.collars.length) collarRuns.push([s.cell.id, storey, storey + 1]);
+				if (result.panes.length) paneRuns.push([solid.cell.id, storey, storey + 1]);
+				if (result.collars.length) collarRuns.push([solid.cell.id, storey, storey + 1]);
 			});
 		return [
-			...lazyFaceParts(`${s.key}/collars`, 'collar', collarRuns, () =>
+			...lazyFaceParts(`${solid.key}/collars`, 'collar', collarRuns, () =>
 				collars.flatMap((make) => make())
 			),
-			...lazyFaceParts(`${s.key}/openings`, 'opening', paneRuns, () =>
+			...lazyFaceParts(`${solid.key}/openings`, 'opening', paneRuns, () =>
 				panes.flatMap((make) => make())
 			)
 		];
@@ -87,12 +87,15 @@ export function figureOpenings(ctx: Context, solids: readonly CellSolid[]): Hous
 /** A planted cap on each generated roof when the style enables planters. */
 export function caps(ctx: Context, solids: readonly CellSolid[]): HousePart[] {
 	if (!ctx.style.parts.planters) return [];
-	return solids.flatMap((s) => {
-		if (!s.key.endsWith('/roof')) return [];
-		const rise = ctx.style.roof.riseRatio * readStoreyHeight(ctx.space, s.fromStorey);
-		const elevation = readStoreyElevation(ctx.space, s.fromStorey);
-		return lazyFaceParts(`${s.key}/cap`, 'planter', [[s.cell.id, s.fromStorey, s.toStorey]], () =>
-			buildRoofCap(s.outline, elevation, rise)
+	return solids.flatMap((solid) => {
+		if (!solid.key.endsWith('/roof')) return [];
+		const rise = ctx.style.roof.riseRatio * readStoreyHeight(ctx.space, solid.fromStorey);
+		const elevation = readStoreyElevation(ctx.space, solid.fromStorey);
+		return lazyFaceParts(
+			`${solid.key}/cap`,
+			'planter',
+			[[solid.cell.id, solid.fromStorey, solid.toStorey]],
+			() => buildRoofCap(solid.outline, elevation, rise)
 		);
 	});
 }
@@ -106,7 +109,7 @@ export function trees(ctx: Context): HousePart[] {
 			ctx.random.derive(`${cell.id}/tree`).number() >= share
 		)
 			return [];
-		const { trunk, crown } = buildCourtTree(cell.quad, cellCenter(cell), ctx.space.baseZ);
+		const { trunk, crown } = buildCourtTree(cell.quad, ctx.space.baseZ);
 		return [
 			...lazyFaceParts(`${cell.id}/trunk`, 'trunk', groundStoreyRuns(cell.id), trunk),
 			...lazyFaceParts(`${cell.id}/crown`, 'foliage', groundStoreyRuns(cell.id), crown)

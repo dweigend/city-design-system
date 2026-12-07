@@ -55,6 +55,8 @@ export function readBodyDressPatch(
 	sourceFace: BodyFace,
 	thicknessM: number = /* Exact arithmetic: a flush field has zero depth. */ 0
 ): DressFieldPatch {
+	if (!Number.isFinite(thicknessM) || thicknessM < 0)
+		throw new RangeError('Dress field thickness must be finite and nonnegative');
 	const { outerM, holesM } = sourceFace;
 	const frame = readDressFaceFrame(outerM);
 	if (!frame || !isSimpleRing(frame.outline) || !isConvexCounterclockwise(frame.outline))
