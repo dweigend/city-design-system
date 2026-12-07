@@ -66,12 +66,16 @@ function readPartCounts(value: unknown): Partial<Record<PartType, number>> {
 
 function readHouseParts(value: unknown, counts: HouseDocument['addedPartCountsByType']) {
 	const ids = new Set<string>();
+	const lastNumberByType = new Map<PartType, number>();
 	return Array.from(readList(value, 'house parts'), (entry) => {
 		const { part, number } = readPart(entry);
+		const { type } = part.options;
 		if (ids.has(part.id)) throw new RangeError(`Duplicate part ${part.id}`);
-		if (number > (counts[part.options.type] ?? 0))
-			throw new RangeError(`Part counter is below ${part.id}`);
+		if (number <= (lastNumberByType.get(type) ?? 0))
+			throw new RangeError(`Part ${part.id} is out of order for type ${type}`);
+		if (number > (counts[type] ?? 0)) throw new RangeError(`Part counter is below ${part.id}`);
 		ids.add(part.id);
+		lastNumberByType.set(type, number);
 		return part;
 	});
 }

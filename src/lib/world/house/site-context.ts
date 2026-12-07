@@ -9,6 +9,8 @@ import type {
 	HouseNeighborFace,
 	SceneDocument
 } from './contract';
+import { validateScene } from './documents';
+import { readHouseIdentity } from './ids';
 
 const defaultEngineRevision = 'house-engine/1';
 const polygonOrigin: Vec2 = /* Exact arithmetic: local XY origin. */ [0, 0];
@@ -71,8 +73,10 @@ export function createHouseBuildContext(
 	houseId: HouseId,
 	options: HouseBuildContextOptions = {}
 ): HouseBuildContext {
-	const house = scene.houses.find(({ id }) => id === houseId);
-	if (!house) throw new RangeError(`Unknown house ${houseId}`);
+	const checkedScene = validateScene(scene);
+	const { id: checkedHouseId } = readHouseIdentity(houseId);
+	const house = checkedScene.houses.find(({ id }) => id === checkedHouseId);
+	if (!house) throw new RangeError(`Unknown house ${checkedHouseId}`);
 	const { block, lattice = 'box', engineRevision = defaultEngineRevision } = options;
 	const sizing = options.sizing ?? {
 		datumZ: block?.lattice.datumZ ?? 0,
@@ -82,8 +86,8 @@ export function createHouseBuildContext(
 	const neighborFaces =
 		align === false || align?.neighbors === false
 			? []
-			: scene.houses.flatMap((neighbor): HouseNeighborFace[] =>
-					neighbor.id === houseId
+			: checkedScene.houses.flatMap((neighbor): HouseNeighborFace[] =>
+					neighbor.id === checkedHouseId
 						? []
 						: readNeighborEdges(neighbor, block, sizing.datumZ).map((edge) => ({
 								...edge,
@@ -92,7 +96,8 @@ export function createHouseBuildContext(
 							}))
 				);
 	if (house.site.kind === 'parcel') {
-		if (!block) throw new RangeError(`House ${houseId} needs a shared block for its parcel site`);
+		if (!block)
+			throw new RangeError(`House ${checkedHouseId} needs a shared block for its parcel site`);
 		const { cells } = readBlockSite(block, house.site.cells);
 		return {
 			engineRevision,
@@ -108,9 +113,9 @@ export function createHouseBuildContext(
 	const site = createArchitectureSite(
 		{
 			kind: 'polygon',
-			polygons: [{ id: houseId, ring: readWorldFootprint(house) }],
+			polygons: [{ id: checkedHouseId, ring: readWorldFootprint(house) }],
 			levels: Math.ceil(house.inputs.height / sizing.levelHeightM),
-			namespace: houseId
+			namespace: checkedHouseId
 		},
 		lattice,
 		sizing

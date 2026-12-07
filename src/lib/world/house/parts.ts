@@ -69,6 +69,42 @@ function checkDressOptions(type: PartType, { shape, asset }: Record<string, unkn
 	}
 }
 
+function checkMassOptions(
+	entries: Record<string, unknown>,
+	options: Record<string, unknown>,
+	allowDraw: boolean
+): void {
+	readChoice(entries.role, houseRoles, 'mass role');
+	if (entries.through !== undefined)
+		Object.assign(options, {
+			through: Array.from(readList(entries.through, 'through'), readBodyId)
+		});
+	checkNumberOption(entries.width, 'mass width', readPositiveNumber, allowDraw);
+	checkNumberOption(entries.stories, 'mass stories', checkStoryCount, allowDraw);
+}
+
+function checkKindOptions(
+	kind: PartKind,
+	type: PartType,
+	entries: Record<string, unknown>,
+	options: Record<string, unknown>,
+	allowDraw: boolean
+): void {
+	if (kind === 'mass') return checkMassOptions(entries, options, allowDraw);
+	if (kind === 'pose') {
+		for (const angle of ['yaw', 'pitch', 'roll', 'angle'])
+			checkNumberOption(entries[angle], angle, readFiniteNumber, allowDraw);
+		return;
+	}
+	if (kind === 'cut') return checkNumberOption(entries.story, 'cut story', checkStoryCount, allowDraw);
+	if (kind === 'span') {
+		readPort(readString(entries.from, 'span start port'));
+		readPort(readString(entries.to, 'span end port'));
+		return;
+	}
+	if (kind === 'dress') checkDressOptions(type, entries);
+}
+
 function readPartOptions(kind: PartKind, value: unknown, allowDraw: boolean) {
 	const entries = readRecord(value, `${kind} options`, optionKeys[kind]);
 	const row = partKinds.find((candidate) => candidate.kind === kind);
@@ -76,34 +112,7 @@ function readPartOptions(kind: PartKind, value: unknown, allowDraw: boolean) {
 	const type = readChoice<PartType>(entries.type, row.types, `${kind} type`);
 	const options = { ...entries, type };
 	if (entries.on !== undefined) readTarget(entries.on, kind);
-	switch (kind) {
-		case 'mass':
-			readChoice(entries.role, houseRoles, 'mass role');
-			if (entries.through !== undefined)
-				Object.assign(options, {
-					through: Array.from(readList(entries.through, 'through'), readBodyId)
-				});
-			checkNumberOption(entries.width, 'mass width', readPositiveNumber, allowDraw);
-			checkNumberOption(entries.stories, 'mass stories', checkStoryCount, allowDraw);
-			break;
-		case 'pose':
-			for (const angle of ['yaw', 'pitch', 'roll', 'angle'])
-				checkNumberOption(entries[angle], angle, readFiniteNumber, allowDraw);
-			break;
-		case 'cut':
-			checkNumberOption(entries.story, 'cut story', checkStoryCount, allowDraw);
-			break;
-		case 'span':
-			readPort(readString(entries.from, 'span start port'));
-			readPort(readString(entries.to, 'span end port'));
-			break;
-		case 'dress':
-			checkDressOptions(type, entries);
-			break;
-		case 'shell':
-		case 'frame':
-			break;
-	}
+	checkKindOptions(kind, type, entries, options, allowDraw);
 	return options;
 }
 

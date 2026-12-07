@@ -21,7 +21,7 @@ function readNumberedId<Prefix extends string>(
 	label: string,
 	InvalidId = RangeError
 ): { id: `${Prefix}-${number}`; number: number } {
-	if (typeof value !== 'string') throw new TypeError(`Invalid ${label}`);
+	if (typeof value !== 'string') throw new InvalidId(`Invalid ${label}`);
 	const separator = value.lastIndexOf('-');
 	const prefix = value.slice(0, separator);
 	const digits = value.slice(separator + 1);

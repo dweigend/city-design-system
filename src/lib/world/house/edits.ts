@@ -37,7 +37,7 @@ function setPart(house: HouseDocument, edit: Record<string, unknown>): HouseDocu
 	const kind = readPartKind(edit.kind);
 	const settings = readPartSettings(kind, edit.settings);
 	const current = findPart(house, edit.partId);
-	if (current.kind !== kind) throw new RangeError(`Part ${current.id} is not a ${kind} part`);
+	if (current.kind !== kind) throw new TypeError(`Part ${current.id} is not a ${kind} part`);
 	const { part } = readPart({ ...current, options: { ...current.options, ...settings } });
 	return {
 		...house,

@@ -94,13 +94,33 @@ export function readSite(value: unknown): HouseSite {
 	}
 }
 
+function cloneJsonObject(value: object, label: string): Record<string, unknown> {
+	const prototype: unknown = Object.getPrototypeOf(value);
+	if (prototype !== Object.prototype && prototype !== null)
+		throw new TypeError(`Expected plain JSON value in ${label}`);
+	const copy: Record<string, unknown> = {};
+	for (const [key, entry] of Object.entries(value))
+		if (entry !== undefined) copy[key] = cloneJsonValue(entry, `${label}.${key}`);
+	return copy;
+}
+
+function cloneJsonValue(value: unknown, label: string): unknown {
+	if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+	if (typeof value === 'number') {
+		if (!Number.isFinite(value)) throw new TypeError(`Expected finite number in ${label}`);
+		return value;
+	}
+	if (Array.isArray(value)) return value.map((entry) => cloneJsonValue(entry, label));
+	if (typeof value === 'object') return cloneJsonObject(value, label);
+	throw new TypeError(`Expected JSON-serializable value in ${label}`);
+}
+
 export function readSlots(value: unknown): SlotOverrides {
 	const slots = readRecord(value, 'slot overrides');
-	try {
-		return structuredClone(slots);
-	} catch (error) {
-		throw new TypeError('Expected cloneable slot overrides', { cause: error });
-	}
+	const copy: Record<string, unknown> = {};
+	for (const [key, entry] of Object.entries(slots))
+		if (entry !== undefined) copy[key] = cloneJsonValue(entry, `slot override ${key}`);
+	return copy;
 }
 
 function readComplexity(value: unknown): number {

@@ -705,6 +705,34 @@ test('typology and style lists use contract order and are detached', () => {
 	expect(listStyles()).not.toBe(styleIds);
 });
 
+test('validation rejects non-JSON slots, out-of-order part numbers, kind mismatches and bad scenes', () => {
+	const scene = createSceneWithHouse(memphisCourtyardSettings, [wingLoggia, wingLoggia]);
+	const document = readFirstHouseDocument(scene);
+	expect(() =>
+		createEditedHouse(document, {
+			action: 'set',
+			settings: { slots: { wall: new SharedArrayBuffer(8) } }
+		})
+	).toThrow(TypeError);
+	expect(() =>
+		createEditedHouse(document, {
+			action: 'set',
+			settings: { slots: { wall: BigInt(1) } }
+		})
+	).toThrow(TypeError);
+	const mismatchedKindEdit = JSON.parse(
+		'{"action":"set-part","kind":"mass","partId":"loggia-1","settings":{"stories":3}}'
+	) as HouseEdit;
+	expect(() => createEditedHouse(document, mismatchedKindEdit)).toThrow(TypeError);
+	expect(() => validateHouse({ ...document, id: 1 })).toThrow(RangeError);
+	expect(() => validateHouse({ ...document, parts: [...document.parts].reverse() })).toThrow(
+		RangeError
+	);
+	expect(() => createHouseBuildContext({ ...scene, highestHouseNumber: 0 }, 'house-1')).toThrow(
+		RangeError
+	);
+});
+
 test('HE2/HE4: domain/house-dress keys its rows by the style and role names of world/house', () => {
 	expect(houseDressStyleIds).toEqual([...styleIds]);
 	expect(houseDressRoleNames).toEqual([...houseRoles]);
