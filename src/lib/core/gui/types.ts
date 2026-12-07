@@ -42,38 +42,25 @@ export type GuiSelection<S extends InputSchema = InputSchema> =
 
 type ChoiceValue = string | number;
 
-type EntryData = Readonly<{
+export type GuiActionData = Readonly<{
 	id: string;
 	dispatchId: string;
 	label: string;
 	disabled?: boolean;
 }>;
 
-export type GuiActionData = EntryData;
+type Field = InputSchema[string];
+type NumericData = Pick<
+	Extract<Field, { unit: string }>,
+	'default' | 'min' | 'max' | 'step' | 'unit' | 'commit'
+> &
+	Readonly<{ kind: 'number'; value: number; displayValue: string }>;
+type ChoiceData = Pick<Extract<Field, { kind: 'choice' }>, 'kind' | 'default' | 'options'> &
+	Readonly<{ value: ChoiceValue }>;
 
-type FieldData = EntryData & Readonly<{ key: string; description?: string }>;
-
-export type GuiControlData = FieldData &
-	Readonly<
-		| {
-				kind: 'number';
-				value: number;
-				displayValue: string;
-				default: number;
-				min: number;
-				max: number;
-				step: number;
-				unit: string;
-				commit?: 'live' | 'release';
-		  }
-		| { kind: 'boolean'; value: boolean; default: boolean }
-		| {
-				kind: 'choice';
-				value: ChoiceValue;
-				default: ChoiceValue;
-				options: readonly Readonly<{ value: ChoiceValue; label: string }>[];
-		  }
-	>;
+export type GuiControlData = GuiActionData &
+	Readonly<{ key: string; description?: string }> &
+	(NumericData | ChoiceData | Readonly<{ kind: 'boolean'; value: boolean; default: boolean }>);
 
 export type GuiFolderData = Readonly<{
 	id: string;
@@ -155,3 +142,6 @@ export interface Gui extends GuiFolder {
 	/** Ends subscriptions and invalidates outstanding dispatch IDs. */
 	delete(): void;
 }
+
+export type Target = GuiTarget<InputSchema, string>;
+export type Folder = { id: string; label: string; defaultOpen: boolean };
