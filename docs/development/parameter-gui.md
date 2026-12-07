@@ -19,8 +19,8 @@ Baseline at `rebuild 749e3efd` (non-test lines): `routes/_inspector` 2,903; `lib
 
 ```ts
 // Selection: the keys pick the controls; values always come from the target.
-createGui(target);                              // all keys, follows schema changes
-createGui(target, preset.input);                // keys of a values object
+createGui(target); // all keys, follows schema changes
+createGui(target, preset.input); // keys of a values object
 createGui(target, { omit: ['seed', 'sheet'] }); // all but these
 
 // Manual, lil-gui style.
@@ -35,7 +35,7 @@ gui.controller(target, 'storeys')?.hide();
 gui.controller(target, 'body')?.options(['clay', 'wood']);
 
 // External sync and lifecycle.
-target.set({ relief: 0.4 });                    // controls follow; user callbacks stay silent
+target.set({ relief: 0.4 }); // controls follow; user callbacks stay silent
 gui.delete();
 ```
 

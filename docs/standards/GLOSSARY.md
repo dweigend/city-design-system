@@ -245,19 +245,22 @@ A house `slot` is the _material role slot_ of §7, never a spatial occupied slot
 
 ## 8. Interface, HUD & Archive
 
-| EN                                                      | DE                                                | Note                                                              |
-| :------------------------------------------------------ | :------------------------------------------------ | :---------------------------------------------------------------- |
-| building view                                           | Hausansicht                                       | One of the five inspection views of the workbench.                |
-| Exterior / X-Ray / Section / Exploded View / Floor Plan | Außen / Röntgen / Schnitt / Explosion / Geschoss  | The five building views.                                          |
-| control panel / UI controls                             | Bedientafel / Bedienelemente                      | Drafting-inspired interaction components based on Bits UI.        |
-| button / switch / checkbox / slider / tab               | Knopf / Schalter / Häkchen / Regler / Reiter      | The basic control-panel elements.                                 |
-| tooltip / tag / metric / tiles / timeline               | Hinweis / Marke / Kennzahl / Kacheln / Zeitleiste | Information and control building blocks.                          |
-| hairline                                                | Haarlinie                                         | Fine 1-px leader line for spatial labels and UI frames.           |
-| ink / paper                                             | Tinte / Papier                                    | The two fundamental poles of the drawing sheet.                   |
-| axonometric view / isometric projection                 | Achsensicht / Isometrie                           | Oblique parallel projection of the city scene and volume icons.   |
-| walkthrough / street-level tour                         | Rundgang                                          | Eye-level camera tour through the simulation.                     |
-| original adaptation                                     | Eigene Übertragung                                | Original design reinterpretation following documented principles. |
-| raw material / external references                      | Rohmaterial / Fremde Vorbilder                    | Collection groups in the archive.                                 |
+| EN                                                      | DE                                                | Note                                                                                                                 |
+| :------------------------------------------------------ | :------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------- |
+| building view                                           | Hausansicht                                       | One of the five inspection views of the workbench.                                                                   |
+| Exterior / X-Ray / Section / Exploded View / Floor Plan | Außen / Röntgen / Schnitt / Explosion / Geschoss  | The five building views.                                                                                             |
+| control panel / UI controls                             | Bedientafel / Bedienelemente                      | Drafting-inspired interaction components based on Bits UI.                                                           |
+| button / switch / checkbox / slider / tab               | Knopf / Schalter / Häkchen / Regler / Reiter      | The basic control-panel elements.                                                                                    |
+| tooltip / tag / metric / tiles / timeline               | Hinweis / Marke / Kennzahl / Kacheln / Zeitleiste | Information and control building blocks.                                                                             |
+| hairline                                                | Haarlinie                                         | Fine 1-px leader line for spatial labels and UI frames.                                                              |
+| ink / paper                                             | Tinte / Papier                                    | The two fundamental poles of the drawing sheet.                                                                      |
+| axonometric view / isometric projection                 | Achsensicht / Isometrie                           | Oblique parallel projection of the city scene and volume icons.                                                      |
+| walkthrough / street-level tour                         | Rundgang                                          | Eye-level camera tour through the simulation.                                                                        |
+| original adaptation                                     | Eigene Übertragung                                | Original design reinterpretation following documented principles.                                                    |
+| raw material / external references                      | Rohmaterial / Fremde Vorbilder                    | Collection groups in the archive.                                                                                    |
+| GUI target                                              | GUI-Ziel                                          | State owner bound to `core/gui` (`schema`, `read`, `set`, `subscribe`, `actions`); never uses `get` or `remove`.     |
+| selection                                               | Auswahl                                           | Keys passed to `gui.add(target, selection)` to choose controls; object values are ignored (`target.set()` writes).   |
+| preset                                                  | Vorlage / Preset                                  | Runnable demo module exporting `label`, `inputs` (`defineInput`) and `default` draw function for the live inspector. |
 
 ---
 
