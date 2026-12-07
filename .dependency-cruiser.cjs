@@ -1,7 +1,7 @@
 const { blockedModules, presetModule } = require('./src/routes/_inspector/preset-modules.js');
 const layers = {
 	ui: ['ui'],
-	facade: ['facade', 'scene', 'world'],
+	facade: ['facade', 'scene', 'world', 'core'],
 	scene: ['scene', 'world', 'domain', 'core'],
 	world: ['world', 'domain', 'core'],
 	domain: ['domain', 'core']
@@ -164,7 +164,7 @@ module.exports = {
 		),
 		error(
 			'headless-imports',
-			{ path: '^src/lib/(core|domain|world)/' },
+			{ path: '^src/lib/(core|domain|world|facade)/' },
 			{
 				path: [
 					`${installed}${headlessPackages}(?:/|$)`,

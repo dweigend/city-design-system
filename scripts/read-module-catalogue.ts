@@ -1,14 +1,17 @@
 import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { designPrinciples } from '../src/routes/design-principles';
 import { buildModuleCatalogue } from './module-catalogue';
 
 /** Reads the source tree used by the catalogue CLI and the executable example tests. */
 export async function readModuleCatalogue(root = resolve(import.meta.dir, '..')) {
-	const layers = ['core', 'domain', 'world', 'scene', 'ui'];
+	// The facade layer may not exist yet; its folder appears with its first module.
+	const layers = ['core', 'domain', 'world', 'scene', 'facade', 'ui'];
 	const folders = await Promise.all(
 		layers.map(async (layer) => {
 			const path = `src/lib/${layer}`;
+			if (!existsSync(resolve(root, path))) return [];
 			const entries = await readdir(resolve(root, path), { withFileTypes: true });
 			return entries.filter((entry) => entry.isDirectory()).map(({ name }) => `${path}/${name}`);
 		})

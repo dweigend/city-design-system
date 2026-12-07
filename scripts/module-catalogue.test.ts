@@ -132,6 +132,7 @@ test('reports folders without an entry and entries without a contract test', () 
 	const rows = buildModuleCatalogue(
 		{
 			'src/lib/core/orphan/private.ts': '',
+			'src/lib/facade/orphan/private.ts': '',
 			'src/lib/core/marker/index.ts':
 				'/** Module: Marks a site. */\n/** Creates a marker. */\nexport function create() { return 1; }',
 			'src/lib/core/marker/example.ts':
@@ -143,7 +144,8 @@ test('reports folders without an entry and entries without a contract test', () 
 	expect(rows.map(({ module, errors }) => [module, errors])).toEqual([
 		['core/empty', ['Missing index.ts']],
 		['core/marker', ['Missing contract.test.ts']],
-		['core/orphan', ['Missing index.ts']]
+		['core/orphan', ['Missing index.ts']],
+		['facade/orphan', ['Missing index.ts']]
 	]);
 });
 
@@ -154,6 +156,55 @@ test('discovers the real registry and stage modules', () => {
 	expect(rows.find(({ module }) => module === 'ui/file-picker')?.exampleDemo).toBe('/sandbox');
 	expect(rows.find(({ module }) => module === 'ui/scale-legend')?.exampleDemo).toBe('/city');
 });
+test('the typology inventory accepts a facade column between scene and UI', () => {
+	const header = (layers: string[]) =>
+		`| Pillar | Responsibility | ${layers.map((layer) => `\`${layer}\``).join(' | ')} |`;
+	const inventory = (layers: string[], cells: string[], counts: string) =>
+		[
+			`The inventory covers 6 modules from \`bun run modules:catalogue\` (${counts}).`,
+			'',
+			header(layers),
+			`| ${layers.map(() => '---').join(' | ')} | --- | --- |`,
+			`| **A** | Example | ${cells.join(' | ')} |`,
+			'',
+			'**Cross-cutting UI kit (1 modules).** `button`.',
+			'',
+			'## Place a New Capability'
+		].join('\n');
+	const catalogued = ['core/a', 'domain/b', 'world/c', 'scene/d', 'facade/catalog', 'ui/button'];
+	const withFacade = ['core', 'domain', 'world', 'scene', 'facade', 'ui'];
+	expectTypologyInventory(
+		inventory(
+			withFacade,
+			['`a`', '`b`', '`c`', '`d`', '`catalog`', '—'],
+			'1 core, 1 domain, 1 world, 1 scene, 1 facade, and 1 UI'
+		),
+		catalogued
+	);
+	const facadeFirst = ['facade', 'core', 'domain', 'world', 'scene', 'ui'];
+	expect(() =>
+		expectTypologyInventory(
+			inventory(
+				facadeFirst,
+				['`catalog`', '`a`', '`b`', '`c`', '`d`', '—'],
+				'1 facade, 1 core, 1 domain, 1 world, 1 scene, and 1 UI'
+			),
+			catalogued
+		)
+	).toThrow();
+	const withoutFacade = ['core', 'domain', 'world', 'scene', 'ui'];
+	expect(() =>
+		expectTypologyInventory(
+			inventory(
+				withoutFacade,
+				['`a`', '`b`', '`c`', '`d`', '—'],
+				'1 core, 1 domain, 1 world, 1 scene, and 1 UI'
+			),
+			catalogued
+		)
+	).toThrow();
+});
+
 test('the typology lists every catalogued module exactly once with current counts', async () => {
 	expectTypologyInventory(
 		await readDoc('standards/LIBRARY_TYPOLOGY.md'),

@@ -26,6 +26,16 @@ async function lintFixture(directory: string) {
 	);
 }
 
+// The facade may import core, world and scene; never domain, UI or Svelte; no lower layer imports it.
+const facadeViolations: Record<string, string[]> = {
+	'01-downward': [
+		'downward-only-facade: src/lib/facade/catalog/index.ts → src/lib/domain/middle/index.ts',
+		'downward-only-facade: src/lib/facade/catalog/index.ts → src/lib/ui/controls/index.ts',
+		'downward-only-scene: src/lib/scene/facade-user/index.ts → src/lib/facade/catalog/index.ts'
+	],
+	'04-headless': ['headless-imports: src/lib/facade/catalog/index.ts → svelte/store']
+};
+
 const probes = [
 	{
 		fixture: '01-downward',
@@ -45,7 +55,10 @@ const probes = [
 		graph: ['module-entry-only', 'module-entry-from-outside'],
 		lint: [
 			'no-restricted-syntax: Export each public name explicitly.',
-			'no-restricted-syntax: Keep library files in a flat module directly under a layer.'
+			// One nested file under domain, one under the facade layer.
+			...Array<string>(2).fill(
+				'no-restricted-syntax: Keep library files in a flat module directly under a layer.'
+			)
 		]
 	},
 	{
@@ -120,6 +133,13 @@ for (const { fixture, graph, lint, fanout } of probes) {
 				const names = failGraph.summary.violations.map(({ rule }) => rule.name);
 				expect([...new Set(names)].sort()).toEqual([...(graph ?? [])].sort());
 				expect(passGraph.summary.violations).toEqual([]);
+
+				if (fixture === '01-downward' || fixture === '04-headless') {
+					const facadeEdges = failGraph.summary.violations
+						.filter(({ from, to }) => `${from} ${to}`.includes('src/lib/facade/'))
+						.map(({ rule, from, to }) => `${rule.name}: ${from} → ${to}`);
+					expect(facadeEdges.sort()).toEqual(facadeViolations[fixture]);
+				}
 
 				if (fixture === '02-cycles') {
 					const folderCycle = failGraph.summary.violations.find(
