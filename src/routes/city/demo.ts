@@ -1,20 +1,14 @@
+import { createGui } from '$lib/core/gui';
 import { required } from '$lib/core/invariant';
 import { type InputSchema } from '$lib/core/params';
+import { Random } from '$lib/core/random';
 import { readCitySeed, riverCityRecipe } from '$lib/world/city-site';
 import { createChapterDemo, type PresetMetadata } from '../_inspector/chapter-demo.svelte';
+import { createSessionTarget } from '../_inspector/gui-adapter';
 import { readPresetEntries } from '../_inspector/preset-path';
+import type { createSession } from '../_inspector/session';
 import type { Input } from '../_inspector/types';
 import { readCityStep, type CityStep } from './city';
-
-const sources = new Map(
-	readPresetEntries(
-		import.meta.glob<string>('./presets/[0-9]*-*.ts', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		})
-	)
-);
 
 const presetByStep = {
 	'01': 'plan',
@@ -53,7 +47,20 @@ function readCityValues(query: CityQuery, inputs: InputSchema) {
 	return values;
 }
 
-export function createCityDemo(query: CityQuery, manifest: readonly PresetMetadata[]) {
+export function createCityDemo(
+	query: CityQuery,
+	manifest: readonly PresetMetadata[],
+	onParameterEdit: () => void
+) {
+	const sources = new Map(
+		readPresetEntries(
+			import.meta.glob<string>('./presets/[0-9]*-*.ts', {
+				query: '?raw',
+				import: 'default',
+				eager: true
+			})
+		)
+	);
 	const steps = Object.entries(presetByStep).map(([value, id]) => ({
 		value,
 		label: required(
@@ -64,7 +71,7 @@ export function createCityDemo(query: CityQuery, manifest: readonly PresetMetada
 	const requested = manifest.find(({ id }) => id === query.get('preset'));
 	const preset = requested?.id ?? presetByStep[readCityStep(query.get('step'))];
 	const inputs = Object.assign({}, ...manifest.map(({ inputs }) => inputs)) as InputSchema;
-	let values = readCityValues(query, inputs);
+	const values = readCityValues(query, inputs);
 	const demo = createChapterDemo({
 		chapter: 'city',
 		manifest,
@@ -73,16 +80,66 @@ export function createCityDemo(query: CityQuery, manifest: readonly PresetMetada
 		values,
 		view: query.get('view') === 'plan' ? 'plan' : 'iso'
 	});
-	const { session } = demo;
+	const controls = createCityControls(demo.session, values, onParameterEdit);
 
 	return {
-		...demo,
+		...controls,
+		session: demo.session,
 		steps,
-		readStep() {
-			const id = session.snapshot.preset.id.slice('city/'.length);
-			return readCityStep(
-				Object.entries(presetByStep).find(([, preset]) => preset === id)?.[0] ?? null
-			);
+		close() {
+			controls.close();
+			demo.close();
+		}
+	};
+}
+
+export function createCityControls(
+	session: ReturnType<typeof createSession>,
+	initialValues: Input,
+	onParameterEdit: () => void
+) {
+	let values = { ...initialValues };
+	const target = createSessionTarget(session, {
+		id: 'city',
+		label: 'Parameters',
+		write(patch, merged) {
+			onParameterEdit();
+			const { source, preset } = session.snapshot;
+			if (source === preset.source && typeof patch.taper === 'number')
+				session.setPresentationInput('taper', patch.taper);
+			else session.setInput(merged);
+		}
+	});
+	const gui = createGui(target, { omit: ['seed', 'city'] });
+
+	function readStep() {
+		const id = session.snapshot.preset.id.slice('city/'.length);
+		return readCityStep(
+			Object.entries(presetByStep).find(([, preset]) => preset === id)?.[0] ?? null
+		);
+	}
+
+	function syncVisibility() {
+		const plan = readStep() === '01';
+		for (const key of ['storeys', 'complexity']) {
+			const control = gui.controller(target, key);
+			if (plan) control?.hide();
+			else control?.show();
+		}
+	}
+	const unsubscribe = session.subscribe(syncVisibility);
+	syncVisibility();
+
+	return {
+		gui,
+		readStep,
+		rerollSeed() {
+			const { seed } = session.snapshot.input;
+			if (typeof seed !== 'number') return;
+			const next = Math.floor(Random.create({ seed }).derive('new-city').number() * 2 ** 32);
+			target.set({ seed: next });
+			const accepted = target.read().seed;
+			return typeof accepted === 'number' ? accepted : undefined;
 		},
 		selectStep(this: void, step: string) {
 			if (!Object.hasOwn(presetByStep, step)) return;
@@ -98,6 +155,10 @@ export function createCityDemo(query: CityQuery, manifest: readonly PresetMetada
 		reset() {
 			values = {};
 			session.selectPreset(session.snapshot.preset.id, values);
+		},
+		close() {
+			unsubscribe();
+			gui.delete();
 		}
 	};
 }

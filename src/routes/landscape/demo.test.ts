@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import type { InputSchema } from '$lib/core/params';
+import { resolveInput, type InputSchema } from '$lib/core/params';
 import { readParameters } from '../_inspector/groups';
-import { readLandscapeQuery, viewParameter } from './descriptor';
+import { readLandscapeQuery, viewParameter } from './demo';
 import { inputs as terrainSchema } from './presets/1-overview';
 import { inputs as meander } from './presets/2-meander';
 import { inputs as sideLake } from './presets/4-side-lake';
@@ -12,7 +12,11 @@ const presets = [
 	{ id: 'side-lake', inputs: sideLake }
 ];
 const terrainParameters = readParameters(terrainSchema);
-const readQuery = (query: URLSearchParams) => readLandscapeQuery(query, presets);
+function readQuery(query: URLSearchParams) {
+	const parsed = readLandscapeQuery(query, presets);
+	const schema = presets.find(({ id }) => id === parsed.preset)?.inputs ?? terrainSchema;
+	return { ...parsed, input: resolveInput(schema, parsed.values) };
+}
 
 test('the landscape reference uses the model input schema and a presentation-only view', () => {
 	expect(Object.keys(terrainSchema)).toEqual(terrainParameters.map(({ id }) => id));

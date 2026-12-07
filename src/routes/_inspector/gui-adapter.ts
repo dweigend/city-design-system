@@ -34,7 +34,10 @@ export function createSessionTarget<A extends string = never>(
 }
 
 /** Turns a detached GUI read into inspector groups bound to the current dispatch IDs. */
-export function readInspectorGroups(gui: Gui): InspectorGroup[] {
+export function readInspectorGroups(
+	gui: Gui,
+	{ showUnits = true, showFormattedValues = true } = {}
+): InspectorGroup[] {
 	return gui.read().folders.map(({ id, label, controls, actions }) => ({
 		id,
 		label,
@@ -44,6 +47,8 @@ export function readInspectorGroups(gui: Gui): InspectorGroup[] {
 			if (kind === 'number') {
 				return {
 					...control,
+					unit: showUnits ? control.unit : undefined,
+					displayValue: showFormattedValues ? control.displayValue : undefined,
 					onChange,
 					onCommit: (value: number) => gui.input(dispatchId, value, true)
 				};

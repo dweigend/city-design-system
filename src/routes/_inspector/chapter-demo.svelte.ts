@@ -13,7 +13,7 @@ export function createChapterDemo(options: {
 	sources: ReadonlyMap<string, string>;
 	preset: string;
 	values: Input;
-	view: NonNullable<Frame['view']>;
+	view?: Frame['view'];
 	capture?: DemoCapture;
 }) {
 	const { chapter, manifest, sources, preset, values, view, capture } = options;

@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { bounds } from '$lib/core/geometry';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { IconButton } from '$lib/ui/icon-button';
 	import StageViewer from '../StageViewer.svelte';
 	import { ParameterTable } from '$lib/ui/inspector';
@@ -12,19 +15,23 @@
 	import { toStage } from '../_inspector/session';
 	import { chapterAt } from '../chapters';
 	import { readParameters } from '../_inspector/groups';
+	import { readInspectorGroups } from '../_inspector/gui-adapter';
 	import type { DemoTiming } from '../_inspector/demo-wire';
-	import { createLandscapeDemo, fit, terrainGroups } from './demo';
-	import { nextSeed, viewParameter } from './descriptor';
+	import { createLandscapeDemo, fit, viewParameter } from './demo';
 	import { explainers } from './explainers';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	const chapter = chapterAt('/landscape');
-	const demo = $derived(createLandscapeDemo(page.url.searchParams, data.presets));
+	const demo = $derived.by(() => {
+		const search = page.url.searchParams;
+		const { presets } = data;
+		return untrack(() => createLandscapeDemo(search, presets));
+	});
 	const session = $derived(demo.session);
 	const seed = $derived(Number(session.snapshot.input.seed));
-	const groups = $derived(terrainGroups(session));
+	const groups = $derived(readInspectorGroups(demo.gui, { showFormattedValues: false }));
 	const parameters = $derived([...readParameters(data.presets[0].inputs), viewParameter]);
 	const timing = $derived((session.snapshot.frame as { timing?: DemoTiming }).timing);
 	const stageMetadata = $derived(session.snapshot.frame.stage);
@@ -39,6 +46,38 @@
 		untrack(() => current.session.start());
 		return () => current.close();
 	});
+
+	function syncUrl(nextSeed: number, nextPreset: string) {
+		const location = page.shallow?.url ?? page.url;
+		const params = new SvelteURLSearchParams(location.search);
+		if (params.get('seed') === String(nextSeed) && params.get('preset') === nextPreset) return;
+		params.set('seed', String(nextSeed));
+		params.set('preset', nextPreset);
+		void goto(resolve(`/landscape?${params}${location.hash}`), {
+			shallow: true,
+			reset: false,
+			replace: true,
+			state: page.state
+		});
+	}
+
+	$effect(() => {
+		const currentSeed = session.snapshot.input.seed;
+		const currentPreset = session.snapshot.preset.id.slice('landscape/'.length);
+		const location = page.shallow?.url ?? page.url;
+		if (
+			typeof currentSeed === 'number' &&
+			(location.searchParams.has('seed') || location.searchParams.has('preset'))
+		) {
+			untrack(() => syncUrl(currentSeed, currentPreset));
+		}
+	});
+
+	function drawSeed() {
+		const next = demo.rerollSeed();
+		if (next === undefined) return;
+		syncUrl(next, session.snapshot.preset.id.slice('landscape/'.length));
+	}
 </script>
 
 <svelte:head>
@@ -51,11 +90,7 @@
 	{#snippet primary()}
 		{#if typeof session.snapshot.input.seed === 'number'}
 			<div class="cluster sidebar-row">
-				<IconButton
-					icon="dices"
-					label="New terrain"
-					onclick={() => session.setInput({ ...session.snapshot.input, seed: nextSeed(seed) })}
-				/>
+				<IconButton icon="dices" label="New terrain" onclick={drawSeed} />
 				<span class="data">Seed {seed}</span>
 			</div>
 		{/if}

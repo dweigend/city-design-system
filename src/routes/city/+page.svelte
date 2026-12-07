@@ -3,12 +3,11 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
 	import { cityPlanVariants } from '$lib/world/city-site';
 	import type { Drawable } from '$lib/scene/surface';
 	import { createTimedParts } from '../_inspector/timed-parts';
 	import { createStagePlayback } from '../_inspector/stage-playback.svelte';
-	import { Random } from '$lib/core/random';
 	import {
 		cityFocusPreset,
 		cityGrowthFrameShare,
@@ -20,7 +19,7 @@
 	} from '$lib/scene/city-volume-projection';
 	import { Button } from '$lib/ui/button';
 	import { IconButton } from '$lib/ui/icon-button';
-	import { InspectorControls } from '$lib/ui/inspector';
+	import { InspectorControls, type InspectorGroup } from '$lib/ui/inspector';
 	import { ScaleLegend } from '$lib/ui/scale-legend';
 	import { Select } from '$lib/ui/select';
 	import { SidebarSection } from '$lib/ui/sidebar';
@@ -28,8 +27,7 @@
 	import ChapterExplainers from '../_explainers/ChapterExplainers.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
 	import type { DemoTiming } from '../_inspector/demo-wire';
-	import { readGroups } from '../_inspector/groups';
-	import type { Input } from '../_inspector/types';
+	import { readInspectorGroups } from '../_inspector/gui-adapter';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
@@ -49,9 +47,14 @@
 	const layout = 'Plan and focus';
 	const settlement = 'Settlement';
 	const terrain = 'Terrain and profile';
+	const citySections = [layout, settlement, terrain];
 	const planLabel = 'City plan showing pedestrian lanes, bridges and holdings';
 	const query = $derived(page.url.searchParams);
-	const demo = $derived(createCityDemo(query, data.presets));
+	const demo = $derived.by(() => {
+		const search = query;
+		const { presets } = data;
+		return untrack(() => createCityDemo(search, presets, exitGrowthOnEdit));
+	});
 	const session = $derived(demo.session);
 	const step = $derived(demo.readStep());
 	const snapshot = $derived(session.snapshot);
@@ -231,18 +234,13 @@
 		if (stageMetadata || grown) stageOpened = true;
 	});
 
-	function setValue(key: string, value: Input[string]) {
+	function exitGrowthOnEdit() {
 		if (growthActive) showStudy();
-		if (shipped && key === 'taper' && typeof value === 'number')
-			session.setPresentationInput(key, value);
-		else session.setInput({ ...snapshot.input, [key]: value });
 	}
 
 	function drawSeed() {
-		const { seed } = snapshot.input;
-		if (typeof seed !== 'number') return;
-		const next = Math.floor(Random.create({ seed }).derive('new-city').number() * 2 ** 32);
-		setValue('seed', next);
+		const next = demo.rerollSeed();
+		if (next === undefined) return;
 		const params = new SvelteURLSearchParams((page.shallow?.url ?? page.url).search);
 		params.set('seed', String(next));
 		void goto(resolve(`/city?${params}`), { shallow: true, reset: false, replace: true });
@@ -254,24 +252,20 @@
 		demo.reset();
 	}
 
-	const groups = $derived(
-		readGroups(snapshot.inputs, snapshot.input, setValue, [
-			'seed',
-			'city',
-			...(step === '01' ? ['storeys', 'complexity'] : [])
-		]).map((group) => ({
-			...group,
-			controls: group.controls.map((control) =>
-				control.kind === 'number' ? { ...control, unit: '' } : control
-			)
-		}))
-	);
-	const layoutControls = $derived(groups.find(({ id }) => id === layout));
-	const settlementControls = $derived(groups.find(({ id }) => id === settlement));
-	const terrainControls = $derived(groups.find(({ id }) => id === terrain));
-	const extraControls = $derived(
-		groups.filter(({ id }) => ![layout, settlement, terrain].includes(id))
-	);
+	const parameterSections = $derived.by(() => {
+		// Keep the chapter's sections when an edited preset removes their parameter fields.
+		const sections = new SvelteMap<string, InspectorGroup>(
+			citySections.map((id) => [id, { id, label: id, controls: [] }])
+		);
+		for (const group of readInspectorGroups(demo.gui, {
+			showUnits: false,
+			showFormattedValues: false
+		})) {
+			sections.set(group.id, group);
+		}
+		return [...sections.values()];
+	});
+	const firstExtraSection = $derived(parameterSections[citySections.length]?.id);
 
 	const layers = $derived(city && readCityStudyLayers(city, frame.drawables));
 	const focusState = $derived(
@@ -316,11 +310,11 @@
 <DemoShell
 	heroLabel="City plan, districts and lattice"
 	{session}
-	groups={extraControls}
+	groups={[]}
 	{timing}
 	modulePreset
 	presetPicker={false}
-	openSections={['Growth', layout, settlement]}
+	openSections={['Growth', layout, settlement, ...(firstExtraSection ? [firstExtraSection] : [])]}
 >
 	{#snippet primary()}
 		<div class="city-steps" bind:this={stepControls}>
@@ -386,44 +380,42 @@
 				</p>
 			{/if}
 		</SidebarSection>
-		<SidebarSection value={layout} label={layout}>
-			{#if layoutControls}<InspectorControls group={layoutControls} {portalTo} />{/if}
-			<Select
-				label="Focus"
-				items={focusState.items}
-				{portalTo}
-				bind:value={
-					() => focusState.active,
-					(value) => {
-						if (growthActive) showStudy();
-						focus = focusChoices.find((choice) => choice === value);
-					}
-				}
-			/>
-		</SidebarSection>
-		<SidebarSection value={settlement} label={settlement}>
-			{#if settlementControls}<InspectorControls group={settlementControls} {portalTo} />{/if}
-			{#if typeof snapshot.input.seed === 'number'}
-				<Button label="New city" onclick={drawSeed} />
-			{/if}
-		</SidebarSection>
-		<SidebarSection value={terrain} label={terrain}>
-			{#if terrainControls}<InspectorControls group={terrainControls} {portalTo} />{/if}
-			{#if step !== '01'}
-				<ToggleGroup
-					label="Profile"
-					showLabel
-					items={cityProfiles}
-					bind:value={
-						() => profile,
-						(value) => {
-							if (growthActive) showStudy();
-							profile = value === 'true' ? 'true' : cityProfileDefault;
+		{#each parameterSections as group (group.id)}
+			<SidebarSection value={group.id} label={group.label}>
+				{#if group.controls.length || group.actions?.length}
+					<InspectorControls {group} {portalTo} />
+				{/if}
+				{#if group.id === layout}
+					<Select
+						label="Focus"
+						items={focusState.items}
+						{portalTo}
+						bind:value={
+							() => focusState.active,
+							(value) => {
+								exitGrowthOnEdit();
+								focus = focusChoices.find((choice) => choice === value);
+							}
 						}
-					}
-				/>
-			{/if}
-		</SidebarSection>
+					/>
+				{:else if group.id === settlement && typeof snapshot.input.seed === 'number'}
+					<Button label="New city" onclick={drawSeed} />
+				{:else if group.id === terrain && step !== '01'}
+					<ToggleGroup
+						label="Profile"
+						showLabel
+						items={cityProfiles}
+						bind:value={
+							() => profile,
+							(value) => {
+								exitGrowthOnEdit();
+								profile = value === 'true' ? 'true' : cityProfileDefault;
+							}
+						}
+					/>
+				{/if}
+			</SidebarSection>
+		{/each}
 	{/snippet}
 </DemoShell>
 
