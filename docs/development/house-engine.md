@@ -39,26 +39,27 @@ HouseDocument
 
 This is the complete list. The [glossary](../standards/GLOSSARY.md#3-architecture-building--form-vocabulary) owns the translations.
 
-| Term        | Meaning                                                                                                                                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `house`     | One building on one site. It owns one `HouseDocument` with the id `house-<n>`.                                                                                                 |
-| `site`      | Where the house stands: parcel cells or a free polygon (`at`, `rotate`, `footprint`, `align`).                                                                                 |
-| `story`     | One architectural story, counted from 1 at the ground floor (`story: 1`). The address space counts its discrete levels from 0.                                                 |
-| `scene`     | The `SceneDocument` of several houses (`scene/1`) and its facade handle. Not the `scene` layer and not a rendered stage scene.                                                 |
-| `variation` | The document field `reroll()` increments. `variants(n)` lists documents with the next variations. Not the NC-40 _variant_ of a module.                                         |
-| `body`      | One solid volume of the house. A typology body is `<role>-<n>` (`wing-1`); a user body is named by the id of the `mass` part that created it (`capsule-1`).                    |
-| `role`      | The shared name of bodies, from one list: `base`, `core`, `wing`, `shaft`, `crown`, `annex`. As a target, a bare role (`wing`) addresses all bodies of that role.              |
-| `port`      | An attachment of one body on one of six sides: `<body>.<north\|east\|south\|west\|top\|bottom>`, such as `wing-1.east` or `capsule-1.top`.                                     |
-| `part`      | One entry in the house: kind, type, target and parameters. Typologies emit parts and users add parts. The same type follows the same rules. User parts carry ids `<type>-<n>`. |
-| `kind`      | What a part does. Exactly seven: `mass`, `pose`, `cut`, `shell`, `span`, `frame`, `dress`.                                                                                     |
-| `type`      | Which variant of its kind a part is. No type name equals a role or a type of another kind.                                                                                     |
-| `on`        | The target of a part: a role, a body or a port, nothing else. Absent means the whole house.                                                                                    |
-| `typology`  | The arrangement of bodies: a function emitting base parts. `courtyard`, `row`, `tower`, `hall`.                                                                                |
-| `style`     | The vocabulary of shapes: default body profiles, roofs, openings, rims and role slots. `neutral`, `memphis`, `archigram`, `organic`.                                           |
-| `structure` | The load path: `stack` or `frame`. A document field, not a part kind.                                                                                                          |
-| `slot`      | A named surface role (the glossary's material role slot). The scene assigns its material. Not a spatial occupied slot.                                                         |
+| Term        | Meaning                                                                                                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `house`     | One building on one site. It owns one `HouseDocument` with the id `house-<n>`.                                                                                                              |
+| `site`      | Where the house stands: parcel cells or a free polygon (`at`, `rotate`, `footprint`, `align`).                                                                                              |
+| `story`     | One architectural story, counted from 1 at the ground floor (`story: 1`). The address space counts its discrete levels from 0.                                                              |
+| `scene`     | The `SceneDocument` of several houses (`scene/1`) and its facade handle. Not the `scene` layer and not a rendered stage scene.                                                              |
+| `variation` | The document field `reroll()` increments. `variants(n)` lists documents with the next variations. Not the NC-40 _variant_ of a module.                                                      |
+| `body`      | One solid volume of the house. A typology body is `<role>-<n>` (`wing-1`); a user body is named by the id of the `mass` part that created it (`capsule-1`).                                 |
+| `role`      | The shared name of bodies, from one list: `base`, `core`, `wing`, `shaft`, `crown`, `annex`. As a target, a bare role (`wing`) addresses all bodies of that role.                           |
+| `port`      | An attachment of one body on one of six sides: `<body>.<north\|east\|south\|west\|top\|bottom>`, such as `wing-1.east` or `capsule-1.top`.                                                  |
+| `part`      | One entry in the house: kind, type, target and parameters. Typologies emit parts and users add parts. The same type follows the same rules. User parts carry ids `<type>-<n>`.              |
+| `kind`      | What a part does. Exactly seven: `mass`, `pose`, `cut`, `shell`, `span`, `frame`, `dress`.                                                                                                  |
+| `type`      | Which variant of its kind a part is. No type name equals a role or a type of another kind.                                                                                                  |
+| `on`        | The target of a part: a role (every body of it), a body or a port, nothing else. Absent, a `pose`, `cut`, `shell`, `frame` or `dress` part acts on every body; a `mass` stands on the site. |
+| `through`   | The bodies a `mass` runs through, by body id (`['base-1', 'shaft-1']`).                                                                                                                     |
+| `typology`  | The arrangement of bodies: a function emitting base parts. `courtyard`, `row`, `tower`, `hall`.                                                                                             |
+| `style`     | The vocabulary of shapes: default body profiles, roofs, openings and rims per body role. `neutral`, `memphis`, `archigram`, `organic`.                                                      |
+| `structure` | The load path: `stack` or `frame`. A document field, not a part kind.                                                                                                                       |
+| `slot`      | A named surface role (the glossary's material role slot). The scene assigns its material. Not a spatial occupied slot.                                                                      |
 
-Disambiguation: a house `part` is not the `Part` of a placeable object in `core/object`. A part `phase` is not the render stage of `scene/stage`. The kind `span` connects ports; it is not a span distance. The role `shaft` is a body; a void cut is the `cut` type `well`. A typology arranges bodies; `HouseResult.figures` are measured numbers of a build.
+Disambiguation: a house `part` is not the `Part` of a placeable object in `core/object`. A part `phase` is not the render stage of `scene/stage`. The kind `span` connects ports; it is not a span distance. The role `shaft` is a body; a void cut is the `cut` type `well`. A typology arranges bodies; `HouseResult.figures` are measured numbers of a build. The `frame` type `grid` is a member grid; it is not the parcel grid, a grid topology or the address space.
 
 | Kind    | Types                                                                                       | Phase     | Absorbs today                                                                 |
 | ------- | ------------------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------- |
@@ -77,8 +78,13 @@ Disambiguation: a house `part` is not the `Part` of a placeable object in `core/
 - **Typology bodies** are `<role>-<n>`, numbered per role in the typology's emission order. A skipped typology `mass` still consumes its number. They are a pure function of typology, variation and inputs.
 - **User bodies** are addressed by the id of the `mass` part that created them (`box-2`, `capsule-1`). Part ids are never reused, so deleting one user body never retargets a part on another.
 - **Ports** are `<body>.<side>` for both (`wing-1.east`, `capsule-1.east`).
-- **A bare role** (`on: 'wing'`) addresses all bodies of that role, typology and user. Such a part is `applied` when it fits at least one body. When every body fails, it is `skipped` with the reason of the first body in application order.
-- **Per-body readings.** Every reading, applied or skipped, carries `bodies`: one `{ body, status, reason? }` per body its target (`on`, or the two ports of a `span`) resolves to, in application order. It is empty when the target is missing and for a part on the whole house.
+- **Target rules.** Every reading, applied or skipped, carries `bodies`, one `{ body, status, reason? }` per body. A body reads `applied` when it resolves and the part fits it. One rule per target:
+  - A bare role (`on: 'wing'`): `bodies` lists every body of the role, typology and user, including the bodies of skipped masses (`skipped-target`). The part is `applied` when it fits at least one body; otherwise it is `skipped` with the reason of the first body in application order. A role without bodies is `missing-target` with no entries.
+  - One body or port: `bodies` has that one entry; the part is applied or skipped with its reason.
+  - A `span`: `bodies` lists the bodies of `from` and `to` in that order (one entry when both ports are on one body). It applies only when both ports resolve and it fits; otherwise it is skipped with `missing-target`, `skipped-target`, `no-fit` or `collision`.
+  - A `mass` with `through`: `bodies` lists each listed body; it applies only when every one resolves.
+  - No `on`: a `pose`, `cut`, `shell`, `frame` or `dress` part acts on every body of the house, and `bodies` lists them in application order. A `mass` without `on` stands on the site and lists none.
+- **Mass readings** carry `body`, the body the part creates (`wing-1`, `box-2`). A `mass` stands `on` one body or port, never a bare role.
 - **Fixed at add.** A part's `kind`, `type` and, for `mass`, `role` never change. `part.set()` edits the other options; to change them, delete the part and add a new one. So a part id always names the right type.
 
 ### Rules
@@ -113,7 +119,7 @@ const stairPart = house.add('span', { type: 'stair', from: 'wing-1.west', to: 'b
 house.add('cut', { type: 'loggia', on: 'wing-1', story: 2 }); // one typology body
 house.add('dress', { type: 'roof', on: 'core-1', shape: 'dome' });
 house.add('dress', { type: 'asset', on: 'core-1', asset: 'porthole' });
-house.add('frame', { type: 'mast' }); // no target: the whole house
+house.add('frame', { type: 'mast' }); // no target: every body
 house.add('shell', { type: 'tensile-sail', on: 'core-1' });
 house.add('pose', { type: 'turn', on: 'wing', yaw: 0.3 }); // a bare role: every wing
 annexPart.set({ stories: 3 }); // options only; kind, type and role stay
@@ -173,20 +179,20 @@ type HouseDocument = Readonly<{
 type SceneDocument = Readonly<{
 	version: 'scene/1';
 	seed: number;
-	addedHouseCount: number; // the highest house number ever minted or adopted
+	highestHouseNumber: number; // the highest house number ever minted or adopted
 	houses: readonly HouseDocument[];
 }>;
 ```
 
-- `buildHouse(document, context)` is pure. `createHouseBuildContext(scene, houseId)` creates the context from the scene: the address space of the house's site, the faces of the other houses and the engine revision. The cache key is the full argument list.
+- `buildHouse(document, context)` is pure. `createHouseBuildContext(scene, houseId)` creates the context from the scene: the address space of the house's site, the neighbor faces and the engine revision. Neighbor faces derive from the other houses' documents (their sites and body footprints), never from their builds, so no build depends on another. The cache key is the full argument list.
 - **Defaults** belong to `world/house`. A scene seed defaults to 1, the default of `core/random`. A house added to a scene gets the seed `Random.create({ seed: scene.seed }).derive('house/<id>').seed`; `createHouseDocument()` defaults `id` to `house-1` and `seed` to the seed a scene with the default seed gives that id. A zero-argument `createScene()` or `scene.addHouse()` therefore needs no facade rule.
 - **Random streams** derive from stable identity, never from call order ([PD-2 to PD-7](../standards/PROCEDURAL_PRINCIPLES.md#1-determinism)). A key is a list of segments joined with `/`, and a segment never contains `/`. The house stream is `Random.create({ seed: document.seed })`; every other stream is a [`derive`](../../src/lib/core/random/index.ts) chain from it:
   - Typology: `.derive('typology/<typologyId>/<variation>').derive('<bodyId>/<purpose>')`; the typology receives the first link as `random` and derives the second per body.
   - Dress: `.derive('dress/<styleId>/<variation>').derive('<bodyId>/<faceId>/<story>/<purpose>')`.
-  - User parts: `.derive('part/<partId>').derive('<purpose>')`.
+  - User parts: `.derive('part/<partId>').derive('<bodyId>/<purpose>')` per body when the part resolves to bodies, `.derive('part/<partId>').derive('<purpose>')` otherwise.
 - **Draws and skipping.** Because streams are keyed by identity, no part's draws ever shift another part's draws. A part skipped for `missing-target` or `skipped-target` draws nothing. A part skipped for `no-fit` or `collision` may have drawn the parameters that define its geometry. A reading shows drawn numbers resolved.
 - **Part ids** are `<type>-<n>`, such as `loggia-1` or `stair-2`. `addedPartCountsByType` counts every part ever added per type and never decreases, so ids are never reused. Because no type name equals a role or another kind's type, a part id never equals a typology body id or another part's id. A new part is appended to `parts`.
-- **House ids** are `house-<n>` with a positive integer `n`; `validateHouse` rejects every other id. A new house gets `house-<addedHouseCount + 1>`. Minting or adopting `house-<k>` sets `addedHouseCount` to `max(addedHouseCount, k)`, so no id is ever minted twice.
+- **House ids** are `house-<n>` with a positive integer `n`; `validateHouse` rejects every other id. A new house gets `house-<highestHouseNumber + 1>`. Minting or adopting `house-<k>` sets `highestHouseNumber` to `max(highestHouseNumber, k)`, so no id is ever minted twice.
 - **Adoption.** `scene.addHouse(document)` keeps the document's id when no house in the scene has it and otherwise mints the next id.
 - **Reroll and variants.** `reroll()` increments `variation`, which changes the typology and dress streams; user-part streams and every part stay. `variants(n)` returns `n` detached documents with variations `variation + 1` … `variation + n`; nothing is added to the scene.
 - **Switching** writes only `typology` or `style`. Switching back restores the earlier document and therefore the earlier house.
@@ -230,13 +236,16 @@ World level, documents, [`contract.test.ts`](../../src/lib/world/house/contract.
 
 World level, builds, [`build-examples.test.ts`](../../src/lib/world/house/build-examples.test.ts):
 
-1. HE4: the tower typology names its bodies per role and draws only on demand (the example above).
+1. HE4: the tower typology (the example above) draws only on demand, builds the bodies `base-1`, `shaft-1`, `crown-1`, `core-1`, and its twist angle equals the documented derive chain.
 2. HE4: a twist without its target draws nothing and shifts no other draw, counted with a counting `Random`.
 3. HE4: a turn on every wing applies on `wing-1` and collides on `wing-2`.
 4. HE4: a part that fails on every body takes the reason of the first body.
-5. HE4: every typology builds on both structures in every style, with at least one typology mass.
-6. HE4: a loaded roof conserves force from roof to ground.
-7. HE4: each of the 27 test houses (`th-01` to `th-27`) builds as a fixture on a typology.
+5. HE4: a stair to a missing port is skipped and lists both port bodies.
+6. HE4: a mass through a skipped body is skipped and lists every listed body.
+7. HE4: a part without `on` acts on every body; a mass without `on` stands on the site.
+8. HE4: every typology builds on both structures in every style, with at least one typology mass.
+9. HE4: a loaded roof conserves force from roof to ground.
+10. HE4: each of the 27 test houses (`th-01` to `th-27`) builds as a fixture on a typology.
 
 Facade level, [`house-examples.test.ts`](../../src/lib/world/house/house-examples.test.ts) (HE5 moves it to the facade):
 
@@ -250,14 +259,14 @@ Facade level, [`house-examples.test.ts`](../../src/lib/world/house/house-example
 8. HE5: a restored scene lists its houses and their parts as handles in insertion order.
 9. HE5: parts apply by kind, then typology before user, then insertion order.
 10. HE5: part ids name their type, count per type and are never reused.
-11. HE5: a part without its target is skipped with `missing-target`, its dependant with `skipped-target`, and neither changes another reading.
+11. HE5: a `missing-target` part and its `skipped-target` dependant draw nothing and change no other reading.
 12. HE5: deleting the first of two user bodies keeps the second one's parts in place.
 13. HE5: switching to a typology with more wings moves no user part.
 14. HE5: an adopted document keeps its id when free and gets a fresh id otherwise.
 
 ## Handles and the GUI seam
 
-**Facade path (decided).** The facade is a sixth library layer above scene: `src/lib/facade/<module>/`. Routes may import it; no library layer does. It may import core (types and runtime), world and scene; never domain or UI, never Svelte, SvelteKit app imports, Bits UI, Lucide or three.js. Its first module is `src/lib/facade/catalog/`, imported as `#lib/catalog` through the `imports` field of `package.json`, which HE5 adds together with the module. The layer prefix separates `facade/catalog` from `core/catalog`, as it separates `domain/material` from `scene/material`. HE1 extends the layer tooling, each check with a failing probe in `scripts/fixtures/rules` or the catalogue tests: dependency-cruiser (`downward-only-facade`, the lower layers' rules, `headless-imports`, module paths), the ESLint library paths, the naming check (verb `create`), the module catalogue and the typology inventory. See [Architecture](../standards/ARCHITECTURE.md#facade-layer).
+**Facade path (decided).** The facade is a sixth library layer above scene: `src/lib/facade/<module>/`. Routes may import it; no library layer does. It may import core (types and runtime), world and scene; never domain or UI, never Svelte, SvelteKit app imports, Bits UI, Lucide or three.js. Its first module is `src/lib/facade/catalog/`, imported as `#lib/catalog` through the `imports` field of `package.json`, which HE5 adds together with the module. The layer prefix separates `facade/catalog` from `core/catalog`, as it separates `domain/material` from `scene/material`. HE1 extends the layer tooling, each check with a failing probe in `scripts/fixtures/rules` or the catalogue tests: dependency-cruiser (`downward-only-facade`, the lower layers' rules, `headless-imports`, module paths), the ESLint library paths, the naming check (verbs `create` and `mount`), the module catalogue and the typology inventory. See [Architecture](../standards/ARCHITECTURE.md#facade-layer).
 
 **Handles.** `createScene` returns a scene handle; `scene.addHouse` returns a house handle; `house.add` returns a part handle. After a restore, `scene.listHouses()` and `house.listParts()` return handles again, in document insertion order. `part.read()` returns the part's reading: the stored part, its status and its per-body readings. Handles call the world functions and hold no rule. Their verbs form a closed list ([NC-52](../standards/NAMING_CONVENTIONS.md#house-engine)). Never `get` or `remove` (owner decision 4). `mount` is a planned function of `facade/catalog` (HE5) that puts a scene onto a stage; it is not a handle verb and stays outside that list.
 
@@ -282,11 +291,13 @@ Facade level, [`house-examples.test.ts`](../../src/lib/world/house/house-example
 | world  | `architecture-site`                                             | kept     | Site to address space, `polygon` plan kind, shared block space                                                                                         | —                                                          |
 | world  | `architecture-structure`                                        | kept     | Stack, frame (accepts altered bodies), frame parts, load resolution                                                                                    | + one bar generator                                        |
 | world  | `city-site`                                                     | kept     | Non-house leftovers of `house-site` (park mask, story elevation)                                                                                       | —                                                          |
-| scene  | `house-projection`                                              | kept     | One `projectHouse` for chapter, sandbox and city stock                                                                                                 | `architecture-projection`, `structure-projection`          |
+| scene  | `house-projection`                                              | kept     | One `projectHouse` for chapter, sandbox and city stock; its input changes from `PlaceableObject` to `HouseBuild` (HE5)                                 | `architecture-projection`                                  |
 | facade | `catalog`                                                       | planned  | `createScene`, handles, `toJSON`, a lazy `mount` onto a stage (HE5)                                                                                    | —                                                          |
 | config | `module-body`                                                   | kept     | Tunables of bodies                                                                                                                                     | —                                                          |
 | config | `house-dress`, `house`                                          | planned  | Tunables, including the document defaults of `house`                                                                                                   | `house-court`, `module-study`, `architecture-study`        |
 | routes | `architecture`                                                  | kept     | One viewer and an inspector listing parts                                                                                                              | labs, study session, graph panel                           |
+
+`scene/structure-projection` stays: `src/routes/town/town.ts` projects the city structure graph of `world/city-structure` with it, which is no house. Its `/architecture` consumers leave with the routes in HE6.
 
 `contract` means HE1 delivered the vocabulary, the document and read shapes and the world function signatures only. HE4 delivers the functions in the same module.
 
@@ -323,18 +334,18 @@ Do not use these names for houses in new code or documents. They disappear with 
 
 These parts of the contract are opaque on purpose. The named milestone fixes each one with an accepted example; do not guess them before.
 
-| Seam                                           | Owner | Open question                                                                                                                       |
-| ---------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `HouseSite`                                    | HE3   | Fields `at`, `rotate`, `footprint`, `align` and the parcel or polygon variant.                                                      |
-| `HouseBuildContext`, `createHouseBuildContext` | HE3   | The address space and neighbor faces a build reads; `createHouseBuildContext` derives them from the scene (implementation HE3/HE4). |
-| `HouseResult.checks`                           | HE3   | Statics checks and their read shape.                                                                                                |
-| `HouseResult.figures`                          | HE4   | Measured figures of a build.                                                                                                        |
-| `HouseBuild.geometry`                          | HE4   | The geometry `projectHouse` draws.                                                                                                  |
-| Per-type parameters                            | HE4   | Parameters beyond those in the syntax, such as `pose` `pivot` and `offset` and the roof `shape` list.                               |
-| Document defaults                              | HE4   | The typology, style, structure and inputs of a zero-argument house (`config/house`).                                                |
-| `SlotOverrides`                                | HE5   | The value of a slot override.                                                                                                       |
-| `scene.gui` fields                             | HE5   | Which scene settings the scene GUI target exposes, with P2 (#343).                                                                  |
-| `sandbox/5` embedding                          | HE5   | How the saved sandbox embeds `scene/1`.                                                                                             |
-| `readHouseObject`, `mount`                     | HE5   | The city-stock object of a house (`world/house`) and the lazy stage mount (`facade/catalog`).                                       |
-| Route layer glob                               | HE5   | `src/routes/blocks/+page.server.ts` lists the library layers by glob; it gains `facade` with the first facade module.               |
-| `domain/massing` homonyms                      | HE6   | `HouseSite` and `HouseInputs` of `domain/massing` disappear with the module; until then the world names are the house engine's.     |
+| Seam                                           | Owner | Open question                                                                                                                                                                  |
+| ---------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `HouseSite`                                    | HE3   | Fields `at`, `rotate`, `footprint`, `align` and the parcel or polygon variant.                                                                                                 |
+| `HouseBuildContext`, `createHouseBuildContext` | HE3   | The address space and neighbor faces a build reads; `createHouseBuildContext` derives them from the scene (implementation HE3/HE4).                                            |
+| `HouseResult.checks`                           | HE3   | Statics checks and their read shape.                                                                                                                                           |
+| `HouseResult.figures`                          | HE4   | Measured figures of a build.                                                                                                                                                   |
+| `HouseBuild.geometry`                          | HE4   | The geometry `projectHouse` draws.                                                                                                                                             |
+| Per-type parameters                            | HE4   | Parameters beyond those in the syntax, such as `pose` `pivot` and `offset` and the roof `shape` list.                                                                          |
+| Document defaults                              | HE4   | The typology, style, structure and inputs of a zero-argument house (`config/house`).                                                                                           |
+| `SlotOverrides`                                | HE5   | The value of a slot override.                                                                                                                                                  |
+| `scene.gui` fields                             | HE5   | Which scene settings the scene GUI target exposes, with P2 (#343).                                                                                                             |
+| `sandbox/5` embedding                          | HE5   | How the saved sandbox embeds `scene/1`.                                                                                                                                        |
+| `readHouseObject`, `mount`, `projectHouse`     | HE5   | The city-stock object of a house (`world/house`), the lazy stage mount (`facade/catalog`) and the `projectHouse` input, which changes from `PlaceableObject` to `HouseBuild`.  |
+| Layer globs                                    | HE5   | `src/routes/blocks/+page.server.ts`, `src/routes/_inspector/preset-modules.js` and `vite.config.ts` list the library layers; each gains `facade` with the first facade module. |
+| `domain/massing` homonyms                      | HE6   | `HouseSite` and `HouseInputs` of `domain/massing` disappear with the module; until then the world names are the house engine's.                                                |

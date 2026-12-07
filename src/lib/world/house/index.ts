@@ -8,11 +8,11 @@ export {
 	portSides,
 	/** The typologies: functions that emit the base parts of a house. */
 	typologyIds,
-	/** The shape vocabularies: body profiles, roofs, openings, rims and role slots. */
+	/** The shape vocabularies: body profiles, roofs, openings and rims per body role. */
 	styleIds,
 	/** The load paths, separate from a deletable `frame` part. */
 	houseStructures,
-	/** Why a part was skipped; a skipped part draws no random numbers. */
+	/** Why a part was skipped; only `missing-target` and `skipped-target` guarantee no draws. */
 	skipReasons,
 	/** What a part does: one of the seven kinds. */
 	type PartKind,
@@ -86,7 +86,7 @@ export {
 	type HouseInputs,
 	/** Where the house stands: parcel cells or a free polygon. */
 	type HouseSite,
-	/** Per-slot overrides of the style's role slots. */
+	/** Per-slot overrides of the style's material role slots. */
 	type SlotOverrides,
 	/** A house id `house-<n>`, never reused in its scene. */
 	type HouseId,

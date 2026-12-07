@@ -46,13 +46,13 @@ type HouseHandle = {
 	delete(): void;
 };
 /** A scene handle. Children: its houses. `addHouse(document)` adopts a document. */
-type Scene = {
+type SceneHandle = {
 	addHouse(source?: HouseSettings | HouseDocument): HouseHandle;
 	/** The house handles in document insertion order. */
 	listHouses(): readonly HouseHandle[];
 	toJSON(): SceneDocument;
 };
-declare const createScene: (source?: Readonly<{ seed?: number }> | SceneDocument) => Scene;
+declare const createScene: (source?: Readonly<{ seed?: number }> | SceneDocument) => SceneHandle;
 
 const memphisCourtyardSettings: HouseSettings = {
 	typology: 'courtyard',
@@ -105,9 +105,16 @@ test.todo('HE5: a zero-argument house builds and applies all its typology parts'
 test.todo('HE5: the target-syntax parts all apply on the memphis courtyard', () => {
 	const { courtyardHouse } = createEditedCourtyardScene();
 	const userReadings = courtyardHouse.read().parts.filter(isUserPart);
-	expect(userReadings.map(({ part }) => part.kind).toSorted()).toEqual(
-		partKinds.map(({ kind }) => kind).toSorted()
-	);
+	expect(userReadings.map(({ part }) => part.kind).toSorted()).toEqual([
+		'cut',
+		'dress',
+		'dress',
+		'frame',
+		'mass',
+		'pose',
+		'shell',
+		'span'
+	]);
 	expect(userReadings).toHaveLength(8);
 	expect(userReadings.map(readOutcome)).toEqual(Array(8).fill('applied'));
 });
@@ -175,7 +182,7 @@ test.todo('HE5: a scene restored from toJSON mid-sequence continues identically'
 	originalScene.addHouse({ typology: 'row' }).delete();
 	const restoredScene = createScene(originalScene.toJSON());
 	expect(restoredScene.toJSON()).toEqual(originalScene.toJSON());
-	expect(originalScene.toJSON()).toMatchObject({ version: 'scene/1', addedHouseCount: 2 });
+	expect(originalScene.toJSON()).toMatchObject({ version: 'scene/1', highestHouseNumber: 2 });
 
 	const originalTower = originalScene.addHouse({ typology: 'tower' });
 	const restoredTower = restoredScene.addHouse({ typology: 'tower' });
@@ -240,7 +247,7 @@ test.todo('HE5: part ids name their type, count per type and are never reused', 
 	expect(readUserPartIds(house)).toEqual(['loggia-2', 'loggia-3', 'roof-1']);
 });
 
-test.todo('HE5: a part without its target is skipped with a reason and draws nothing', () => {
+test.todo('HE5: a missing-target part and its skipped-target dependant draw nothing', () => {
 	const towerSettings: HouseSettings = { typology: 'tower', style: 'organic' };
 	const untouchedTower = createScene({ seed: 7 }).addHouse(towerSettings);
 	const editedTower = createScene({ seed: 7 }).addHouse(towerSettings);

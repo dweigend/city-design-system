@@ -35,7 +35,7 @@ const verbs = {
 	],
 	world: ['advance', 'build', 'create', 'list', 'place', 'read', 'sample', 'validate'],
 	scene: ['create', 'paint', 'plan', 'project', 'read', 'resolve', 'select', 'share', 'validate'],
-	facade: ['create']
+	facade: ['create', 'mount']
 } as const;
 
 // Computed queries use established result nouns. Match whole names so these do not become prefixes.

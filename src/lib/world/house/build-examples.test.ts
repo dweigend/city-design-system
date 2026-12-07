@@ -124,27 +124,47 @@ test.todo('HE4: the tower typology names its bodies per role and draws only on d
 	if (typeof twistAngle === 'function') twistAngle();
 	expect(drawLog).toEqual(['typology/tower/0/shaft-1/twist-angle']);
 
-	const { parts } = readFirstHouse(createSceneWithHouse({ typology: 'tower', height: 21 }));
+	const towerScene = createSceneWithHouse({ typology: 'tower', height: 21 });
+	const [towerDocument] = towerScene.houses;
+	const { parts } = readFirstHouse(towerScene);
 	expect(parts.map(({ part }) => part.kind)).toEqual(['mass', 'mass', 'mass', 'mass', 'pose']);
 	expect(parts.every(({ status }) => status === 'applied')).toBe(true);
+	expect(parts.flatMap(({ body }) => (body === undefined ? [] : [body]))).toEqual([
+		'base-1',
+		'shaft-1',
+		'crown-1',
+		'core-1'
+	]);
+	const twistReading = parts.find(({ part }) => part.kind === 'pose');
+	const builtTwistAngle =
+		twistReading?.part.kind === 'pose' ? twistReading.part.options.angle : undefined;
+	const documentedTwistAngle = Random.create({ seed: towerDocument?.seed })
+		.derive(`typology/tower/${towerDocument?.variation}`)
+		.derive('shaft-1/twist-angle')
+		.number({ min: 0, max: 0.4 });
+	expect(builtTwistAngle).toBe(documentedTwistAngle);
 });
 
 test.todo('HE4: a twist without its target draws nothing and shifts no other draw', () => {
 	const drawLog: string[] = [];
-	const createRandom = Random.create;
+	const originalRandomModule = { ...randomModule };
+	const createRandom = originalRandomModule.Random.create;
 	mock.module('../../core/random', () => ({
-		...randomModule,
+		...originalRandomModule,
 		Random: Object.freeze({
 			create: (options?: Parameters<typeof createRandom>[0]) =>
 				countDraws(createRandom(options), drawLog, 'house')
 		})
 	}));
 	try {
-		const untouchedTower = readFirstHouse(createSceneWithHouse({ typology: 'tower' }));
+		const tallTowerSettings: HouseSettings = { typology: 'tower', height: 21 };
+		const untouchedTower = readFirstHouse(createSceneWithHouse(tallTowerSettings));
 		const untouchedDraws = [...drawLog];
+		expect(untouchedDraws.length).toBeGreaterThan(0);
+		expect(untouchedDraws).toContain('house/typology/tower/0/shaft-1/twist-angle');
 		drawLog.length = 0;
 		const twistedTower = readFirstHouse(
-			createSceneWithHouse({ typology: 'tower' }, [
+			createSceneWithHouse(tallTowerSettings, [
 				{ kind: 'pose', options: { type: 'twist', on: 'wing-9' } }
 			])
 		);
@@ -152,14 +172,14 @@ test.todo('HE4: a twist without its target draws nothing and shifts no other dra
 		expect(findUserReading(twistedTower, 'twist-1')).toMatchObject({
 			status: 'skipped',
 			reason: 'missing-target',
-			bodies: []
+			bodies: [{ body: 'wing-9', status: 'skipped', reason: 'missing-target' }]
 		});
 		expect(twistedTower.parts.filter(({ part }) => !('id' in part))).toEqual([
 			...untouchedTower.parts
 		]);
 		expect(twistedTower.figures).toEqual(untouchedTower.figures);
 	} finally {
-		mock.module('../../core/random', () => randomModule);
+		mock.module('../../core/random', () => originalRandomModule);
 	}
 });
 
@@ -198,6 +218,60 @@ test.todo('HE4: a part that fails on every body takes the reason of the first bo
 			{ body: 'box-2', status: 'skipped', reason: 'no-fit' }
 		]
 	});
+});
+
+test.todo('HE4: a stair to a missing port is skipped and lists both port bodies', () => {
+	const courtyardResult = readFirstHouse(
+		createSceneWithHouse(memphisCourtyardSettings, [
+			{ kind: 'span', options: { type: 'stair', from: 'wing-1.east', to: 'wing-9.west' } }
+		])
+	);
+	expect(findUserReading(courtyardResult, 'stair-1')).toMatchObject({
+		status: 'skipped',
+		reason: 'missing-target',
+		bodies: [
+			{ body: 'wing-1', status: 'applied' },
+			{ body: 'wing-9', status: 'skipped', reason: 'missing-target' }
+		]
+	});
+});
+
+test.todo('HE4: a mass through a skipped body is skipped and lists every listed body', () => {
+	// box-1 stands on a missing base, so it is skipped; box-2 runs through base-1 and box-1.
+	const towerResult = readFirstHouse(
+		createSceneWithHouse({ typology: 'tower' }, [
+			{ kind: 'mass', options: { type: 'box', role: 'annex', on: 'base-9' } },
+			{ kind: 'mass', options: { type: 'box', role: 'core', through: ['base-1', 'box-1'] } }
+		])
+	);
+	expect(findUserReading(towerResult, 'box-2')).toMatchObject({
+		status: 'skipped',
+		reason: 'skipped-target',
+		body: 'box-2',
+		bodies: [
+			{ body: 'base-1', status: 'applied' },
+			{ body: 'box-1', status: 'skipped', reason: 'skipped-target' }
+		]
+	});
+});
+
+test.todo('HE4: a part without on acts on every body; a mass without on stands on the site', () => {
+	const courtyardResult = readFirstHouse(
+		createSceneWithHouse(memphisCourtyardSettings, [
+			{ kind: 'mass', options: { type: 'box', role: 'annex' } },
+			{ kind: 'dress', options: { type: 'opening' } }
+		])
+	);
+	const typologyBodies = courtyardResult.parts.flatMap(({ part, body }) =>
+		'id' in part || body === undefined ? [] : [body]
+	);
+	expect(findUserReading(courtyardResult, 'box-1')).toMatchObject({
+		status: 'applied',
+		body: 'box-1',
+		bodies: []
+	});
+	const openingReading = findUserReading(courtyardResult, 'opening-1');
+	expect(openingReading?.bodies.map(({ body }) => body)).toEqual([...typologyBodies, 'box-1']);
 });
 
 for (const typology of typologyIds)

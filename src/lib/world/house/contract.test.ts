@@ -118,6 +118,29 @@ test('a type belongs to its kind and a target names a role, a body or a port', (
 	]);
 });
 
+test('a mass stands on one body or port and runs through named bodies only', () => {
+	const annexOnWingOptions: PartOptions<'mass'> = { type: 'box', role: 'annex', on: 'wing-1.east' };
+	const coreThroughOptions: PartOptions<'mass'> = {
+		type: 'box',
+		role: 'core',
+		through: ['base-1', 'box-2']
+	};
+	// @ts-expect-error A mass stands on one body or port, never on every body of a role.
+	const annexOnEveryWingOptions: PartOptions<'mass'> = { type: 'box', role: 'annex', on: 'wing' };
+	const coreThroughRoleOptions: PartOptions<'mass'> = {
+		type: 'box',
+		role: 'core',
+		// @ts-expect-error `through` names bodies, not roles.
+		through: ['base']
+	};
+	expect<unknown[]>([
+		annexOnWingOptions.on,
+		coreThroughOptions.through,
+		annexOnEveryWingOptions.on,
+		coreThroughRoleOptions.through
+	]).toEqual(['wing-1.east', ['base-1', 'box-2'], 'wing', ['base']]);
+});
+
 test('part settings change options but never kind, type or a mass role', () => {
 	const tallerWingSettings: PartSettings<'mass'> = { stories: 3 };
 	const secondStorySettings: PartSettings = { story: 2 };
@@ -162,7 +185,20 @@ test('a part edit names its kind, so settings of another kind do not compile', (
 		partId: 'loggia-1',
 		settings: { stories: 3 }
 	};
-	expect<unknown[]>([tallerAnnexEdit, storyOnBoxEdit, loggiaAsMassEdit]).toHaveLength(3);
+	const loggiaStorySettings: PartSettings<'cut'> = { story: 3 };
+	const cutSettingsOnMassEdit: HouseEdit = {
+		action: 'set-part',
+		kind: 'mass',
+		partId: 'box-1',
+		// @ts-expect-error Settings typed for a cut never pass as mass settings.
+		settings: loggiaStorySettings
+	};
+	expect<unknown[]>([
+		tallerAnnexEdit,
+		storyOnBoxEdit,
+		loggiaAsMassEdit,
+		cutSettingsOnMassEdit
+	]).toHaveLength(4);
 });
 
 test('a stored part agrees in kind, type and id prefix', () => {
@@ -309,7 +345,7 @@ test.todo('HE4: house ids are minted per scene; adopting a taken id mints the ne
 		source: readFirstHouse(afterMinting)
 	});
 	expect(afterAdoption.houses.map(({ id }) => id)).toEqual(['house-2', 'house-3', 'house-4']);
-	expect(afterAdoption.addedHouseCount).toBe(4);
+	expect(afterAdoption.highestHouseNumber).toBe(4);
 });
 
 test.todo('HE4: adopting a free house-3 raises the counter, so later ids follow it', () => {
@@ -319,7 +355,7 @@ test.todo('HE4: adopting a free house-3 raises the counter, so later ids follow 
 		source: thirdHouseDocument
 	});
 	expect(adoptingScene.houses.map(({ id }) => id)).toEqual(['house-3']);
-	expect(adoptingScene.addedHouseCount).toBe(3);
+	expect(adoptingScene.highestHouseNumber).toBe(3);
 	const emptiedScene = createEditedScene(adoptingScene, {
 		action: 'delete-house',
 		houseId: 'house-3'
@@ -331,14 +367,14 @@ test.todo('HE4: adopting a free house-3 raises the counter, so later ids follow 
 		}
 	);
 	expect(refilledScene.houses.map(({ id }) => id)).toEqual(['house-4', 'house-5']);
-	expect(refilledScene.addedHouseCount).toBe(5);
+	expect(refilledScene.highestHouseNumber).toBe(5);
 });
 
 test.todo('HE4: world owns the scene seed, house id and house seed defaults', () => {
 	expect(createSceneDocument()).toEqual({
 		version: 'scene/1',
 		seed: 1,
-		addedHouseCount: 0,
+		highestHouseNumber: 0,
 		houses: []
 	});
 	const defaultHouse = createHouseDocument();
@@ -398,12 +434,12 @@ test.todo(
 
 // HE2 replaces these declarations with imports of the row ids of `domain/house-dress`.
 declare const houseDressStyleIds: readonly string[];
-declare const houseDressRoleSlotNames: readonly string[];
+declare const houseDressRoleNames: readonly string[];
 
 test.todo(
 	'HE2/HE4: domain/house-dress keys its rows by the style and role names of world/house',
 	() => {
 		expect(houseDressStyleIds).toEqual([...styleIds]);
-		expect(houseDressRoleSlotNames).toEqual([...houseRoles]);
+		expect(houseDressRoleNames).toEqual([...houseRoles]);
 	}
 );

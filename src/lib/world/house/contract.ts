@@ -62,7 +62,7 @@ export type FrameType = PartType<'frame'>;
 export type DressType = PartType<'dress'>;
 
 /** The one shared list of body roles, the same in every typology and style. `world/house` owns
- * the names; `domain/house-dress` (HE2) keys its role slots by the same plain strings. */
+ * the names; `domain/house-dress` (HE2) keys its per-role rows by the same plain strings. */
 export const houseRoles = ['base', 'core', 'wing', 'shaft', 'crown', 'annex'] as const;
 
 /** A role from `houseRoles`. As a target, a bare role addresses all bodies of that role. */
@@ -95,7 +95,7 @@ export const typologyIds = ['courtyard', 'row', 'tower', 'hall'] as const;
 /** A typology from `typologyIds`. */
 export type TypologyId = (typeof typologyIds)[number];
 
-/** The shape vocabularies: body profiles, roofs, openings, rims and role slots. `world/house` owns
+/** The shape vocabularies: body profiles, roofs, openings and rims per body role. `world/house` owns
  * the names; `domain/house-dress` (HE2) keys its style rows by the same plain strings. */
 export const styleIds = ['neutral', 'memphis', 'archigram', 'organic'] as const;
 
@@ -108,7 +108,7 @@ export const houseStructures = ['stack', 'frame'] as const;
 /** A load path from `houseStructures`. */
 export type HouseStructure = (typeof houseStructures)[number];
 
-/** Why a part was skipped; its dependants are skipped with `skipped-target`. A part skipped for
+/** Why a part was skipped; its dependants are skipped with `skipped-target`. Only a part skipped for
  * `missing-target` or `skipped-target` draws nothing; one skipped for `no-fit` or `collision`
  * may have drawn the parameters that define its geometry. */
 export const skipReasons = ['missing-target', 'skipped-target', 'no-fit', 'collision'] as const;
@@ -116,12 +116,17 @@ export const skipReasons = ['missing-target', 'skipped-target', 'no-fit', 'colli
 /** A reason from `skipReasons`. */
 export type SkipReason = (typeof skipReasons)[number];
 
+/** A part's target `on`: a bare role addresses every body of that role, a body or a port one body.
+ * Absent, a `pose`, `cut`, `shell`, `frame` or `dress` part acts on every body of the house. */
 type PartOptionsBase<K extends PartKind> = { type: PartType<K>; on?: PartTarget };
 
-/** Options of a `mass` part. `role` is fixed at add; the body is addressed by the part id. */
-export type MassOptions = PartOptionsBase<'mass'> & {
+/** Options of a `mass` part. `role` is fixed at add; the body is addressed by the part id. `on`
+ * names one body or port to stand on, never a bare role; absent, the body stands on the site.
+ * `through` lists the bodies the mass runs through; it applies only when every one resolves. */
+export type MassOptions = Omit<PartOptionsBase<'mass'>, 'on'> & {
+	on?: BodyId | Port;
 	role: Role;
-	through?: readonly (Role | BodyId)[];
+	through?: readonly BodyId[];
 	width?: number;
 	stories?: number;
 };
@@ -141,7 +146,7 @@ export type CutOptions = PartOptionsBase<'cut'> & { story?: number };
 export type ShellOptions = PartOptionsBase<'shell'>;
 
 /** Options of a `span` part, from one port to another of the same house. A span names its two
- * ports and never a single target. */
+ * ports and never a single target; it applies only when both ports resolve and it fits. */
 export type SpanOptions = Omit<PartOptionsBase<'span'>, 'on'> & {
 	on?: never;
 	from: Port;
@@ -191,13 +196,17 @@ export type Part = { [K in PartKind]: PartOfKind<K> }[PartKind];
 /** The id of a part of kind `K`, such as `loggia-1` for a `cut`. */
 export type PartIdOfKind<K extends PartKind> = `${PartType<K>}-${number}`;
 
+/** Every option key of every kind. */
+type PartOptionKey = { [K in PartKind]: keyof PartOptions<K> }[PartKind];
+
 type PartSettingsOfKind<K extends PartKind> = Partial<Omit<PartOptions<K>, 'type' | 'role'>> & {
 	type?: never;
 	role?: never;
-};
+} & { [F in Exclude<PartOptionKey, keyof PartOptions<K>>]?: never };
 
 /** The options `part.set` may change. Kind, type and, for `mass`, role are fixed at add;
- * to change them, delete the part and add a new one. Distributes over the kinds. */
+ * to change them, delete the part and add a new one. Option keys of other kinds are excluded, so
+ * settings of one kind never pass as settings of another. Distributes over the kinds. */
 export type PartSettings<K extends PartKind = PartKind> = K extends PartKind
 	? PartSettingsOfKind<K>
 	: never;
@@ -208,7 +217,7 @@ export type HouseInputs = Readonly<{ width: number; height: number; complexity: 
 /** Where the house stands: parcel cells or a free polygon. Planned seam: fields fixed in HE3. */
 export type HouseSite = Readonly<Record<string, unknown>>;
 
-/** Per-slot overrides of the style's role slots. Planned seam: value shape fixed in HE5. */
+/** Per-slot overrides of the style's material role slots. Planned seam: value shape fixed in HE5. */
 export type SlotOverrides = Readonly<Record<string, unknown>>;
 
 /** A house id `house-<n>` with a positive integer `n`; never reused within a scene. */
@@ -248,35 +257,44 @@ export type HouseSettings = Partial<
 >;
 
 /** The scene document (`scene/1`): its seed, the house counter and the houses in insertion order.
- * A new house gets `house-<addedHouseCount + 1>`. Minting or adopting `house-<k>` sets
- * `addedHouseCount` to `max(addedHouseCount, k)`, so no id is minted twice. Adoption keeps a free
+ * A new house gets `house-<highestHouseNumber + 1>`. Minting or adopting `house-<k>` sets
+ * `highestHouseNumber` to `max(highestHouseNumber, k)`, so no id is minted twice. Adoption keeps a free
  * id and mints the next one otherwise. Not the `scene` layer. */
 export type SceneDocument = Readonly<{
 	version: 'scene/1';
 	seed: number;
-	addedHouseCount: number;
+	highestHouseNumber: number;
 	houses: readonly HouseDocument[];
 }>;
 
-/** How a part fared on one body it targets. */
+/** How a part fared on one body it targets. A body reads `applied` when it resolves and the part
+ * fits it, even when a `span` or `through` part is skipped as a whole. */
 export type BodyReading = Readonly<
 	{ body: BodyId } & ({ status: 'applied' } | { status: 'skipped'; reason: SkipReason })
 >;
 
-/** Whether a part applied, or why it was skipped, with one entry per body its target resolves to
- * in application order (empty for a missing target or a part on the whole house). A part applies
- * when it fits at least one body; when every body fails, its reason is that of the first body. */
+/** Whether a part applied, or why it was skipped, with `bodies` per target rule:
+ * - a bare role: every body of the role, skipped masses' bodies included (`skipped-target`); the
+ *   part applies when it fits at least one body, else it takes the reason of the first body;
+ * - one body or port: that one entry; the part applies or is skipped with its reason;
+ * - a `span`: the bodies of `from` and `to` in that order (one entry when both are on one body);
+ *   it applies only when both resolve and it fits;
+ * - a `mass` with `through`: each listed body; it applies only when every one resolves;
+ * - no `on`: every body of the house, in application order; a `mass` without `on` stands on the
+ *   site and lists none.
+ * A role without bodies lists none and is skipped with `missing-target`. */
 export type PartStatus = Readonly<
 	| { status: 'applied'; bodies: readonly BodyReading[] }
 	| { status: 'skipped'; reason: SkipReason; bodies: readonly BodyReading[] }
 >;
 
 /** One part of a build in application order. User parts carry their `id`, typology parts do not.
- * Drawn numbers appear resolved; a part skipped before its draws shows none. */
-export type PartReading = PartStatus & Readonly<{ part: PartSpec | Part }>;
+ * A `mass` reading carries `body`, the body it creates (`wing-1`, `box-2`); other readings carry
+ * none. Drawn numbers appear resolved; a part skipped before its draws shows none. */
+export type PartReading = PartStatus & Readonly<{ part: PartSpec | Part; body?: BodyId }>;
 
 /** The reading of one user part, as `part.read()` returns it. */
-export type UserPartReading = PartStatus & Readonly<{ part: Part }>;
+export type UserPartReading = PartStatus & Readonly<{ part: Part; body?: BodyId }>;
 
 /** The read shape of a build. Planned seams: `checks` is fixed in HE3, `figures` in HE4. */
 export type HouseResult = Readonly<{
@@ -288,9 +306,10 @@ export type HouseResult = Readonly<{
 /** A built house: its read shape plus the geometry `projectHouse` draws. Planned seam: HE4. */
 export type HouseBuild = HouseResult & Readonly<{ geometry: unknown }>;
 
-/** What a build reads beyond the document, created by `createHouseBuildContext`. Planned seam:
- * the address space and neighbor faces are fixed in HE3. The cache key of a build is the
- * document and this whole context. */
+/** What a build reads beyond the document, created by `createHouseBuildContext`. Neighbor faces
+ * derive from the other houses' documents (sites and body footprints), never from their builds,
+ * so builds never depend on each other. Planned seam: the address space and neighbor faces are
+ * fixed in HE3. The cache key of a build is the document and this whole context. */
 export type HouseBuildContext = Readonly<{
 	engineRevision: string;
 	addressSpace: unknown;
@@ -375,7 +394,7 @@ export type HouseFunctions = Readonly<{
 	 * `variation + 1` … `variation + count`. */
 	listHouseVariants(document: HouseDocument, count: number): readonly HouseDocument[];
 	/** Creates the build context of one house of a scene: the address space of its site and the
-	 * faces of the other houses (HE3, HE4). */
+	 * neighbor faces from the other houses' documents, never their builds (HE3, HE4). */
 	createHouseBuildContext(scene: SceneDocument, houseId: HouseId): HouseBuildContext;
 	/** Builds a house from its document and context; equal arguments give equal builds. */
 	buildHouse(document: HouseDocument, context: HouseBuildContext): HouseBuild;

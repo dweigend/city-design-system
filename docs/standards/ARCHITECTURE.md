@@ -59,7 +59,7 @@ The facade is the public entry for routes and the sister library. It sits above 
 
 - It may import core (types and runtime), world and scene. It never imports domain or UI, and never Svelte, SvelteKit app imports, Bits UI, Lucide or three.js. No library layer imports it.
 - Its modules hold no domain rule. They call the public functions of world modules, which own every document rule.
-- Checks: dependency-cruiser `downward-only-facade`, `downward-only-*` of every lower layer and `headless-imports`; the ESLint library paths; `bun run check:naming` (verb `create`); the module catalogue and the typology inventory, which take a `facade` column once the first facade module exists. Each check has a failing probe in `scripts/fixtures/rules` or `scripts/module-catalogue.test.ts`.
+- Checks: dependency-cruiser `downward-only-facade`, `downward-only-*` of every lower layer and `headless-imports`; the ESLint library paths; `bun run check:naming` (verbs `create` and `mount`); the module catalogue and the typology inventory, which take a `facade` column once the first facade module exists. Each check has a failing probe in `scripts/fixtures/rules` or `scripts/module-catalogue.test.ts`.
 
 The [house engine](../development/house-engine.md#handles-and-the-gui-seam) puts the first facade module at `src/lib/facade/catalog/` in HE5, imported as `#lib/catalog`. HE5 adds that alias to the `imports` field of `package.json` together with the module. The layer prefix keeps `facade/catalog` apart from `core/catalog`, as it keeps `domain/material` apart from `scene/material`.
 

@@ -1,5 +1,7 @@
 # Architectural Typologies and Styles
 
+> Superseded by the [house engine](../../development/house-engine.md): typologies are code step lists in `world/house`, not graph presets. This page stays as history.
+
 [#162](https://github.com/dweigend/city-design-system/issues/162) adds one owner-selected typology or style to the fixed-parcel house and asset workflow. [#295](https://github.com/dweigend/city-design-system/issues/295) proves four typologies as editable graph presets. The two issues have separate acceptance.
 
 ## One typology or style on a fixed parcel
