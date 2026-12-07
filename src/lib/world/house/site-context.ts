@@ -10,7 +10,9 @@ import type {
 	SceneDocument
 } from './contract';
 
-const siteContextRevision = 'house-site/1';
+const defaultEngineRevision = 'house-engine/1';
+const polygonOrigin: Vec2 = /* Exact arithmetic: local XY origin. */ [0, 0];
+const unrotated = /* Exact arithmetic: identity rotation in radians. */ 0;
 
 function squareFootprint(width: number): readonly Vec2[] {
 	if (!Number.isFinite(width) || width <= 0) throw new RangeError('House width must be positive');
@@ -25,7 +27,11 @@ function squareFootprint(width: number): readonly Vec2[] {
 
 function readWorldFootprint({ site, inputs }: HouseDocument): readonly Vec2[] {
 	if (site.kind !== 'polygon') throw new RangeError('Expected a polygon site');
-	const { at = [0, 0], rotate = 0, footprint = squareFootprint(inputs.width) } = site;
+	const {
+		at = polygonOrigin,
+		rotate = unrotated,
+		footprint = squareFootprint(inputs.width)
+	} = site;
 	if (!isFiniteVector(at, 2) || !Number.isFinite(rotate))
 		throw new RangeError('A polygon site needs a finite position and rotation');
 	if (
@@ -67,7 +73,7 @@ export function createHouseBuildContext(
 ): HouseBuildContext {
 	const house = scene.houses.find(({ id }) => id === houseId);
 	if (!house) throw new RangeError(`Unknown house ${houseId}`);
-	const { block, lattice = 'box', engineRevision = siteContextRevision } = options;
+	const { block, lattice = 'box', engineRevision = defaultEngineRevision } = options;
 	const sizing = options.sizing ?? {
 		datumZ: block?.lattice.datumZ ?? 0,
 		levelHeightM: block?.lattice.levelHeightM ?? defaultStoreyHeightM

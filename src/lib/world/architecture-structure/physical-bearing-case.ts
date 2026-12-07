@@ -1,7 +1,6 @@
 import { defaults } from '../../../config/architecture-structure';
 import { bounds, distance, type Vec3 } from '../../core/geometry';
 import { encodeKey } from '../../core/ref';
-import type { Part } from '../../core/object';
 import {
 	readPhysicalVolume,
 	readPortIndex,
@@ -23,50 +22,29 @@ import {
 	type StructureSite,
 	type StructuralLoadCase
 } from './systems';
-import { readGroundBearing } from './physical-ground';
 
 type Fork = {
 	joints: Map<string, StructuralJoint>;
 	members: StructuralMember[];
 	transfers: LoadTransfer[];
 	loads: JointLoad[];
-	footings: Part[];
 };
 
 const half = /* Exact arithmetic: midpoint factor. */ 0.5;
 const section = 'heavy';
 const tolerance = spanStock.toleranceM;
 
-function freeJoint(body: ModuleBody, position: Vec3, fork: Fork) {
-	const id = bodyLoadJointId(body.id);
+function freeBodyWeightKN(body: ModuleBody) {
 	const volume = body.physical?.pieces.reduce((sum, faces) => sum + readPhysicalVolume(faces), 0);
 	if (!volume || volume <= 0)
 		throw new RangeError(`Free body ${body.id} has no load-bearing volume`);
-	fork.joints.set(id, { id, position, support: 'free' });
-	fork.loads.push({ joint: id, forceKN: volume * defaults.freeBodyLoadKNM3 });
-	return id;
+	return volume * defaults.freeBodyLoadKNM3;
 }
 
 function readBounds(body: ModuleBody) {
 	const range = bounds(body.patches.flatMap(({ inset }) => inset));
 	if (!range) throw new RangeError(`Free body ${body.id} has no extent`);
 	return range;
-}
-
-function addGroundLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
-	const { point, footings } = readGroundBearing(body, site);
-	const [x, y, z] = point;
-	const from = freeJoint(body, [x, y, half * (z + readBounds(body).max[2])], fork);
-	const to = encodeKey(['free-ground', body.id]);
-	fork.joints.set(to, { id: to, position: point, support: 'pinned' });
-	fork.members.push({
-		id: encodeKey(['free-bearing', body.id]),
-		from,
-		to,
-		section,
-		role: 'column'
-	});
-	fork.footings.push(...footings);
 }
 
 function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
@@ -83,7 +61,8 @@ function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
 	const { min, max } = readBounds(body);
 	const position: Vec3 =
 		mode === 'moment' ? [half * (min[0] + max[0]), half * (min[1] + max[1]), start[2]] : start;
-	const from = freeJoint(body, position, fork);
+	const from = bodyLoadJointId(body.id);
+	fork.joints.set(from, { id: from, position, support: 'free' });
 	const contact = encodeKey([id, 'contact']);
 	fork.joints.set(contact, { id: contact, position: end, support: 'free' });
 	fork.members.push({
@@ -158,13 +137,12 @@ export function readPhysicalLoadCase(
 		joints: new Map(graph.joints.map((joint) => [joint.id, joint])),
 		members: [...graph.members],
 		loads: [...loads],
-		transfers: [...(transfers ?? [])],
-		footings: []
+		transfers: [...(transfers ?? [])]
 	};
 	const receivers = [];
 	for (const body of free) {
-		if (body.physical?.free === 'ground') addGroundLoad(body, site, fork);
-		else receivers.push(addAttachedLoad(body, site, fork));
+		fork.loads.push({ joint: bodyLoadJointId(body.id), forceKN: freeBodyWeightKN(body) });
+		if (body.physical?.free === 'attached') receivers.push(addAttachedLoad(body, site, fork));
 	}
 	for (const attachment of receivers) joinReceiver(attachment, fork, site, layout);
 	const resolved = createMemberGraph({
@@ -175,7 +153,7 @@ export function readPhysicalLoadCase(
 	assertFounded(resolved, fork, [...free, ...hollowed], transfers);
 	return {
 		loadCase: { graph: resolved, loads: fork.loads, transfers: fork.transfers },
-		footings: fork.footings
+		footings: layout.freeBodyFootings ?? []
 	};
 }
 

@@ -1,4 +1,5 @@
-import { readFittedGroundContact, readBodyRests } from './bearing-contacts';
+import { readFittedGroundContact, readBodyRests, readNominalRests } from './bearing-contacts';
+import { readGroundedFreeBodies } from './physical-ground';
 import { readRanks } from './stack-ranks';
 import { readDockTransfers, readElevatedDocks, bearing } from './stack-docks';
 import type { Vec3 } from '../../core/geometry';
@@ -11,7 +12,6 @@ import { readLoopCenter, type AddressCell } from '../../domain/address-space';
 import {
 	isAlteredBody,
 	readBodyPatches,
-	readFoundationCaps,
 	readFacing,
 	readPortKey,
 	readPortIndex
@@ -76,28 +76,19 @@ function readStackGrounding(input: StructureSite, baseZ: number) {
 	};
 }
 
-/** Bearings through floor faces or tree feet, and direct terrain contacts. */
-function readBearings(input: StructureSite, baseZ: number) {
+/** Direct terrain contacts of occupied bodies. */
+function readGroundedBodies(input: StructureSite, baseZ: number) {
 	const { site, occupancy } = input;
 	const groundZ = readStackGrounding(input, baseZ);
-	const rests = new Set<string>();
 	const grounded = new Map<string, number>();
-	const caps = readFoundationCaps(site);
-	const restOn = (module: string, cell: string) => {
-		const below = occupancy.get(cell);
-		if (below !== undefined && below !== module) rests.add(JSON.stringify([module, below]));
-	};
 	for (const [cell, module] of occupancy) {
 		const address = site.space.cell(cell);
 		if (!address) continue;
 		const bearingZ = groundZ(address, module);
 		if (bearingZ !== undefined)
 			grounded.set(module, Math.min(grounded.get(module) ?? baseZ, bearingZ));
-		for (const { across, normal } of address.faces)
-			if (across !== null && readFacing(normal) === 'floor') restOn(module, across);
-		for (const cap of caps.get(cell) ?? []) restOn(module, cap);
 	}
-	return { rests: [...rests].map((pair) => JSON.parse(pair) as [string, string]), grounded };
+	return grounded;
 }
 
 /** Stack: each body bears on the foundation or on another body below it (interpretation
@@ -110,9 +101,13 @@ export const stack: StructuralSystem = {
 	layout(input) {
 		const { site, occupancy, bodies, docks } = input;
 		const baseZ = docks?.length ? site.lattice.datumZ : stackDatum(site.lattice);
-		const { rests, grounded } = readBearings(input, baseZ);
+		const grounded = readGroundedBodies(input, baseZ);
+		const rests = readNominalRests(input);
 		const docked = new Set(readElevatedDocks(docks, baseZ).map(({ id }) => id));
+		const freeGround = readGroundedFreeBodies(input);
 		const occupiedBodies = bodies.filter(({ physical }) => !physical?.free);
+		const nominalGround = [...grounded.keys()];
+		for (const { body, ground } of freeGround) grounded.set(body.id, ground.position[2]);
 		const joints = occupiedBodies.flatMap((entry): StructuralJoint[] => {
 			const { id, patches } = entry;
 			const placed = isAlteredBody(entry);
@@ -127,18 +122,27 @@ export const stack: StructuralSystem = {
 			return [body, { id: `ground/${id}`, position: [x, y, bearingZ], support: 'pinned' }];
 		});
 		const members = [
-			...[...grounded.keys()].map((id) => bearing(bodyLoadJointId(id), `ground/${id}`)),
-			...readBodyRests(occupiedBodies, rests, grounded)
+			...nominalGround.map((id) => bearing(bodyLoadJointId(id), `ground/${id}`)),
+			...freeGround.map(({ member }) => member),
+			...readBodyRests([...occupiedBodies, ...freeGround.map(({ body }) => body)], rests, grounded)
 				.filter(([upper, lower]) => !docked.has(upper) && !docked.has(lower))
 				.map(([upper, lower]) => bearing(bodyLoadJointId(upper), bodyLoadJointId(lower)))
 		];
 		return {
-			joints,
+			joints: [...joints, ...freeGround.flatMap(({ joint, ground }) => [joint, ground])],
 			members,
+			...(freeGround.length && {
+				freeBodyFootings: freeGround.flatMap(({ footings }) => footings)
+			}),
 			cellJoints: new Map([...occupancy].map(([cell, module]) => [cell, [bodyLoadJointId(module)]]))
 		};
 	},
 	resolve(layout, connections, { site, bodies, docks, spanBearings }) {
+		const freeGround = new Set(
+			bodies.flatMap(({ id, physical }) =>
+				physical?.free === 'ground' ? [bodyLoadJointId(id)] : []
+			)
+		);
 		const ports = readPortIndex(bodies);
 		const links = connections.flatMap(({ spec, fit }) => {
 			if (fit.role !== 'load') return [];
@@ -150,25 +154,37 @@ export const stack: StructuralSystem = {
 			];
 		});
 		const members = [...layout.members, ...links];
-		const grounded = new Set(
-			members.flatMap(({ from, to }) => (to.startsWith('ground/') ? [from] : []))
-		);
+		const grounded = new Set([
+			...members.flatMap(({ from, to }) => (to.startsWith('ground/') ? [from] : [])),
+			...freeGround
+		]);
 		const rests = [
 			...members.flatMap(({ from, to }) => (to.startsWith('body/') ? [[from, to] as const] : [])),
 			...(spanBearings ?? []).flatMap(({ upper, lower }) =>
 				upper && lower ? [[bodyLoadJointId(upper), bodyLoadJointId(lower)] as const] : []
 			)
 		];
+		const baseZ = docks?.length ? site.lattice.datumZ : stackDatum(site.lattice);
+		const { levelHeightM } = site.lattice;
+		// Free bodies keep their physical joints. Their height sets the starting rank for
+		// the schematic paths of any occupied bodies resting on them.
+		const freeRanks = new Map(
+			layout.joints.flatMap(({ id, position }) =>
+				freeGround.has(id)
+					? [[id, Math.ceil((position[2] - baseZ) / levelHeightM) - 1] as const]
+					: []
+			)
+		);
 		const ranks = readRanks(
 			layout.joints.map(({ id }) => id),
 			rests,
-			grounded
+			grounded,
+			freeRanks
 		);
-		const baseZ = docks?.length ? site.lattice.datumZ : stackDatum(site.lattice);
 		const joints = layout.joints.map((joint) => {
-			if (joint.support !== 'free') return joint;
+			if (joint.support !== 'free' || freeGround.has(joint.id)) return joint;
 			const [x, y] = joint.position;
-			const z = baseZ + ((ranks.get(joint.id) ?? 0) + 1) * site.lattice.levelHeightM;
+			const z = baseZ + ((ranks.get(joint.id) ?? 0) + 1) * levelHeightM;
 			return { ...joint, position: [x, y, z] as Vec3 };
 		});
 		const directed = members.filter(

@@ -12,9 +12,33 @@ import {
 	directBearingGapM,
 	isAlteredBody,
 	readFacing,
+	readFoundationCaps,
 	type BodyPatch,
 	type ModuleBody
 } from '../../domain/module-body';
+
+import type { StructureSite } from './systems';
+
+/** Nominal body bearings through addressed floor faces and tree foundation caps. */
+export function readNominalRests({ site, occupancy }: StructureSite): [string, string][] {
+	const rests = new Map<string, [string, string]>();
+	const caps = readFoundationCaps(site);
+	for (const [cell, upper] of occupancy) {
+		const address = site.space.cell(cell);
+		if (!address) continue;
+		const restOn = (below: string) => {
+			const lower = occupancy.get(below);
+			if (lower !== undefined && lower !== upper) {
+				const pair: [string, string] = [upper, lower];
+				rests.set(JSON.stringify(pair), pair);
+			}
+		};
+		for (const { across, normal } of address.faces)
+			if (across !== null && readFacing(normal) === 'floor') restOn(across);
+		for (const cap of caps.get(cell) ?? []) restOn(cap);
+	}
+	return [...rests.values()];
+}
 
 function roofHit({ inset, normal, holes }: BodyPatch, [x, y, z]: Vec3) {
 	const point: Vec2 = [x, y];
@@ -135,76 +159,103 @@ export function readFittedSeat(
 	}
 }
 
-/** Verified point of contact between the actual floor and a supporting roof or pocket. */
-export function readFittedRest(
-	floor: BodyPatch,
-	roof: BodyPatch,
-	{ levelOnly }: { levelOnly: boolean }
-): Vec3 | undefined {
-	const height = readContact(floor, roof, readLoopCenter(floor.inset), levelOnly);
-	if (height !== undefined) return readContactPoint(floor, roof);
-}
-
 function isLevel({ inset }: BodyPatch) {
 	return inset.every(
 		(point) => Math.abs(point[2] - inset[0][2]) <= defaults.frameBearingToleranceM
 	);
 }
 
-function levelContact(floor: BodyPatch, roof: BodyPatch) {
-	const z = roof.inset[0][2];
-	const gap = floor.inset[0][2] - z;
-	if (gap < -defaults.frameBearingToleranceM || gap > directBearingGapM) return;
-	return hasContactArea(floor, roof) ? z : undefined;
+function readContactHeight(floor: BodyPatch, roof: BodyPatch, levelOnly: boolean) {
+	if (isLevel(floor) && isLevel(roof)) {
+		const height = roof.inset[0][2];
+		const gap = floor.inset[0][2] - height;
+		if (gap >= -defaults.frameBearingToleranceM && gap <= directBearingGapM) return height;
+	} else if (!levelOnly) {
+		return roofHit(roof, readLoopCenter(floor.inset));
+	}
 }
 
-function readContact(floor: BodyPatch, roof: BodyPatch, seat: Vec3, altered: boolean) {
-	if (isLevel(floor) && isLevel(roof)) return levelContact(floor, roof);
-	if (altered) return;
-	const height = roofHit(roof, seat);
-	return height !== undefined && hasContactArea(floor, roof) ? height : undefined;
+function isCutBody(body: ModuleBody) {
+	return Boolean(body.inserted || body.carved);
 }
 
-/** Tests each physical floor patch against the highest eligible roof below it. */
+/** A cut body bears only on its nominal or declared host. */
+function canCutBodyBearOn(
+	upper: ModuleBody,
+	host: string,
+	isNominalHost: (host: string) => boolean
+) {
+	return isNominalHost(host) || upper.insertHosts?.includes(host);
+}
+
+export function readBearingRoofs(bodies: readonly ModuleBody[]) {
+	return bodies.flatMap((body) =>
+		body.patches
+			.filter(({ normal }) => readFacing(normal) === 'roof')
+			.map((patch) => ({ body, patch }))
+	);
+}
+
+/** All physical roof contacts at the highest bearing level of this floor. */
+export function readRoofContacts(
+	upper: ModuleBody,
+	floor: BodyPatch,
+	roofs: ReturnType<typeof readBearingRoofs>,
+	isNominalHost: (host: string) => boolean
+) {
+	const upperIsCut = isCutBody(upper);
+	const contacts = roofs.flatMap(({ body, patch }) => {
+		if (body.id === upper.id) return [];
+		const levelOnly = upperIsCut || isCutBody(body);
+		if (levelOnly && !canCutBodyBearOn(upper, body.id, isNominalHost)) return [];
+		const height = readContactHeight(floor, patch, levelOnly);
+		if (height === undefined) return [];
+		const point = readContactPoint(floor, patch);
+		return point ? [{ body, patch, point, height }] : [];
+	});
+	const governingHeight = Math.max(-Infinity, ...contacts.map(({ height }) => height));
+	return contacts
+		.filter(({ height }) => governingHeight - height <= defaults.frameBearingToleranceM)
+		.map(({ body, patch, point: [east, north, floorZ] }) => ({
+			body,
+			patch,
+			point: [
+				east,
+				north,
+				Math.abs(floorZ - governingHeight) <= defaults.frameBearingToleranceM
+					? governingHeight
+					: floorZ
+			] as Vec3
+		}));
+}
+
+/** Tests each physical floor patch against the highest eligible roofs below it. */
 export function readBodyRests(
 	bodies: readonly ModuleBody[],
 	rests: readonly [string, string][],
 	grounded: ReadonlyMap<string, number>
 ): [string, string][] {
-	const framed = new Set(bodies.filter(isAlteredBody).map(({ id }) => id));
-	if (!framed.size) return [...rests];
-	const altered = new Set(
-		bodies.filter(({ inserted, carved }) => inserted || carved).map(({ id }) => id)
-	);
+	const altered = new Set(bodies.filter(isAlteredBody).map(({ id }) => id));
+	if (!altered.size) return [...rests];
 	const nominal = new Set(rests.map((pair) => JSON.stringify(pair)));
-	const roofs = bodies.flatMap(({ id, patches }) =>
-		patches.filter(({ normal }) => readFacing(normal) === 'roof').map((patch) => ({ id, patch }))
-	);
+	const roofs = readBearingRoofs(bodies);
 	const changedNominal = new Set(
-		rests.filter(([, lower]) => framed.has(lower)).map(([upper]) => upper)
+		rests.filter(([, lower]) => altered.has(lower)).map(([upper]) => upper)
 	);
-	const result = rests.filter(([upper, lower]) => !framed.has(upper) && !framed.has(lower));
+	const result = rests.filter(([upper, lower]) => !altered.has(upper) && !altered.has(lower));
 	const seen = new Set(result.map((pair) => JSON.stringify(pair)));
-	for (const { id, patches, insertHosts } of bodies) {
-		const changed = framed.has(id) || changedNominal.has(id);
-		// An inserted guest declares the hosts whose pocket floors it may bear on.
-		const declared = new Set(insertHosts);
-		if (grounded.has(id)) continue;
-		for (const floor of patches.filter(({ normal }) => readFacing(normal) === 'floor')) {
-			const seat = readLoopCenter(floor.inset);
-			let best: { id: string; height: number } | undefined;
-			for (const roof of roofs) {
-				if (roof.id === id) continue;
-				const cut = altered.has(id) || altered.has(roof.id);
-				if (cut && !nominal.has(JSON.stringify([id, roof.id])) && !declared.has(roof.id)) continue;
-				const height = readContact(floor, roof.patch, seat, cut);
-				if (height !== undefined && (!best || height > best.height)) best = { id: roof.id, height };
+	for (const upper of bodies) {
+		if (grounded.has(upper.id)) continue;
+		const changed = altered.has(upper.id) || changedNominal.has(upper.id);
+		const isNominalHost = (host: string) => nominal.has(JSON.stringify([upper.id, host]));
+		for (const floor of upper.patches.filter(({ normal }) => readFacing(normal) === 'floor')) {
+			for (const { body } of readRoofContacts(upper, floor, roofs, isNominalHost)) {
+				if (!changed && !altered.has(body.id)) continue;
+				const pair: [string, string] = [upper.id, body.id];
+				const key = JSON.stringify(pair);
+				if (!seen.has(key)) result.push(pair);
+				seen.add(key);
 			}
-			if (!best || (!changed && !framed.has(best.id))) continue;
-			const pair: [string, string] = [id, best.id];
-			const key = JSON.stringify(pair);
-			if (!seen.has(key)) result.push(pair);
-			seen.add(key);
 		}
 	}
 	return result;

@@ -41,7 +41,8 @@ function canReach(
 export function readRanks(
 	bodies: readonly string[],
 	rests: readonly (readonly [string, string])[],
-	grounded: ReadonlySet<string>
+	grounded: ReadonlySet<string>,
+	freeRanks: ReadonlyMap<string, number>
 ) {
 	const allBelow = Map.groupBy(rests, ([upper]) => upper);
 	const distance = readGroundDistance(rests, grounded);
@@ -56,7 +57,10 @@ export function readRanks(
 		if (ranks.has(body)) return ranks.get(body) as number;
 		if (visiting.has(body)) return 0;
 		visiting.add(body);
-		const depth = Math.max(-1, ...(below.get(body) ?? []).map(([, lower]) => rank(lower))) + 1;
+		const depth = Math.max(
+			freeRanks.get(body) ?? 0,
+			...(below.get(body) ?? []).map(([, lower]) => rank(lower) + 1)
+		);
 		visiting.delete(body);
 		ranks.set(body, depth);
 		return depth;

@@ -1,16 +1,18 @@
-import { measurePolygon, type Vec2, type Vec3 } from '../../core/geometry';
+import { bounds, measurePolygon, type Vec2, type Vec3 } from '../../core/geometry';
 import type { Part } from '../../core/object';
+import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import { clipToOutline } from '../../domain/material';
 import { readBodyPatchTriangles, type ModuleBody } from '../../domain/module-body';
+import type { StructuralJoint, StructuralMember } from '../../domain/structure';
 import { spanStock } from '../../domain/module-connection';
 import { foundationDepthM } from '../../../config/architecture-structure';
-import type { StructureSite } from './systems';
+import { bodyLoadJointId, type StructureSite } from './systems';
 
 const tolerance = spanStock.toleranceM;
 const xy = ([x, y]: Vec3): Vec2 => [x, y];
 
-export function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
+function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
 	const datum = site.lattice.datumZ;
 	const onDatum = ([, , z]: Vec3) => Math.abs(z - datum) <= tolerance;
 	const ground = new Set(
@@ -42,4 +44,35 @@ export function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
 		shape: { kind: 'prism', polygon, base: datum - foundationDepthM, top: datum }
 	}));
 	return { point: [...largest.centroid, datum] as Vec3, footings };
+}
+
+/** Resolves the grounded free-body joints before either system searches for roof seats. */
+export function readGroundedFreeBodies(input: StructureSite) {
+	return input.bodies.flatMap((body) => {
+		if (body.physical?.free !== 'ground') return [];
+		const { point, footings } = readGroundBearing(body, input);
+		const { max } = required(
+			bounds(body.patches.flatMap(({ inset }) => inset)),
+			'free body extent'
+		);
+		const [east, north, datumZ] = point;
+		const joint: StructuralJoint = {
+			id: bodyLoadJointId(body.id),
+			position: [east, north, (datumZ + max[2]) / 2],
+			support: 'free'
+		};
+		const ground: StructuralJoint = {
+			id: encodeKey(['free-ground', body.id]),
+			position: point,
+			support: 'pinned'
+		};
+		const member: StructuralMember = {
+			id: encodeKey(['free-bearing', body.id]),
+			from: joint.id,
+			to: ground.id,
+			section: 'heavy',
+			role: 'column'
+		};
+		return [{ body, joint, ground, member, footings }];
+	});
 }

@@ -13,6 +13,7 @@ import {
 	readLatticeIndex,
 	type LatticeIndex
 } from './occupied';
+import { readGroundedFreeBodies } from './physical-ground';
 import { readFittedFrame, readFrameFittings } from './frame-fittings';
 import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
 
@@ -193,6 +194,7 @@ export const frame: StructuralSystem = {
 	layout(input) {
 		const { site, bodies } = input;
 		const { fittings, occupancy } = readFrameFittings(input);
+		const freeGround = readGroundedFreeBodies(input);
 		const { lattice } = site;
 		const index = readLatticeIndex(lattice);
 		const { memberIds, deckMembers, hasBasement } = readFrameMembers(site, index, occupancy);
@@ -211,13 +213,19 @@ export const frame: StructuralSystem = {
 		return readFittedFrame(
 			input,
 			{
-				joints: joints.map((joint) => {
-					if (!underpinned?.gradeJoints.has(joint.id)) return joint;
-					// Clipping roundoff must not tilt horizontal routes across the deck.
-					const [x, y] = joint.position;
-					return { ...joint, position: [x, y, lattice.datumZ] as Vec3, support: 'free' };
+				joints: [
+					...joints.map((joint) => {
+						if (!underpinned?.gradeJoints.has(joint.id)) return joint;
+						// Clipping roundoff must not tilt horizontal routes across the deck.
+						const [x, y] = joint.position;
+						return { ...joint, position: [x, y, lattice.datumZ] as Vec3, support: 'free' as const };
+					}),
+					...freeGround.flatMap(({ joint, ground }) => [joint, ground])
+				],
+				members: [...members, ...freeGround.map(({ member }) => member)],
+				...(freeGround.length && {
+					freeBodyFootings: freeGround.flatMap(({ footings }) => footings)
 				}),
-				members,
 				cellJoints: new Map(
 					[...input.occupancy.keys()].map((cell) => [cell, floorJoints(site, positions, cell)])
 				)

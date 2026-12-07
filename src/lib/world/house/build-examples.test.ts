@@ -359,15 +359,25 @@ for (const typology of typologyIds)
 			}
 		});
 
-test.todo('HE4: a dressed roof conserves force in the house checks', () => {
-	const scene = createSceneWithHouse(memphisCourtyardSettings, [
-		{ kind: 'dress', options: { type: 'roof', shape: 'dome' } }
-	]);
-	const result = readFirstHouseResult(scene);
-	expect(findUserReading(result, 'roof-1')?.status).toBe('applied');
-	expect(result.checks.unsupportedBodies).toEqual([]);
-	expect(result.checks.forceBalance.appliedKN).toBeGreaterThan(0);
-	expect(result.checks.forceBalance.conserved).toBe(true);
+test.todo('HE4: dressing a roof adds the same applied and reacted force', () => {
+	const bareScene = createSceneWithHouse({ ...memphisCourtyardSettings, style: 'neutral' });
+	const dressedScene = createEditedScene(bareScene, {
+		action: 'edit-house',
+		houseId: 'house-1',
+		edit: { action: 'add-part', part: { kind: 'dress', options: { type: 'roof', shape: 'dome' } } }
+	});
+	const bareHouse = readFirstHouseResult(bareScene);
+	const dressedHouse = readFirstHouseResult(dressedScene);
+	expect(findUserReading(dressedHouse, 'roof-1')?.status).toBe('applied');
+	expect(dressedHouse.checks.unsupportedBodies).toEqual([]);
+	expect(bareHouse.checks.forceBalance.conserved).toBe(true);
+	expect(dressedHouse.checks.forceBalance.conserved).toBe(true);
+	const appliedIncreaseKN =
+		dressedHouse.checks.forceBalance.appliedKN - bareHouse.checks.forceBalance.appliedKN;
+	const reactedIncreaseKN =
+		dressedHouse.checks.forceBalance.reactedKN - bareHouse.checks.forceBalance.reactedKN;
+	expect(appliedIncreaseKN).toBeGreaterThan(0);
+	expect(reactedIncreaseKN).toBeCloseTo(appliedIncreaseKN);
 });
 
 const testHouseCount = 27;

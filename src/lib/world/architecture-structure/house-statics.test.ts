@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import {
 	bodyPlacementDefaults,
@@ -7,7 +8,8 @@ import {
 	fitModuleBody,
 	readFacing,
 	readPortRef,
-	worldBodyFrame
+	worldBodyFrame,
+	type ModuleBody
 } from '../../domain/module-body';
 import {
 	frameBarTypes,
@@ -28,6 +30,115 @@ function groundBody() {
 	);
 	return structureSite(site, new Map([[ground.id, 'base-1']]));
 }
+
+function moveBody(body: ModuleBody, originM: Vec3) {
+	return fitModuleBody(
+		body,
+		{ ...bodyPlacementDefaults, body: body.id, frame: 'offset' },
+		{ frame: 'offset', originM, yawRad: 0 }
+	);
+}
+
+test.each(['stack', 'frame'])(
+	'%s transfers an occupied body onto a grounded free plinth',
+	(system) => {
+		const input = groundBody();
+		for (const plinthHeightM of [1, 20]) {
+			const plinth = buildFreeBody({
+				body: 'plinth',
+				frame: 'world',
+				originM: [-10, -10, 0],
+				sizeM: [5, 5, plinthHeightM],
+				bearing: 'ground'
+			});
+			const roofBody = moveBody(input.bodies[0], [0, 0, plinthHeightM]);
+			const path = readLoadPath(system, { ...input, bodies: [roofBody, plinth] }, []);
+			expect([...path.unsupported]).toEqual([]);
+			expect(path.gravity.appliedKN).toBeCloseTo(60 + 25 * plinthHeightM);
+			expect(path.gravity.reactedKN).toBeCloseTo(path.gravity.appliedKN);
+			expect(readStructuralChecks(path).forceBalance.conserved).toBe(true);
+		}
+	}
+);
+
+test.each(['stack', 'frame'])('%s snaps a floor within tolerance to its ground seat', (system) => {
+	const input = groundBody();
+	const [base] = input.bodies;
+	const seated = fitModuleBody(
+		base,
+		{ ...bodyPlacementDefaults, body: base.id, fill: [0.8, 0.8, 1] },
+		worldBodyFrame,
+		0
+	);
+	for (const body of [seated, moveBody(seated, [0, 0, -1e-10])]) {
+		const path = readLoadPath(system, { ...input, bodies: [body] }, []);
+		expect(readStructuralChecks(path)).toEqual({
+			unsupportedBodies: [],
+			forceBalance: { appliedKN: 60, reactedKN: 60, differenceKN: 0, conserved: true }
+		});
+	}
+});
+
+test.each(['stack', 'frame'])('%s reads both level roofs in either body order', (system) => {
+	const site = squareSite('box');
+	const [groundedCell, , bridgeCell, looseCell] = site.space.cells.filter(
+		({ level }) => level === 0
+	);
+	const input = structureSite(
+		site,
+		new Map([
+			[groundedCell.id, 'grounded'],
+			[looseCell.id, 'loose'],
+			[bridgeCell.id, 'bridge']
+		])
+	);
+	for (const roofOffsetM of [0, 5e-7]) {
+		const bodies = input.bodies.map((body) => {
+			if (body.id === 'bridge') return moveBody(body, [-7.5, 0, 3]);
+			if (body.id === 'loose') return moveBody(body, [-10, 0, roofOffsetM]);
+			return body;
+		});
+		const forward = readLoadPath(system, { ...input, bodies }, []);
+		const reversed = readLoadPath(system, { ...input, bodies: bodies.toReversed() }, []);
+		for (const path of [forward, reversed]) {
+			const bridgeMembers = path.graph.members.filter(
+				({ from, to }) => from === 'body/bridge' || to === 'body/bridge'
+			);
+			expect(bridgeMembers).toHaveLength(2);
+			expect([...path.unsupported]).toEqual(['loose']);
+			expect(path.gravity.reactedKN).toBeCloseTo(120);
+			expect(path.gravity.unreactedKN).toBeCloseTo(60);
+		}
+		expect(reversed.graph).toEqual(forward.graph);
+		expect(reversed.gravity).toEqual(forward.gravity);
+	}
+});
+
+test.each(['stack', 'frame'])('%s supports a stepped body on its upper floor alone', (system) => {
+	const site = squareSite('box');
+	const [, supportCell, lowCell, highColumn] = site.space.cells.filter(({ level }) => level === 0);
+	const upperCell = (column: string) =>
+		required(
+			site.space.cells.find(({ level, planCells }) => level === 1 && planCells[0] === column),
+			'upper cell'
+		);
+	const input = structureSite(
+		site,
+		new Map([
+			[supportCell.id, 'support'],
+			[lowCell.id, 'step'],
+			[upperCell(lowCell.planCells[0]).id, 'step'],
+			[upperCell(highColumn.planCells[0]).id, 'step']
+		])
+	);
+	const bodies = input.bodies.map((body) =>
+		body.id === 'step' ? moveBody(body, [-10, 0, 0]) : body
+	);
+	const path = readLoadPath(system, { ...input, bodies }, []);
+	expect([...path.unsupported]).toEqual([]);
+	expect(path.gravity.appliedKN).toBeCloseTo(240);
+	expect(path.gravity.reactedKN).toBeCloseTo(240);
+});
 
 test('Frame seats an altered floor on the lattice and reports a floor clear of its seat', () => {
 	const site = groundBody();

@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, expectTypeOf, test } from 'bun:test';
 import { Random } from '../../core/random';
 import {
 	houseDressStyleIds,
@@ -14,6 +14,7 @@ import {
 	skipReasons,
 	styleIds,
 	typologyIds,
+	type HouseAlignment,
 	type HouseDocument,
 	type HouseEdit,
 	type HouseFunctions,
@@ -42,6 +43,10 @@ test('the seven kinds apply in pipeline order with their phases and types', () =
 		['frame', 'structure', ['grid', 'braced', 'diagrid', 'exoskeleton', 'mast', 'fanned-truss']],
 		['dress', 'dress', ['roof', 'opening', 'field', 'planting', 'asset']]
 	]);
+});
+
+test('site alignment controls neighbor faces', () => {
+	expectTypeOf<HouseAlignment>().toEqualTypeOf<false | Readonly<{ neighbors?: boolean }>>();
 });
 
 test('roles, typologies, styles, load paths and skip reasons are one closed list each', () => {

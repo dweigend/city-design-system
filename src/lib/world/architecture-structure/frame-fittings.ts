@@ -11,7 +11,12 @@ import {
 } from '../../domain/module-body';
 import type { StructuralJoint, StructuralMember } from '../../domain/structure';
 import { readLatticeMemberRole } from '../city-structure';
-import { readFittedRest, readFittedSeat } from './bearing-contacts';
+import {
+	readBearingRoofs,
+	readFittedSeat,
+	readNominalRests,
+	readRoofContacts
+} from './bearing-contacts';
 import { bodyLoadJointId, pairKey, type BearingLayout, type StructureSite } from './systems';
 
 const toleranceM = defaults.frameBearingToleranceM;
@@ -38,12 +43,11 @@ function readFitting(body: ModuleBody, site: StructureSite['site']): Fitting {
 			return point ? [[floor, point] as const] : [];
 		})
 	);
-	const loadZ = Math.max(min[2], ...[...seats.values()].map((point) => point[2]));
 	return {
 		body,
 		joint: {
 			id: bodyLoadJointId(body.id),
-			position: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, loadZ],
+			position: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2]],
 			support: 'free'
 		},
 		floors,
@@ -55,7 +59,7 @@ function readReceiver(point: Vec3, receivers: readonly (StructuralJoint | undefi
 	let nearest: StructuralJoint | undefined;
 	let gapM = Infinity;
 	for (const receiver of receivers) {
-		if (!receiver || receiver.position[2] > point[2]) continue;
+		if (!receiver || receiver.position[2] > point[2] + toleranceM) continue;
 		const candidateGapM = distance(point, receiver.position);
 		if (candidateGapM < gapM) {
 			nearest = receiver;
@@ -63,6 +67,16 @@ function readReceiver(point: Vec3, receivers: readonly (StructuralJoint | undefi
 		}
 	}
 	return nearest;
+}
+
+type Seat = Readonly<{ point: Vec3; receiver: string }>;
+
+function readSeat(point: Vec3, receiver: StructuralJoint): Seat {
+	const receiverZ = receiver.position[2];
+	return {
+		point: Math.abs(receiverZ - point[2]) <= toleranceM ? [point[0], point[1], receiverZ] : point,
+		receiver: receiver.id
+	};
 }
 
 function readFrameSeat(
@@ -76,50 +90,83 @@ function readFrameSeat(
 		point,
 		(layout.cellJoints.get(floor.cell) ?? []).map((id) => joints.get(id))
 	);
-	if (receiver) return { point, receiver };
+	if (receiver) return readSeat(point, receiver);
 }
 
-type Roof = Readonly<{
-	body: ModuleBody;
-	patch: BodyPatch;
-	receivers: readonly (StructuralJoint | undefined)[];
-}>;
-
-function readRoofSeat(
-	fitting: Fitting,
+function readRoofSeats(
+	body: ModuleBody,
 	floor: BodyPatch,
-	roofs: readonly Roof[],
-	occupancy: StructureSite['occupancy']
+	roofs: ReturnType<typeof readBearingRoofs>,
+	receivers: ReadonlyMap<string, readonly (StructuralJoint | undefined)[]>,
+	nominalHosts: readonly (readonly [string, string])[]
 ) {
-	let best: { point: Vec3; receiver: StructuralJoint } | undefined;
-	for (const { body, patch, receivers } of roofs) {
-		if (body.id === fitting.body.id) continue;
-		const levelOnly = Boolean(
-			fitting.body.inserted || fitting.body.carved || body.inserted || body.carved
-		);
-		const nominalHost = floor.across !== null && occupancy.get(floor.across) === body.id;
-		if (levelOnly && !nominalHost && !fitting.body.insertHosts?.includes(body.id)) continue;
-		const point = readFittedRest(floor, patch, { levelOnly });
-		if (!point || (best && point[2] <= best.point[2])) continue;
-		const receiver = readReceiver(point, receivers);
-		if (receiver) best = { point, receiver };
+	const seats = new Map<string, Seat>();
+	const contacts = readRoofContacts(body, floor, roofs, (host) =>
+		nominalHosts.some(([, lower]) => lower === host)
+	);
+	// If patches share a receiver, keep the same contact regardless of incoming body order.
+	const contactsByFace = contacts.map((contact) => ({
+		...contact,
+		key: encodeKey([contact.body.id, contact.patch.id])
+	}));
+	contactsByFace.sort((first, second) =>
+		first.key < second.key ? -1 : Number(first.key !== second.key)
+	);
+	for (const { body: lower, point } of contactsByFace) {
+		const receiver = readReceiver(point, receivers.get(lower.id) ?? []);
+		if (receiver && !seats.has(receiver.id)) seats.set(receiver.id, readSeat(point, receiver));
 	}
-	return best;
+	return [...seats.values()];
+}
+
+/** A coincident seat and load point share one joint, while all other seats stay connected. */
+function readSharedJoints(
+	contacts: ReadonlyMap<string, readonly Seat[]>,
+	joints: ReadonlyMap<string, StructuralJoint>
+) {
+	const aliases = new Map<string, string>();
+	const jointId = (id: string) => {
+		let current = id;
+		while (aliases.has(current)) current = required(aliases.get(current), 'shared frame joint');
+		return current;
+	};
+	const priority = (id: string) => {
+		const joint = required(joints.get(id), 'shared frame joint');
+		if (joint.support !== 'free') return 0;
+		if (!contacts.has(id)) return 1;
+		return /* Exact arithmetic: fitted joints follow supports and original frame joints. */ 2;
+	};
+	for (const [id, seats] of contacts) {
+		const load = required(joints.get(id), 'fitted body load joint');
+		for (const { receiver } of seats) {
+			const support = required(joints.get(receiver), 'frame seat receiver');
+			if (distance(load.position, support.position) !== 0) continue;
+			const loadId = jointId(id);
+			const supportId = jointId(receiver);
+			if (loadId === supportId) continue;
+			const loadWins =
+				priority(loadId) < priority(supportId) ||
+				(priority(loadId) === priority(supportId) && loadId < supportId);
+			if (loadWins) aliases.set(supportId, loadId);
+			else aliases.set(loadId, supportId);
+		}
+	}
+	return { jointId, aliases };
 }
 
 function addSeat(
-	fitting: Fitting,
-	floor: BodyPatch,
-	{ point, receiver }: { point: Vec3; receiver: StructuralJoint },
+	loadJoint: StructuralJoint,
+	{ id: seatId, point }: Seat & Readonly<{ id: string }>,
+	receiver: StructuralJoint,
 	joints: Map<string, StructuralJoint>,
 	members: Map<string, StructuralMember>
 ) {
-	const loadJoint = fitting.joint;
-	// A rigid body can carry load to any verified patch. A horizontal transfer or
-	// a downhill seat runs through the same members as the lattice below it.
-	if (point[2] > loadJoint.position[2] + toleranceM) return;
-	const contact: Vec3 = [point[0], point[1], Math.min(point[2], loadJoint.position[2])];
-	const seatId = encodeKey(['frame-seat', fitting.body.id, floor.id]);
+	if (loadJoint.id === receiver.id) return;
+	const receiverZ = receiver.position[2];
+	const loadZ = loadJoint.position[2];
+	if (receiverZ > loadZ || receiverZ > point[2] + toleranceM) return;
+	// Equal-height transfers stay horizontal and other contacts descend to the receiver.
+	const contact: Vec3 = [point[0], point[1], Math.max(point[2], receiverZ)];
 	const join = (start: StructuralJoint, end: StructuralJoint, segment: string) => {
 		const edge = { id: encodeKey([seatId, segment]), from: start.id, to: end.id };
 		const pair = pairKey(start.id, end.id);
@@ -130,7 +177,6 @@ function addSeat(
 				section: 'heavy'
 			});
 	};
-	if (distance(loadJoint.position, receiver.position) <= toleranceM) return receiver.id;
 	if (
 		distance(contact, receiver.position) <= toleranceM ||
 		distance(contact, loadJoint.position) <= toleranceM
@@ -144,23 +190,22 @@ function addSeat(
 	join(seat, receiver, 'support');
 }
 
-function readRoofs(
-	input: StructureSite,
-	fittings: ReadonlyMap<string, Fitting>,
+function readRoofReceivers(
+	bodies: readonly ModuleBody[],
 	joints: ReadonlyMap<string, StructuralJoint>,
 	layout: BearingLayout
-): readonly Roof[] {
-	return input.bodies.flatMap((body) => {
-		const fitting = fittings.get(body.id);
-		const receivers = fitting
-			? [fitting.joint]
-			: [...new Set(body.cells.flatMap((cell) => layout.cellJoints.get(cell) ?? []))].map((id) =>
-					joints.get(id)
-				);
-		return body.patches
-			.filter(({ normal }) => readFacing(normal) === 'roof')
-			.map((patch) => ({ body, patch, receivers }));
-	});
+) {
+	return new Map(
+		bodies.map((body) => {
+			const loadJoint = joints.get(bodyLoadJointId(body.id));
+			const receivers = loadJoint
+				? [loadJoint]
+				: [...new Set(body.cells.flatMap((cell) => layout.cellJoints.get(cell) ?? []))].map((id) =>
+						joints.get(id)
+					);
+			return [body.id, receivers];
+		})
+	);
 }
 
 export function readFrameFittings({ site, occupancy, bodies }: StructureSite) {
@@ -191,22 +236,56 @@ export function readFittedFrame(
 	if (!fittings.size) return layout;
 
 	const joints = new Map(layout.joints.map((joint) => [joint.id, joint]));
-	const members = new Map(
-		layout.members.map((member) => [pairKey(member.from, member.to), member])
-	);
 	const cellJoints = new Map(layout.cellJoints);
-	const roofs = readRoofs(input, fittings, joints, layout);
-	for (const fitting of fittings.values()) {
-		const { body, joint, floors, seats } = fitting;
-		joints.set(joint.id, joint);
-		let coincidentReceiver: string | undefined;
-		for (const floor of floors) {
-			const seat =
-				readFrameSeat(floor, seats.get(floor), joints, layout) ??
-				readRoofSeat(fitting, floor, roofs, input.occupancy);
-			if (seat) coincidentReceiver ??= addSeat(fitting, floor, seat, joints, members);
-		}
-		for (const cell of body.cells) cellJoints.set(cell, [coincidentReceiver ?? joint.id]);
+	for (const { joint } of fittings.values()) joints.set(joint.id, joint);
+	const bearers = input.bodies.filter(({ physical }) => physical?.free !== 'attached');
+	const roofs = readBearingRoofs(bearers);
+	const receivers = readRoofReceivers(bearers, joints, layout);
+	const nominalHosts = Map.groupBy(readNominalRests(input), ([upper]) => upper);
+	const contacts = new Map(
+		[...fittings.values()].map(({ body, joint, floors, seats }) => {
+			const verifiedSeats = floors.flatMap((floor) => {
+				const frameSeat = readFrameSeat(floor, seats.get(floor), joints, layout);
+				const floorSeats = frameSeat
+					? [frameSeat]
+					: readRoofSeats(body, floor, roofs, receivers, nominalHosts.get(body.id) ?? []);
+				return floorSeats.map((seat) => ({
+					...seat,
+					id: encodeKey([
+						'frame-seat',
+						body.id,
+						floor.id,
+						...(floorSeats.length > 1 ? [seat.receiver] : [])
+					])
+				}));
+			});
+			const [east, north, baseZ] = joint.position;
+			const loadZ = verifiedSeats.length
+				? Math.max(...verifiedSeats.map(({ point }) => point[2]))
+				: baseZ;
+			joints.set(joint.id, { ...joint, position: [east, north, loadZ] });
+			for (const cell of body.cells) cellJoints.set(cell, [joint.id]);
+			return [joint.id, verifiedSeats];
+		})
+	);
+	const { jointId, aliases } = readSharedJoints(contacts, joints);
+	for (const id of aliases.keys()) joints.delete(id);
+	if (aliases.size) {
+		for (const [cell, ids] of cellJoints) cellJoints.set(cell, [...new Set(ids.map(jointId))]);
 	}
-	return { joints: [...joints.values()], members: [...members.values()], cellJoints };
+	const members = new Map(
+		layout.members.map((member) => {
+			const from = jointId(member.from);
+			const to = jointId(member.to);
+			return [pairKey(from, to), { ...member, from, to }];
+		})
+	);
+	for (const [id, seats] of contacts) {
+		const loadJoint = required(joints.get(jointId(id)), 'fitted body load joint');
+		for (const seat of seats) {
+			const receiver = required(joints.get(jointId(seat.receiver)), 'frame seat receiver');
+			addSeat(loadJoint, seat, receiver, joints, members);
+		}
+	}
+	return { ...layout, joints: [...joints.values()], members: [...members.values()], cellJoints };
 }

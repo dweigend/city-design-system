@@ -26,6 +26,8 @@ import type {
 export type BearingLayout = Readonly<{
 	joints: readonly StructuralJoint[];
 	members: readonly StructuralMember[];
+	/** Footings of free bodies whose grounds are already in the layout. */
+	freeBodyFootings?: readonly Part[];
 	/** Load joints of each occupied cell. */
 	cellJoints: ReadonlyMap<CellRef, readonly string[]>;
 }>;

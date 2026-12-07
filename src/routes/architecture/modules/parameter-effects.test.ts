@@ -489,17 +489,33 @@ const frameVariants = [
 	StudyGeometryEvidence | null
 ])[];
 
+function readStudyWithFrame(
+	seed: number,
+	study: Pick<ReturnType<typeof readFrameStudy>, 'doc' | 'inputs'>
+) {
+	const { doc, inputs } = study;
+	const frame = {
+		...doc,
+		nodes: doc.nodes.map((node) =>
+			node.op === 'bear' ? { ...node, params: { system: 'frame' } } : node
+		)
+	};
+	return readArchitectureStudyGraph(frame, { seed, inputs });
+}
+
+test('the default shell intersects the selected Frame on the shell acceptance seed', () => {
+	const seed = shellAcceptance.shellChangeSeed;
+	expect(readStudyWithFrame(seed, readShellStudy(seed, {}))).toMatchObject({
+		ok: false,
+		code: 'frame-collision',
+		message: expect.stringContaining('Final body shell overlaps frame member')
+	});
+});
+
 test.each(frameVariants)(
 	'%s applies its altered-body study and routes fitted loads under Frame',
 	(_, seed, run, evidence) => {
-		const { doc, inputs } = run(seed);
-		const frame = {
-			...doc,
-			nodes: doc.nodes.map((node) =>
-				node.op === 'bear' ? { ...node, params: { system: 'frame' } } : node
-			)
-		};
-		const result = readArchitectureStudyGraph(frame, { seed, inputs });
+		const result = readStudyWithFrame(seed, run(seed));
 		if (!result.ok) throw new Error(`${result.code}: ${result.message}`);
 		const bearing = result.value.nodes.bear as BearResult;
 		const gravity = result.value.outputs.gravity as GravityResult;

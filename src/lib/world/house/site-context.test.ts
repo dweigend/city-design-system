@@ -54,9 +54,10 @@ test('two parcel houses share one polygon block space and read neighbor faces fr
 		{ datumZ: 0, levelHeightM: 3 }
 	);
 	if (!result.ok) throw new RangeError(result.message);
-	const options = { block: result.value };
+	const options = { block: result.value, engineRevision: 'example/2' };
 	const westContext = createHouseBuildContext(scene, westHouse.id, options);
 	const eastContext = createHouseBuildContext(scene, eastHouse.id, options);
+	expect(westContext.engineRevision).toBe('example/2');
 	expect(westContext.addressSpace).toBe(eastContext.addressSpace);
 	expect(westContext.rights).toEqual([['west', 'east']]);
 	expect(readBlockSite(result.value, ['west', 'east']).edges).toHaveLength(6);
@@ -88,4 +89,22 @@ test('two parcel houses share one polygon block space and read neighbor faces fr
 	expect(isolated.neighborFaces).toEqual([]);
 	expect(isolated.blockSpace).toBe(westContext.addressSpace);
 	expect(isolated.addressSpace.cells.length).toBeGreaterThan(0);
+});
+
+test('a free house uses the house engine revision and one polygon plan cell', () => {
+	const polygonHouse: HouseDocument = {
+		...westHouse,
+		site: { kind: 'polygon', footprint: west.ring, align: { neighbors: false } }
+	};
+	const context = createHouseBuildContext(
+		{ ...scene, houses: [polygonHouse, eastHouse] },
+		polygonHouse.id,
+		{
+			sizing: { datumZ: 2, levelHeightM: 3 }
+		}
+	);
+	expect(context.engineRevision).toBe('house-engine/1');
+	expect(context.siteCells).toEqual(['house-1/level/0', 'house-1/level/1']);
+	expect(context.lattice.datumZ).toBe(2);
+	expect(context.neighborFaces).toEqual([]);
 });

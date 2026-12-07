@@ -224,9 +224,8 @@ export type PartSettings<K extends PartKind = PartKind> = K extends PartKind
 /** The shared inputs: bounding-box `width` and `height` in meters, `complexity` from 0 to 1. */
 export type HouseInputs = Readonly<{ width: number; height: number; complexity: number }>;
 
-/** Site alignment switches. Omitted switches use the engine defaults. */
-export type HouseAlignment =
-	false | Readonly<{ grid?: boolean; space?: boolean; neighbors?: boolean }>;
+/** Reads neighbor faces by default. Both forms of `false` suppress them. */
+export type HouseAlignment = false | Readonly<{ neighbors?: boolean }>;
 
 /** Parcel plan cells in a shared block, or a CCW footprint in local XY meters. The polygon
  * is turned about its local origin in radians then translated by `at` in world XY meters. */
@@ -447,7 +446,7 @@ export type HouseFunctions = Readonly<{
 	 * `variation + 1` … `variation + count`. */
 	listHouseVariants(document: HouseDocument, count: number): readonly HouseDocument[];
 	/** Creates the build context of one house of a scene: the address space of its site and the
-	 * neighbor faces from the other houses' documents, never their builds (HE3, HE4). */
+	 * neighbor faces from the other houses' documents, never their builds. */
 	createHouseBuildContext(
 		scene: SceneDocument,
 		houseId: HouseId,
