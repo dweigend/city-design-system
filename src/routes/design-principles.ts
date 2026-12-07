@@ -816,10 +816,10 @@ const ui: DesignPrinciple[] = [
 		id: 'UI-3',
 		page: 'interface',
 		title: 'Hero demo, then three explainers',
-		rule: 'Each chapter opens with a hero demo beside one sidebar (UI-6) and follows it with exactly three explainers, each a mini view on the left with its text and library modules on the right, where every mini view starts as a still, at most one is live at a time and it returns to its still when left.',
+		rule: 'Each chapter opens with a hero demo that takes the full width, with its one sidebar floating over the view (UI-6), and follows it with exactly three explainers, each a mini view on the left with its text and library modules on the right, where every mini view starts as a still, at most one is live at a time and it returns to its still when left.',
 		reason:
-			'Readers explore the chapter as a whole in the hero, and three pictures then explain it at a glance. One shared live stage keeps load time and GPU memory constant however many explainers a page shows.',
-		decided: '2026-12-03',
+			'Readers explore the chapter as a whole in the hero, and a view across the full width gives the scene room to breathe. Three pictures then explain it at a glance. One shared live stage keeps load time and GPU memory constant however many explainers a page shows.',
+		decided: '2026-12-07',
 		demo: { route: '/landscape', label: 'Explore one of the three explainers' }
 	},
 	{
@@ -844,12 +844,12 @@ const ui: DesignPrinciple[] = [
 	{
 		id: 'UI-6',
 		page: 'interface',
-		title: 'One sidebar, flat primary controls',
-		rule: 'Every lead demo keeps all its controls in one sidebar beside the view, with view, seed, preset and step switch flat at the top and only groups of several parameters and the code in collapsible sections; in fullscreen the view fills the screen and the sidebar floats over it on a translucent, blurred surface the reader can hide, docking as a sheet under the view on a phone; a demo with a quick bar, such as the module study, gives a phone a bar right under the view that switches view, fullscreen and settings with 44 px targets and opens the sidebar as a sheet below it, sized so view and sheet share the screen even in landscape, and the canvas carries no measurement box and no buttons.',
+		title: 'One floating sidebar, flat primary controls',
+		rule: 'Every lead demo keeps all its controls in one sidebar, with view, seed, preset and step switch flat at the top and only groups of several parameters and the code in collapsible sections; on a desktop the sidebar floats over the top right of the view on a translucent, blurred surface with square corners and a hairline, scrolls on its own when many sections are open and always offers a button to hide and show it; while the code editor is open it docks beside the view; in fullscreen the view fills the screen and the sidebar floats the same way; on a phone it docks as a sheet under the view; a demo with a quick bar, such as the module study, gives a phone a bar right under the view that switches view, fullscreen and settings with 44 px targets and opens the sidebar as a sheet below it, sized so view and sheet share the screen even in landscape, and the canvas carries no measurement box and no buttons.',
 		reason:
-			'Controls scattered over and around the canvas compete with the drawing and change from chapter to chapter. One frame with the same top bar, view and sidebar everywhere lets each chapter add only its own sections, and the picture stays free of chrome. A heading over a single control takes as much room as the control and repeats its name, so only real groups fold. A phone sheet that floated over the view would hide half of a scene the camera centres on the whole screen, and a sidebar stacked far below the view would push the view off screen while a setting changes.',
-		decided: '2026-12-04',
-		demo: { route: '/architecture/modules', label: 'Open the sidebar or the phone quick bar' }
+			'Controls scattered over and around the canvas compete with the drawing and change from chapter to chapter. One frame with the same top bar, view and sidebar everywhere lets each chapter add only its own sections, and the picture stays free of chrome. A floating panel gives the scene the full width, as in a three.js parameter panel, and the reader can put it away to see the whole picture; code needs a steady column of its own, so it docks. A heading over a single control takes as much room as the control and repeats its name, so only real groups fold. A phone sheet that floated over the view would hide half of a scene the camera centres on the whole screen, and a sidebar stacked far below the view would push the view off screen while a setting changes.',
+		decided: '2026-12-07',
+		demo: { route: '/city', label: 'Hide and show the floating sidebar' }
 	}
 ];
 

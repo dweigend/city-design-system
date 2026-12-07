@@ -262,6 +262,50 @@ journeys('keeps the slim header sticky over interface controls on mobile', async
 	expect(await viewportWidth(page)).toBe(viewport.width);
 });
 
+journeys('floats the desktop sidebar over the view and docks it beside code', async ({ page }) => {
+	const canvas = await openLandscape(page);
+	const hero = page.getByRole('region', { name: 'River valley' });
+	const sidebar = hero.getByRole('complementary', { name: 'River valley controls' });
+	const plan = sidebar.getByRole('radio', { name: 'Plan' });
+	async function boxes() {
+		const view = await canvas.boundingBox();
+		const panel = await sidebar.boundingBox();
+		if (!view || !panel) throw new Error('Expected canvas and sidebar boxes');
+		return { view, panel };
+	}
+	// The view takes the hero's full width; the sidebar floats over its top right.
+	await expect(sidebar).toHaveCSS('position', 'absolute');
+	await expect(sidebar).toHaveCSS('backdrop-filter', /^blur/);
+	await expect(sidebar).toHaveCSS('border-radius', '0px');
+	const heroBox = await hero.boundingBox();
+	let { view, panel } = await boxes();
+	expect(view.width).toBeGreaterThan((heroBox?.width ?? 0) - 4);
+	expect(panel.x).toBeGreaterThan(view.x + view.width / 2);
+	expect(panel.x + panel.width).toBeLessThan(view.x + view.width);
+	expect(panel.y).toBeGreaterThan(view.y);
+	expect(panel.y + panel.height).toBeLessThan(view.y + view.height);
+	await capture(hero, 'landscape-float-1366');
+	// The hide toggle is always there and works from the keyboard, keeping focus on itself.
+	await sidebar.getByRole('button', { name: 'Hide controls' }).focus();
+	await page.keyboard.press('Enter');
+	const show = sidebar.getByRole('button', { name: 'Show controls' });
+	await expect(show).toBeFocused();
+	await expect(plan).toBeHidden();
+	expect((await boxes()).panel.height).toBeLessThan(panel.height / 3);
+	await capture(hero, 'landscape-float-hidden-1366');
+	await page.keyboard.press('Enter');
+	await expect(plan).toBeVisible();
+	// Code docks the sidebar beside the view, and closing it floats the sidebar again.
+	const code = sidebar.getByRole('button', { name: 'Code', exact: true });
+	await code.click();
+	await expect(hero.getByRole('region', { name: 'Preset source' })).toBeVisible();
+	await expect(sidebar).toHaveCSS('position', 'static');
+	({ view, panel } = await boxes());
+	expect(panel.x).toBeGreaterThanOrEqual(view.x + view.width - 1);
+	await code.click();
+	await expect(sidebar).toHaveCSS('position', 'absolute');
+});
+
 journeys('keeps the landscape stage and controls through fullscreen and exit', async ({ page }) => {
 	const canvas = await openLandscape(page);
 	const original = await canvas.elementHandle();

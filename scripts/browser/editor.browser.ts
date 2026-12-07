@@ -26,7 +26,12 @@ journeys('lays out the landscape hero and inspector on mobile', async ({ page })
 	await expect(sidebar.getByRole('button', { name: 'Enter fullscreen' })).toBeInViewport({
 		ratio: 1
 	});
-	// One sidebar holds every control; nothing floats over the canvas.
+	// On a phone the one sidebar docks as a sheet under the view; nothing floats over the canvas.
+	await expect(sidebar).toHaveCSS('position', 'static');
+	const canvasBox = await canvas.boundingBox();
+	const sheetBox = await sidebar.boundingBox();
+	if (!canvasBox || !sheetBox) throw new Error('Expected canvas and sheet boxes');
+	expect(sheetBox.y).toBeGreaterThanOrEqual(canvasBox.y + canvasBox.height - 1);
 	for (const name of ['Plan', 'Iso'])
 		await expect(sidebar.getByRole('radio', { name })).toBeVisible();
 	for (const name of ['Reset view', 'New terrain'])

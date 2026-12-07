@@ -11,6 +11,7 @@
 	import { provideCameraReset } from './camera-reset.svelte';
 	import PresetControl from './PresetControl.svelte';
 	import QuickBar from './QuickBar.svelte';
+	import { codeSection, groupSection, readOpenSections, writeOpenSections } from './sections';
 	import type { DemoSession } from './session.svelte';
 
 	type Props = {
@@ -60,7 +61,6 @@
 		...inspector
 	}: Props = $props();
 
-	const CODE = 'code';
 	let root = $state<HTMLElement>();
 	let fullscreen = $state(false);
 	let supported = $state(false);
@@ -71,7 +71,9 @@
 	// Open sections apart from Code, whose state belongs to the session. Until the reader picks,
 	// the chapter's open sections and the current first group are open.
 	let chosen = $state<string[]>();
-	const inspectorSections = $derived(inspector.groups?.slice(0, 1).map(({ id }) => id) ?? []);
+	const inspectorSections = $derived(
+		inspector.groups?.slice(0, 1).map(({ id }) => groupSection(id)) ?? []
+	);
 	const open = $derived(chosen ?? [...openSections, ...inspectorSections]);
 	const camera = provideCameraReset();
 	const snapshot = $derived(inspector.session?.snapshot);
@@ -93,9 +95,14 @@
 	});
 
 	function setOpen(next: string[]) {
-		chosen = next.filter((id) => id !== CODE);
-		const code = next.includes(CODE);
-		if (code !== snapshot?.codeOpen) inspector.session?.setCodeOpen(code);
+		const { sections, codeOpen } = readOpenSections(next);
+		chosen = sections;
+		if (codeOpen !== snapshot?.codeOpen) inspector.session?.setCodeOpen(codeOpen);
+	}
+
+	function toggleHidden() {
+		hidden = !hidden;
+		if (hidden) settingsOpen = false;
 	}
 
 	async function revealCode() {
@@ -116,7 +123,6 @@
 			shown?.focus({ preventScroll: true });
 		}
 		fullscreen = next;
-		if (!next) hidden = false;
 	}
 
 	async function toggleFullscreen() {
@@ -169,6 +175,7 @@
 	data-quick={quick ? '' : undefined}
 	data-settings-open={settingsOpen || undefined}
 	data-code-open={snapshot?.codeOpen}
+	data-docked={(snapshot?.codeOpen && !hidden) || undefined}
 	data-module-preset={modulePreset || undefined}
 	data-setup-ms={timing?.setupMs.toFixed(2)}
 	data-draw-ms={timing?.drawMs.toFixed(2)}
@@ -184,20 +191,16 @@
 	<Sidebar
 		{label}
 		collapsed={hidden}
-		bind:open={() => (snapshot?.codeOpen ? [...open, CODE] : open), setOpen}
+		bind:open={() => writeOpenSections(open, !!snapshot?.codeOpen), setOpen}
 	>
 		{#snippet actions()}
 			<span class="sidebar-title label">{heroLabel}</span>
-			{#if fullscreen}
-				<IconButton
-					icon={hidden ? 'panel-open' : 'panel-close'}
-					label={hidden ? 'Show controls' : 'Hide controls'}
-					onclick={() => {
-						hidden = !hidden;
-						if (hidden) settingsOpen = false;
-					}}
-				/>
-			{/if}
+			<!-- Over the view the controls can always step aside (UI-6). -->
+			<IconButton
+				icon={hidden ? 'panel-open' : 'panel-close'}
+				label={hidden ? 'Show controls' : 'Hide controls'}
+				onclick={toggleHidden}
+			/>
 			{#if supported}
 				<IconButton
 					bind:ref={fullscreenButton}
@@ -237,11 +240,11 @@
 			{@const { session, groups } = inspector}
 			{@const current = session.snapshot}
 			{#each groups as group (group.id)}
-				<SidebarSection value={group.id} label={group.label}>
+				<SidebarSection value={groupSection(group.id)} label={group.label}>
 					<InspectorControls {group} {portalTo} />
 				</SidebarSection>
 			{/each}
-			<SidebarSection value={CODE} label="Code">
+			<SidebarSection value={codeSection} label="Code">
 				<!-- The editor loads only once the reader opens Code. -->
 				{#if current.codeOpen}
 					<CodeEditor

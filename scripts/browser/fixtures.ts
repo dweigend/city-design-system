@@ -108,8 +108,11 @@ export async function choose(page: Page, control: string, option: string) {
 	await expect(trigger).toHaveText(option);
 }
 
-const unobstructedCanvas = {
-	style: '.demo-shell:fullscreen > .sidebar { visibility: hidden !important; }'
+/** Hides the demo sidebar, which floats over the view on a desktop and in fullscreen, so a canvas
+ * screenshot shows only the scene and not controls that change with the input. Opacity keeps the
+ * focused control focused, which `visibility: hidden` would blur. */
+export const unobstructedCanvas = {
+	style: '.demo-shell > .sidebar { opacity: 0 !important; }'
 };
 
 export async function renderedChange(canvas: Locator, change: () => Promise<void>) {

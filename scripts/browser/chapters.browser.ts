@@ -13,7 +13,8 @@ import {
 	openStage,
 	readyStages,
 	renderedChange,
-	viewportWidth
+	viewportWidth,
+	unobstructedCanvas
 } from './fixtures';
 
 const storyReview = process.env.CITY_STORY_REVIEW === '1';
@@ -361,7 +362,7 @@ journeys('plays and dissects the generative story on one canvas', async ({ page 
 	const handover = hero.getByText(/^Sandbox handover/);
 	await expect(handover).toBeVisible();
 	await expect(hero.locator('.story-date')).toHaveText('2030 Handover');
-	const before = await canvas.screenshot();
+	const before = await canvas.screenshot(unobstructedCanvas);
 
 	const builds = await canvas.getAttribute('data-stage-builds');
 	const drawableBuilds = await canvas.getAttribute('data-stage-drawable-builds');
@@ -387,7 +388,7 @@ journeys('plays and dissects the generative story on one canvas', async ({ page 
 	await expect(slider).toHaveAttribute('aria-valuenow', String(max));
 	await expect(handover).toBeVisible();
 	await expect(hero.locator('.story-date')).toHaveText('2030 Handover');
-	expect((await canvas.screenshot()).equals(before)).toBe(true);
+	expect((await canvas.screenshot(unobstructedCanvas)).equals(before)).toBe(true);
 	await slider.press('Home');
 	await expect(slider).toHaveAttribute('aria-valuenow', '0');
 	await hero.getByRole('button', { name: 'Play', exact: true }).click();
@@ -410,7 +411,7 @@ journeys('plays and dissects the generative story on one canvas', async ({ page 
 	await expect(hero.locator('.story-date')).toHaveText('1955 First settlement');
 	await hero.getByRole('radio', { name: '2030' }).click();
 	await expect(handover).toBeVisible();
-	expect((await canvas.screenshot()).equals(before)).toBe(false);
+	expect((await canvas.screenshot(unobstructedCanvas)).equals(before)).toBe(false);
 	await choose(page, 'Scale', 'Village');
 	await choose(page, 'Scale', 'Metropolis');
 	await choose(page, 'Plan family', 'Hex');
@@ -594,13 +595,15 @@ journeys('restarts the City growth example with its original seed', async ({ pag
 
 	await page.getByRole('button', { name: 'Run growth example' }).click();
 	await expect(status).toContainText('Complete', { timeout: 35_000 });
-	const first = await canvas.screenshot({ animations: 'disabled' });
+	const first = await canvas.screenshot({ ...unobstructedCanvas, animations: 'disabled' });
 
 	await hero.getByRole('button', { name: 'Restart', exact: true }).click();
 	await expect(hero.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 	await expect(status).toContainText('Complete', { timeout: 35_000 });
 	await expect
-		.poll(async () => (await canvas.screenshot({ animations: 'disabled' })).equals(first))
+		.poll(async () =>
+			(await canvas.screenshot({ ...unobstructedCanvas, animations: 'disabled' })).equals(first)
+		)
 		.toBe(true);
 });
 

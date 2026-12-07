@@ -1472,6 +1472,29 @@
 	.sidebar-status > .control-icon-button { --control-size: var(--ctl-c); }
 	.sidebar .control-accordion-panel:has(> .code-editor) { padding: 0; }
 	.sidebar .code-editor { border: 0; }
+	/* Desktop (UI-6): the view takes the full width and the sidebar floats over its top right on the
+	   translucent surface of fullscreen. It docks beside the view while the code editor is open, so
+	   code gets a comfortable width; the module study keeps its docked inspector beside the graph. */
+	@media (width > 720px) {
+		.demo-shell:not(:fullscreen, [data-docked], :has(> .demo-stage > .module-graph-split)) {
+			position: relative;
+			grid-template-columns: minmax(0, 1fr);
+			/* Keeps room for the floating sidebar while a stage has nothing to show. */
+			min-block-size: var(--landscape-frame-height);
+		}
+		.demo-shell:not(:fullscreen, [data-docked], :has(> .demo-stage > .module-graph-split)) > .sidebar {
+			position: absolute;
+			inset-block-start: var(--space-4);
+			inset-inline-end: var(--space-4);
+			inline-size: min(20rem, calc(100% - 2 * var(--space-4)));
+			max-block-size: calc(var(--landscape-frame-height) - 2 * var(--space-4));
+			border-color: var(--line);
+			background: var(--overlay-surface);
+			backdrop-filter: blur(var(--overlay-blur));
+		}
+		.demo-shell:not(:fullscreen, [data-docked], :has(> .demo-stage > .module-graph-split)) > .sidebar :is(.control-accordion-trigger, .control-accordion-panel) { background: transparent; }
+		.demo-shell:not(:fullscreen, [data-docked], :has(> .demo-stage > .module-graph-split)) > .sidebar .control-accordion-trigger:is(:hover, :focus-visible) { background: var(--ink); color: var(--paper); }
+	}
 	/* Fullscreen: the stage fills the screen and the sidebar floats over it. */
 	.demo-shell:fullscreen { display: block; position: relative; overflow: hidden; background: var(--paper); }
 	.demo-shell:fullscreen :is(.demo-stage, .sandbox-stage, .demo-stage .frame) { block-size: 100%; }
