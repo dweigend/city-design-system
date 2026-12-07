@@ -86,14 +86,19 @@ export function createSandboxProjection(site: CitySite, layout: CityGrid, holdin
 	}
 
 	type HouseDetail = Readonly<{ level: SurfaceLevel; budget: number; tone: ModelTone }>;
-	type Drawing = Readonly<{ budget: number; tone: ModelTone; parts: readonly Drawable[] }>;
+	type Drawing = Readonly<{
+		budget: number;
+		tone: ModelTone;
+		parts: readonly Drawable[];
+		useBands?: readonly Drawable[];
+	}>;
 	const houses = new WeakMap<PlacedSandboxHouse, Map<SurfaceLevel, Drawing>>();
 
 	function readHouseDrawing(house: PlacedSandboxHouse, { level, budget, tone }: HouseDetail) {
 		const byLevel = houses.get(house) ?? new Map<SurfaceLevel, Drawing>();
 		houses.set(house, byLevel);
 		const cached = byLevel.get(level);
-		if (cached?.budget === budget && cached.tone === tone) return cached.parts;
+		if (cached?.budget === budget && cached.tone === tone) return cached;
 		const { style, seed, slots } = house.document;
 		const { build } = house;
 		const detail = level === 'near' || level === 'mid' ? level : 'far';
@@ -106,20 +111,18 @@ export function createSandboxProjection(site: CitySite, layout: CityGrid, holdin
 			placement: { translation: offset, radians: -bearing },
 			...(level === 'plain' ? { plainTone: tone } : {})
 		});
-		const drawables = house.programs.size
-			? withHouseUseBands(
-					parts,
-					projectHouseUseBands(
-						build,
-						house.space,
-						({ key }) => house.programs.get(key),
-						toLocal,
-						house.id
-					)
+		const useBands = house.programs.size
+			? projectHouseUseBands(
+					build,
+					house.space,
+					({ key }) => house.programs.get(key),
+					toLocal,
+					house.id
 				)
-			: parts;
-		byLevel.set(level, { budget, tone, parts: drawables });
-		return drawables;
+			: undefined;
+		const drawing = { budget, tone, parts, useBands };
+		byLevel.set(level, drawing);
+		return drawing;
 	}
 
 	return Object.freeze({
@@ -151,16 +154,14 @@ export function createSandboxProjection(site: CitySite, layout: CityGrid, holdin
 			placement: SandboxPlacement,
 			detail: HouseDetail
 		): Drawable[] {
-			const parts = readHouseDrawing(house, detail);
-			return address(
-				paintHouseFinishes(
-					parts,
-					house.id,
-					readHouseFinishOverrides(house, placement.finishOverrides ?? []),
-					detail.level
-				),
-				placement.id
+			const { parts, useBands } = readHouseDrawing(house, detail);
+			const painted = paintHouseFinishes(
+				parts,
+				house.id,
+				readHouseFinishOverrides(house, placement.finishOverrides ?? []),
+				detail.level
 			);
+			return address(useBands ? withHouseUseBands(painted, useBands) : painted, placement.id);
 		},
 		/** Drapes a single contour on displayed ground so it remains visible above plan strokes. */
 		projectHover(parcel: Pick<Parcel, 'outline'>): Drawable {

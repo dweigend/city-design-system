@@ -33,6 +33,7 @@ export function resolveSandboxHouse(
 	neighbors?: readonly HouseNeighborFace[]
 ): SandboxHouseResult {
 	const bodiesByCell = new Map<string, readonly BodyId[]>();
+	const startsByCell = new Map<string, number>();
 	const edit = placement.cellOverrides && editHouseColumns(placement.cellOverrides);
 	const result = placeParcelHouseAsset(
 		placement.assetId,
@@ -42,11 +43,13 @@ export function resolveSandboxHouse(
 		neighbors,
 		{
 			edit(document, space, columns) {
-				for (const [id, { prisms }] of columns)
+				for (const [id, { prisms, fromStorey }] of columns) {
+					startsByCell.set(id, fromStorey);
 					bodiesByCell.set(
 						id,
 						prisms.map(({ id }) => id)
 					);
+				}
 				return edit?.(document, space, columns) ?? document;
 			}
 		}
@@ -56,7 +59,8 @@ export function resolveSandboxHouse(
 	const bodies = new Map(build.geometry.bodies.map((body) => [body.id, body]));
 	const cells = [...bodiesByCell].flatMap(([id, bodyIds]): OccupiedCell[] => {
 		const storeys = Math.max(0, ...bodyIds.map((id) => bodies.get(id)?.stories ?? 0));
-		return storeys > 0 ? [{ id, fromStorey: 0, toStorey: storeys }] : [];
+		const fromStorey = startsByCell.get(id) ?? 0;
+		return storeys > 0 ? [{ id, fromStorey, toStorey: fromStorey + storeys }] : [];
 	});
 	const program = recipe.storeyProgram?.(parcel.id, datumIndex);
 	const programs = new Map<string, StoreyProgram>();

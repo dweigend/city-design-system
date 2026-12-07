@@ -1,6 +1,7 @@
 import earcut from 'earcut';
 import {
 	convexHull,
+	distance,
 	isConvexCounterclockwise,
 	measurePolygon,
 	type Vec2
@@ -8,13 +9,16 @@ import {
 import { readFrontageSegments, readStoreyElevation, type CellSpace } from '../../domain/cell-space';
 import { houseScale, houseStyles } from '../../domain/house-court';
 import { createHouseOccupancy } from '../../domain/massing';
+import { memberSections } from '../../domain/structure';
 import type { HouseDocument, Part, Role } from '../house';
 
 type Prism = Extract<Part, { id: `prism-${number}` }>;
 
 export type HouseColumn = Readonly<{
 	prisms: readonly Prism[];
-	storeys: number;
+	supports: readonly Prism[];
+	fromStorey: number;
+	toStorey: number;
 }>;
 
 function readSitePose(ring: readonly Vec2[], space: CellSpace) {
@@ -50,6 +54,25 @@ function convexPieces(ring: readonly Vec2[]) {
 	return pieces;
 }
 
+function towards([x, y]: Vec2, [u, v]: Vec2, ratio: number): Vec2 {
+	return [x + (u - x) * ratio, y + (v - y) * ratio];
+}
+
+// FORM-13: edge piers give raised prisms real roof seats and leave the middle open.
+function cornerPiers(outline: readonly Vec2[]): readonly (readonly Vec2[])[] {
+	const widthM = memberSections.heavy.widthM;
+	return [0, Math.floor(outline.length / 2)].map((index) => {
+		const corner = outline[index];
+		const next = outline[(index + 1) % outline.length];
+		const previous = outline[(index + outline.length - 1) % outline.length];
+		return [
+			corner,
+			towards(corner, next, Math.min(1 / 2, widthM / distance(corner, next))),
+			towards(corner, previous, Math.min(1 / 2, widthM / distance(corner, previous)))
+		];
+	});
+}
+
 export function prepareHouseColumns(ring: readonly Vec2[], space: CellSpace) {
 	const { site, toLocal, frontage } = readSitePose(ring, space);
 	return {
@@ -70,31 +93,43 @@ export function prepareHouseColumns(ring: readonly Vec2[], space: CellSpace) {
 				{ scale: houseScale(space), fillProfile }
 			);
 			let count = 0;
-			for (const [index, cell] of space.cells.entries()) {
+			const plans = space.cells.map((cell, index) => {
 				const { fromStorey, toStorey, role: cellRole } = occupancy.cells[index];
-				// Ground-bearing prisms keep the fitted cell plan and the planned roof datum.
-				const storeys = toStorey > fromStorey ? toStorey : 0;
-				const role: Role = storeys === 0 ? 'annex' : cellRole === 'wing' ? 'wing' : 'base';
-				const prisms = convexPieces(cell.quad.map(toLocal)).map((outlineM): Prism => ({
+				const role: Role = toStorey <= fromStorey ? 'annex' : cellRole === 'wing' ? 'wing' : 'base';
+				const outlines = convexPieces(cell.quad.map(toLocal));
+				const prisms = outlines.map((outlineM): Prism => ({
 					kind: 'mass',
 					id: `prism-${++count}`,
 					options: { type: 'prism', role, outlineM }
 				}));
-				columns.set(cell.id, { prisms, storeys });
+				return { id: cell.id, fromStorey, toStorey, outlines, prisms };
+			});
+			const parts: Prism[] = [];
+			const bearingParts: Prism[] = [];
+			for (const { id, fromStorey, toStorey, outlines, prisms } of plans) {
+				const bottomZ = readStoreyElevation(space, fromStorey);
+				const elevationM = bottomZ - space.baseZ;
+				const supports =
+					fromStorey > 0
+						? outlines.flatMap(cornerPiers).map((outlineM): Prism => ({
+								kind: 'mass',
+								id: `prism-${++count}`,
+								options: { type: 'prism', role: 'base', outlineM, heightM: elevationM }
+							}))
+						: [];
+				columns.set(id, { prisms, supports, fromStorey, toStorey });
+				const stories = toStorey - fromStorey;
+				if (stories <= 0) continue;
+				const heightM = readStoreyElevation(space, toStorey) - bottomZ;
+				for (const part of prisms)
+					parts.push({ ...part, options: { ...part.options, stories, heightM, elevationM } });
+				bearingParts.push(...supports);
 			}
-			const parts = [...columns.values()].flatMap(({ prisms, storeys }) =>
-				storeys > 0
-					? prisms.map((part) => {
-							const heightM = readStoreyElevation(space, storeys) - space.baseZ;
-							return { ...part, options: { ...part.options, stories: storeys, heightM } };
-						})
-					: []
-			);
 			return {
 				document: {
 					...document,
 					base: 'authored' as const,
-					parts,
+					parts: [...parts, ...bearingParts],
 					addedPartCountsByType: { prism: count }
 				},
 				columns

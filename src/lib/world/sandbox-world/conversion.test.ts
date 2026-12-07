@@ -1,24 +1,17 @@
 import { expect, test } from 'bun:test';
 import { required } from '../../core/invariant';
-import { createHouseCourt, readHousePartRefs } from '../../domain/house-court';
-import { familyNames } from '../../domain/material';
-import { placeableHouse } from './placement.test-fixture';
+import { readStoreyElevation } from '../../domain/cell-space';
+import { legacyWallBands } from './placement.test-fixture';
 
 test('a sandbox/4 save keeps stock, override and redo tail through sandbox/5', () => {
-	const { world, host, edit, placed } = placeableHouse();
-	const document = world.createDocument([edit]);
-	const stock = required(document.readPlacement(host), 'stock house');
-	const oldHouse = createHouseCourt(placed.space, { ...placed.document.inputs, seed: stock.seed });
-	const wall = required(
-		readHousePartRefs(oldHouse, world.world.id).find(({ partId }) =>
-			partId.includes('/envelope/datum/')
-		),
-		'legacy wall address'
-	);
-	const finish = { ref: wall.ref, family: familyNames[1] };
+	const { world, host, edit, placed, document, record: stock, lower, upper } = legacyWallBands();
+	const finishes = [
+		{ ref: lower.ref, family: 'cork', tone: 'pink' },
+		{ ref: upper.ref, family: 'board', tone: 'white' }
+	] as const;
 	const taller = { ...stock.params, height: Number(stock.params.height) + 1 };
 	document.apply([
-		{ kind: 'replace', id: stock.id, params: stock.params, finishOverrides: [finish] }
+		{ kind: 'replace', id: stock.id, params: stock.params, finishOverrides: finishes }
 	]);
 	document.apply([{ kind: 'replace', id: stock.id, params: taller }]);
 	document.undo();
@@ -41,14 +34,22 @@ test('a sandbox/4 save keeps stock, override and redo tail through sandbox/5', (
 		assetId: edit.assetId,
 		seed: stock.seed,
 		params: stock.params,
-		finishOverrides: [finish]
+		finishOverrides: finishes
 	});
-	expect(world.resolveReference(wall.ref, reloaded)).toMatchObject({
-		status: 'resolved',
-		value: { partId: expect.stringMatching(/^bodies\/prism-\d+\//) }
-	});
+	for (const [storey, { ref }] of finishes.entries())
+		expect(world.resolveReference(ref, reloaded)).toMatchObject({
+			status: 'resolved',
+			value: {
+				partId: expect.stringMatching(/^bodies\/prism-\d+\//),
+				band: {
+					datumIndex: placed.space.datumIndex + storey,
+					bottomZ: readStoreyElevation(placed.space, storey),
+					topZ: readStoreyElevation(placed.space, storey + 1)
+				}
+			}
+		});
 	reloaded.redo();
 	const redone = required(reloaded.readPlacement(host), 'redone house');
-	expect(redone).toMatchObject({ id: stock.id, params: taller, finishOverrides: [finish] });
+	expect(redone).toMatchObject({ id: stock.id, params: taller, finishOverrides: finishes });
 	expect(world.resolveHouse(redone)).toMatchObject({ status: 'placed', id: placed.id });
 });
