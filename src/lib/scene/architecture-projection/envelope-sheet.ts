@@ -5,15 +5,15 @@ import {
 	frontage
 } from '../../../config/architecture-study';
 import {
-	createFacadeBands,
-	type createTensionPatch,
-	type TensionPatchSpec
-} from '../../domain/envelope';
+	createBandShell,
+	type createTensileSail,
+	type TensileSailSpec
+} from '../../domain/module-body';
 import { resolveSurfaces, type SurfaceAssignment } from '../surface';
 import { box, studyStock } from './study-parts';
 
 /** Fixed measured canopy grips in meters. */
-export const canopySurvey = canopyGrips satisfies TensionPatchSpec;
+export const canopySurvey = canopyGrips satisfies TensileSailSpec;
 
 const envelopeSurfaces = {
 	'envelope-band': { color: '--model-cream', finish: 'matte' },
@@ -22,8 +22,8 @@ const envelopeSurfaces = {
 } as const satisfies SurfaceAssignment;
 
 /** Draws a canopy patch and its supporting frontage. */
-export function projectEnvelopeStudy(patch: ReturnType<typeof createTensionPatch>) {
-	const bands = createFacadeBands({
+export function projectEnvelopeStudy(patch: ReturnType<typeof createTensileSail>) {
+	const bands = createBandShell({
 		id: 'frontage',
 		grips: frontage,
 		bandCount: defaults.canopyBandCount,

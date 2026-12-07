@@ -1,4 +1,4 @@
-import { defaults, settings } from '../../../config/envelope';
+import { defaults, settings } from '../../../config/module-body';
 import {
 	crossProduct,
 	displacement,
@@ -11,13 +11,14 @@ import {
 	type Vec3
 } from '../../core/geometry';
 import { createMeshObject, mesh, squareSegment, type MeshShape } from '../../core/mesh';
+import type { PlaceableObject } from '../../core/object';
 import {
 	clipFraction,
 	spanM,
 	validateGrips,
 	validateMeshTriangles,
-	type EnvelopeGrip
-} from './grips';
+	type ShellGrip
+} from './shell-grips';
 
 const midpoint = /* Exact arithmetic: halfway along a parametric edge. */ 0.5;
 const cornerCount = /* Exact arithmetic: one corner per side of a quadrilateral. */ 4;
@@ -29,10 +30,10 @@ const zero = /* Exact arithmetic: zero sag and zero projected triangle area. */ 
 
 type Corners<T> = readonly [T, T, T, T];
 
-export type TensionPatchSpec = Readonly<{
+export type TensileSailSpec = Readonly<{
 	id: string;
-	corners: Corners<EnvelopeGrip>;
-	edgeGrips?: Corners<EnvelopeGrip | undefined>;
+	corners: Corners<ShellGrip>;
+	edgeGrips?: Corners<ShellGrip | undefined>;
 	subdivisions?: number;
 	sagRatio?: number;
 	tensionRatio?: number;
@@ -47,7 +48,7 @@ function normalOf([a, b, c, d]: Corners<Vec3>) {
 function createEdges(
 	points: Corners<Vec3>,
 	normal: Vec3,
-	midpoints?: Corners<EnvelopeGrip | undefined>
+	midpoints?: Corners<ShellGrip | undefined>
 ) {
 	const edges = points.map((from, index) => {
 		const to = points[(index + 1) % points.length];
@@ -112,7 +113,7 @@ function triangulate(points: readonly Vec3[], stride: number, normal: Vec3): Mes
 }
 
 function createCuffs(
-	spec: TensionPatchSpec,
+	spec: TensileSailSpec,
 	edges: ReturnType<typeof createEdges>,
 	sample: (u: number, v: number) => Vec3
 ) {
@@ -171,19 +172,19 @@ function validateRatios(sagRatio: number, tensionRatio: number) {
 
 function collectPatchGrips(
 	id: string,
-	corners: Corners<EnvelopeGrip>,
-	edgeGrips?: Corners<EnvelopeGrip | undefined>
-): EnvelopeGrip[] {
+	corners: Corners<ShellGrip>,
+	edgeGrips?: Corners<ShellGrip | undefined>
+): ShellGrip[] {
 	if (corners.length !== cornerCount || (edgeGrips && edgeGrips.length !== cornerCount))
 		throw new RangeError('Expected four cyclic corners and at most one grip per edge');
-	const grips: EnvelopeGrip[] = [...corners];
+	const grips: ShellGrip[] = [...corners];
 	for (const grip of edgeGrips ?? []) if (grip !== undefined) grips.push(grip);
 	validateGrips(id, grips, cornerCount);
 	return grips;
 }
 
 /** Spans a convex four-grip survey. Optional edge grips run from each corner to the next. */
-export function createTensionPatch(spec: TensionPatchSpec) {
+export function createTensileSail(spec: TensileSailSpec): PlaceableObject {
 	const {
 		id,
 		corners,

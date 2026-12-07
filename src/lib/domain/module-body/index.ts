@@ -250,3 +250,44 @@ export {
 	/** Water storage volume and supply interfaces of a module. */
 	type WaterStorage
 } from './infrastructure';
+
+export {
+	/** Reads body patches or exposed sink faces with their slots and provenance. */
+	readBodyFaces,
+	/** Reads exposed shell pieces with ordered cuts and collar openings. */
+	readShellFaces,
+	/** Reads ordered loft caps and sides with their encoded addresses. */
+	readLoftFaces,
+	/** Reads the world-space loops and face keys of a physical attachment. */
+	readAttachmentFaces,
+	/** Resolved planar surface with world loops, provenance and a caller-specific slot. */
+	type BodyFace,
+	/** Geometric or structural role of a resolved body face. */
+	type BodyFaceRole
+} from './body-faces';
+
+export {
+	/** Spans ordered frontage bays at each course, with a cuff at each end. */
+	createBandShell,
+	/** Surveyed frontage grips and course dimensions in meters. */
+	type BandShellSpec
+} from './shell-bands';
+
+export {
+	/** Spans the four cyclic grips of a tensile sail. */
+	createTensileSail,
+	/** Cyclic corner grips, optional edge grips and normalized membrane settings. */
+	type TensileSailSpec
+} from './shell-tensile-sail';
+
+export type {
+	/** A surveyed attachment address and its XYZ position in meters. */
+	ShellGrip
+} from './shell-grips';
+
+export {
+	/** Builds a band shell or tensile sail from its explicit survey. */
+	buildSurveyedShell,
+	/** Survey and type discriminator for a band shell or tensile sail. */
+	type SurveyedShellSpec
+} from './shell-survey';

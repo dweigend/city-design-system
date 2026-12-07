@@ -12,6 +12,7 @@ import type { ResolvedSpanSupport } from './span-supports';
 import type { GraphNode } from '../../core/dataflow';
 import type { Vec3 } from '../../core/geometry';
 import type {
+	BodyFace,
 	BodyFaceRef,
 	BodyFrameParameters,
 	BodyInsertParameters,
@@ -59,19 +60,7 @@ export type BodyExtensionNode = Extract<
 >;
 
 /** One measured planar surface in world metres with ordered outer and hole loops. */
-export type TaggedBodyFace = Readonly<{
-	id: BodyFaceRef;
-	slot: ArchitectureSlot;
-	role: 'exterior' | 'pocket' | 'reveal' | 'joint' | 'collar' | 'shell' | 'span' | 'support';
-	parent: string;
-	frame: string;
-	source: BodyFaceRef;
-	opening: string | null;
-	/** Authored operation that produced a pocket face or exterior remnant. */
-	cut?: string;
-	outerM: readonly Vec3[];
-	holesM: readonly (readonly Vec3[])[];
-}>;
+export type TaggedBodyFace = BodyFace<ArchitectureSlot>;
 
 /** Measurement references for one resolved sink, before subtracting its guest. */
 export type BodySinkEvidence = Readonly<{

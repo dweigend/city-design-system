@@ -1,13 +1,13 @@
-import { defaults } from '../../../config/envelope';
+import { defaults } from '../../../config/module-body';
 import { crossProduct, displacement, isFiniteVector, length, type Vec3 } from '../../core/geometry';
 import type { MeshShape } from '../../core/mesh';
 
-export type EnvelopeGrip = Readonly<{ id: string; position: Vec3 }>;
+export type ShellGrip = Readonly<{ id: string; position: Vec3 }>;
 
 const coordinateStride = /* Exact arithmetic: XYZ coordinates per mesh vertex. */ 3;
 const zeroArea = /* Exact arithmetic: zero cross-product magnitude marks a collapsed triangle. */ 0;
 
-export function validateGrips(id: string, grips: readonly EnvelopeGrip[], minimum: number) {
+export function validateGrips(id: string, grips: readonly ShellGrip[], minimum: number) {
 	if (typeof id !== 'string' || !id.trim() || grips.length < minimum)
 		throw new RangeError('Envelope requires an address and enough surveyed grips');
 	const names = new Set<string>();

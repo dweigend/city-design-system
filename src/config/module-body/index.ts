@@ -3,7 +3,7 @@ import { frameSettings } from './frames';
 import { pierceSettings } from './pierce';
 import { placementSettings } from './placement';
 import { physicalSettings } from './physical';
-import { shellSettings } from './shell';
+import { shellSettings, surveyedShellSettings } from './shell';
 
 /** Module body inset and port orientation. */
 const bodySettings = defineSettings({
@@ -103,6 +103,7 @@ export const settings = joinSettings(
 	frameSettings,
 	shellSettings,
 	pierceSettings,
-	physicalSettings
+	physicalSettings,
+	surveyedShellSettings
 );
 export const defaults = settingValues(settings);

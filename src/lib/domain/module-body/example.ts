@@ -1,6 +1,14 @@
 import type { Vec3 } from '../../core/geometry';
 import type { AddressCell, FacePatch } from '../address-space';
-import { moduleOccupancy, readModuleBodies, type ModuleSite } from './index';
+import {
+	buildSurveyedShell,
+	moduleOccupancy,
+	readBodyFaces,
+	readModuleBodies,
+	type BodyFace,
+	type ModuleSite,
+	type TensileSailSpec
+} from './index';
 
 function box(
 	id: string,
@@ -83,4 +91,48 @@ export function example() {
 		])
 	);
 	return readModuleBodies(site, layout.occupancy);
+}
+
+/** Reads the resolved boundary loops of the fixed occupied module. */
+export function bodyFacesExample(): BodyFace<'module' | 'pocket'>[] {
+	return example().flatMap((body) =>
+		readBodyFaces(body, { frame: 'world', slot: 'module', pocketSlot: 'pocket' })
+	);
+}
+
+/** Four canopy corners with surveyed grips on two opposite edges. */
+export const canopySurvey = {
+	id: 'canopy',
+	corners: [
+		{ id: 'south-west', position: [-10, -4, 10] },
+		{ id: 'south-east', position: [10, -4, 6] },
+		{ id: 'north-east', position: [10, 4, 10] },
+		{ id: 'north-west', position: [-10, 4, 6] }
+	],
+	edgeGrips: [
+		{ id: 'south-edge', position: [0, -4, 6.4] },
+		undefined,
+		{ id: 'north-edge', position: [0, 4, 6.4] },
+		undefined
+	]
+} as const satisfies TensileSailSpec;
+
+/** Spans three bays across a return and four noncoplanar canopy corners. */
+export function surveyedShellExample() {
+	return {
+		bands: buildSurveyedShell({
+			type: 'band',
+			id: 'frontage',
+			grips: [
+				{ id: 'west', position: [-10, -4, 2.5] },
+				{ id: 'south', position: [-3, -4, 2.5] },
+				{ id: 'east', position: [4, -4, 2.5] },
+				{ id: 'return', position: [10, -3, 2.5] }
+			],
+			bandCount: 3,
+			bandHeightM: 0.58,
+			pitchM: 1.25
+		}),
+		patch: buildSurveyedShell({ ...canopySurvey, type: 'tensile-sail' })
+	};
 }

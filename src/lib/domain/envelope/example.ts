@@ -1,6 +1,6 @@
 import { createFacadeBands, createTensionPatch, type TensionPatchSpec } from './index';
 
-/** Fixed frontage and canopy survey, shared by the envelope contract and chapter. */
+/** Fixed canopy survey for the HE6 compatibility example. */
 export const canopySurvey = {
 	id: 'canopy',
 	corners: [

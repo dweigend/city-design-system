@@ -1,19 +1,44 @@
-import { readSinkSolids, type SinkSolid } from '../../domain/module-body';
+import {
+	readAttachmentFaces,
+	readBodyFaces,
+	readLoftFaces,
+	readShellFaces,
+	readSinkSolids,
+	worldBodyFrame,
+	type SinkSolid
+} from '../../domain/module-body';
 import type { ArchitectureSlot } from './slots';
 import type { BodyModelGeometry } from './body-model';
 import type { BodyState } from './body-state';
 import { readSupportLink, type ResolvedSpanSupport } from './span-supports';
 import { readBodyMaterials } from './body-materials';
 import { readShellSolids } from './shell-state';
-import {
-	bodySlot,
-	guestSlot,
-	pocketSlot,
-	readShellFaces,
-	readTaggedFaces,
-	tagAttachment,
-	tagLoft
-} from './body-faces';
+const bodySlot = 'module' satisfies ArchitectureSlot;
+const guestSlot = 'guest' satisfies ArchitectureSlot;
+const pocketSlot = 'pocket' satisfies ArchitectureSlot;
+
+function readPlacedBodyFaces({
+	bodies,
+	placementFrames,
+	sinkMaterials = [],
+	sinks,
+	pierces,
+	openings
+}: BodyState) {
+	const guests = new Set([...(sinks ?? []), ...(pierces ?? [])].map(({ guest }) => guest));
+	const openingIds = new Set(openings?.map(({ id }) => id));
+	const materialsById = new Map(sinkMaterials.map((material) => [material.id, material]));
+	return bodies.flatMap((body) => {
+		const material = materialsById.get(body.id);
+		const slot = guests.has(body.id) || (body.inserted && body.physical) ? guestSlot : bodySlot;
+		return readBodyFaces(body, {
+			slot,
+			pocketSlot,
+			frame: placementFrames?.get(body.id) ?? worldBodyFrame.frame,
+			...(material && { sink: { material, materials: sinkMaterials, openingIds } })
+		});
+	});
+}
 
 /** Span columns, authored supports and shell legs in that order. */
 export function readAllSupports({ spans, supports, shells }: BodyState) {
@@ -32,9 +57,7 @@ function readPhysicalAttachments({ physicalBearings }: BodyState) {
 		ends: [seat, bearing] as const,
 		contactsM: contacts
 	}));
-	const faces = solids.flatMap(({ body, facesM, faceKeys }) =>
-		facesM.map((outerM, i) => tagAttachment(body, faceKeys[i], 'support', outerM))
-	);
+	const faces = solids.flatMap((solid) => readAttachmentFaces(solid, 'support'));
 	return { solids, links, faces };
 }
 
@@ -59,7 +82,7 @@ function readSpanSolids(
 
 function readGeometrySlots(
 	{ sinks, pierces, sinkMaterials, shells }: BodyState,
-	faces: ReturnType<typeof readTaggedFaces>,
+	faces: ReturnType<typeof readPlacedBodyFaces>,
 	hasSpan: boolean,
 	hasSupport: boolean
 ) {
@@ -78,18 +101,22 @@ function readShellSlots(shells: BodyState['shells']): readonly ArchitectureSlot[
 		: ['shell', 'coping'];
 }
 
-function readAttachmentFaces({ spans = [], supports = [], shells = [] }: BodyState) {
+function readStateAttachmentFaces({ spans = [], supports = [], shells = [] }: BodyState) {
 	return [
-		...readShellFaces(shells),
+		...shells.flatMap(({ geometry }) => readShellFaces(geometry)),
 		...spans.flatMap(({ owner, material, link }) =>
-			material.flatMap((solid, piece) => tagLoft(solid, 'span', owner, `${link.role}/${piece}`))
+			material.flatMap((solid, piece) =>
+				readLoftFaces(solid, 'span', owner, `${link.role}/${piece}`)
+			)
 		),
 		...spans.flatMap(({ owner, supports }) =>
-			supports.flatMap(({ id, material }) => tagLoft(material, 'support', owner, id))
+			supports.flatMap(({ id, material }) => readLoftFaces(material, 'support', owner, id))
 		),
-		...supports.flatMap(({ owner, material }) => tagLoft(material, 'support', owner, 'column')),
+		...supports.flatMap(({ owner, material }) =>
+			readLoftFaces(material, 'support', owner, 'column')
+		),
 		...shells.flatMap(({ owner, legs }) =>
-			legs.flatMap(({ id, material }) => tagLoft(material, 'support', owner, id))
+			legs.flatMap(({ id, material }) => readLoftFaces(material, 'support', owner, id))
 		)
 	];
 }
@@ -144,7 +171,7 @@ export function readGeometry(state: BodyState): BodyModelGeometry {
 	const { cutPorts, openings, datums, spans, physicalBearings, polarFrames } = state;
 	const supports = readAllSupports(state);
 	const spanSolids = (spans ?? []).flatMap(({ material }) => material);
-	const faces = readTaggedFaces(state);
+	const faces = readPlacedBodyFaces(state);
 	const physical = readPhysicalAttachments(state);
 	return {
 		slots: readGeometrySlots(
@@ -153,7 +180,7 @@ export function readGeometry(state: BodyState): BodyModelGeometry {
 			spanSolids.length > 0,
 			supports.length > 0 || physical.solids.length > 0
 		),
-		faces: [...faces, ...physical.faces, ...readAttachmentFaces(state)],
+		faces: [...faces, ...physical.faces, ...readStateAttachmentFaces(state)],
 		ports: readGeometryPorts(state, supports),
 		cutPorts: cutPorts ?? [],
 		...readCutEvidence(state),

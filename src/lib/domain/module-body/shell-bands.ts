@@ -1,4 +1,4 @@
-import { defaults, settings } from '../../../config/envelope';
+import { defaults, settings } from '../../../config/module-body';
 import {
 	interpolation,
 	isSegmentIntersection,
@@ -7,19 +7,19 @@ import {
 	type Vec3
 } from '../../core/geometry';
 import { createMeshObject, mesh, type Mesh } from '../../core/mesh';
-import type { Anchor } from '../../core/object';
+import type { Anchor, PlaceableObject } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import {
 	clipFraction,
 	spanM,
 	validateGrips,
 	validateMeshTriangles,
-	type EnvelopeGrip
-} from './grips';
+	type ShellGrip
+} from './shell-grips';
 
-export type FacadeBandsSpec = Readonly<{
+export type BandShellSpec = Readonly<{
 	id: string;
-	grips: readonly EnvelopeGrip[];
+	grips: readonly ShellGrip[];
 	bandCount?: number;
 	bandHeightM: number;
 	pitchM: number;
@@ -33,9 +33,9 @@ const centerOffset = /* Exact arithmetic: zero vertical thickness leaves the cen
 const ringVertices = /* Exact arithmetic: four profile vertices per ribbon ring. */ 4;
 const xyzStride = /* Exact arithmetic: three coordinates per packed vertex. */ 3;
 const topSides = /* Exact arithmetic: left and right top edges of each ribbon segment. */ [0, 1];
-const { facadeBandDepthM, envelopeClipGrowthM } = defaults;
+const { facadeBandDepthM: bandDepthM, envelopeClipGrowthM: clipGrowthM } = defaults;
 
-function validateFrontage(grips: readonly EnvelopeGrip[]) {
+function validateFrontage(grips: readonly ShellGrip[]) {
 	const points = grips.map(({ position: [x, y] }): Vec2 => [x, y]);
 	const bays = points.slice(1).map(([x, y], i) => {
 		const [a, b] = points[i];
@@ -64,7 +64,7 @@ function validateCourses(bandCount: number, bandHeightM: number, pitchM: number)
 		!Number.isFinite(bandHeightM) ||
 		bandHeightM <= 0 ||
 		!Number.isFinite(pitchM) ||
-		pitchM <= bandHeightM + envelopeClipGrowthM
+		pitchM <= bandHeightM + clipGrowthM
 	)
 		throw new RangeError('Expected positive facade courses with a clear opening between cuffs');
 }
@@ -95,7 +95,7 @@ function appendValidatedRibbon(
 	target.append(shape);
 }
 
-function cuffPaths(grips: readonly EnvelopeGrip[], bays: readonly { span: number }[]) {
+function cuffPaths(grips: readonly ShellGrip[], bays: readonly { span: number }[]) {
 	const fractions = bays.map(({ span }) => clipFraction(span));
 	return grips.map(({ position }, i): readonly Vec3[] => {
 		const before =
@@ -107,7 +107,7 @@ function cuffPaths(grips: readonly EnvelopeGrip[], bays: readonly { span: number
 }
 
 function createAnchors(
-	grips: readonly EnvelopeGrip[],
+	grips: readonly ShellGrip[],
 	bays: readonly { normal: Vec3 }[],
 	bandCount: number,
 	atHeight: (point: Vec3, course: number, thickness: number) => Vec3
@@ -130,13 +130,13 @@ function createAnchors(
 }
 
 /** The grip height is the center of the first course. Fronts face to the right of bay order. */
-export function createFacadeBands({
+export function createBandShell({
 	id,
 	grips,
 	bandCount = defaults.facadeBandCount,
 	bandHeightM,
 	pitchM
-}: FacadeBandsSpec) {
+}: BandShellSpec): PlaceableObject {
 	validateGrips(id, grips, minimumGrips);
 	validateCourses(bandCount, bandHeightM, pitchM);
 
@@ -144,8 +144,8 @@ export function createFacadeBands({
 	const bands = mesh();
 	const clips = mesh();
 	const cuffs = cuffPaths(grips, bays);
-	const clipWidthM = facadeBandDepthM + envelopeClipGrowthM;
-	const clipHeightM = bandHeightM + envelopeClipGrowthM;
+	const clipWidthM = bandDepthM + clipGrowthM;
+	const clipHeightM = bandHeightM + clipGrowthM;
 	const atHeight = ([x, y, z]: Vec3, course: number, thickness: number): Vec3 => [
 		x,
 		y,
@@ -155,7 +155,7 @@ export function createFacadeBands({
 		appendValidatedRibbon(
 			bands,
 			grips.map(({ position }) => atHeight(position, course, bandHeightM)),
-			facadeBandDepthM,
+			bandDepthM,
 			bandHeightM
 		);
 		for (const path of cuffs) {
