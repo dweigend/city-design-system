@@ -1,6 +1,6 @@
 import { defaults } from '../../../config/house-projection';
 import type { HousePartAddress } from '../../domain/house-court';
-import type { StoreyProgram } from '../../domain/massing';
+import type { StoreyProgram } from '../../domain/cell-space';
 import { readDisplayPresentation } from '../focus';
 import type { Drawable, Surface } from '../surface';
 import { houseLevels } from './levels';

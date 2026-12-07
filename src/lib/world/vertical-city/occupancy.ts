@@ -8,8 +8,7 @@ import {
 	readPortPoint,
 	type PortFrame
 } from '../../core/object';
-import type { FineCell } from '../../domain/cell-space';
-import { readEntranceSide } from '../../domain/massing';
+import { readEntranceSide, type FineCell } from '../../domain/cell-space';
 import { accessDeckThicknessM, type MovementNode } from '../../domain/movement-network';
 import type { PlacedParcelHouse } from '../house-site';
 import { contains, rectangle } from './polygon';

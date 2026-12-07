@@ -4,26 +4,25 @@ import { Random } from '../../core/random';
 import {
 	cellCenter,
 	fineCellWidth,
+	hasCourtAccess,
+	hasFrontage,
+	measureFrontageDistance,
+	readBoundaryDepth,
+	readCellComponents,
+	readCellHops,
+	readEntranceSide,
+	readFrontageSegments,
 	readStoreyElevation,
 	readStoreyKey,
 	type CellSpace,
-	type FineCell
+	type FineCell,
+	type StoreyProgram
 } from '../cell-space';
-import {
-	boundaryDepth,
-	components,
-	frontageCentre,
-	frontageDistance,
-	frontageSegments,
-	fronting,
-	hops,
-	readEntranceMidpoint,
-	readEntranceSide
-} from './graph';
+import { frontageCentre, readEntranceMidpoint } from './graph';
 import { defaults } from '../../../config/massing';
 import { houseInputSchema } from './inputs';
 import { cellRoles, type CellRole } from './roles';
-import { hasCourtAccess, type HouseScale } from './scale';
+import type { HouseScale } from './scale';
 
 const occupancyDatum = new WeakMap<
 	HouseOccupancy,
@@ -67,12 +66,6 @@ export type HouseSite = Readonly<{
 	/** Uses the full storey window and footprint reach for city stock. */
 	fillProfile?: boolean;
 	storeyProgram?: (datumIndex: number, cellId: string) => StoreyProgram | undefined;
-}>;
-
-/** Construction phases and uses assigned to an occupied piece of the datum stack. */
-export type StoreyProgram = Readonly<{
-	phase: 'retained' | 'addition';
-	use: 'public' | 'workshop' | 'office' | 'housing' | 'city-farm' | 'greenhouse';
 }>;
 
 /** One occupied storey with an explicit use and construction phase. */
@@ -171,12 +164,12 @@ function raise(plan: Plan, random: Random, rule: HouseOccupancyTendencies) {
 
 /** The frontage cell nearest the frontage centre, the front door of a house without its own court. */
 function frontDoor(space: CellSpace, plan: Plan): readonly string[] {
-	const target = frontageCentre(frontageSegments(space));
-	const candidates = space.cells.filter(fronting);
+	const target = frontageCentre(readFrontageSegments(space));
+	const candidates = space.cells.filter(hasFrontage);
 	const built = candidates.filter(({ id }) => (plan.get(id)?.storeys ?? 0) > 0);
 	const reachable =
 		space.houseRules?.requireConnectedEntrance && !built.length
-			? hops(
+			? readCellHops(
 					space,
 					[...plan].filter(([, cell]) => cell.storeys > 0).map(([id]) => id)
 				)
@@ -191,13 +184,13 @@ function frontDoor(space: CellSpace, plan: Plan): readonly string[] {
 
 function entrancePath(space: CellSpace, court: readonly string[]): readonly string[] {
 	if (!court.length) return [];
-	const fromCourt = hops(space, court);
-	const target = frontageCentre(frontageSegments(space));
+	const fromCourt = readCellHops(space, court);
+	const target = frontageCentre(readFrontageSegments(space));
 	const rank = (cell: FineCell) => [
 		fromCourt.get(cell.id) ?? Infinity,
 		distance(cellCenter(cell), target)
 	];
-	const [start] = space.cells.filter(fronting).sort((a, b) => {
+	const [start] = space.cells.filter(hasFrontage).sort((a, b) => {
 		const [ha, da] = rank(a);
 		const [hb, db] = rank(b);
 		return ha - hb || da - db || (a.id < b.id ? -1 : 1);
@@ -240,7 +233,10 @@ function carve(plan: Plan, path: readonly string[]) {
 
 function buildFailure(space: CellSpace, entry: string | undefined, built: string[], rise: number) {
 	if (!built.length) return 'no-built-cells';
-	if (!entry || (space.houseRules?.requireConnectedEntrance && !hops(space, built).has(entry)))
+	if (
+		!entry ||
+		(space.houseRules?.requireConnectedEntrance && !readCellHops(space, built).has(entry))
+	)
 		return 'no-frontage-route';
 	if (rise < -entranceStepRiseM) return 'entrance-below-lane';
 }
@@ -334,19 +330,21 @@ export function createHouseOccupancy(
 ): HouseOccupancy {
 	const random = Random.create({ seed: inputs.seed });
 	const { height, width, complexity } = resolveParams(houseInputSchema, shapeInputs(inputs));
-	const segments = frontageSegments(space);
+	const segments = readFrontageSegments(space);
 	if (!segments.length) throw new RangeError('A house needs at least one frontage side');
 	const scale = site.scale ?? 'regular';
 	const courtAccess = hasCourtAccess(space);
 	const ownCourt = !courtAccess && (scale !== 'large' || largeCourt);
-	const depth = boundaryDepth(space);
+	const depth = readBoundaryDepth(space);
 	const deepest = Math.max(...depth.values());
 	const courtIds = new Set(
 		space.cells
 			.filter(({ id }) => ownCourt && deepest > 0 && depth.get(id) === deepest)
 			.map(({ id }) => id)
 	);
-	const distances = new Map(space.cells.map((cell) => [cell.id, frontageDistance(cell, segments)]));
+	const distances = new Map(
+		space.cells.map((cell) => [cell.id, measureFrontageDistance(cell, segments)])
+	);
 	const farthest = Math.max(...distances.values());
 	const reach = site.fillProfile || scale === 'large' ? Infinity : width;
 	const roofRoom = largeRoofHasFigure ? 1 : 0;
@@ -367,14 +365,14 @@ export function createHouseOccupancy(
 				storeys: /* Exact arithmetic: open court has no built stories. */ 0
 			});
 		else if (
-			(!fronting(cell) && span > reach) ||
+			(!hasFrontage(cell) && span > reach) ||
 			(minimumWidthM > 0 && fineCellWidth(cell) < minimumWidthM)
 		)
 			plan.set(cell.id, {
 				role: 'garden',
 				storeys: /* Exact arithmetic: open garden has no built stories. */ 0
 			});
-		else if (((site.fillProfile || scale === 'calm') && fronting(cell)) || scale === 'large')
+		else if (((site.fillProfile || scale === 'calm') && hasFrontage(cell)) || scale === 'large')
 			plan.set(cell.id, { role: 'wing', storeys: front });
 		else {
 			const faceCourt = cell.sides.some(
@@ -390,7 +388,7 @@ export function createHouseOccupancy(
 			});
 		}
 	}
-	const courts = components(space, courtIds);
+	const courts = readCellComponents(space, courtIds);
 	const paths = courts.map((court) => entrancePath(space, court)).filter((path) => path.length);
 	const entrances = paths.length ? paths : [frontDoor(space, plan)];
 	const entry = readEntranceSide(space, entrances);

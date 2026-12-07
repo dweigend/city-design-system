@@ -1,10 +1,10 @@
-import { defaults } from '../../../config/house-site';
+import { cityParkConfig } from '../../../config/city-site';
 import type { AddressedParcel, ParcelPlan } from '../../domain/parcels';
 import { Random } from '../../core/random';
 import type { Vec2 } from '../../core/geometry';
-import type { CitySite } from '../city-site';
+import type { CitySite } from './types';
 
-export const { minimumPlantingAreaM2 } = defaults;
+export const { minimumPlantingAreaM2 } = cityParkConfig;
 
 /** Reserves existing private holdings for parks and shore greenery without editing the plan. */
 export function readCityParkMask(
@@ -12,8 +12,13 @@ export function readCityParkMask(
 	site: CitySite,
 	seed: number,
 	excludedBlockIds?: ReadonlySet<string>
-) {
-	const { shoreReachM, shoreParkLimit, parksPerDistrict } = defaults;
+): {
+	parkParcels: AddressedParcel[];
+	shoreParcels: AddressedParcel[];
+	greenBlocks: number;
+	parcelsByBlock: Map<string, AddressedParcel[]>;
+} {
+	const { shoreReachM, shoreParkLimit, parksPerDistrict } = cityParkConfig;
 	const parcelsByBlock = Map.groupBy(holdings.parcels, ({ blockId }) => blockId);
 	const portals = new Map(holdings.portals.map((portal) => [portal.id, portal]));
 	const random = Random.create({ seed }).derive('town-parks');
@@ -36,6 +41,11 @@ export function readCityParkMask(
 		// Exact arithmetic: evaluate the frontage midpoint as well as its ends.
 		const midpoint: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 		const samples = [a, midpoint, b].map(([x, y]) => site.sampleGround(x, y));
+		for (const { waterClearance } of samples) {
+			if (!Number.isFinite(waterClearance)) {
+				throw new RangeError('Sampled water clearance must be finite');
+			}
+		}
 		const clearance = Math.min(...samples.map(({ waterClearance }) => waterClearance));
 		return nearShore.has(portal.laneId) || clearance <= shoreReachM ? [{ parcel, clearance }] : [];
 	});

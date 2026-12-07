@@ -1,9 +1,9 @@
 import type { Part, Shape } from '../../core/object';
 import { encodeKey, type Ref } from '../../core/ref';
-import { readStoreyKey, type CellSpace } from '../cell-space';
+import { readStoreyKey, type CellSpace, type StoreyProgram } from '../cell-space';
 import { boxMesh, faceMesh, type Box } from './boxes';
 import type { Vec3 } from '../../core/geometry';
-import type { HouseOccupancy, StoreyProgram } from '../massing';
+import type { HouseOccupancy } from '../massing';
 
 export type StoreyRun = readonly [cellId: string, fromStorey: number, toStorey: number];
 export type HousePart = Part &

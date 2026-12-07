@@ -5,10 +5,9 @@ frontage side. Edges below the cell-space minimum collapse and the public court
 boundary supplies court tags. The parcel ID derives the house seed from the input seed.
 
 The common bay levels of the block members bound the house. When given a terrain sampler,
-the cell space samples inside the parcel for its floor and plinth and at the selected entrance
-for its lane elevation. `createParcelSpace` exposes that terrain-clipped fine-cell and storey
-space before house occupancy validation, while `createParcelHouse` returns a reason when a
-parcel has no room for a house and access.
+`createParcelSpace` from [city-site](../city-site/CONTRACT.md) samples the parcel for its floor
+and plinth. House placement samples the lane elevation at the selected entrance.
+`createParcelHouse` returns a reason when a parcel has no room for a house and access.
 
 The Town study selects two adjacent perimeter blocks and a merged hall from the default plan.
 Each block's placement opts into area-based scale and supplies coincident boundary walls
@@ -21,18 +20,6 @@ A window with zero full bands leaves the holding vacant and retains its portal. 
 persisted parcel houses retain the terrain-based floor datum for their original geometry.
 City and Town use the same park and shore policy over the existing plan. Its selections
 exclude stock while retaining parcel outlines, identities and frontage addresses.
-
-## Fine cells in a coarse bay
-
-Pass a lattice, bay ID and world scope to `readFineCells`. The resolver uses the lattice datum
-and the storey heights in the supplied recipe. Each result carries a GRID-1 corner quad, a
-storey ref, a fine-cell ref and six outward-wound faces in world meters. Neighbors use the same
-face key and corner positions with opposite winding. The datum index stays in the ref when
-storey heights change within a band.
-
-The resolver checks the triangulated floor and ceiling over each quad. It emits a whole storey
-prism when the combined model fill covers it, including any wedges addressed to neighboring
-bays. The example reads the shared side of two adjacent bays with mixed-height storeys.
 
 ## Stock frames
 

@@ -1,6 +1,5 @@
 import { defaults } from '../../../config/massing';
-import type { CellSpace } from '../cell-space';
-import { hops, onParcelEdge } from './graph';
+import { isParcelEdge, readCellHops, type CellSpace } from '../cell-space';
 import { columnsOf, removeSlice, snapshot, supports, type Columns, type Massing } from './massing';
 
 /** Setback on the cell graph. Depth is in side hops per step, with zero disabling the cut. */
@@ -28,9 +27,9 @@ export function createSetbackMassing(
 	const columns = columnsOf(space, massing);
 	if (depth === 0 || startStorey >= space.storeyCount) return massing;
 	const edgeCells = space.cells.filter(({ sides }) =>
-		sides.some((side) => onParcelEdge(side) && (edge === 'perimeter' || side.frontage))
+		sides.some((side) => isParcelEdge(side) && (edge === 'perimeter' || side.frontage))
 	);
-	const distance = hops(
+	const distance = readCellHops(
 		space,
 		edgeCells.map(({ id }) => id)
 	);

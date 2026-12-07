@@ -5,7 +5,7 @@ import { Random } from '../../core/random';
 import { required } from '../../core/invariant';
 import type { Vec3 } from '../../core/geometry';
 import type { Part } from '../../core/object';
-import type { StoreyProgram } from '../../domain/massing';
+import type { StoreyProgram } from '../../domain/cell-space';
 import { createCitySite, riverCityRecipe, type CitySite } from '../city-site';
 import { createStoryReach } from './reach';
 

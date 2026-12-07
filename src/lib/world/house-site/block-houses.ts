@@ -1,4 +1,3 @@
-import { defaults } from '../../../config/house-site';
 import type { Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import {
@@ -9,22 +8,9 @@ import {
 } from '../../domain/house-court';
 import type { HouseInputs } from '../../domain/massing';
 import type { ParcelBlock } from '../../domain/parcels';
+import { readParcelEdgeContact } from '../city-site';
 import { createParcelHouse, type PlacedParcelHouse } from './parcel';
 import type { createTownHouseStudy } from './parcel-town';
-
-const { contactToleranceM } = defaults;
-
-function onEdge([x, y]: Vec2, [ax, ay]: Vec2, [bx, by]: Vec2) {
-	const [dx, dy] = [bx - ax, by - ay];
-	const length = Math.hypot(dx, dy);
-	const across = ((x - ax) * dy - (y - ay) * dx) / length;
-	const along = ((x - ax) * dx + (y - ay) * dy) / length;
-	return (
-		Math.abs(across) <= contactToleranceM &&
-		along >= -contactToleranceM &&
-		along <= length + contactToleranceM
-	);
-}
 
 function boundaryWall(face: HouseFace, outline: readonly Vec2[]): AdjoiningWall[] {
 	if (face.place !== 'wall') return [];
@@ -37,7 +23,7 @@ function boundaryWall(face: HouseFace, outline: readonly Vec2[]): AdjoiningWall[
 	const b: Vec2 = [x + dx * width, y + dy * width];
 	const onBoundary = outline.some((start, i) => {
 		const end = outline[(i + 1) % outline.length];
-		return onEdge(a, start, end) && onEdge(b, start, end);
+		return readParcelEdgeContact(a, start, end) && readParcelEdgeContact(b, start, end);
 	});
 	return onBoundary ? [{ a, b, bottom, top: bottom + height }] : [];
 }

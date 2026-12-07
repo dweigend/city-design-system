@@ -2,9 +2,8 @@ import { defaults } from '../../../config/house-site';
 import type { CityColumn } from '../../domain/city-volume';
 import { houseStyles, type HouseStyleName } from '../../domain/house-court';
 import type { ParcelBlock, ParcelPlan } from '../../domain/parcels';
-import { riverCityRecipe, type CityGrid, type CitySite } from '../city-site';
+import { readCityParkMask, riverCityRecipe, type CityGrid, type CitySite } from '../city-site';
 import { placeTownBlockHouses } from './block-houses';
-import { readCityParkMask } from './park-mask';
 import { createCityHouseRecipe } from './town-program';
 import { createTownParcelSites } from './town-sites';
 

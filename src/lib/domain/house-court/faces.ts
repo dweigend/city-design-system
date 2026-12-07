@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../../core/geometry';
-import { readStoreyElevation, type FineCell } from '../cell-space';
+import { readStoreyElevation, type FineCell, type StoreyProgram } from '../cell-space';
 import { side } from './boxes';
 import { builtAt, envelopeRing, programAt, type Context } from './context';
 import type { CellSolid } from './fills';
@@ -7,7 +7,6 @@ import { openingRects, openingStoreys } from './parts';
 import { defaults } from '../../../config/house-court';
 import { exposedWall, type WallRect } from './wall-contact';
 import { hasOpeningFit, readDressFaceFrame } from '../house-dress';
-import type { StoreyProgram } from '../massing';
 import { slicePartId } from './part-refs';
 
 const { faceToleranceM } = defaults;

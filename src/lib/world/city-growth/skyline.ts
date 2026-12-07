@@ -1,7 +1,7 @@
 import { districtLevels, maximumLevelStep } from '../../domain/city-volume';
 import { TerrainGrid } from '../../domain/terrain-grid';
-import { readCityDistricts } from '../city-site';
-import { createParcelStoreySizing, readParcelStoreyWindow } from '../house-site';
+import { createParcelStoreySizing } from '../../domain/cell-space';
+import { readCityDistricts, readParcelStoreyWindow } from '../city-site';
 import { required } from '../../core/invariant';
 import type { GrowthCarrier } from './carrier';
 import type { createStock } from './history';

@@ -8,8 +8,7 @@ import { required } from '../../core/invariant';
 import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import type { AddressedParcel, ParcelPortal } from '../../domain/parcels';
-import type { CityVerticalRecipe } from '../city-site';
-import { readCityStoreyElevation } from '../house-site';
+import { readCityStoreyElevation, type CityVerticalRecipe } from '../city-site';
 import type { CityConstructionEra, CityGrowthBuilding, CityGrowthPart } from './types';
 
 function boundaryDistance(point: Vec2, outline: readonly Vec2[]) {

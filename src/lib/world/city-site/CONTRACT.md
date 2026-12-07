@@ -50,3 +50,27 @@ derives its tier from the planned common vertical stack on the full carrier. The
 contains the complete qualified selection or the failed blocks and their diagnostics.
 `readDimensionedCityHoldings` gives a complete selection its parcel, footprint and lane
 addresses. The default continues to use `readCityParcels` during qualification.
+
+## Parcel space
+
+`readParcelStoreyWindow` intersects the full bays of a parcel's member columns. A level
+override changes the roof of a column while its native levels still set the base.
+`createParcelSpace` subdivides the parcel from its directed frontage and clips the
+storeys to complete bands above the sampled terrain. It returns undefined when no
+complete band fits. `readParcelSpace` also gives the terrain range, placement datum
+and the reason for an empty window.
+
+`readCityParkMask` reserves existing shore and district holdings using the city seed.
+It keeps the addresses and outlines of the underlying parcel plan.
+
+## Fine cells in a coarse bay
+
+Pass a lattice, bay ID and world scope to `readFineCells`. The resolver uses the lattice datum
+and the storey heights in the supplied recipe. Each result carries a GRID-1 corner quad, a
+storey ref, a fine-cell ref and six outward-wound faces in world meters. Neighbors use the same
+face key and corner positions with opposite winding. The datum index stays in the ref when
+storey heights change within a band.
+
+The resolver checks the triangulated floor and ceiling over each quad. It emits a whole storey
+prism when the combined model fill covers it, including any wedges addressed to neighboring
+bays.

@@ -1,6 +1,6 @@
 import type { Vec2, Vec3 } from '../../core/geometry';
 import type { HouseStyleName } from '../../domain/house-court';
-import type { StoreyProgram } from '../../domain/massing';
+import type { StoreyProgram } from '../../domain/cell-space';
 import type { Part, PlaceableObject } from '../../core/object';
 import type { TransitLine, RailStation } from '../../domain/transit-line';
 import type { MovementEdge } from '../../domain/movement-network';

@@ -1,8 +1,7 @@
 import { readWallFrame as side, type DressBox } from '../house-dress';
 import type { Vec3 } from '../../core/geometry';
 import type { Shape } from '../../core/object';
-import type { CellSpace } from '../cell-space';
-import { readEntranceSide } from '../massing';
+import { readEntranceSide, type CellSpace } from '../cell-space';
 
 export type Box = DressBox;
 export { side };

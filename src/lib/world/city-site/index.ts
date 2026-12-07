@@ -22,18 +22,14 @@ export type { PublicCrossing } from './public-crossing';
 import { growthPrefix, prepareCarrier } from './carrier';
 import { citySiteConfig, citySiteDimensions as dimensions } from '../../../config/city-site';
 import type { CityTerrainSampler } from './sampling';
+import type { CityFrame, CitySite, CitySiteOptions } from './types';
 import type { CityCrossing } from './crossings';
 import { qualifyDimensionedPlan } from './dimensioned-plan';
 import { publishDimensionedParcels } from './dimensioned-addresses';
 
 /** Resolves the dimension tier from an unchanging count in the planned common vertical stack. */
 export { readCityParcelTier } from './dimensioned-plan';
-import {
-	resolveCityRecipe,
-	riverCityRecipe,
-	type CityRecipe,
-	type CityRecipeInput
-} from './recipe';
+import { resolveCityRecipe, riverCityRecipe } from './recipe';
 
 /** Builds only the addressed plan and its buildable subset within a caller-supplied metric outline. */
 export { createCityPlan } from './carrier';
@@ -41,6 +37,50 @@ export { createCityPlan } from './carrier';
 export { createLaneReservations } from './lane-policy';
 /** Takes a parcel program through the same city holding rules used during growth. */
 export { createCityParcelPlan } from './parcel-policy';
+
+export type {
+	/** A city site with a default valley or an alternate ground source. */
+	CitySite,
+	/** Caller-supplied terrain revision, swept surface bounds and city recipe. */
+	CitySiteOptions
+} from './types';
+export {
+	/** Minimum area of existing land that takes a planted grove, in square meters. */
+	minimumPlantingAreaM2,
+	/** Reserves park and shore holdings without editing the addressed plan. */
+	readCityParkMask
+} from './park-mask';
+export {
+	/** Reads one boundary elevation of the repeating city storey schedule. */
+	readCityStoreyElevation,
+	/** Reads the common coarse base and roof levels of parcel members. */
+	readParcelStoreyWindow
+} from './vertical';
+export {
+	/** Reads closed fine cells contained in an addressed coarse bay and its model fill. */
+	readFineCells,
+	/** A datum-addressed storey prism and its outward face loops. */
+	type BayFineCell
+} from './fine-cells';
+
+export {
+	/** Creates a private parcel's terrain-clipped fine-cell and storey space. */
+	createParcelSpace,
+	/** Reads a parcel's subdivision and datum or the reason it has no complete band. */
+	readParcelSpace,
+	/** Vertical sizing and plan subdivision for a private parcel. */
+	type ParcelSpaceRecipe,
+	/** Parcel space and terrain, or the reason no complete band fits. */
+	type ParcelSpaceResult,
+	/** Private parcel, directed frontage, member columns, city datum and optional terrain. */
+	type ParcelSpaceSite
+} from './parcel-space';
+export {
+	/** Reads the indices of ring edges whose midpoint touches a boundary polygon. */
+	readParcelContactEdges,
+	/** Reads whether a point lies within the lateral and endpoint tolerances of a parcel edge. */
+	readParcelEdgeContact
+} from './parcel-ground';
 
 /** Maximum sampled height range, in meters, in a buildable city cell. */
 export const maximumCellRiseM = citySiteConfig.maximumCellRiseM;
@@ -135,27 +175,7 @@ function siteParams(citySize?: number, seed?: number) {
 	});
 }
 
-/** Keep the terrain revision getter in sync with mutable samplers, including after undo.
- * Omitting the getter declares that the sampler stays immutable for the life of the site. */
-export type CitySiteOptions = Readonly<{
-	terrainRevision?: () => string | Key;
-	/** Conservative terrain and water elevation bound over a closed swept strip, in meters.
-	 * A zero half-width requests the centerline only. Used by elevated infrastructure on alternate terrain. */
-	readSurfaceUpperM?: (start: Vec2, end: Vec2, halfWidthM: number) => number;
-	recipe?: CityRecipeInput;
-}>;
 type Settings = Partial<ValleySettings> & Readonly<{ seed?: number }> & CitySiteOptions;
-type CityFrame = Readonly<{
-	origin: Vec2;
-	frame: Readonly<{ bearing: number }>;
-	sampleGround: CityTerrainSampler;
-	terrainRevision?: CitySiteOptions['terrainRevision'];
-	readSurfaceUpperM?: CitySiteOptions['readSurfaceUpperM'];
-	recipe?: CityRecipe;
-}>;
-
-/** A city site with a default valley or an alternate ground source. */
-export type CitySite = CityFrame & Readonly<{ valley: Valley | null }>;
 
 /** Creates a site on a generated valley with optional terrain settings. */
 export function createCitySite(

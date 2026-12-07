@@ -21,9 +21,7 @@ export {
 	/** Terrain, corner and scale inputs, with optional programs by datum and cell. */
 	type HouseSite,
 	/** One occupied storey with an explicit use and construction phase. */
-	type HouseStorey,
-	/** Construction phase and use assigned to an occupied piece of the datum stack. */
-	type StoreyProgram
+	type HouseStorey
 } from './occupancy';
 
 export {
@@ -34,14 +32,19 @@ export {
 } from './roles';
 
 export {
-	/** True when a cell side opens onto a shared court beyond the parcel. */
-	hasCourtAccess,
 	/** Area class of a cell space used by the house rule. */
 	type HouseScale
 } from './scale';
 
-/** Reads the first entrance path's cell and its frontage side index, if present. */
-export { readEntranceSide } from './graph';
+// HE6: Remove these compatibility exports after the remaining consumers move to cell-space.
+export {
+	/** Whether a cell side opens onto a shared court beyond the parcel. */
+	hasCourtAccess,
+	/** Reads the first entrance path's cell and its frontage side index, if present. */
+	readEntranceSide,
+	/** Construction phase and use assigned to an addressed storey. */
+	type StoreyProgram
+} from '../cell-space';
 
 export {
 	/** Opens a house occupancy for edits to occupied runs. */

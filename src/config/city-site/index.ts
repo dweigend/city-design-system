@@ -228,6 +228,57 @@ const dimensions = defineSettings({
 	cityWindowWidthPaddingM: setting(370, 'm', 'Extra width around the occupied plan')
 });
 
-export const settings = joinSettings(carrier, dimensions);
+const parks = defineSettings({
+	minimumPlantingAreaM2: {
+		value: 90,
+		unit: 'm²',
+		meaning: 'Smallest existing holding or court to receive a grove',
+		principle: 'CITY-10'
+	},
+	shoreReachM: {
+		value: 38,
+		unit: 'm',
+		meaning: 'Maximum dry bank clearance for the frontage of a riverside park',
+		principle: 'CITY-5'
+	},
+	shoreParkLimit: {
+		value: 12,
+		unit: 'parcels',
+		meaning: 'Maximum number of planted shore blocks, with one parcel per block',
+		rationale: 'Leaves room for open promenades and alternating public uses along the water.'
+	},
+	parksPerDistrict: {
+		value: 1,
+		unit: 'blocks',
+		meaning: 'Number of whole green blocks reserved per district kind',
+		principle: 'CITY-16'
+	}
+});
+
+const parcelSpace = defineSettings({
+	contactToleranceM: {
+		value: 0.001,
+		unit: 'm',
+		meaning:
+			'Largest distance of a parcel edge midpoint from a court or lane boundary that still counts as touching it',
+		bounds: { exclusiveMin: 0 },
+		rationale: 'Parcel and court rings share edges to about 1e-7 m; a millimetre is far above that.'
+	},
+	groundSampleSpacingM: {
+		value: 4,
+		unit: 'm',
+		meaning: 'Maximum sample spacing along the edges of a terrain-contact triangle',
+		bounds: { exclusiveMin: 0 },
+		rationale: 'Samples inside each parcel cell as well as its boundary to seat bases on relief.'
+	}
+});
+
+export const settings = joinSettings(carrier, dimensions, parks, parcelSpace);
 export const citySiteConfig = settingValues(carrier);
 export const citySiteDimensions = settingValues(dimensions);
+
+/** Settings for shore and district park reservations. */
+export const cityParkConfig = settingValues(parks);
+
+/** Terrain sampling and boundary contact settings for parcel spaces. */
+export const cityParcelSpaceConfig = settingValues(parcelSpace);

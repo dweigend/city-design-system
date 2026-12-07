@@ -1,11 +1,11 @@
 import { required } from '../../core/invariant';
 import type { Vec2 } from '../../core/geometry';
 import { createCityLattice, type CityColumn } from '../../domain/city-volume';
+import { readFineCells } from '../city-site';
 import {
 	createParcelHouse,
 	createParcelHouseFrame,
 	createTownHouseStudy,
-	readFineCells,
 	type ParcelHouseSite
 } from './index';
 
@@ -17,6 +17,7 @@ export function example() {
 	return createParcelHouse(site, { height: 14, width: 30, complexity: 0.5, seed: 4 });
 }
 
+// HE6: The parity baseline imports this fixture by its house-site path.
 /** Reads the mixed-height fine cells of two adjacent canonical bays at a fixed datum. */
 export function fineCellsExample() {
 	const corners = [

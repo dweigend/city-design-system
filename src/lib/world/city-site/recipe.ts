@@ -1,3 +1,4 @@
+import type { ParcelStoreySchedule } from '../../domain/cell-space';
 import { distance, type Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { Random } from '../../core/random';
@@ -28,11 +29,7 @@ export type CityVerticalRecipeInput = Readonly<{
 }>;
 
 /** Resolved coarse spacing and storey sizing. An ordered stack repeats from each coarse plane. */
-export type CityVerticalRecipe = Readonly<{ levelHeightM: number; storeysPerLevel: number }> &
-	(
-		| Readonly<{ storeyHeightM: number; storeyHeightsM?: undefined }>
-		| Readonly<{ storeyHeightM?: undefined; storeyHeightsM: readonly number[] }>
-	);
+export type CityVerticalRecipe = ParcelStoreySchedule;
 
 type CityPlanningRecipe = Readonly<{
 	isCrossable: CrossableWater;

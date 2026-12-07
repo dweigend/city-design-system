@@ -1,6 +1,5 @@
 import { Random, uint32Limit } from '../../core/random';
-import { readStoreyKey, type CellSpace } from '../cell-space';
-import { onParcelEdge } from './graph';
+import { isParcelEdge, readStoreyKey, type CellSpace } from '../cell-space';
 import {
 	columnsOf,
 	removeSlice,
@@ -33,7 +32,7 @@ function voidKind(
 	if ([...column.occupied].every((other) => other <= storey)) return 'terrace';
 	const openSides = column.sides.filter((side) =>
 		side.neighbour === null
-			? onParcelEdge(side)
+			? isParcelEdge(side)
 			: !columns.get(side.neighbour)?.occupied.has(storey)
 	);
 	if (openSides.length >= /* Exact arithmetic: a passage needs two openings. */ 2)

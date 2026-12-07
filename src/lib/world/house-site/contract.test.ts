@@ -5,6 +5,7 @@ import {
 	cellAreaM2,
 	cellSubgridCatalog,
 	createCellSpace,
+	createParcelStoreySizing,
 	createStoreyStack,
 	readCellStoreys,
 	readStoreyElevation,
@@ -13,13 +14,11 @@ import {
 import { columnRoof, createCityLattice, levelHeight } from '../../domain/city-volume';
 import { runGravity, createMemberGraph } from '../../domain/structure';
 import { houseFigures, houseStyles } from '../../domain/house-court';
-import { createCityVerticalRecipe } from '../city-site';
+import { createCityVerticalRecipe, createParcelSpace } from '../city-site';
 import { example, parcelFrameExample } from './example';
 import {
 	createParcelHouse,
 	createParcelHouseObject,
-	createParcelSpace,
-	createParcelStoreySizing,
 	createTownHouseStudy,
 	placeTownBlockHouses,
 	readHouseOccupancyLoads

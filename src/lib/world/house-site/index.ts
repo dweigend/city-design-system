@@ -1,19 +1,10 @@
 /** Module: Places houses on addressed city parcels. */
 
 export {
-	/** Reads closed fine cells contained in an addressed coarse bay and its model fill. */
-	readFineCells,
-	/** A datum-addressed storey prism and its outward face loops. */
-	type BayFineCell
-} from './fine-cells';
-
-export {
 	/** Places one seeded house in an addressed private parcel. */
 	createParcelHouse,
 	/** Builds a placed house. */
 	createParcelHouseObject,
-	/** Builds a private parcel's fine-cell and storey space before house occupancy validation. */
-	createParcelSpace,
 	/** Selects vertical sizing and the plan subdivision of a parcel house. */
 	type ParcelHouseRecipe,
 	/** A city parcel's occupied house or named reason why it remains garden. */
@@ -60,19 +51,25 @@ export {
 	type HouseLoadBlock
 } from './occupancy-loads';
 
-/** Reads the park and shore policy overlay over addressed holdings. */
-export { readCityParkMask } from './park-mask';
+// HE6: Remove these compatibility exports after the remaining consumers move to city-site and cell-space.
 export {
-	/** Intersects the common bay and sampled terrain with complete bands on the city datum. */
-	createParcelStoreySizing,
+	/** Creates a private parcel's terrain-clipped fine-cell and storey space. */
+	createParcelSpace,
+	/** Minimum area of existing land that takes a planted grove, in square meters. */
+	minimumPlantingAreaM2,
+	/** Reads the park and shore policy overlay over addressed holdings. */
+	readCityParkMask,
 	/** Reads the elevation of one boundary of the repeating city storey schedule. */
-	readCityStoreyElevation
-} from './vertical';
-/** Reads the common coarse base and roof levels of parcel members. */
-export { readParcelStoreyWindow } from './base';
-
-/** Minimum area of existing land that takes a planted grove, in square meters. */
-export { minimumPlantingAreaM2 } from './park-mask';
+	readCityStoreyElevation,
+	/** Reads closed fine cells contained in an addressed coarse bay and its model fill. */
+	readFineCells,
+	/** Reads the common coarse base and roof levels of parcel members. */
+	readParcelStoreyWindow,
+	/** A datum-addressed storey prism and its outward face loops. */
+	type BayFineCell
+} from '../city-site';
+/** Intersects the common bay and sampled terrain with complete bands on the coarse datum. */
+export { createParcelStoreySizing } from '../../domain/cell-space';
 
 /** Places urban stock from the layout seed and shared park mask, with blocks cached on demand. */
 export { createCityHouseStock } from './city-stock';

@@ -1,6 +1,6 @@
 /** Module: Splits metric parcels into addressed fine cells. */
 
-import { readVertexMean, type Vec2 } from '../../core/geometry';
+import type { Vec2 } from '../../core/geometry';
 import { createCatalog, type Catalog } from '../../core/catalog';
 import { defaults } from '../../../config/cell-space';
 import { partStrips } from './parts';
@@ -49,6 +49,45 @@ export {
 	/** Stable address of a storey in one fine cell. */
 	readStoreyRef
 } from './storeys';
+
+export {
+	/** Vertex average of a fine cell in plan meters. */
+	cellCenter,
+	/** Whether a cell side opens onto a shared court beyond the parcel. */
+	hasCourtAccess,
+	/** Whether any cell side faces the parcel frontage. */
+	hasFrontage,
+	/** Whether an unmatched side is an outside parcel edge rather than a strip seam. */
+	isParcelEdge,
+	/** Distance from a cell's vertex average to the nearest frontage segment, in meters. */
+	measureFrontageDistance,
+	/** Hop depths from all cells that have a side with no neighbour. */
+	readBoundaryDepth,
+	/** Connected components of the selected cells, in cell and side traversal order. */
+	readCellComponents,
+	/** Breadth-first hop counts across shared cell sides from the given seeds. */
+	readCellHops,
+	/** The first entrance path's first cell and its first frontage side index, if present. */
+	readEntranceSide,
+	/** Frontage sides of all cells in cell and side order, as plan segments in meters. */
+	readFrontageSegments
+} from './graph';
+
+export {
+	/** Clips a repeating schedule to the complete storeys in a coarse bay and above a lower bound. */
+	createParcelStoreySizing,
+	/** A uniform or ordered mixed stack that repeats at each coarse level. */
+	type ParcelStoreySchedule
+} from './parcel-storeys';
+
+export type {
+	/** Construction phase assigned to an addressed storey. */
+	StoreyPhase,
+	/** Construction phase and use assigned to an addressed storey. */
+	StoreyProgram,
+	/** Use assigned to an addressed storey. */
+	StoreyUse
+} from './program';
 
 /** Smallest supported separation of consecutive parcel corners in plan meters. */
 export const minimumParcelEdgeM = defaults.minimumEdgeM;
@@ -196,11 +235,6 @@ export function fineCellWidth(cell: FineCell): number {
 /** Plan area of a fine cell in square meters. */
 export function cellAreaM2(cell: FineCell): number {
 	return doubleArea(cell.quad) / 2;
-}
-
-/** Vertex average of a fine cell in plan meters. */
-export function cellCenter({ quad }: FineCell): Vec2 {
-	return readVertexMean(quad);
 }
 
 /** Options a subgrid may use when laying out a parcel. */

@@ -14,13 +14,25 @@ import {
 	createCityLattice,
 	latticeVariants,
 	readLatticeBay,
+	type CityColumn,
 	type CityLattice,
 	type StructuralColumn
 } from '../../domain/city-volume';
 import { createParcelPlan } from '../../domain/parcels';
 import { dryPlanEdges, TerrainGrid } from '../../domain/terrain-grid';
-import { cityPlanVariants } from '../city-site';
-import { readFineCells, type BayFineCell } from './index';
+import {
+	cityPlanVariants,
+	createCitySite,
+	readCityGrid,
+	readCityParcels,
+	readCityParkMask,
+	readCityStoreyElevation,
+	readFineCells,
+	readParcelEdgeContact,
+	readParcelStoreyWindow,
+	riverCityRecipe,
+	type BayFineCell
+} from './index';
 import { fineCellsExample } from './example';
 
 const recipe = { storeyHeightsM: [2, 3, 2] };
@@ -181,11 +193,13 @@ for (const plan of cityPlanVariants) {
 
 test('the fixed section hook keeps storey keys when the recipe changes metric heights', () => {
 	const { lattice, west, east } = fineCellsExample();
+	const world = 'fine-example';
+	const recipe = { storeyHeightsM: [3, 4] };
 	expect(assertShared(west, east)).toBe(4);
 	const lower = west.filter(({ storey }) => storey.datumIndex === 1);
-	const upper = readFineCells(lattice, 'west/level/1', 'fine-example', { storeyHeightsM: [3, 4] });
+	const upper = readFineCells(lattice, 'west/level/1', world, recipe);
 	expect(assertShared(lower, upper)).toBe(4);
-	const edited = readFineCells(lattice, west[0].bayId, 'fine-example', { storeyHeightsM: [4, 3] });
+	const edited = readFineCells(lattice, west[0].bayId, world, { storeyHeightsM: [4, 3] });
 	expect(edited.map(({ ref }) => ref)).toEqual(west.map(({ ref }) => ref));
 	expect(edited[0].storey.topZ).not.toBe(west[0].storey.topZ);
 });
@@ -269,4 +283,36 @@ test('fills interior upper bands across tetrahedra and pyramids assigned to othe
 			).toBe(true);
 		}
 	}
+});
+
+test('city-site vertical, fine-cell, park-mask and edge-contact boundaries reject NaN and degenerate inputs', () => {
+	expect(() => readCityStoreyElevation(riverCityRecipe, 0, Number.POSITIVE_INFINITY)).toThrow(
+		RangeError
+	);
+	expect(() => readCityStoreyElevation(riverCityRecipe, Number.NaN, 0)).toThrow(RangeError);
+	const { lattice } = fineCellsExample();
+	expect(() => readFineCells({ ...lattice, datumZ: Number.NaN }, 'west/level/0', 'nan')).toThrow(
+		RangeError
+	);
+	expect(() => readParcelEdgeContact([0, 0], [1, 1], [1, 1])).toThrow(RangeError);
+	expect(readParcelStoreyWindow([], 0, 7)).toEqual({ baseLevel: -Infinity, roofLevel: Infinity });
+	const sampleColumn: CityColumn = {
+		...squareColumn([0, 0, 0, 0]),
+		districtId: 'd0',
+		densityRegionId: 'r0',
+		kind: 'block',
+		planScope: 'boundary-check'
+	};
+	expect(() => readParcelStoreyWindow([sampleColumn], 0, 7, () => Number.NaN)).toThrow(RangeError);
+	const site = createCitySite();
+	const layout = readCityGrid(site, 1200, 'organic');
+	const holdings = readCityParcels(site, layout);
+	const brokenSite = {
+		...site,
+		sampleGround: (x: number, y: number) => ({
+			...site.sampleGround(x, y),
+			waterClearance: Number.NaN
+		})
+	};
+	expect(() => readCityParkMask(holdings, brokenSite, 1)).toThrow(RangeError);
 });

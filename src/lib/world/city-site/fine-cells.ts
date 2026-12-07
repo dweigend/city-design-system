@@ -1,10 +1,13 @@
 import type { Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { createWorldReference, encodeKey, type Ref } from '../../core/ref';
-import { createCellSpace, readCellStoreys } from '../../domain/cell-space';
+import {
+	createCellSpace,
+	createParcelStoreySizing,
+	readCellStoreys
+} from '../../domain/cell-space';
 import { readBayFill, readLatticeBay, type CityLattice } from '../../domain/city-volume';
-import { createCityVerticalRecipe, type CityVerticalRecipeInput } from '../city-site';
-import { createParcelStoreySizing } from './vertical';
+import { createCityVerticalRecipe, type CityVerticalRecipeInput } from './recipe';
 
 type Corner = Readonly<{ id: string; position: Vec3 }>;
 type Face = Readonly<{ id: string; corners: readonly Corner[] }>;
@@ -45,6 +48,10 @@ export function readFineCells(
 	recipe?: CityVerticalRecipeInput
 ): readonly BayFineCell[] {
 	const { datumZ, levelHeightM } = lattice;
+	if (!Number.isFinite(datumZ)) throw new RangeError('Lattice datum elevation must be finite');
+	if (!Number.isFinite(levelHeightM) || levelHeightM <= 0) {
+		throw new RangeError('Lattice level height must be positive and finite');
+	}
 	if (recipe?.levelHeightM !== undefined && recipe.levelHeightM !== levelHeightM)
 		throw new RangeError('Fine storeys and coarse bays must use the same level spacing');
 	const vertical = createCityVerticalRecipe({ ...recipe, levelHeightM });

@@ -7,9 +7,12 @@ import {
 	cellSubgridCatalog,
 	createCellSpace,
 	createCellSpaceStoreys,
+	createParcelStoreySizing,
 	createStoreyStack,
 	createSubgridSpace,
+	hasCourtAccess,
 	readCellStoreys,
+	readEntranceSide,
 	readStoreyElevation,
 	readStoreyHeight,
 	readStoreyKey,
@@ -396,4 +399,92 @@ test('Q-05 rejects a self-crossing parcel ring', () => {
 		[4, 0]
 	];
 	expect(() => createCellSpace(parcel('bowtie', bowtie))).toThrow(/simple ring/);
+});
+
+test('clips negative and distant mixed parcel windows on the repeating coarse datum', () => {
+	const schedule = { levelHeightM: 0.75, storeysPerLevel: 3, storeyHeightsM: [0.125, 0.375, 0.25] };
+	for (const baseLevel of [-1_000_000_000, -1, 1_000_000_000]) {
+		const lowerZ = baseLevel * schedule.levelHeightM;
+		const firstBoundary = lowerZ + 0.125;
+		const roofZ = lowerZ + schedule.levelHeightM;
+		expect(
+			createParcelStoreySizing(
+				schedule,
+				0,
+				baseLevel,
+				baseLevel + 1,
+				firstBoundary + Number.EPSILON
+			)
+		).toEqual({
+			status: 'sized',
+			baseZ: firstBoundary,
+			datumIndex: baseLevel * schedule.storeysPerLevel + 1,
+			storeyCount: 2,
+			storeyElevationsM: [firstBoundary, lowerZ + 0.5, roofZ],
+			storeyHeightsM: [0.375, 0.25]
+		});
+		expect(createParcelStoreySizing(schedule, 0, baseLevel, baseLevel + 1, roofZ)).toEqual({
+			status: 'empty',
+			reason: 'no-full-storey',
+			storeyCount: 0,
+			lowerZ: roofZ,
+			upperZ: roofZ
+		});
+	}
+});
+
+test('sizing keeps signed zero and explicit datum anchoring while reusing the plan cells', () => {
+	const original = createCellSpace(fixtures.rectangle, 0);
+	const schedule = { levelHeightM: 7, storeysPerLevel: 2, storeyHeightsM: [3.5, 3.5] };
+	const sizing = createParcelStoreySizing(schedule, -0, -0, 1);
+	expect(sizing.status).toBe('sized');
+	if (sizing.status !== 'sized') throw new Error(sizing.reason);
+	expect(Object.is(sizing.baseZ, -0)).toBe(true);
+	expect(sizing.datumIndex).toBe(0);
+	const resized = createCellSpaceStoreys(original, sizing);
+	expect(resized.cells).toBe(original.cells);
+	expect(original.datumIndex).toBe(0);
+	expect(original.datumAnchored).toBeUndefined();
+	expect(resized.datumAnchored).toBe(true);
+	expect(Object.is(resized.baseZ, -0)).toBe(true);
+	expect(createParcelStoreySizing(schedule, -0, -0, -0)).toEqual({
+		status: 'empty',
+		reason: 'no-full-storey',
+		storeyCount: 0,
+		lowerZ: -0,
+		upperZ: -0
+	});
+});
+
+test('reads only the first entrance cell and its first frontage in side order', () => {
+	const space = createCellSpace(
+		{ ...fixtures.rectangle, frontage: [parcelEdgeId('c0', 'c1'), parcelEdgeId('c3', 'c0')] },
+		0
+	);
+	const cornerCell = space.cells.find(({ corner }) => corner === 'c0');
+	if (!cornerCell) throw new Error('Expected the front corner cell');
+	expect(cornerCell.sides.filter(({ frontage }) => frontage)).toHaveLength(2);
+	expect(readEntranceSide(space, [[cornerCell.id]])).toEqual({
+		cell: cornerCell,
+		index: cornerCell.sides.findIndex(({ frontage }) => frontage)
+	});
+	expect(readEntranceSide(space, [['missing', cornerCell.id], [cornerCell.id]])).toBeUndefined();
+	expect(readEntranceSide(space, [[], [cornerCell.id]])).toBeUndefined();
+});
+
+test('recognizes shared court tags independently of frontage', () => {
+	expect(hasCourtAccess(createCellSpace(fixtures.rectangle, 0))).toBe(false);
+	const courtSpace = createCellSpace(
+		{ ...fixtures.rectangle, frontage: [], courtEdges: [parcelEdgeId('c2', 'c3')] },
+		0
+	);
+	expect(hasCourtAccess(courtSpace)).toBe(true);
+	expect(readEntranceSide(courtSpace, [[courtSpace.cells[0].id]])).toBeUndefined();
+});
+
+test('parcel storey sizing rejects non-finite elevations and fractional levels', () => {
+	const schedule = { levelHeightM: 7, storeysPerLevel: 2, storeyHeightM: 3.5 };
+	expect(() => createParcelStoreySizing(schedule, 0, 0, 1, Number.NaN)).toThrow(RangeError);
+	expect(() => createParcelStoreySizing(schedule, 0, 0, 0.75)).toThrow(RangeError);
+	expect(() => createParcelStoreySizing(schedule, Number.NaN, 0, 1)).toThrow(RangeError);
 });
