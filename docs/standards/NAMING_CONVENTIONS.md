@@ -94,7 +94,7 @@ PascalCase construction owners name the state or lifecycle they encapsulate. `Ra
 - Group independent optional choices in a trailing `Options` object. Factories with several named inputs take one object, as in `TerrainGrid.create({ seed, site, variant, heightAt })`.
 - Use `TypeError` for an input of the wrong shape, `RangeError` for an out-of-range value, and `Error` for a broken invariant. Document an empty result when absence is expected. `clipPolylineToSquare` returns `null` if no positive-length reach survives.
 - Use `id` on the owner and a qualified `Id` name at a reference, as in `planCellId` on a city column. Keep IDs independent of display labels.
-- Document and explicitly export each public name from the flat module's `index.ts`. Keep the implementation, `contract.test.ts`, and fixed-input `example.ts` beside that entry.
+- Document and explicitly export each public name from the flat module's `index.ts`. Keep the implementation and any contract test or catalogue example beside that entry.
 
 Run `bun run check:naming` to check callable exports of core, domain, world, scene and facade entries, including named re-exports.
 

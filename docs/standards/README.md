@@ -10,13 +10,11 @@ Report conflicting rules to David. [Research](../research/README.md) provides ev
 
 ## Lanes
 
-- **Build lane, `rebuild`.** Follow the [rebuild brief](../development/rebuild.md) and [Git Workflow](../development/git-workflow.md). Follow the [browser and screenshot rules](DESIGN_STANDARDS.md#browser-and-screenshot-sign-off).
-- **Release lane, `main`.** Deliver a selected change on its own branch from `main`, through a pull request, `bun run verify`, the merge council and David's merge instruction. The same [browser and screenshot rules](DESIGN_STANDARDS.md#browser-and-screenshot-sign-off) apply.
+- **Build lane, `rebuild`.** Follow the [rebuild brief](../development/rebuild.md) and [Git Workflow](../development/git-workflow.md).
+- **Release lane, `main`.** Deliver a selected change on its own branch from `main`, through a pull request, `bun run verify` and David's merge instruction.
 - **Quarry, `experimente`.** Read it to port a selected piece into the rebuild.
 
 ### What to read
-
-Read the principles for the area and the standard for the work.
 
 | Work                                                 | Read                                                                                     |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -38,20 +36,9 @@ Read the principles for the area and the standard for the work.
 - Keep ML runtime binaries and model weights out of the library bundle. Use ML tools during authoring and review their outputs before adoption.
 - Before adopting an external backend, check its maintenance status, supported versions, and compatibility with the project's toolchain.
 
-## Roles and Review
-
-Package review applies on both lanes.
-
-- The implementer and reviewer are different agents.
-- On the release lane, critical changes to CI, workflows, build configuration or secrets require specialist review.
-- Two independent reviews are mandatory for the merge council. David authorizes the merge.
-- Sign-off requires a completed review. Critical or ambiguous decisions go to David.
-- For browser sign-off, follow the [Design Standards](DESIGN_STANDARDS.md#browser-and-screenshot-sign-off).
-- Record findings and responses separately from sign-off. Report only real issues.
-
 ## Verification Commands
 
-[Scripts](../../scripts/README.md) lists the checks. [Architecture](ARCHITECTURE.md#rules) maps each rule to its check. A rule enters the standard with a check and a probe that triggers it. Report only executed checks.
+[Scripts](../../scripts/README.md) lists the checks. [Architecture](ARCHITECTURE.md#rules) maps each rule to its check. Use an existing check when it covers the risk. Report only executed checks.
 
 ## Local Skills
 

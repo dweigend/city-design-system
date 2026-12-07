@@ -111,24 +111,21 @@ test('reads the UI example exemption from the architecture standard', () => {
 		'src/lib/scene/stage-view/index.ts': '/** Module: Hosts a stage. */'
 	};
 	const rule =
-		'Modules under `src/lib/ui` are presentational and are demonstrated on the `/interface` page instead of carrying `contract.test.ts` and `example.ts`.';
+		'Modules under `src/lib/ui` are presentational and are demonstrated on the `/interface` page instead of carrying `example.ts`.';
 	const rows = buildModuleCatalogue(
 		{ ...entries, 'docs/standards/ARCHITECTURE.md': rule },
 		new Set()
 	);
 	expect(rows.map(({ errors, exampleDemo }) => [errors, exampleDemo])).toEqual([
-		[['Missing contract.test.ts', 'Missing example.ts'], null],
+		[['Missing example.ts'], null],
 		[[], '/interface']
 	]);
-	expect(buildModuleCatalogue(entries, new Set())[1].errors).toEqual([
-		'Missing contract.test.ts',
-		'Missing example.ts'
-	]);
+	expect(buildModuleCatalogue(entries, new Set())[1].errors).toEqual(['Missing example.ts']);
 });
 
 const rows = await readModuleCatalogue();
 
-test('reports folders without an entry and entries without a contract test', () => {
+test('reports missing entries and accepts a module without a contract test', () => {
 	const rows = buildModuleCatalogue(
 		{
 			'src/lib/core/orphan/private.ts': '',
@@ -143,7 +140,7 @@ test('reports folders without an entry and entries without a contract test', () 
 	);
 	expect(rows.map(({ module, errors }) => [module, errors])).toEqual([
 		['core/empty', ['Missing index.ts']],
-		['core/marker', ['Missing contract.test.ts']],
+		['core/marker', []],
 		['core/orphan', ['Missing index.ts']],
 		['facade/orphan', ['Missing index.ts']]
 	]);

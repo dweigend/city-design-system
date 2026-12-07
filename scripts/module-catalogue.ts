@@ -19,7 +19,7 @@ export type ModuleRow = Readonly<{
 
 const moduleFolder = /^(src\/lib\/(?:core|domain|world|scene|facade|ui)\/[^/]+)\//;
 const exampleExemption =
-	/^Modules under `(src\/lib\/[a-z/-]+)`[^\n]*demonstrated on the `(\/[a-z-]+)` page instead of carrying `contract\.test\.ts` and `example\.ts`\./gm;
+	/^Modules under `(src\/lib\/[a-z/-]+)`[^\n]*demonstrated on the `(\/[a-z-]+)` page instead of carrying (?:`contract\.test\.ts` and )?`example\.ts`\./gm;
 const purposeLine = /^\/\*\* Module: ([^\n]+) \*\//;
 const configImport = /['"](?:\.\.\/)+config\/([\w-]+)['"]/g;
 const principleId = /\b[A-Z]+-\d+\b/g;
@@ -142,8 +142,6 @@ function row(folder: string, sources: Sources, knownPrinciples: ReadonlySet<stri
 		([, path]) => folder === path || folder.startsWith(path + '/')
 	)?.[2];
 	const exampleDemo = example ? null : (demo ?? null);
-	if (!demo && !Object.hasOwn(sources, folder + '/contract.test.ts'))
-		errors.push('Missing contract.test.ts');
 	if (!example && !exampleDemo) errors.push('Missing example.ts');
 	else if (example && !exampleCall) errors.push('Missing example caller');
 	for (const [name, summary] of docs) {

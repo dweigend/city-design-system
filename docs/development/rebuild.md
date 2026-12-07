@@ -29,7 +29,7 @@ src/lib/core/          geometry, random, params, object contract
 | 10   | Only the stage creates a renderer, a camera or a frame loop.                                              | ESLint                                             |
 | 11   | Put numeric tunables in the owning capability slice.                                                      | dependency-cruiser, ESLint, `bun run check:config` |
 
-A module is one folder: `index.ts` with documented exports, private sibling files, `contract.test.ts` against the entry, and `example.ts` with fixed inputs. The `/blocks` page renders the generated module catalogue. The [architecture standard](../standards/ARCHITECTURE.md#module-shape) defines the UI demonstration exceptions. `scripts/module-catalogue.test.ts` checks the catalogue and runs each module example. Function names follow the verb table of the sister library (`create`, `add`, `delete`, `take`, `read`, `set`, `select`, `sample`, `advance`, `run`; computed results are nouns).
+A module is one folder: `index.ts` with documented exports, private sibling files and a fixed-input `example.ts` where the catalogue uses it. The `/blocks` page renders the generated module catalogue. The [architecture standard](../standards/ARCHITECTURE.md#module-shape) defines the UI demonstration exceptions. `scripts/module-catalogue.test.ts` checks the catalogue and runs each module example. Function names follow the verb table of the sister library (`create`, `add`, `delete`, `take`, `read`, `set`, `select`, `sample`, `advance`, `run`; computed results are nouns).
 
 ### Configuration
 
@@ -39,12 +39,11 @@ Run `bun run config:catalogue` to list the settings. Frozen observations and acc
 
 ## Working rules
 
-- One package, one builder, one worktree branched from `rebuild`, about 90 minutes.
+- Use the existing checkout. Use separate worktrees only for simultaneous writers with overlapping scope.
 - Packages R00–R07 run one at a time. After R07 at most two run in parallel.
-- A package is done when its checks and [browser sign-off](../standards/DESIGN_STANDARDS.md#browser-and-screenshot-sign-off) pass. When the package delivers a picture, follow DS-73 for final approval. Opus 5.5 writes the leading picture verdict, Sol 6.2 and Argon add a second opinion. Two corrections at most, then the package is rebuilt.
+- Run the checks for the change. For browser flows and visible changes, follow the [Design Standards](../standards/DESIGN_STANDARDS.md#browser-and-screenshot-sign-off).
 - A special case is removed, not carried over. A feature that needs one is left out.
 - Ported code is cut to the module shape above. Compatibility entries, forwarding files, `legacy` names and baselines do not enter the branch. Declared persistence exception (#135): `sandbox-document` writes `sandbox/4` while retaining read-only replay compatibility for `sandbox/3` saves (and `sandbox-world` retains compatible `city-assets/2` and `city-assets/3` restore revisions).
-- A rule enters the standards together with its check and a failing probe.
 - A chapter page shows only real demos. A chapter without a demo has its heading and nothing else.
 
 The [house engine](house-engine.md) replaces house-court and the architecture graph with one house pipeline in milestones HE1–HE6 (#335).
