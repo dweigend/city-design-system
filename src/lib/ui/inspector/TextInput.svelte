@@ -5,7 +5,6 @@
 		value: string;
 		onInput: (value: string) => void;
 	}
-
 	const { label, name, value, onInput }: Props = $props();
 </script>
 

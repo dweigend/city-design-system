@@ -2,212 +2,166 @@ import earcut from 'earcut';
 import { readCreaseGroups, readShapeTriangleCount } from '$lib/core/mesh';
 import { resolveExtrusionProfile } from '$lib/core/object';
 import type { InputSchema } from '$lib/core/params';
-import { invalid, normalizeInput } from './input';
-import {
-	readShape,
-	readTerrain,
-	type Budget,
-	type MeshRegistry,
-	type WireShape
-} from './geometry-codec';
-import {
-	bool,
-	coordinate,
-	list,
-	object,
-	oneOf,
-	optional,
-	point3,
-	readArray,
-	readTag,
-	text,
-	type Reader
-} from './readers';
+import * as geometry from './geometry-codec';
 import type { View } from '$lib/scene/stage';
 import type { Finish, SurfaceRole } from '$lib/scene/surface';
 import type { KpiReading } from '$lib/ui/inspector';
 import { defaults } from '../../config/inspector';
 import type { Frame, FrameDrawable, PresetOutput } from './types';
-
-type WireDrawable = Omit<FrameDrawable, 'shape'> & { shape: WireShape };
-type WireFrame = Omit<Frame, 'drawables' | 'stage'> & { drawables: readonly WireDrawable[] };
+import * as read from './readers';
+const { coordinate: number, optional, oneOf, object, fields } = read;
+type WireDrawable = Omit<FrameDrawable, 'shape'> & { shape: geometry.WireShape };
+type WireFrame = Omit<Frame, 'drawables' | 'stage' | 'timing'> & {
+	drawables: readonly WireDrawable[];
+};
 export { createMeshRegistry } from './geometry-codec';
 export type WireOutput = Exclude<PresetOutput, Frame> | WireFrame;
-
-const color: Reader<`--${string}`> = (value, path) => {
-	if (typeof value !== 'string' || !/^--[a-z][a-z0-9-]*$/.test(value))
-		invalid(path, 'expected a color token');
-	return value as `--${string}`;
-};
-const opacity: Reader<`--alpha-${string}`> = (value, path) => {
-	if (typeof value !== 'string' || !/^--alpha-[a-z0-9-]+$/.test(value))
-		invalid(path, 'expected an opacity token');
-	return value as `--alpha-${string}`;
-};
-
+function token<T extends string>(pattern: RegExp, label: string) {
+	return (value: unknown, path: string) => {
+		if (typeof value !== 'string' || !pattern.test(value))
+			read.invalid(path, `expected a ${label} token`);
+		return value as T;
+	};
+}
+const color = token<`--${string}`>(/^--[a-z][a-z0-9-]*$/, 'color');
+const opacity = token<`--alpha-${string}`>(/^--alpha-[a-z0-9-]+$/, 'opacity');
 const readView = oneOf<View>('iso', 'plan');
 const finish = oneOf<Finish>('matte', 'gloss', 'glass', 'line', 'terrain', 'shadow');
-const surfaceRole = oneOf<SurfaceRole>(
+const roles: readonly SurfaceRole[] = [
 	'body',
 	'structure',
 	'flow',
 	'accent',
 	'diagnostic',
 	'ground'
-);
-
-function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Reader<WireDrawable> {
-	const numbers = list(defaults.codeMaxVertices * 3, coordinate);
-	const index: Reader<number> = (value, path) => {
-		if (typeof value !== 'number') throw new RangeError(`${path}: expected an integer index`);
-		return value;
-	};
+];
+const flag = optional(read.bool);
+const scalar = optional(number);
+const vector = read.list(defaults.codeMaxVertices * 3, number);
+const volumes = ['body', 'roof', 'storeys', 'joints'] as const;
+const blocks = ['block', 'block-roof', 'block-storeys'] as const;
+const bodyRole = oneOf(...volumes, ...blocks, 'contact', 'cast');
+const cityBody = object({
+	kind: oneOf('detached', 'block', 'center'),
+	levels: number,
+	drawn: read.bool,
+	role: bodyRole,
+	shellLayer: optional(oneOf('solid', 'connected')),
+	boxShade: flag
+});
+const stroke = object({
+	color,
+	...fields(number, 'width', 'opacity'),
+	hidden: scalar,
+	recede: scalar
+});
+const vertical = object({ scale: number, pivot: number, offset: scalar });
+const index: read.Reader<number> = (value, path) => {
+	if (typeof value !== 'number') throw new RangeError(`${path}: expected an integer index`);
+	return value;
+};
+function drawableReader(
+	registry: geometry.MeshRegistry | undefined,
+	budget: geometry.Budget
+): read.Reader<WireDrawable> {
 	const readDrawable = object({
-		cityBody: optional(
-			object({
-				kind: oneOf('detached', 'block', 'center'),
-				levels: coordinate,
-				drawn: bool,
-				role: oneOf(
-					'body',
-					'roof',
-					'storeys',
-					'joints',
-					'block',
-					'block-roof',
-					'block-storeys',
-					'contact',
-					'cast'
-				),
-				shellLayer: optional(oneOf('solid', 'connected')),
-				boxShade: optional(bool)
-			})
-		),
-		id: text,
-		shape: (value, path) => readShape(value, path, registry, budget),
+		cityBody: optional(cityBody),
+		id: read.text,
+		shape: (value, path) => geometry.readShape(value, path, budget, registry),
 		color,
 		finish,
-		surfaceRole: optional(surfaceRole),
-		flat: optional(bool),
-		preserveColor: optional(bool),
+		surfaceRole: optional(oneOf(...roles)),
+		...fields(flag, 'flat', 'preserveColor', 'boundaryStroke', 'visible'),
+		...fields(flag, 'fillVisible', 'occlude'),
 		opacity: optional(opacity),
-		grain: optional(object({ amount: coordinate, cellM: coordinate })),
-		stroke: optional(
-			object({
-				color,
-				width: coordinate,
-				opacity: coordinate,
-				hidden: optional(coordinate),
-				recede: optional(coordinate)
-			})
-		),
+		grain: optional(object({ amount: number, cellM: number })),
+		stroke: optional(stroke),
 		useColor: optional(color),
-		heightScale: optional(coordinate),
-		terrainField: optional((value, path) => readTerrain(value, path, budget)),
-		boundaryStroke: optional(bool),
-		creaseAngleRad: optional(coordinate),
-		creaseGroups: optional(list(defaults.codeMaxVertices * 3, index)),
-		strokeSegments: optional(numbers),
-		visible: optional(bool),
-		time: optional(object({ born: coordinate, died: optional(coordinate) })),
-		fillVisible: optional(bool),
-		fillAlpha: optional(coordinate),
-		colorMix: optional(object({ token: color, amount: coordinate })),
-		vertical: optional(
-			object({ scale: coordinate, pivot: coordinate, offset: optional(coordinate) })
-		),
-		section: optional(object({ normal: point3, constant: coordinate })),
-		occlude: optional(bool),
-		hatch: optional(coordinate),
-		faces: optional(object({ top: coordinate, lit: coordinate, shadow: coordinate })),
-		warp: optional(object({ fill: numbers, stroke: optional(numbers), amount: coordinate }))
-	} satisfies { [K in keyof FrameDrawable]-?: Reader<WireDrawable[K]> });
+		...fields(scalar, 'heightScale', 'creaseAngleRad', 'fillAlpha', 'hatch'),
+		terrainField: optional((value, path) => geometry.readTerrain(value, path, budget)),
+		creaseGroups: optional(read.list(defaults.codeMaxVertices * 3, index)),
+		strokeSegments: optional(vector),
+		time: optional(object({ born: number, died: scalar })),
+		colorMix: optional(object({ token: color, amount: number })),
+		vertical: optional(vertical),
+		section: optional(object({ normal: read.point3, constant: number })),
+		faces: optional(object(fields(number, 'top', 'lit', 'shadow'))),
+		warp: optional(object({ fill: vector, stroke: optional(vector), amount: number }))
+	} satisfies { [K in keyof FrameDrawable]-?: read.Reader<WireDrawable[K]> });
 	return (value, path) => {
 		const drawable = readDrawable(value, path);
-		validateCreaseGroups(drawable);
-		if (
-			drawable.shape.kind === 'mesh' &&
-			drawable.shape.indices.length === 0 &&
-			(drawable.fillVisible !== false || !drawable.strokeSegments?.length)
-		)
-			invalid(`${path}.shape`, 'expected a mesh with faces or explicit strokes');
+		const { shape, creaseGroups } = drawable;
+		if (creaseGroups?.length) {
+			const indices =
+				shape.kind === 'mesh' ? shape.indices.length : readShapeTriangleCount(shape, earcut) * 3;
+			readCreaseGroups(indices, creaseGroups);
+		}
+		const empty = shape.kind === 'mesh' && shape.indices.length === 0;
+		const strokeOnly = drawable.fillVisible === false && drawable.strokeSegments?.length;
+		if (empty && !strokeOnly)
+			read.invalid(`${path}.shape`, 'expected a mesh with faces or explicit strokes');
 		validateWarp(drawable, path);
 		return drawable;
 	};
 }
-
-function validateCreaseGroups({ shape, creaseGroups }: WireDrawable) {
-	if (!creaseGroups?.length) return;
-	const indexCount =
-		shape.kind === 'mesh' ? shape.indices.length : readShapeTriangleCount(shape, earcut) * 3;
-	readCreaseGroups(indexCount, creaseGroups);
-}
-
 function validateWarp({ shape, strokeSegments, warp }: WireDrawable, path: string) {
-	if (strokeSegments && strokeSegments.length % 6 !== 0)
-		invalid(
-			`${path}.strokeSegments`,
-			'expected explicit stroke segments with two XYZ endpoints each'
-		);
+	const strokeSize = strokeSegments?.length;
+	const strokeError = 'expected explicit stroke segments with two XYZ endpoints each';
+	if (strokeSize !== undefined && strokeSize % 6 !== 0)
+		read.invalid(`${path}.strokeSegments`, strokeError);
 	if (!warp) return;
-	// The stage uses two horizontal offsets per XYZ vertex or explicit stroke endpoint.
-	const fillOffsets = fillVertexCount(shape) * 2;
-	if (warp.fill.length !== fillOffsets)
-		invalid(`${path}.warp.fill`, `expected ${fillOffsets} offsets for fill vertices`);
+	const vertices = shape.kind === 'mesh' ? shape.positions.length / 3 : prismVertexCount(shape);
+	const fill = vertices * 2;
+	if (warp.fill.length !== fill)
+		read.invalid(`${path}.warp.fill`, `expected ${fill} offsets for fill vertices`);
 	if (!warp.stroke) return;
-	if (!strokeSegments)
-		invalid(`${path}.warp.stroke`, 'expected explicit stroke segments with two XYZ endpoints each');
-	const strokeOffsets = (strokeSegments.length / 3) * 2;
-	if (warp.stroke.length !== strokeOffsets)
-		invalid(
-			`${path}.warp.stroke`,
-			`expected ${strokeOffsets} offsets for explicit stroke endpoints`
-		);
+	const at = `${path}.warp.stroke`;
+	if (strokeSize === undefined) read.invalid(at, strokeError);
+	const stroke = (strokeSize / 3) * 2;
+	if (warp.stroke.length !== stroke)
+		read.invalid(at, `expected ${stroke} offsets for explicit stroke endpoints`);
 }
-
-function fillVertexCount(shape: WireShape) {
-	if (shape.kind === 'mesh') return shape.positions.length / 3;
+function prismVertexCount(shape: Exclude<geometry.WireShape, { kind: 'mesh' }>) {
 	const { ring, base, top } = resolveExtrusionProfile(shape);
 	return ring.length * (base === top ? 1 : 2);
 }
 
-const precision: Reader<number> = (value, path) => {
-	const digits = coordinate(value, path);
-	if (!Number.isInteger(digits) || digits < 0 || digits > 100)
-		invalid(path, 'expected 0–100 decimal places');
-	return digits;
-};
-
-const readReading: Reader<KpiReading> = object({
-	id: text,
-	label: text,
+const whole = (digits: number) => Number.isInteger(digits) && digits >= 0 && digits <= 100;
+const precision = read.checked(number, whole, 'expected 0–100 decimal places');
+const readReading: read.Reader<KpiReading> = object({
+	...fields(read.text, 'id', 'label'),
 	value: (value, path) =>
-		value === null || typeof value === 'string' ? value : coordinate(value, path),
-	unit: optional(text),
+		value === null || typeof value === 'string' ? value : number(value, path),
+	unit: optional(read.text),
 	precision: optional(precision)
-} satisfies { [K in keyof KpiReading]-?: Reader<KpiReading[K]> });
-
-function uniqueIds<T extends { id: string }>(items: T[], path: string) {
-	const seen = new Set<string>();
-	for (const { id } of items) {
-		if (seen.has(id)) invalid(path, `duplicate id "${id}"`);
-		seen.add(id);
-	}
-	return items;
+} satisfies { [K in keyof KpiReading]-?: read.Reader<KpiReading[K]> });
+function distinct<T extends { id: string }>(limit: number, item: read.Reader<T>) {
+	return (value: unknown, path: string) => {
+		const items = read.readArray(value, path, limit, item);
+		const seen = new Set<string>();
+		for (const { id } of items) {
+			if (seen.has(id)) read.invalid(path, `duplicate id "${id}"`);
+			seen.add(id);
+		}
+		return items;
+	};
 }
 
-export function encodeOutput(value: unknown, schema: InputSchema, registry?: MeshRegistry) {
-	const path = 'Preset output';
+const outputPath = 'Preset output';
+export function encodeOutput(
+	value: unknown,
+	schema: InputSchema,
+	registry?: geometry.MeshRegistry
+) {
+	const kind = read.readTag(value, outputPath);
+	if (kind === 'frame') return encodeFrame(value, schema, registry);
+	if (kind !== 'request') read.invalid(outputPath, 'expected a request or frame');
+	const input = (value: unknown) => read.normalizeInput(schema, value);
+	const output = object({ kind: oneOf('request'), input })(value, outputPath);
+	return { output, transfer: [] };
+}
+export function encodeFrame(value: unknown, schema: InputSchema, registry?: geometry.MeshRegistry) {
 	const transfer: ArrayBuffer[] = [];
-	const kind = readTag(value, path);
-	if (kind === 'request') {
-		const output = object({
-			kind: oneOf('request'),
-			input: (value) => normalizeInput(schema, value)
-		})(value, path);
-		return { output, transfer };
-	}
-	if (kind !== 'frame') invalid(path, 'expected a request or frame');
 	const budget = {
 		vertices: defaults.codeMaxVertices,
 		triangles: defaults.codeMaxTriangles,
@@ -215,16 +169,11 @@ export function encodeOutput(value: unknown, schema: InputSchema, registry?: Mes
 	};
 	const output = object({
 		kind: oneOf('frame'),
-		input: (value) => normalizeInput(schema, value, true),
+		input: (value) => read.normalizeInput(schema, value, true),
 		view: optional(readView),
-		drawables: (value, path) =>
-			uniqueIds(
-				readArray(value, path, defaults.codeMaxDrawables, drawableReader(registry, budget)),
-				path
-			),
-		readings: (value, path) =>
-			uniqueIds(readArray(value, path, defaults.codeMaxReadings, readReading), path)
-	})(value, path);
+		drawables: distinct(defaults.codeMaxDrawables, drawableReader(registry, budget)),
+		readings: distinct(defaults.codeMaxReadings, readReading)
+	})(value, outputPath);
 	for (const { shape, terrainField } of output.drawables) {
 		if (shape.kind === 'mesh') transfer.push(shape.positions.buffer, shape.indices.buffer);
 		if (terrainField) transfer.push(terrainField.samples.buffer as ArrayBuffer);
@@ -232,21 +181,14 @@ export function encodeOutput(value: unknown, schema: InputSchema, registry?: Mes
 	return { output, transfer };
 }
 
-/** Restores the scene's ordinary mesh arrays from the worker's private transfer channel. */
+/** Restores ordinary mesh arrays from the worker's private transfer channel. */
 export function decodeOutput(output: WireOutput): PresetOutput {
 	if (output.kind === 'request') return output;
-	return {
-		...output,
-		drawables: output.drawables.map(({ shape, ...drawable }) => ({
-			...drawable,
-			shape:
-				shape.kind === 'mesh'
-					? {
-							kind: 'mesh',
-							positions: Array.from(shape.positions),
-							indices: Array.from(shape.indices)
-						}
-					: shape
-		}))
-	};
+	const drawables = output.drawables.map(({ shape, ...drawable }) => {
+		if (shape.kind !== 'mesh') return { ...drawable, shape };
+		const positions = Array.from(shape.positions);
+		const indices = Array.from(shape.indices);
+		return { ...drawable, shape: { kind: shape.kind, positions, indices } };
+	});
+	return { ...output, drawables };
 }

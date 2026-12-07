@@ -1,5 +1,4 @@
 import type { Drawable } from '$lib/scene/surface';
-
 type OpenRow = Readonly<{ part: number; row: number; offset: number }>;
 
 /**
@@ -11,25 +10,13 @@ export function createTimedPartEncoder() {
 	let count = 0;
 	let pending: number[] = [];
 	let open: OpenRow[] = [];
-
 	function add(part: number, born: number, before = -1) {
 		pending.push(part, born, before);
 		return count++;
 	}
-
-	function close(row: number, died: number) {
-		pending.push(~row, died);
-	}
-
 	return {
 		capture(indices: readonly number[], time: number) {
-			const available = new Map<number, OpenRow[]>();
-			for (let i = open.length - 1; i >= 0; i--) {
-				const entry = open[i];
-				const matches = available.get(entry.part);
-				if (matches) matches.push(entry);
-				else available.set(entry.part, [entry]);
-			}
+			const available = Map.groupBy(open.toReversed(), ({ part }) => part);
 			const retained = new Set<number>();
 			let lastOffset = -1;
 			const matches = indices.map((part) => {
@@ -42,9 +29,8 @@ export function createTimedPartEncoder() {
 				}
 				return match;
 			});
-			for (const { row } of open) if (!retained.has(row)) close(row, time);
-
-			const anchors = Array<number>(matches.length);
+			for (const { row } of open) if (!retained.has(row)) pending.push(~row, time);
+			const anchors = Array<number>(indices.length);
 			let nextRetained = -1;
 			for (let i = matches.length - 1; i >= 0; i--) {
 				anchors[i] = nextRetained;
@@ -58,7 +44,7 @@ export function createTimedPartEncoder() {
 		},
 		/** A separately delivered geological epoch occupies a reserved interval. */
 		captureInterval(indices: readonly number[], born: number, died: number) {
-			for (const part of indices) close(add(part, born), died);
+			for (const part of indices) pending.push(~add(part, born), died);
 		},
 		drain(): Int32Array<ArrayBuffer> {
 			const changes = Int32Array.from(pending);
@@ -67,14 +53,8 @@ export function createTimedPartEncoder() {
 		}
 	};
 }
-
 type TimedPart = Drawable & { time: NonNullable<Drawable['time']> };
-type TimedRow = {
-	part: number;
-	drawable: TimedPart;
-	previous?: TimedRow;
-	next?: TimedRow;
-};
+type TimedRow = { part: number; drawable: TimedPart; previous?: TimedRow; next?: TimedRow };
 
 export function createTimedParts() {
 	const drawables: TimedPart[] = [];
@@ -82,7 +62,6 @@ export function createTimedParts() {
 	const rows: TimedRow[] = [];
 	let first: TimedRow | undefined;
 	let last: TimedRow | undefined;
-
 	function insert(part: number, drawable: TimedPart, before: number) {
 		const next = rows[before];
 		const previous = next ? next.previous : last;
@@ -93,7 +72,6 @@ export function createTimedParts() {
 		else last = row;
 		rows.push(row);
 	}
-
 	return {
 		drawables,
 		sources,

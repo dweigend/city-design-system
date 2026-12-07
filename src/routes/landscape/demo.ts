@@ -2,7 +2,7 @@ import { createGui } from '$lib/core/gui';
 import { defineChoice, type InputSchema } from '$lib/core/params';
 import { uint32Limit } from '$lib/core/random';
 import { createChapterDemo, type PresetMetadata } from '../_inspector/chapter-demo.svelte';
-import { createSessionTarget } from '../_inspector/gui-adapter';
+import { createSessionTarget, rerollSeed } from '../_inspector/gui-adapter';
 import { readPresetEntries } from '../_inspector/preset-path';
 
 export const fit = { bearing: (28 * Math.PI) / 180, elevation: (39 * Math.PI) / 180, fill: 0.96 };
@@ -22,7 +22,6 @@ export const viewParameter = {
 		]
 	})
 } as const;
-
 function readValue(field: InputSchema[string], raw: string) {
 	if (field.kind === 'choice')
 		return field.options.find(({ value }) => String(value) === raw)?.value;
@@ -35,33 +34,26 @@ export function readLandscapeQuery(
 	query: Pick<URLSearchParams, 'get'>,
 	presets: readonly { id: string; inputs: InputSchema }[]
 ) {
-	const defaultPreset = presets[0];
 	const requested = presets.find(({ id }) => id === query.get('preset'));
-	const sideLake = presets.find(({ id }) => id === 'side-lake');
-	const shorthand =
-		sideLake &&
-		Number(query.get('seed')) === sideLake.inputs.seed.default &&
-		Number(query.get('relief')) === sideLake.inputs.relief.default;
-	const preset = requested ?? (shorthand ? sideLake : defaultPreset);
-	const values = Object.fromEntries(
-		Object.entries(preset.inputs).flatMap(([key, field]) => {
-			const raw = query.get(key);
-			if (!raw?.trim()) return [];
-			const value = readValue(field, raw);
-			if (value === undefined) return [];
-			if (
-				key === 'seed' &&
-				(typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value >= uint32Limit)
-			)
-				return [];
-			return [[key, value]];
-		})
+	const seed = Number(query.get('seed'));
+	const relief = Number(query.get('relief'));
+	const shortcut = presets.find(
+		({ id, inputs }) =>
+			id === 'side-lake' && seed === inputs.seed.default && relief === inputs.relief.default
 	);
-	return {
-		preset: preset.id,
-		view: viewParameter.options.find(({ value }) => value === query.get('view'))?.value,
-		values
-	};
+	const preset = requested ?? shortcut ?? presets[0];
+	const pairs: [string, string | number][] = [];
+	for (const [key, field] of Object.entries(preset.inputs)) {
+		const raw = query.get(key);
+		if (!raw?.trim()) continue;
+		const value = readValue(field, raw);
+		if (value === undefined) continue;
+		const seedValid =
+			typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < uint32Limit;
+		if (key !== 'seed' || seedValid) pairs.push([key, value]);
+	}
+	const view = viewParameter.options.find(({ value }) => value === query.get('view'))?.value;
+	return { preset: preset.id, view, values: Object.fromEntries(pairs) };
 }
 
 export function createLandscapeDemo(
@@ -75,37 +67,23 @@ export function createLandscapeDemo(
 	});
 	const sources = new Map(readPresetEntries(files));
 	const { preset, values, view } = readLandscapeQuery(query, manifest);
-	const demo = createChapterDemo({
-		chapter: 'landscape',
-		manifest,
-		sources,
-		preset,
-		values,
-		view
-	});
-	const target = createSessionTarget(demo.session, { id: 'terrain', label: 'Parameters' });
-	const gui = createGui({
-		...target,
+	const demo = createChapterDemo({ chapter: 'landscape', manifest, sources, preset, values, view });
+	const { session } = demo;
+	const target = createSessionTarget(session, {
+		id: 'terrain',
+		label: 'Parameters',
 		schema() {
-			const inputs = target.schema();
+			const { inputs } = session.snapshot;
 			// The primary reroll replaces the numeric seed control.
-			if (!inputs.seed || (inputs.seed.kind ?? 'number') !== 'number') return inputs;
-			const fields = { ...inputs };
-			delete fields.seed;
-			return fields;
+			const { seed, ...fields } = inputs;
+			return seed && (seed.kind ?? 'number') === 'number' ? fields : inputs;
 		}
 	});
+	const gui = createGui(target);
 	return {
-		session: demo.session,
+		session,
 		gui,
-		rerollSeed(this: void) {
-			const seed = target.read().seed;
-			if (typeof seed !== 'number') return;
-			const next = seeds[(seeds.indexOf(seed) + 1) % seeds.length];
-			target.set({ seed: next });
-			const accepted = target.read().seed;
-			return typeof accepted === 'number' ? accepted : undefined;
-		},
+		rerollSeed: () => rerollSeed(target, (seed) => seeds[(seeds.indexOf(seed) + 1) % seeds.length]),
 		close() {
 			gui.delete();
 			demo.close();

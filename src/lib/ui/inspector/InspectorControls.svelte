@@ -4,9 +4,7 @@
 	import { Switch } from '../switch';
 	import InspectorSlider from './InspectorSlider.svelte';
 	import type { InspectorGroup } from './types';
-
 	let { group, portalTo }: { group: InspectorGroup; portalTo?: string | Element } = $props();
-
 	function choiceId(value: string | number) {
 		// Select accepts string IDs. Keep 1 and '1' distinct and reserve the empty ID.
 		return `${typeof value}:${value}`;
@@ -20,18 +18,14 @@
 				<InspectorSlider {control} />
 			{/key}
 		{:else if control.kind === 'boolean'}
-			<Switch
-				label={control.label}
-				disabled={control.disabled}
-				bind:checked={() => control.value, control.onChange}
-			/>
+			<Switch {...control} bind:checked={() => control.value, control.onChange} />
 		{:else}
 			<Select
 				label={control.label}
 				disabled={control.disabled}
-				items={control.options.map((option) => ({
+				items={control.options.map(({ value, ...option }) => ({
 					...option,
-					value: choiceId(option.value)
+					value: choiceId(value)
 				}))}
 				{portalTo}
 				bind:value={

@@ -9,11 +9,9 @@
 	import { toStage } from '../../_inspector/session';
 	import { createDemoSession } from '../../_inspector/session.svelte';
 	import type { Frame, Input, Preset } from '../../_inspector/types';
-
 	const schema = defineInput({
 		height: { label: 'Height', unit: 'm', min: 2, max: 16, step: 1, default: 6 }
 	});
-
 	const presets: readonly Preset[] = (
 		[
 			['low', 'Low block', 6],
@@ -28,7 +26,6 @@ const height: number = ${height};
 export default { kind: 'request', input: { height } };
 `
 	}));
-
 	function produce(input: Input): Frame {
 		const { height } = resolveInput(schema, input);
 		return {
@@ -45,7 +42,6 @@ export default { kind: 'request', input: { height } };
 			readings: [{ id: 'volume', label: 'Volume', value: 10 * 8 * height, unit: 'm³' }]
 		};
 	}
-
 	const session = createDemoSession({
 		schema,
 		presets,

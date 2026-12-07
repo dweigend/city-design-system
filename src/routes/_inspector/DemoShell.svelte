@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { DemoTiming } from './demo-wire';
-	import { onMount, tick, type Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { CodeEditor } from '$lib/ui/code-editor';
 	import { IconButton } from '$lib/ui/icon-button';
 	import type { View } from '$lib/scene/stage';
@@ -11,93 +11,84 @@
 	import { provideCameraReset } from './camera-reset.svelte';
 	import PresetControl from './PresetControl.svelte';
 	import QuickBar from './QuickBar.svelte';
-	import { codeSection, groupSection, readOpenSections, writeOpenSections } from './sections';
+	import { codeSection, groupSection, readOpenSections, writeOpenSections } from './gui-adapter';
 	import type { DemoSession } from './session.svelte';
 
-	type Props = {
-		view?: View;
-		stage: Snippet<[HTMLElement | undefined, Snippet | undefined]>;
-		quick?: Snippet<[HTMLElement | undefined]>;
-		settingsOpen?: boolean;
-		primary?: Snippet<[HTMLElement | undefined]>;
-		sections?: Snippet<[portalTo: HTMLElement | undefined]>;
-		openSections?: readonly string[];
+	type Telemetry = { generationMs?: number; projectionMs?: number; triangles?: number };
+	type SessionProps =
+		| { session: DemoSession; groups: readonly InspectorGroup[] }
+		| { session?: never; groups?: never };
+	type PortalSnippet = Snippet<[HTMLElement | undefined]>;
+	type Props = SessionProps & {
 		heroLabel: string;
+		stage: Snippet<[HTMLElement | undefined, Snippet | undefined]>;
+		view?: View;
+		settingsOpen?: boolean;
+		quick?: PortalSnippet;
+		primary?: PortalSnippet;
+		sections?: PortalSnippet;
+		openSections?: readonly string[];
 		modulePreset?: boolean;
 		presetPicker?: boolean;
 		timing?: DemoTiming;
-		telemetry?: { generationMs?: number; projectionMs?: number; triangles?: number };
-	} & (
-		| { session: DemoSession; groups: readonly InspectorGroup[] }
-		| { session?: never; groups?: never }
-	);
-
+		telemetry?: Telemetry;
+	};
 	let {
 		view = $bindable<View>('iso'),
-		stage,
-		quick,
 		settingsOpen = $bindable(false),
-		primary,
-		sections,
-		openSections = [],
-		heroLabel,
-		modulePreset = false,
-		presetPicker = true,
-		timing,
-		telemetry,
-		session,
-		groups = []
+		...props
 	}: Props = $props();
-
+	const session = $derived(props.session);
+	const groups = $derived(props.groups ?? []);
 	let root = $state<HTMLElement>();
 	let fullscreen = $state(false);
-	let supported = $state(false);
+	const supported = $derived(!!root?.requestFullscreen && document.fullscreenEnabled);
 	let hidden = $state(false);
 	let fullscreenButton = $state<HTMLElement | null>(null);
 	let quickFullscreenButton = $state<HTMLElement | null>(null);
 	let fullscreenFailed = $state(false);
-	// Open sections apart from Code, whose state belongs to the session. Until the reader picks,
-	// use the chapter and inspector defaults.
+	// Code belongs to the session; chapter defaults apply until the reader opens a section.
 	let chosen = $state<string[]>();
-	const inspectorSections = $derived.by(() => {
-		const defaults = groups.some(({ defaultOpen }) => defaultOpen !== undefined)
-			? groups.filter(({ defaultOpen }) => defaultOpen)
-			: groups.slice(0, 1);
-		return defaults.map(({ id }) => groupSection(id));
-	});
-	const open = $derived(chosen ?? [...openSections, ...inspectorSections]);
-	const camera = provideCameraReset();
 	const snapshot = $derived(session?.snapshot);
-	const presets = $derived(session?.presets.map(({ id, label }) => ({ value: id, label })) ?? []);
 	const portalTo = $derived(fullscreen ? root : undefined);
 	const shownView = $derived(snapshot?.view ?? view);
-
+	const camera = provideCameraReset();
+	const resetView = () => camera.reset?.();
+	const sectionsOpen = $derived.by(() => {
+		const codeOpen = !!snapshot?.codeOpen;
+		if (chosen) return writeOpenSections(chosen, codeOpen);
+		const explicit = groups.some((group) => group.defaultOpen !== undefined);
+		const defaults = groups.filter((group, index) => (explicit ? group.defaultOpen : index === 0));
+		const open = [...(props.openSections ?? []), ...defaults.map(({ id }) => groupSection(id))];
+		return writeOpenSections(open, codeOpen);
+	});
+	const controlsLabel = $derived(`${props.heroLabel} controls`);
+	const preset = $derived.by(() => {
+		if (!snapshot) return;
+		const { modified, canReset } = snapshot;
+		return { value: snapshot.preset.id, modified, canReset };
+	});
+	const items = $derived(session?.presets.map(({ id, label }) => ({ value: id, label })) ?? []);
+	const select = (id: string) => session?.selectPreset(id);
+	const reset = () => session?.reset();
 	function setView(value: string) {
-		const next = value === 'plan' ? 'plan' : 'iso';
+		const next: View = value === 'plan' ? 'plan' : 'iso';
 		if (session) session.setView(next);
 		else view = next;
 	}
-
-	onMount(() => {
-		supported = document.fullscreenEnabled && typeof root?.requestFullscreen === 'function';
-	});
-
 	function setOpen(next: string[]) {
 		const { sections, codeOpen } = readOpenSections(next);
 		chosen = sections;
 		if (codeOpen !== snapshot?.codeOpen) session?.setCodeOpen(codeOpen);
 	}
-
-	function setHidden(value: boolean) {
-		hidden = value;
-		if (value) settingsOpen = false;
-	}
-
 	function setSettingsOpen(value: boolean) {
 		settingsOpen = value;
 		if (value) hidden = false;
 	}
-
+	function toggleControls() {
+		hidden = !hidden;
+		if (hidden) setSettingsOpen(false);
+	}
 	async function revealCode() {
 		await tick();
 		const editor = root?.querySelector('.code-editor');
@@ -106,33 +97,27 @@
 		if (!sidebar || !header || sidebar.scrollHeight <= sidebar.clientHeight) return;
 		sidebar.scrollTop += header.getBoundingClientRect().top - sidebar.getBoundingClientRect().top;
 	}
-
 	function syncFullscreen() {
 		const next = !!root && document.fullscreenElement === root;
 		if (fullscreen && !next) {
-			const shown = [quickFullscreenButton, fullscreenButton].find((button) =>
-				button?.checkVisibility()
-			);
-			shown?.focus({ preventScroll: true });
+			const quick = quickFullscreenButton;
+			const shown = quick?.checkVisibility() ? quick : fullscreenButton;
+			if (shown?.checkVisibility()) shown.focus({ preventScroll: true });
 		}
 		fullscreen = next;
 	}
-
 	async function toggleFullscreen() {
 		fullscreenFailed = false;
 		try {
-			if (fullscreen) await document.exitFullscreen();
-			else await root?.requestFullscreen();
+			await (fullscreen ? document.exitFullscreen() : root?.requestFullscreen());
 		} catch {
 			fullscreenFailed = true;
 		}
 	}
-
 	function exitOnEscape(event: KeyboardEvent) {
-		if (fullscreen && event.key === 'Escape' && !event.defaultPrevented) {
-			event.preventDefault();
-			void toggleFullscreen();
-		}
+		if (!fullscreen || event.key !== 'Escape' || event.defaultPrevented) return;
+		event.preventDefault();
+		void toggleFullscreen();
 	}
 </script>
 
@@ -140,7 +125,7 @@
 
 {#snippet quickBar()}
 	<QuickBar
-		label="{heroLabel} quick settings"
+		label="{props.heroLabel} quick settings"
 		view={shownView}
 		{setView}
 		resetView={camera.reset}
@@ -149,7 +134,7 @@
 		toggleFullscreen={() => void toggleFullscreen()}
 		bind:fullscreenButton={quickFullscreenButton}
 		bind:settingsOpen={() => settingsOpen, setSettingsOpen}
-		actions={quick}
+		actions={props.quick}
 		{portalTo}
 		onPanelOpen={() => !fullscreen && root?.scrollIntoView({ block: 'start' })}
 	/>
@@ -157,34 +142,30 @@
 
 <section
 	class="demo-shell chapter-hero"
-	aria-label={heroLabel}
-	data-quick={quick ? '' : undefined}
+	aria-label={props.heroLabel}
+	data-quick={props.quick ? '' : undefined}
 	data-settings-open={settingsOpen || undefined}
 	data-code-open={snapshot?.codeOpen}
 	data-docked={(snapshot?.codeOpen && !hidden) || undefined}
-	data-module-preset={modulePreset || undefined}
-	data-setup-ms={timing?.setupMs.toFixed(2)}
-	data-draw-ms={timing?.drawMs.toFixed(2)}
-	data-encode-ms={timing?.encodeMs.toFixed(2)}
-	data-generation-ms={telemetry?.generationMs?.toFixed(2)}
-	data-projection-ms={telemetry?.projectionMs?.toFixed(2)}
-	data-triangles={timing?.triangles ?? telemetry?.triangles}
+	data-module-preset={props.modulePreset || undefined}
+	data-setup-ms={props.timing?.setupMs.toFixed(2)}
+	data-draw-ms={props.timing?.drawMs.toFixed(2)}
+	data-encode-ms={props.timing?.encodeMs.toFixed(2)}
+	data-generation-ms={props.telemetry?.generationMs?.toFixed(2)}
+	data-projection-ms={props.telemetry?.projectionMs?.toFixed(2)}
+	data-triangles={props.timing?.triangles ?? props.telemetry?.triangles}
 	bind:this={root}
 >
 	<div class="demo-stage" aria-busy={snapshot?.pending}>
-		{@render stage(portalTo, quick ? quickBar : undefined)}
+		{@render props.stage(portalTo, props.quick ? quickBar : undefined)}
 	</div>
-	<Sidebar
-		label="{heroLabel} controls"
-		collapsed={hidden}
-		bind:open={() => writeOpenSections(open, !!snapshot?.codeOpen), setOpen}
-	>
+	<Sidebar label={controlsLabel} collapsed={hidden} bind:open={() => sectionsOpen, setOpen}>
 		{#snippet actions()}
-			<span class="sidebar-title label">{heroLabel}</span>
+			<span class="sidebar-title label">{props.heroLabel}</span>
 			<IconButton
 				icon={hidden ? 'panel-open' : 'panel-close'}
 				label={hidden ? 'Show controls' : 'Hide controls'}
-				onclick={() => setHidden(!hidden)}
+				onclick={toggleControls}
 			/>
 			{#if supported}
 				<IconButton
@@ -202,23 +183,15 @@
 					icon="locate-fixed"
 					label="Reset view"
 					disabled={!camera.reset}
-					onclick={() => camera.reset?.()}
+					onclick={resetView}
 				/>
 			</div>
-			{@render primary?.(portalTo)}
-			{#if session && snapshot && presetPicker}
-				<PresetControl
-					items={presets}
-					value={snapshot.preset.id}
-					select={(id: string) => session.selectPreset(id)}
-					reset={() => session.reset()}
-					modified={snapshot.modified}
-					canReset={snapshot.canReset}
-					{portalTo}
-				/>
+			{@render props.primary?.(portalTo)}
+			{#if preset && props.presetPicker !== false}
+				<PresetControl {items} {...preset} {select} {reset} {portalTo} />
 			{/if}
 		{/snippet}
-		{@render sections?.(portalTo)}
+		{@render props.sections?.(portalTo)}
 		{#if session && snapshot}
 			{#each groups as group (group.id)}
 				<SidebarSection value={groupSection(group.id)} label={group.label}>
@@ -228,8 +201,8 @@
 			<SidebarSection value={codeSection} label="Code">
 				{#if snapshot.codeOpen}
 					<CodeEditor
-						{modulePreset}
-						onReady={modulePreset ? revealCode : undefined}
+						modulePreset={props.modulePreset ?? false}
+						onReady={props.modulePreset ? revealCode : undefined}
 						source={snapshot.source}
 						diagnostics={snapshot.diagnostics}
 						onChange={(source: string) => session.editSource(source)}

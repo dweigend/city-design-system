@@ -1,42 +1,35 @@
 <script lang="ts">
 	import { resolveSliderStops, Slider, stepSliderValue } from '../slider';
 	import type { InspectorNumberControl } from './types';
-
 	let { control }: { control: InspectorNumberControl } = $props();
 	let draft = $state<{ base: number; value: number; dispatchId?: string } | null>(null);
 	let editKey: string | undefined;
 	const sliderKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
 	const label = $derived(control.unit ? `${control.label} (${control.unit})` : control.label);
 	const activeDraft = $derived(
-		control.commit === 'release' &&
-			draft?.base === control.value &&
-			draft.dispatchId === control.dispatchId
-			? draft
-			: null
+		draft?.base === control.value &&
+			draft.dispatchId === control.dispatchId &&
+			control.commit === 'release'
 	);
-	const value = $derived(activeDraft?.value ?? control.value);
+	const value = $derived(activeDraft ? (draft?.value ?? control.value) : control.value);
 	const stops = $derived(resolveSliderStops(control, value));
-
 	function updateValue(value: number) {
 		if (control.disabled) return;
-		if (control.commit === 'release') {
+		if (control.commit === 'release')
 			draft = { base: control.value, value, dispatchId: control.dispatchId };
-		} else if (value !== control.value) {
-			control.onChange(value);
-		}
+		else if (value !== control.value) control.onChange(value);
 	}
-
 	function commitValue() {
 		if (control.disabled) return;
-		const value = activeDraft?.value ?? control.value;
+		const committed = value;
 		draft = null;
-		if (control.onCommit) control.onCommit(value);
-		else if (control.commit === 'release' && value !== control.value) control.onChange(value);
+		if (control.onCommit) control.onCommit(committed);
+		else if (control.commit === 'release' && committed !== control.value)
+			control.onChange(committed);
 	}
-
 	function startKeyEdit(event: KeyboardEvent) {
-		if (event.metaKey || event.ctrlKey || event.altKey || control.disabled) return;
-		if (!sliderKeys.includes(event.key)) return;
+		const modified = event.metaKey || event.ctrlKey || event.altKey;
+		if (modified || control.disabled || !sliderKeys.includes(event.key)) return;
 		if (control.onCommit) editKey = event.key;
 		if (!stops.bounded || event.shiftKey) return;
 		event.preventDefault();
@@ -45,13 +38,9 @@
 		editKey = event.key;
 		updateValue(stepSliderValue(control, value, event.key));
 	}
-
 	function finishKeyEdit(event: KeyboardEvent) {
-		if (event.key !== editKey) return;
-		editKey = undefined;
-		commitValue();
+		if (event.key === editKey) finishOnBlur();
 	}
-
 	function finishOnBlur() {
 		if (editKey === undefined && !activeDraft) return;
 		editKey = undefined;

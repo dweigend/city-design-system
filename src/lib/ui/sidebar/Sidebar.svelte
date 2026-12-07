@@ -10,7 +10,6 @@
 		lead?: Snippet;
 		children: Snippet;
 	}
-
 	let { label, open = $bindable([]), collapsed = false, actions, lead, children }: Props = $props();
 </script>
 

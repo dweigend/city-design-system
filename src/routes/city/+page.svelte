@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
 	import { cityPlanVariants } from '$lib/world/city-site';
 	import type { Drawable } from '$lib/scene/surface';
@@ -25,10 +25,9 @@
 	import { SidebarSection } from '$lib/ui/sidebar';
 	import { ToggleGroup } from '$lib/ui/toggle-group';
 	import ChapterExplainers from '../_explainers/ChapterExplainers.svelte';
+	import { useChapterDemo } from '../_inspector/chapter-demo.svelte';
 	import DemoShell from '../_inspector/DemoShell.svelte';
-	import type { DemoTiming } from '../_inspector/demo-wire';
-	import { readInspectorGroups } from '../_inspector/gui-adapter';
-	import { groupSection } from '../_inspector/sections';
+	import { readInspectorGroups, groupSection } from '../_inspector/gui-adapter';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
@@ -40,9 +39,7 @@
 	import { cityProfiles, cityProfileDefault } from './parameter-reference';
 	import type { CityGrowthInput, GrowthFrame, GrowthReply } from './growth-wire';
 	import type { PageData } from './$types';
-
 	let { data }: { data: PageData } = $props();
-
 	const chapter = chapterAt('/city');
 	const { choices: focusChoices } = cityFocusPreset;
 	const layout = 'Plan and focus';
@@ -51,18 +48,18 @@
 	const citySections = [layout, settlement, terrain];
 	const planLabel = 'City plan showing pedestrian lanes, bridges and holdings';
 	const query = $derived(page.url.searchParams);
-	const demo = $derived.by(() => {
-		const search = query;
-		const { presets } = data;
-		return untrack(() => createCityDemo(search, presets, exitGrowthOnEdit));
-	});
+	const readDemo = useChapterDemo(
+		createCityDemo,
+		(): Parameters<typeof createCityDemo> => [query, data.presets, exitGrowthOnEdit],
+		resetGrowth
+	);
+	const demo = $derived(readDemo());
 	const session = $derived(demo.session);
 	const step = $derived(demo.readStep());
 	const snapshot = $derived(session.snapshot);
 	const frame = $derived(snapshot.frame);
 	const stageMetadata = $derived(frame.stage);
 	const city = $derived(stageMetadata?.city);
-	const timing = $derived((frame as { timing?: DemoTiming }).timing);
 	let profile = $derived<string>(query.get('profile') === 'true' ? 'true' : cityProfileDefault);
 	let focus = $derived<FocusChoice | undefined>(
 		focusChoices.find((value) => value === query.get('focus'))
@@ -70,80 +67,53 @@
 	let stepControls = $state<HTMLDivElement>();
 	const shipped = $derived(snapshot.source === snapshot.preset.source);
 	const taper = $derived(Number((shipped ? snapshot.input.taper : frame.input.taper) ?? 0));
-
 	let activeGrowthInput = $state.raw<CityGrowthInput>();
 	const growthActive = $derived(activeGrowthInput !== undefined);
 	let growthFailed = $state(false);
 	let stageUnavailable = $state(false);
 	let stageOpened = $state(false);
-	let growthRelief = $state<number>(cityStudyInputs.relief.default);
-	let growthExtentM = $state<number>(cityStudyInputs.city.default);
-	let shown = $state.raw<GrowthFrame>();
-	let growthYear = $state<number>();
 	let grown = $state.raw<readonly Drawable[]>();
 	let worker: Worker | undefined;
 	let frames: GrowthFrame[] = [];
-	let parts: Drawable[] = [];
-	let timeline = createTimedParts();
-
-	function showGrowth(index: number) {
-		const next = frames[index];
-		if (!next || next === shown) return;
-		shown = next;
-		growthYear = next.eventCount;
-	}
-
-	const playback = createStagePlayback(0.12, showGrowth);
-
+	const playback = createStagePlayback(0.12);
+	const shown = $derived(playback.snapshot.length ? frames[playback.snapshot.index] : undefined);
+	let growthControls = $state<HTMLDivElement>();
 	function stopWorker() {
 		worker?.terminate();
 		worker = undefined;
 	}
-
-	function resetPlayback(playing: boolean) {
+	function resetGrowth(input?: CityGrowthInput) {
 		stopWorker();
-		playback.reset(playing);
+		playback.reset(input !== undefined);
+		activeGrowthInput = input;
 		growthFailed = false;
-		shown = undefined;
 		frames = [];
-		parts = [];
-		timeline = createTimedParts();
+		if (!input) grown = undefined;
 	}
-
-	function showStudy() {
-		resetPlayback(false);
-		activeGrowthInput = undefined;
-		growthYear = undefined;
-		grown = undefined;
-	}
-
-	let growthControls = $state<HTMLDivElement>();
-
 	function readGrowthInput(): CityGrowthInput {
 		const { input } = snapshot;
-		const result: { -readonly [K in keyof CityGrowthInput]: CityGrowthInput[K] } = {};
-		for (const key of ['seed', 'grid', 'city', 'sinuosity', 'relief', 'runoff'] as const) {
-			const value = input[key];
-			if (key === 'grid') {
-				if (typeof value === 'string')
-					result.grid = cityPlanVariants.find((item) => item === value);
-			} else if (typeof value === 'number') result[key] = value;
-		}
-		return result;
+		const grid = cityPlanVariants.find((variant) => variant === input.grid);
+		const numbers = ['seed', 'city', 'sinuosity', 'relief', 'runoff'] as const;
+		const values: Partial<Record<(typeof numbers)[number], number>> = {};
+		for (const key of numbers) if (typeof input[key] === 'number') values[key] = input[key];
+		return { ...values, grid };
 	}
-
 	function startGrowth(input: CityGrowthInput) {
-		resetPlayback(true);
-		activeGrowthInput = input;
+		resetGrowth(input);
+		const timeline = createTimedParts();
+		const parts: Drawable[] = [];
+		function fail() {
+			playback.pause();
+			growthFailed = true;
+			stopWorker();
+		}
 		try {
 			const active = new Worker(new URL('./growth.worker.ts', import.meta.url), { type: 'module' });
 			worker = active;
-			const fail = () => {
-				if (worker !== active) return;
-				playback.pause();
-				growthFailed = true;
-				stopWorker();
+			const failActive = () => {
+				if (worker === active) fail();
 			};
+			active.onerror = active.onmessageerror = failActive;
 			active.onmessage = ({ data }: MessageEvent<GrowthReply>) => {
 				if (worker !== active) return;
 				if (data.kind === 'error') return fail();
@@ -153,85 +123,61 @@
 					timeline.append(data.changes, (index) => parts[index]);
 					grown = timeline.drawables.slice();
 				}
-				if (!shown) {
-					growthRelief = input.relief ?? cityStudyInputs.relief.default;
-					growthExtentM = input.city ?? cityStudyInputs.city.default;
-					showGrowth(0);
-				}
 				playback.setAvailable(frames.length, data.done);
 				if (data.done) stopWorker();
 			};
-			active.onerror = fail;
-			active.onmessageerror = fail;
 			active.postMessage(input);
 		} catch {
-			stopWorker();
-			playback.pause();
-			growthFailed = true;
+			fail();
 		}
 	}
-
 	function restartGrowth() {
 		if (activeGrowthInput) startGrowth(activeGrowthInput);
 	}
-
 	function toggleGrowth() {
 		if (growthFailed) restartGrowth();
 		else if (!growthActive || playback.snapshot.ended) startGrowth(readGrowthInput());
 		else if (playback.snapshot.playing) playback.pause();
 		else playback.play();
 	}
-
 	async function runExample() {
 		startGrowth({});
 		await tick();
 		if (growthControls) growthControls.querySelector('button')?.focus();
 		else window.scrollTo({ top: 0 });
 	}
-
 	async function exitGrowth() {
-		showStudy();
+		resetGrowth();
 		await tick();
 		growthControls?.querySelector('button')?.focus({ preventScroll: true });
 	}
-
 	function selectStep(value: string) {
-		showStudy();
+		resetGrowth();
 		demo.selectStep(value);
 	}
-
 	const growthLabel = $derived.by(() => {
 		if (growthFailed) return 'Retry growth';
 		if (playback.snapshot.playing) return 'Pause';
 		return growthActive && !playback.snapshot.ended ? 'Resume' : 'Grow city';
 	});
+	const center = $derived([cityNumber(query, 'x') ?? 0, cityNumber(query, 'y') ?? 0] as const);
+	const width = $derived(cityNumber(query, 'width'));
 	const growthFit = $derived(
-		growthActive &&
+		activeGrowthInput &&
 			readCityFit(
-				growthRelief,
+				activeGrowthInput.relief ?? cityStudyInputs.relief.default,
 				undefined,
-				cityNumber(query, 'width') ?? growthExtentM * cityGrowthFrameShare,
-				[cityNumber(query, 'x') ?? 0, cityNumber(query, 'y') ?? 0]
+				width ?? (activeGrowthInput.city ?? cityStudyInputs.city.default) * cityGrowthFrameShare,
+				center
 			)
 	);
 
 	$effect(() => {
-		const current = demo;
-		untrack(() => current.session.start());
-		return () => {
-			current.close();
-			showStudy();
-		};
-	});
-
-	$effect(() => {
 		if (stageMetadata || grown) stageOpened = true;
 	});
-
 	function exitGrowthOnEdit() {
-		if (growthActive) showStudy();
+		if (growthActive) resetGrowth();
 	}
-
 	function drawSeed() {
 		const next = demo.rerollSeed();
 		if (next === undefined) return;
@@ -239,28 +185,28 @@
 		params.set('seed', String(next));
 		void goto(resolve(`/city?${params}`), { shallow: true, reset: false, replace: true });
 	}
-
 	function reset() {
-		showStudy();
+		resetGrowth();
 		stepControls?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
 		demo.reset();
 	}
-
 	const parameterSections = $derived.by(() => {
 		// Keep the chapter's sections when an edited preset removes their parameter fields.
 		const sections = new SvelteMap<string, InspectorGroup>(
 			citySections.map((id) => [id, { id, label: id, controls: [] }])
 		);
-		for (const group of readInspectorGroups(demo.gui, {
-			showUnits: false,
-			showFormattedValues: false
-		})) {
-			sections.set(group.id, group);
-		}
+		const groups = readInspectorGroups(demo.gui, { showUnits: false, showFormattedValues: false });
+		for (const group of groups) sections.set(group.id, group);
 		return [...sections.values()];
 	});
-	const firstExtraSection = $derived(parameterSections[citySections.length]?.id);
-
+	const openSections = $derived([
+		'Growth',
+		...parameterSections
+			.filter(
+				({ id }, index) => id === layout || id === settlement || index === citySections.length
+			)
+			.map(({ id }) => groupSection(id))
+	]);
 	const layers = $derived(city && readCityStudyLayers(city, frame.drawables));
 	const focusState = $derived(
 		readCityStepFocus(
@@ -283,9 +229,34 @@
 		const { fit, points } = stageMetadata ?? {};
 		if (!city) return fit;
 		const subject = readCitySubject(snapshot.view, city.relief, points ?? []);
-		const center = [cityNumber(query, 'x') ?? 0, cityNumber(query, 'y') ?? 0] as const;
-		return { ...readCityFit(city.relief, subject, cityNumber(query, 'width'), center), ...fit };
+		return { ...readCityFit(city.relief, subject, width, center), ...fit };
 	});
+	function selectFocus(value: string) {
+		exitGrowthOnEdit();
+		focus = focusChoices.find((choice) => choice === value);
+	}
+	function selectProfile(value: string) {
+		exitGrowthOnEdit();
+		profile = value === 'true' ? 'true' : cityProfileDefault;
+	}
+	const stageLabel = $derived.by(() => {
+		if (grown) return shown ? `City growth in ${shown.year}` : 'City growth preview';
+		return focusState.active === 'parcels' ? planLabel : (stageMetadata?.label ?? planLabel);
+	});
+	const stageProps = $derived({
+		drawables: grown ?? frame.drawables,
+		year: shown?.eventCount,
+		view: snapshot.view,
+		display: grown ? ('normal' as const) : (stageMetadata?.display ?? 'normal'),
+		label: stageLabel,
+		fit: grown ? growthFit || undefined : fit,
+		presentation: grown ? undefined : presentation,
+		frameWork: playback.work
+	});
+	function pauseUnavailable() {
+		stageUnavailable = true;
+		playback.pause();
+	}
 </script>
 
 <svelte:head>
@@ -297,15 +268,10 @@
 	heroLabel="City plan, districts and lattice"
 	{session}
 	groups={[]}
-	{timing}
+	timing={frame.timing}
 	modulePreset
 	presetPicker={false}
-	openSections={[
-		'Growth',
-		groupSection(layout),
-		groupSection(settlement),
-		...(firstExtraSection ? [groupSection(firstExtraSection)] : [])
-	]}
+	{openSections}
 >
 	{#snippet primary()}
 		<div class="city-steps" bind:this={stepControls}>
@@ -317,27 +283,7 @@
 	{/snippet}
 	{#snippet stage()}
 		{#if stageOpened}
-			<StageViewer
-				drawables={grown ?? frame.drawables}
-				year={growthYear}
-				view={snapshot.view}
-				display={grown ? 'normal' : (stageMetadata?.display ?? 'normal')}
-				label={grown
-					? shown
-						? `City growth in ${shown.year}`
-						: 'City growth preview'
-					: focusState.active === 'parcels'
-						? planLabel
-						: (stageMetadata?.label ?? planLabel)}
-				landscape
-				fit={grown ? growthFit || undefined : fit}
-				presentation={grown ? undefined : presentation}
-				frameWork={playback.work}
-				onUnavailable={() => {
-					stageUnavailable = true;
-					playback.pause();
-				}}
-			/>
+			<StageViewer {...stageProps} landscape onUnavailable={pauseUnavailable} />
 		{:else}
 			<div class="frame" aria-hidden="true"></div>
 		{/if}
@@ -381,13 +327,7 @@
 						label="Focus"
 						items={focusState.items}
 						{portalTo}
-						bind:value={
-							() => focusState.active,
-							(value) => {
-								exitGrowthOnEdit();
-								focus = focusChoices.find((choice) => choice === value);
-							}
-						}
+						bind:value={() => focusState.active, selectFocus}
 					/>
 				{:else if group.id === settlement && typeof snapshot.input.seed === 'number'}
 					<Button label="New city" onclick={drawSeed} />
@@ -396,13 +336,7 @@
 						label="Profile"
 						showLabel
 						items={cityProfiles}
-						bind:value={
-							() => profile,
-							(value) => {
-								exitGrowthOnEdit();
-								profile = value === 'true' ? 'true' : cityProfileDefault;
-							}
-						}
+						bind:value={() => profile, selectProfile}
 					/>
 				{/if}
 			</SidebarSection>

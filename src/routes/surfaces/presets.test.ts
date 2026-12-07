@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolveInput } from '$lib/core/params';
 import { decodeOutput } from '../_inspector/codec';
-import { retainFrameShapes } from '../_inspector/frame-shapes';
+import { retainFrameShapes } from '../_inspector/chapter-demo.svelte';
 import { presetRequest, presetRunner, testPresetFiles } from '../_inspector/preset-contract.test';
 import * as library from './presets/1-library';
 import * as plates from './presets/2-plates';

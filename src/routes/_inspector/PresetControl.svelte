@@ -1,16 +1,7 @@
 <script lang="ts">
 	import { IconButton } from '$lib/ui/icon-button';
 	import { Select } from '$lib/ui/select';
-
-	let {
-		items,
-		value,
-		select,
-		reset,
-		modified,
-		canReset,
-		portalTo
-	}: {
+	type Props = {
 		items: readonly { value: string; label: string }[];
 		value: string;
 		select: (value: string) => void;
@@ -18,11 +9,10 @@
 		modified: boolean;
 		canReset?: boolean;
 		portalTo?: HTMLElement;
-	} = $props();
-
+	};
+	let { items, value, select, reset, modified, canReset, portalTo }: Props = $props();
 	let trigger = $state<HTMLButtonElement | null>(null);
 	const showReset = $derived(canReset ?? modified);
-
 	function resetPreset() {
 		trigger?.focus();
 		reset();

@@ -6,9 +6,7 @@ import type { Diagnostic } from '$lib/ui/code-editor';
 import type { KpiReading } from '$lib/ui/inspector';
 
 export type Input = Readonly<Record<string, number | boolean | string>>;
-
 export type FrameDrawable = Drawable & { readonly cityBody?: CityBodyData };
-
 export type StageMetadata = Readonly<{
 	label: string;
 	display: Display;
@@ -18,6 +16,7 @@ export type StageMetadata = Readonly<{
 	city?: CityStageData;
 }>;
 
+export type DemoTiming = { setupMs: number; drawMs: number; encodeMs: number; triangles: number };
 export type Frame = Readonly<{
 	kind: 'frame';
 	input: Input;
@@ -25,16 +24,10 @@ export type Frame = Readonly<{
 	drawables: readonly FrameDrawable[];
 	readings: readonly KpiReading[];
 	stage?: StageMetadata;
+	timing?: DemoTiming;
 }>;
-
 export type PresetOutput = Readonly<{ kind: 'request'; input: Input }> | Frame;
-
-export type Preset = Readonly<{
-	id: string;
-	label: string;
-	source: string;
-	input: Input;
-	view?: View;
-}>;
+type PresetSource = { id: string; label: string; source: string };
+export type Preset = Readonly<PresetSource & { input: Input; view?: View }>;
 
 export type CodeResult = { ok: true; output: PresetOutput } | { ok: false; diagnostic: Diagnostic };

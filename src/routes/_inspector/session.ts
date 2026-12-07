@@ -3,64 +3,37 @@ import type { View } from '$lib/scene/stage';
 import type { Diagnostic } from '$lib/ui/code-editor';
 import { defaults } from '../../config/inspector';
 import type { DemoFrame, DemoResult, DemoRun } from './demo-wire';
-import { normalizeInput } from './input';
-import type { CodeResult, Frame, Input, Preset } from './types';
-
-type Evaluate = (source: string, input: Input, signal: AbortSignal) => Promise<CodeResult>;
-type Production = { revision: number } & (
-	{ kind: 'preset' | 'model'; preset: Preset } | { kind: 'request' }
-);
+import { kindOf, normalizeInput, readKinds } from './readers';
+import type { CodeResult, Frame, Input, Preset, PresetOutput } from './types';
+type Generation = { kind: 'preset' | 'model'; preset: Preset } | { kind: 'request' };
+type Production = Generation & { revision: number };
 type ModulePreset = Preset & { inputs: InputSchema };
-type Run = (
-	job: DemoRun,
-	signal: AbortSignal,
-	preview: (frame: DemoFrame) => void
-) => Promise<DemoResult>;
 type Produce = (input: Input, signal: AbortSignal, job: Production) => Frame | Promise<Frame>;
-
-export type SessionOptions = Readonly<{
-	schema: InputSchema;
-	initialFrame: Frame;
-	initialPreset?: string;
-	initialView: View;
-}> &
-	(
-		| { presets: readonly Preset[]; produce: Produce; evaluate?: Evaluate; run?: never }
-		| {
-				presets: readonly ModulePreset[];
-				run: Run;
-				initialValues?: Input;
-				produce?: never;
-				evaluate?: never;
-		  }
-	);
-
-type Snapshot = Readonly<{
-	preset: Preset;
-	source: string;
-	input: Input;
-	inputs: InputSchema;
-	frame: Frame;
-	view: View;
-	revision: number;
-	codeOpen: boolean;
-	modified: boolean;
-	canReset: boolean;
-	pending: boolean;
-	diagnostics: readonly Diagnostic[];
-}>;
-
-type Edited = { kind: 'frame'; source: string } | { kind: 'request' };
-type Job = {
-	controller: AbortController;
-	viewRevision: number;
-	kind: 'source' | 'model' | 'preset';
-};
-
+type Evaluate = (source: string, input: Input, signal: AbortSignal) => Promise<CodeResult>;
+type Preview = (frame: DemoFrame) => void;
+type Run = (job: DemoRun, signal: AbortSignal, preview: Preview) => Promise<DemoResult>;
+type Local = { presets: readonly Preset[]; produce: Produce; evaluate?: Evaluate; run?: never };
+type WorkerRun = { presets: readonly ModulePreset[]; run: Run; initialValues?: Input };
+type Initial = { schema: InputSchema; initialFrame: Frame; initialView: View };
+export type SessionOptions = Readonly<Initial & { initialPreset?: string }> &
+	(Local | (WorkerRun & { produce?: never; evaluate?: never }));
+const idle = { revision: 0, codeOpen: false, modified: false, canReset: false, pending: false };
+type Snapshot = Readonly<ReturnType<typeof initialSnapshot>>;
+function initialSnapshot(preset: Preset, initial: Initial) {
+	const { initialFrame: frame, initialView, schema: inputs } = initial;
+	const { source } = preset;
+	const input = normalizeInput(inputs, frame.input, true);
+	const view = frame.view ?? preset.view ?? initialView;
+	const diagnostics: readonly Diagnostic[] = [];
+	return { ...idle, preset, source, input, inputs, frame, view, diagnostics };
+}
+// A string is an accepted frame source; true means the source returned a generation request.
+type Edited = string | true;
+type JobKind = 'source' | 'model' | 'preset';
+type Job = { controller: AbortController; viewRevision: number; kind: JobKind };
 export function toStage({ frame, view }: Pick<Snapshot, 'frame' | 'view'>) {
 	return { drawables: frame.drawables, view };
 }
-
 export function createSession(options: SessionOptions, publish?: (snapshot: Snapshot) => void) {
 	const { schema, presets, produce, run, initialFrame, initialView } = options;
 	const findPreset = (id: string) => {
@@ -76,22 +49,9 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	let presetInput = normalizeInput(schema, initial.input);
 	const differsFromPreset = (input: Input) =>
 		Object.entries(presetInput).some(([key, value]) => !Object.is(input[key], value));
-	const initialInput = normalizeInput(schema, initialFrame.input, true);
-	let snapshot: Snapshot = {
-		preset: initial,
-		source: initial.source,
-		input: initialInput,
-		inputs: schema,
-		frame: initialFrame,
-		view: initialFrame.view ?? initial.view ?? initialView,
-		revision: 0,
-		codeOpen: false,
-		modified: false,
-		canReset: differsFromPreset(initialInput),
-		pending: false,
-		diagnostics: []
-	};
-	let acceptedFrame = snapshot.frame;
+	const base = initialSnapshot(initial, options);
+	let snapshot: Snapshot = { ...base, canReset: differsFromPreset(base.input) };
+	let acceptedFrame = initialFrame;
 	let presentationValues: Input = {};
 	let active: Job | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -101,7 +61,6 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 	let resumeSource = false;
 	let edited: Edited | undefined;
 	const listeners = new Set<() => void>();
-
 	function update(patch: Partial<Snapshot>) {
 		if (closed) return;
 		const next = { ...snapshot, ...patch };
@@ -109,186 +68,123 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		snapshot = { ...next, modified: canReset && next.modified, canReset };
 		const subscribers = [...listeners];
 		publish?.(snapshot);
-		for (const listener of subscribers) {
-			if (listeners.has(listener)) listener();
-		}
+		for (const listener of subscribers) if (listeners.has(listener)) listener();
 	}
-
 	function cancel() {
 		clearTimeout(timer);
-		timer = undefined;
 		active?.controller.abort();
 		active = undefined;
 	}
-
-	function begin(
-		kind: Job['kind'],
-		patch: Partial<Snapshot>,
-		diagnostics = [] as Snapshot['diagnostics']
-	) {
+	function begin(kind: JobKind, patch: Partial<Snapshot>) {
 		cancel();
 		const job = { controller: new AbortController(), viewRevision, kind };
 		active = job;
+		const diagnostics = run && kind === 'model' ? snapshot.diagnostics : [];
 		update({ ...patch, revision: snapshot.revision + 1, pending: true, diagnostics });
 		return job;
 	}
-
-	function current(job: Job) {
-		return active === job && !closed;
-	}
-
-	function accept(job: Job, frame: Frame, patch: Partial<Snapshot>) {
-		if (!current(job)) return;
+	const current = (job: Job) => active === job && !closed;
+	function settle(frame: Frame, patch: Partial<Snapshot>) {
 		acceptedFrame = frame;
 		active = undefined;
 		update({ ...patch, frame, pending: false });
 	}
-
-	function acceptProduced(job: Job, frame: Frame, nextEdited?: Edited) {
-		if (!current(job)) return;
-		const input = normalizeInput(schema, frame.input, true);
-		if (nextEdited) edited = nextEdited;
-		const view = job.viewRevision === viewRevision ? (frame.view ?? snapshot.view) : snapshot.view;
-		accept(job, frame, { input, view });
-	}
-
 	function fail(job: Job, diagnostic: Diagnostic) {
-		if (!current(job)) return;
-		active = undefined;
-		update({ frame: acceptedFrame, pending: false, diagnostics: [diagnostic] });
+		if (current(job)) settle(acceptedFrame, { diagnostics: [diagnostic] });
 	}
-
-	function report(job: Job, error: unknown) {
-		fail(job, {
-			message: error instanceof Error ? error.message : 'Could not generate the preset'
-		});
+	function readOutput(job: Job, source: string, input: Input) {
+		const signal = job.controller.signal;
+		if (options.evaluate) return options.evaluate(source, input, signal);
+		const evaluation = { source, input, schema };
+		return import('./code-client').then(({ runCode }) =>
+			current(job) ? runCode(evaluation, signal) : undefined
+		);
 	}
-
-	async function generate(
-		job: Job,
-		input: Input,
-		origin: 'inspector' | 'edited request' = 'inspector'
-	) {
-		try {
+	async function produceFrame(job: Job, input: Input, source?: string) {
+		let output: PresetOutput | undefined;
+		if (source !== undefined) {
+			const result = await readOutput(job, source, input);
+			if (!result || !current(job)) return;
+			if (!result.ok) return fail(job, result.diagnostic);
+			output = result.output;
+		}
+		const request = output?.kind === 'request' || (!output && edited === true);
+		let frame: Frame;
+		if (output?.kind === 'frame') frame = output;
+		else {
+			if (!produce) throw new Error('Inspector session has no production function');
 			const { revision, preset } = snapshot;
-			const request = origin === 'edited request' || edited?.kind === 'request';
+			const kind = job.kind === 'preset' ? 'preset' : 'model';
 			const production: Production = request
 				? { revision, kind: 'request' }
-				: { revision, kind: job.kind === 'preset' ? 'preset' : 'model', preset };
-			if (!produce) throw new Error('Inspector session has no production function');
-			const frame = await produce(input, job.controller.signal, production);
-			acceptProduced(job, frame, request ? { kind: 'request' } : undefined);
-		} catch (error) {
-			report(job, error);
+				: { revision, kind, preset };
+			const values = output ? normalizeInput(schema, output.input) : input;
+			frame = await produce(values, job.controller.signal, production);
 		}
+		if (!current(job)) return;
+		const resolved = normalizeInput(schema, frame.input, true);
+		if (request || source !== undefined) edited = request ? true : source;
+		const view = job.viewRevision === viewRevision ? (frame.view ?? snapshot.view) : snapshot.view;
+		settle(frame, { input: resolved, view });
 	}
-
-	async function evaluate(job: Job, source: string, input: Input) {
-		try {
-			const signal = job.controller.signal;
-			const result = options.evaluate
-				? await options.evaluate(source, input, signal)
-				: await import('./code-client').then(({ runCode }) =>
-						current(job) ? runCode({ source, input, schema }, signal) : undefined
-					);
-			if (!result || !current(job)) return;
-			if (!result.ok) fail(job, result.diagnostic);
-			else if (result.output.kind === 'request') {
-				await generate(job, normalizeInput(schema, result.output.input), 'edited request');
-			} else {
-				acceptProduced(job, result.output, { kind: 'frame', source });
-			}
-		} catch (error) {
-			report(job, error);
-		}
-	}
-
 	async function draw(job: Job, source?: string) {
 		if (!run) return;
 		const { revision, preset, inputs } = snapshot;
-		const inputKinds = Object.fromEntries(
-			Object.entries(inputs).map(([key, field]) => [key, field.kind ?? 'number'])
+		const inputKinds = readKinds(inputs);
+		const request = { revision, preset: preset.id, source, values, inputKinds };
+		const preview = (frame: DemoFrame) => {
+			if (current(job) && (source === undefined || source === sourceAccepted)) update({ frame });
+		};
+		const result = await run(request, job.controller.signal, preview);
+		if (!current(job)) return;
+		if (!result.ok) return fail(job, result.diagnostic);
+		const { frame, inputs: nextInputs } = result;
+		values = keepValues(
+			values,
+			(key) => Object.hasOwn(nextInputs, key) && kindOf(nextInputs[key]) === inputKinds[key]
 		);
-		try {
-			const result = await run(
-				{ revision, preset: preset.id, source, values, inputKinds },
-				job.controller.signal,
-				(frame) => {
-					if (current(job) && (source === undefined || source === sourceAccepted))
-						update({ frame });
-				}
-			);
-			if (!current(job)) return;
-			if (!result.ok) return fail(job, result.diagnostic);
-			const { frame, inputs: nextInputs } = result;
-			values = Object.fromEntries(
-				Object.entries(values).filter(
-					([key]) =>
-						Object.hasOwn(nextInputs, key) && (nextInputs[key].kind ?? 'number') === inputKinds[key]
-				)
-			);
-			sourceAccepted = source;
-			const maySetView = presetViewRevision === viewRevision;
-			presetViewRevision = undefined;
-			accept(job, frame, {
-				inputs: nextInputs,
-				input: { ...frame.input, ...presentationValues },
-				view: maySetView ? (frame.view ?? initialView) : snapshot.view
-			});
-		} catch (error) {
-			report(job, error);
-		}
+		sourceAccepted = source;
+		const view = presetViewRevision === viewRevision ? (frame.view ?? initialView) : snapshot.view;
+		presetViewRevision = undefined;
+		const input = { ...frame.input, ...presentationValues };
+		settle(frame, { inputs: nextInputs, input, view });
 	}
-
+	function submit(job: Job, source?: string, input = snapshot.input) {
+		const pending = run
+			? draw(job, source === snapshot.preset.source ? undefined : source)
+			: produceFrame(job, input, source);
+		void pending.catch((error: unknown) => {
+			const message = error instanceof Error ? error.message : 'Could not generate the preset';
+			fail(job, { message });
+		});
+	}
 	function selectPreset(id: string, overrides?: Input) {
 		if (closed) return;
 		const preset = findPreset(id);
 		const inputs = 'inputs' in preset ? (preset as ModulePreset).inputs : schema;
-		values = Object.fromEntries(
-			Object.entries(overrides ?? {}).filter(([key]) => Object.hasOwn(inputs, key))
-		);
+		values = keepValues(overrides ?? {}, (key) => Object.hasOwn(inputs, key));
 		const input = normalizeInput(inputs, { ...preset.input, ...values });
 		sourceAccepted = undefined;
 		presentationValues = {};
 		presetInput = normalizeInput(inputs, preset.input);
 		resumeSource = false;
 		edited = undefined;
-		const job = begin('preset', {
-			preset,
-			inputs,
-			input,
-			source: preset.source,
-			modified: false,
-			view: overrides ? snapshot.view : (preset.view ?? initialView)
-		});
-		if (run) {
-			presetViewRevision = overrides ? undefined : viewRevision;
-			void draw(job);
-		} else void generate(job, input);
+		const view = overrides ? snapshot.view : (preset.view ?? initialView);
+		const source = preset.source;
+		const job = begin('preset', { preset, inputs, input, source, modified: false, view });
+		if (run) presetViewRevision = overrides ? undefined : viewRevision;
+		submit(job);
 	}
-
 	function setInput(input: Input) {
 		if (closed) return;
 		if (active?.kind === 'source') resumeSource = true;
 		const normalized = normalizeInput(snapshot.inputs, input);
-		if (run) {
-			const changes = Object.entries(normalized).filter(
-				([key, value]) => !Object.is(snapshot.input[key], value)
-			);
-			values = { ...values, ...Object.fromEntries(changes) };
-		}
-		const diagnostics = run ? snapshot.diagnostics : [];
-		const job = begin('model', { input: normalized, modified: true }, diagnostics);
-		if (run) void draw(job, sourceAccepted);
-		else if (edited?.kind === 'frame') void evaluate(job, edited.source, normalized);
-		else void generate(job, normalized);
+		const changed = (key: string) => !Object.is(snapshot.input[key], normalized[key]);
+		if (run) values = { ...values, ...keepValues(normalized, changed) };
+		const job = begin('model', { input: normalized, modified: true });
+		const source = run ? sourceAccepted : typeof edited === 'string' ? edited : undefined;
+		submit(job, source, normalized);
 	}
-
-	function drawSource(job: Job, source: string, input: Input) {
-		if (run) void draw(job, source === snapshot.preset.source ? undefined : source);
-		else void evaluate(job, source, input);
-	}
-
 	return {
 		get snapshot() {
 			return snapshot;
@@ -302,40 +198,30 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		start() {
 			if (closed || !run || snapshot.revision !== 0) return;
 			if (initialFrame.view === undefined) presetViewRevision = viewRevision;
-			void draw(begin('preset', {}));
+			submit(begin('preset', {}));
 		},
 		setCodeOpen(codeOpen: boolean) {
 			if (closed || codeOpen === snapshot.codeOpen) return;
 			// Hiding the editor leaves its current job running. Retry only a draft
 			// superseded by an explicit inspector edit.
-			if (codeOpen && resumeSource) {
-				resumeSource = false;
-				const { source, input } = snapshot;
-				const job = begin('source', { codeOpen });
-				drawSource(job, source, input);
-			} else update({ codeOpen });
+			if (!codeOpen || !resumeSource) return update({ codeOpen });
+			resumeSource = false;
+			const { source, input } = snapshot;
+			submit(begin('source', { codeOpen }), source, input);
 		},
 		editSource(source: string) {
 			if (closed || !snapshot.codeOpen || source === snapshot.source) return;
 			resumeSource = false;
-			const { input } = snapshot;
 			presentationValues = {};
+			const { input } = snapshot;
 			const job = begin('source', { source, modified: false });
-			timer = setTimeout(() => {
-				timer = undefined;
-				drawSource(job, source, input);
-			}, defaults.codeDebounceMs);
+			timer = setTimeout(() => submit(job, source, input), defaults.codeDebounceMs);
 		},
 		setInput,
 		/** Updates a shipped presentation control without regenerating geometry. */
 		setPresentationInput(key: string, value: Input[string]) {
-			if (
-				!run ||
-				closed ||
-				snapshot.source !== snapshot.preset.source ||
-				!Object.hasOwn(snapshot.inputs, key)
-			)
-				return;
+			if (!run || closed || snapshot.source !== snapshot.preset.source) return;
+			if (!Object.hasOwn(snapshot.inputs, key)) return;
 			const input = normalizeInput(snapshot.inputs, { ...snapshot.input, [key]: value });
 			if (Object.is(input[key], snapshot.input[key])) return;
 			values = { ...values, [key]: input[key] };
@@ -348,9 +234,7 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 			update({ view });
 		},
 		selectPreset,
-		reset() {
-			selectPreset(snapshot.preset.id);
-		},
+		reset: () => selectPreset(snapshot.preset.id),
 		close() {
 			cancel();
 			closed = true;
@@ -358,3 +242,5 @@ export function createSession(options: SessionOptions, publish?: (snapshot: Snap
 		}
 	};
 }
+const keepValues = (values: Input, keep: (key: string) => boolean): Input =>
+	Object.fromEntries(Object.entries(values).filter(([key]) => keep(key)));

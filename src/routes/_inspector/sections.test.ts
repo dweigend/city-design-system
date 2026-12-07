@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { codeSection, groupSection, readOpenSections, writeOpenSections } from './sections';
+import { codeSection, groupSection, readOpenSections, writeOpenSections } from './gui-adapter';
 
 // #351: a parameter group with the domain ID `code` shared the editor's accordion value, so
 // opening the group opened the code editor and closing it closed the editor.

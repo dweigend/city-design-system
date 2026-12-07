@@ -1,7 +1,6 @@
 import type { InputSchema } from '$lib/core/params';
 import { readPresetEntries } from './preset-path';
 import { readInputSchema, text } from './readers';
-
 type Metadata = { id: string; label: string; inputs: InputSchema };
 type PresetModules = Record<string, { label: unknown; inputs: unknown }>;
 

@@ -3,22 +3,18 @@ import { createStreamPlayback } from '$lib/core/stream-playback';
 /** Connects a stream cursor to StageView.frameWork without scheduling frames itself. */
 export function createStagePlayback(
 	intervalS: number,
-	show: (index: number) => void,
+	show?: (index: number) => void,
 	rate: (index: number) => number = () => 1
 ) {
 	let cursor = createStreamPlayback(intervalS);
 	let snapshot = $state.raw(cursor.read());
 	let work = $state.raw<{ run: () => boolean }>();
-
 	function publish() {
 		const next = cursor.read();
-		if (next.index !== snapshot.index) show(next.index);
+		if (next.index !== snapshot.index) show?.(next.index);
 		snapshot = next;
-		if (!next.needsFrame) {
-			work = undefined;
-			return;
-		}
-		if (work) return;
+		if (!next.needsFrame) work = undefined;
+		if (work || !next.needsFrame) return;
 		let previous = performance.now();
 		const task = {
 			run() {
@@ -33,12 +29,12 @@ export function createStagePlayback(
 		work = task;
 	}
 
-	function control<Args extends unknown[]>(apply: (...args: Args) => void) {
-		return (...args: Args) => {
+	const control =
+		<A extends unknown[]>(apply: (...args: A) => void) =>
+		(...args: A) => {
 			apply(...args);
 			publish();
 		};
-	}
 
 	return {
 		get snapshot() {
@@ -47,7 +43,7 @@ export function createStagePlayback(
 		get work() {
 			return work;
 		},
-		setAvailable: control((length: number, done: boolean) => cursor.setAvailable(length, done)),
+		setAvailable: control((length: number, done?: boolean) => cursor.setAvailable(length, done)),
 		play: control(() => cursor.play()),
 		pause: control(() => cursor.pause()),
 		seek: control((index: number) => cursor.seek(index)),

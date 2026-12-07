@@ -11,7 +11,6 @@
 		/** Section content. It stays mounted and hidden while the section is closed. */
 		children: Snippet;
 	}
-
 	let { value, label, disabled = false, children }: Props = $props();
 </script>
 

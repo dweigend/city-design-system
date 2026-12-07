@@ -37,27 +37,39 @@ export function readSpecimen(query: Pick<URLSearchParams, 'get' | 'has'>): 'body
 		? 'board'
 		: 'body';
 }
-
 function readSurfaceQuery(query: Pick<URLSearchParams, 'get' | 'has'>) {
-	const show = (query.get('show') ?? '')
-		.split(',')
-		.flatMap((value) => familyNames.find((family) => family === value) ?? []);
-	const levels = (query.get('levels') ?? '')
-		.split(',')
-		.flatMap((value) => surfaceLevels.find((level) => level === value) ?? []);
+	const selected = <T extends string>(key: string, choices: readonly T[]) =>
+		(query.get(key) ?? '')
+			.split(',')
+			.flatMap((token) => choices.find((choice) => choice === token) ?? []);
+	const show = selected('show', familyNames);
+	const levels = selected('levels', surfaceLevels);
 	const zoom = (key: string) => {
 		const value = Number(query.get(key));
 		return query.has(key) && Number.isFinite(Math.fround(value)) && value > 0 ? value : undefined;
 	};
+	const queryFields = {
+		body: 'body',
+		level: 'level',
+		transparency: 'display',
+		moduleScale: 'module',
+		seed: 'seed'
+	};
+	const input = resolveInput(surfaceSchema, {
+		body: query.get('body'),
+		level: query.get('level'),
+		transparency: query.get('display') === 'transparency',
+		moduleScale: readControl(query.get('module'), specimenSettings.moduleScaleBand),
+		seed: readControl(query.get('seed'), specimenSettings.seedBand),
+		compareLevels: levels.length > 0
+	});
+	const values: Record<string, string | number | boolean> = {};
+	for (const [field, key] of Object.entries(queryFields))
+		if (query.has(key)) values[field] = input[field as keyof typeof queryFields];
+	if (input.compareLevels) values.compareLevels = true;
 	return {
-		input: resolveInput(surfaceSchema, {
-			body: query.get('body'),
-			level: query.get('level'),
-			transparency: query.get('display') === 'transparency',
-			moduleScale: readControl(query.get('module'), specimenSettings.moduleScaleBand),
-			seed: readControl(query.get('seed'), specimenSettings.seedBand),
-			compareLevels: levels.length > 0
-		}),
+		input,
+		values,
 		capture: { show, levels, zoom: zoom('zoom'), bodyZoom: zoom('bodyZoom') }
 	};
 }
@@ -74,20 +86,13 @@ export function createSurfaceDemo(
 	});
 	const sources = new Map(readPresetEntries(files));
 	const initialSpecimen = readSpecimen(search);
-	const { input, capture } = readSurfaceQuery(search);
+	const { input, values, capture } = readSurfaceQuery(search);
 	const demo = createChapterDemo({
 		chapter: 'surfaces',
 		manifest,
 		sources,
 		preset: specimenPresets[initialSpecimen],
-		values: {
-			...(search.has('body') ? { body: input.body } : {}),
-			...(search.has('level') ? { level: input.level } : {}),
-			...(search.has('display') ? { transparency: input.transparency } : {}),
-			...(search.has('module') ? { moduleScale: input.moduleScale } : {}),
-			...(search.has('seed') ? { seed: input.seed } : {}),
-			...(input.compareLevels ? { compareLevels: true } : {})
-		},
+		values,
 		view: search.get('view') === 'plan' ? 'plan' : 'iso',
 		capture
 	});
@@ -100,20 +105,15 @@ export function createSurfaceDemo(
 			const body = inputs.body;
 			if (body?.kind !== 'choice' || input.body === 'ground' || body.default === 'ground')
 				return inputs;
-			return {
-				...inputs,
-				body: { ...body, options: body.options.filter(({ value }) => value !== 'ground') }
-			};
+			const options = body.options.filter(({ value }) => value !== 'ground');
+			return { ...inputs, body: { ...body, options } };
 		},
 		write(patch, merged) {
 			const { preset, inputs } = session.snapshot;
-			if (
-				Object.hasOwn(patch, 'level') &&
-				preset.id === platesId &&
-				Object.hasOwn(inputs, 'compareLevels')
-			) {
-				session.setInput({ ...merged, compareLevels: false });
-			} else session.setInput(merged);
+			const plates = preset.id === platesId && Object.hasOwn(inputs, 'compareLevels');
+			session.setInput(
+				plates && Object.hasOwn(patch, 'level') ? { ...merged, compareLevels: false } : merged
+			);
 		}
 	});
 	const specimen = createObjectTarget(
@@ -123,7 +123,6 @@ export function createSurfaceDemo(
 	);
 	const gui = createGui(specimen).add(target);
 	gui.controller(specimen, 'specimen')?.onChange(setSpecimen);
-
 	let body: string = input.body;
 	let compareLevels = input.compareLevels;
 	function setSpecimen(value: keyof typeof specimenPresets) {
@@ -133,14 +132,10 @@ export function createSurfaceDemo(
 		session.selectPreset(`surfaces/${specimenPresets[value]}`, { ...input, body, compareLevels });
 		onSpecimenChange(value);
 	}
-
-	function syncControls() {
-		const { preset } = session.snapshot;
-		specimen.set({ specimen: preset.id === platesId ? 'board' : 'body' });
-	}
-	const unsubscribe = session.subscribe(syncControls);
-	syncControls();
-
+	const syncSpecimen = () =>
+		specimen.set({ specimen: session.snapshot.preset.id === platesId ? 'board' : 'body' });
+	const unsubscribe = session.subscribe(syncSpecimen);
+	syncSpecimen();
 	return {
 		session,
 		gui,

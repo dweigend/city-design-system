@@ -4,7 +4,6 @@ import type { InspectorGroup } from '$lib/ui/inspector';
 import { createSubscriber } from 'svelte/reactivity';
 import type { createSession } from './session';
 import type { Input } from './types';
-
 type TargetOptions<A extends string> = Pick<GuiTarget, 'id' | 'label'> & {
 	actions?: Readonly<Record<A, GuiAction>>;
 	schema?: () => InputSchema;
@@ -37,6 +36,14 @@ export function createSessionTarget<A extends string = never>(
 	};
 }
 
+export function rerollSeed(target: GuiTarget, nextSeed: (seed: number) => number) {
+	const seed = target.read().seed;
+	if (typeof seed !== 'number') return;
+	target.set({ seed: nextSeed(seed) });
+	const result = target.read().seed;
+	return typeof result === 'number' ? result : undefined;
+}
+
 const guiSubscribers = new WeakMap<Gui, () => void>();
 
 /** Reactively reads detached inspector groups bound to the current dispatch IDs. */
@@ -44,26 +51,25 @@ export function readInspectorGroups(
 	gui: Gui,
 	{ showUnits = true, showFormattedValues = true } = {}
 ): InspectorGroup[] {
-	let subscribe = guiSubscribers.get(gui);
-	if (!subscribe) {
-		subscribe = createSubscriber((update) => gui.subscribe(update));
-		guiSubscribers.set(gui, subscribe);
-	}
-	subscribe();
-	return gui.read().folders.map(({ id, label, defaultOpen, controls, actions }) => ({
-		id,
-		label,
-		defaultOpen,
+	if (!guiSubscribers.has(gui))
+		guiSubscribers.set(
+			gui,
+			createSubscriber((update) => gui.subscribe(update))
+		);
+	guiSubscribers.get(gui)?.();
+	return gui.read().folders.map(({ controls, actions, ...folder }) => ({
+		...folder,
 		controls: controls.map((control) => {
 			const { dispatchId, kind } = control;
-			const onChange = (value: Input[string]) => gui.input(dispatchId, value, kind !== 'number');
+			const send = (final: boolean, value: Input[string]) => gui.input(dispatchId, value, final);
+			const onChange = send.bind(undefined, kind !== 'number');
 			if (kind !== 'number') return { ...control, onChange };
 			return {
 				...control,
 				onChange,
 				unit: showUnits ? control.unit : undefined,
 				displayValue: showFormattedValues ? control.displayValue : undefined,
-				onCommit: (value: number) => gui.input(dispatchId, value, true)
+				onCommit: send.bind(undefined, true)
 			};
 		}),
 		actions: actions.map(({ dispatchId, ...action }) => ({
@@ -71,4 +77,15 @@ export function readInspectorGroups(
 			onClick: () => gui.trigger(dispatchId)
 		}))
 	}));
+}
+
+// A domain group called "code" has a different accordion ID from the editor (#351).
+export const codeSection = 'shell:code';
+export const groupSection = (id: string) => `group:${id}`;
+export function readOpenSections(values: readonly string[]) {
+	const sections = values.filter((value) => value !== codeSection);
+	return { sections, codeOpen: sections.length !== values.length };
+}
+export function writeOpenSections(sections: readonly string[], codeOpen: boolean): string[] {
+	return codeOpen ? [...sections, codeSection] : [...sections];
 }

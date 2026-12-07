@@ -1,162 +1,203 @@
 /** Module: Binds parameter targets to a headless GUI with detached reads and edit dispatch. */
 import type { InputSchema } from '../params';
-import { createControl } from './binding';
-import { createLayout } from './layout';
-import { createSources, selectKeys, subscribeTo } from './source';
-import type {
-	Folder,
-	Gui,
-	GuiContainer,
-	GuiFolder,
-	GuiSelection,
-	GuiTarget,
-	Target
-} from './types';
-
+import { Control, type Target } from './controls';
+import { createLayout, Source } from './layout';
+import type { Gui, GuiContainer, GuiFolder, GuiSelection, GuiTarget } from './types';
 export type {
-	/** Live model with detached reads and instance-scoped dispatch. */
-	Gui,
-	/** Operation with an optional explicit label. */
-	GuiAction,
-	/** Chainable action settings. */
-	GuiActionController,
-	/** Detached action metadata. */
-	GuiActionData,
-	/** Controller that can filter choice options. */
-	GuiChoiceController,
-	/** Ordered, observable collection of child targets. */
-	GuiContainer,
-	/** Child target and initial collapsed state. */
-	GuiContainerChild,
-	/** Detached field metadata in schema units. */
-	GuiControlData,
-	/** Chainable field settings and edit callbacks. */
-	GuiController,
-	/** Binds fields and actions to a top-level folder. */
-	GuiFolder,
-	/** Detached folder data and its initial open state. */
-	GuiFolderData,
-	/** Selects keys or omits keys. Values are ignored. */
-	GuiSelection,
-	/** Detached plain data containing nonempty folders. */
-	GuiSnapshot,
-	/** Owns schema, canonical values and actions. */
-	GuiTarget
+	/** Live model with detached reads and scoped edit dispatch. */ Gui,
+	/** Observable owner of schema, canonical values and actions. */ GuiTarget,
+	/** Selects keys or omits keys. Values are ignored. */ GuiSelection,
+	/** Ordered, observable collection of child targets. */ GuiContainer,
+	/** Target and its initial layer state. */ GuiContainerChild,
+	/** Operation with an optional label. */ GuiAction,
+	/** Fluent settings for actions. */ GuiActionController,
+	/** Detached action metadata. */ GuiActionData,
+	/** Detached field data in schema units. */ GuiControlData,
+	/** Fluent settings and edit callbacks for fields. */ GuiController,
+	/** Field settings with a choice subset. */ GuiChoiceController,
+	/** Binds fields and actions to one folder. */ GuiFolder,
+	/** Detached visible folder metadata and entries. */ GuiFolderData,
+	/** Detached read of the visible GUI. */ GuiSnapshot
 } from './types';
-
-/** Creates a local target backed by normalized values in schema units. */
-export { createObjectTarget } from './source';
-
-/** Creates an empty GUI with an optional title. */
-export function createGui(options?: { title?: string }): Gui;
-/** Binds all fields by default. Selection values are ignored. Use target.set() to write values. */
-export function createGui<S extends InputSchema>(
-	target: GuiTarget<S>,
-	selection?: GuiSelection<NoInfer<S>>
-): Gui;
-/** Binds one folder per child. Explicit children start open. */
-export function createGui(container: GuiContainer): Gui;
-export function createGui(
-	origin: Target | GuiContainer | { title?: string } = {},
-	selection?: object
-): Gui {
-	const container =
-		!('schema' in origin) && 'children' in origin && typeof origin.children === 'function'
-			? origin
-			: undefined;
-	const title = 'label' in origin ? origin.label : origin.title;
+/** Creates a local target with a detached schema and canonical values. */
+export { createObjectTarget } from './controls';
+type View = GuiContainer | { title?: string };
+type Select<S extends InputSchema> = GuiSelection<NoInfer<S>>;
+/** Creates an empty GUI or binds ordered child layers or selected target fields. */
+export function createGui(origin?: View): Gui;
+export function createGui<S extends InputSchema>(target: GuiTarget<S>, select?: Select<S>): Gui;
+export function createGui(origin: Target | View = {}, selection?: object): Gui {
+	const sources = new Map<string, Source>();
 	const listeners = new Set<() => void>();
+	const changed = () => {
+		for (const listener of [...listeners]) if (listeners.has(listener)) listener();
+	};
 	let serial = 0;
 	let closed = false;
 	let stopContainer: (() => void) | undefined;
-	const nextId = () => String(++serial);
-	const layout = createLayout(nextId, changed);
-	const sources = createSources(layout, nextId, changed, () => closed);
-	function changed() {
-		for (const listener of [...listeners]) if (listeners.has(listener)) listener();
-	}
-	function requireOpen() {
-		if (closed) throw new Error('GUI has been deleted');
-	}
-	function claim(folder: Folder | undefined, target: Target, key: string) {
-		requireOpen();
-		const { source, schema } = sources.connect(target);
-		const control = source.controls.get(key) ?? createControl(target.id, key, changed);
-		folder ??= layout.reserve(target.label);
-		if (control.claim?.folder !== folder) control.claim = { folder, order: ++serial };
-		source.controls.set(key, control);
-		sources.sync(source, schema);
-		changed();
-		return control.controller;
-	}
-	function action(folder: Folder | undefined, target: Target | string, key: string | (() => void)) {
-		requireOpen();
-		if (typeof target === 'string' && typeof key === 'function') {
-			const controller = layout.add(folder ?? layout.reserve('Actions'), target, key);
-			changed();
-			return controller;
+	const next = () => String(++serial);
+	let layout = createLayout(next, changed);
+	const title = 'label' in origin ? origin.label : origin.title;
+	function sync(source: Source, schema = source.target.schema()) {
+		const { target, controls, layer, selections } = source;
+		for (const key of new Set([...controls.keys(), ...Object.keys(schema)])) {
+			const field = Object.hasOwn(schema, key) ? schema[key] : undefined;
+			const current = controls.get(key);
+			let folder = current?.claim?.folder ?? layer;
+			if (folder === undefined && field && selections.some((includes) => includes(key)))
+				folder = layout.reserve(field.group ?? target.label).id;
+			if (!field || folder === undefined) current?.deactivate();
+			else {
+				const control = current ?? new Control(target.id, key, changed);
+				controls.set(key, control.sync(field, folder, next));
+			}
 		}
+		layout.sync(source);
+	}
+	function prepare(target: Target, retain = false) {
+		if (closed) throw new Error('GUI has been deleted');
+		const schema = target.schema();
+		const source = sources.get(target.id) ?? new Source(target);
+		const binding = { target, source, schema, stop: undefined as (() => void) | undefined };
+		if (source.target !== target || !source.stop)
+			binding.stop = target.subscribe(() => {
+				if (closed || !binding.stop || source.stop !== binding.stop) return;
+				sync(source);
+				if (!source.writing) changed();
+			});
+		if (retain) {
+			activate(binding);
+			source.retained = true;
+		}
+		return binding;
+	}
+	function activate({ target, source, stop }: ReturnType<typeof prepare>) {
+		if (!stop) return;
+		const previous = source.stop;
+		Object.assign(source, { target, stop });
+		sources.set(target.id, source);
+		previous?.();
+	}
+	function setChildren(children: ReturnType<GuiContainer['children']>) {
+		const targets = new Map(children.map(({ gui }) => [gui.id, gui]));
+		const removed = new Map<Source, InputSchema | undefined>();
+		for (const source of sources.values())
+			if (source.layer !== undefined && !targets.has(source.target.id))
+				removed.set(source, source.retained ? source.target.schema() : undefined);
+		const bindings: ReturnType<typeof prepare>[] = [];
+		try {
+			for (const target of targets.values()) bindings.push(prepare(target));
+		} catch (error) {
+			for (const { stop } of bindings) stop?.();
+			throw error;
+		}
+		bindings.forEach(activate);
+		const layers = layout.setLayers(children, targets);
+		for (const [source, schema] of removed) {
+			layout.sync(source, true);
+			source.layer = undefined;
+			if (schema) sync(source, schema);
+			else if (!source.detach()) sources.delete(source.target.id);
+		}
+		for (const { source, schema } of bindings) {
+			source.layer = layers.get(source.target.id)?.id;
+			sync(source, schema);
+		}
+	}
+	function add(folder: string | undefined, target: Target, selection?: object | string) {
+		const { source, schema } = prepare(target, true);
+		let control: Control | undefined;
+		if (typeof selection === 'string') {
+			control = source.controls.get(selection) ?? new Control(target.id, selection, changed);
+			folder ??= layout.reserve(target.label).id;
+			if (control.claim?.folder !== folder) control.claim = { folder, order: ++serial };
+			source.controls.set(selection, control);
+		} else source.select(selection);
+		sync(source, schema);
+		changed();
+		return control?.controller ?? gui;
+	}
+	function action(folder: string | undefined, target: Target | string, key: string | (() => void)) {
+		if (closed) throw new Error('GUI has been deleted');
+		if (typeof target === 'string' && typeof key === 'function')
+			return layout.add(folder ?? layout.reserve('Actions').id, target, key, true);
 		if (typeof target === 'string' || typeof key !== 'string')
 			throw new TypeError('Expected a target and action key or a label and function');
-		const { source, schema } = sources.connect(target);
-		sources.sync(source, schema);
-		const controller = layout.add(folder ?? layout.reserve(target.label), key, source);
-		changed();
-		return controller;
+		const { source, schema } = prepare(target, true);
+		sync(source, schema);
+		return layout.add(folder ?? layout.reserve(target.label).id, key, source, true);
 	}
+	function edit(source: Source, key: string, control: Control, value: unknown, final: boolean) {
+		if (source.writing) return;
+		const dispatchId = control.dispatchId;
+		const active = () => !closed && control.dispatchId === dispatchId;
+		const values = source.target.read();
+		const nextValue = control.edit(key, values, value);
+		if (nextValue === undefined) return;
+		const previous = values[key];
+		let stored = previous;
+		if (!Object.is(nextValue, previous)) {
+			source.writing = true;
+			try {
+				source.target.set({ [key]: nextValue }, { final });
+			} finally {
+				source.writing = false;
+				if (!closed) sync(source);
+			}
+			if (active()) stored = source.target.read()[key];
+			changed();
+			if (stored !== undefined && active() && !Object.is(stored, previous))
+				control.change?.(stored);
+		}
+		if (final && stored !== undefined && active()) control.finish?.(stored);
+	}
+	const heading = title === undefined ? {} : { title };
 	const gui: Gui = {
 		addFolder(label, options) {
-			requireOpen();
+			if (closed) throw new Error('GUI has been deleted');
 			const folder = layout.reserve(label, options?.open);
-			return (folder.handle ??= {
-				add: claim.bind(undefined, folder) as GuiFolder['add'],
-				addAction: action.bind(undefined, folder)
-			});
+			const claim = add.bind(undefined, folder.id) as GuiFolder['add'];
+			return (folder.handle ??= { add: claim, addAction: action.bind(undefined, folder.id) });
 		},
 		addAction: action.bind(undefined, undefined),
-		add: ((target: Target, selection?: object | string) => {
-			if (typeof selection === 'string') return claim(undefined, target, selection);
-			requireOpen();
-			const { source, schema } = sources.connect(target);
-			source.selections.push(selectKeys(selection));
-			sources.sync(source, schema);
-			changed();
-			return gui;
-		}) as Gui['add'],
+		add: add.bind(undefined, undefined) as Gui['add'],
 		controller: ((target: Target, key: string) => {
-			const control = sources.entries.get(target.id)?.controls.get(key);
+			const control = sources.get(target.id)?.controls.get(key);
 			if (control) control.fetched = true;
 			return control?.controller;
 		}) as Gui['controller'],
-		read: () => ({
-			...(title === undefined ? {} : { title }),
-			folders: layout.read(sources.entries.values())
-		}),
-		input: sources.input,
+		read: () => ({ ...heading, folders: layout.read(sources.values()) }),
+		input(dispatchId, value, final) {
+			if (!dispatchId) return;
+			for (const source of sources.values())
+				for (const [key, control] of source.controls)
+					if (control.dispatchId === dispatchId) return edit(source, key, control, value, final);
+		},
+		trigger: (id) => layout.trigger(id),
 		subscribe(listener) {
 			if (!closed) listeners.add(listener);
 			return () => void listeners.delete(listener);
 		},
-		trigger: layout.trigger,
 		delete() {
 			if (closed) return;
 			closed = true;
 			listeners.clear();
-			stopContainer?.();
-			for (const source of sources.entries.values()) source.stop?.();
-			sources.entries.clear();
-			layout.clear();
+			const stops = Array.from(sources.values(), ({ stop }) => stop);
+			for (const stop of [stopContainer, ...stops]) stop?.();
+			sources.clear();
+			layout = createLayout(next, changed);
 		}
 	};
 	try {
-		if (container) {
-			stopContainer = subscribeTo(container, () => {
-				if (closed) return;
-				sources.setChildren(container.children());
+		if ('schema' in origin) gui.add(origin, selection);
+		else if ('children' in origin && typeof origin.children === 'function') {
+			stopContainer = origin.subscribe(() => {
+				if (closed || !stopContainer) return;
+				setChildren(origin.children());
 				changed();
 			});
-			sources.setChildren(container.children());
-		} else if ('schema' in origin) gui.add(origin, selection);
+			setChildren(origin.children());
+		}
 	} catch (error) {
 		gui.delete();
 		throw error;

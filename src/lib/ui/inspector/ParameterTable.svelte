@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { InspectorParameter } from './types';
-
 	let {
 		label = 'Parameter reference',
 		parameters
@@ -10,10 +9,9 @@
 <table class="inspector-parameter-table" aria-label={label}>
 	<thead>
 		<tr>
-			<th scope="col">Name</th>
-			<th scope="col">Type</th>
-			<th scope="col">Default</th>
-			<th scope="col">Description</th>
+			{#each ['Name', 'Type', 'Default', 'Description'] as heading (heading)}
+				<th scope="col">{heading}</th>
+			{/each}
 		</tr>
 	</thead>
 	<tbody>
