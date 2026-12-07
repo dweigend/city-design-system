@@ -2,15 +2,6 @@ name: Bug report
 description: Report a reproducible defect in the design bible, library, or sandbox.
 labels: [bug]
 body:
-  - type: dropdown
-    id: lane
-    attributes:
-      label: Affected lane
-      options:
-        - rebuild
-        - main
-    validations:
-      required: true
   - type: textarea
     id: reproduction
     attributes:

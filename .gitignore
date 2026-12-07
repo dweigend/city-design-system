@@ -1,5 +1,5 @@
 # --- Private agent skills (never publish) ---
-# Without trailing slash so worktree symlinks (bun run bootstrap) are ignored too.
+# Omit trailing slashes to ignore symlinks as well as directories.
 .claude/skills
 .agents/skills
 .claude/settings.local.json

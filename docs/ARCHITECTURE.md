@@ -13,22 +13,21 @@ src/config/          Numeric tunables per capability
 src/app.css          All styles
 ```
 
-## Rules
+## Automated checks
 
-`bun run check:boundaries` and ESLint enforce these.
+- **Dependency Cruiser (`bun run check:boundaries`).** Checks layer direction, public `index.ts` entries between library modules, and file and module cycles. It blocks library imports from routes, headless imports of rendering and UI dependencies, and three.js outside scene. Config imports stay inside `src/config/` and exclude Svelte components. CSS imports target `src/app.css`.
+- **ESLint.** Checks flat library folders and explicit exports. It restricts browser globals in headless layers and config, color literals in headless geometry, Bits UI and Lucide imports and raw form controls outside UI, and renderer and camera constructors and frame-loop calls outside stage. It also checks Svelte style blocks, attributes and directives.
 
-1. **Downward imports.** Routes may import any layer. Scene imports world, domain and core; world imports domain and core; domain imports core; core stays within core. UI stays within UI.
-2. **Public entries, no cycles.** Import another module only through its `index.ts`. Export names explicitly, keep module folders flat, keep file and module graphs acyclic.
-3. **Headless core.** Core, domain and world run in Bun: no browser globals, Svelte, SvelteKit, Bits UI, Lucide or three.js.
-4. **Narrow domains.** A domain module imports at most three peer modules. Wider composition belongs in world.
-5. **Slots, materials, stage.** Geometry names slots. Scene assigns color and material at one boundary. Only `src/lib/scene/stage/` creates a renderer or camera or schedules frames. No color literals in headless layers.
-6. **Ownership.** Routes own page content. Only scene imports three.js. Raw form elements and Bits UI/Lucide imports live in UI. CSS lives only in `src/app.css`: no style blocks, inline styles or style directives.
-7. **Config.** Numeric tunables come from the owning slice in `src/config/`, with unit and rationale documented. Study thresholds live in `scripts/config/`.
+## Conventions
+
+- Routes own page content and UI owns shared controls. A domain module imports at most three peers. Wider composition belongs in world.
+- Numeric tunables live in their owning `src/config/` slice with units and rationale. Study thresholds live in `scripts/config/`. Keep config data headless.
+- Geometry names slots, scene assigns materials, and stage owns rendering. Follow the contracts below when adding geometry or changing procedural behavior.
 
 ## Module shape
 
 - One flat folder per module. `index.ts` is the only entry; it opens with `/** Module: … */` and documents every export. `bun run modules:catalogue` reads them.
-- Provide a fixed-input `example.ts`. An optional `CONTRACT.md` records invariants, stable IDs and ordering.
+- Add a fixed-input `example.ts` when the module supports one. The catalogue also recognizes the page demos below. An optional `CONTRACT.md` records invariants, stable IDs and ordering.
 
 Modules under `src/lib/ui` are presentational and are demonstrated on the `/interface` page instead of carrying `example.ts`.
 

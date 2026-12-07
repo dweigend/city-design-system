@@ -7,16 +7,16 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { findIntegration, git, requireSlot } from './experiment-host';
+import { git, requireSlot } from './experiment-host';
 import { shots, sizes, type Shot } from './step0-shot-list';
 
 requireSlot();
-const integration = findIntegration();
+const checkout = git('.', 'rev-parse', '--show-toplevel');
 const { values } = parseArgs({
 	args: process.argv.slice(2),
 	options: { out: { type: 'string' } }
 });
-const folder = resolve(values.out ?? resolve(integration, '_lokal/step0-screenshots'));
+const folder = resolve(values.out ?? resolve(checkout, '_lokal/step0-screenshots'));
 const builtTimeoutMs = 120_000;
 const settleMs = 400;
 
@@ -26,6 +26,7 @@ function servePreview() {
 		'bun',
 		['run', 'preview', '--host', '127.0.0.1', '--port', '0', '--strictPort'],
 		{
+			cwd: checkout,
 			stdio: ['ignore', 'pipe', 'inherit'],
 			detached: true
 		}
@@ -265,7 +266,7 @@ const sheets = [
 ];
 const errors = records.flatMap(({ route, errors }) => errors.map((error) => `${route}: ${error}`));
 const evidence = {
-	revision: git('.', 'rev-parse', 'HEAD'),
+	revision: git(checkout, 'rev-parse', 'HEAD'),
 	browser: browserVersion,
 	adapters: [
 		...new Set(records.flatMap(({ stages }) => stages.map((stage) => stage.stageAdapter)))

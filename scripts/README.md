@@ -2,31 +2,32 @@
 
 Run tests, checks, builds and browsers through `heavy-slot` on the shared server.
 
-| Command                    | What it does                                                                                                |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `bun run lint`             | Checks formatting and runs ESLint.                                                                          |
-| `bun run check`            | Syncs SvelteKit and checks types for the app, tests and scripts.                                            |
-| `bun test`                 | Runs the Bun test files when present.                                                                       |
-| `bun run check:boundaries` | Checks dependency cycles, layer direction, module entries, headless imports and rendering imports.          |
-| `bun run check:skills`     | Checks that Git tracks no private skills.                                                                   |
-| `bun run build`            | Builds the app with Vite.                                                                                   |
-| `bun run verify`           | Runs lint, boundary and private-skill checks in parallel, then type checks, tests if present and the build. |
+| Command                    | What it does                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `bun run lint`             | Checks formatting and runs ESLint.                                                                            |
+| `bun run check`            | Syncs SvelteKit and checks types for the app, tests and scripts.                                              |
+| `bun test`                 | Runs the Bun test files when present.                                                                         |
+| `bun run check:boundaries` | Checks dependency cycles, layer direction, module entries, headless imports and rendering imports.            |
+| `bun run check:skills`     | Checks that Git tracks no private skills.                                                                     |
+| `bun run build`            | Builds the app with Vite.                                                                                     |
+| `bun run verify`           | Runs lint, boundary and private-skill checks in parallel, then type checks, Bun test discovery and the build. |
 
 ## Capture the preview
 
-Start Vite in your checkout and keep it running for the capture.
+Start Vite from the clean checkout you want to capture and keep it running. Shot defaults to this checkout on port 5182.
 
 ```sh
 heavy-slot -- bun run dev --host 127.0.0.1 --port 5182 --strictPort
 heavy-slot --wait 180 -- bun run shot
 ```
 
-Shot verifies the preview worktree and revision, then captures `/`, `/landscape`, `/interface` and `/blocks` in Chrome at 390 × 844 and 1366 × 768. Each route gets light viewport and full-page shots at both sizes. Interface also gets dark shots at both sizes, Blocks gets a dark desktop shot, and the contents page gets a dark phone shot with the chapter menu open.
+Shot verifies the preview checkout and revision, then captures `/`, `/landscape`, `/interface` and `/blocks` in Chrome at 390 × 844 and 1366 × 768. Each route gets light viewport and full-page shots at both sizes. Interface also gets dark shots at both sizes, Blocks gets a dark desktop shot, and the contents page gets a dark phone shot with the chapter menu open.
 
-See the [design reference](../docs/DESIGN.md#screenshots). Capture 1–4 labeled shots only at the end of a task with visible changes. Screenshots and the manifest are saved under `_lokal/rebuild-shots/`. To capture a clean package checkout, start its preview on your own loopback port and pass the same port to Shot.
+See the [design reference](../docs/DESIGN.md#screenshots). Capture 1–4 labeled shots only at the end of a task with visible changes. Screenshots and the manifest are saved under `_lokal/rebuild-shots/`. To use a different loopback port, pass the same port to Vite and Shot.
 
 ```sh
 heavy-slot -- bun run dev --host 127.0.0.1 --port 5284 --strictPort
+heavy-slot --wait 180 -- bun run shot --port 5284
 ```
 
 Add `--software` to capture with SwiftShader when no hardware GPU is available.

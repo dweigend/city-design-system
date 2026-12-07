@@ -28,6 +28,11 @@ module.exports = {
 			{ path: '^src/lib/core/' },
 			{ pathNot: '^(?:src/lib/core/|src/config/[^/]+/index\\.ts$|bun:test$)' }
 		),
+		error(
+			'config-imports-only-config',
+			{ path: '^src/config/' },
+			{ pathNot: '^src/config/(?!.*\\.svelte$)' }
+		),
 		error('no-file-cycles', {}, { circular: true }),
 		{
 			...error('no-module-cycles', { path: `^${modulePath}$` }, { circular: true }),

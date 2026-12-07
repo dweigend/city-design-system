@@ -21,6 +21,7 @@ import {
 export { readSupplementedLoadCase } from './bearing-case';
 /** Reads the physical square-section solids of the selected lattice. */
 export { readLatticeBarSolids } from './frame-material';
+/** Reads the elevation in meters of a free body's floor at foundation level, if present. */
 export { readFreeBodyFoundationFloor } from './physical-ground';
 /** An added force in kN with a body and optional face address. */
 export type { DeadLoad } from './dead-loads';

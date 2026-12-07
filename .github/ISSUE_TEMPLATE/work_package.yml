@@ -1,6 +1,6 @@
 name: Work package
 description: Define a bounded package with one goal and a verifiable result.
-labels: [work-package, rebuild]
+labels: [work-package]
 body:
   - type: input
     id: goal

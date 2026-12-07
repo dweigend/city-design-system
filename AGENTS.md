@@ -33,7 +33,7 @@ Preserve behavior, identity, ordering and RNG continuation when refactoring.
 
 - While building, run `bun run check`.
 - At completion, run `heavy-slot --mem 4G -- bun run verify` (exit 0 required).
-- Tests follow the `test-audit` skill: 0–3 tests only for plausible regressions the suite would miss. `Tests kept: none` is valid.
-- Gates follow `ORCHESTRATOR.md`. Run `council` only at milestones, architecture inflection points, critical surfaces (CI, build config, verification scripts, secrets) or on owner request.
+- Tests follow `test-audit` (owner-local tooling). Keep 0–3 tests for plausible regressions the suite would miss. `Tests kept: none` is valid.
+- Gates follow `ORCHESTRATOR.md` (owner-local tooling). Run `council` (owner-local tooling) only at milestones, architecture inflection points, critical surfaces (CI, build config, verification scripts, secrets) or on owner request.
 - Screenshots only at the end of a task with visible UI changes: 1–4 labeled `bun run shot` captures.
-- Run builds, tests and browsers on the shared server through `heavy-slot`.
+- Run builds, tests and browsers on the shared server through `heavy-slot` (owner-local tooling).

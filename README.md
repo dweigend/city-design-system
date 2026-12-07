@@ -12,38 +12,9 @@ In the tradition of Bauhaus, Memphis, Brutalism, Archigram, Superstudio, and con
 The city needs no streets: all paths run along elevated walkways above the alleys and belong to pedestrians.
 Rainwater feeds the sponge city, and every component keeps moving through the cycle with its own passport and history.
 
-## Contents and Structure
+## Chapters
 
-The design bible moves from the whole to the detail and is organized into two sections with nine chapters (`src/routes/`):
-
-### Bible (binding rules for visual grammar and engine)
-
-- **City** (`/`) – Guiding vision, building on existing stock, elevated walkways, sponge city, and component passports
-- **Forms** (`/formen`) – Structural systems, folded plates, stacking, deformation, and towers
-- **Grid** (`/raster`) – Universal base measure from checkerboard to organically grown old town
-- **Growth** (`/wachstum`) – Organic city genesis: paths first, then blocks and parcels
-- **Color** (`/farben`) – Functional color coding for five flows against quiet existing stock
-- **Material** (`/material`) – Material families, surface recipes, and structural stages
-- **Interface** (`/interface`) – Isometric icons, control panels, HUD, and building views
-
-### Workshop (derivation, simulation, and image archive)
-
-- **Lab** (`/labor`) – Full world simulation, procedural principles, and workbench studies
-- **Asset catalog** (`/labor/assets`) – Contact sheets for sandbox objects and materials
-- **Sandbox studies** – City simulation (`/sandbox`), acceptance studies (`/sandbox/abnahme`), and house study (`/sandbox/haus`)
-- **Archive** (`/archiv`) – Cataloged image collection of designs, raw material, and references
-- **Legacy redirects** – `/bibliothek`, `/design`, `/designs`, `/fokus`, `/icons`, `/modellierung`, and `/prinzipien` are only redirects to the corresponding chapter pages
-
-### Catalog (`src/lib/catalog/`)
-
-All modules live strictly separated under `src/lib/catalog/`:
-
-- `data/` – Tokens, grid measure (`1 U = 4 px = 1 m`), catalog data, guiding vision, chapters, and precomputed states
-- `logic/` – Headless algorithms (`ansicht`, `bibel`, `farbe`, `formen`, `haus-tragwerk`, `leitstil`, `material`, `modellierung`, `parametrik`, `parzelle`, `stadt`, `statik`, `traeger`)
-- `scene/` – 3D projection, cameras, hatching, and stages with three.js (`leitstil`, `stadt`, structural systems, world)
-- `ui/` – Interactive building blocks based on Bits UI (`Button`, `Checkbox`, `Icon`, `Metric`, `Scale`, `Selection`, `Switch`, `Tabs`, `Tag`, `Tile`, `TileGrid`, `Tooltip`, `Vertiefung`)
-- `bibel/`, `design/`, `foundations/`, `theme/` – Page frame, chapter navigation, typography, graph paper, and theme control
-- `stadt/`, `formen/`, `raster/`, `modellierung/`, `color/`, `material/`, `interface/`, `labor/`, `library/`, `werkbank/` – Domain chapters and interactive lab modules
+The chapter register in [src/routes/chapters.ts](src/routes/chapters.ts) defines the design bible's navigation and chapter order. Page content lives in `src/routes/`.
 
 ## Getting Started and Checks
 
@@ -66,10 +37,6 @@ Layers run downward from routes through scene, world and domain to core; core, d
 
 - `main` is the only long-lived branch. Changes arrive through short-lived branches and pull requests.
 - Research notes, process images, local originals, and image-generation variants live in a separate private lab repository, not in this repository. Only accepted results move here.
-
-## Images and Copyright
-
-Under `static/img/`, the repository contains exclusively original works (`own-*`), original raw material (`raw-*`), and original design adaptations following documented principles (`adapt-*`, `uiref-*`). Files are named `<origin>-<nnn>-<view>-<subject>.webp`. Copyrighted third-party material and external reference originals remain local and are not part of the repository.
 
 ## License
 

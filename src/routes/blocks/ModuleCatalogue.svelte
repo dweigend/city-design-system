@@ -3,6 +3,16 @@
 	import type { ModuleRow } from '../../../scripts/module-catalogue';
 
 	let { rows }: { rows: readonly ModuleRow[] } = $props();
+
+	const demos = {
+		'/city': 'City',
+		'/interface': 'Interface',
+		'/sandbox': 'Sandbox'
+	};
+
+	function isDemoRoute(route: string | null): route is keyof typeof demos {
+		return route !== null && Object.hasOwn(demos, route);
+	}
 </script>
 
 <section class="stack" aria-labelledby="catalogue">
@@ -29,10 +39,8 @@
 						<td>
 							{#if row.exampleCall}
 								<code>{row.exampleCall}()</code>
-							{:else if row.exampleDemo === '/interface' || row.exampleDemo === '/sandbox'}
-								<a class="small" href={resolve(row.exampleDemo)}
-									>{row.exampleDemo === '/sandbox' ? 'Sandbox' : 'Interface'}</a
-								>
+							{:else if isDemoRoute(row.exampleDemo)}
+								<a class="small" href={resolve(row.exampleDemo)}>{demos[row.exampleDemo]}</a>
 							{:else}
 								<span class="small">{row.example ? 'Missing caller' : 'Missing example'}</span>
 							{/if}

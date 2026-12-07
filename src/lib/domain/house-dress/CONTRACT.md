@@ -9,4 +9,4 @@ The public entry consumes resolved outlines, oriented wall segments, elevations,
 - **Planting and canopy.** The caller chooses eligible outlines and supplies elevations. `buildCourtTree(outline, elevationM)` centers the trunk at the vertex mean, fits the crown within the outline and returns both as independently evaluated solids. A cap uses the occupied roof outline and its rise. A canopy fits the supplied frontage and inset.
 - **Dead loads.** Supply the actual area in m² and density in kN/m², volume in m³ and density in kN/m³, or a point force in kN. Each item contributes one ordered record for its host. Skipped and unloaded items contribute zero. Active load parameters and their product must be finite and nonnegative. The caller resolves which items apply and routes the forces to supports.
 
-See the fixed metric inputs in [example.ts](example.ts) and the assertions in [contract.test.ts](contract.test.ts).
+See the fixed metric inputs in [example.ts](example.ts).

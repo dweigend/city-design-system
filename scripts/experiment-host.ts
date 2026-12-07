@@ -6,16 +6,9 @@ export function git(cwd: string, ...args: string[]) {
 	return execFileSync('git', args, { cwd, encoding: 'utf8' }).trimEnd();
 }
 
-export const lane = 'rebuild';
-
-/** Find the integration checkout when capturing a preview or delivering a package. */
+/** Resolve the current checkout for the default screenshot preview. */
 export function findIntegration() {
-	const worktrees = git('.', 'worktree', 'list', '--porcelain', '-z').split('\0\0');
-	const worktree = worktrees.find((entry) =>
-		entry.split('\0').includes('branch refs/heads/' + lane)
-	);
-	if (!worktree) throw Error('Expected a worktree on ' + lane);
-	return worktree.split('\0')[0].slice('worktree '.length);
+	return git('.', 'rev-parse', '--show-toplevel');
 }
 export const previewPort = 5182;
 export const slot = [
@@ -41,11 +34,9 @@ export function requireSlot() {
 	throw Error('This command requires heavy-slot. Run ' + slot.join(' ') + ' <command>');
 }
 
-/** Bind the local Vite listener to the clean rebuild worktree and revision. */
-export function preview(integration: string, revision: string) {
-	if (git(integration, 'branch', '--show-current') !== lane)
-		throw Error('Expected the preview checkout on ' + lane);
-	return checkoutPreview(integration, revision, previewPort);
+/** Verify the current checkout's preview on the default port. */
+export function preview(checkout: string, revision: string) {
+	return checkoutPreview(checkout, revision, previewPort);
 }
 
 /** Verify a preview belongs to the selected clean checkout. */

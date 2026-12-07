@@ -2,9 +2,9 @@
 
 <!-- Link the issue or work package and summarize the change. -->
 
-## Lane and candidate
+## Candidate
 
-<!-- Name the target lane (rebuild or main) and the commit SHA verified below. -->
+<!-- Target main and record the commit SHA verified below. -->
 
 ## Executed checks
 
@@ -16,4 +16,4 @@
 
 ## Review and council
 
-<!-- Link review evidence. For main, include the merge council report and David's authorization. -->
+<!-- Link review evidence, the merge council report and David's authorization. -->

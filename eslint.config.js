@@ -13,6 +13,8 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 const code = '{js,mjs,cjs,ts,mts,cts,jsx,tsx}';
 const headlessLayers = 'src/lib/{core,domain,world}';
 const headless = [`${headlessLayers}/**/*.${code}`, `${headlessLayers}/**/*.svelte`];
+const headlessGlobals = ['window', 'document', 'navigator', 'requestAnimationFrame'];
+const browserOnlyGlobals = Object.keys(globals.browser).filter((name) => !(name in globals.node));
 const library = 'src/lib/{core,domain,world,scene,facade,ui}';
 const invalidLibraryPath = forbid(
 	'Program',
@@ -182,7 +184,21 @@ export default defineConfig(
 			'no-restricted-globals': [
 				'error',
 				{
-					globals: ['window', 'document', 'navigator', 'requestAnimationFrame'],
+					globals: headlessGlobals,
+					checkGlobalObject: true
+				}
+			]
+		}
+	},
+	{
+		files: [`src/config/**/*.${code}`, 'src/config/**/*.svelte'],
+		rules: {
+			'no-restricted-globals': [
+				'error',
+				{
+					globals: [
+						...new Set([...browserOnlyGlobals, 'navigator', 'localStorage', 'sessionStorage'])
+					],
 					checkGlobalObject: true
 				}
 			]
