@@ -5,20 +5,14 @@ import { readStoreyElevation, readStoreyHeight, type FineCell } from '../cell-sp
 import type { HouseCell } from '../massing';
 import { envelopeRing, type Context } from './context';
 import {
-	chamfered,
-	cone,
-	dome,
-	extrusion,
-	inradius,
-	inset,
-	insetSides,
-	rounded,
-	wedge,
-	type Faces
-} from './solids';
-import type { FillKind, HouseStyle, RoofKind } from './styles';
-
-const { chamferShareRatio, insetLimitRatio } = defaults;
+	buildPrismFaces as extrusion,
+	buildRoofFaces,
+	createShapedOutline,
+	createSideInsetOutline,
+	measureInsetDistance,
+	type DressFaces as Faces
+} from '../house-dress';
+import type { FillKind, RoofKind } from './styles';
 
 /** One closed solid inside one cell: its plan outline, its gap to the cell sides, its storey
  * range, whether its walls are flat between corners, and its role slot. */
@@ -40,19 +34,14 @@ export function pick<T>(random: Random, key: string, list: readonly T[]): T {
 	return list[Math.floor(random.derive(key).number() * list.length)];
 }
 
-function outline(kind: FillKind, quad: readonly Vec2[], gap: number, style: HouseStyle): Vec2[] {
-	const shape = shaped(kind, quad, gap, style);
-	return shape.length < 3 ? [...quad] : shape;
-}
-
 /** A calm house's block outline: the cell inset by the gap only toward the frontage, a shared
  * court and open cells of the house. Sides on other parcel edges (party walls) and toward built
  * cells covering the whole run stay flush, so bodies join into one building and a row of houses
  * into one street front. */
 // Exact arithmetic: a flush side has no gap.
 function joined(ctx: Context, cell: FineCell, gap: number, from: number, to: number): Vec2[] {
-	const g = Math.min(gap, inradius(cell.quad) * insetLimitRatio);
-	const shape = insetSides(
+	const g = measureInsetDistance(cell.quad, gap);
+	const shape = createSideInsetOutline(
 		cell.quad,
 		cell.sides.map(({ neighbour, frontage, court }) => {
 			if (neighbour === null) return frontage || court ? g : 0;
@@ -61,24 +50,6 @@ function joined(ctx: Context, cell: FineCell, gap: number, from: number, to: num
 		})
 	);
 	return shape.length < 3 ? [...cell.quad] : shape;
-}
-
-function shaped(kind: FillKind, quad: readonly Vec2[], gap: number, style: HouseStyle): Vec2[] {
-	const limit = inradius(quad) * insetLimitRatio;
-	const g = Math.min(gap, limit);
-	const curve = style.fill.roundShareRatio * Math.max(0, inradius(quad) - g);
-	switch (kind) {
-		case 'round':
-		case 'capsule':
-			return rounded(quad, g, curve);
-		case 'chamfer':
-			return chamfered(quad, g, chamferShareRatio * inradius(quad));
-		case 'block':
-		case 'envelope':
-			return inset(quad, g);
-		default:
-			return inset(quad, g);
-	}
 }
 
 const level = ({ space }: Context, storey: number) => readStoreyElevation(space, storey);
@@ -94,12 +65,19 @@ function solid(
 	key: string
 ): CellSolid {
 	const join = ctx.house.scale === 'calm' && kind === 'block';
-	const points = join ? joined(ctx, cell, gap, from, to) : outline(kind, cell.quad, gap, ctx.style);
+	const points = join
+		? joined(ctx, cell, gap, from, to)
+		: createShapedOutline(
+				kind === 'envelope' ? 'merged' : kind,
+				cell.quad,
+				gap,
+				ctx.style.fill.roundShareRatio
+			);
 	return {
 		cell,
 		slot,
 		outline: points,
-		gapM: Math.min(gap, inradius(cell.quad) * insetLimitRatio),
+		gapM: measureInsetDistance(cell.quad, gap),
 		fromStorey: from,
 		toStorey: to,
 		flat: kind === 'block' || kind === 'chamfer',
@@ -116,7 +94,7 @@ function capsules(ctx: Context, cell: FineCell, house: HouseCell): CellSolid[] {
 	for (let storey = house.fromStorey; storey < house.toStorey; storey += 1) {
 		const key = `${cell.id}/capsule/${ctx.space.datumIndex + storey}`;
 		if (ctx.random.derive(key).number() >= fill.capsuleShareRatio) continue;
-		const points = outline('capsule', cell.quad, fill.insetM, ctx.style);
+		const points = createShapedOutline('capsule', cell.quad, fill.insetM, fill.roundShareRatio);
 		const bottom = level(ctx, storey);
 		const ceiling = level(ctx, storey + 1);
 		// The two gaps leave at least half the slice for the capsule.
@@ -218,8 +196,6 @@ function envelopeTop(ctx: Context, cell: FineCell, house: HouseCell): CellSolid 
 	};
 }
 
-const roofShapes = { wedge, cone, dome } as const;
-
 function roof(ctx: Context, top: CellSolid): CellSolid[] {
 	const { roof: rule, slots } = ctx.style;
 	const kind: RoofKind = pick(ctx.random, `${top.cell.id}/roof`, rule.kinds);
@@ -237,7 +213,8 @@ function roof(ctx: Context, top: CellSolid): CellSolid[] {
 			toStorey: top.toStorey + 1,
 			flat: false,
 			get faces() {
-				return roofShapes[kind](
+				return buildRoofFaces(
+					kind,
 					top.outline,
 					level(ctx, top.toStorey),
 					rule.riseRatio * readStoreyHeight(ctx.space, top.toStorey)

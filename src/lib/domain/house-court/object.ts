@@ -9,7 +9,7 @@ import { caps, figureOpenings, trees } from './dress';
 import { cellSolids, type CellSolid } from './fills';
 import { additionFrames, structure } from './structure';
 import { envelopeFaces, solidFaces, type HouseFace } from './faces';
-import { extrusion } from './solids';
+import { buildPrismFaces as extrusion } from '../house-dress';
 import { readHouseStyle } from './scale';
 import { houseStyles, type HouseStyle } from './styles';
 import { entranceSide, side } from './boxes';

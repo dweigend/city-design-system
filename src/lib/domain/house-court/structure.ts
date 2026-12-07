@@ -5,7 +5,13 @@ import { defaults } from '../../../config/house-court';
 import { readStoreyElevation, readStoreyHeight, cellCenter, type FineCell } from '../cell-space';
 import { side } from './boxes';
 import { builtAt, envelopeRing, type Context } from './context';
-import { bar, extrusion, inset, rounded, type Faces } from './solids';
+import {
+	buildSquareBar as bar,
+	buildPrismFaces as extrusion,
+	createInsetOutline as inset,
+	createRoundedOutline as rounded,
+	type DressFaces as Faces
+} from '../house-dress';
 
 const { archigramBarM, archigramTubeRadiusM, frameDeckThicknessM, mastBarM } = defaults;
 

@@ -5,7 +5,8 @@ import { builtAt, envelopeRing, programAt, type Context } from './context';
 import type { CellSolid } from './fills';
 import { openingRects, openingStoreys } from './parts';
 import { defaults } from '../../../config/house-court';
-import { exposedWall, fitsOpening, type WallRect } from './wall-contact';
+import { exposedWall, type WallRect } from './wall-contact';
+import { hasOpeningFit, readDressFaceFrame } from '../house-dress';
 import type { StoreyProgram } from '../massing';
 import { slicePartId } from './part-refs';
 
@@ -67,7 +68,7 @@ function wallFaces(
 	return exposedWall(ctx.adjoiningWalls, wall, bottom, top).flatMap((rect) => {
 		const [u0, z0, u1, z1] = rect;
 		const cuts = openings
-			.filter((opening) => fitsOpening([rect], opening))
+			.filter((opening) => hasOpeningFit([rect], opening, faceToleranceM))
 			.map(([l, b, r, t]) => [l - u0, b - z0, r - u0, t - z0] as const);
 		const face = wallFace(
 			slot,
@@ -81,53 +82,10 @@ function wallFaces(
 	});
 }
 
-const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [
-	a[1] * b[2] - a[2] * b[1],
-	a[2] * b[0] - a[0] * b[2],
-	a[0] * b[1] - a[1] * b[0]
-];
-const unit = (a: Vec3): Vec3 => {
-	const length = Math.hypot(...a);
-	return [a[0] / length, a[1] / length, a[2] / length];
-};
-
-/** A planar roof face over a convex ring of points, with its first side as the across axis. */
-// Exact arithmetic: Newell normal and the outline's bounding origin.
-export function roofFace(slot: string, body: string, ring: readonly Vec3[]): HouseFace | undefined {
-	if (ring.length < 3) return undefined;
-	const newell = ring.reduce<Vec3>(
-		(sum, p, i) => {
-			const q = ring[(i + 1) % ring.length];
-			return [
-				sum[0] + (p[1] - q[1]) * (p[2] + q[2]),
-				sum[1] + (p[2] - q[2]) * (p[0] + q[0]),
-				sum[2] + (p[0] - q[0]) * (p[1] + q[1])
-			];
-		},
-		/* Exact arithmetic: initial sum of XYZ coordinates. */ [0, 0, 0]
-	);
-	if (!(Math.hypot(...newell) > 0) || newell[2] <= 0) return undefined;
-	const normal = unit(newell);
-	const edge = subtract(ring[1], ring[0]);
-	const along = dot(edge, normal);
-	const flat = subtract(edge, [normal[0] * along, normal[1] * along, normal[2] * along]);
-	if (!(Math.hypot(...flat) > 0)) return undefined;
-	const across = unit(flat);
-	const up = cross(normal, across);
-	const local = ring.map((p): Vec2 => [
-		dot(subtract(p, ring[0]), across),
-		dot(subtract(p, ring[0]), up)
-	]);
-	const [u0, v0] = [Math.min(...local.map(([u]) => u)), Math.min(...local.map(([, v]) => v))];
-	const outline = local.map(([u, v]): Vec2 => [u - u0, v - v0]);
-	const size: Vec2 = [Math.max(...outline.map(([u]) => u)), Math.max(...outline.map(([, v]) => v))];
-	if (!(size[0] > 0 && size[1] > 0)) return undefined;
-	const origin: Vec3 = /* Exact arithmetic: XYZ coordinate indices. */ [0, 1, 2].map(
-		(k) => ring[0][k] + across[k] * u0 + up[k] * v0
-	) as unknown as Vec3;
-	return { slot, body, place: 'roof', origin, across, normal, size, outline, openings: [] };
+function roofFace(slot: string, body: string, ring: readonly Vec3[]): HouseFace | undefined {
+	const frame = readDressFaceFrame(ring);
+	if (!frame || frame.normal[2] <= 0) return undefined;
+	return { slot, body, place: 'roof', ...frame, openings: [] };
 }
 
 /** True when a side of a solid's outline lies on a cell side hidden by another body for the whole

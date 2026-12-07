@@ -1,7 +1,7 @@
 import type { Random } from '../../core/random';
 import { cellCenter, type CellSpace, type FineCell } from '../cell-space';
 import { defaults } from '../../../config/house-court';
-import { inradius } from './solids';
+import { measureInsetShare } from '../house-dress';
 import type { Vec2 } from '../../core/geometry';
 import type { HouseCell, HouseOccupancy } from '../massing';
 import type { HouseStyle } from './styles';
@@ -32,7 +32,7 @@ export function programAt(ctx: Context, cell: FineCell, storey: number) {
 export function envelopeRing(ctx: Context, cell: FineCell, storey: number) {
 	if (programAt(ctx, cell, storey)?.phase !== 'addition') return cell.quad;
 	const [cx, cy] = cellCenter(cell);
-	const share = Math.min(defaults.additionSetbackM / inradius(cell.quad), defaults.insetLimitRatio);
+	const share = measureInsetShare(cell.quad, defaults.additionSetbackM);
 	// Move every edge inward while keeping its side index for windows and frame posts.
 	return cell.quad.map(([x, y]): Vec2 => [x + (cx - x) * share, y + (cy - y) * share]);
 }

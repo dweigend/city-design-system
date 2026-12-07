@@ -9,7 +9,7 @@ import {
 import { defaults } from '../../../config/house-court';
 import { readStoreyElevation, readStoreyHeight, type FineCell } from '../cell-space';
 import { entranceSide, side, type Box } from './boxes';
-import { extrusion } from './solids';
+import { buildPrismFaces as extrusion } from '../house-dress';
 import { entranceStepRiseM, type HouseCell } from '../massing';
 import type { Context } from './context';
 

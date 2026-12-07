@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 import { Random } from '../../core/random';
 import {
+	houseDressStyleIds,
+	houseDressRoleNames,
+	houseDressStyles
+} from '../../domain/house-dress';
+import {
 	houseRoles,
 	houseStructures,
 	partKinds,
@@ -487,14 +492,9 @@ test.todo(
 	}
 );
 
-// HE2 replaces these declarations with imports of the row ids of `domain/house-dress`.
-declare const houseDressStyleIds: readonly string[];
-declare const houseDressRoleNames: readonly string[];
-
-test.todo(
-	'HE2/HE4: domain/house-dress keys its rows by the style and role names of world/house',
-	() => {
-		expect(houseDressStyleIds).toEqual([...styleIds]);
-		expect(houseDressRoleNames).toEqual([...houseRoles]);
-	}
-);
+test('HE2/HE4: domain/house-dress keys its rows by the style and role names of world/house', () => {
+	expect(houseDressStyleIds).toEqual([...styleIds]);
+	expect(houseDressRoleNames).toEqual([...houseRoles]);
+	for (const { roles } of Object.values(houseDressStyles))
+		expect(Object.keys(roles)).toEqual([...houseRoles]);
+});

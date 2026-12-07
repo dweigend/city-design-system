@@ -1,4 +1,3 @@
-import type { Vec2 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import {
 	boxParts,
@@ -11,29 +10,21 @@ import {
 import { defaults } from '../../../config/house-court';
 import { readStoreyElevation, readStoreyHeight, type FineCell } from '../cell-space';
 import { entranceSide, side, type Box } from './boxes';
-import { extrusion, type Faces } from './solids';
+import {
+	buildPrismFaces as extrusion,
+	buildRoofRim,
+	buildEntranceCanopy,
+	buildWindowBand,
+	type DressFaces as Faces
+} from '../house-dress';
 import { builtAt, envelopeRing, type Context } from './context';
 import type { HouseCell } from '../massing';
 import { envelopeSlices, shellFaces, shells, shellStoreyRuns } from './shells';
 import { entranceGround } from './access';
 import { cellSolids, type CellSolid } from './fills';
-import { exposedWall, fitsOpening, type WallRect } from './wall-contact';
+import { exposedWall, type WallRect } from './wall-contact';
 
-const {
-	parapetHeightM,
-	rimWidthM,
-	entranceCanopySizeM,
-	entranceCanopyHeightM,
-	windowPitchM,
-	windowWidthM,
-	windowHeightM,
-	windowSillM,
-	groundOpeningHeightM,
-	openingDepthM,
-	plotThicknessM,
-	courtRaiseM,
-	largeOpeningScaleRatio
-} = defaults;
+const { plotThicknessM, courtRaiseM, largeOpeningScaleRatio, faceToleranceM } = defaults;
 
 const exposed = (context: Context, cell: FineCell, i: number, storey: number) =>
 	!builtAt(context, cell.sides[i].neighbour, storey);
@@ -131,41 +122,6 @@ export function envelope(context: Context, slot: string, references = false): Ho
 	});
 }
 
-/** The inner corner k of a rim of `rimWidthM` along a counter-clockwise outline: the corner moved
- * inward along the bisector, so neighbouring rim sides meet in a mitre inside the outline. */
-// Exact arithmetic: unit outward normals of the two sides meeting at the corner.
-function mitre(outline: readonly Vec2[], k: number): Vec2 {
-	const n = outline.length;
-	const [a, b] = [side(outline, (k + n - 1) % n).normal, side(outline, k).normal];
-	const scale = rimWidthM / Math.max(1 + a[0] * b[0] + a[1] * b[1], 1 / 2);
-	return [outline[k][0] - (a[0] + b[0]) * scale, outline[k][1] - (a[1] + b[1]) * scale];
-}
-
-/** A parapet rim along side i of a flat roof outline: the band between the side and its mitred
- * inner line, standing on the roof at height z. */
-// Exact arithmetic: index arithmetic of a reversed ring.
-function rim(outline: readonly Vec2[], i: number, z: number): Faces {
-	const ring = signedArea(outline) < 0 ? [...outline].reverse() : outline;
-	const n = outline.length;
-	const k =
-		signedArea(outline) < 0
-			? (2 * n -
-					/* Exact arithmetic: reverse corner indices relative to the chosen edge. */ 2 -
-					i) %
-				n
-			: i;
-	const j = (k + 1) % ring.length;
-	return extrusion([ring[k], ring[j], mitre(ring, j), mitre(ring, k)], z, z + parapetHeightM);
-}
-
-// Exact arithmetic: the shoelace sum; positive for a counter-clockwise outline.
-function signedArea(outline: readonly Vec2[]) {
-	return outline.reduce((sum, [x0, y0], i) => {
-		const [x1, y1] = outline[(i + 1) % outline.length];
-		return sum + x0 * y1 - x1 * y0;
-	}, 0);
-}
-
 /** The parapet rim of the merged envelope (MAT-13): along every wall exposed at the top storey,
  * in the given slot, as one mesh. */
 export function envelopeRims(context: Context, slot: string): HousePart[] {
@@ -175,7 +131,11 @@ export function envelopeRims(context: Context, slot: string): HousePart[] {
 		cell.quad.forEach((_, i) => {
 			if (exposed(context, cell, i, house.toStorey - 1)) {
 				rims.push(() =>
-					rim(envelopeRing(context, cell, house.toStorey - 1), i, level(context, house.toStorey))
+					buildRoofRim(
+						envelopeRing(context, cell, house.toStorey - 1),
+						i,
+						level(context, house.toStorey)
+					)
 				);
 				runs.push([cell.id, house.toStorey - 1, house.toStorey]);
 			}
@@ -197,7 +157,7 @@ export function solidRims(context: Context, solids: readonly CellSolid[]): House
 		if (!s.flat || roofed.has(s.cell.id)) return [];
 		const z = level(context, s.toStorey);
 		return lazyFaceParts(`${s.key}/rims`, s.slot, [[s.cell.id, s.toStorey - 1, s.toStorey]], () =>
-			s.outline.flatMap((_, i) => rim(s.outline, i, z))
+			s.outline.flatMap((_, i) => buildRoofRim(s.outline, i, z))
 		);
 	});
 }
@@ -209,42 +169,26 @@ export function canopy(context: Context): HousePart[] {
 	const entry = entranceSide(context.space, context.house.entrances);
 	const house = entry && context.occupancy.get(entry.cell.id);
 	if (!entry || !house || house.fromStorey > 0 || house.toStorey <= 0) return [];
-	const [width, projection, thickness] = entranceCanopySizeM;
 	const solids = cellSolids(context).filter(
 		({ cell, fromStorey, key }) =>
 			cell.id === entry.cell.id && fromStorey === 0 && !key.endsWith('/roof')
 	);
 	const gap = solids.length ? Math.min(...solids.map(({ gapM }) => gapM)) : 0;
-	const [x, y] = entry.wall.at(1 / 2, projection / 2 - gap);
-	const z = context.space.baseZ + entranceCanopyHeightM + thickness / 2;
 	return boxParts(
 		`${context.space.id}/canopy`,
 		'accent',
-		[
-			{
-				center: [x, y, z],
-				size: [Math.min(width, entry.wall.length), projection, thickness],
-				rotation: entry.wall.rotation
-			}
-		],
+		[buildEntranceCanopy(entry.wall, context.space.baseZ, gap)],
 		groundStoreyRuns(entry.cell.id)
 	);
 }
 
-function openingRun(context: Context, length: number, storey: number) {
-	const scale = context.house.scale === 'large' ? largeOpeningScaleRatio : 1;
-	const count = Math.floor(length / (windowPitchM * scale));
-	const ground = storey === 0;
-	const sill = ground ? 0 : windowSillM * scale;
-	const nominalHeight = (ground ? groundOpeningHeightM : windowHeightM) * scale;
-	const nominalWidth = windowWidthM * scale;
-	const height = Math.min(nominalHeight, readStoreyHeight(context.space, storey) - sill);
-	const width = count === 0 ? nominalWidth : Math.min(nominalWidth, length / count);
-	return { count: height > 0 ? count : 0, width, height, z: level(context, storey) + sill };
-}
-
-function openingRect(u: number, { width, height, z }: ReturnType<typeof openingRun>): WallRect {
-	return [u - width / 2, z, u + width / 2, z + height];
+function windowBandOptions(context: Context, storey: number) {
+	return {
+		elevationM: level(context, storey),
+		heightM: readStoreyHeight(context.space, storey),
+		ground: storey === 0,
+		scale: context.house.scale === 'large' ? largeOpeningScaleRatio : 1
+	};
 }
 
 /** Window openings of one wall storey in side meters and world heights. */
@@ -255,10 +199,7 @@ export function openingRects(
 	storey: number
 ): WallRect[] {
 	const wall = side(envelopeRing(context, cell, storey), i);
-	const run = openingRun(context, wall.length, storey);
-	return Array.from({ length: run.count }, (_, k) =>
-		openingRect(((k + 0.5) / run.count) * wall.length, run)
-	);
+	return buildWindowBand(wall, windowBandOptions(context, storey)).map(({ rect }) => rect);
 }
 
 /** The storeys of a built run that carry window openings: all, or the ground storey of a large
@@ -272,21 +213,19 @@ export function openingStoreys(context: Context, house: HouseCell): number {
 
 function openingsOnSide(context: Context, cell: FineCell, i: number, storey: number): Box[] {
 	const wall = side(envelopeRing(context, cell, storey), i);
-	const run = openingRun(context, wall.length, storey);
-	const base = level(context, storey);
-	const visible = exposedWall(context.adjoiningWalls, wall, base, level(context, storey + 1));
-	return Array.from({ length: run.count }, (_, k) => (k + 0.5) / run.count).flatMap((t) => {
-		if (context.adjoiningWalls.length && !fitsOpening(visible, openingRect(t * wall.length, run)))
-			return [];
-		const [x, y] = wall.at(t, 0);
-		return [
-			{
-				center: [x, y, run.z + run.height / 2],
-				size: [run.width, openingDepthM, run.height],
-				rotation: wall.rotation
+	const options = windowBandOptions(context, storey);
+	const visible = context.adjoiningWalls.length
+		? {
+				rectangles: exposedWall(
+					context.adjoiningWalls,
+					wall,
+					options.elevationM,
+					level(context, storey + 1)
+				),
+				toleranceM: faceToleranceM
 			}
-		];
-	});
+		: undefined;
+	return buildWindowBand(wall, { ...options, visible }).map(({ box }) => box);
 }
 
 /** Openings on every exposed wall storey of the house, as one mesh. A large house takes a few big

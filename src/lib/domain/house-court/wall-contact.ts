@@ -1,6 +1,6 @@
 import { defaults } from '../../../config/house-court';
 import type { Vec2 } from '../../core/geometry';
-import type { side } from './boxes';
+import type { WallFrame, WallRectangle } from '../house-dress';
 
 const { faceToleranceM } = defaults;
 
@@ -8,11 +8,9 @@ const { faceToleranceM } = defaults;
  * in world meters. The wall hides only the coincident portion of an oppositely directed face. */
 export type AdjoiningWall = Readonly<{ a: Vec2; b: Vec2; bottom: number; top: number }>;
 
-export type WallRect = readonly [left: number, bottom: number, right: number, top: number];
+export type WallRect = WallRectangle;
 
-type Wall = ReturnType<typeof side>;
-
-function overlap(wall: Wall, other: AdjoiningWall): WallRect | undefined {
+function overlap(wall: WallFrame, other: AdjoiningWall): WallRect | undefined {
 	const [nx, ny] = wall.normal;
 	const offset = ([x, y]: Vec2) => (x - wall.a[0]) * nx + (y - wall.a[1]) * ny;
 	if (Math.abs(offset(other.a)) > faceToleranceM || Math.abs(offset(other.b)) > faceToleranceM)
@@ -44,7 +42,7 @@ function subtract(rect: WallRect, covered: WallRect): WallRect[] {
 // Exact arithmetic: the wall run starts at its local origin.
 export function exposedWall(
 	adjoiningWalls: readonly AdjoiningWall[],
-	wall: Wall,
+	wall: WallFrame,
 	bottom: number,
 	top: number
 ): WallRect[] {
@@ -58,15 +56,4 @@ export function exposedWall(
 		if (!parts.length) break;
 	}
 	return parts;
-}
-
-/** True when one exposed piece contains the whole opening. */
-export function fitsOpening(parts: readonly WallRect[], [l, b, r, t]: WallRect): boolean {
-	return parts.some(
-		([a, z0, c, z1]) =>
-			l >= a - faceToleranceM &&
-			r <= c + faceToleranceM &&
-			b >= z0 - faceToleranceM &&
-			t <= z1 + faceToleranceM
-	);
 }

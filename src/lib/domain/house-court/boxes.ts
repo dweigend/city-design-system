@@ -1,11 +1,11 @@
-import type { Vec2, Vec3 } from '../../core/geometry';
+import { readWallFrame as side, type DressBox } from '../house-dress';
+import type { Vec3 } from '../../core/geometry';
 import type { Shape } from '../../core/object';
 import type { CellSpace } from '../cell-space';
 import { readEntranceSide } from '../massing';
 
-/** An upright box: centre in meters, size along the side direction, across it and up, and the
- * side direction in radians about Z. */
-export type Box = Readonly<{ center: Vec3; size: Vec3; rotation: number }>;
+export type Box = DressBox;
+export { side };
 
 // Exact arithmetic: corner v(i, j, k) = i + 2j + 4k; quads wound outward, split into triangles.
 const boxQuads = /* Exact arithmetic: four vertex indices per box face in outward winding. */ [
@@ -73,24 +73,6 @@ export function faceMesh(faces: readonly (readonly Vec3[])[]): Shape {
 		vertex += face.length;
 	}
 	return { kind: 'mesh', positions, indices };
-}
-
-/** A side of a counterclockwise quad: endpoints, length, direction and outward unit normal. */
-export function side(quad: readonly Vec2[], i: number) {
-	const [a, b] = [quad[i], quad[(i + 1) % quad.length]];
-	const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-	const length = Math.hypot(dx, dy);
-	return {
-		a,
-		b,
-		length,
-		rotation: Math.atan2(dy, dx),
-		normal: [dy / length, -dx / length] as Vec2,
-		at: (t: number, out: number): Vec2 => [
-			a[0] + dx * t + (dy / length) * out,
-			a[1] + dy * t - (dx / length) * out
-		]
-	};
 }
 
 /** The first entrance path's cell, frontage and wall in space meters. */
