@@ -8,6 +8,7 @@ import {
 import {
 	houseRoles,
 	houseStructures,
+	createHouseBuildContext,
 	partKinds,
 	portSides,
 	skipReasons,
@@ -274,7 +275,7 @@ test('a document stores only user parts and counts every part ever added per typ
 		id: 'house-1',
 		seed: 7,
 		variation: 0,
-		site: {},
+		site: { kind: 'polygon' },
 		typology: 'courtyard',
 		style: 'memphis',
 		structure: 'stack',
@@ -286,7 +287,7 @@ test('a document stores only user parts and counts every part ever added per typ
 			{ id: 'loggia-2', kind: 'cut', options: { type: 'loggia', on: 'box-1', story: 2 } }
 		]
 	};
-	const siteAndSlotSettings: HouseSettings = { site: {}, slots: {}, height: 14 };
+	const siteAndSlotSettings: HouseSettings = { site: { kind: 'polygon' }, slots: {}, height: 14 };
 	expect(siteAndSlotSettings.height).toBe(14);
 	expect(JSON.parse(JSON.stringify(courtyardDocument))).toEqual(courtyardDocument);
 });
@@ -298,7 +299,6 @@ declare const createEditedHouse: HouseFunctions['createEditedHouse'];
 declare const createSceneDocument: HouseFunctions['createSceneDocument'];
 declare const createEditedScene: HouseFunctions['createEditedScene'];
 declare const listHouseVariants: HouseFunctions['listHouseVariants'];
-declare const createHouseBuildContext: HouseFunctions['createHouseBuildContext'];
 declare const buildHouse: HouseFunctions['buildHouse'];
 declare const readHouse: HouseFunctions['readHouse'];
 declare const validateHouse: HouseFunctions['validateHouse'];

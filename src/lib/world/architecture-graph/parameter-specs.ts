@@ -62,7 +62,7 @@ export const architectureNodeSpecs = [
 	{
 		op: 'bear',
 		label: 'Structure',
-		description: 'Frame uses shared lattice joints and rejects non-identity body fits.',
+		description: 'Frame carries loads through the lattice and the resolved body contacts.',
 		create: () => ({ system: structuralSystems.ids[0] }),
 		parameters: [createChoiceParameter(['system'], 'System', structuralSystems.ids)]
 	},

@@ -4,8 +4,8 @@ import { encodeKey } from '../../core/ref';
 import { clipToOutline } from '../../domain/material';
 import { readBodyPatchTriangles, type ModuleBody } from '../../domain/module-body';
 import { spanStock } from '../../domain/module-connection';
-import { foundationDepthM } from '../../../config/architecture-growth';
-import type { StructureSite } from '../architecture-structure';
+import { foundationDepthM } from '../../../config/architecture-structure';
+import type { StructureSite } from './systems';
 
 const tolerance = spanStock.toleranceM;
 const xy = ([x, y]: Vec3): Vec2 => [x, y];

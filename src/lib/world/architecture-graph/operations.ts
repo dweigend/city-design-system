@@ -1,10 +1,10 @@
-import { appendPhysicalBearings } from './physical-bearing-case';
 import { readFrameConflict } from './placement-clearance';
 import { readDockContact } from './dock-bearing';
 import { createOpRegistry, type Op } from '../../core/dataflow';
 import { createMemberGraph, runGravity, type GravityResult } from '../../domain/structure';
 import {
 	structuralSystems,
+	readSupplementedLoadCase,
 	type BearingLayout,
 	type DockBearing,
 	type ResolvedDockBearing,
@@ -31,7 +31,6 @@ import {
 } from '../architecture-connections';
 import { addressSpaceOp } from './address-space';
 import type { Part } from '../../core/object';
-import { appendSpanBearings } from './span-bearing-case';
 import { readFoundations } from './foundations';
 
 /** One module owner and one outer face on which to define an aperture. */
@@ -174,7 +173,7 @@ export const bearOp = Object.freeze({
 		inputs: Object.freeze(['site', 'connections', 'docks']),
 		outputs: Object.freeze(['layout', 'graph', 'loads', 'transfers', 'foundations'])
 	}),
-	version: '9',
+	version: '10',
 	portSpecs: {
 		inputs: [
 			{ name: 'site', kind: 'structure-site' },
@@ -254,16 +253,9 @@ export const bearOp = Object.freeze({
 			system === 'frame' && readFrameConflict(base.graph, site.placementSolids ?? []);
 		if (collision)
 			return { ok: false as const, code: 'frame-collision' as const, message: collision };
-		const result = appendSpanBearings(site, layout, base);
-		if (typeof result === 'string')
-			return { ok: false as const, code: 'invalid-span-bearing' as const, message: result };
-		let physical;
-		try {
-			physical = appendPhysicalBearings(site, result, system);
-		} catch (error) {
-			if (!(error instanceof RangeError)) throw error;
-			return { ok: false, code: 'invalid-bearing-layout', message: error.message };
-		}
+		const supplemented = readSupplementedLoadCase(occupied, layout, base);
+		if (!supplemented.ok) return supplemented;
+		const physical = supplemented.value;
 		return {
 			ok: true,
 			value: {

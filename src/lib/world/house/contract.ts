@@ -1,7 +1,12 @@
 // House engine contract (HE1, issue #336): vocabulary as data, document and read shapes, and the
-// signatures of the world functions HE4 delivers. No rule runs here yet. The target design lives
+// world function signatures. The target design lives
 // in docs/development/house-engine.md; every name here is defined there.
 
+import type { Vec2 } from '../../core/geometry';
+import type { CellRef } from '../../domain/address-space';
+import type { AddressLatticeVariant } from '../../domain/city-volume';
+import type { ArchitectureSite, ArchitectureSizing, SiteEdge } from '../architecture-site';
+import { frameBarTypes, type StructuralChecks } from '../architecture-structure';
 import type { Random } from '../../core/random';
 
 /** The seven part kinds in application order (phase, then kind), each with its phase and its types. */
@@ -26,7 +31,7 @@ export const partKinds = [
 	{
 		kind: 'frame',
 		phase: 'structure',
-		types: ['grid', 'braced', 'diagrid', 'exoskeleton', 'mast', 'fanned-truss']
+		types: frameBarTypes
 	},
 	{ kind: 'dress', phase: 'dress', types: ['roof', 'opening', 'field', 'planting', 'asset'] }
 ] as const;
@@ -219,8 +224,22 @@ export type PartSettings<K extends PartKind = PartKind> = K extends PartKind
 /** The shared inputs: bounding-box `width` and `height` in meters, `complexity` from 0 to 1. */
 export type HouseInputs = Readonly<{ width: number; height: number; complexity: number }>;
 
-/** Where the house stands: parcel cells or a free polygon. Planned seam: fields fixed in HE3. */
-export type HouseSite = Readonly<Record<string, unknown>>;
+/** Site alignment switches. Omitted switches use the engine defaults. */
+export type HouseAlignment =
+	false | Readonly<{ grid?: boolean; space?: boolean; neighbors?: boolean }>;
+
+/** Parcel plan cells in a shared block, or a CCW footprint in local XY meters. The polygon
+ * is turned about its local origin in radians then translated by `at` in world XY meters. */
+export type HouseSite = Readonly<
+	| { kind: 'parcel'; cells: readonly string[]; align?: HouseAlignment }
+	| {
+			kind: 'polygon';
+			at?: Vec2;
+			rotate?: number;
+			footprint?: readonly Vec2[];
+			align?: HouseAlignment;
+	  }
+>;
 
 /** Per-slot overrides of the style's material role slots. Planned seam: value shape fixed in HE5. */
 export type SlotOverrides = Readonly<Record<string, unknown>>;
@@ -311,24 +330,39 @@ export type PartReading = PartStatus & { [K in PartKind]: PartReadingOfKind<K> }
 export type UserPartReading = PartStatus &
 	{ [K in PartKind]: Readonly<{ part: PartOfKind<K> } & ReadingBody<K>> }[PartKind];
 
-/** The read shape of a build. Planned seams: `checks` is fixed in HE3, `figures` in HE4. */
+/** The read shape of a build. Planned seam: `figures` is fixed in HE4. */
 export type HouseResult = Readonly<{
 	figures: unknown;
-	checks: unknown;
+	checks: StructuralChecks;
 	parts: readonly PartReading[];
 }>;
 
 /** A built house: its read shape plus the geometry `projectHouse` draws. Planned seam: HE4. */
 export type HouseBuild = HouseResult & Readonly<{ geometry: unknown }>;
 
-/** What a build reads beyond the document, created by `createHouseBuildContext`. Neighbor faces
- * derive from the other houses' documents (sites and body footprints), never from their builds,
- * so builds never depend on each other. Planned seam: the address space and neighbor faces are
- * fixed in HE3. The cache key of a build is the document and this whole context. */
+/** Source for the parcel sites of the scene and settings for its free polygons. */
+export type HouseBuildContextOptions = Readonly<{
+	block?: ArchitectureSite;
+	sizing?: ArchitectureSizing;
+	lattice?: AddressLatticeVariant;
+	engineRevision?: string;
+}>;
+
+/** An outward edge of another house's document footprint, extruded to its declared height. */
+export type HouseNeighborFace = SiteEdge & Readonly<{ house: HouseId; topZ: number }>;
+
+/** Shared address space, selected cell IDs and document-derived neighbors. A build's cache key
+ * includes the document and its whole context. The address space and lattice are references to
+ * the block when supplied for a parcel. Cell IDs and neighbor faces are detached readings. */
 export type HouseBuildContext = Readonly<{
 	engineRevision: string;
-	addressSpace: unknown;
-	neighborFaces: unknown;
+	addressSpace: ArchitectureSite['space'];
+	lattice: ArchitectureSite['lattice'];
+	/** Available for reservation checks even when the house uses its own polygon cells. */
+	blockSpace?: ArchitectureSite['space'];
+	siteCells: readonly CellRef[];
+	rights?: ArchitectureSite['rights'];
+	neighborFaces: readonly HouseNeighborFace[];
 }>;
 
 /** A typology number drawn only when its part's target check passed. */
@@ -414,7 +448,11 @@ export type HouseFunctions = Readonly<{
 	listHouseVariants(document: HouseDocument, count: number): readonly HouseDocument[];
 	/** Creates the build context of one house of a scene: the address space of its site and the
 	 * neighbor faces from the other houses' documents, never their builds (HE3, HE4). */
-	createHouseBuildContext(scene: SceneDocument, houseId: HouseId): HouseBuildContext;
+	createHouseBuildContext(
+		scene: SceneDocument,
+		houseId: HouseId,
+		options?: HouseBuildContextOptions
+	): HouseBuildContext;
 	/** Builds a house from its document and context; equal arguments give equal builds. */
 	buildHouse(document: HouseDocument, context: HouseBuildContext): HouseBuild;
 	/** Reads the detached read shape of a build. */

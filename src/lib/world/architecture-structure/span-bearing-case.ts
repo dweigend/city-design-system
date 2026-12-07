@@ -5,9 +5,9 @@ import {
 	type StructuralJoint,
 	type StructuralMember
 } from '../../domain/structure';
-import type { BearingLayout, StructuralLoadCase, StructureSite } from '../architecture-structure';
+import type { BearingLayout, StructuralLoadCase, StructureSite } from './systems';
 
-export function appendSpanBearings(
+export function readSpanLoadCase(
 	site: StructureSite,
 	layout: BearingLayout,
 	base: StructuralLoadCase

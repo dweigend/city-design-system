@@ -76,13 +76,6 @@ const growthSettings = defineSettings({
 		rationale:
 			'The stock deck can close short runs with end bearings while keeping the space beneath free.'
 	},
-	foundationDepthM: {
-		value: 0.65,
-		unit: 'm',
-		meaning: 'Thickness of the bearing pad beneath the lowest occupied storey',
-		principle: 'FORM-14',
-		rationale: 'The pad reads as a compact foundation beside a full-height basement.'
-	},
 	columnFootingWidthM: {
 		value: 1.2,
 		unit: 'm',
@@ -176,8 +169,8 @@ export const settings = joinSettings(
 const values = settingValues(growthSettings);
 export const growthStepRange = Object.freeze({ min: values.minSteps, max: values.maxSteps });
 
-/** Compact bearing pad below the lowest addressed storey, in meters (FORM-14). */
-export const { columnFootingWidthM, foundationDepthM, spanWallBearingMaxRunM } = values;
+/** Width of a column footing and maximum wall-supported span run, in meters. */
+export const { columnFootingWidthM, spanWallBearingMaxRunM } = values;
 
 /** Proportion, setbacks and docked plates of a grown tower (FORM-2, FORM-4). */
 export const towerForm = Object.freeze({

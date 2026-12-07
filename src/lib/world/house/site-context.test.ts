@@ -1,0 +1,91 @@
+import { expect, test } from 'bun:test';
+import { createArchitectureSite, readBlockSite } from '../architecture-site';
+import { createHouseBuildContext, type HouseDocument, type SceneDocument } from './index';
+
+const west = {
+	id: 'west',
+	ring: [
+		[0, 0],
+		[5, 0],
+		[5, 4],
+		[0, 4]
+	]
+} as const;
+const east = {
+	id: 'east',
+	ring: [
+		[5, 0],
+		[10, 0],
+		[10, 4],
+		[5, 4]
+	]
+} as const;
+
+const westHouse: HouseDocument = {
+	version: 'house/1',
+	id: 'house-1',
+	seed: 7,
+	variation: 0,
+	site: { kind: 'parcel', cells: ['west'] },
+	typology: 'row',
+	style: 'neutral',
+	structure: 'stack',
+	inputs: { width: 5, height: 6, complexity: 0 },
+	slots: {},
+	addedPartCountsByType: {},
+	parts: []
+};
+const eastHouse: HouseDocument = {
+	...westHouse,
+	id: 'house-2',
+	site: { kind: 'parcel', cells: ['east'] }
+};
+const scene: SceneDocument = {
+	version: 'scene/1',
+	seed: 7,
+	highestHouseNumber: 2,
+	houses: [westHouse, eastHouse]
+};
+
+test('two parcel houses share one polygon block space and read neighbor faces from documents', () => {
+	const result = createArchitectureSite(
+		{ kind: 'polygon', polygons: [west, east], levels: 2, rights: [['west', 'east']] },
+		'box',
+		{ datumZ: 0, levelHeightM: 3 }
+	);
+	if (!result.ok) throw new RangeError(result.message);
+	const options = { block: result.value };
+	const westContext = createHouseBuildContext(scene, westHouse.id, options);
+	const eastContext = createHouseBuildContext(scene, eastHouse.id, options);
+	expect(westContext.addressSpace).toBe(eastContext.addressSpace);
+	expect(westContext.rights).toEqual([['west', 'east']]);
+	expect(readBlockSite(result.value, ['west', 'east']).edges).toHaveLength(6);
+	expect(westContext.siteCells).toEqual(['west/level/0', 'west/level/1']);
+	expect(westContext.neighborFaces).toContainEqual({
+		house: eastHouse.id,
+		from: [5, 4],
+		to: [5, 0],
+		baseZ: 0,
+		topZ: 6
+	});
+	const movedEast: HouseDocument = {
+		...eastHouse,
+		site: { kind: 'polygon', at: [20, 10], footprint: east.ring, rotate: Math.PI }
+	};
+	const moved = createHouseBuildContext(
+		{ ...scene, houses: [westHouse, movedEast] },
+		westHouse.id,
+		options
+	);
+	expect(moved.neighborFaces[0].from[0]).toBeCloseTo(15);
+	expect(moved.neighborFaces[0].from[1]).toBeCloseTo(10);
+	const freeHouse: HouseDocument = { ...movedEast, site: { ...movedEast.site, align: false } };
+	const isolated = createHouseBuildContext(
+		{ ...scene, houses: [westHouse, freeHouse] },
+		freeHouse.id,
+		options
+	);
+	expect(isolated.neighborFaces).toEqual([]);
+	expect(isolated.blockSpace).toBe(westContext.addressSpace);
+	expect(isolated.addressSpace.cells.length).toBeGreaterThan(0);
+});

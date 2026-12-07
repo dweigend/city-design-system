@@ -29,6 +29,8 @@ export {
 export {
 	/** Routes nonnegative gravity loads to reachable supports. */
 	runGravity,
+	/** Compares total applied force directly with the sum of support reactions. */
+	readSupportForceBalance,
 	/** Relative tolerance for checking the vertical force balance. */
 	gravityBalanceTolerance
 } from './gravity';

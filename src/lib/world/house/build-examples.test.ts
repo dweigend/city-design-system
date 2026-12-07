@@ -2,6 +2,7 @@ import { expect, mock, test } from 'bun:test';
 import * as randomModule from '../../core/random';
 import { Random } from '../../core/random';
 import {
+	createHouseBuildContext,
 	houseStructures,
 	styleIds,
 	typologyIds,
@@ -20,7 +21,6 @@ import {
 // into `test`. Run them early with `bun test --todo`.
 declare const createSceneDocument: HouseFunctions['createSceneDocument'];
 declare const createEditedScene: HouseFunctions['createEditedScene'];
-declare const createHouseBuildContext: HouseFunctions['createHouseBuildContext'];
 declare const buildHouse: HouseFunctions['buildHouse'];
 declare const readHouse: HouseFunctions['readHouse'];
 declare const createTypologyPart: HouseFunctions['createTypologyPart'];
@@ -359,8 +359,16 @@ for (const typology of typologyIds)
 			}
 		});
 
-// HE3 fixes the shape of `HouseResult.checks`; this example then asserts it.
-test.todo('HE4: a loaded roof conserves force from the roof to the ground');
+test.todo('HE4: a dressed roof conserves force in the house checks', () => {
+	const scene = createSceneWithHouse(memphisCourtyardSettings, [
+		{ kind: 'dress', options: { type: 'roof', shape: 'dome' } }
+	]);
+	const result = readFirstHouseResult(scene);
+	expect(findUserReading(result, 'roof-1')?.status).toBe('applied');
+	expect(result.checks.unsupportedBodies).toEqual([]);
+	expect(result.checks.forceBalance.appliedKN).toBeGreaterThan(0);
+	expect(result.checks.forceBalance.conserved).toBe(true);
+});
 
 const testHouseCount = 27;
 for (let testHouseNumber = 1; testHouseNumber <= testHouseCount; testHouseNumber += 1)

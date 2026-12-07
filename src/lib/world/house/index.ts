@@ -1,4 +1,4 @@
-/** Module: Fixes the house engine contract: part vocabulary, documents, read shapes and world function signatures. */
+/** Module: Defines house documents, part vocabulary, build context and world function contracts. */
 export {
 	/** The seven part kinds in application order, each with its phase and its types. */
 	partKinds,
@@ -86,6 +86,8 @@ export {
 	type HouseInputs,
 	/** Where the house stands: parcel cells or a free polygon. */
 	type HouseSite,
+	/** Alignment switches for grid, space and neighbors. */
+	type HouseAlignment,
 	/** Per-slot overrides of the style's material role slots. */
 	type SlotOverrides,
 	/** A house id `house-<n>`, never reused in its scene. */
@@ -110,6 +112,10 @@ export {
 	type HouseBuild,
 	/** What a build reads beyond the document. */
 	type HouseBuildContext,
+	/** Shared block and polygon sizing inputs for a site context. */
+	type HouseBuildContextOptions,
+	/** A face derived from the footprint and height of a neighboring document. */
+	type HouseNeighborFace,
 	/** A typology number drawn only when its part's target check passed. */
 	type DrawnNumber,
 	/** Typology part options: every number may be drawn lazily. */
@@ -131,3 +137,6 @@ export {
 	/** The world functions HE4 exports; they own every document rule. */
 	type HouseFunctions
 } from './contract';
+
+/** Reads the addressed site and neighbor faces for one house document. */
+export { createHouseBuildContext } from './site-context';

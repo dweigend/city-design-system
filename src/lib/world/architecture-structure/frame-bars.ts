@@ -1,0 +1,169 @@
+import { defaults } from '../../../config/architecture-structure';
+import { bounds, type Vec3 } from '../../core/geometry';
+import { required } from '../../core/invariant';
+import { encodeKey } from '../../core/ref';
+import { isAlteredBody, readFacing, type ModuleBody } from '../../domain/module-body';
+import { memberSections, type MemberGraph } from '../../domain/structure';
+import { pairKey } from './systems';
+
+export const frameBarTypes = Object.freeze([
+	'grid',
+	'braced',
+	'diagrid',
+	'exoskeleton',
+	'mast',
+	'fanned-truss'
+] as const);
+type FrameBarType = (typeof frameBarTypes)[number];
+
+/** One part and the one body it applies to. Multi-target resolution supplies one entry per body. */
+export type FrameBarPart = Readonly<{ id: string; type: FrameBarType; body: ModuleBody }>;
+
+/** A visible member in world XYZ meters, keyed by its part, body and source segment. */
+export type FrameBar = Readonly<{
+	id: string;
+	from: Vec3;
+	to: Vec3;
+	role: 'beam' | 'column' | 'brace';
+}>;
+
+type Segment = Omit<FrameBar, 'id'>;
+
+function midpoint(from: Vec3, to: Vec3): Vec3 {
+	return [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2];
+}
+
+function pointKey(point: Vec3) {
+	const quanta = point.map((value) => Math.round(value / defaults.barEndpointQuantumM));
+	if (!quanta.every(Number.isSafeInteger))
+		throw new RangeError('Frame bar endpoint exceeds metric precision');
+	return JSON.stringify(quanta);
+}
+
+function ringSegments(ring: readonly Vec3[], role?: Segment['role']): Segment[] {
+	return ring.map((from, index) => {
+		const to = ring[(index + 1) % ring.length];
+		return { from, to, role: role ?? (from[2] === to[2] ? 'beam' : 'column') };
+	});
+}
+
+function readFaceRings(body: ModuleBody) {
+	const altered = isAlteredBody(body);
+	return body.patches.map((patch) => ({
+		ring: altered ? patch.inset : patch.loop,
+		holes: patch.holes ?? [],
+		facing: readFacing(patch.normal)
+	}));
+}
+
+function readBraces(ring: readonly Vec3[]): Segment[] {
+	const [first, second, third, fourth] = ring;
+	const forward = pairKey(pointKey(first), pointKey(third));
+	const reverse = pairKey(pointKey(second), pointKey(fourth));
+	if (forward < reverse) return [{ from: first, to: third, role: 'brace' }];
+	return [{ from: second, to: fourth, role: 'brace' }];
+}
+
+function readDiamond(ring: readonly Vec3[]): Segment[] {
+	return ringSegments(
+		ring.map((corner, side) => midpoint(corner, ring[(side + 1) % ring.length])),
+		'brace'
+	);
+}
+
+function readPerimeterSegments(
+	faces: ReturnType<typeof readFaceRings>,
+	type: FrameBarType
+): Segment[] {
+	return faces.flatMap(({ ring, facing, holes }) => {
+		const perimeter = [ring, ...holes].flatMap((loop) => ringSegments(loop));
+		if (facing !== 'side') return perimeter;
+		if (ring.length !== 4 || holes.length) return perimeter;
+		if (type === 'diagrid') return readDiamond(ring);
+		if (type === 'braced') return [...perimeter, ...readBraces(ring)];
+		return perimeter;
+	});
+}
+
+function offsetFromAxis(point: Vec3, axis: Vec3): Vec3 {
+	const east = point[0] - axis[0];
+	const north = point[1] - axis[1];
+	const radius = Math.hypot(east, north);
+	if (radius === 0) return point;
+	const clearanceM = memberSections.heavy.widthM;
+	return [
+		point[0] + (clearanceM * east) / radius,
+		point[1] + (clearanceM * north) / radius,
+		point[2]
+	];
+}
+
+function readSegments({ type, body }: FrameBarPart): Segment[] {
+	const faces = readFaceRings(body);
+	if (type === 'grid' || type === 'braced' || type === 'diagrid')
+		return readPerimeterSegments(faces, type);
+	const { min, max } = required(bounds(faces.flatMap(({ ring }) => ring)), 'frame body extent');
+	const axis = midpoint(min, max);
+	if (type === 'exoskeleton') {
+		return readPerimeterSegments(faces, type).map(({ from, to, role }) => ({
+			from: offsetFromAxis(from, axis),
+			to: offsetFromAxis(to, axis),
+			role
+		}));
+	}
+	const base: Vec3 = [axis[0], axis[1], min[2]];
+	const top: Vec3 = [axis[0], axis[1], max[2]];
+	const roofs = faces.filter(({ facing }) => facing === 'roof');
+	if (type === 'mast') {
+		const spokes = roofs.flatMap(({ ring }) =>
+			ring.map((to): Segment => ({ from: top, to, role: 'brace' }))
+		);
+		return [{ from: base, to: top, role: 'column' }, ...spokes];
+	}
+	const roofRims = roofs.flatMap(({ ring, holes }) =>
+		[ring, ...holes].flatMap((loop) => ringSegments(loop))
+	);
+	const fan = roofs.flatMap(({ ring }) =>
+		ring.map((to): Segment => ({ from: base, to, role: 'brace' }))
+	);
+	return [...roofRims, ...fan];
+}
+
+/** Generates visible additions in part and body traversal order. Quantized endpoint pairs are
+ * undirected. The actual bearing frame owns an occupied segment first, then the earliest
+ * visible part owns it. Collapsed segments are omitted. Input bodies and graphs are unchanged. */
+export function readFrameBars(
+	parts: readonly FrameBarPart[],
+	bearingFrame?: MemberGraph
+): readonly FrameBar[] {
+	const seen = new Set<string>();
+	if (bearingFrame) {
+		const positions = new Map(
+			bearingFrame.joints.map(({ id, position }) => [id, pointKey(position)])
+		);
+		for (const { from, to } of bearingFrame.members)
+			seen.add(
+				pairKey(
+					required(positions.get(from), 'bearing start'),
+					required(positions.get(to), 'bearing end')
+				)
+			);
+	}
+	const bars: FrameBar[] = [];
+	for (const part of parts) {
+		for (const [segmentIndex, segment] of readSegments(part).entries()) {
+			const from = pointKey(segment.from);
+			const to = pointKey(segment.to);
+			const segmentKey = pairKey(from, to);
+			if (from === to || seen.has(segmentKey)) continue;
+			seen.add(segmentKey);
+			bars.push({
+				id: encodeKey([part.id, part.body.id, segmentIndex]),
+				from: [...segment.from],
+				to: [...segment.to],
+				role: segment.role
+			});
+		}
+	}
+	return bars;
+}

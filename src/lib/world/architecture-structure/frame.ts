@@ -1,4 +1,3 @@
-import { isAlteredBody } from '../../domain/module-body';
 import { dotProduct, type Vec3 } from '../../core/geometry';
 import { readLevelMatch, readLatticeBay, type CityLattice } from '../../domain/city-volume';
 import { createMemberGraph, type StructuralMember } from '../../domain/structure';
@@ -14,6 +13,7 @@ import {
 	readLatticeIndex,
 	type LatticeIndex
 } from './occupied';
+import { readFittedFrame, readFrameFittings } from './frame-fittings';
 import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
 
 /** The connected cellar deck transfers its grade contacts to the basement feet. */
@@ -190,12 +190,9 @@ function isPrimary(
  * ground joints are pinned feet (FORM-8). Modules rest on the joints under their cells. */
 export const frame: StructuralSystem = {
 	id: 'frame',
-	layout({ site, occupancy, bodies }) {
-		const fitted = bodies.find(isAlteredBody);
-		if (fitted)
-			throw new RangeError(
-				`Frame uses shared lattice joints. Choose Stack to use a fitted body. Body: ${fitted.id}.`
-			);
+	layout(input) {
+		const { site, bodies } = input;
+		const { fittings, occupancy } = readFrameFittings(input);
 		const { lattice } = site;
 		const index = readLatticeIndex(lattice);
 		const { memberIds, deckMembers, hasBasement } = readFrameMembers(site, index, occupancy);
@@ -211,18 +208,22 @@ export const frame: StructuralSystem = {
 			const primary = isPrimary({ ...member, role }, edges);
 			return { ...member, role, primary, section: primary ? 'heavy' : 'light' };
 		});
-		return {
-			joints: joints.map((joint) => {
-				if (!underpinned?.gradeJoints.has(joint.id)) return joint;
-				// Clipping roundoff must not tilt horizontal routes across the deck.
-				const [x, y] = joint.position;
-				return { ...joint, position: [x, y, lattice.datumZ] as Vec3, support: 'free' };
-			}),
-			members,
-			cellJoints: new Map(
-				[...occupancy.keys()].map((cell) => [cell, floorJoints(site, positions, cell)])
-			)
-		};
+		return readFittedFrame(
+			input,
+			{
+				joints: joints.map((joint) => {
+					if (!underpinned?.gradeJoints.has(joint.id)) return joint;
+					// Clipping roundoff must not tilt horizontal routes across the deck.
+					const [x, y] = joint.position;
+					return { ...joint, position: [x, y, lattice.datumZ] as Vec3, support: 'free' };
+				}),
+				members,
+				cellJoints: new Map(
+					[...input.occupancy.keys()].map((cell) => [cell, floorJoints(site, positions, cell)])
+				)
+			},
+			fittings
+		);
 	},
 	resolve(layout) {
 		const graph = createMemberGraph({ joints: layout.joints, members: layout.members });

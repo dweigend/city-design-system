@@ -47,16 +47,13 @@ function floorRange(patch: BodyPatch, surface: 'loop' | 'inset') {
 	return heights.length ? [Math.min(...heights), Math.max(...heights)] : undefined;
 }
 
-function touchesGround(floor: BodyPatch, bearing: BodyPatch) {
+function isWithinSeatHeight(floor: BodyPatch, bearing: BodyPatch) {
 	const fitted = floorRange(floor, 'inset');
 	const ground = floorRange(bearing, 'loop');
 	const seat = floorRange(bearing, 'inset');
 	if (!fitted || !ground || !seat) return false;
 	const tolerance = defaults.frameBearingToleranceM;
-	return (
-		fitted.every((z, i) => z >= ground[i] - tolerance && z <= seat[i] + tolerance) &&
-		hasContactArea(floor, bearing, bearing.loop)
-	);
+	return fitted.every((z, i) => z >= ground[i] - tolerance && z <= seat[i] + tolerance);
 }
 
 /** Finds an actual floor in the cell's bearing interval. Pocket ceilings can face down
@@ -70,7 +67,11 @@ export function readFittedGroundPatch(
 		patch.cell === cell && readFacing(patch.normal) === 'floor';
 	const seats = nominal.filter(isCellFloor);
 	return placed.find(
-		(patch) => isCellFloor(patch) && seats.some((seat) => touchesGround(patch, seat))
+		(patch) =>
+			isCellFloor(patch) &&
+			seats.some(
+				(seat) => isWithinSeatHeight(patch, seat) && hasContactArea(patch, seat, seat.loop)
+			)
 	);
 }
 
@@ -83,7 +84,7 @@ export function readFittedGroundContact(
 	return readFittedGroundPatch(placed, nominal, cell) !== undefined;
 }
 
-function hasContactArea(floor: BodyPatch, roof: BodyPatch, outer = roof.inset) {
+function readContactRegion(floor: BodyPatch, roof: BodyPatch, outer = roof.inset) {
 	const [x0, y0] = floor.inset[0];
 	const tolerance = defaults.frameBearingToleranceM;
 	const ring = (points: readonly Vec3[]) =>
@@ -96,7 +97,52 @@ function hasContactArea(floor: BodyPatch, roof: BodyPatch, outer = roof.inset) {
 		[ring(outer), ...(roof.holes ?? []).map(ring)],
 		FillRule.NonZero
 	);
-	return areaPaths(overlap) > 0;
+	return { overlap, x0, y0, tolerance };
+}
+
+function hasContactArea(floor: BodyPatch, roof: BodyPatch, outer?: readonly Vec3[]) {
+	return areaPaths(readContactRegion(floor, roof, outer).overlap) > 0;
+}
+
+function readContactPoint(
+	floor: BodyPatch,
+	roof: BodyPatch,
+	outer?: readonly Vec3[]
+): Vec3 | undefined {
+	const { overlap, x0, y0, tolerance } = readContactRegion(floor, roof, outer);
+	const corner = overlap.find((ring) => areaPaths([ring]) > 0)?.[0];
+	if (!corner) return;
+	const east = x0 + corner.x * tolerance;
+	const north = y0 + corner.y * tolerance;
+	const [floorEast, floorNorth, floorZ] = floor.inset[0];
+	const [normalEast, normalNorth, normalZ] = floor.normal;
+	return [
+		east,
+		north,
+		floorZ - (normalEast * (east - floorEast) + normalNorth * (north - floorNorth)) / normalZ
+	];
+}
+
+/** Verified point of actual floor contact on a nominal frame seat. */
+export function readFittedSeat(
+	floor: BodyPatch,
+	nominalFloors: readonly BodyPatch[]
+): Vec3 | undefined {
+	for (const nominal of nominalFloors) {
+		if (floor.cell !== nominal.cell || !isWithinSeatHeight(floor, nominal)) continue;
+		const point = readContactPoint(floor, nominal, nominal.loop);
+		if (point) return point;
+	}
+}
+
+/** Verified point of contact between the actual floor and a supporting roof or pocket. */
+export function readFittedRest(
+	floor: BodyPatch,
+	roof: BodyPatch,
+	{ levelOnly }: { levelOnly: boolean }
+): Vec3 | undefined {
+	const height = readContact(floor, roof, readLoopCenter(floor.inset), levelOnly);
+	if (height !== undefined) return readContactPoint(floor, roof);
 }
 
 function isLevel({ inset }: BodyPatch) {
@@ -120,7 +166,7 @@ function readContact(floor: BodyPatch, roof: BodyPatch, seat: Vec3, altered: boo
 }
 
 /** Tests each physical floor patch against the highest eligible roof below it. */
-export function readFrameRests(
+export function readBodyRests(
 	bodies: readonly ModuleBody[],
 	rests: readonly [string, string][],
 	grounded: ReadonlyMap<string, number>

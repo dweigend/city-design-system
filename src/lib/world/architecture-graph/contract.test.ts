@@ -85,7 +85,8 @@ test.each([
 	['4', 'span support load paths'],
 	['6', 'physical placement bearings'],
 	['7', 'altered-body foundation checks'],
-	['8', 'nominal pads on carved hosts']
+	['8', 'nominal pads on carved hosts'],
+	['9', 'fitted frame bearings']
 ])('a version %s bearing checkpoint from before %s is rejected (PD-11)', (version) => {
 	const doc = createArchitecturePipelineDoc({ addressSpace, suggestions: false, system: 'frame' });
 	const current = addressSpaceOp.run(plan, addressSpace);
@@ -102,7 +103,7 @@ test.each([
 		}
 	};
 	const bear = required(architecturePipelineRegistry.get('bear'), 'bear operation');
-	expect(bear.version).toBe('9');
+	expect(bear.version).toBe('10');
 	const legacy = createGraphEvaluator(
 		createOpRegistry(
 			architecturePipelineRegistry.ids.map((id) =>

@@ -2,7 +2,7 @@
 
 One universal, style-free house engine: one pure TypeScript pipeline over one `HouseDocument`, one shared vocabulary, no dataflow graph and no graph editor for houses. It replaces the two building systems of `/architecture`: house-court on `cell-space`, and the module/body dataflow graph with its labs. Epic #335; HE1 (#336) established this contract.
 
-Status: target design with HE2 domain modules available. HE1 delivered the vocabulary, the document and read shapes and the signatures of the world functions in [`world/house`](../../src/lib/world/house/index.ts), and the accepted examples in [`contract.test.ts`](../../src/lib/world/house/contract.test.ts) and [`build-examples.test.ts`](../../src/lib/world/house/build-examples.test.ts) (world level, no facade) and [`house-examples.test.ts`](../../src/lib/world/house/house-examples.test.ts) (facade level). HE2 delivered the domain kernels and site readers. The complete house pipeline arrives in HE4.
+Status: target design with HE2 domain modules and HE3 site context and statics primitives available. HE1 delivered the vocabulary, the document and read shapes and the signatures of the world functions in [`world/house`](../../src/lib/world/house/index.ts), and the accepted examples in [`contract.test.ts`](../../src/lib/world/house/contract.test.ts) and [`build-examples.test.ts`](../../src/lib/world/house/build-examples.test.ts) (world level, no facade) and [`house-examples.test.ts`](../../src/lib/world/house/house-examples.test.ts) (facade level). HE2 delivered the domain kernels and site readers. The complete house pipeline arrives in HE4. Planned modules below are marked **planned**; they are not delivered functionality.
 
 ## Owner decisions
 
@@ -183,7 +183,7 @@ type SceneDocument = Readonly<{
 }>;
 ```
 
-- `buildHouse(document, context)` is pure. `createHouseBuildContext(scene, houseId)` creates the context from the scene: the address space of the house's site, the neighbor faces and the engine revision. Neighbor faces derive from the other houses' documents (their sites and body footprints), never from their builds, so no build depends on another. The cache key is the full argument list.
+- `buildHouse(document, context)` is pure. `createHouseBuildContext(scene, houseId, options?)` reads the address space, selected cells, neighbor faces and engine revision. Neighbor faces come from the footprint and height declared by each neighboring document. The cache key is the full argument list.
 - **Defaults** belong to `world/house`. A scene seed defaults to 1, the default of `core/random`. A house added to a scene gets the seed `Random.create({ seed: scene.seed }).derive('house/<id>').seed`; `createHouseDocument()` defaults `id` to `house-1` and `seed` to the seed a scene with the default seed gives that id. A zero-argument `createScene()` or `scene.addHouse()` therefore needs no facade rule.
 - **Random streams** derive from stable identity, never from call order ([PD-2 to PD-7](../standards/PROCEDURAL_PRINCIPLES.md#1-determinism)). A key is a list of segments joined with `/`, and a segment never contains `/`. The house stream is `Random.create({ seed: document.seed })`; every other stream is a [`derive`](../../src/lib/core/random/index.ts) chain from it:
   - Typology: `.derive('typology/<typologyId>/<variation>').derive('<bodyId>/<purpose>')`; the typology receives the first link as `random` and derives the second per body.
@@ -199,21 +199,21 @@ type SceneDocument = Readonly<{
 
 ## World functions
 
-`world/house` owns every document rule and default: id minting, counters, seeds, adoption ids, reroll, variants, switching and the build context. All are pure functions over documents; the facade only calls them and holds no rule. HE1 declares their signatures as `HouseFunctions` in [`contract.ts`](../../src/lib/world/house/contract.ts); HE4 exports them (#339).
+`world/house` owns every document rule and default: id minting, counters, seeds, adoption ids, reroll, variants, switching and the build context. All are pure functions over documents; the facade only calls them and holds no rule. [`HouseFunctions`](../../src/lib/world/house/contract.ts) declares their signatures. The site context is exported now. The remaining functions arrive with the house engine (#339).
 
-| Function                                         | Result                                                                                                              |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `createHouseDocument({ id?, seed?, settings? })` | A new house document with the world defaults.                                                                       |
-| `createEditedHouse(document, edit)`              | The document after one `HouseEdit`: `set`, `add-part`, `set-part` (names the part's kind), `delete-part`, `reroll`. |
-| `createSceneDocument({ seed? })`                 | An empty scene document.                                                                                            |
-| `createEditedScene(scene, edit)`                 | The scene after one `SceneEdit`: `add-house` (none, settings or a document), `edit-house`, `delete-house`.          |
-| `listHouseVariants(document, count)`             | `count` detached documents with the next variations.                                                                |
-| `createHouseBuildContext(scene, houseId)`        | The build context of one house: address space from its site, neighbor faces from the other houses (HE3, HE4).       |
-| `buildHouse(document, context)`                  | A `HouseBuild`: the read shape plus geometry (HE4).                                                                 |
-| `readHouse(build)`                               | The detached `HouseResult`: `figures`, `checks`, `parts`.                                                           |
-| `validateHouse(data)`, `validateScene(data)`     | A checked document from decoded data.                                                                               |
-| `listTypologies()`, `listStyles()`               | The ids in table order.                                                                                             |
-| `createTypologyPart(kind, options)`              | One typology part inside a typology step list.                                                                      |
+| Function                                            | Result                                                                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `createHouseDocument({ id?, seed?, settings? })`    | A new house document with the world defaults.                                                                       |
+| `createEditedHouse(document, edit)`                 | The document after one `HouseEdit`: `set`, `add-part`, `set-part` (names the part's kind), `delete-part`, `reroll`. |
+| `createSceneDocument({ seed? })`                    | An empty scene document.                                                                                            |
+| `createEditedScene(scene, edit)`                    | The scene after one `SceneEdit`: `add-house` (none, settings or a document), `edit-house`, `delete-house`.          |
+| `listHouseVariants(document, count)`                | `count` detached documents with the next variations.                                                                |
+| `createHouseBuildContext(scene, houseId, options?)` | Selects the site's cells and reads the neighboring document footprints. A parcel site takes an existing block.      |
+| `buildHouse(document, context)`                     | A `HouseBuild`: the read shape plus geometry (HE4).                                                                 |
+| `readHouse(build)`                                  | The detached `HouseResult`: `figures`, `checks`, `parts`.                                                           |
+| `validateHouse(data)`, `validateScene(data)`        | A checked document from decoded data.                                                                               |
+| `listTypologies()`, `listStyles()`                  | The ids in table order.                                                                                             |
+| `createTypologyPart(kind, options)`                 | One typology part inside a typology step list.                                                                      |
 
 **Failures.** Every function that takes a document or an edit validates it like `validateHouse`: `TypeError` for a malformed shape or settings of the wrong kind, `RangeError` for an unknown or malformed house or part id and for an invalid count such as `variants(0)`. A `set-part` edit names the part's kind, so settings of another kind do not compile.
 
@@ -332,15 +332,47 @@ Do not use these names for houses in new code or documents. They disappear with 
 | house-court style          | `style`                           |
 | `remove`, `get` on handles | `delete`, `read`                  |
 
-## Planned seams
+## Site and statics contracts
 
-These parts of the contract are opaque on purpose. The named milestone fixes each one with an accepted example; do not guess them before.
+A parcel document stores `site: { kind: 'parcel', cells }`, where `cells` names plan cells in a supplied block. Build the block once and pass it as `{ block }` to each `createHouseBuildContext` call. Parcel houses reference that same lattice and address space. `siteCells` lists the volume cells covered by the house's selection in block order. The block owns the building rights.
+
+A polygon document stores `site: { kind: 'polygon', at?, rotate?, footprint?, align? }`. The footprint is a simple counterclockwise ring in local XY meters. The default ring is a square centered on its origin with the document width. Rotation is counterclockwise in radians about that origin, followed by translation by `at` in world XY meters. Free polygons use a flat datum, a box lattice by default and enough levels for the document height. The context carries the block address space for reservation checks when a block was supplied. `align: false` and `align: { neighbors: false }` both suppress neighbor faces. The build applies grid and space alignment.
+
+Neighbor faces describe the outward edges of the other sites in scene order with a base and top elevation. Parcel selections omit interior seams. Each top is its base plus the neighboring document height. Repositioning a neighbor updates these faces directly from its document.
+
+The stack and frame build a bearing graph for the same gravity solver (FORM-13, GRID-10). An altered floor must overlap a surviving seat to carry load by contact. A displaced body can bear on a lower body or its declared host's pocket floor. When its former floor seats are gone, its original cells supply no frame cage or feet. A free body uses ground contact or a named physical attachment, with its weight derived from its material volume. An occupied body with no surviving route is reported as unsupported. An invalid declared bearing produces a bearing error. The bearing operation uses revision 10. A saved graph continuation from revision 9 needs a fresh evaluation.
+
+For the house pipeline, lay out and resolve bearings with `structuralSystems` and `readSupplementedLoadCase`. After dress, pass the resolved case and the added loads to `readLoadedStructure`. A `DeadLoad` is `{ body, face?, forceKN }`, with downward force in kN. A body load is split across its load joints. An addressed face uses its cell's load joints. `readStructuralChecks` returns `unsupportedBodies` and `forceBalance` with `appliedKN`, `reactedKN`, `differenceKN` and `conserved`. Conservation compares applied force with support reactions within `1e-9 × appliedKN`.
+
+One `readFrameBars` pass emits the six visible frame types from resolved part and body targets (FORM-6, NC-53). Grid follows body edges, braced adds diagonals, diagrid crosses the wall panels with diamonds, exoskeleton offsets the perimeter, mast adds an axis with roof spokes, and fanned truss rises from the base to the roof rim. Two segments occupy the same edge when both endpoint positions match after rounding to the nearest micrometer. The pair is unordered. The load-bearing graph supplied for `structure: 'frame'` owns each matching segment first. For the remaining segments the first visible part in application order owns the bar. Deleting a visible part leaves the bearing graph as it was.
+
+### Statics budget
+
+The **Should** budget is **0.25 ms/house p95** for the six fixed stock fixtures and **0.40 ms/house p95** for the two-body fitted frame with one 12 kN added load. The [benchmark](../../scripts/perf-house-statics.ts) measures bearing layout, graph resolution and gravity on prebuilt sites. Run it with `heavy-slot --exclusive -- bun scripts/perf-house-statics.ts`.
+
+Bun 1.4.4 on Linux 7.0.0-43-generic, AMD Ryzen 9 8945HX. The sites and occupied addresses are fixed, including carrier seed 1 for the square plans. Each timing uses two warmup batches and five timed batches of 2,000 houses under an exclusive slot. A sample is batch wall time divided by the number of houses. The reported p95 is the nearest-rank p95 of the five batch means. The budget covers this CPU step on these fixtures.
+
+| Fixture                                | Before median / p95 (ms) | After median / p95 (ms) |
+| -------------------------------------- | -----------------------: | ----------------------: |
+| Two stacked cells, stack               |            0.023 / 0.027 |           0.023 / 0.025 |
+| Two stacked cells, frame               |            0.137 / 0.140 |           0.134 / 0.137 |
+| Isolated upper cell, stack             |            0.011 / 0.011 |           0.011 / 0.013 |
+| Isolated upper cell, frame             |            0.133 / 0.144 |           0.127 / 0.130 |
+| Antiprism upper cell, frame            |            0.141 / 0.143 |           0.147 / 0.160 |
+| Tree footing and upper cell, stack     |            0.022 / 0.026 |           0.022 / 0.024 |
+| Two fitted cells, frame with dead load |                        — |           0.246 / 0.260 |
+
+The ten fixed fixture result hashes match `53f624df` byte for byte. The SHA-256 of their ordered hash lines is `67855bacdc2e6dd0611bbc6f6aa9aff9deb34718f407d73df7f04bc1f448da54`.
+
+## Contract seams
+
+The table records the owners and status of the contract seams.
 
 | Seam                                           | Owner | Open question                                                                                                                                                                  |
 | ---------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `HouseSite`                                    | HE3   | Fields `at`, `rotate`, `footprint`, `align` and the parcel or polygon variant.                                                                                                 |
-| `HouseBuildContext`, `createHouseBuildContext` | HE3   | The address space and neighbor faces a build reads; `createHouseBuildContext` derives them from the scene (implementation HE3/HE4).                                            |
-| `HouseResult.checks`                           | HE3   | Statics checks and their read shape.                                                                                                                                           |
+| `HouseSite`                                    | HE3   | Settled. Parcel plan cells or a local polygon with `at`, `rotate`, `footprint` and `align`.                                                                                    |
+| `HouseBuildContext`, `createHouseBuildContext` | HE3   | Implemented. Shared block selection or polygon space, engine revision and neighbor faces derived from scene documents.                                                         |
+| `HouseResult.checks`                           | HE3   | Settled. Unsupported bodies and the applied-to-reacted force balance from the gravity result.                                                                                  |
 | `HouseResult.figures`                          | HE4   | Measured figures of a build.                                                                                                                                                   |
 | `HouseBuild.geometry`                          | HE4   | The geometry `projectHouse` draws.                                                                                                                                             |
 | Per-type parameters                            | HE4   | Parameters beyond those in the syntax, such as `pose` `pivot` and `offset` and the roof `shape` list.                                                                          |

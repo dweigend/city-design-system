@@ -336,7 +336,7 @@ test.each([
 	).toMatchObject(expected);
 });
 
-test('frame rejects fitted body geometry with a readable diagnostic', () => {
+test('frame evaluates a physically fitted body through the bearing graph', () => {
 	const { doc, options } = readExample();
 	const frame = {
 		...doc,
@@ -345,10 +345,11 @@ test('frame rejects fitted body geometry with a readable diagnostic', () => {
 		)
 	};
 	expect(readArchitectureGraph(createBodyPlacementDoc(frame, [identity]), options).ok).toBe(true);
-	expect(readArchitectureGraph(createBodyPlacementDoc(frame, [partial]), options)).toMatchObject({
-		ok: false,
-		code: 'invalid-bearing-layout',
-		message: 'Frame uses shared lattice joints. Choose Stack to use a fitted body. Body: m1.'
+	const fitted = readArchitectureGraph(createBodyPlacementDoc(frame, [partial]), options);
+	if (!fitted.ok) throw new RangeError(fitted.message);
+	expect(fitted.value.outputs.loads).toContainEqual({
+		joint: 'body/m1',
+		forceKN: expect.any(Number)
 	});
 });
 

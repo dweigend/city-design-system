@@ -1,4 +1,4 @@
-import { columnFootingWidthM, foundationDepthM } from '../../../config/architecture-growth';
+import { columnFootingWidthM } from '../../../config/architecture-growth';
 import type { Vec2 } from '../../core/geometry';
 import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
@@ -13,6 +13,7 @@ import {
 import type { ArchitectureSite } from '../architecture-site';
 import {
 	readFittedGroundPatch,
+	foundationDepthM,
 	type BearingLayout,
 	type StructureSite
 } from '../architecture-structure';

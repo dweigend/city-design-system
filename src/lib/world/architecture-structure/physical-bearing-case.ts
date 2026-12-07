@@ -1,4 +1,4 @@
-import { physicalDefaults } from '../../../config/architecture-growth';
+import { defaults } from '../../../config/architecture-structure';
 import { bounds, distance, type Vec3 } from '../../core/geometry';
 import { encodeKey } from '../../core/ref';
 import type { Part } from '../../core/object';
@@ -17,7 +17,12 @@ import {
 	type StructuralMember
 } from '../../domain/structure';
 import { spanStock } from '../../domain/module-connection';
-import type { StructureSite, StructuralLoadCase } from '../architecture-structure';
+import {
+	bodyLoadJointId,
+	type BearingLayout,
+	type StructureSite,
+	type StructuralLoadCase
+} from './systems';
 import { readGroundBearing } from './physical-ground';
 
 type Fork = {
@@ -28,18 +33,17 @@ type Fork = {
 	footings: Part[];
 };
 
-const bodyJoint = (id: string) => `body/${id}`;
 const half = /* Exact arithmetic: midpoint factor. */ 0.5;
 const section = 'heavy';
 const tolerance = spanStock.toleranceM;
 
 function freeJoint(body: ModuleBody, position: Vec3, fork: Fork) {
-	const id = bodyJoint(body.id);
+	const id = bodyLoadJointId(body.id);
 	const volume = body.physical?.pieces.reduce((sum, faces) => sum + readPhysicalVolume(faces), 0);
 	if (!volume || volume <= 0)
 		throw new RangeError(`Free body ${body.id} has no load-bearing volume`);
 	fork.joints.set(id, { id, position, support: 'free' });
-	fork.loads.push({ joint: id, forceKN: volume * physicalDefaults.freeBodyLoadKNM3 });
+	fork.loads.push({ joint: id, forceKN: volume * defaults.freeBodyLoadKNM3 });
 	return id;
 }
 
@@ -97,14 +101,36 @@ function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
 		mode,
 		...(leverArmM !== undefined && { leverArmM })
 	});
-	return { from, contact, to: bodyJoint(support.bearing.module), id };
+	return { from, contact, host: support.bearing.module, id };
 }
 
-function joinReceiver({ contact, to, id, from }: ReturnType<typeof addAttachedLoad>, fork: Fork) {
+function joinReceiver(
+	{ contact, host, id, from }: ReturnType<typeof addAttachedLoad>,
+	fork: Fork,
+	site: StructureSite,
+	layout: BearingLayout
+) {
 	const anchor = fork.joints.get(contact);
-	const receiver = fork.joints.get(to);
+	const hostJoints =
+		site.bodies
+			.find(({ id }) => id === host)
+			?.cells.flatMap((cell) => layout.cellJoints.get(cell) ?? []) ?? [];
+	const candidates = new Set([...hostJoints, bodyLoadJointId(host)]);
+	const receiver =
+		anchor &&
+		[...candidates].reduce<StructuralJoint | undefined>((nearest, joint) => {
+			const candidate = fork.joints.get(joint);
+			if (!candidate) return nearest;
+			if (
+				!nearest ||
+				distance(anchor.position, candidate.position) < distance(anchor.position, nearest.position)
+			)
+				return candidate;
+			return nearest;
+		}, undefined);
 	if (!anchor || !receiver)
 		throw new RangeError(`Bearing ${id} lands on a body without a load joint`);
+	const to = receiver.id;
 	if (distance(anchor.position, receiver.position) <= tolerance) {
 		fork.joints.delete(contact);
 		const member = fork.members.findIndex((member) => member.id === id);
@@ -119,15 +145,14 @@ function joinReceiver({ contact, to, id, from }: ReturnType<typeof addAttachedLo
 	fork.transfers.push({ id: link, loadJoint: contact, supportJoint: to, memberIds: [link], mode });
 }
 
-export function appendPhysicalBearings(
+export function readPhysicalLoadCase(
 	site: StructureSite,
-	base: StructuralLoadCase,
-	system: string
+	layout: BearingLayout,
+	base: StructuralLoadCase
 ) {
 	const free = site.bodies.filter(({ physical }) => physical?.free);
 	const hollowed = site.bodies.filter(({ physical }) => physical?.voids?.length);
 	if (!free.length && !hollowed.length) return { loadCase: base, footings: [] };
-	if (system !== 'stack') throw new RangeError('Physical body operations require stack bearings');
 	const { graph, loads, transfers } = base;
 	const fork: Fork = {
 		joints: new Map(graph.joints.map((joint) => [joint.id, joint])),
@@ -141,7 +166,7 @@ export function appendPhysicalBearings(
 		if (body.physical?.free === 'ground') addGroundLoad(body, site, fork);
 		else receivers.push(addAttachedLoad(body, site, fork));
 	}
-	for (const attachment of receivers) joinReceiver(attachment, fork);
+	for (const attachment of receivers) joinReceiver(attachment, fork, site, layout);
 	const resolved = createMemberGraph({
 		...graph,
 		joints: [...fork.joints.values()],
@@ -161,7 +186,9 @@ function assertFounded(
 	transfers: StructuralLoadCase['transfers']
 ) {
 	const gravity = runGravity(resolved, fork.loads, fork.transfers);
-	const required = requiredBodies.find(({ id }) => gravity.unsupported.includes(bodyJoint(id)));
+	const required = requiredBodies.find(({ id }) =>
+		gravity.unsupported.includes(bodyLoadJointId(id))
+	);
 	if (
 		required ||
 		gravity.rejectedTransfers?.some(({ id }) =>

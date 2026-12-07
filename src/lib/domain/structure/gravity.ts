@@ -199,3 +199,15 @@ export function runGravity(
 
 /** Vertical force balance, support reactions and per-member estimates. */
 export type GravityResult = ReturnType<typeof runGravity>;
+
+/** Reads the support-only balance of a gravity result. The signed difference in kN includes
+ * force left on unrouted joints. The tolerance is relative to the applied force. */
+export function readSupportForceBalance({ appliedKN, reactedKN }: GravityResult) {
+	const differenceKN = appliedKN - reactedKN;
+	return Object.freeze({
+		appliedKN,
+		reactedKN,
+		differenceKN,
+		conserved: Math.abs(differenceKN) <= appliedKN * gravityBalanceTolerance
+	});
+}

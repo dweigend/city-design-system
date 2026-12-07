@@ -1,8 +1,6 @@
 import { readPortPoint } from '../../core/object';
 import type { LoadTransfer, StructuralJoint, StructuralMember } from '../../domain/structure';
-import { pairKey, type ResolvedDockBearing } from './systems';
-
-const bodyJoint = (module: string) => `body/${module}`;
+import { bodyLoadJointId, pairKey, type ResolvedDockBearing } from './systems';
 
 /** A bearing member from the upper joint down to the lower one. */
 export function bearing(from: string, to: string, id = pairKey(from, to)): StructuralMember {
@@ -29,7 +27,7 @@ export function readDockTransfers(
 	const members: StructuralMember[] = [];
 	const transfers: LoadTransfer[] = [];
 	for (const { id, core, port, contact } of docks) {
-		const loadJoint = bodyJoint(id);
+		const loadJoint = bodyLoadJointId(id);
 		const index = indices.get(loadJoint) as number;
 		const joint = joints[index];
 		const [x, y] = joint.position;
@@ -43,7 +41,7 @@ export function readDockTransfers(
 		supports.push({ id: supportJoint, position: contact, support: 'free' });
 		members.push(
 			{ id: memberId, from: loadJoint, to: supportJoint, role: 'beam', section: 'heavy' },
-			bearing(supportJoint, bodyJoint(core.owner), `dock-bearing/${id}`)
+			bearing(supportJoint, bodyLoadJointId(core.owner), `dock-bearing/${id}`)
 		);
 		transfers.push({
 			id: memberId,

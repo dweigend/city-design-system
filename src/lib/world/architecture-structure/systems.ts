@@ -91,6 +91,8 @@ export type StructuralSystem = Readonly<{
 	): StructuralLoadCase;
 }>;
 
+export const bodyLoadJointId = (body: string) => `body/${body}`;
+
 export const pairKey = (a: string, b: string) => JSON.stringify([a, b].sort());
 
 /** Splits the nominal cell load evenly over the load joints of every occupied cell. */

@@ -1,4 +1,4 @@
-import { readFittedGroundContact, readFrameRests } from './frame-bearings';
+import { readFittedGroundContact, readBodyRests } from './bearing-contacts';
 import { readRanks } from './stack-ranks';
 import { readDockTransfers, readElevatedDocks, bearing } from './stack-docks';
 import type { Vec3 } from '../../core/geometry';
@@ -16,9 +16,13 @@ import {
 	readPortKey,
 	readPortIndex
 } from '../../domain/module-body';
-import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
-
-const bodyJoint = (module: string) => `body/${module}`;
+import {
+	bodyLoadJointId,
+	cellLoads,
+	pairKey,
+	type StructuralSystem,
+	type StructureSite
+} from './systems';
 
 function stackDatum({ datumZ, basementLevel }: StructureSite['site']['lattice']) {
 	return basementLevel === undefined
@@ -114,7 +118,7 @@ export const stack: StructuralSystem = {
 			const placed = isAlteredBody(entry);
 			const [x, y] = readLoopCenter(patches.flatMap(({ loop, inset }) => (placed ? inset : loop)));
 			const body = {
-				id: bodyJoint(id),
+				id: bodyLoadJointId(id),
 				position: [x, y, baseZ] as Vec3,
 				support: 'free' as const
 			};
@@ -123,15 +127,15 @@ export const stack: StructuralSystem = {
 			return [body, { id: `ground/${id}`, position: [x, y, bearingZ], support: 'pinned' }];
 		});
 		const members = [
-			...[...grounded.keys()].map((id) => bearing(bodyJoint(id), `ground/${id}`)),
-			...readFrameRests(occupiedBodies, rests, grounded)
+			...[...grounded.keys()].map((id) => bearing(bodyLoadJointId(id), `ground/${id}`)),
+			...readBodyRests(occupiedBodies, rests, grounded)
 				.filter(([upper, lower]) => !docked.has(upper) && !docked.has(lower))
-				.map(([upper, lower]) => bearing(bodyJoint(upper), bodyJoint(lower)))
+				.map(([upper, lower]) => bearing(bodyLoadJointId(upper), bodyLoadJointId(lower)))
 		];
 		return {
 			joints,
 			members,
-			cellJoints: new Map([...occupancy].map(([cell, module]) => [cell, [bodyJoint(module)]]))
+			cellJoints: new Map([...occupancy].map(([cell, module]) => [cell, [bodyLoadJointId(module)]]))
 		};
 	},
 	resolve(layout, connections, { site, bodies, docks, spanBearings }) {
@@ -141,7 +145,9 @@ export const stack: StructuralSystem = {
 			const [a, b] = spec.ends.map((end) => ports.get(readPortKey(end)));
 			if (!a || !b) return [];
 			const [upper, lower] = a.role.facing === 'floor' ? [a, b] : [b, a];
-			return [bearing(bodyJoint(upper.owner), bodyJoint(lower.owner), `link/${spec.id}`)];
+			return [
+				bearing(bodyLoadJointId(upper.owner), bodyLoadJointId(lower.owner), `link/${spec.id}`)
+			];
 		});
 		const members = [...layout.members, ...links];
 		const grounded = new Set(
@@ -150,7 +156,7 @@ export const stack: StructuralSystem = {
 		const rests = [
 			...members.flatMap(({ from, to }) => (to.startsWith('body/') ? [[from, to] as const] : [])),
 			...(spanBearings ?? []).flatMap(({ upper, lower }) =>
-				upper && lower ? [[bodyJoint(upper), bodyJoint(lower)] as const] : []
+				upper && lower ? [[bodyLoadJointId(upper), bodyLoadJointId(lower)] as const] : []
 			)
 		];
 		const ranks = readRanks(

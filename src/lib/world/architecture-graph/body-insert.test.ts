@@ -57,11 +57,10 @@ test('a relocated identity guest cannot use its former ground contact or nominal
 	expect(guest.inserted).toBe(true);
 	expect(guest.placement).toBeUndefined();
 	const site = { ...structureSite, bodies: state.bodies };
-	expect(bearOp.run({ site, connections: [] }, { system: 'frame' })).toMatchObject({
-		ok: false,
-		code: 'invalid-bearing-layout',
-		message: expect.stringContaining('Body: guest')
-	});
+	const frame = bearOp.run({ site, connections: [] }, { system: 'frame' });
+	if (!frame.ok) throw new Error(frame.message);
+	expect(frame.value.layout.cellJoints.get(guest.cells[0])).toEqual(['body/guest']);
+	expect(frame.value.graph.joints.some(({ id }) => id === 'ground/guest')).toBe(false);
 	const stack = bearOp.run({ site, connections: [] }, { system: 'stack' });
 	if (!stack.ok) throw new Error(stack.message);
 	const stock = bearOp.run({ site: structureSite, connections: [] }, { system: 'stack' });

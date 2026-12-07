@@ -1,9 +1,14 @@
+import type { Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { readEdgeIncidence } from '../../core/topology';
 import type { CellSubgridOptions, Parcel } from '../../domain/cell-space';
 import { cityVolumeConfig, readCityColumns, type StructuralColumn } from '../../domain/city-volume';
 import type { BuildingRights, ModulePassportRegister } from '../../domain/module-body';
-import { TerrainGrid, type TerrainGridOptions } from '../../domain/terrain-grid';
+import {
+	TerrainGrid,
+	type TerrainGridOptions,
+	type TerrainGridPolygon
+} from '../../domain/terrain-grid';
 import { readNestedPlan, type NestedPlan } from './nested';
 import { readSubgridColumns } from './subgrid';
 
@@ -23,6 +28,15 @@ export type PlanInput = (
 			parcels: readonly Parcel[];
 			options?: CellSubgridOptions;
 			/** Parcel groups that one module may span. By default each parcel stands alone. */
+			rights?: BuildingRights;
+	  }>
+	| Readonly<{
+			kind: 'polygon';
+			polygons: readonly TerrainGridPolygon[];
+			levels: number;
+			/** Stable namespace for a block whose polygon rings can be edited. */
+			namespace?: string;
+			parcelsByPlanCell?: ReadonlyMap<string, readonly string[]>;
 			rights?: BuildingRights;
 	  }>
 	| NestedPlan
@@ -113,7 +127,7 @@ function readCarrierPlan(input: Extract<PlanInput, { kind: 'carrier' }>, maxLeve
 
 export function readPlan(
 	input: PlanInput,
-	{ maxLevels, levelHeightM, storeys }: ArchitectureSizing
+	{ maxLevels, levelHeightM, storeys, datumZ }: ArchitectureSizing
 ): ArchitecturePlan {
 	switch (input.kind) {
 		case 'subgrid': {
@@ -127,6 +141,29 @@ export function readPlan(
 		case 'nested': {
 			const nested = { ...input, levels: storeys ?? input.levels };
 			return readNestedPlan(readCarrierGrid(nested, maxLevels), nested, levelHeightM);
+		}
+		case 'polygon': {
+			const plan = readCarrierPlan(
+				{
+					...input,
+					kind: 'carrier',
+					grid: TerrainGrid.fromPolygons(input.polygons, input.namespace),
+					levels: storeys ?? input.levels
+				},
+				maxLevels
+			);
+			return {
+				...plan,
+				...(input.rights && { rights: input.rights }),
+				columns: plan.columns.map((column) => ({
+					...column,
+					groundAtHub: datumZ,
+					corners: column.corners.map(({ id, position: [east, north] }) => ({
+						id,
+						position: [east, north, datumZ] as Vec3
+					}))
+				}))
+			};
 		}
 		case 'carrier':
 			return readCarrierPlan({ ...input, levels: storeys ?? input.levels }, maxLevels);

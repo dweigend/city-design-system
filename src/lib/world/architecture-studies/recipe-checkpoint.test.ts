@@ -15,12 +15,12 @@ function digest(value: unknown) {
 
 // Choices and geometry from fb0a4d12, except for span cut provenance and endpoint evidence.
 // Fingerprints and checkpoints track the current operation versions and serialized seating.
-// Publication version 7 changes the run fingerprint and checkpoint checksum.
+// Bear version 10 changes the run fingerprint and checkpoint checksum.
 test.each([
 	{
 		id: 'ensemble-frames',
-		fingerprint: '215ddd330c345baa6f10ecf35f69ab060bc0375df3f46c850a7efa5b804d787a',
-		checkpoint: '7c5c7d115f5db83183af730e7463510812c39bb104d66b764c7c0e1fd6c9526c',
+		fingerprint: '788e33dcba0a19c7ae5447538304787c325508497b7a82679c531547169515ca',
+		checkpoint: '819c6f9e4195fd0db1bd27bc8d7f5f7b6f1fce8ecee3779d93cdda15dd324bf3',
 		choices: 'c11889d596b2feb2f7c8db901cb0ca8b01c7e9c7e2fcd425b4229d1a5fe43dc5',
 		geometry: '7948b3ef9f9d7bd50f7b082fc77eff2e4a1b178a88deccd5783e0ee29fad6bec',
 		seed: 3,
@@ -28,8 +28,8 @@ test.each([
 	},
 	{
 		id: 'sink-house',
-		fingerprint: 'd535da0c46f08de567a96396fb8ef5b295e275b66dec98998c843a1474d95731',
-		checkpoint: 'c3582e39ad139d70ac8332b4fce96d7e12aef64de18308f337a3ea6a2b8b5e29',
+		fingerprint: 'fec2c58313e42b56c35b26e61a40c1f70ba977023d7aa4816f9136afaf66d4a9',
+		checkpoint: '959eadc2d52bf83ebf6d9b2e7e57b964957305cff347acfc74c163e12ccfb4ea',
 		choices: 'fcb01ac4e04e52682a4e6be121a221c6b90ae0744bf470d0e546f3549e55649f',
 		geometry: 'efc7018c13c507c20b885087ef8abcc9864dd24fbe96705e97c4d3509d581bd3',
 		seed: 9,
@@ -37,8 +37,8 @@ test.each([
 	},
 	{
 		id: 'span-ensemble',
-		fingerprint: '2943fb30161477d597c78a3f9e55e9aab857735abe657ea65cdf2afb16d3d714',
-		checkpoint: '850d40a9da42a500c8540391cb49acdb7c0e61d6b4f0b576486390770301b0d5',
+		fingerprint: 'da5c08c8ae211cffd56dbbb99301f6ded2443463fffb1243bbdb7a7773c51af7',
+		checkpoint: '7e41bc63f1a477f341bffa2c0a9a2769de92c28dc2bc42a876e1138c60c6e5c2',
 		choices: '19c3e0fb21ce2adfeac3f2dce3f06a408ddad415b282e87c453caeb892488596',
 		geometry: '48509f64482490e2a7fc0cd0f7b08fb912a116a5d881d347dc5ac49b50395073',
 		seed: 42,
@@ -46,8 +46,8 @@ test.each([
 	},
 	{
 		id: 'shell-ensemble',
-		fingerprint: 'ab7e19269d22f1ed784eb87f2ef3b9a0202e3d6a6c1553a116be0e8d5267f17f',
-		checkpoint: '29a7f14f0fc55431b80c672404e282bc1c5c5d1fc3d0a3e06975c0c01cfbb2dd',
+		fingerprint: 'f37618e997259cd0bb141de8f92862cbb8ee9b958bb441b65ab34daa449dda97',
+		checkpoint: '5d318e75a48a335de909cb77a25d2bebab49b79ec36861772c42c28497b37c41',
 		choices: '6ab9261920e176d355fddf060ac9d9eb3cc56d76b0508e7bef4c0bf5ac2eed80',
 		geometry: 'b15a7ebfac3083669aaa54055dc3a16cdb70cb007afaa1f888db4f0b97a34a9d',
 		seed: 19,
@@ -55,8 +55,8 @@ test.each([
 	},
 	{
 		id: 'pierce-ensemble',
-		fingerprint: 'b2cd3596961d4c55c13089824aa511ee4f69abe5995bf0298b6d9df16fcdb374',
-		checkpoint: '4edd9558569aa3793651b02c329f44454d1151227c47290dfe128096140d5629',
+		fingerprint: '0717fc4e89634298b2227944ec29bd3a9628368415d67a59265d648b7d573fdd',
+		checkpoint: '16cbfdf1419b30e96e47951e9e06ea2ae67083e5ec68625596cd36dff491f3db',
 		choices: '3a1a8de5b2ffa9fd5c803414c4b9a9afdf578fac0a41a504b25a4142ce245dbe',
 		geometry: '6b48be7ee20817991b4e4dc6ddf13df3dcb4e8a589b12680694682e113b3923f',
 		seed: 4,

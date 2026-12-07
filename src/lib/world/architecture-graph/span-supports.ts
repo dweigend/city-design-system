@@ -1,6 +1,6 @@
 import { displacement, dotProduct, type Vec3 } from '../../core/geometry';
 import type { Part } from '../../core/object';
-import { foundationDepthM } from '../../../config/architecture-growth';
+import { foundationDepthM } from '../architecture-structure';
 import {
 	hasBearingMaterial,
 	readPortKey,

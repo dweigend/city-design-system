@@ -1,11 +1,10 @@
-/** Module: Builds an address space from a terrain carrier or parcel subgrid. */
+/** Module: Builds an address space from a terrain carrier, parcel subgrid or polygon block. */
 
 import type { Result } from '../../core/dataflow';
 import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import {
 	createAddressSpace,
-	type AddressSpace,
 	type AddressSpaceResult,
 	type SolidProvenance
 } from '../../domain/address-space';
@@ -15,14 +14,22 @@ import {
 	createCityLatticeBuilder,
 	createStructuralColumns,
 	addressLatticeVariants,
-	type CityLattice,
 	type AddressLatticeVariant,
-	type StructuralColumn
+	type CityLattice
 } from '../../domain/city-volume';
 import { planVariants } from '../../domain/terrain-grid';
-import type { BuildingRights, ModulePassportRegister } from '../../domain/module-body';
 import { readPlan, type ArchitecturePlan, type ArchitectureSizing, type PlanInput } from './plan';
 import { ParcelSeamError } from './seam';
+import type { ArchitectureSite } from './site';
+
+/** Columns, lattice and address space of one site or shared block. */
+export type { ArchitectureSite } from './site';
+export {
+	/** Reads the cell and boundary selection in one shared block space. */
+	readBlockSite,
+	/** One oriented outside edge and its base elevation, in world meters. */
+	type SiteEdge
+} from './block';
 
 export {
 	/** Subdivision choices for the parcels of a terrain carrier. */
@@ -47,19 +54,6 @@ export type {
 	/** Supplies a terrain carrier, keyed parcel outlines or a carrier subdivided into parcel cells. */
 	PlanInput
 } from './plan';
-
-/** Ordered columns and the lattice and address space built over them. */
-export type ArchitectureSite = Readonly<{
-	columns: readonly StructuralColumn[];
-	lattice: CityLattice;
-	space: AddressSpace;
-	parcelsByPlanCell: ReadonlyMap<string, readonly string[]>;
-	/** Explicit shared holdings supplied by a nested plan. */
-	rights?: BuildingRights;
-	passport?: ModulePassportRegister;
-	/** Selected carrier outlines in nested plan order. */
-	parcels?: readonly Parcel[];
-}>;
 
 /** An addressed site or the declared stage at which its input fails. */
 export type ArchitectureSiteResult = Result<
@@ -139,8 +133,9 @@ function buildArchitectureSite(
 		const columns = createStructuralColumns(plan.columns, sizing.maxLevels);
 		// In the BCC carrier, bay sides are part of the lattice address. Parcel
 		// subdivisions add working cuts inside that addressable envelope.
+		const hasParcelCuts = input.kind === 'subgrid' || input.kind === 'nested';
 		const spatialScopes =
-			variant === 'voronoi-3d' || (variant === 'bcc' && input.kind !== 'carrier')
+			variant === 'voronoi-3d' || (variant === 'bcc' && hasParcelCuts)
 				? new Map(
 						[...parcelsByPlanCell].map(([id, parcels]) => [id, encodeKey(parcels.toSorted())])
 					)
