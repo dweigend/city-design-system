@@ -31,7 +31,12 @@ export function expectTypologyInventory(document: string, catalogued: string[]) 
 	const inventory = document.split('\n## Place a New Capability')[0];
 	const table = inventory.split('\n').filter((line) => line.startsWith('|'));
 	const layers = inlineNames(table[0] ?? '');
-	expect(layers).toEqual(['core', 'domain', 'world', 'scene', 'ui']);
+	// The facade column joins the inventory with the first facade module (house engine, HE5).
+	expect(layers).toEqual(
+		['core', 'domain', 'world', 'scene', 'facade', 'ui'].filter(
+			(layer) => layer !== 'facade' || layers.includes(layer)
+		)
+	);
 	const modules = table.slice(2).flatMap((line) => {
 		const cells = line.split('|').slice(3, -1);
 		expect(cells).toHaveLength(layers.length);

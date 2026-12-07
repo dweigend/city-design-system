@@ -1,6 +1,7 @@
 const { blockedModules, presetModule } = require('./src/routes/_inspector/preset-modules.js');
 const layers = {
 	ui: ['ui'],
+	facade: ['facade', 'scene', 'world'],
 	scene: ['scene', 'world', 'domain', 'core'],
 	world: ['world', 'domain', 'core'],
 	domain: ['domain', 'core']
@@ -88,7 +89,7 @@ const configOwners = {
 	'lib/world/valley-protocol': 'valley-measurement'
 };
 const allowedConfigEntries = Object.values(configOwners).join('|');
-const modulePath = 'src/lib/(?:ui|scene|world|domain|core)/[^/]+';
+const modulePath = 'src/lib/(?:ui|facade|scene|world|domain|core)/[^/]+';
 const presetFile = '^src/routes/[^/]+/presets/[0-9]+-[a-z][a-z0-9-]*\\.ts$';
 const headlessPackages = '(?:three|svelte|bits-ui|lucide-svelte)';
 const installed = '(?:^|/)node_modules/';

@@ -35,7 +35,8 @@ const probes = [
 			'downward-only-domain',
 			'downward-only-ui',
 			'downward-only-world',
-			'downward-only-scene'
+			'downward-only-scene',
+			'downward-only-facade'
 		]
 	},
 	{ fixture: '02-cycles', graph: ['no-file-cycles', 'no-module-cycles'] },

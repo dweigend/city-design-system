@@ -14,7 +14,7 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 const code = '{js,mjs,cjs,ts,mts,cts,jsx,tsx}';
 const headlessLayers = 'src/lib/{core,domain,world}';
 const headless = [`${headlessLayers}/**/*.${code}`, `${headlessLayers}/**/*.svelte`];
-const library = 'src/lib/{core,domain,world,scene,ui}';
+const library = 'src/lib/{core,domain,world,scene,facade,ui}';
 const invalidLibraryPath = forbid(
 	'Program',
 	'Keep library files in a flat module directly under a layer.'

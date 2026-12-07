@@ -34,7 +34,8 @@ const verbs = {
 		'validate'
 	],
 	world: ['advance', 'build', 'create', 'list', 'place', 'read', 'sample', 'validate'],
-	scene: ['create', 'paint', 'plan', 'project', 'read', 'resolve', 'select', 'share', 'validate']
+	scene: ['create', 'paint', 'plan', 'project', 'read', 'resolve', 'select', 'share', 'validate'],
+	facade: ['create']
 } as const;
 
 // Computed queries use established result nouns. Match whole names so these do not become prefixes.
@@ -106,7 +107,8 @@ const resultNames: Record<Layer, readonly string[]> = {
 		'stageNavigation',
 		'structureProjectionExample',
 		'terrainGridProjection'
-	]
+	],
+	facade: []
 };
 
 type Layer = keyof typeof verbs;
@@ -128,10 +130,10 @@ function isTypeExport(symbol: ts.Symbol) {
 	);
 }
 
-/** Lists naming violations for callable exports from the four library layers. */
+/** Lists naming violations for callable exports from the five headless and public library layers. */
 export function checkNaming(root: string) {
 	const entries = Array.from(
-		new Bun.Glob('src/lib/{core,domain,world,scene}/*/index.ts').scanSync(root),
+		new Bun.Glob('src/lib/{core,domain,world,scene,facade}/*/index.ts').scanSync(root),
 		(path) => resolve(root, path)
 	).sort();
 	const program = ts.createProgram(entries, {
@@ -178,5 +180,5 @@ if (import.meta.main) {
 	const violations = checkNaming(resolve(import.meta.dir, '..'));
 	for (const violation of violations) console.error(violation);
 	if (violations.length) process.exitCode = 1;
-	else console.log('Public function names checked in core, domain, world and scene.');
+	else console.log('Public function names checked in core, domain, world, scene and facade.');
 }

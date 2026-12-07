@@ -17,7 +17,7 @@ export type ModuleRow = Readonly<{
 	errors: readonly string[];
 }>;
 
-const moduleFolder = /^(src\/lib\/(?:core|domain|world|scene|ui)\/[^/]+)\//;
+const moduleFolder = /^(src\/lib\/(?:core|domain|world|scene|facade|ui)\/[^/]+)\//;
 const exampleExemption =
 	/^Modules under `(src\/lib\/[a-z/-]+)`[^\n]*demonstrated on the `(\/[a-z-]+)` page instead of carrying `contract\.test\.ts` and `example\.ts`\./gm;
 const purposeLine = /^\/\*\* Module: ([^\n]+) \*\//;
