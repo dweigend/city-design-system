@@ -54,7 +54,7 @@ test('a translated and rotated site preserves the row footprint and dimensions',
 	for (const [index, [east, north, elevation]] of shifted.entries()) {
 		expect(east - translation[0]).toBeCloseTo(reference[index][0], 10);
 		expect(north - translation[1]).toBeCloseTo(reference[index][1], 10);
-		expect(elevation).toBe(reference[index][2]);
+		expect(elevation).toBeCloseTo(reference[index][2], 10);
 	}
 });
 

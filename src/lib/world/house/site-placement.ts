@@ -1,5 +1,5 @@
 import { bodyDefaults } from '../../../config/house';
-import { bounds, measurePolygon, type Vec2, type Vec3 } from '../../core/geometry';
+import { bounds, measurePolygon, type Bounds3, type Vec2, type Vec3 } from '../../core/geometry';
 import { clipToOutline } from '../../domain/material';
 import { collidesWithBodies } from './body-collision';
 import type { BodySite } from './body-site';
@@ -51,15 +51,39 @@ function readShifts(minimum: number, maximum: number, anchors: readonly number[]
 	return [...edges, ...middle].sort((first, second) => Math.abs(first) - Math.abs(second));
 }
 
+function readPlanBounds(plan: readonly Vec2[]) {
+	return bounds(plan.map(([east, north]): Vec3 => [east, north, zero]));
+}
+
+function readPlanGap(extent: Bounds3, obstructions: readonly Bounds3[], [east, north]: Vec2) {
+	return obstructions.reduce(
+		(gap, { min, max }) =>
+			Math.min(
+				gap,
+				Math.max(
+					min[0] - extent.max[0] - east,
+					extent.min[0] + east - max[0],
+					min[1] - extent.max[1] - north,
+					extent.min[1] + north - max[1]
+				)
+			),
+		Infinity
+	);
+}
+
 export function placeSiteMass(body: PlacedBody, site: BodySite, entries: BodyRegistry) {
 	const world = readRotation({ yaw: site.yaw });
 	const floor = readLocalFloor(site);
 	const plan = readSiteLocalPlan(readBodyFootprint(body), site);
-	const extent = bounds(plan.map(([east, north]): Vec3 => [east, north, zero]));
+	const extent = readPlanBounds(plan);
 	if (!extent) return;
 	const limits = [...floor.flat()];
-	for (const placed of readPlacedBodies(entries))
-		limits.push(...readSiteLocalPlan(readBodyFootprint(placed), site));
+	const obstructions = readPlacedBodies(entries).flatMap((placed) => {
+		const obstruction = readPlanBounds(readSiteLocalPlan(readBodyFootprint(placed), site));
+		if (!obstruction) return [];
+		limits.push([obstruction.min[0], obstruction.min[1]], [obstruction.max[0], obstruction.max[1]]);
+		return [obstruction];
+	});
 	const eastShifts = readShifts(
 		extent.min[0],
 		extent.max[0],
@@ -70,15 +94,22 @@ export function placeSiteMass(body: PlacedBody, site: BodySite, entries: BodyReg
 		extent.max[1],
 		limits.map(([, north]) => north)
 	);
+	let best: PlacedBody | undefined;
+	let bestGap = -Infinity;
 	for (const east of eastShifts) {
 		for (const north of northShifts) {
+			const gap = readPlanGap(extent, obstructions, [east, north]);
+			if (best && gap <= bestGap + bodyDefaults.bodyCollisionToleranceM) continue;
 			const movedPlan = plan.map(([across, along]): Vec2 => [across + east, along + north]);
 			if (!fitsLocalPlan(movedPlan, floor)) continue;
 			const shift = world([east, north, zero]);
 			const moved = transformBody(body, createBodyTransform(readRotation({}), origin, shift));
-			if (!collidesWithBodies(moved, entries)) return moved;
+			if (collidesWithBodies(moved, entries)) continue;
+			best = moved;
+			bestGap = gap;
 		}
 	}
+	return best;
 }
 
 function readCenteredPlan([east, north]: Vec2, width: number, depth: number): Vec2[] {

@@ -114,6 +114,9 @@ function readPosedBody(
 		case 'polar':
 			return { placed: poseTurn(placed, options, site) };
 		case 'twist':
+			if (placed.stories === 1 && placed.type !== 'ribbon')
+				return { placed: poseTurn(placed, options, site) };
+			return { placed: poseSection(placed, options) };
 		case 'setback':
 			return { placed: poseSection(placed, options) };
 		case 'cantilever':

@@ -11,6 +11,7 @@ import { sculptureAssets } from './sculptures';
 import { courtHouses } from './houses';
 import { accessAssets } from './access';
 import { structuralAssets } from './structures';
+import { portholeAsset } from './porthole';
 import { plugInAsset, readPlugInBounds } from './plug-in';
 import { surfaceAssets, type SpecimenMaterials } from './plates';
 import type { CityAssetHost } from './hosts';
@@ -39,6 +40,8 @@ export type { SpecimenMaterials } from './plates';
 export { placeParcelHouseAsset } from './houses';
 /** The shared lawn elevation above its sampled ground in meters. */
 export { groveLawnLiftM } from './grove';
+/** Registry ID of the roof-mounted glazed porthole. */
+export { portholeAssetId } from './porthole';
 export {
 	/** Reads the seeded tree positions, canopy radii and heights in plan meters. */
 	readGrovePlan,
@@ -56,6 +59,7 @@ const registry = createAssetRegistry<CityAssetHost, SpecimenMaterials>([
 	...surfaceAssets,
 	...structuralAssets,
 	...sculptureAssets,
+	portholeAsset,
 	plugInAsset
 ]);
 
@@ -68,8 +72,8 @@ export function listAssets(
 	filter: CityAssetFilter = {}
 ): readonly AssetDefinition<CityAssetHost>[] {
 	const entries = registry.listAssets(filter);
-	if (filter.kind === plugInAsset.kind || filter.includeContextual) return entries;
-	return entries.filter(({ id }) => id !== plugInAsset.id);
+	if (filter.kind || filter.includeContextual) return entries;
+	return entries.filter(({ id }) => id !== plugInAsset.id && id !== portholeAsset.id);
 }
 /** Reads one city asset definition by ID. */
 export const readAsset = registry.readAsset;

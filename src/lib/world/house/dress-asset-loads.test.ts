@@ -55,7 +55,14 @@ test('a face field adds its authored load once and unknown dress assets skip', (
 	const bare = buildHouse(row, context);
 	const result = buildHouse(dressed, context);
 	expect(result.geometry.dress.fields).toHaveLength(1);
-	expect(result.geometry.dress.fields[0]?.areaM2).toBeCloseTo(144);
+	const [roof] = bare.geometry.bodies[0].polygonalFaces.filter((face) =>
+		face.every((point) => point[2] === bare.geometry.bodies[0].bounds.max[2])
+	);
+	const east = roof.map((point) => point[0]);
+	const north = roof.map((point) => point[1]);
+	const roofArea =
+		(Math.max(...east) - Math.min(...east)) * (Math.max(...north) - Math.min(...north));
+	expect(result.geometry.dress.fields[0]?.areaM2).toBeCloseTo(roofArea);
 	expect(result.parts.at(-1)).toMatchObject({ status: 'skipped', reason: 'no-fit' });
 	expect(result.checks.forceBalance.appliedKN - bare.checks.forceBalance.appliedKN).toBeCloseTo(4);
 	expect(result.checks.forceBalance.conserved).toBe(true);

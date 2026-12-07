@@ -143,11 +143,9 @@ test('site area supplies dress scale and a courtyard planting fits in the free c
 	);
 	const tree = courtyard.geometry.dress.plantings;
 	expect(tree.map(({ slot }) => slot)).toEqual(['trunk', 'crown']);
-	const maxEastOfWestWing = courtyard.geometry.bodies[0].bounds.max[0];
-	const minEastOfEastWing = courtyard.geometry.bodies[1].bounds.min[0];
-	expect(
-		tree
-			.flatMap(({ faces }) => faces.flat())
-			.every(([east]) => east > maxEastOfWestWing && east < minEastOfEastWing)
-	).toBe(true);
+	const westFace = Math.min(...courtyard.geometry.bodies.map(({ bounds }) => bounds.min[0]));
+	const points = tree.flatMap(({ faces }) => faces.flat());
+	expect(points.every(([east]) => east < westFace)).toBe(true);
+	expect(points.some(([east]) => east < 0)).toBe(true);
+	expect(points.some(([east]) => east > 0)).toBe(true);
 });

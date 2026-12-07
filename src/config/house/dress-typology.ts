@@ -26,24 +26,73 @@ export const dressSettings = defineSettings({
 
 export const typologySettings = defineSettings({
 	courtyardWingWidthRatio: {
-		value: 0.25,
+		value: 0.2,
 		unit: 'ratio',
-		meaning: 'Width of a starter courtyard wing relative to the buildable site span',
-		rationale: 'Keeps a clear central court between wings',
+		meaning: 'Width of a courtyard wing relative to the buildable site span',
+		principle: 'FORM-1',
 		bounds: { exclusiveMin: 0, exclusiveMax: 0.5 }
 	},
-	towerShaftWidthRangeRatio: {
-		value: [0.6, 0.75],
+	courtyardWingDepthRatio: {
+		value: 0.28,
 		unit: 'ratio',
-		meaning: 'Range of shaft widths relative to the starter tower base',
-		rationale: 'Leaves a visible shoulder on the base in every variation',
-		bounds: { exclusiveMin: 0, max: 1 }
+		meaning: 'Depth of either wing along the court',
+		principle: 'FORM-1',
+		bounds: { exclusiveMin: 0, exclusiveMax: 0.5 }
+	},
+	courtyardWestWingOffsetRatio: {
+		value: [0.23, 0],
+		unit: 'ratio',
+		meaning: 'Center of the near wing, allowing access across the open court',
+		principle: 'FORM-1'
+	},
+	courtyardEastWingOffsetRatio: {
+		value: [0.37, -0.32],
+		unit: 'ratio',
+		meaning: 'Center of the far wing on the opposite end of the court',
+		principle: 'FORM-1'
+	},
+	courtyardCoreOffsetRatio: {
+		value: [0.33, 0.32],
+		unit: 'ratio',
+		meaning: 'Center of the service core at the north end of the court',
+		principle: 'FORM-1'
+	},
+	courtyardCoreWidthRangeRatio: {
+		value: [0.22, 0.28],
+		unit: 'ratio',
+		meaning: 'Service core widths leave the central court open',
+		principle: 'FORM-1'
+	},
+	rowSetbackRangeRatio: {
+		value: [0.035, 0.07],
+		unit: 'ratio',
+		meaning: 'Inset of the upper row stories relative to its shorter side',
+		principle: 'FORM-1'
 	},
 	towerShaftDepthRatio: {
 		value: 0.7,
 		unit: 'ratio',
-		meaning: 'Depth of the starter tower shaft relative to its base',
-		rationale: 'Forms a continuous terrace on the base',
+		meaning: 'Depth of the tower shaft relative to its base',
+		rationale: 'Forms a continuous terrace on the base in every variation',
 		bounds: { exclusiveMin: 0, max: 1 }
+	},
+	towerTwistRangeRad: {
+		value: [0, 0.4],
+		unit: 'rad',
+		meaning: 'Total angular travel of the tower shaft across its stories',
+		principle: 'FORM-2'
+	},
+	hallDepthRatio: {
+		value: 0.65,
+		unit: 'ratio',
+		meaning: 'Depth of the unobstructed hall relative to the available site',
+		principle: 'FORM-1',
+		bounds: { exclusiveMin: 0, exclusiveMax: 1 }
+	},
+	hallCoreWidthRangeRatio: {
+		value: [0.25, 0.38],
+		unit: 'ratio',
+		meaning: 'Service flank width relative to the length of the hall',
+		principle: 'FORM-1'
 	}
 });

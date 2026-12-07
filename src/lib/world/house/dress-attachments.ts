@@ -12,6 +12,7 @@ import type { BodyFace } from '../../domain/module-body';
 import { clipToOutline, familyNames, type Family } from '../../domain/material';
 import {
 	buildAssetResult,
+	portholeAssetId,
 	readAsset,
 	UnknownAssetError,
 	WrongAssetHostError
@@ -122,6 +123,13 @@ function fitsAsset(
 	);
 }
 
+function readAssetPosition(roof: RoofDecision, asset: string): Vec3 | undefined {
+	const [east, north] = readVertexMean(roof.footprint);
+	if (roof.shape === 'flat') return [east, north, roof.elevationM];
+	if (roof.shape === 'dome' && asset === portholeAssetId)
+		return [east, north, roof.elevationM + roof.riseM];
+}
+
 export function readDressAsset(
 	roof: RoofDecision,
 	asset: string,
@@ -129,9 +137,8 @@ export function readDressAsset(
 	random: Random
 ): { geometry: HouseAssetGeometry; topM: number } | undefined {
 	try {
-		if (!readAsset(asset).hostKinds.includes('ground')) return;
-		const [east, north] = readVertexMean(roof.footprint);
-		const positionM: Vec3 = [east, north, roof.elevationM];
+		const positionM = readAssetPosition(roof, asset);
+		if (!positionM || !readAsset(asset).hostKinds.includes('ground')) return;
 		const seed = random.derive(`${roof.body}/asset`).seed;
 		const product = buildAssetResult(asset, { kind: 'ground', point: positionM }, {}, seed);
 		const assetBounds = product.bounds ?? readObjectBounds(product.object);

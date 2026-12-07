@@ -128,6 +128,8 @@ function readBodyPart(entry: OrderedPart, phase: BodyPhase): PartReading {
 	if (source.kind === 'mass') return readMass(entry, phase);
 	if (source.kind === 'span') return readSpan(source, key, phase.state);
 	const targets = resolveAnyTargets(phase.state.entries, source.options.on);
+	// Stored user options are values. A typology's lazy options belong to the part,
+	// so resolve them once, when the first body actually reaches fitting.
 	let firstEvaluated: ReadingPart | undefined;
 	const bodies = targets.map((target) => {
 		if (!isResolvedTarget(target)) return readBodyStatus(target.body, target.reason);

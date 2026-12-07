@@ -64,7 +64,7 @@ function applyAsset(
 	random: Random
 ) {
 	const { roof } = target;
-	if (roof?.shape !== 'flat' || !assetId) return false;
+	if (!roof || !assetId) return false;
 	const asset = readDressAsset(roof, assetId, key, random);
 	if (!asset) return false;
 	state.geometry.assets.push(asset.geometry);

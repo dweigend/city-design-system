@@ -109,7 +109,7 @@ function runWithDrawLog(run: (drawLog: string[]) => void) {
 	}
 }
 
-test.todo('HE4: the tower typology names its bodies per role and draws only on demand', () => {
+test('HE4: the tower typology names its bodies per role and draws only on demand', () => {
 	const tower: Typology = ({ width, stories, random }) => [
 		createTypologyPart('mass', { type: 'box', role: 'base', width, stories: 2 }),
 		createTypologyPart('mass', { type: 'box', role: 'shaft', on: 'base-1', stories: stories - 3 }),
@@ -167,7 +167,7 @@ test.todo('HE4: the tower typology names its bodies per role and draws only on d
 	expect(builtTwistAngle).toBe(documentedTwistAngle);
 });
 
-test.todo('HE4: a twist on a missing body causes no draw and shifts no other draw', () => {
+test('HE4: a twist on a missing body causes no draw and shifts no other draw', () => {
 	runWithDrawLog((drawLog) => {
 		const tallTowerSettings: HouseSettings = { typology: 'tower', height: 21 };
 		const twistSceneSeed = 31;
@@ -198,7 +198,7 @@ test.todo('HE4: a twist on a missing body causes no draw and shifts no other dra
 	});
 });
 
-test.todo('HE4: draws are keyed per body: a skipped wing never draws, a colliding wing may', () => {
+test('HE4: draws are keyed per body: a skipped wing never draws, a colliding wing may', () => {
 	runWithDrawLog((drawLog) => {
 		// box-1 is a wing on a missing base, so it is skipped; the annex box-3 keeps box-2 from turning.
 		const towerResult = readFirstHouseResult(
@@ -228,7 +228,7 @@ test.todo('HE4: draws are keyed per body: a skipped wing never draws, a collidin
 	});
 });
 
-test.todo('HE4: a turn on every wing applies on wing-1 and collides on wing-2', () => {
+test('HE4: a turn on every wing applies on wing-1 and collides on wing-2', () => {
 	// The annex on the east side of wing-2 leaves wing-2 no room to turn.
 	const courtyardResult = readFirstHouseResult(
 		createSceneWithHouse(memphisCourtyardSettings, [
@@ -246,7 +246,7 @@ test.todo('HE4: a turn on every wing applies on wing-1 and collides on wing-2', 
 	});
 });
 
-test.todo('HE4: a part that fails on every body takes the reason of the first body', () => {
+test('HE4: a part that fails on every body takes the reason of the first body', () => {
 	// Two user wings on a tower: box-1 stands on a missing base, box-2 has one story only and is
 	// attached at the east side of base-1, clear of shaft-1.
 	const towerResult = readFirstHouseResult(
@@ -266,7 +266,7 @@ test.todo('HE4: a part that fails on every body takes the reason of the first bo
 	});
 });
 
-test.todo('HE4: a stair to a missing port is skipped and lists both port bodies', () => {
+test('HE4: a stair to a missing port is skipped and lists both port bodies', () => {
 	const courtyardResult = readFirstHouseResult(
 		createSceneWithHouse(memphisCourtyardSettings, [
 			{ kind: 'span', options: { type: 'stair', from: 'wing-1.east', to: 'wing-9.west' } }
@@ -282,7 +282,7 @@ test.todo('HE4: a stair to a missing port is skipped and lists both port bodies'
 	});
 });
 
-test.todo('HE4: a mass through a skipped body is skipped and lists every target body', () => {
+test('HE4: a mass through a skipped body is skipped and lists every target body', () => {
 	// box-1 stands on a missing base, so it is skipped; box-2 is attached at base-1 and runs
 	// through box-1.
 	const towerResult = readFirstHouseResult(
@@ -305,7 +305,7 @@ test.todo('HE4: a mass through a skipped body is skipped and lists every target 
 	});
 });
 
-test.todo('HE4: a mass needs all its targets; resolved bodies take the first failure', () => {
+test('HE4: a mass needs all its targets; resolved bodies take the first failure', () => {
 	const towerResult = readFirstHouseResult(
 		createSceneWithHouse({ typology: 'tower', height: 21 }, [
 			{
@@ -326,7 +326,7 @@ test.todo('HE4: a mass needs all its targets; resolved bodies take the first fai
 	});
 });
 
-test.todo('HE4: a part without on acts on every body; a mass without on stands on the site', () => {
+test('HE4: a part without on acts on every body; a mass without on stands on the site', () => {
 	const courtyardResult = readFirstHouseResult(
 		createSceneWithHouse(memphisCourtyardSettings, [
 			{ kind: 'mass', options: { type: 'box', role: 'annex' } },
@@ -347,7 +347,7 @@ test.todo('HE4: a part without on acts on every body; a mass without on stands o
 
 for (const typology of typologyIds)
 	for (const structure of houseStructures)
-		test.todo(`HE4: typology ${typology} builds on structure ${structure} in every style`, () => {
+		test(`HE4: typology ${typology} builds on structure ${structure} in every style`, () => {
 			for (const style of styleIds) {
 				const { parts } = readFirstHouseResult(
 					createSceneWithHouse({ typology, structure, style })

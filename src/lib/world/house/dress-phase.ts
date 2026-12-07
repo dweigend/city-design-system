@@ -1,4 +1,3 @@
-import { measurePolygon } from '../../core/geometry';
 import type { Random } from '../../core/random';
 import { houseDressStyles, readHouseScale } from '../../domain/house-dress';
 import type { BodyId, HouseBuildContext, HouseDocument, PartReading } from './contract';
@@ -34,10 +33,8 @@ function readDressedBodies(
 	phase: BodyPhaseResult,
 	random: Random
 ) {
-	const { floorTriangles, datumZ, storyHeightM } = phase.site;
-	const scale = readHouseScale(
-		floorTriangles.reduce((area, ring) => area + measurePolygon(ring).area, 0)
-	);
+	const { areaM2, datumZ, storyHeightM } = phase.site;
+	const scale = readHouseScale(areaM2);
 	const walls = phase.bodies.map(readBodyWalls);
 	const bodies = new Map<BodyId, DressedBody>();
 	const firstBody = phase.bodies[0];

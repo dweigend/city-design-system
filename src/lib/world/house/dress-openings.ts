@@ -12,7 +12,7 @@ import {
 	type OpeningShape,
 	type AdjoiningWall
 } from '../../domain/house-dress';
-import type { PlacedBody } from './body-state';
+import { readBodyBounds, type PlacedBody } from './body-state';
 import type { DressOptions, DressSurface } from './contract';
 import { matchesDressSide, readWallExposure, type BodyWall } from './dress-walls';
 
@@ -105,14 +105,16 @@ export function readBodyOpenings(
 	style: HouseDressDefaults['opening'],
 	options: OpeningDress
 ): DressSurface[] {
+	const bodyBase = Math.max(options.datumZ, readBodyBounds(body).min[2]);
+	const ceiling = options.scale === 'large' ? bodyBase + options.storyHeightM : Infinity;
 	return walls.flatMap((wall) => {
 		if (!matchesDressSide(body, wall.face, options.part?.side)) return [];
 		const bottom = Math.max(options.datumZ, wall.bottom);
-		const count = Math.ceil((wall.top - bottom) / options.storyHeightM);
-		const visibleStories = options.scale === 'large' ? Math.min(1, count) : count;
+		const top = Math.min(ceiling, wall.top);
+		const visibleStories = Math.max(0, Math.ceil((top - bottom) / options.storyHeightM));
 		return Array.from({ length: visibleStories }, (_, index) => {
 			const elevation = bottom + index * options.storyHeightM;
-			const height = Math.min(options.storyHeightM, wall.top - elevation);
+			const height = Math.min(options.storyHeightM, top - elevation);
 			const story = Math.floor((elevation - options.datumZ) / options.storyHeightM) + 1;
 			const shape = readOpeningShape(options, body, wall, story, style.shapes);
 			return readStoryOpenings(wall, style, shape, options, elevation, height).map(

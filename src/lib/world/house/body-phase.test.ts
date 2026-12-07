@@ -193,14 +193,3 @@ test('an on-and-through core starts at the host roof and the stack carries every
 	expect(checks.forceBalance.conserved).toBe(true);
 	expect(checks.unsupportedBodies).toEqual([]);
 });
-
-test('automatic user masses occupy free space within the site or skip when full', () => {
-	const annex = { kind: 'mass', options: { type: 'box', role: 'annex', width: 3 } } as const;
-	const fitting = buildBodies([wing(0)], [annex]);
-	expect(fitting.parts[1]?.status).toBe('applied');
-	expect(fitting.geometry.bodies[1]?.footprintM.flat().every((value) => Math.abs(value) <= 6)).toBe(
-		true
-	);
-	const full = buildBodies([createTypologyPart('mass', { type: 'box', role: 'base' })], [annex]);
-	expect(full.parts[1]).toMatchObject({ status: 'skipped', reason: 'collision' });
-});

@@ -119,3 +119,21 @@ test('crossing decks at different elevations respect each other’s headroom', (
 		expect(result.parts.at(-1)).toMatchObject({ status: 'skipped', reason: 'collision' });
 	}
 });
+
+test('automatic user masses occupy free space within the site or skip when full', () => {
+	const annex = { kind: 'mass', options: { type: 'box', role: 'annex', width: 3 } } as const;
+	const fitting = buildBodies([wing(0)], [annex]);
+	expect(fitting.parts[1]?.status).toBe('applied');
+	const { min, max } = fitting.site.extent;
+	const [centerEast, centerNorth] = fitting.site.center;
+	const halfWidth = (max[0] - min[0]) / 2;
+	const halfDepth = (max[1] - min[1]) / 2;
+	expect(
+		fitting.geometry.bodies[1]?.footprintM.every(
+			([east, north]) =>
+				Math.abs(east - centerEast) <= halfWidth && Math.abs(north - centerNorth) <= halfDepth
+		)
+	).toBe(true);
+	const full = buildBodies([createTypologyPart('mass', { type: 'box', role: 'base' })], [annex]);
+	expect(full.parts[1]).toMatchObject({ status: 'skipped', reason: 'collision' });
+});

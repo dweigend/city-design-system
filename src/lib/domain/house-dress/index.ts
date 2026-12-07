@@ -151,3 +151,5 @@ export {
 } from './fit-dimensions';
 
 export { houseDressScale, readHouseScale, type HouseScale } from './scale';
+
+export { buildPorthole } from './porthole';

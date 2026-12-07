@@ -1,5 +1,6 @@
 import { areaPathsD, FillRule, unionD } from 'clipper2-ts';
 import { measurePolygon, size } from '../../core/geometry';
+import { houseDressStyles, readHouseScale } from '../../domain/house-dress';
 import { spanStock } from '../../domain/module-connection';
 import { readPhysicalVolume } from '../../domain/module-body';
 import { readLoadedStructure, readStructuralChecks } from '../architecture-structure';
@@ -63,13 +64,24 @@ function readFigures(
 	totalLoadKN: number,
 	assetTopM: number
 ): HouseFigures {
-	const appliedPartCount = parts.filter(({ status }) => status === 'applied').length;
+	// The readings retain missing targets. The figures count parts that reached fitting.
+	const evaluated = parts.filter(
+		(part) =>
+			part.status === 'applied' ||
+			part.bodies.some(
+				(body) =>
+					body.status === 'skipped' && (body.reason === 'no-fit' || body.reason === 'collision')
+			) ||
+			part.reason === 'no-fit' ||
+			part.reason === 'collision'
+	);
+	const appliedPartCount = evaluated.filter(({ status }) => status === 'applied').length;
 	const heightM = readGeometryTop(geometry, site.datumZ, assetTopM) - site.datumZ;
 	return {
 		bodyCount: bodies.length,
-		partCount: parts.length,
+		partCount: evaluated.length,
 		appliedPartCount,
-		skippedPartCount: parts.length - appliedPartCount,
+		skippedPartCount: evaluated.length - appliedPartCount,
 		footprintAreaM2: readFootprintArea(geometry.bodies, site),
 		grossFloorAreaM2: geometry.bodies.reduce(
 			(area, body) => area + measurePolygon(body.footprintM).area * body.stories,
@@ -105,9 +117,15 @@ export function buildHouse(document: HouseDocument, context: HouseBuildContext):
 		Math.min(house.inputs.width, siteWidth),
 		Math.min(house.inputs.width, siteDepth)
 	);
+
+	const largeFill =
+		readHouseScale(site.areaM2) === 'large'
+			? houseDressStyles[house.style].roles.base.large.fill[0]
+			: undefined;
 	const typology = houseTypologies[house.typology]({
 		...house.inputs,
 		...section,
+		largeFill,
 		stories: Math.ceil(Math.min(house.inputs.height, siteHeight) / site.storyHeightM),
 		random: createTypologyStream(house, random)
 	});

@@ -2,6 +2,7 @@ import {
 	bounds,
 	displacement,
 	interpolation,
+	measurePolygon,
 	type Bounds3,
 	type Vec2,
 	type Vec3
@@ -14,6 +15,7 @@ import type { HouseBuildContext, HouseDocument } from './contract';
 export type BodySite = Readonly<{
 	center: Vec3;
 	floorTriangles: readonly (readonly Vec2[])[];
+	areaM2: number;
 	extent: Bounds3;
 	yaw: number;
 	datumZ: number;
@@ -55,6 +57,7 @@ export function readBodySite({ site }: HouseDocument, context: HouseBuildContext
 		yaw,
 		datumZ,
 		storyHeightM,
-		floorTriangles
+		floorTriangles,
+		areaM2: floorTriangles.reduce((area, triangle) => area + measurePolygon(triangle).area, 0)
 	};
 }

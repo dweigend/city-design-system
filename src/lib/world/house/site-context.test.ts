@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { createArchitectureSite, readBlockSite } from '../architecture-site';
 import {
 	buildHouse,
+	createEditedHouse,
 	createHouseBuildContext,
 	type HouseDocument,
 	type SceneDocument
@@ -74,12 +75,18 @@ test('two parcel houses share one polygon block space and read neighbor faces fr
 		baseZ: 0,
 		topZ: 6
 	});
-	for (const structure of ['stack', 'frame'] as const) {
-		const westBuild = buildHouse({ ...westHouse, structure }, westContext);
+	const westWithGrid = createEditedHouse(westHouse, {
+		action: 'add-part',
+		part: { kind: 'frame', options: { type: 'grid', on: 'base-1' } }
+	});
+	const westStack = buildHouse(westWithGrid, westContext);
+	const westFrame = buildHouse({ ...westWithGrid, structure: 'frame' }, westContext);
+	for (const westBuild of [westStack, westFrame]) {
 		expect(westBuild.geometry.bodies[0]?.footprintM).toEqual(west.ring);
 		expect(westBuild.checks.unsupportedBodies).toEqual([]);
 		expect(westBuild.checks.forceBalance.conserved).toBe(true);
 	}
+	expect(westFrame.geometry.frameBars.length).toBeLessThan(westStack.geometry.frameBars.length);
 	const movedEast: HouseDocument = {
 		...eastHouse,
 		site: { kind: 'polygon', at: [20, 10], footprint: east.ring, rotate: Math.PI }
