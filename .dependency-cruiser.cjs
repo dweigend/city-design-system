@@ -12,7 +12,6 @@ const configOwners = {
 	'lib/world/organic-growth': 'organic-growth',
 	'lib/domain/module-body': 'module-body',
 	'lib/domain/module-connection': 'module-connection',
-	'lib/domain/panel-rationalize': 'panel-rationalize',
 	'lib/world/architecture-graph': 'architecture-growth|organic-growth',
 	'lib/world/architecture-studies': 'architecture-growth|module-study|tectonic-studies',
 	'lib/world/architecture-site': 'architecture-site',
