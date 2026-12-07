@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { readHouseScale } from '../../domain/house-dress';
+import { readBodySite } from './body-site';
 import {
 	buildHouse,
 	createEditedHouse,
@@ -8,15 +10,20 @@ import {
 	type PartSpec
 } from './index';
 
-function build(settings: HouseSettings, parts: readonly PartSpec[] = []) {
+function prepare(settings: HouseSettings, parts: readonly PartSpec[] = [], seed = 1) {
 	const house = parts.reduce(
 		(document, part) => createEditedHouse(document, { action: 'add-part', part }),
-		createHouseDocument({ seed: 1, settings })
+		createHouseDocument({ seed, settings })
 	);
 	const context = createHouseBuildContext(
-		{ version: 'scene/1', seed: 1, highestHouseNumber: 1, houses: [house] },
+		{ version: 'scene/1', seed, highestHouseNumber: 1, houses: [house] },
 		house.id
 	);
+	return { house, context };
+}
+
+function build(settings: HouseSettings, parts: readonly PartSpec[] = [], seed = 1) {
+	const { house, context } = prepare(settings, parts, seed);
 	return buildHouse(house, context);
 }
 
@@ -92,3 +99,56 @@ test('the reported height reaches the dome apex', () => {
 	expect(apex).toBeCloseTo(18.725);
 	expect(result.figures.heightM).toBe(apex);
 });
+
+test('a rotated 4000-square-meter site retains its large dress after translation', () => {
+	const footprint = [
+		[-40, -25],
+		[40, -25],
+		[40, 25],
+		[-40, 25]
+	] as const;
+	const signatures = (
+		[
+			[0, 0],
+			[523.4, 746.98]
+		] as const
+	).map((at) => {
+		const { house, context } = prepare({
+			typology: 'row',
+			width: 80,
+			style: 'memphis',
+			site: { kind: 'polygon', footprint, at, rotate: 0.1 }
+		});
+		const { areaM2 } = readBodySite(house, context);
+		expect(areaM2).toBe(4000);
+		expect(readHouseScale(areaM2)).toBe('large');
+		const { dress } = buildHouse(house, context).geometry;
+		expect(dress.roofs.map(({ shape }) => shape)).toEqual(['wedge']);
+		expect(dress.openings.length).toBeGreaterThan(0);
+		return dress.openings.length;
+	});
+	expect(signatures[1]).toBe(signatures[0]);
+});
+
+test('gross floor area sums the actual three row story outlines', () => {
+	const result = build({ typology: 'row', width: 12, height: 10.5 }, [], 7);
+	expect(result.figures.footprintAreaM2).toBe(144);
+	expect(result.figures.grossFloorAreaM2).toBeCloseTo(381.12);
+});
+
+test('a one-story tower request builds only its base', () => {
+	const result = build({ typology: 'tower', height: 3.5 });
+	expect(result.geometry.bodies.map(({ id }) => id)).toEqual(['base-1']);
+	expect(result.figures.stories).toBe(1);
+});
+
+test.each(['courtyard', 'row', 'hall'] as const)(
+	'%s complexity changes the built plan',
+	(typology) => {
+		const settings = { typology, width: 12, height: 10.5 };
+		const simple = build({ ...settings, complexity: 0 });
+		const articulated = build({ ...settings, complexity: 1 });
+		expect(articulated.parts.every(({ status }) => status === 'applied')).toBe(true);
+		expect(articulated.figures.grossFloorAreaM2).not.toBe(simple.figures.grossFloorAreaM2);
+	}
+);

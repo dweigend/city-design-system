@@ -15,6 +15,7 @@ import {
 	type StructuralJoint,
 	type StructuralMember
 } from '../../domain/structure';
+import { readCombinedLoads } from './dead-loads';
 import { spanStock } from '../../domain/module-connection';
 import {
 	bodyLoadJointId,
@@ -103,7 +104,11 @@ function joinReceiver(
 		site.bodies
 			.find(({ id }) => id === host)
 			?.cells.flatMap((cell) => layout.cellJoints.get(cell) ?? []) ?? [];
-	const candidates = new Set([...hostJoints, bodyLoadJointId(host)]);
+	const candidates = new Set([
+		...hostJoints,
+		...(layout.bodyJoints?.get(host) ?? []),
+		bodyLoadJointId(host)
+	]);
 	const receiver =
 		anchor &&
 		[...candidates].reduce<StructuralJoint | undefined>((nearest, joint) => {
@@ -133,6 +138,22 @@ function joinReceiver(
 	fork.transfers.push({ id: link, loadJoint: contact, supportJoint: to, memberIds: [link], mode });
 }
 
+function addIndependentLoads(
+	freeBodies: readonly ModuleBody[],
+	site: StructureSite,
+	layout: BearingLayout,
+	fork: Fork
+) {
+	const receivers = [];
+	for (const body of freeBodies) {
+		fork.loads.push({ joint: bodyLoadJointId(body.id), forceKN: freeBodyWeightKN(body) });
+		if (body.physical?.free !== 'attached') continue;
+		const receiver = addAttachedLoad(body, site, fork);
+		if (receiver) receivers.push(receiver);
+	}
+	for (const attachment of receivers) joinReceiver(attachment, fork, site, layout);
+}
+
 export function readPhysicalLoadCase(
 	site: StructureSite,
 	layout: BearingLayout,
@@ -142,20 +163,20 @@ export function readPhysicalLoadCase(
 	const hollowed = site.bodies.filter(({ physical }) => physical?.voids?.length);
 	if (!free.length && !hollowed.length) return { loadCase: base, footings: [] };
 	const { graph, loads, transfers } = base;
+	const framedLoads = [];
+	const independent = [];
+	for (const body of free) {
+		if (layout.bodyJoints?.has(body.id))
+			framedLoads.push({ body: body.id, forceKN: freeBodyWeightKN(body) });
+		else independent.push(body);
+	}
 	const fork: Fork = {
 		joints: new Map(graph.joints.map((joint) => [joint.id, joint])),
 		members: [...graph.members],
-		loads: [...loads],
-		transfers: [...(transfers ?? [])]
+		transfers: [...(transfers ?? [])],
+		loads: [...readCombinedLoads(loads, framedLoads, site, layout)]
 	};
-	const receivers = [];
-	for (const body of free) {
-		fork.loads.push({ joint: bodyLoadJointId(body.id), forceKN: freeBodyWeightKN(body) });
-		if (body.physical?.free !== 'attached') continue;
-		const receiver = addAttachedLoad(body, site, fork);
-		if (receiver) receivers.push(receiver);
-	}
-	for (const attachment of receivers) joinReceiver(attachment, fork, site, layout);
+	addIndependentLoads(independent, site, layout, fork);
 	const resolved = createMemberGraph({
 		...graph,
 		joints: [...fork.joints.values()],

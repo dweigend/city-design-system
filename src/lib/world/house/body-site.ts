@@ -32,8 +32,16 @@ export function readFloorTriangles(face: FacePatch) {
 	);
 }
 
-export function readBodySite({ site }: HouseDocument, context: HouseBuildContext): BodySite {
+function readSiteArea({ site, inputs }: HouseDocument, triangles: BodySite['floorTriangles']) {
+	// Polygon sites retain their authored, untransformed coordinates.
+	if (site.kind === 'polygon')
+		return site.footprint ? measurePolygon(site.footprint).area : inputs.width ** 2;
+	return triangles.reduce((area, triangle) => area + measurePolygon(triangle).area, 0);
+}
+
+export function readBodySite(document: HouseDocument, context: HouseBuildContext): BodySite {
 	const { datumZ, levelHeightM: storyHeightM } = context.lattice;
+	const { site } = document;
 	const yaw = site.kind === 'polygon' ? (site.rotate ?? 0) : 0;
 	const unturn = readRotation({ yaw: -yaw });
 	const selected = new Set(context.siteCells);
@@ -58,6 +66,6 @@ export function readBodySite({ site }: HouseDocument, context: HouseBuildContext
 		datumZ,
 		storyHeightM,
 		floorTriangles,
-		areaM2: floorTriangles.reduce((area, triangle) => area + measurePolygon(triangle).area, 0)
+		areaM2: readSiteArea(document, floorTriangles)
 	};
 }

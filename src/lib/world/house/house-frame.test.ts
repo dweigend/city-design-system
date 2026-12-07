@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
+import { createArchitectureSite } from '../architecture-site';
+import { runBodyPhase } from './body-phase';
 import { spanStock } from '../../domain/module-connection';
 import { readLoadedStructure, readStructuralChecks } from '../architecture-structure';
 import { runBearPhase } from './bear-phase';
+import { readOccupiedBody, readSiteCellSections } from './body-cells';
 import { buildBodies, wing } from './body-test-fixture';
 import {
 	buildHouse,
@@ -11,6 +14,8 @@ import {
 	createTypologyPart,
 	type PartSpec
 } from './index';
+import { houseTypologies } from './typologies';
+import { Random } from '../../core/random';
 
 test.each(['stack', 'frame'] as const)(
 	'visible frame ownership and spans preserve the %s load path',
@@ -85,4 +90,61 @@ test('the bearing frame claims coincident visible edges while the stack leaves t
 	expect(frame.parts.at(-1)?.status).toBe('applied');
 	expect(frame.checks.unsupportedBodies).toEqual([]);
 	expect(frame.checks.forceBalance).toEqual(stack.checks.forceBalance);
+});
+
+test('a one-story row carries weight through lattice columns', () => {
+	const document = createHouseDocument({
+		settings: { typology: 'row', structure: 'frame', height: 3.5 }
+	});
+	const starter = houseTypologies.row({
+		...document.inputs,
+		stories: 1,
+		depth: 12,
+		offsetM: [0, 0],
+		random: Random.create({ seed: 1 })
+	});
+	const context = createHouseBuildContext(
+		{ version: 'scene/1', seed: 1, highestHouseNumber: 1, houses: [document] },
+		document.id
+	);
+	const phase = runBodyPhase(document, context, starter, Random.create({ seed: 1 }));
+	const { site, layout, loadCase } = runBearPhase(document, context, phase);
+	const loaded = readLoadedStructure(loadCase, layout, site);
+	const latticeColumns = new Set(context.lattice.edges.map(({ id }) => id));
+	expect(
+		loaded.gravity.members.some(
+			({ id, axialKN }) => latticeColumns.has(id) && axialKN !== null && axialKN > 0
+		)
+	).toBe(true);
+	expect(loaded.gravity.reactedKN).toBeCloseTo(loaded.gravity.appliedKN);
+});
+
+test('an upper setback leaves an adjacent cell empty at that story', () => {
+	const phase = buildBodies([
+		createTypologyPart('mass', { type: 'box', role: 'base', width: 12, stories: 3 }),
+		createTypologyPart('pose', { type: 'setback', on: 'base-1', stepM: 0.621 })
+	]);
+	const [base] = phase.bodies;
+	const neighbor = createArchitectureSite(
+		{
+			kind: 'polygon',
+			levels: 2,
+			polygons: [
+				{
+					id: 'east',
+					ring: [
+						[5.8, -1],
+						[6.8, -1],
+						[6.8, 1],
+						[5.8, 1]
+					]
+				}
+			]
+		},
+		'box',
+		{ datumZ: 0, levelHeightM: 3.5 }
+	);
+	if (!neighbor.ok) throw new RangeError(neighbor.message);
+	const sections = readSiteCellSections(neighbor.value.space.cells);
+	expect(readOccupiedBody(base, sections).cells).toEqual(['east/level/0']);
 });

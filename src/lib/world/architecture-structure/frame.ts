@@ -185,6 +185,30 @@ function isPrimary(
 	return creases.has(key) || (role === 'column' && !seams.has(key));
 }
 
+function readPhysicalBodyJoints(
+	{ site, bodies }: StructureSite,
+	joints: ReturnType<typeof readSelectedFrame>['joints']
+) {
+	const available = new Map(joints.map(({ id, position }) => [id, position[2]]));
+	const bodyJoints = new Map<string, readonly string[]>();
+	for (const { id, cells, physical } of bodies) {
+		if (physical?.free !== 'ground' || !cells.length) continue;
+		const seats = new Set(
+			cells.flatMap((cell) => {
+				const cellJoints = site.space.cell(cell)?.joints ?? [];
+				const top = Math.max(...cellJoints.map((joint) => available.get(joint) ?? -Infinity));
+				return cellJoints.filter(
+					(joint) =>
+						(available.get(joint) ?? -Infinity) >= top - defaults.levelToleranceM &&
+						available.has(joint)
+				);
+			})
+		);
+		if (seats.size) bodyJoints.set(id, [...seats]);
+	}
+	return bodyJoints;
+}
+
 /** Frame: the lattice members of the occupied cells, plus the frame bays of every plan column
  * beneath a floating module (interpretation `frame`). Body creases and the columns that stand free
  * of a flat facade are primary (FORM-6);
@@ -194,13 +218,17 @@ export const frame: StructuralSystem = {
 	layout(input) {
 		const { site, bodies } = input;
 		const { fittings, occupancy } = readFrameFittings(input);
-		const freeGround = readGroundedFreeBodies(input);
 		const { lattice } = site;
 		const index = readLatticeIndex(lattice);
 		const { memberIds, deckMembers, hasBasement } = readFrameMembers(site, index, occupancy);
 		const edges = readBodyEdges(bodies);
 		// Module loads and rim classification come from occupancy. Only the occupied frame is needed.
 		const { joints, members: selected } = readSelectedFrame(lattice, memberIds);
+		const bodyJoints = readPhysicalBodyJoints(input, joints);
+		const freeGround = readGroundedFreeBodies({
+			...input,
+			bodies: bodies.filter(({ id }) => !bodyJoints.has(id))
+		});
 		const { positions } = index;
 		const underpinned = hasBasement
 			? readUnderpinning(lattice, positions, selected, deckMembers)
@@ -223,6 +251,7 @@ export const frame: StructuralSystem = {
 					...freeGround.flatMap(({ joint, ground }) => [joint, ground])
 				],
 				members: [...members, ...freeGround.map(({ member }) => member)],
+				...(bodyJoints.size && { bodyJoints }),
 				...(freeGround.length && {
 					freeBodyFootings: freeGround.flatMap(({ footings }) => footings),
 					foundedJoints: freeGround.map(({ ground }) => ground.id)

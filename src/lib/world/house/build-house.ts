@@ -1,12 +1,11 @@
-import { areaPathsD, FillRule, unionD } from 'clipper2-ts';
-import { measurePolygon, size } from '../../core/geometry';
+import { size } from '../../core/geometry';
 import { houseDressStyles, readHouseScale } from '../../domain/house-dress';
-import { spanStock } from '../../domain/module-connection';
 import { readPhysicalVolume } from '../../domain/module-body';
 import { readLoadedStructure, readStructuralChecks } from '../architecture-structure';
 import { runBearPhase } from './bear-phase';
 import { runBodyPhase } from './body-phase';
 import { readBodySite } from './body-site';
+import { readGrossFloorArea, readPlanUnionArea } from './body-plan';
 import type {
 	HouseBuild,
 	HouseBuildContext,
@@ -18,16 +17,8 @@ import type {
 import { validateHouse } from './documents';
 import { runDressPhase } from './dress-phase';
 import { createDressStream, createHouseStream, createTypologyStream } from './streams';
-import { readSiteLocalPlan, readStarterSection } from './site-placement';
+import { readStarterSection } from './site-placement';
 import { houseTypologies } from './typologies';
-
-function readFootprintArea(bodies: HouseGeometry['bodies'], site: ReturnType<typeof readBodySite>) {
-	const outlines = bodies.map(({ footprintM }) =>
-		readSiteLocalPlan(footprintM, site).map(([east, north]) => ({ x: east, y: north }))
-	);
-	const decimals = Math.round(-Math.log10(spanStock.toleranceM));
-	return areaPathsD(unionD(outlines, [], FillRule.NonZero, decimals));
-}
 
 function readGeometryTop(geometry: HouseGeometry, datumZ: number, assetTopM: number) {
 	const { dress, bodies, frameBars, shells, spans } = geometry;
@@ -82,11 +73,11 @@ function readFigures(
 		partCount: evaluated.length,
 		appliedPartCount,
 		skippedPartCount: evaluated.length - appliedPartCount,
-		footprintAreaM2: readFootprintArea(geometry.bodies, site),
-		grossFloorAreaM2: geometry.bodies.reduce(
-			(area, body) => area + measurePolygon(body.footprintM).area * body.stories,
-			0
+		footprintAreaM2: readPlanUnionArea(
+			geometry.bodies.map(({ footprintM }) => footprintM),
+			site
 		),
+		grossFloorAreaM2: bodies.reduce((area, body) => area + readGrossFloorArea(body, site), 0),
 		heightM,
 		stories: Math.ceil(
 			(Math.max(site.datumZ, ...geometry.bodies.map(({ bounds }) => bounds.max[2])) - site.datumZ) /

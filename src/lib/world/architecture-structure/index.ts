@@ -117,16 +117,23 @@ export function readLoadedStructure(
 		gravity,
 		unsupported: new Set([
 			...readUnsupportedModules(layout, site.occupancy, gravity),
-			...readUnsupportedFreeBodies(site, gravity)
+			...readUnsupportedFreeBodies(site, layout, gravity)
 		])
 	};
 }
 
-function readUnsupportedFreeBodies(site: StructureSite, gravity: GravityResult) {
+function readUnsupportedFreeBodies(
+	site: StructureSite,
+	layout: BearingLayout,
+	gravity: GravityResult
+) {
 	if (!site.reportUnsupportedFreeBodies) return [];
 	const loose = new Set(gravity.unsupported);
 	return site.bodies.flatMap(({ id, physical }) =>
-		physical?.free && loose.has(bodyLoadJointId(id)) ? [id] : []
+		physical?.free &&
+		(layout.bodyJoints?.get(id) ?? [bodyLoadJointId(id)]).some((joint) => loose.has(joint))
+			? [id]
+			: []
 	);
 }
 

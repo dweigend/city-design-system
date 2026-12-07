@@ -69,13 +69,6 @@ export const typologySettings = defineSettings({
 		meaning: 'Inset of the upper row stories relative to its shorter side',
 		principle: 'FORM-1'
 	},
-	towerShaftDepthRatio: {
-		value: 0.7,
-		unit: 'ratio',
-		meaning: 'Depth of the tower shaft relative to its base',
-		rationale: 'Forms a continuous terrace on the base in every variation',
-		bounds: { exclusiveMin: 0, max: 1 }
-	},
 	towerTwistRangeRad: {
 		value: [0, 0.4],
 		unit: 'rad',

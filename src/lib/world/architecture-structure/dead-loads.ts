@@ -10,6 +10,8 @@ function readLoadJoints(load: DeadLoad, site: StructureSite, layout: BearingLayo
 	const face = body.patches.find(({ id }) => id === load.face);
 	if (load.face !== undefined && !face)
 		throw new RangeError(`Unknown dead load face "${load.face}" on "${load.body}"`);
+	const bodyJoints = layout.bodyJoints?.get(body.id);
+	if (bodyJoints) return bodyJoints;
 	if (body.physical?.free) return [bodyLoadJointId(body.id)];
 	const cells = face?.cell ? [face.cell] : body.cells;
 	const joints = cells.flatMap((cell) => layout.cellJoints.get(cell) ?? []);

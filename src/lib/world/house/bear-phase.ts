@@ -25,11 +25,12 @@ function readStructureSite(
 		siteCells.length === addressSpace.cells.length
 			? addressSpace
 			: restoreAddressSpace(addressSpace.cells.filter(({ id }) => selected.has(id)));
-	const sections = readSiteCellSections(space.cells);
-	const bodies = phase.bodies.map((body) => readOccupiedBody(body, sections));
-	const occupiedBodies = system === 'frame' ? bodies : [];
+	const sections = system === 'frame' ? readSiteCellSections(space.cells) : [];
+	const bodies = phase.bodies.map((body) =>
+		system === 'frame' ? readOccupiedBody(body, sections) : body.module
+	);
 	const occupancy = new Map(
-		occupiedBodies.flatMap(({ id, cells }) => cells.map((cell) => [cell, id] as const))
+		bodies.flatMap(({ id, cells }) => cells.map((cell) => [cell, id] as const))
 	);
 	return {
 		site: { space, lattice, rights: rights ?? [] },

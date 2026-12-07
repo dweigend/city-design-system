@@ -1,9 +1,10 @@
-import { bodyDefaults } from '../../../config/house';
 import { bounds, measurePolygon } from '../../core/geometry';
 import type { AddressCell } from '../../domain/address-space';
 import { clipToOutline } from '../../domain/material';
 import { readFloorTriangles } from './body-site';
-import { readBodyBounds, readBodyFootprint, type PlacedBody } from './body-state';
+import { bodyDefaults } from '../../../config/house';
+import { readSolidPlanInBand, readSolidPlans } from './body-plan';
+import type { PlacedBody } from './body-state';
 
 export function readSiteCellSections(cells: readonly AddressCell[]) {
 	return cells.flatMap(({ id, faces }) => {
@@ -17,16 +18,19 @@ export function readOccupiedBody(
 	body: PlacedBody,
 	sections: ReturnType<typeof readSiteCellSections>
 ) {
-	const footprint = readBodyFootprint(body);
-	const { min, max } = readBodyBounds(body);
-	const toleranceM = bodyDefaults.bodyCollisionToleranceM;
+	const plans = readSolidPlans(body);
+	const toleranceAreaM2 = bodyDefaults.bodyCollisionToleranceM ** 2;
 	const cells = sections.flatMap(({ id, floor, extent }) => {
-		if (Math.min(max[2], extent.max[2]) - Math.max(min[2], extent.min[2]) <= toleranceM) return [];
-		return floor.some(
-			(triangle) => measurePolygon(clipToOutline(footprint, triangle)).area > toleranceM ** 2
-		)
-			? [id]
-			: [];
+		const occupied = plans.some((plan) => {
+			const outline = readSolidPlanInBand(plan, extent.min[2], extent.max[2]);
+			return (
+				outline.length > 0 &&
+				floor.some(
+					(triangle) => measurePolygon(clipToOutline(outline, triangle)).area > toleranceAreaM2
+				)
+			);
+		});
+		return occupied ? [id] : [];
 	});
 	return { ...body.module, cells };
 }

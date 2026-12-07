@@ -18,6 +18,7 @@ function readReceiver(
 	const cells = site.bodies.find(({ id }) => id === host)?.cells ?? [];
 	const candidates = new Set([
 		bodyLoadJointId(host),
+		...(layout.bodyJoints?.get(host) ?? []),
 		...cells.flatMap((cell) => layout.cellJoints.get(cell) ?? [])
 	]);
 	const receiver = base.graph.joints

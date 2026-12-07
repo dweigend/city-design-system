@@ -145,7 +145,8 @@ test('replays three JSON placements into identical objects', () => {
 	).toEqual([
 		'dedfb22543e7da9db986a9a7e32bf0a5608b3557fcba12d67125cdc0c1041b18',
 		'2971657b1a799ae384af327ee99ccf8abc2ce1eea24b6c016f81498a05f741f2',
-		'b4dde4b8b5178aacd93ff8f35199e2b7ef85e207c0871db3a7f61ecd9edf0c81'
+		// #353 rounds organic pods in the saved court house.
+		'8ab45734134dac7ee8de073b2c3111d81e2653e8fc7bf305c5a47744834151fb'
 	]);
 });
 

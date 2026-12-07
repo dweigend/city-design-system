@@ -30,6 +30,8 @@ export type BearingLayout = Readonly<{
 	freeBodyFootings?: readonly Part[];
 	/** Support joints with a footing supplied by the layout. */
 	foundedJoints?: readonly string[];
+	/** Lattice joints carrying a physical body in the frame. */
+	bodyJoints?: ReadonlyMap<string, readonly string[]>;
 	/** Rigid receiver transfers from contacts below their body load joints. */
 	transfers?: readonly LoadTransfer[];
 	/** Load joints of each occupied cell. */
