@@ -2,7 +2,7 @@
 
 One universal, style-free house engine: one pure TypeScript pipeline over one `HouseDocument`, one shared vocabulary, no dataflow graph and no graph editor for houses. It replaces the two building systems of `/architecture`: house-court on `cell-space`, and the module/body dataflow graph with its labs. Epic #335; HE1 (#336) established this contract.
 
-Status: HE2 domain modules, HE3 site context and statics primitives, and HE4 document operations are available. HE1 delivered the vocabulary, the document and read shapes and the signatures of the world functions in [`world/house`](../../src/lib/world/house/index.ts), and the accepted examples in [`contract.test.ts`](../../src/lib/world/house/contract.test.ts) and [`build-examples.test.ts`](../../src/lib/world/house/build-examples.test.ts) (world level, no facade) and [`house-examples.test.ts`](../../src/lib/world/house/house-examples.test.ts) (facade level). HE2 delivered the domain kernels and site readers. The complete house pipeline arrives in HE4. Planned modules below are marked **planned**; they are not delivered functionality.
+The [world house pipeline](../../src/lib/world/house/index.ts) builds four typologies and runs statics on their final bodies. The [build examples](../../src/lib/world/house/build-examples.test.ts) exercise all 27 tectonic studies as editable documents. Facade handles and the scene projection are planned for HE5.
 
 ## Owner decisions
 
@@ -34,6 +34,8 @@ HouseDocument
 ```
 
 **Application order.** One sort key orders every part: phase (body → structure → dress), then kind inside the body phase (mass → pose → cut → shell → span), then origin (typology parts before user parts), then insertion order. `read().parts` lists the parts in exactly this order. A user `pose` added before its `mass` therefore still applies after it.
+
+Gross floor area sums the plan area occupied by built material in each story. Setbacks and twists use their own story outlines for both area and frame cell occupancy. On polygon sites the authored local outline sets the dress scale, so translating and rotating the site keeps its tier.
 
 ## Vocabulary
 
@@ -156,6 +158,10 @@ export const tower: Typology = ({ width, stories, random }) => [
 	}) // core-1
 ];
 ```
+
+A tower request under four stories fits the base to the available stories. At four stories or more, the shaft uses the stories left by the two-story base and one-story crown. Complexity controls core width in courtyard and hall and upper-story setback in row.
+
+Set an arch's `depthM` to the distance between its entry and opposite face to open both mouths. The default arch forms a pocket.
 
 ## Document and determinism
 
@@ -342,7 +348,7 @@ A polygon document stores `site: { kind: 'polygon', at?, rotate?, footprint?, al
 
 Neighbor faces describe the outward edges of the other sites in scene order with a base and top elevation. Parcel selections omit interior seams. Each top is its base plus the neighboring document height. Repositioning a neighbor updates these faces directly from its document. Both `align: false` and `align: { neighbors: false }` suppress neighbor faces.
 
-The stack and frame build a bearing graph for the same gravity solver (FORM-13, GRID-10). An altered floor must overlap a surviving seat to carry load by contact. A displaced body can bear on a lower body, including a grounded free body. Cuts and inserts use the nominal or declared host. Both systems read all confirmed roof contacts at the highest bearing level of each floor, with a height tolerance of 0.000001 m. Frame snaps contacts within that tolerance to a common elevation and places the body load joint at the highest verified seat. When the former floor seats are gone, the original cells supply no frame cage or feet. A free body uses ground contact or a named physical attachment, with its weight derived from its material volume. An occupied body with no surviving route is reported as unsupported. An invalid declared bearing produces a bearing error. The bearing operation uses revision 10. A saved graph continuation from revision 9 needs a fresh evaluation.
+The stack and frame build a bearing graph for the same gravity solver (FORM-13, GRID-10). An altered floor must overlap a surviving seat to carry load by contact. A displaced body can bear on a lower body, including a grounded free body. Cuts and inserts use the nominal or declared host. Both systems read all confirmed roof contacts at the highest bearing level of each floor, with a height tolerance of 0.000001 m. Frame snaps contacts within that tolerance to a common elevation and places the body load joint at the highest verified seat. When the former floor seats are gone, the original cells supply no frame cage or feet. An occupied frame carries a grounded house body's physical weight at its cell joints. Standalone free bodies use ground contact, and attached bodies use their named physical bearings. Physical weight comes from built material volume. A contact on a stepped body's lower roof transfers to its rigid load joint across the height difference. An occupied body with no surviving route is reported as unsupported. An invalid declared bearing produces a bearing error. The bearing operation uses revision 10. A saved graph continuation from revision 9 needs a fresh evaluation.
 
 Frame checks the selected lattice against added shell material. The default shell on the shell acceptance seed intersects a column and returns `frame-collision`. The maximum shell offset clears that column and carries the fitted loads.
 
@@ -367,6 +373,17 @@ Bun 1.4.4 on Linux 7.0.0-43-generic, AMD Ryzen 9 8945HX. The sites and occupied 
 | Two fitted cells, frame with dead load |                        — |           0.246 / 0.260 |
 
 The ten fixed fixture result hashes match `53f624df` byte for byte. The SHA-256 of their ordered hash lines is `67855bacdc2e6dd0611bbc6f6aa9aff9deb34718f407d73df7f04bc1f448da54`.
+
+Run the [house engine benchmark](../../src/lib/world/house/perf-house-engine.evidence.ts) with `heavy-slot --exclusive -- bun src/lib/world/house/perf-house-engine.evidence.ts`. It measures `buildHouse` on all 27 studies with resolved site contexts. It also measures bearing layout, graph resolution and loaded gravity on the four default typologies in Stack and Frame, using prebuilt bodies and dress loads. Both measurements use two warmup batches and five timed batches. Each statics batch averages 100 runs per house.
+
+Across the 27 build fixtures, the measured median was 2.766084 ms and p95 was 20.024772 ms. Across the eight default typology and structure combinations, statics measured 0.226918 ms median and 0.540471 ms p95.
+
+| Typology  | Stack median / p95 (ms) | Frame median / p95 (ms) |
+| --------- | ----------------------: | ----------------------: |
+| Courtyard |     0.076293 / 0.093154 |     0.407078 / 0.464176 |
+| Row       |     0.059858 / 0.082394 |     0.337985 / 0.430903 |
+| Tower     |     0.129290 / 0.133723 |     0.540471 / 0.561104 |
+| Hall      |     0.069106 / 0.071647 |     0.379206 / 0.385844 |
 
 ## Contract seams
 

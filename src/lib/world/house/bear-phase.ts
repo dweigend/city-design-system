@@ -68,7 +68,7 @@ function readFrameParts({ entries, remainingParts }: BodyPhaseResult) {
 	return { frames, parts };
 }
 
-export function runBearPhase(
+export function readHouseBearings(
 	document: HouseDocument,
 	context: HouseBuildContext,
 	phase: BodyPhaseResult
@@ -77,11 +77,19 @@ export function runBearPhase(
 	const site = readStructureSite(context, phase, system);
 	const layout = structuralSystems.layoutBearings(system, site);
 	const base = structuralSystems.resolveStructure(system, layout, [], site);
-	// All house bodies contribute their physical weight in the supplemented load case.
+	// The supplemented case uses physical material weights in place of nominal cell loads.
 	const fitted = readSupplementedLoadCase(site, layout, { ...base, loads: [] });
 	if (!fitted.ok) throw new RangeError(fitted.message);
-	const { loadCase } = fitted.value;
+	return { site, layout, loadCase: fitted.value.loadCase };
+}
+
+export function runBearPhase(
+	document: HouseDocument,
+	context: HouseBuildContext,
+	phase: BodyPhaseResult
+) {
+	const bearings = readHouseBearings(document, context, phase);
 	const { frames, parts } = readFrameParts(phase);
-	const frameBars = readFrameBars(frames, system === 'frame' ? loadCase.graph : undefined);
-	return { site, layout, loadCase, parts, frameBars };
+	const graph = document.structure === 'frame' ? bearings.loadCase.graph : undefined;
+	return { ...bearings, parts, frameBars: readFrameBars(frames, graph) };
 }

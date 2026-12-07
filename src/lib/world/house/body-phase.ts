@@ -147,13 +147,13 @@ export function runBodyPhase(
 	document: HouseDocument,
 	context: HouseBuildContext,
 	typologyParts: readonly TypologyPart[],
-	houseRandom: Random
+	houseRandom: Random,
+	site = readBodySite(document, context)
 ) {
 	// DrawnNumber closures already carry their derived typology stream.
 	// The caller retains the house stream for the later phases.
 	void houseRandom;
 	const state = createBodyState();
-	const site = readBodySite(document, context);
 	const ordered = orderParts(document, typologyParts);
 	const phase = { house: document, site, state };
 	const parts = ordered

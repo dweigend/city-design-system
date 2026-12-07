@@ -96,11 +96,11 @@ function readFigures(
 	};
 }
 
-/** Builds detached world-meter geometry, ordered part readings and gravity checks from a validated
- * document and its resolved context. The inputs are unchanged. Invalid documents or bearings throw. */
-export function buildHouse(document: HouseDocument, context: HouseBuildContext): HouseBuild {
-	const house = validateHouse(document);
-	const random = createHouseStream(house);
+export function runHouseBodyPhase(
+	house: HouseDocument,
+	context: HouseBuildContext,
+	random: ReturnType<typeof createHouseStream>
+) {
 	const site = readBodySite(house, context);
 	const [siteWidth, siteDepth, siteHeight] = size(site.extent);
 	const section = readStarterSection(
@@ -120,7 +120,15 @@ export function buildHouse(document: HouseDocument, context: HouseBuildContext):
 		stories: Math.ceil(Math.min(house.inputs.height, siteHeight) / site.storyHeightM),
 		random: createTypologyStream(house, random)
 	});
-	const body = runBodyPhase(house, context, typology, random);
+	return runBodyPhase(house, context, typology, random, site);
+}
+
+/** Builds detached world-meter geometry, ordered part readings and gravity checks from a validated
+ * document and its resolved context. The inputs are unchanged. Invalid documents or bearings throw. */
+export function buildHouse(document: HouseDocument, context: HouseBuildContext): HouseBuild {
+	const house = validateHouse(document);
+	const random = createHouseStream(house);
+	const body = runHouseBodyPhase(house, context, random);
 	const bear = runBearPhase(house, context, body);
 	const dress = runDressPhase(house, context, body, createDressStream(house, random));
 	const loaded = readLoadedStructure(bear.loadCase, bear.layout, bear.site, dress.deadLoads);

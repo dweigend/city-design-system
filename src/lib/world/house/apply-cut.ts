@@ -12,6 +12,14 @@ function readCutSide(options: CutOptions): PortSide {
 	return options.type === 'court' || options.type === 'well' ? 'top' : 'south';
 }
 
+function isThroughCut({ type, depthM }: CutOptions, extent: number) {
+	if (type === 'arch')
+		return (
+			depthM !== undefined && Math.abs(extent - depthM) <= bodyDefaults.bodyCollisionToleranceM
+		);
+	return type === 'well' || type === 'passage' || type === 'pierce';
+}
+
 function cutBody(placed: PlacedBody, options: CutOptions, key: string) {
 	const side = readCutSide(options);
 	const entry = readCutFace(placed, side, options.story);
@@ -20,13 +28,13 @@ function cutBody(placed: PlacedBody, options: CutOptions, key: string) {
 	const rimM = readCutRim(placed, entry, side, options);
 	const marginM = options.rimM ?? bodyDefaults.bodyCutRimM;
 	const common = { face: entry.id, rimM, marginM };
-	if (options.type === 'well' || options.type === 'passage' || options.type === 'pierce') {
-		if (!exit) throw new RangeError('Through cut needs an opposite exterior face');
-		return buildPrismCut(placed.module, { ...common, mode: 'pierce', exit: exit.id }, key);
-	}
 	const extent = exit
 		? Math.abs(dotProduct(displacement(entry.inset[0], exit.inset[0]), entry.normal))
 		: Math.min(...placed.dimensions);
+	if (isThroughCut(options, extent)) {
+		if (!exit) throw new RangeError('Through cut needs an opposite exterior face');
+		return buildPrismCut(placed.module, { ...common, mode: 'pierce', exit: exit.id }, key);
+	}
 	const depthM = options.depthM ?? extent * bodyDefaults.bodyCutDepthRatio;
 	return buildPrismCut(placed.module, { ...common, mode: 'sink', depthM }, key);
 }

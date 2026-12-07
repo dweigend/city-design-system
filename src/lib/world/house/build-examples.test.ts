@@ -1,6 +1,9 @@
 import { expect, mock, test } from 'bun:test';
 import * as randomModule from '../../core/random';
 import { Random } from '../../core/random';
+import { readLoopAreaVector } from '../../core/geometry';
+import { required } from '../../core/invariant';
+import { listTestHouseFixtures } from './test-house-fixtures';
 import {
 	buildHouse,
 	createEditedScene,
@@ -11,6 +14,7 @@ import {
 	houseStructures,
 	styleIds,
 	typologyIds,
+	type HouseDocument,
 	type HouseResult,
 	type HouseSettings,
 	type PartId,
@@ -378,8 +382,110 @@ test('HE4: dressing a roof adds the same applied and reacted force', () => {
 	expect(reactedIncreaseKN).toBeCloseTo(appliedIncreaseKN);
 });
 
-const testHouseCount = 27;
-for (let testHouseNumber = 1; testHouseNumber <= testHouseCount; testHouseNumber += 1)
-	test.todo(
-		`HE4: test house th-${String(testHouseNumber).padStart(2, '0')} builds as a typology fixture`
+function buildStudy(document: HouseDocument) {
+	const scene = { version: 'scene/1', seed: 7, highestHouseNumber: 1, houses: [document] } as const;
+	return buildHouse(document, createHouseBuildContext(scene, document.id));
+}
+
+const testHouseFixtures = listTestHouseFixtures();
+for (const { id, document } of testHouseFixtures) {
+	test(`HE4: test house ${id} builds as a typology fixture`, () => {
+		const built = buildStudy(document);
+		const { checks, geometry, parts } = built;
+		const baseParts = parts.filter(({ part }) => !('id' in part));
+		expect(baseParts.length).toBeGreaterThan(0);
+		expect(baseParts.filter(({ status }) => status !== 'applied')).toEqual([]);
+		expect(parts.filter(({ status }) => status !== 'applied')).toEqual([]);
+		expect(checks.unsupportedBodies).toEqual([]);
+		expect(checks.forceBalance.appliedKN).toBeGreaterThan(0);
+		expect(checks.forceBalance.conserved).toBe(true);
+		expect(readHouse(buildStudy(document))).toEqual(readHouse(built));
+
+		expect(geometry.bodies.length).toBeGreaterThan(0);
+		const surfaces = [
+			...geometry.bodies,
+			...geometry.bodies.flatMap(({ faces }) => faces),
+			...geometry.shells,
+			...geometry.spans,
+			...Object.values(geometry.dress).flat()
+		];
+		expect(surfaces.every(({ slot }) => /^[a-z][a-z0-9-]*$/.test(slot))).toBe(true);
+		expect(
+			geometry.bodies.every(
+				({ polygonalFaces }) =>
+					polygonalFaces.length > 0 && polygonalFaces.flat(2).every(Number.isFinite)
+			)
+		).toBe(true);
+	});
+}
+
+test('HE4: the 27 study fixtures keep distinct forms and defining tectonics', () => {
+	const studyCount = 27;
+	const expectedIds = Array.from(
+		{ length: studyCount },
+		(_, index) => `th-${String(index + 1).padStart(2, '0')}`
 	);
+	expect(testHouseFixtures.map(({ id }) => id)).toEqual(expectedIds);
+	const builds = new Map(testHouseFixtures.map(({ id, document }) => [id, buildStudy(document)]));
+	const signatures = new Set(
+		[...builds.values()].map(({ geometry }) =>
+			JSON.stringify([
+				geometry.bodies.map(({ polygonalFaces }) => polygonalFaces),
+				geometry.shells.map(({ faces }) => faces),
+				geometry.spans.map(({ faces }) => faces)
+			])
+		)
+	);
+	expect(signatures.size).toBe(studyCount);
+
+	const stepped = required(builds.get('th-01'), 'stepped study');
+	const terraceAreaM2 = stepped.geometry.bodies[0].faces
+		.filter(({ id }) => id.face.startsWith('story/1/top/exposed'))
+		.reduce((area, face) => area + Math.abs(readLoopAreaVector(face.outerM)[2]) / 2, 0);
+	expect(terraceAreaM2).toBeCloseTo(40.193, 2);
+	expect(stepped.figures.grossFloorAreaM2).toBeCloseTo(351.613, 2);
+
+	const scaffold = required(builds.get('th-10'), 'capsule study');
+	const capsules = scaffold.geometry.bodies.filter(({ type }) => type === 'capsule');
+	expect(capsules).toHaveLength(2);
+	expect(capsules.every(({ footprintM }) => footprintM.length > 4)).toBe(true);
+	expect(scaffold.geometry.frameBars.some(({ role }) => role === 'column')).toBe(true);
+
+	const nested = required(builds.get('th-15'), 'nested study');
+	const [outer] = nested.geometry.bodies;
+	const inner = required(
+		nested.geometry.bodies.find(({ id }) => id === 'box-1'),
+		'inner house'
+	);
+	expect(outer.faces.filter(({ holesM }) => holesM.length > 0)).toHaveLength(2);
+	expect(inner.elevationM).toBe(outer.elevationM);
+	expect(inner.heightM).toBe(outer.heightM);
+	expect(findUserReading(readHouse(nested), 'box-1')?.part.options).toMatchObject({
+		through: ['base-1']
+	});
+
+	const throughArch = required(builds.get('th-19'), 'through-arch study');
+	const archMouths = throughArch.geometry.bodies[0].faces.flatMap(({ holesM }) => holesM);
+	expect(archMouths).toHaveLength(2);
+	expect(archMouths.every((ring) => ring.length > 4)).toBe(true);
+
+	const ribbon = required(builds.get('th-21'), 'ribbon study').geometry.bodies.find(
+		({ type }) => type === 'ribbon'
+	);
+	expect(ribbon?.faces.filter(({ id }) => id.face.includes('ramp')).length).toBeGreaterThan(0);
+	expect(ribbon?.heightM).toBeCloseTo(10.5);
+
+	const basin = required(builds.get('th-23'), 'basin study').geometry.bodies[0];
+	expect(basin.faces.filter(({ holesM }) => holesM.length > 0)).toHaveLength(1);
+	expect(
+		basin.faces.some(
+			({ role, outerM }) =>
+				role === 'pocket' && outerM.every(([, , elevation]) => Math.abs(elevation - 6.2) < 1e-6)
+		)
+	).toBe(true);
+
+	const folded = required(builds.get('th-27'), 'folded plate study').geometry.shells[0];
+	expect(folded).toMatchObject({ type: 'plate', thicknessM: 0.35 });
+	expect(folded.faces.some((face) => Math.abs(readLoopAreaVector(face)[2]) > 0)).toBe(true);
+	expect(folded.faces.some((face) => readLoopAreaVector(face)[2] === 0)).toBe(true);
+});
