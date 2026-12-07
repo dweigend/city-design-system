@@ -1,18 +1,41 @@
 import { expect, test } from 'bun:test';
 import { required } from '../../core/invariant';
+import { createWorldReference, encodeKey } from '../../core/ref';
 import { readStoreyElevation } from '../../domain/cell-space';
 import { readCityColumns } from '../../domain/city-volume';
-import { createHouseCourt, readHousePartRefs } from '../../domain/house-court';
 import {
 	citySiteParams,
 	createCitySite,
 	readCityDistricts,
-	readCityGrid,
-	readParcelSpace
+	readCityGrid
 } from '../../world/city-site';
 import { createSandboxWorld } from '../../world/sandbox-world';
 import { readModelSurface, shapeArrays } from '../surface';
 import { createSandboxProjection } from './index';
+
+// Captured from sandbox/4 for the default valley. Both walls belong to the same strip cell.
+const legacyHost = {
+	kind: 'parcel',
+	id: '["[\\"face/base/-1,-1/base/-1,-2/base/-2,-1/split/base/-1,-1\\"]",[0,0]]'
+} as const;
+const legacyCellId =
+	'%5B%22%5B%5C%22face%2Fbase%2F-1%2C-1%2Fbase%2F-1%2C-2%2Fbase%2F-2%2C-1%2Fsplit%2Fbase%2F-1%2C-1%5C%22%5D%22%2C%5B0%2C0%5D%5D/strip/[0,0]';
+const legacyWorldId = '["city-plan/1",1201,"organic",60,[0,0],-1.5707963267948966,["valley",1201]]';
+const legacyHouseId = 'house/' + legacyHost.id;
+const lower = {
+	ref: createWorldReference(
+		legacyWorldId,
+		'house-part',
+		encodeKey([legacyHouseId, legacyCellId + '/envelope/datum/3'])
+	)
+};
+const upper = {
+	ref: createWorldReference(
+		legacyWorldId,
+		'house-part',
+		encodeKey([legacyHouseId, legacyCellId + '/envelope/datum/4'])
+	)
+};
 
 test('two sandbox/4 wall finishes paint distinct levels of one cell after sandbox/5 reload', () => {
 	const site = createCitySite();
@@ -24,31 +47,12 @@ test('two sandbox/4 wall finishes paint distinct levels of one cell after sandbo
 		])
 	);
 	const world = createSandboxWorld(site, layout, columns);
-	const parcel = required(
-		world.holdings.parcels.find(({ id, publicUse }) => {
-			if (publicUse) return false;
-			const host = world.resolveHost({ kind: 'parcel', id });
-			const space = host.kind === 'parcel' && 'site' in host && readParcelSpace(host.site).space;
-			return space && space.datumIndex === 3 && space.storeyCount >= 2;
-		}),
-		'parcel with datums 3 and 4'
-	);
-	const host = { kind: 'parcel', id: parcel.id } as const;
+	const host = legacyHost;
 	const edit = world.place('house/courtyard-neutral', host, { height: 10.5, complexity: 0 });
 	const document = world.createDocument([edit]);
 	const record = required(document.readPlacement(host), 'stock house');
 	const placed = world.resolveHouse(record);
 	if (placed?.status !== 'placed') throw new Error('Expected a fitted stock house');
-	const legacy = createHouseCourt(placed.space, { ...placed.document.inputs, seed: record.seed });
-	const refs = readHousePartRefs(legacy, world.world.id);
-	const lower = required(
-		refs.find(({ partId }) => partId.endsWith('/envelope/datum/3')),
-		'datum 3 wall'
-	);
-	const upper = required(
-		refs.find(({ partId }) => partId === lower.partId.replace(/3$/, '4')),
-		'datum 4 wall'
-	);
 	const finishes = [
 		{ ref: lower.ref, family: 'cork', tone: 'pink' },
 		{ ref: upper.ref, family: 'board', tone: 'blue' }

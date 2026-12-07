@@ -7,10 +7,9 @@ import {
 	type Vec2
 } from '../../core/geometry';
 import { readFrontageSegments, readStoreyElevation, type CellSpace } from '../../domain/cell-space';
-import { houseScale, houseStyles } from '../../domain/house-court';
-import { createHouseOccupancy } from '../../domain/massing';
 import { memberSections } from '../../domain/structure';
 import type { HouseDocument, Part, Role } from '../house';
+import { planHouseOccupancy } from './house-occupancy';
 
 type Prism = Extract<Part, { id: `prism-${number}` }>;
 
@@ -80,22 +79,11 @@ export function prepareHouseColumns(ring: readonly Vec2[], space: CellSpace) {
 		author(document: HouseDocument, fillProfile: boolean) {
 			const columns = new Map<string, HouseColumn>();
 			if (!frontage) return { document, columns };
-			const style = houseStyles[document.style];
-			const occupancy = createHouseOccupancy(
-				space,
-				{ ...document.inputs, seed: document.seed },
-				{
-					styleId: style.id,
-					tendencies: style.occupancy,
-					largeCourt: style.large.court,
-					largeRoofHasFigure: style.large.roof.some((kind) => kind !== 'flat')
-				},
-				{ scale: houseScale(space), fillProfile }
-			);
+			const occupancy = planHouseOccupancy(space, document, fillProfile);
 			let count = 0;
 			const plans = space.cells.map((cell, index) => {
-				const { fromStorey, toStorey, role: cellRole } = occupancy.cells[index];
-				const role: Role = toStorey <= fromStorey ? 'annex' : cellRole === 'wing' ? 'wing' : 'base';
+				const { fromStorey, toStorey } = occupancy[index];
+				const role: Role = toStorey <= fromStorey ? 'annex' : fromStorey === 0 ? 'wing' : 'base';
 				const outlines = convexPieces(cell.quad.map(toLocal));
 				const prisms = outlines.map((outlineM): Prism => ({
 					kind: 'mass',

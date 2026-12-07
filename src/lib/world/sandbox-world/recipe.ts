@@ -1,4 +1,4 @@
-import { defaults } from '../../../config/house-site';
+import { cityParcelHouseConfig } from '../../../config/city-site';
 import type { StoreyProgram } from '../../domain/cell-space';
 import {
 	createTownStoreyProgram,
@@ -21,7 +21,8 @@ export type SandboxHouseRecipe = ParcelSpaceRecipe &
 export function townHouseRecipe({
 	levelHeightM
 }: CityVerticalRecipe = riverCityRecipe): SandboxHouseRecipe {
-	const hallHeightM = (defaults.publicStoreyHeightM / riverCityRecipe.levelHeightM) * levelHeightM;
+	const hallHeightM =
+		(cityParcelHouseConfig.townHallStoreyHeightM / riverCityRecipe.levelHeightM) * levelHeightM;
 	return {
 		key: 'town-house-program/1',
 		vertical: { levelHeightM, storeyHeightsM: [hallHeightM, levelHeightM - hallHeightM] },

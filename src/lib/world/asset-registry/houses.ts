@@ -1,7 +1,7 @@
 import { UnknownAssetError, type AssetEntry } from '../../core/asset-registry';
 import { size, type Vec2 } from '../../core/geometry';
 import { bounds, PlaceableObject, type Anchor } from '../../core/object';
-import { createBlockInputs, defineParams, resolveParams } from '../../core/params';
+import { resolveParams } from '../../core/params';
 import { createSubgridSpace, readStoreyElevation, type CellSpace } from '../../domain/cell-space';
 import { readParcelSpace, type ParcelSpaceSite } from '../city-site';
 import {
@@ -17,13 +17,8 @@ import {
 } from '../house';
 import type { CityAssetHost } from './hosts';
 import { prepareHouseColumns, type HouseColumn } from './house-columns';
+import { parcelHouseParams } from './house-occupancy';
 
-const { height, width, complexity } = createBlockInputs();
-const params = defineParams({
-	height: { ...height, label: 'Nominal height' },
-	width: { ...width, label: 'Frontage reach' },
-	complexity
-});
 const houseId = (style: StyleId) => `house/courtyard-${style}`;
 const stylesByAssetId = new Map(styleIds.map((style) => [houseId(style), style]));
 const legacyHouseIds = new Map(styleIds.map((style) => [`house/court-${style}`, houseId(style)]));
@@ -54,7 +49,7 @@ function createRegisteredHouse(
 ) {
 	const style = stylesByAssetId.get(upgradeHouseAssetId(assetId));
 	if (!style) throw new UnknownAssetError('No courtyard house style for ' + assetId);
-	const inputs = resolveParams(params, overrides);
+	const inputs = resolveParams(parcelHouseParams, overrides);
 	const cap = readStoreyElevation(space, space.storeyCount) - space.baseZ;
 	const height = fillProfile ? cap : Math.min(inputs.height, cap);
 	const levelHeightM = space.storeyHeightM ?? cap / space.storeyCount;
@@ -123,7 +118,7 @@ function courtHouse(style: StyleId): AssetEntry<CityAssetHost> {
 		id: houseId(style),
 		kind: 'house',
 		tags: ['court', 'courtyard', style],
-		params,
+		params: parcelHouseParams,
 		hostKinds: ['parcel', 'cell-space'],
 		validateHost(host) {
 			if ('groundAt' in host) throw new RangeError('A house needs a structural parcel');

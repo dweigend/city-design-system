@@ -1,4 +1,4 @@
-import { defaults } from '../../../config/house-site';
+import { cityParcelHouseConfig } from '../../../config/city-site';
 import { required } from '../../core/invariant';
 import { Random } from '../../core/random';
 import type { CityColumn } from '../../domain/city-volume';
@@ -50,9 +50,9 @@ export function placeParcelStock(
 
 const firstStyle: StyleId = 'memphis';
 const inputs = {
-	height: defaults.cityHouseHeightM,
-	width: defaults.cityHouseWidthM,
-	complexity: defaults.cityHouseComplexityRatio
+	height: cityParcelHouseConfig.stockHouseHeightM,
+	width: cityParcelHouseConfig.stockHouseWidthM,
+	complexity: cityParcelHouseConfig.stockHouseComplexityRatio
 };
 
 /** Lazily builds each requested stock block against the shared park mask and vertical schedule.
