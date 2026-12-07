@@ -84,6 +84,7 @@ A domain verb names an operation the table does not cover. Keep `validate`, `par
 | Domain | `build`, `clip`, `create`, `fit`, `has`, `is`, `lower`, `measure`, `read`, `restore`, `run`, `subdivide`, `survey`, `validate` | `createCellSpace(parcel, rounds)`, `buildSurface(family, patch, options)`            |
 | World  | `advance`, `build`, `create`, `list`, `place`, `read`, `sample`, `validate`                                                    | `readCityGrid(site, citySize, variant, seed)`, `advanceCityGrowth(run, throughYear)` |
 | Scene  | `create`, `paint`, `plan`, `project`, `read`, `resolve`, `select`, `share`, `validate`                                         | `projectCityTerrain(city, grid, plan)`, `resolveSurfaces(object, surfaces)`          |
+| Facade | `create`                                                                                                                       | `createScene(options)`                                                               |
 
 Use `build` to realize a recipe or registered asset. A computed query can use the exact name of its result, such as `cellCenter`, `latticeVolumes`, or `cityWindow`. The naming check lists these names explicitly so each new noun has a reviewable entry. `required` is the core invariant assertion.
 
@@ -95,7 +96,17 @@ PascalCase construction owners name the state or lifecycle they encapsulate. `Ra
 - Use `id` on the owner and a qualified `Id` name at a reference, as in `planCellId` on a city column. Keep IDs independent of display labels.
 - Document and explicitly export each public name from the flat module's `index.ts`. Keep the implementation, `contract.test.ts`, and fixed-input `example.ts` beside that entry.
 
-Run `bun run check:naming` to check callable exports of core, domain, world and scene entries, including named re-exports.
+Run `bun run check:naming` to check callable exports of core, domain, world, scene and facade entries, including named re-exports.
+
+## House Engine
+
+| ID    | Rule                                                                                                                                                                                                                                                                                        |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NC-50 | A house uses the [house vocabulary](GLOSSARY.md#3-architecture-building--form-vocabulary) and nothing else: one name per role, kind and type in every typology and style. No synonyms, no namespaces, no style-specific aliases.                                                            |
+| NC-51 | A part is written `house.add(kind, { type, on, ... })`. `kind` is one of the seven kinds, `type` one of its types, `on` a role (`wing-1`) or a port (`wing-1.east`). Role numbers count from 1.                                                                                             |
+| NC-52 | Handles use the verb table: `scene.addHouse`, `house.add`, `house.set`, `house.delete`, `part.set`, `part.delete`, `house.read`, `scene.toJSON`. Never `remove` or `get`, also not on GUI targets. `reroll` is the domain verb for a new variation; `variants(count)` is a computed result. |
+| NC-53 | `structure` names the load path (`stack`, `frame`). A `frame` part is a member set, not a load path. Local body axes are a `pose`, never a frame parameter.                                                                                                                                 |
+| NC-54 | Retired house names stay out of new code and documents: module study, graph document for houses, `envelope` (use a `shell` part), house-court style (use `style`).                                                                                                                          |
 
 ## Type Roles
 

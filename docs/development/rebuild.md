@@ -47,6 +47,8 @@ Run `bun run config:catalogue` to list the settings. Frozen observations and acc
 - A rule enters the standards together with its check and a failing probe.
 - A chapter page shows only real demos. A chapter without a demo has its heading and nothing else.
 
+The [house engine](house-engine.md) replaces house-court and the architecture graph with one house pipeline in milestones HE1–HE6 (#335).
+
 The [sandbox library handover](sandbox-library-handover.md) maps the architecture graph operations to their public entries, contract tests and acceptance studies.
 
 ## Packages
