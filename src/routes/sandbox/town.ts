@@ -127,8 +127,13 @@ export function restoreTownSandbox(open: ReturnType<typeof createTownSandbox>, j
 		typeof terrain[3] !== 'object'
 	)
 		throw new SandboxDataError('This sandbox needs a saved valley recipe');
-	const { relief, sinuosity, runoff } = terrain[3];
-	if (![relief, sinuosity, runoff].every(Number.isFinite))
+	const { relief, sinuosity, runoff } = terrain[3] as Record<string, unknown>;
+	if (
+		typeof relief !== 'number' ||
+		typeof sinuosity !== 'number' ||
+		typeof runoff !== 'number' ||
+		![relief, sinuosity, runoff].every(Number.isFinite)
+	)
 		throw new SandboxDataError('Invalid saved valley recipe');
 	const request = selected.dimensioned;
 	const site = createCitySite(undefined, { seed: selected.seed, relief, sinuosity, runoff });

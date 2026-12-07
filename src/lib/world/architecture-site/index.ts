@@ -8,7 +8,7 @@ import {
 	type AddressSpaceResult,
 	type SolidProvenance
 } from '../../domain/address-space';
-import { cellSubgridCatalog, type Parcel } from '../../domain/cell-space';
+import { cellSubgridCatalog } from '../../domain/cell-space';
 import {
 	createCityLattice,
 	createCityLatticeBuilder,

@@ -14,10 +14,12 @@ export function readSandboxPlanSave(json: string) {
 		throw new SandboxDataError('Invalid city world ID', { cause });
 	}
 	if (!Array.isArray(tuple)) throw new SandboxDataError('Invalid city world ID');
-	const [revision, seed, variant, cellSize, origin, bearing, terrain, selection] = tuple;
+	const [revision, seed, variant, cellSize, origin, bearing, terrain, selection] =
+		tuple as unknown[];
 	if (revision !== 'city-plan/1' && revision !== 'city-plan/2' && revision !== 'city-plan/3')
 		throw new SandboxDataError('Unsupported city plan revision');
 	if (
+		typeof seed !== 'number' ||
 		!Number.isSafeInteger(seed) ||
 		seed < 0 ||
 		typeof cellSize !== 'number' ||
@@ -40,17 +42,19 @@ export function readSandboxPlanSave(json: string) {
 	let dimensioned:
 		{ sizeM: number; height?: number; complexity?: number; programmed: boolean } | undefined;
 	if (revision === 'city-plan/3') {
+		const sizeM: unknown = Array.isArray(selection) ? (selection as unknown[])[1] : undefined;
 		if (
 			!Array.isArray(selection) ||
 			selection.length !== 2 ||
 			selection[0] !== 'dimensioned' ||
-			!Number.isFinite(selection[1]) ||
-			selection[1] <= 0
+			typeof sizeM !== 'number' ||
+			!Number.isFinite(sizeM) ||
+			sizeM <= 0
 		)
 			throw new SandboxDataError('Invalid dimensioned city selection');
 		let scope: unknown;
 		try {
-			scope = JSON.parse(world.planScope!);
+			scope = JSON.parse(world.planScope as string);
 		} catch (cause) {
 			throw new SandboxDataError('Invalid dimensioned plan scope', { cause });
 		}
@@ -62,22 +66,25 @@ export function readSandboxPlanSave(json: string) {
 		)
 			throw new SandboxDataError('Invalid dimensioned plan scope');
 		const profile: { height?: number; complexity?: number } = {};
-		for (const item of scope[7] ?? []) {
+		const entries = (scope as unknown[])[7] as unknown[] | null;
+		for (const item of entries ?? []) {
+			if (!Array.isArray(item)) throw new SandboxDataError('Invalid dimensioned plan profile');
+			const [key, value] = item as unknown[];
 			if (
-				!Array.isArray(item) ||
-				(item[0] !== 'height' && item[0] !== 'complexity') ||
-				!Number.isFinite(item[1]) ||
-				Object.hasOwn(profile, item[0])
+				(key !== 'height' && key !== 'complexity') ||
+				typeof value !== 'number' ||
+				!Number.isFinite(value) ||
+				Object.hasOwn(profile, key)
 			)
 				throw new SandboxDataError('Invalid dimensioned plan profile');
-			profile[item[0] as keyof typeof profile] = item[1];
+			profile[key] = value;
 		}
-		dimensioned = { sizeM: selection[1], ...profile, programmed: tuple.length > 8 };
+		dimensioned = { sizeM, ...profile, programmed: tuple.length > 8 };
 	}
 	return {
-		revision: revision as CityPlanRevision,
+		revision,
 		variant: variant as CityPlanVariant,
-		seed: seed as number,
+		seed,
 		world,
 		version,
 		dimensioned
