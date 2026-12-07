@@ -54,21 +54,17 @@ bun install
 bun run dev                # Development server (http://localhost:5173)
 ```
 
-Run `bun run verify` before every delivery. For browser-facing changes, also run `bun run test:browser`. See [Browser tests](scripts/README.md#browser-tests) for setup and the shared-server command.
+Run `bun run check` while building and `heavy-slot --mem 4G -- bun run verify` before every merge. Capture visible changes with `bun run shot`; see [Scripts](scripts/README.md) and the [design reference](docs/DESIGN.md).
 
 Run `bun run perf:baseline` inside the shared server’s 4 GiB exclusive slot to compare the town and largest-city pipeline and the Radeon WebGPU preview against the committed reference. See [Performance baseline](scripts/README.md#performance-baseline) for the command and measurement scope.
 
 ## Architecture
 
-1. **Headless core (`data/` and `logic/`):** Pure TypeScript data and deterministic procedural algorithms with no dependencies on Svelte, DOM, or `three.js`.
-2. **3D projection (`scene/`):** Translates domain data exclusively with `three.js` into isometric and perspective stages, edges, sections, and materials.
-3. **UI components (`ui/`):** All UI controls are based on [Bits UI](https://www.bits-ui.com) and mutate domain state exclusively through defined public actions.
-4. **Strict style boundaries:** `src/app.css` defines only global tokens; components encapsulate their styles locally, and pages under `src/routes/**` contain no CSS of their own.
+Layers run downward from routes through scene, world and domain to core; core, domain and world stay headless. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [AGENTS.md](AGENTS.md).
 
 ## Branches and Local Working Files
 
-- `main` – stable primary branch on GitHub.
-- `experimente` – public experimental branch on GitHub (`main` plus ongoing experiments; rebased onto `main` after every merge into `main`, never merged into `main`).
+- `main` is the only long-lived branch. Changes arrive through short-lived branches and pull requests.
 - Research notes, process images, local originals, and image-generation variants live in a separate private lab repository, not in this repository. Only accepted results move here.
 
 ## Images and Copyright

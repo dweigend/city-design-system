@@ -1,29 +1,39 @@
 # City Design System
 
-Design bible and 3D sandbox for a city-builder game. SvelteKit, TypeScript, Bun, three.js (WebGPU + TSL), Bits UI. Use English for repository text and names.
+Design bible and 3D sandbox for a city-builder game. SvelteKit, TypeScript, Bun, three.js (WebGPU + TSL), Bits UI. Use English for repository text, names and commit messages.
 
-## Lanes
+## Git
 
-- `rebuild` is the build lane. Fast-forward pushes are standing-authorized.
-- `main` is the release lane. Changes require David's explicit instruction, a pull request and `bun run verify`. Publishing requires David's authorization.
-- `experimente` is read-only. Port selected code and keep the branch out of merges.
-- Use the existing checkout. Use separate worktrees only for simultaneous writers with overlapping scope. Check branch and status and preserve other agents' work, including uncommitted changes. Stage named paths.
+- `main` is the only long-lived branch. Work on short-lived branches off `main` and merge through a pull request.
+- Use the existing checkout. Add a worktree only when two writers edit the repo at the same time.
+- Check branch and status first, preserve other agents' work and stage named paths.
+- Never force-push. No AI attribution in commits or pull requests.
+- Keep secrets, private skills, third-party reference images and lab material out of Git. Never write local home-directory paths into repository files.
 
-## Design and code
+## Architecture
 
-- Consult the relevant reference when a design choice is open. Record changed decisions in `src/routes/design-principles.ts` and cite their IDs.
-- The [standards index](docs/standards/README.md) points to the rules for each area. The [rebuild brief](docs/development/rebuild.md) lists the packages.
-- Follow the [architecture](docs/standards/ARCHITECTURE.md). Import modules through their documented entries. Keep core, domain and world headless. Geometry names slots, scene assigns materials and only the stage owns rendering. Routes own page content, `src/app.css` owns CSS and `src/lib/ui` owns shared controls.
-- Preserve behavior, identity, ordering and RNG continuation when refactoring.
+Details and checks: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Tests
+1. Imports point downward: routes → scene → world → domain → core; ui stays within ui.
+2. Import a module only through its `index.ts`; dependencies stay acyclic.
+3. Core, domain and world are headless and run in Bun.
+4. Geometry names slots, scene assigns materials, only the stage renders.
+5. Only scene imports three.js; only ui imports Bits UI and Lucide.
+6. Routes own page content, `src/app.css` owns all CSS, `src/lib/ui` owns controls.
+7. Tunable numbers live in `src/config/`; randomness is seeded and keyed.
 
-- Follow `/home/david/.agents/skills/test-audit/SKILL.md`. Build the change, then run relevant existing tests, typecheck and build. Try up to 3 checks that could disprove the result. Add 0–3 tests only for plausible regressions the suite would miss. `Tests kept: none` is valid.
-- Optional test-budget report: `/home/david/.agents/tools/test-budget/test-budget.sh rebuild`.
-- Check affected browser flows in a real browser. Include screenshots only for visible changes, in the package or milestone report at the end. See [Design Standards](docs/standards/DESIGN_STANDARDS.md#browser-and-screenshot-sign-off).
-- Report executed checks. On the shared build server run tests, builds and browsers through `heavy-slot`.
+Preserve behavior, identity, ordering and RNG continuation when refactoring.
 
-## Protect
+## Design
 
-- Keep private skills, secrets, third-party reference images and lab material out of Git. Do not link to the private lab or add AI attribution to commits or pull requests.
-- Get David's explicit instruction before a force-push or deleting another agent's work. Follow the [Git workflow](docs/development/git-workflow.md) for delivery.
+- The design register is `src/routes/design-principles.ts`. Record every changed decision there and cite its ID in code and commits.
+- UI reference: [docs/DESIGN.md](docs/DESIGN.md).
+
+## Build and verify
+
+- While building, run `bun run check`.
+- At completion, run `heavy-slot --mem 4G -- bun run verify` (exit 0 required).
+- Tests follow the `test-audit` skill: 0–3 tests only for plausible regressions the suite would miss. `Tests kept: none` is valid.
+- Gates follow `ORCHESTRATOR.md`. Run `council` only at milestones, architecture inflection points, critical surfaces (CI, build config, verification scripts, secrets) or on owner request.
+- Screenshots only at the end of a task with visible UI changes: 1–4 labeled `bun run shot` captures.
+- Run builds, tests and browsers on the shared server through `heavy-slot`.
