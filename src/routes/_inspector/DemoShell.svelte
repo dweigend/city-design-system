@@ -102,7 +102,7 @@
 
 	function toggleHidden() {
 		hidden = !hidden;
-		if (hidden) settingsOpen = false;
+		if (hidden && settingsOpen) settingsOpen = false;
 	}
 
 	async function revealCode() {

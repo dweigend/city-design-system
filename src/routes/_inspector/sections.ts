@@ -1,7 +1,8 @@
 /**
  * Accordion values of the demo sidebar. Chapter sections, parameter groups and the code editor
- * share one accordion, so each kind owns its own namespace: a parameter group whose domain ID is
- * `code` must not open the editor (#351). Labels and domain group IDs stay unchanged.
+ * share one accordion, so `group:` and `shell:` are reserved prefixes for DemoShell-owned entries:
+ * a parameter group whose domain ID is `code` must not open the editor (#351). Labels and domain
+ * group IDs stay unchanged.
  */
 
 /** Accordion value of the code editor section. */

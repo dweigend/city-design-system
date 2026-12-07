@@ -76,7 +76,7 @@ export async function openStage(page: Page, route: string, ready?: Locator) {
 
 export async function distinctPixels(canvas: Locator) {
 	// The compositor's screenshot can read WebGPU output after presenting the swapchain.
-	const png = await canvas.screenshot();
+	const png = await canvas.screenshot(unobstructedCanvas);
 	return canvas.page().evaluate(async (base64) => {
 		const image = await createImageBitmap(
 			await (await fetch('data:image/png;base64,' + base64)).blob()
