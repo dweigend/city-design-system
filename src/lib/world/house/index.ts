@@ -108,6 +108,12 @@ export {
 	type UserPartReading,
 	/** The read shape of a build: figures, checks and part readings. */
 	type HouseResult,
+	type HouseFigures,
+	type HouseGeometry,
+	type HouseBodyGeometry,
+	type HouseShellGeometry,
+	type HouseSpanGeometry,
+	type HouseDressGeometry,
 	/** A built house: its read shape plus its geometry. */
 	type HouseBuild,
 	/** What a build reads beyond the document. */

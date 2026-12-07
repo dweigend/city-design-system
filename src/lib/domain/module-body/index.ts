@@ -267,6 +267,7 @@ export {
 } from './body-faces';
 
 export {
+	bandShellDepthM,
 	/** Spans ordered frontage bays at each course, with a cuff at each end. */
 	createBandShell,
 	/** Surveyed frontage grips and course dimensions in meters. */

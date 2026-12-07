@@ -1,0 +1,179 @@
+import './body-variants.test';
+import { expect, test } from 'bun:test';
+import { buildBodies, wing } from './body-test-fixture';
+import { createTypologyPart } from './index';
+
+test('application order, role matching and lazy draws include skipped mass identities', () => {
+	let draws = 0;
+	const result = buildBodies(
+		[
+			createTypologyPart('pose', { type: 'turn', angle: () => ++draws, on: 'wing-9' }),
+			createTypologyPart('mass', { type: 'box', role: 'wing', width: () => 0 }),
+			wing(-5),
+			wing(5),
+			createTypologyPart('pose', { type: 'turn', on: 'wing', yaw: () => ++draws * 0.1 })
+		],
+		[
+			{ kind: 'shell', options: { type: 'plate', on: 'annex' } },
+			{ kind: 'mass', options: { type: 'box', role: 'annex' } },
+			{ kind: 'cut', options: { type: 'loggia', on: 'shaft' } }
+		]
+	);
+	expect(result.parts.map(({ part }) => part.kind)).toEqual([
+		'mass',
+		'mass',
+		'mass',
+		'mass',
+		'pose',
+		'pose',
+		'cut',
+		'shell'
+	]);
+	expect(result.parts.map(({ body }) => body).slice(0, 4)).toEqual([
+		'wing-1',
+		'wing-2',
+		'wing-3',
+		'box-1'
+	]);
+	expect(result.parts[3]).toMatchObject({ status: 'applied', bodies: [] });
+	expect(result.parts[4]).toMatchObject({
+		status: 'skipped',
+		reason: 'missing-target',
+		part: { options: { type: 'turn', on: 'wing-9' } }
+	});
+	expect(result.parts[5]).toMatchObject({
+		status: 'applied',
+		part: { options: { yaw: 0.1 } },
+		bodies: [
+			{ body: 'wing-1', status: 'skipped', reason: 'skipped-target' },
+			{ body: 'wing-2', status: 'applied' },
+			{ body: 'wing-3', status: 'applied' }
+		]
+	});
+	expect(result.parts[6]).toMatchObject({
+		status: 'skipped',
+		reason: 'missing-target',
+		bodies: []
+	});
+	expect(draws).toBe(2);
+});
+
+test('a flush side attachment applies and obstructs the host rotation', () => {
+	const result = buildBodies(
+		[wing(-5), wing(5)],
+		[
+			{ kind: 'mass', options: { type: 'box', role: 'annex', on: 'wing-2.east' } },
+			{ kind: 'pose', options: { type: 'turn', on: 'wing', yaw: 0.3 } },
+			{ kind: 'cut', options: { type: 'loggia', story: 3 } }
+		]
+	);
+	expect(result.parts[2]?.status).toBe('applied');
+	expect(result.parts[3]).toMatchObject({
+		status: 'applied',
+		bodies: [
+			{ body: 'wing-1', status: 'applied' },
+			{ body: 'wing-2', status: 'skipped', reason: 'collision' }
+		]
+	});
+	expect(result.parts[4]).toMatchObject({ status: 'skipped', reason: 'no-fit' });
+});
+
+test('a through mass needs every target and a missing target prevents draws', () => {
+	let draws = 0;
+	const result = buildBodies([
+		wing(0),
+		createTypologyPart('mass', { type: 'box', role: 'wing', width: () => 0 }),
+		createTypologyPart('mass', {
+			type: 'box',
+			role: 'core',
+			on: 'wing-1',
+			through: ['wing-2', 'shaft-9'],
+			width: () => ++draws
+		}),
+		createTypologyPart('mass', { type: 'box', role: 'shaft', width: 2, through: ['wing-1'] })
+	]);
+	expect(result.parts[2]).toMatchObject({
+		body: 'core-1',
+		reason: 'skipped-target',
+		bodies: [
+			{ body: 'wing-1', status: 'skipped', reason: 'skipped-target' },
+			{ body: 'wing-2', status: 'skipped', reason: 'skipped-target' },
+			{ body: 'shaft-9', status: 'skipped', reason: 'missing-target' }
+		]
+	});
+	expect(result.parts[3]?.status).toBe('applied');
+	expect(result.geometry.bodies[1]?.bounds).toMatchObject({ min: [-1, -1, 0], max: [1, 1, 7] });
+	expect(draws).toBe(0);
+});
+
+test('a cut updates material surfaces and every shell type publishes face loops', () => {
+	const result = buildBodies([
+		wing(0),
+		createTypologyPart('cut', { type: 'pierce', on: 'wing-1.east' }),
+		...(['plate', 'perforated', 'band', 'tensile-sail'] as const).map((type) =>
+			createTypologyPart('shell', { type, on: 'wing-1' })
+		)
+	]);
+	expect(result.parts.map(({ status }) => status)).toEqual(Array(6).fill('applied'));
+	expect(result.openings).toHaveLength(2);
+	expect(result.voidFaces.length).toBeGreaterThan(0);
+	expect(result.geometry.bodies[0]?.faces.some(({ holesM }) => holesM.length > 0)).toBe(true);
+	expect(result.geometry.shells.map(({ type }) => type)).toEqual([
+		'plate',
+		'perforated',
+		'band',
+		'tensile-sail'
+	]);
+	for (const { faces } of result.geometry.shells) expect(faces.length).toBeGreaterThan(0);
+});
+
+test('spans resolve ports in order, deduplicate a shared body and reject solid crossings', () => {
+	const link = createTypologyPart('span', { type: 'deck', from: 'wing-1.east', to: 'wing-2.west' });
+	const clear = buildBodies([wing(-5), wing(5), link]);
+	expect(clear.parts[2]?.status).toBe('applied');
+	expect(clear.geometry.spans[0]?.faces).toHaveLength(6);
+	expect(clear.spanContacts[0]).toMatchObject({ from: 'wing-1', to: 'wing-2' });
+	const shared = buildBodies([
+		wing(0),
+		createTypologyPart('span', {
+			type: 'deck',
+			from: 'wing-1.east',
+			to: 'wing-1.west'
+		})
+	]);
+	expect(shared.parts[1]).toMatchObject({
+		reason: 'no-fit',
+		bodies: [{ body: 'wing-1', status: 'skipped', reason: 'no-fit' }]
+	});
+	const blocked = buildBodies([wing(-5), wing(5), wing(0), link]);
+	expect(blocked.parts[3]).toMatchObject({
+		reason: 'collision',
+		bodies: [
+			{ body: 'wing-1', status: 'skipped', reason: 'collision' },
+			{ body: 'wing-2', status: 'skipped', reason: 'collision' }
+		]
+	});
+});
+
+test('the tower core passes through the stack while the shaft twists in place', () => {
+	const result = buildBodies([
+		createTypologyPart('mass', { type: 'box', role: 'base', width: 8, stories: 2 }),
+		createTypologyPart('mass', { type: 'box', role: 'shaft', width: 6, stories: 3, on: 'base-1' }),
+		createTypologyPart('pose', { type: 'twist', on: 'shaft-1', angle: () => 0.3 }),
+		createTypologyPart('mass', { type: 'round', role: 'crown', stories: 1, on: 'shaft-1' }),
+		createTypologyPart('mass', {
+			type: 'box',
+			role: 'core',
+			through: ['base-1', 'shaft-1', 'crown-1']
+		})
+	]);
+	expect(result.parts.every(({ status }) => status === 'applied')).toBe(true);
+	expect(result.geometry.bodies.map(({ id }) => id)).toEqual([
+		'base-1',
+		'shaft-1',
+		'crown-1',
+		'core-1'
+	]);
+	expect(result.geometry.bodies[3]?.heightM).toBe(21);
+	expect(result.parts[4]?.part.options).toMatchObject({ angle: 0.3 });
+});

@@ -1,0 +1,120 @@
+import { bounds, convexHull, size, type Vec2, type Vec3 } from '../../core/geometry';
+import {
+	readBodyFaces,
+	readBodyPatchTriangles,
+	type CutPortRecord,
+	type ModuleBody,
+	type PortRef,
+	type PrismOpening
+} from '../../domain/module-body';
+import type { PhysicalBearing } from '../architecture-structure';
+import type {
+	BodyId,
+	HouseBodyGeometry,
+	HouseShellGeometry,
+	HouseSpanGeometry,
+	MassOptions,
+	PortSide,
+	Role
+} from './contract';
+
+export const bodyPocketSlot = 'pocket';
+
+export type PlacedBody = Readonly<{
+	id: BodyId;
+	role: Role;
+	type: MassOptions['type'];
+	slot: string;
+	module: ModuleBody;
+	stories: number;
+	/** Local design axes, independent of the current bounding box. */
+	pose: Readonly<{ origin: Vec3; east: Vec3; north: Vec3; up: Vec3 }>;
+	dimensions: Vec3;
+	profile: readonly Vec2[];
+	storyPose?: Readonly<{ angle: number; setbackM: number }>;
+	hostId?: BodyId;
+	attachedSide?: PortSide;
+	through: readonly BodyId[];
+}>;
+
+export type BodyEntry = { role: Role; placed?: PlacedBody };
+export type BodyRegistry = ReadonlyMap<BodyId, BodyEntry>;
+
+export type SpanContact = Readonly<{
+	id: string;
+	from: BodyId;
+	to: BodyId;
+	contacts: readonly [Vec3, Vec3];
+	ends: readonly [PortRef, PortRef];
+}>;
+
+export type BodyState = {
+	entries: Map<BodyId, BodyEntry>;
+	shells: HouseShellGeometry[];
+	spans: HouseSpanGeometry[];
+	cutPorts: CutPortRecord[];
+	openings: PrismOpening[];
+	voidFaces: (readonly Vec3[])[];
+	physicalBearings: Map<BodyId, PhysicalBearing>;
+	spanContacts: SpanContact[];
+};
+
+export function createBodyState(): BodyState {
+	return {
+		entries: new Map(),
+		shells: [],
+		spans: [],
+		cutPorts: [],
+		openings: [],
+		voidFaces: [],
+		physicalBearings: new Map(),
+		spanContacts: []
+	};
+}
+
+export function readPlacedBodies(entries: BodyRegistry): PlacedBody[] {
+	return [...entries.values()].flatMap(({ placed }) => (placed === undefined ? [] : [placed]));
+}
+
+export function readBodyPoints({ module }: PlacedBody) {
+	return module.patches.flatMap(({ inset }) => inset);
+}
+
+export function readBodyBounds(placed: PlacedBody) {
+	const extent = bounds(readBodyPoints(placed));
+	if (!extent) throw new RangeError(`Body ${placed.id} has no placed faces`);
+	return extent;
+}
+
+export function readBodyFootprint(placed: PlacedBody) {
+	return convexHull(readBodyPoints(placed).map(([east, north]): Vec2 => [east, north]));
+}
+
+export function readBodyGeometry(placed: PlacedBody): HouseBodyGeometry {
+	const { id, role, type, slot, module, stories } = placed;
+	const extent = readBodyBounds(placed);
+	const polygonalFaces = module.patches.flatMap<readonly Vec3[]>(({ holes, inset, ...patch }) =>
+		holes?.length ? readBodyPatchTriangles({ ...patch, inset, holes }) : [inset]
+	);
+	return {
+		id,
+		role,
+		type,
+		slot,
+		stories,
+		bounds: extent,
+		footprintM: readBodyFootprint(placed),
+		elevationM: extent.min[2],
+		heightM: size(extent)[2],
+		faces: readBodyFaces(module, { frame: 'world', slot, pocketSlot: bodyPocketSlot }),
+		polygonalFaces
+	};
+}
+
+export function readBodyGeometryPhase(state: BodyState) {
+	return {
+		bodies: readPlacedBodies(state.entries).map(readBodyGeometry),
+		shells: state.shells,
+		spans: state.spans
+	};
+}

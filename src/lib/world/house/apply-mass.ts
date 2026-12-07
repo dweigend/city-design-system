@@ -1,0 +1,178 @@
+import { bodyDefaults } from '../../../config/house';
+import { convexHull, scaled, sum, type Vec2, type Vec3 } from '../../core/geometry';
+import { createShapedOutline, houseDressStyles } from '../../domain/house-dress';
+import { buildFreeBody, buildRibbonBody, worldBodyFrame } from '../../domain/module-body';
+import { collidesWithBodies, intersectsBody, readBodySolids } from './body-collision';
+import type { BodySite } from './body-site';
+import type { BodyRegistry, PlacedBody } from './body-state';
+import { readRotation, up, worldEast, worldNorth } from './body-transform';
+import type { BodyId, HouseDocument, MassOptions, Port, SkipReason } from './contract';
+import { readMassPosition, readMassSize } from './mass-placement';
+import { readPortSide, type ResolvedTarget } from './targets';
+
+type MassInput = Readonly<{
+	body: BodyId;
+	options: MassOptions;
+	house: HouseDocument;
+	site: BodySite;
+	entries: BodyRegistry;
+	targets: readonly ResolvedTarget[];
+	user: boolean;
+}>;
+
+function readMassProfile(options: MassOptions, dimensions: Vec3, roundShare: number) {
+	const [width, depth] = dimensions;
+	const rectangle: readonly Vec2[] = /* Exact arithmetic: rectangle starts at its origin. */ [
+		[0, 0],
+		[width, 0],
+		[width, depth],
+		[0, depth]
+	];
+	const shape = options.type === 'ribbon' || options.type === 'basement' ? 'box' : options.type;
+	const inset = options.insetM ?? 0;
+	if (!Number.isFinite(inset) || inset < 0 || inset + inset >= Math.min(width, depth))
+		throw new RangeError('Mass inset exhausts its footprint');
+	const outline = createShapedOutline(shape, rectangle, inset, roundShare);
+	return convexHull(outline).map(([east, north]): Vec2 => [
+		Math.max(0, Math.min(1, east / width)),
+		Math.max(0, Math.min(1, north / depth))
+	]);
+}
+
+function buildMassBody(
+	placed: Omit<PlacedBody, 'module'>,
+	bearing: 'ground' | 'attached',
+	yaw: number
+) {
+	const { id: body, pose, dimensions, profile } = placed;
+	const frame = { ...worldBodyFrame, originM: pose.origin, yawRad: yaw };
+	if (placed.type !== 'ribbon')
+		return buildFreeBody(
+			{
+				body,
+				frame: frame.frame,
+				originM: worldBodyFrame.originM,
+				sizeM: dimensions,
+				profile,
+				bearing
+			},
+			frame
+		);
+	return buildMassRibbon(placed, frame, bearing);
+}
+
+function buildMassRibbon(
+	placed: Omit<PlacedBody, 'module'>,
+	frame: typeof worldBodyFrame,
+	bearing: 'ground' | 'attached'
+) {
+	const {
+		id: body,
+		pose,
+		dimensions: [width, depth, height],
+		profile
+	} = placed;
+	const east = profile.map(([fraction]) => fraction * width);
+	const north = profile.map(([, fraction]) => fraction * depth);
+	const eastStart = Math.min(...east);
+	const eastEnd = Math.max(...east);
+	const northStart = Math.min(...north);
+	const ribbonWidth = eastEnd - eastStart;
+	const thicknessM = Math.min(ribbonWidth, height) * bodyDefaults.bodyRibbonThicknessRatio;
+	const halfStock = thicknessM / 2;
+	const landing =
+		/* Exact arithmetic: the ramp occupies the middle half of the section. */ ribbonWidth / 4;
+	return buildRibbonBody(
+		{
+			body,
+			frame: frame.frame,
+			widthM: Math.max(...north) - northStart,
+			thicknessM,
+			bearing,
+			pathM: [
+				[eastStart, halfStock],
+				[eastStart + landing, halfStock],
+				[eastEnd - landing, height - halfStock],
+				[eastEnd, height - halfStock]
+			],
+			uses: ['floor', 'ramp', 'roof']
+		},
+		{ ...frame, originM: sum(frame.originM, scaled(pose.north, northStart)) }
+	);
+}
+
+function readAttachmentFields(options: MassOptions, targets: readonly ResolvedTarget[]) {
+	const hostId = options.on ? targets[0]?.body : undefined;
+	const attachedSide = options.on?.includes('.') ? readPortSide(options.on as Port) : undefined;
+	return { hostId, attachedSide, through: options.through ?? [] };
+}
+
+function checkMassDimensions(stories: number, dimensions: Vec3) {
+	if (
+		!Number.isSafeInteger(stories) ||
+		stories <= 0 ||
+		!dimensions.every((dimension) => Number.isFinite(dimension) && dimension > 0)
+	)
+		throw new RangeError('Mass needs positive dimensions and an integral story count');
+}
+
+function buildMass(input: MassInput): PlacedBody {
+	const { body: id, options, house, site, entries, targets, user } = input;
+	const { stories, size } = readMassSize(
+		options,
+		house.inputs.width,
+		site.storyHeightM,
+		targets[0]?.placed
+	);
+	const style = houseDressStyles[house.style].roles[options.role];
+	const profile = readMassProfile(
+		options,
+		size,
+		style.fill.roundShareRatio || bodyDefaults.bodyRoundShareRatio
+	);
+	const { center, yaw, heightM } = readMassPosition(
+		options,
+		{ size, profile },
+		site,
+		entries,
+		targets,
+		user
+	);
+	const [width, depth] = size;
+	const dimensions: Vec3 = [width, depth, heightM];
+	checkMassDimensions(stories, dimensions);
+	const turn = readRotation({ yaw });
+	const east = turn(worldEast);
+	const north = turn(worldNorth);
+	const origin = sum(center, sum(scaled(east, -width / 2), scaled(north, -depth / 2)));
+	const bodyProperties = {
+		id,
+		role: options.role,
+		type: options.type,
+		slot: style.slots.body[0] ?? 'body',
+		stories: options.through?.length ? Math.ceil(heightM / site.storyHeightM) : stories,
+		dimensions,
+		profile,
+		pose: { origin, east, north, up },
+		...readAttachmentFields(options, targets)
+	};
+	const bearing = options.on || center[2] > site.datumZ ? 'attached' : 'ground';
+	return { ...bodyProperties, module: buildMassBody(bodyProperties, bearing, yaw) };
+}
+
+export function applyMass(input: MassInput): PlacedBody | SkipReason {
+	try {
+		const placed = buildMass(input);
+		if (collidesWithBodies(placed, input.entries)) return 'collision';
+		const pieces = readBodySolids(placed);
+		const missed = input.targets.some(
+			(target) =>
+				placed.through.includes(target.body) &&
+				!pieces.some((piece) => intersectsBody(piece, target.placed))
+		);
+		return missed ? 'no-fit' : placed;
+	} catch (error) {
+		if (error instanceof RangeError) return 'no-fit';
+		throw error;
+	}
+}

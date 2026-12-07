@@ -20,6 +20,9 @@ export type SpanParameters = Readonly<{
 	mode: (typeof spanModes)[number];
 	ends: readonly [PortRef, PortRef];
 	maxSpanM?: number;
+	/** Clear walkway width and headroom at the thresholds, in meters. */
+	widthM?: number;
+	clearanceM?: number;
 }>;
 
 /** Vertical load member from an actual seat to a named bearing below. */
@@ -29,6 +32,7 @@ const up: Vec3 = /* Exact arithmetic: world vertical basis. */ [0, 0, 1];
 const zero = /* Exact arithmetic: origin of the vertical offset. */ 0;
 const epsilon = defaults.spanHeightToleranceM;
 const half = /* Exact arithmetic: half width. */ 0.5;
+type SpanClearance = Pick<SpanParameters, 'widthM' | 'clearanceM'>;
 
 /** Inspector range for the maximum port-to-port reach in metres. */
 export const spanReach = Object.freeze({
@@ -101,14 +105,27 @@ export function hasSpanPortFit(port: ModulePort, ring: readonly Vec3[]) {
 	);
 }
 
-/** Fits the world-space circulation envelope and lands the thresholds on both apertures. */
-export function fitBodySpan(
-	ports: PortPair,
-	mode: SpanParameters['mode'],
-	maxSpanM: number = spanReach.default
-) {
+function readSpanSection(mode: SpanParameters['mode'], dimensions: SpanClearance) {
+	const walkwayWidthM = dimensions.widthM ?? defaults.gangwayWidthM;
+	const headroomM = dimensions.clearanceM ?? defaults.spanHeadroomM;
+	const width =
+		mode === 'tube' ? Math.max(defaults.spanTubeRadiusM / half, walkwayWidthM) : walkwayWidthM;
+	const bottom =
+		mode === 'tube'
+			? Math.min(
+					-defaults.gangwayDeckThicknessM,
+					defaults.spanTubeCenterM - defaults.spanTubeRadiusM
+				)
+			: -defaults.gangwayDeckThicknessM;
+	const top =
+		mode === 'tube'
+			? Math.max(headroomM, defaults.spanTubeCenterM + defaults.spanTubeRadiusM)
+			: headroomM;
+	return { width, bottom, top, walkwayWidthM, headroomM };
+}
+
+function readSpanAxis(ports: PortPair, maxSpanM: number) {
 	const [a, b] = ports;
-	if (!spanModes.includes(mode)) return 'Unknown span mode';
 	if (
 		a.owner === b.owner ||
 		ports.some(({ role, frame }) => role.facing !== 'side' || Math.abs(frame.normal[2]) > epsilon)
@@ -130,25 +147,44 @@ export function fitBodySpan(
 		-dotProduct(along, b.frame.normal) < defaults.facingMinCosine
 	)
 		return 'Span ports do not face';
+	return { along, run };
+}
+
+function checkSpanSection(walkwayWidthM: number, headroomM: number) {
+	return (
+		Number.isFinite(walkwayWidthM) &&
+		Number.isFinite(headroomM) &&
+		walkwayWidthM > 0 &&
+		headroomM >= 0
+	);
+}
+
+function hasSpanRise(mode: SpanParameters['mode'], rise: number, run: number) {
+	return mode === 'stair'
+		? rise > epsilon && rise / run <= defaults.spanStairMaxSlope
+		: rise <= epsilon;
+}
+
+/** Fits the world-space circulation envelope and lands the thresholds on both apertures. */
+export function fitBodySpan(
+	ports: PortPair,
+	mode: SpanParameters['mode'],
+	maxSpanM: number = spanReach.default,
+	dimensions: SpanClearance = {}
+) {
+	if (!spanModes.includes(mode)) return 'Unknown span mode';
+	const axis = readSpanAxis(ports, maxSpanM);
+	if (typeof axis === 'string') return axis;
+	const [a, b] = ports;
+	const { along, run } = axis;
 	const contacts = [threshold(a), threshold(b)] as const;
 	const rise = Math.abs(contacts[1][2] - contacts[0][2]);
-	if (
-		mode === 'stair' ? rise <= epsilon || rise / run > defaults.spanStairMaxSlope : rise > epsilon
-	)
+	if (!hasSpanRise(mode, rise, run))
 		return mode === 'stair' ? 'Stair rise outside limits' : 'Span needs level thresholds';
 	const side = crossProduct(up, along);
-	const width = mode === 'tube' ? defaults.spanTubeRadiusM / half : defaults.gangwayWidthM;
-	const bottom =
-		mode === 'tube'
-			? Math.min(
-					-defaults.gangwayDeckThicknessM,
-					defaults.spanTubeCenterM - defaults.spanTubeRadiusM
-				)
-			: -defaults.gangwayDeckThicknessM;
-	const top =
-		mode === 'tube'
-			? Math.max(defaults.spanHeadroomM, defaults.spanTubeCenterM + defaults.spanTubeRadiusM)
-			: defaults.spanHeadroomM;
+	const { width, bottom, top, ...stock } = readSpanSection(mode, dimensions);
+	if (!checkSpanSection(stock.walkwayWidthM, stock.headroomM))
+		return 'Span needs positive width and nonnegative headroom';
 	const rings = ports.map((port, i) =>
 		[bottom, top].flatMap((height, edge) =>
 			(edge ? [half, -half] : [-half, half]).map((offset) =>
@@ -165,7 +201,7 @@ export function fitBodySpan(
 		return 'Span misses aperture or headroom';
 	if (from.some((point, i) => dotProduct(displacement(point, to[i]), along) < spanReach.min))
 		return 'Span ends cross or collapse';
-	return { contacts, along, side, run, clearance: readSpanLoft(from, to) };
+	return { contacts, along, side, run, ...stock, clearance: readSpanLoft(from, to) };
 }
 
 /** Resolved span stock dimensions used to publish geometry and its bearing load case. */

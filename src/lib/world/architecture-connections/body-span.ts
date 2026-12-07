@@ -42,7 +42,7 @@ function deckPiece(
 			(edge ? [half, -half] : [-half, half]).map((offset) => {
 				const vertex = sum(
 					point,
-					sum(scaled(fit.side, offset * spanStock.widthM), scaled(up, height))
+					sum(scaled(fit.side, offset * fit.walkwayWidthM), scaled(up, height))
 				);
 				return caps[index] ? readSpanEnd(vertex, fit.along, ports[index]) : vertex;
 			})
@@ -105,14 +105,7 @@ function readStock(fit: Fit, ports: PortPair, mode: SpanParameters['mode']) {
 	);
 	const clearance = isStair
 		? treads.map((tread, i) =>
-				deckPiece(
-					tread,
-					fit,
-					ports,
-					[i === 0, i === treads.length - 1],
-					-thickness,
-					spanStock.headroomM
-				)
+				deckPiece(tread, fit, ports, [i === 0, i === treads.length - 1], -thickness, fit.headroomM)
 			)
 		: [fit.clearance];
 	if (mode === 'tube') pieces.push(...tubePieces(fit, ports));
@@ -141,13 +134,13 @@ export function buildBodySpan(
 	params: SpanParameters,
 	materials: readonly SinkSolid[]
 ) {
-	const fitted = fitBodySpan(ports, params.mode, params.maxSpanM);
+	const fitted = fitBodySpan(ports, params.mode, params.maxSpanM, params);
 	if (typeof fitted === 'string') return fitted;
 	if (params.mode === 'tube') {
 		const inner =
 			(spanStock.tubeRadiusM - spanStock.tubeWallM) * Math.cos(Math.PI / spanStock.tubeSides);
-		const rise = Math.max(spanStock.tubeCenterM, spanStock.headroomM - spanStock.tubeCenterM);
-		if (Math.hypot(spanStock.widthM * half, rise) > inner)
+		const rise = Math.max(spanStock.tubeCenterM, fitted.headroomM - spanStock.tubeCenterM);
+		if (Math.hypot(fitted.walkwayWidthM * half, rise) > inner)
 			return 'Tube shell enters the clear walkway';
 	}
 	const { pieces, clearance, seats } = readStock(fitted, ports, params.mode);

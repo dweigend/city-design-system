@@ -1,6 +1,7 @@
 import {
 	houseRoles,
 	partKinds,
+	portSides,
 	type Part,
 	type PartKind,
 	type PartSpec,
@@ -9,25 +10,42 @@ import {
 	type TypologyPart,
 	type TypologyPartOptions
 } from './contract';
-import {
-	readChoice,
-	readCount,
-	readFiniteNumber,
-	readList,
-	readPositiveNumber,
-	readRecord,
-	readString
-} from './document-fields';
+import { readChoice, readFiniteNumber, readList, readRecord, readString } from './document-fields';
 import { readBodyId, readPartIdentity, readPort } from './ids';
+import { checkPartNumbers } from './part-numbers';
 
 const optionKeys = {
-	mass: ['type', 'on', 'role', 'through', 'width', 'stories'],
-	pose: ['type', 'on', 'yaw', 'pitch', 'roll', 'angle'],
-	cut: ['type', 'on', 'story'],
-	shell: ['type', 'on'],
-	span: ['type', 'from', 'to'],
-	frame: ['type', 'on'],
-	dress: ['type', 'on', 'shape', 'asset']
+	mass: [
+		'type',
+		'on',
+		'role',
+		'through',
+		'width',
+		'depth',
+		'stories',
+		'offsetM',
+		'elevationM',
+		'insetM'
+	],
+	pose: [
+		'type',
+		'on',
+		'yaw',
+		'pitch',
+		'roll',
+		'angle',
+		'pivot',
+		'offset',
+		'stepM',
+		'reachM',
+		'dropM',
+		'radiusM'
+	],
+	cut: ['type', 'on', 'story', 'depthM', 'widthM', 'heightM', 'rimM', 'side'],
+	shell: ['type', 'on', 'thicknessM', 'bandHeightM', 'pitchM', 'bandCount', 'sagRatio'],
+	span: ['type', 'from', 'to', 'maxSpanM', 'widthM', 'clearanceM'],
+	frame: ['type', 'on', 'bayM', 'offsetM'],
+	dress: ['type', 'on', 'shape', 'asset', 'family', 'forceKN', 'side', 'pitchM', 'sizeM']
 } satisfies Record<PartKind, readonly string[]>;
 
 export function readPartKind(value: unknown): PartKind {
@@ -44,21 +62,18 @@ function readTarget(value: unknown, kind: PartKind): PartTarget {
 	return readBodyId(target);
 }
 
-function checkNumberOption(
-	value: unknown,
-	key: string,
-	readNumber: (value: unknown, label: string) => number,
-	allowDraw: boolean
+function readVector(value: unknown, key: string, dimensions: number) {
+	const entries = readList(value, key);
+	if (entries.length !== dimensions)
+		throw new TypeError(`Expected ${key} to have ${dimensions} coordinates`);
+	return Array.from(entries, (entry) => readFiniteNumber(entry, key));
+}
+
+function checkDressOptions(
+	type: PartType,
+	{ shape, asset, family }: Record<string, unknown>
 ): void {
-	if (value === undefined || (allowDraw && typeof value === 'function')) return;
-	readNumber(value, key);
-}
-
-function checkStoryCount(value: unknown, key: string): number {
-	return readCount(value, key, /* Exact arithmetic: stories count from one. */ 1);
-}
-
-function checkDressOptions(type: PartType, { shape, asset }: Record<string, unknown>): void {
+	if (family !== undefined) readString(family, 'dress family');
 	if (shape !== undefined) {
 		if (type !== 'roof') throw new TypeError('Only a roof accepts a shape');
 		readString(shape, 'roof shape');
@@ -69,38 +84,32 @@ function checkDressOptions(type: PartType, { shape, asset }: Record<string, unkn
 	}
 }
 
-function checkMassOptions(
-	entries: Record<string, unknown>,
-	options: Record<string, unknown>,
-	allowDraw: boolean
-): void {
+function checkMassOptions(entries: Record<string, unknown>, options: Record<string, unknown>) {
 	readChoice(entries.role, houseRoles, 'mass role');
 	if (entries.through !== undefined)
-		Object.assign(options, {
-			through: Array.from(readList(entries.through, 'through'), readBodyId)
-		});
-	checkNumberOption(entries.width, 'mass width', readPositiveNumber, allowDraw);
-	checkNumberOption(entries.stories, 'mass stories', checkStoryCount, allowDraw);
+		options.through = Array.from(readList(entries.through, 'through'), readBodyId);
+	if (entries.offsetM !== undefined)
+		options.offsetM = readVector(entries.offsetM, 'mass offset', /* Exact arithmetic: XY. */ 2);
+}
+
+function checkPoseOptions(entries: Record<string, unknown>, options: Record<string, unknown>) {
+	for (const key of ['pivot', 'offset'])
+		if (entries[key] !== undefined)
+			options[key] = readVector(entries[key], key, /* Exact arithmetic: XYZ. */ 3);
 }
 
 function checkKindOptions(
 	kind: PartKind,
 	type: PartType,
 	entries: Record<string, unknown>,
-	options: Record<string, unknown>,
-	allowDraw: boolean
+	options: Record<string, unknown>
 ): void {
-	if (kind === 'mass') return checkMassOptions(entries, options, allowDraw);
-	if (kind === 'pose') {
-		for (const angle of ['yaw', 'pitch', 'roll', 'angle'])
-			checkNumberOption(entries[angle], angle, readFiniteNumber, allowDraw);
-		return;
-	}
-	if (kind === 'cut') return checkNumberOption(entries.story, 'cut story', checkStoryCount, allowDraw);
+	if (entries.side !== undefined) readChoice(entries.side, portSides, `${kind} side`);
+	if (kind === 'mass') checkMassOptions(entries, options);
+	if (kind === 'pose') checkPoseOptions(entries, options);
 	if (kind === 'span') {
 		readPort(readString(entries.from, 'span start port'));
 		readPort(readString(entries.to, 'span end port'));
-		return;
 	}
 	if (kind === 'dress') checkDressOptions(type, entries);
 }
@@ -112,7 +121,8 @@ function readPartOptions(kind: PartKind, value: unknown, allowDraw: boolean) {
 	const type = readChoice<PartType>(entries.type, row.types, `${kind} type`);
 	const options = { ...entries, type };
 	if (entries.on !== undefined) readTarget(entries.on, kind);
-	checkKindOptions(kind, type, entries, options, allowDraw);
+	checkPartNumbers(kind, entries, allowDraw);
+	checkKindOptions(kind, type, entries, options);
 	return options;
 }
 

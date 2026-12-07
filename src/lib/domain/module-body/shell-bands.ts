@@ -21,6 +21,7 @@ export type BandShellSpec = Readonly<{
 	id: string;
 	grips: readonly ShellGrip[];
 	bandCount?: number;
+	depthM?: number;
 	bandHeightM: number;
 	pitchM: number;
 }>;
@@ -33,7 +34,9 @@ const centerOffset = /* Exact arithmetic: zero vertical thickness leaves the cen
 const ringVertices = /* Exact arithmetic: four profile vertices per ribbon ring. */ 4;
 const xyzStride = /* Exact arithmetic: three coordinates per packed vertex. */ 3;
 const topSides = /* Exact arithmetic: left and right top edges of each ribbon segment. */ [0, 1];
-const { facadeBandDepthM: bandDepthM, shellClipGrowthM: clipGrowthM } = defaults;
+/** Default surveyed facade band depth in metres. */
+export const bandShellDepthM = defaults.facadeBandDepthM;
+const clipGrowthM = defaults.shellClipGrowthM;
 
 function validateFrontage(grips: readonly ShellGrip[]) {
 	const points = grips.map(({ position: [east, north] }): Vec2 => [east, north]);
@@ -142,17 +145,19 @@ export function createBandShell({
 	id,
 	grips,
 	bandCount = defaults.facadeBandCount,
+	depthM = bandShellDepthM,
 	bandHeightM,
 	pitchM
 }: BandShellSpec): PlaceableObject {
 	validateGrips(id, grips, minimumGrips);
 	validateCourses(bandCount, bandHeightM, pitchM);
 
+	if (!Number.isFinite(depthM) || depthM <= 0) throw new RangeError('Band depth must be positive');
 	const bays = validateFrontage(grips);
 	const bands = mesh();
 	const clips = mesh();
 	const cuffs = cuffPaths(grips, bays);
-	const clipWidthM = bandDepthM + clipGrowthM;
+	const clipWidthM = depthM + clipGrowthM;
 	const clipHeightM = bandHeightM + clipGrowthM;
 	const atHeight = ([east, north, elevationM]: Vec3, course: number, thickness: number): Vec3 => [
 		east,
@@ -163,7 +168,7 @@ export function createBandShell({
 		appendValidatedRibbon(
 			bands,
 			grips.map(({ position }) => atHeight(position, course, bandHeightM)),
-			bandDepthM,
+			depthM,
 			bandHeightM
 		);
 		for (const path of cuffs) {

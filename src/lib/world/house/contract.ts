@@ -2,11 +2,13 @@
 // world function signatures. The target design lives
 // in docs/development/house-engine.md; every name here is defined there.
 
-import type { Vec2 } from '../../core/geometry';
+import type { Bounds3, Vec2, Vec3 } from '../../core/geometry';
 import type { CellRef } from '../../domain/address-space';
 import type { AddressLatticeVariant } from '../../domain/city-volume';
 import type { ArchitectureSite, ArchitectureSizing, SiteEdge } from '../architecture-site';
-import { frameBarTypes, type StructuralChecks } from '../architecture-structure';
+import type { BodyFace } from '../../domain/module-body';
+import type { DressField } from '../../domain/house-dress';
+import { frameBarTypes, type FrameBar, type StructuralChecks } from '../architecture-structure';
 import type { Random } from '../../core/random';
 
 /** The seven part kinds in application order (phase, then kind), each with its phase and its types. */
@@ -137,7 +139,11 @@ export type MassOptions = Omit<PartOptionsBase<'mass'>, 'on'> & {
 	role: Role;
 	through?: readonly BodyId[];
 	width?: number;
+	depth?: number;
 	stories?: number;
+	offsetM?: Vec2;
+	elevationM?: number;
+	insetM?: number;
 };
 
 /** Options of a `pose` part. Angles in radians. */
@@ -146,13 +152,32 @@ export type PoseOptions = PartOptionsBase<'pose'> & {
 	pitch?: number;
 	roll?: number;
 	angle?: number;
+	pivot?: Vec3;
+	offset?: Vec3;
+	stepM?: number;
+	reachM?: number;
+	dropM?: number;
+	radiusM?: number;
 };
 
 /** Options of a `cut` part. `story` counts architectural stories from 1, the ground floor. */
-export type CutOptions = PartOptionsBase<'cut'> & { story?: number };
+export type CutOptions = PartOptionsBase<'cut'> & {
+	story?: number;
+	depthM?: number;
+	widthM?: number;
+	heightM?: number;
+	rimM?: number;
+	side?: PortSide;
+};
 
 /** Options of a `shell` part. */
-export type ShellOptions = PartOptionsBase<'shell'>;
+export type ShellOptions = PartOptionsBase<'shell'> & {
+	thicknessM?: number;
+	bandHeightM?: number;
+	pitchM?: number;
+	bandCount?: number;
+	sagRatio?: number;
+};
 
 /** Options of a `span` part, from one port to another of the same house. A span names its two
  * ports and never a single target; it applies only when both ports resolve and it fits. */
@@ -160,14 +185,25 @@ export type SpanOptions = Omit<PartOptionsBase<'span'>, 'on'> & {
 	on?: never;
 	from: Port;
 	to: Port;
+	maxSpanM?: number;
+	widthM?: number;
+	clearanceM?: number;
 };
 
 /** Options of a `frame` part. */
-export type FrameOptions = PartOptionsBase<'frame'>;
+export type FrameOptions = PartOptionsBase<'frame'> & { bayM?: number; offsetM?: number };
 
 /** Options of a `dress` part. `shape` names a roof shape of the style; `asset` is the asset id
  * of an `asset` part. */
-export type DressOptions = PartOptionsBase<'dress'> & { shape?: string; asset?: string };
+export type DressOptions = PartOptionsBase<'dress'> & {
+	shape?: string;
+	asset?: string;
+	family?: string;
+	forceKN?: number;
+	side?: PortSide;
+	pitchM?: number;
+	sizeM?: number;
+};
 
 type PartOptionsByKind = {
 	mass: MassOptions;
@@ -329,15 +365,94 @@ export type PartReading = PartStatus & { [K in PartKind]: PartReadingOfKind<K> }
 export type UserPartReading = PartStatus &
 	{ [K in PartKind]: Readonly<{ part: PartOfKind<K> } & ReadingBody<K>> }[PartKind];
 
-/** The read shape of a build. Planned seam: `figures` is fixed in HE4. */
+/** Counts and metric measurements of a built house. */
+export type HouseFigures = Readonly<{
+	bodyCount: number;
+	partCount: number;
+	appliedPartCount: number;
+	skippedPartCount: number;
+	footprintAreaM2: number;
+	grossFloorAreaM2: number;
+	heightM: number;
+	stories: number;
+	volumeM3: number;
+	totalLoadKN: number;
+}>;
+
+/** Placed body surfaces, metric extent and plan outline. */
+export type HouseBodyGeometry = Readonly<{
+	id: BodyId;
+	role: Role;
+	type: MassType;
+	slot: string;
+	bounds: Bounds3;
+	footprintM: readonly Vec2[];
+	elevationM: number;
+	heightM: number;
+	stories: number;
+	faces: readonly BodyFace[];
+	polygonalFaces: readonly (readonly Vec3[])[];
+}>;
+
+/** Body shell or surveyed shell, expressed as world-space polygons. */
+export type HouseShellGeometry = Readonly<{
+	id: string;
+	body: BodyId;
+	type: ShellType;
+	slot: string;
+	thicknessM: number;
+	faces: readonly (readonly Vec3[])[];
+}>;
+
+/** Fitted span between two named ports, expressed as world-space polygons. */
+export type HouseSpanGeometry = Readonly<{
+	id: string;
+	type: SpanType;
+	from: Port;
+	to: Port;
+	slot: string;
+	faces: readonly (readonly Vec3[])[];
+}>;
+
+type DressSurface = Readonly<{
+	id: string;
+	body: BodyId;
+	slot: string;
+	faces: readonly (readonly Vec3[])[];
+}>;
+
+/** Anchored and surfaced dress geometry grouped by its part type. */
+export type HouseDressGeometry = Readonly<{
+	roofs: readonly DressSurface[];
+	openings: readonly DressSurface[];
+	fields: readonly (Omit<DressSurface, 'faces'> & DressField)[];
+	plantings: readonly DressSurface[];
+	assets: readonly (Omit<DressSurface, 'faces'> &
+		Readonly<{
+			asset: string;
+			positionM: Vec3;
+			yaw: number;
+		}>)[];
+}>;
+
+/** The metric geometry projected by the scene layer. */
+export type HouseGeometry = Readonly<{
+	bodies: readonly HouseBodyGeometry[];
+	shells: readonly HouseShellGeometry[];
+	spans: readonly HouseSpanGeometry[];
+	frameBars: readonly FrameBar[];
+	dress: HouseDressGeometry;
+}>;
+
+/** The detached read shape of a build. */
 export type HouseResult = Readonly<{
-	figures: unknown;
+	figures: HouseFigures;
 	checks: StructuralChecks;
 	parts: readonly PartReading[];
 }>;
 
-/** A built house: its read shape plus the geometry `projectHouse` draws. Planned seam: HE4. */
-export type HouseBuild = HouseResult & Readonly<{ geometry: unknown }>;
+/** A built house: its read shape plus the geometry projectHouse draws. */
+export type HouseBuild = HouseResult & Readonly<{ geometry: HouseGeometry }>;
 
 /** Source for the parcel sites of the scene and settings for its free polygons. */
 export type HouseBuildContextOptions = Readonly<{
