@@ -20,25 +20,25 @@ test('style rows expose all ordered body roles with immutable shared defaults', 
 	for (const styleId of houseDressStyleIds) {
 		const { roles } = houseDressStyles[styleId];
 		expect(Object.keys(roles)).toEqual([...houseDressRoleNames]);
-		expect(Object.isFrozen(roles.base.fill.kinds)).toBe(true);
+		expect(Object.isFrozen(roles.base.fill.types)).toBe(true);
 		for (const role of houseDressRoleNames) expect(roles[role]).toBe(roles.base);
 	}
-	expect(houseDressStyles.memphis.roles.crown.roof.kinds).toEqual([
+	expect(houseDressStyles.memphis.roles.crown.roof.shapes).toEqual([
 		'flat',
 		'wedge',
 		'cone',
 		'dome',
 		'flat'
 	]);
-	expect(houseDressStyles.neutral.roles.core.fill.kinds).toEqual(['box']);
-	expect(houseDressStyles.memphis.roles.core.fill.kinds).toEqual([
+	expect(houseDressStyles.neutral.roles.core.fill.types).toEqual(['box']);
+	expect(houseDressStyles.memphis.roles.core.fill.types).toEqual([
 		'box',
 		'round',
 		'box',
 		'chamfer'
 	]);
-	expect(houseDressStyles.archigram.roles.core.fill.kinds).toEqual(['capsule']);
-	expect(houseDressStyles.organic.roles.core.fill.kinds).toEqual(['pod']);
+	expect(houseDressStyles.archigram.roles.core.fill.types).toEqual(['capsule']);
+	expect(houseDressStyles.organic.roles.core.fill.types).toEqual(['pod']);
 });
 
 test('roofs retain edge zero, vertex mean and ordered solid faces', () => {
@@ -48,10 +48,14 @@ test('roofs retain edge zero, vertex mean and ordered solid faces', () => {
 	expect(dome).toHaveLength(17);
 	expect(dome.at(-1)?.at(-1)).toEqual([6, 4, 8]);
 	expect(buildRoofFaces('flat', courtyardOutline, 6, 2)).toEqual([]);
-	expect(createShapedOutline('pod', courtyardOutline, 1, 0.72)).toEqual(
-		createShapedOutline('box', courtyardOutline, 1, 0.72)
-	);
 	expect(createShapedOutline('capsule', courtyardOutline, 1, 0.72).length).toBeGreaterThan(4);
+});
+
+test('pods round the corners of their inset outline', () => {
+	const podOutline = createShapedOutline('pod', courtyardOutline, 1, 0.72);
+	const boxOutline = createShapedOutline('box', courtyardOutline, 1, 0.72);
+	expect(podOutline.length).toBeGreaterThan(boxOutline.length);
+	expect(podOutline).toEqual(createShapedOutline('round', courtyardOutline, 1, 0.72));
 });
 
 test('window bands use resolved metric intervals and figure reads stay in pane order', () => {
@@ -71,7 +75,7 @@ test('window bands use resolved metric intervals and figure reads stay in pane o
 		sizeM: 0.5,
 		collar: true,
 		visible: { rectangles: [[0, 3, 6, 5]], toleranceM: 0 },
-		readKind: (index) => {
+		readShape: (index) => {
 			decisions.push(index);
 			return 'round';
 		}
@@ -88,7 +92,7 @@ test('window bands use resolved metric intervals and figure reads stay in pane o
 		pitchM: 3,
 		sizeM: 0,
 		collar: true,
-		readKind: () => 'round'
+		readShape: () => 'round'
 	});
 	expect([zeroFigures.panes.length, zeroFigures.collars.length]).toEqual([1, 1]);
 });

@@ -1,7 +1,17 @@
-import { partKinds, houseRoles, skipReasons } from './index';
+import {
+	createEditedScene,
+	createSceneDocument,
+	partKinds,
+	houseRoles,
+	skipReasons
+} from './index';
 
-/** Lists the vocabulary a house is written in: kinds with their phase and types, roles, skip reasons. */
+/** Lists the vocabulary and creates a scene with one courtyard house. */
 export function example() {
 	const kinds = partKinds.map(({ kind, phase, types }) => ({ kind, phase, types: [...types] }));
-	return { kinds, roles: [...houseRoles], skipReasons: [...skipReasons] };
+	const scene = createEditedScene(createSceneDocument({ seed: 7 }), {
+		action: 'add-house',
+		source: { typology: 'courtyard', style: 'memphis' }
+	});
+	return { kinds, roles: [...houseRoles], skipReasons: [...skipReasons], scene };
 }

@@ -140,3 +140,28 @@ export {
 
 /** Reads the addressed site and neighbor faces for one house document. */
 export { createHouseBuildContext } from './site-context';
+
+export {
+	/** Creates a detached house with the default templates, metric inputs and seed for its id. */
+	createHouseDocument,
+	/** Creates an empty scene with the supplied seed or the default seed of the random stream. */
+	createSceneDocument,
+	/** Lists detached documents with consecutive variations starting after the given house. */
+	listHouseVariants,
+	/** Lists the style ids in vocabulary order. */
+	listStyles,
+	/** Lists the typology ids in vocabulary order. */
+	listTypologies,
+	/** Validates and detaches decoded house data. */
+	validateHouse,
+	/** Validates and detaches a decoded scene and its houses. */
+	validateScene
+} from './documents';
+export {
+	/** Applies one validated edit to a detached copy of a house. */
+	createEditedHouse,
+	/** Applies one validated edit to a detached copy of a scene. */
+	createEditedScene
+} from './edits';
+/** Creates one detached typology part, preserving any lazy numeric options. */
+export { createTypologyPart } from './parts';

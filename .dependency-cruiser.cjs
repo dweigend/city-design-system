@@ -43,6 +43,7 @@ const configOwners = {
 	'lib/world/valley-evolution': 'valley-evolution',
 	'lib/world/city-site': 'city-site|lanes|parcels',
 	'lib/world/city-growth': 'city-growth',
+	'lib/world/house': 'house',
 	'lib/world/house-site': 'house-site',
 	'lib/world/story-valley': 'story-valley',
 	'lib/world/asset-registry': 'grove|sculpture',

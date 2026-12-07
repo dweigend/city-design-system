@@ -8,16 +8,21 @@ export type DressFaceFrame = Readonly<{
 	outline: readonly Vec2[];
 }>;
 
-const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [
-	a[1] * b[2] - a[2] * b[1],
-	a[2] * b[0] - a[0] * b[2],
-	a[0] * b[1] - a[1] * b[0]
+const subtract = (vector: Vec3, other: Vec3): Vec3 => [
+	vector[0] - other[0],
+	vector[1] - other[1],
+	vector[2] - other[2]
 ];
-const unit = (a: Vec3): Vec3 => {
-	const length = Math.hypot(...a);
-	return [a[0] / length, a[1] / length, a[2] / length];
+const dot = (vector: Vec3, other: Vec3) =>
+	vector[0] * other[0] + vector[1] * other[1] + vector[2] * other[2];
+const cross = (vector: Vec3, other: Vec3): Vec3 => [
+	vector[1] * other[2] - vector[2] * other[1],
+	vector[2] * other[0] - vector[0] * other[2],
+	vector[0] * other[1] - vector[1] * other[0]
+];
+const unit = (vector: Vec3): Vec3 => {
+	const length = Math.hypot(...vector);
+	return [vector[0] / length, vector[1] / length, vector[2] / length];
 };
 
 /** A planar frame with its first edge as the across axis. */
@@ -25,12 +30,12 @@ const unit = (a: Vec3): Vec3 => {
 export function readDressFaceFrame(ring: readonly Vec3[]): DressFaceFrame | undefined {
 	if (ring.length < 3) return undefined;
 	const newell = ring.reduce<Vec3>(
-		(sum, p, i) => {
-			const q = ring[(i + 1) % ring.length];
+		(sum, vertex, vertexIndex) => {
+			const nextVertex = ring[(vertexIndex + 1) % ring.length];
 			return [
-				sum[0] + (p[1] - q[1]) * (p[2] + q[2]),
-				sum[1] + (p[2] - q[2]) * (p[0] + q[0]),
-				sum[2] + (p[0] - q[0]) * (p[1] + q[1])
+				sum[0] + (vertex[1] - nextVertex[1]) * (vertex[2] + nextVertex[2]),
+				sum[1] + (vertex[2] - nextVertex[2]) * (vertex[0] + nextVertex[0]),
+				sum[2] + (vertex[0] - nextVertex[0]) * (vertex[1] + nextVertex[1])
 			];
 		},
 		/* Exact arithmetic: initial sum of XYZ coordinates. */ [0, 0, 0]
@@ -43,16 +48,25 @@ export function readDressFaceFrame(ring: readonly Vec3[]): DressFaceFrame | unde
 	if (!(Math.hypot(...flat) > 0)) return undefined;
 	const across = unit(flat);
 	const up = cross(normal, across);
-	const local = ring.map((p): Vec2 => [
-		dot(subtract(p, ring[0]), across),
-		dot(subtract(p, ring[0]), up)
+	const local = ring.map((vertex): Vec2 => [
+		dot(subtract(vertex, ring[0]), across),
+		dot(subtract(vertex, ring[0]), up)
 	]);
-	const [u0, v0] = [Math.min(...local.map(([u]) => u)), Math.min(...local.map(([, v]) => v))];
-	const outline = local.map(([u, v]): Vec2 => [u - u0, v - v0]);
-	const size: Vec2 = [Math.max(...outline.map(([u]) => u)), Math.max(...outline.map(([, v]) => v))];
+	const [minimumAcross, minimumUp] = [
+		Math.min(...local.map(([acrossM]) => acrossM)),
+		Math.min(...local.map(([, upM]) => upM))
+	];
+	const outline = local.map(([acrossM, upM]): Vec2 => [acrossM - minimumAcross, upM - minimumUp]);
+	const size: Vec2 = [
+		Math.max(...outline.map(([acrossM]) => acrossM)),
+		Math.max(...outline.map(([, upM]) => upM))
+	];
 	if (!(size[0] > 0 && size[1] > 0)) return undefined;
 	const origin: Vec3 = /* Exact arithmetic: XYZ coordinate indices. */ [0, 1, 2].map(
-		(k) => ring[0][k] + across[k] * u0 + up[k] * v0
+		(coordinateIndex) =>
+			ring[0][coordinateIndex] +
+			across[coordinateIndex] * minimumAcross +
+			up[coordinateIndex] * minimumUp
 	) as unknown as Vec3;
 	return { origin, across, normal, size, outline };
 }

@@ -1,7 +1,7 @@
 import { defaults } from '../../../config/house-dress';
 import type { Vec2, Vec3 } from '../../core/geometry';
 import { sweepWallFigure, type DressFaces } from './solids';
-import type { OpeningKind } from './styles';
+import type { OpeningShape } from './styles';
 import {
 	fitsOpening,
 	type DressBox,
@@ -58,7 +58,7 @@ export function buildWindowBand(wall: WallFrame, options: WindowBandOptions): Dr
 }
 
 export type FigureOpeningOptions = Readonly<{
-	readKind: (paneIndex: number) => OpeningKind;
+	readShape: (paneIndex: number) => OpeningShape;
 	centerElevationM: number;
 	heightM: number;
 	pitchM: number;
@@ -87,14 +87,14 @@ function regularOutline(radius: number, sides: number): Vec2[] {
 }
 
 function buildFigure(
-	kind: Exclude<OpeningKind, 'rect'>,
+	openingShape: Exclude<OpeningShape, 'rect'>,
 	center: Vec3,
 	along: Vec2,
 	normal: Vec2,
 	radius: number,
 	depth: number
 ): DressFaces {
-	const outline = regularOutline(radius, figureSides[kind]);
+	const outline = regularOutline(radius, figureSides[openingShape]);
 	return sweepWallFigure(outline, center, along, normal, depth);
 }
 
@@ -107,7 +107,7 @@ export function buildFigureOpenings(
 	wall: WallFrame,
 	options: FigureOpeningOptions
 ): FigureOpenings {
-	const { pitchM, heightM, sizeM, centerElevationM, gapM, flat, collar, visible, readKind } =
+	const { pitchM, heightM, sizeM, centerElevationM, gapM, flat, collar, visible, readShape } =
 		options;
 	const panes: FigureOpenings['panes'] = [];
 	const collars: FigureOpenings['collars'] = [];
@@ -115,8 +115,8 @@ export function buildFigureOpenings(
 	if (count === 0) return { panes, collars };
 	const along: Vec2 = [Math.cos(wall.rotation), Math.sin(wall.rotation)];
 	for (let index = 0; index < count; index += 1) {
-		const kind = readKind(index);
-		if (kind === 'rect') continue;
+		const openingShape = readShape(index);
+		if (openingShape === 'rect') continue;
 		const radius = Math.min(
 			sizeM,
 			heightM / figureOpeningClearanceDivisor,
@@ -134,10 +134,19 @@ export function buildFigureOpenings(
 		if (visible && !fitsOpening(visible.rectangles, fit, visible.toleranceM)) continue;
 		const [east, north] = wall.at(fraction, -gapM);
 		const center: Vec3 = [east, north, centerElevationM];
-		panes.push(() => buildFigure(kind, center, along, wall.normal, radius, figureDepthM * 2));
+		panes.push(() =>
+			buildFigure(openingShape, center, along, wall.normal, radius, figureDepthM * 2)
+		);
 		if (collar)
 			collars.push(() =>
-				buildFigure(kind, center, along, wall.normal, radius * collarShareRatio, figureDepthM)
+				buildFigure(
+					openingShape,
+					center,
+					along,
+					wall.normal,
+					radius * collarShareRatio,
+					figureDepthM
+				)
 			);
 	}
 	return { panes, collars };

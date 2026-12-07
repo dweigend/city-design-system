@@ -48,7 +48,7 @@ export function houseSlots(
 ): readonly string[] {
 	if (detail === 'block') return unique(['plot', 'court', 'mass', additions && 'frame']);
 	const { fill, opening, parts, slots } = style;
-	const envelopeFill = fill.kinds.includes('envelope');
+	const envelopeFill = fill.types.includes('envelope');
 	return unique([
 		'plot',
 		'court',
@@ -81,12 +81,12 @@ function context(
 	if (
 		space.id !== house.spaceId ||
 		space.cells.length !== house.cellIds.length ||
-		space.cells.some(({ id }, i) => id !== house.cellIds[i])
+		space.cells.some(({ id }, cellIndex) => id !== house.cellIds[cellIndex])
 	)
 		throw new RangeError('House occupancy belongs to another cell space');
 	if (style.id !== house.styleId)
 		throw new RangeError('House occupancy was made with another style');
-	if (style.fill.kinds.includes('envelope') && style.fill.kinds.length > 1)
+	if (style.fill.types.includes('envelope') && style.fill.types.length > 1)
 		throw new RangeError('An envelope fill must be the only fill kind of a style');
 	return {
 		space,
@@ -102,16 +102,18 @@ function context(
 // Exact arithmetic: the middle of the side, horizontal normal.
 function courtDoor(ctx: Context): Anchor | undefined {
 	const doors = ctx.space.cells.flatMap((cell) =>
-		cell.sides.flatMap((s, i) =>
-			s.court && (ctx.occupancy.get(cell.id)?.toStorey ?? 0) > 0 ? [side(cell.quad, i)] : []
+		cell.sides.flatMap((edge, edgeIndex) =>
+			edge.court && (ctx.occupancy.get(cell.id)?.toStorey ?? 0) > 0
+				? [side(cell.quad, edgeIndex)]
+				: []
 		)
 	);
-	const door = doors.sort((a, b) => b.length - a.length)[0];
+	const door = doors.sort((first, second) => second.length - first.length)[0];
 	if (!door) return undefined;
-	const [x, y] = door.at(1 / 2, 0);
+	const [east, north] = door.at(1 / 2, 0);
 	return {
 		name: 'court',
-		position: [x, y, ctx.space.baseZ],
+		position: [east, north, ctx.space.baseZ],
 		normal: /* Exact arithmetic: door normal is horizontal. */ [...door.normal, 0]
 	};
 }
@@ -130,25 +132,32 @@ function anchors(ctx: Context, house: HouseOccupancy): Anchor[] {
 	const courtCells = ctx.space.cells.filter(({ id }) => ctx.occupancy.get(id)?.role === 'court');
 	const result: Anchor[] = [];
 	if (entry) {
-		const [x, y] = entry.wall.at(1 / 2, 0);
+		const [east, north] = entry.wall.at(1 / 2, 0);
 		result.push({
 			name: 'entrance',
-			position: [x, y, ctx.space.baseZ - (entranceStepCell(ctx) ? house.site.entranceRiseM : 0)],
+			position: [
+				east,
+				north,
+				ctx.space.baseZ - (entranceStepCell(ctx) ? house.site.entranceRiseM : 0)
+			],
 			normal: /* Exact arithmetic: entrance normal is horizontal. */ [...entry.wall.normal, 0]
 		});
 	}
 	const door = courtDoor(ctx);
 	if (door) result.push(door);
 	if (courtCells.length) {
-		const [x, y] = courtCells
+		const [east, north] = courtCells
 			.map(cellCenter)
 			.reduce(
-				([sx, sy], [px, py]) => [sx + px / courtCells.length, sy + py / courtCells.length],
+				([meanEast, meanNorth], [cellEast, cellNorth]) => [
+					meanEast + cellEast / courtCells.length,
+					meanNorth + cellNorth / courtCells.length
+				],
 				/* Exact arithmetic: initial sum of XY coordinates. */ [0, 0]
 			);
 		result.push({
 			name: 'court',
-			position: [x, y, ctx.space.baseZ],
+			position: [east, north, ctx.space.baseZ],
 			normal: /* Exact arithmetic: court anchor faces up. */ [0, 0, 1] satisfies Vec3
 		});
 	}
@@ -161,11 +170,11 @@ function footprint(space: CellSpace) {
 	let south = Infinity;
 	let north = -Infinity;
 	for (const { quad } of space.cells)
-		for (const [x, y] of quad) {
-			west = Math.min(west, x);
-			east = Math.max(east, x);
-			south = Math.min(south, y);
-			north = Math.max(north, y);
+		for (const [cornerEast, cornerNorth] of quad) {
+			west = Math.min(west, cornerEast);
+			east = Math.max(east, cornerEast);
+			south = Math.min(south, cornerNorth);
+			north = Math.max(north, cornerNorth);
 		}
 	return { width: east - west, depth: north - south };
 }
@@ -203,7 +212,7 @@ function solidParts(
 }
 
 function envelopeParts(ctx: Context, detail: HouseDetail, references: boolean): HousePart[] {
-	if (!ctx.style.fill.kinds.includes('envelope')) return [];
+	if (!ctx.style.fill.types.includes('envelope')) return [];
 	if (detail === 'block') return envelope(ctx, 'mass', references);
 	return [
 		...envelope(ctx, 'wall', references),
@@ -422,7 +431,7 @@ export function houseFaces(
 	const ctx = context(space, house, used, adjoiningWalls);
 	const solids = cellSolids(ctx);
 	const faces = [
-		...(used.fill.kinds.includes('envelope') ? envelopeFaces(ctx, 'wall', solids, addressed) : []),
+		...(used.fill.types.includes('envelope') ? envelopeFaces(ctx, 'wall', solids, addressed) : []),
 		...solidFaces(ctx, solids, addressed)
 	];
 	return detail === 'block' ? faces.map((face) => ({ ...face, slot: 'mass' })) : faces;
@@ -431,7 +440,10 @@ export function houseFaces(
 /** Built and void cell counts, gross floor area and court area in m², and the tallest storey count. */
 export function houseFigures(space: CellSpace, house: HouseOccupancy) {
 	const ids = space.cells.map(({ id }) => id);
-	if (ids.length !== house.cellIds.length || ids.some((id, i) => id !== house.cellIds[i]))
+	if (
+		ids.length !== house.cellIds.length ||
+		ids.some((id, cellIndex) => id !== house.cellIds[cellIndex])
+	)
 		throw new RangeError('House occupancy belongs to another cell space');
 	const area = new Map(space.cells.map((cell) => [cell.id, cellAreaM2(cell)]));
 	const built = house.cells.filter(({ toStorey, fromStorey }) => toStorey > fromStorey);

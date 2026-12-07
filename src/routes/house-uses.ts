@@ -1,4 +1,4 @@
-import type { StoreyProgram } from '../lib/domain/massing';
+import type { StoreyProgram } from '../lib/domain/cell-space';
 import { houseUseColors } from '../lib/scene/house-projection';
 
 export const houseUseLabels = {

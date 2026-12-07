@@ -9,6 +9,16 @@ import {
 	houseRoles,
 	houseStructures,
 	createHouseBuildContext,
+	createHouseDocument,
+	createEditedHouse,
+	createSceneDocument,
+	createEditedScene,
+	createTypologyPart,
+	listHouseVariants,
+	listStyles,
+	listTypologies,
+	validateHouse,
+	validateScene,
 	partKinds,
 	portSides,
 	skipReasons,
@@ -27,6 +37,7 @@ import {
 	type PartSpec,
 	type PartTarget,
 	type SceneDocument,
+	type SceneEdit,
 	type TypologyPartOptions
 } from './index';
 
@@ -297,16 +308,9 @@ test('a document stores only user parts and counts every part ever added per typ
 	expect(JSON.parse(JSON.stringify(courtyardDocument))).toEqual(courtyardDocument);
 });
 
-// World functions of HE4 (house-engine.md "World functions"). HE4 replaces these declarations
-// with imports from './index' and turns each `test.todo` into `test`.
-declare const createHouseDocument: HouseFunctions['createHouseDocument'];
-declare const createEditedHouse: HouseFunctions['createEditedHouse'];
-declare const createSceneDocument: HouseFunctions['createSceneDocument'];
-declare const createEditedScene: HouseFunctions['createEditedScene'];
-declare const listHouseVariants: HouseFunctions['listHouseVariants'];
+// The build examples activate when the engine exports these functions.
 declare const buildHouse: HouseFunctions['buildHouse'];
 declare const readHouse: HouseFunctions['readHouse'];
-declare const validateHouse: HouseFunctions['validateHouse'];
 
 const memphisCourtyardSettings: HouseSettings = {
 	typology: 'courtyard',
@@ -376,7 +380,7 @@ test.todo('HE4: switching style or typology and back restores the document and t
 	}
 });
 
-test.todo('HE4: part ids are minted per type and never reused', () => {
+test('HE4: part ids are minted per type and never reused', () => {
 	const courtyardDocument = readFirstHouseDocument(
 		createSceneWithHouse(memphisCourtyardSettings, [wingLoggia, wingLoggia])
 	);
@@ -392,7 +396,7 @@ test.todo('HE4: part ids are minted per type and never reused', () => {
 	expect(withThirdLoggia.addedPartCountsByType).toEqual({ loggia: 3 });
 });
 
-test.todo('HE4: house ids are minted per scene; adopting a taken id mints the next', () => {
+test('HE4: house ids are minted per scene; adopting a taken id mints the next', () => {
 	const twoHouseScene = createEditedScene(createSceneWithHouse({}), { action: 'add-house' });
 	const afterDeletion = createEditedScene(twoHouseScene, {
 		action: 'delete-house',
@@ -407,7 +411,7 @@ test.todo('HE4: house ids are minted per scene; adopting a taken id mints the ne
 	expect(afterAdoption.highestHouseNumber).toBe(4);
 });
 
-test.todo('HE4: adopting a free house-3 raises the counter, so later ids follow it', () => {
+test('HE4: adopting a free house-3 raises the counter, so later ids follow it', () => {
 	const thirdHouseDocument = createHouseDocument({ id: 'house-3', seed: 11 });
 	const adoptingScene = createEditedScene(createSceneDocument({ seed: 7 }), {
 		action: 'add-house',
@@ -429,7 +433,7 @@ test.todo('HE4: adopting a free house-3 raises the counter, so later ids follow 
 	expect(refilledScene.highestHouseNumber).toBe(5);
 });
 
-test.todo('HE4: world owns the scene seed, house id and house seed defaults', () => {
+test('HE4: world owns the scene seed, house id and house seed defaults', () => {
 	expect(createSceneDocument()).toEqual({
 		version: 'scene/1',
 		seed: 1,
@@ -451,7 +455,7 @@ test.todo('HE4: world owns the scene seed, house id and house seed defaults', ()
 	);
 });
 
-test.todo('HE4: variants are detached documents with the next variations', () => {
+test('HE4: variants are detached documents with the next variations', () => {
 	const courtyardDocument = createEditedHouse(
 		readFirstHouseDocument(createSceneWithHouse(memphisCourtyardSettings, [wingLoggia])),
 		{ action: 'reroll' }
@@ -475,27 +479,231 @@ test.todo('HE4: variants are detached documents with the next variations', () =>
 	}
 });
 
-test.todo(
-	'HE4: edits fail with TypeError for bad shapes and RangeError for bad ids or counts',
-	() => {
-		const courtyardScene = createSceneWithHouse(memphisCourtyardSettings, [wingLoggia]);
-		const courtyardDocument = readFirstHouseDocument(courtyardScene);
-		const decodedCrossKindEdit = JSON.parse(
-			'{"action":"set-part","kind":"cut","partId":"loggia-1","settings":{"stories":3}}'
-		) as HouseEdit;
-		expect(() => createEditedHouse(courtyardDocument, decodedCrossKindEdit)).toThrow(TypeError);
+test('HE4: edits fail with TypeError for bad shapes and RangeError for bad ids or counts', () => {
+	const courtyardScene = createSceneWithHouse(memphisCourtyardSettings, [wingLoggia]);
+	const courtyardDocument = readFirstHouseDocument(courtyardScene);
+	const decodedCrossKindEdit = JSON.parse(
+		'{"action":"set-part","kind":"cut","partId":"loggia-1","settings":{"stories":3}}'
+	) as HouseEdit;
+	expect(() => createEditedHouse(courtyardDocument, decodedCrossKindEdit)).toThrow(TypeError);
+	expect(() =>
+		createEditedHouse(courtyardDocument, { action: 'delete-part', partId: 'loggia-9' })
+	).toThrow(RangeError);
+	expect(() =>
+		createEditedScene(courtyardScene, { action: 'delete-house', houseId: 'house-9' })
+	).toThrow(RangeError);
+	expect(() => listHouseVariants(courtyardDocument, 0)).toThrow(RangeError);
+	expect(() => listHouseVariants(courtyardDocument, -2)).toThrow(RangeError);
+	expect(() => validateHouse({ ...courtyardDocument, id: 'home-1' })).toThrow(RangeError);
+	expect(() => validateHouse({ ...courtyardDocument, parts: 'loggia-1' })).toThrow(TypeError);
+});
+
+test('default house inputs and template switches preserve existing settings and parts', () => {
+	const defaultHouse = createHouseDocument();
+	expect(defaultHouse).toMatchObject({
+		typology: 'courtyard',
+		style: 'neutral',
+		structure: 'stack',
+		site: { kind: 'polygon' },
+		inputs: { width: 12, height: 15, complexity: 0.5 },
+		slots: {},
+		parts: [],
+		addedPartCountsByType: {}
+	});
+	const courtyardHouse = createEditedHouse(defaultHouse, { action: 'add-part', part: wingLoggia });
+	const towerHouse = createEditedHouse(courtyardHouse, {
+		action: 'set',
+		settings: { typology: 'tower', style: 'organic' }
+	});
+	expect(towerHouse).toEqual({ ...courtyardHouse, typology: 'tower', style: 'organic' });
+	expect(
+		createEditedHouse(towerHouse, {
+			action: 'set',
+			settings: { typology: 'courtyard', style: 'neutral' }
+		})
+	).toEqual(courtyardHouse);
+});
+
+test('scene validation rejects duplicate ids and stale counters and detaches nested house data', () => {
+	const sourceScene = createEditedScene(createSceneDocument(), {
+		action: 'add-house',
+		source: { site: { kind: 'polygon', at: [3, 5] }, slots: { wall: { color: 'chalk' } } }
+	});
+	const sourceHouse = readFirstHouseDocument(sourceScene);
+	const validatedScene = validateScene(sourceScene);
+	const validatedHouse = readFirstHouseDocument(validatedScene);
+	expect(validatedScene).toEqual(sourceScene);
+	expect(validatedHouse.site).not.toBe(sourceHouse.site);
+	expect(validatedHouse.slots.wall).not.toBe(sourceHouse.slots.wall);
+	expect(() => validateScene({ ...sourceScene, houses: [sourceHouse, sourceHouse] })).toThrow(
+		RangeError
+	);
+	expect(() => validateScene({ ...sourceScene, highestHouseNumber: 0 })).toThrow(RangeError);
+	expect(() => validateScene({ ...sourceScene, highestHouseNumber: 1.5 })).toThrow(RangeError);
+	expect(() => validateScene({ ...sourceScene, seed: Infinity })).toThrow(RangeError);
+	expect(() => validateScene({ ...sourceScene, houses: {} })).toThrow(TypeError);
+	expect(() => validateScene({ ...sourceScene, version: 'scene/2' })).toThrow(TypeError);
+});
+
+test('house validation checks identity, numeric inputs, part options and counters', () => {
+	const sourceHouse = createEditedHouse(createHouseDocument(), {
+		action: 'add-part',
+		part: wingLoggia
+	});
+	const [loggiaPart] = sourceHouse.parts;
+	expect(() => validateHouse({ ...sourceHouse, id: 'house-01' })).toThrow(RangeError);
+	expect(() => validateHouse({ ...sourceHouse, variation: -1 })).toThrow(RangeError);
+	expect(() =>
+		validateHouse({ ...sourceHouse, inputs: { ...sourceHouse.inputs, width: 0 } })
+	).toThrow(RangeError);
+	expect(() =>
+		validateHouse({ ...sourceHouse, inputs: { ...sourceHouse.inputs, height: NaN } })
+	).toThrow(RangeError);
+	expect(() =>
+		validateHouse({ ...sourceHouse, inputs: { ...sourceHouse.inputs, complexity: 1.01 } })
+	).toThrow(RangeError);
+	expect(() => validateHouse({ ...sourceHouse, typology: 'castle' })).toThrow(TypeError);
+	expect(() =>
+		validateHouse({ ...sourceHouse, site: { kind: 'polygon', at: [1, 'north'] } })
+	).toThrow(TypeError);
+	expect(() => validateHouse({ ...sourceHouse, parts: [{ ...loggiaPart, id: 'arch-1' }] })).toThrow(
+		RangeError
+	);
+	expect(() => validateHouse({ ...sourceHouse, parts: [loggiaPart, loggiaPart] })).toThrow(
+		RangeError
+	);
+	expect(() => validateHouse({ ...sourceHouse, addedPartCountsByType: { loggia: 0 } })).toThrow(
+		RangeError
+	);
+	expect(() =>
+		validateHouse({ ...sourceHouse, parts: [{ ...loggiaPart, options: { type: 'turn' } }] })
+	).toThrow(TypeError);
+	expect(() => listHouseVariants(sourceHouse, '1' as unknown as number)).toThrow(TypeError);
+	expect(() => listHouseVariants(sourceHouse, Infinity)).toThrow(RangeError);
+	expect(() => listHouseVariants(sourceHouse, 1.5)).toThrow(RangeError);
+});
+
+test('set-part preserves identity, role and counters and detaches through targets', () => {
+	const firstHouse = createEditedHouse(createHouseDocument(), {
+		action: 'add-part',
+		part: { kind: 'mass', options: { type: 'box', role: 'annex', stories: 1 } }
+	});
+	const throughTargets = ['core-1'] as const;
+	const editedHouse = createEditedHouse(firstHouse, {
+		action: 'set-part',
+		kind: 'mass',
+		partId: 'box-1',
+		settings: { stories: 2, through: throughTargets }
+	});
+	expect(firstHouse.parts[0]).toEqual({
+		id: 'box-1',
+		kind: 'mass',
+		options: { type: 'box', role: 'annex', stories: 1 }
+	});
+	expect(editedHouse.parts[0]).toEqual({
+		id: 'box-1',
+		kind: 'mass',
+		options: { type: 'box', role: 'annex', stories: 2, through: ['core-1'] }
+	});
+	expect(editedHouse.parts[0]?.options).not.toBe(firstHouse.parts[0]?.options);
+	expect(
+		Object.is(
+			editedHouse.parts[0]?.kind === 'mass' && editedHouse.parts[0].options.through,
+			throughTargets
+		)
+	).toBe(false);
+	expect(editedHouse.addedPartCountsByType).toEqual({ box: 1 });
+	for (const settings of [{ type: 'box' }, { role: 'annex' }, { from: 'core-1.top' }]) {
 		expect(() =>
-			createEditedHouse(courtyardDocument, { action: 'delete-part', partId: 'loggia-9' })
-		).toThrow(RangeError);
-		expect(() =>
-			createEditedScene(courtyardScene, { action: 'delete-house', houseId: 'house-9' })
-		).toThrow(RangeError);
-		expect(() => listHouseVariants(courtyardDocument, 0)).toThrow(RangeError);
-		expect(() => listHouseVariants(courtyardDocument, -2)).toThrow(RangeError);
-		expect(() => validateHouse({ ...courtyardDocument, id: 'home-1' })).toThrow(RangeError);
-		expect(() => validateHouse({ ...courtyardDocument, parts: 'loggia-1' })).toThrow(TypeError);
+			createEditedHouse(firstHouse, {
+				action: 'set-part',
+				kind: 'mass',
+				partId: 'box-1',
+				settings
+			} as unknown as HouseEdit)
+		).toThrow(TypeError);
 	}
-);
+	expect(() =>
+		createEditedHouse(firstHouse, {
+			action: 'set-part',
+			kind: 'mass',
+			partId: 'box-0',
+			settings: {}
+		})
+	).toThrow(RangeError);
+});
+
+test('adoption into a scene preserves seeds on a collision or when filling a free lower id', () => {
+	const adoptedSource = createHouseDocument({ id: 'house-2', seed: 33 });
+	const originalScene = createEditedScene(createSceneDocument({ seed: 17 }), {
+		action: 'add-house',
+		source: createHouseDocument({ id: 'house-7', seed: 22 })
+	});
+	const adoptedScene = createEditedScene(originalScene, {
+		action: 'add-house',
+		source: adoptedSource
+	});
+	expect(adoptedScene.highestHouseNumber).toBe(7);
+	expect(adoptedScene.houses[1]).toEqual(adoptedSource);
+	expect(adoptedScene.houses[1]?.inputs).not.toBe(adoptedSource.inputs);
+	const collisionScene = createEditedScene(adoptedScene, {
+		action: 'add-house',
+		source: adoptedSource
+	});
+	expect(collisionScene.highestHouseNumber).toBe(8);
+	expect(collisionScene.houses[2]).toEqual({ ...adoptedSource, id: 'house-8' });
+	const newScene = createEditedScene(collisionScene, {
+		action: 'add-house',
+		source: { style: 'memphis' }
+	});
+	expect(newScene.houses[3]).toMatchObject({
+		id: 'house-9',
+		style: 'memphis',
+		seed: Random.create({ seed: 17 }).derive('house/house-9').seed
+	});
+	expect(() =>
+		createEditedScene(originalScene, {
+			action: 'add-house',
+			source: { version: undefined }
+		} as unknown as SceneEdit)
+	).toThrow(TypeError);
+});
+
+test('typology parts keep lazy numbers and detach target lists', () => {
+	let drawCount = 0;
+	const readWidth = () => {
+		drawCount += 1;
+		return 4;
+	};
+	const throughTargets = ['base-1'] as const;
+	const typologyPart = createTypologyPart('mass', {
+		type: 'box',
+		role: 'core',
+		through: throughTargets,
+		width: readWidth
+	});
+	expect(typologyPart).toEqual({
+		kind: 'mass',
+		options: { type: 'box', role: 'core', through: ['base-1'], width: readWidth }
+	});
+	expect(drawCount).toBe(0);
+	expect(
+		Object.is(typologyPart.kind === 'mass' && typologyPart.options.through, throughTargets)
+	).toBe(false);
+	expect(() =>
+		createTypologyPart('cut', {
+			type: 'loggia',
+			stories: readWidth
+		} as unknown as TypologyPartOptions<'cut'>)
+	).toThrow(TypeError);
+});
+
+test('typology and style lists use contract order and are detached', () => {
+	expect(listTypologies()).toEqual(['courtyard', 'row', 'tower', 'hall']);
+	expect(listStyles()).toEqual(['neutral', 'memphis', 'archigram', 'organic']);
+	expect(listTypologies()).not.toBe(typologyIds);
+	expect(listStyles()).not.toBe(styleIds);
+});
 
 test('HE2/HE4: domain/house-dress keys its rows by the style and role names of world/house', () => {
 	expect(houseDressStyleIds).toEqual([...styleIds]);

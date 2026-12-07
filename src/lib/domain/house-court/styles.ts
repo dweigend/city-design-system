@@ -3,11 +3,11 @@ import { createCatalog } from '../../core/catalog';
 import type { HouseOccupancyTendencies } from '../massing';
 import {
 	houseDressStyles,
-	type RoofKind,
-	type OpeningKind,
+	type RoofShape,
+	type OpeningShape,
 	type HouseDressDefaults
 } from '../house-dress';
-export type { RoofKind, OpeningKind };
+export type { RoofShape, OpeningShape };
 
 /** A court run's fill, including its legacy merged envelope and inset block. */
 export type FillKind = 'envelope' | 'block' | 'round' | 'chamfer' | 'pod' | 'capsule';
@@ -22,15 +22,15 @@ type FillArrangement = Readonly<{
 /** A style is a parameter set of the one house rule (FORM-10): occupancy tendencies, how a cell
  * is filled, roofs, openings, which part kinds appear, and the role slots its parts carry. Lists
  * are drawn from per cell with a keyed seed. `large` is the row's tendency for one building over a
- * large unit (hall, market, station shed, court block): its fill and roof kinds and whether it
+ * large unit (hall, market, station shed, court block): its fill types and roof shapes and whether it
  * keeps a court. Any record of this shape is a valid style. */
 export type HouseStyle = Pick<HouseDressDefaults, 'roof' | 'opening' | 'slots'> &
 	Readonly<{
 		id: string;
 		occupancy: HouseOccupancyTendencies;
-		fill: Omit<HouseDressDefaults['fill'], 'kinds'> &
+		fill: Omit<HouseDressDefaults['fill'], 'types'> &
 			FillArrangement &
-			Readonly<{ kinds: readonly FillKind[] }>;
+			Readonly<{ types: readonly FillKind[] }>;
 		parts: Readonly<{
 			rims: boolean;
 			accent: boolean;
@@ -45,7 +45,7 @@ export type HouseStyle = Pick<HouseDressDefaults, 'roof' | 'opening' | 'slots'> 
 		}>;
 		large: Readonly<{
 			fill: readonly FillKind[];
-			roof: readonly RoofKind[];
+			roof: readonly RoofShape[];
 			court: boolean;
 		}>;
 	}>;
@@ -60,7 +60,7 @@ const unarrangedFill: FillArrangement = {
 
 function createCourtFill(
 	{ insetM, roundShareRatio }: HouseDressDefaults['fill'],
-	kinds: readonly FillKind[],
+	types: readonly FillKind[],
 	arrangement: Partial<FillArrangement> = {}
 ): HouseStyle['fill'] {
 	return Object.freeze({
@@ -68,7 +68,7 @@ function createCourtFill(
 		roundShareRatio,
 		...unarrangedFill,
 		...arrangement,
-		kinds: Object.freeze([...kinds])
+		types: Object.freeze([...types])
 	});
 }
 
@@ -150,7 +150,7 @@ const styleRows = [
 		},
 		fill: createCourtFill(
 			memphis.fill,
-			memphis.fill.kinds.map((kind) => (kind === 'box' ? 'block' : kind)),
+			memphis.fill.types.map((kind) => (kind === 'box' ? 'block' : kind)),
 			{
 				stackShareRatio: houseCourtDefaults.memphisStackShareRatio,
 				stackInsetM: houseCourtDefaults.memphisStackInsetM
@@ -172,7 +172,7 @@ const styleRows = [
 			jitterShareRatio: houseCourtDefaults.archigramJitterShareRatio,
 			groundOpenRatio: houseCourtDefaults.archigramGroundOpenRatio
 		},
-		fill: createCourtFill(archigram.fill, archigram.fill.kinds, {
+		fill: createCourtFill(archigram.fill, archigram.fill.types, {
 			capsuleShareRatio: houseCourtDefaults.archigramCapsuleShareRatio,
 			capsuleGapM: houseCourtDefaults.archigramCapsuleGapM
 		}),
@@ -196,7 +196,7 @@ const styleRows = [
 			courtStepComplexityRatio: /* Exact arithmetic: court stepping starts at zero complexity. */ 0,
 			jitterShareRatio: houseCourtDefaults.organicJitterShareRatio
 		},
-		fill: createCourtFill(organic.fill, organic.fill.kinds),
+		fill: createCourtFill(organic.fill, organic.fill.types),
 		roof: organic.roof,
 		opening: organic.opening,
 		parts: createCourtParts(organic.parts),

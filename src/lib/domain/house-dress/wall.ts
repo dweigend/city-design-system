@@ -21,20 +21,20 @@ export type WallExposure = Readonly<{
 }>;
 
 /** A side of a counterclockwise quad: endpoints, length, direction and outward unit normal. */
-export function readWallFrame(quad: readonly Vec2[], i: number): WallFrame {
-	const a = quad[i];
-	const b = quad[(i + 1) % quad.length];
-	const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-	const length = Math.hypot(dx, dy);
+export function readWallFrame(quad: readonly Vec2[], edgeIndex: number): WallFrame {
+	const start = quad[edgeIndex];
+	const end = quad[(edgeIndex + 1) % quad.length];
+	const [deltaEast, deltaNorth] = [end[0] - start[0], end[1] - start[1]];
+	const length = Math.hypot(deltaEast, deltaNorth);
 	return {
-		a,
-		b,
+		a: start,
+		b: end,
 		length,
-		rotation: Math.atan2(dy, dx),
-		normal: [dy / length, -dx / length] as Vec2,
-		at: (t: number, out: number): Vec2 => [
-			a[0] + dx * t + (dy / length) * out,
-			a[1] + dy * t - (dx / length) * out
+		rotation: Math.atan2(deltaNorth, deltaEast),
+		normal: [deltaNorth / length, -deltaEast / length] as Vec2,
+		at: (fraction: number, offsetM: number): Vec2 => [
+			start[0] + deltaEast * fraction + (deltaNorth / length) * offsetM,
+			start[1] + deltaNorth * fraction - (deltaEast / length) * offsetM
 		]
 	};
 }

@@ -41,9 +41,7 @@ export {
 	/** Whether a cell side opens onto a shared court beyond the parcel. */
 	hasCourtAccess,
 	/** Reads the first entrance path's cell and its frontage side index, if present. */
-	readEntranceSide,
-	/** Construction phase and use assigned to an addressed storey. */
-	type StoreyProgram
+	readEntranceSide
 } from '../cell-space';
 
 export {

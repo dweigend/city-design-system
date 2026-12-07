@@ -39,11 +39,13 @@ export function validateMeshTriangles(shape: MeshShape | undefined) {
 		positions[index * coordinateStride + 1],
 		positions[index * coordinateStride + 2]
 	];
-	for (let i = 0; i < indices.length; i += coordinateStride) {
-		const a = vertex(indices[i]);
-		const b = vertex(indices[i + 1]);
-		const c = vertex(indices[i + 2]);
-		const twiceArea = length(crossProduct(displacement(a, b), displacement(a, c)));
+	for (let indexOffset = 0; indexOffset < indices.length; indexOffset += coordinateStride) {
+		const firstVertex = vertex(indices[indexOffset]);
+		const secondVertex = vertex(indices[indexOffset + 1]);
+		const thirdVertex = vertex(indices[indexOffset + 2]);
+		const twiceArea = length(
+			crossProduct(displacement(firstVertex, secondVertex), displacement(firstVertex, thirdVertex))
+		);
 		if (!Number.isFinite(twiceArea) || twiceArea <= zeroArea)
 			throw new RangeError('Shell dimensions collapse at the supplied coordinates');
 	}

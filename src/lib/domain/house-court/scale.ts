@@ -20,7 +20,7 @@ function draw<T>(random: Random, key: string, list: readonly T[], count: number)
 	const stream = random.derive(key);
 	const keyed = unique.map((item) => ({ item, rank: stream.number() }));
 	return keyed
-		.sort((a, b) => a.rank - b.rank)
+		.sort((first, second) => first.rank - second.rank)
 		.slice(0, Math.max(1, count))
 		.map(({ item }) => item);
 }
@@ -42,8 +42,8 @@ export function readHouseStyle(
 	if (scale === 'large')
 		return {
 			...style,
-			fill: { ...style.fill, kinds: style.large.fill },
-			roof: { ...style.roof, kinds: style.large.roof },
+			fill: { ...style.fill, types: style.large.fill },
+			roof: { ...style.roof, shapes: style.large.roof },
 			slots: {
 				...style.slots,
 				roof: draw(
@@ -55,32 +55,32 @@ export function readHouseStyle(
 			}
 		};
 	const colours = Math.ceil(space.cells.length / cellsPerColour);
-	const fill = style.fill.kinds.includes('envelope')
-		? style.fill.kinds
+	const fill = style.fill.types.includes('envelope')
+		? style.fill.types
 		: draw(
 				random,
 				'fill',
-				style.fill.kinds,
+				style.fill.types,
 				/* Exact arithmetic: one fill kind for a calm house. */ 1
 			);
 	return {
 		...style,
-		fill: { ...style.fill, kinds: fill },
+		fill: { ...style.fill, types: fill },
 		roof: {
 			...style.roof,
-			kinds: draw(
+			shapes: draw(
 				random,
 				'roof',
-				style.roof.kinds,
+				style.roof.shapes,
 				/* Exact arithmetic: one roof kind for a calm house. */ 1
 			)
 		},
 		opening: {
 			...style.opening,
-			kinds: draw(
+			shapes: draw(
 				random,
 				'opening',
-				style.opening.kinds,
+				style.opening.shapes,
 				/* Exact arithmetic: one opening kind for a calm house. */ 1
 			)
 		},

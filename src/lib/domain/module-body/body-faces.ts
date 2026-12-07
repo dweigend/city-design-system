@@ -145,10 +145,13 @@ export function readLoftFaces(
 	});
 }
 
-/** Reads a physical attachment's world-space loops under their existing face keys. */
+/** Reads a physical attachment's world-space loops under their existing face keys.
+ * Throws RangeError unless there is one key per loop. */
 export function readAttachmentFaces(
 	{ body, facesM, faceKeys }: SinkSolid & Readonly<{ faceKeys: readonly string[] }>,
 	role: AttachmentRole
 ): BodyFace<AttachmentRole>[] {
+	if (faceKeys.length !== facesM.length)
+		throw new RangeError('Expected one key per attachment face');
 	return facesM.map((outerM, index) => attachmentFace(body, faceKeys[index], role, outerM));
 }

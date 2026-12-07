@@ -66,7 +66,7 @@ export {
 	/** Style names in menu order. */
 	type HouseStyleName,
 	/** Figure of an opening in a wall. */
-	type OpeningKind,
+	type OpeningShape,
 	/** Solid set on top of a run, inside the storey above it in the same cell. */
-	type RoofKind
+	type RoofShape
 } from './styles';

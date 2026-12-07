@@ -36,20 +36,24 @@ const topSides = /* Exact arithmetic: left and right top edges of each ribbon se
 const { facadeBandDepthM: bandDepthM, shellClipGrowthM: clipGrowthM } = defaults;
 
 function validateFrontage(grips: readonly ShellGrip[]) {
-	const points = grips.map(({ position: [x, y] }): Vec2 => [x, y]);
-	const bays = points.slice(1).map(([x, y], i) => {
-		const [a, b] = points[i];
-		const span = spanM([a, b, planZ], [x, y, planZ]);
-		const normal = unitVector([y - b, a - x, planZ]);
+	const points = grips.map(({ position: [east, north] }): Vec2 => [east, north]);
+	const bays = points.slice(1).map(([endEast, endNorth], bayIndex) => {
+		const [startEast, startNorth] = points[bayIndex];
+		const span = spanM([startEast, startNorth, planZ], [endEast, endNorth, planZ]);
+		const normal = unitVector([endNorth - startNorth, startEast - endEast, planZ]);
 		return { span, normal };
 	});
-	for (const [i, a] of points.slice(0, -1).entries()) {
-		const b = points[i + 1];
-		const next = points[i + nextBay];
-		if (next && (isSegmentIntersection(a, b, next, next) || isSegmentIntersection(b, next, a, a)))
+	for (const [bayIndex, start] of points.slice(0, -1).entries()) {
+		const end = points[bayIndex + 1];
+		const next = points[bayIndex + nextBay];
+		if (
+			next &&
+			(isSegmentIntersection(start, end, next, next) ||
+				isSegmentIntersection(end, next, start, start))
+		)
 			throw new RangeError('Frontage must not retrace a bay');
-		for (let j = i + nextBay; j < bays.length; j++) {
-			if (isSegmentIntersection(a, b, points[j], points[j + 1]))
+		for (let otherBayIndex = bayIndex + nextBay; otherBayIndex < bays.length; otherBayIndex++) {
+			if (isSegmentIntersection(start, end, points[otherBayIndex], points[otherBayIndex + 1]))
 				throw new RangeError('Frontage bays must not intersect');
 		}
 	}
@@ -78,15 +82,15 @@ function appendValidatedRibbon(
 	const built = mesh();
 	built.ribbon(points, widthM, thicknessM);
 	const shape = validateMeshTriangles(built.shape());
-	for (let i = 0; i < points.length - 1; i++) {
-		const dx = points[i + 1][0] - points[i][0];
-		const dy = points[i + 1][1] - points[i][1];
+	for (let bayIndex = 0; bayIndex < points.length - 1; bayIndex++) {
+		const deltaEast = points[bayIndex + 1][0] - points[bayIndex][0];
+		const deltaNorth = points[bayIndex + 1][1] - points[bayIndex][1];
 		for (const side of topSides) {
-			const a = (i * ringVertices + side) * xyzStride;
-			const b = ((i + 1) * ringVertices + side) * xyzStride;
+			const startOffset = (bayIndex * ringVertices + side) * xyzStride;
+			const endOffset = ((bayIndex + 1) * ringVertices + side) * xyzStride;
 			if (
-				(shape.positions[b] - shape.positions[a]) * dx +
-					(shape.positions[b + 1] - shape.positions[a + 1]) * dy <=
+				(shape.positions[endOffset] - shape.positions[startOffset]) * deltaEast +
+					(shape.positions[endOffset + 1] - shape.positions[startOffset + 1]) * deltaNorth <=
 				0
 			)
 				throw new RangeError('Shell frontage turns too tightly for its profile width');
@@ -97,11 +101,15 @@ function appendValidatedRibbon(
 
 function cuffPaths(grips: readonly ShellGrip[], bays: readonly { span: number }[]) {
 	const fractions = bays.map(({ span }) => clipFraction(span));
-	return grips.map(({ position }, i): readonly Vec3[] => {
+	return grips.map(({ position }, gripIndex): readonly Vec3[] => {
 		const before =
-			i > 0 ? interpolation(grips[i - 1].position, position, 1 - fractions[i - 1]) : undefined;
+			gripIndex > 0
+				? interpolation(grips[gripIndex - 1].position, position, 1 - fractions[gripIndex - 1])
+				: undefined;
 		const after =
-			i < bays.length ? interpolation(position, grips[i + 1].position, fractions[i]) : undefined;
+			gripIndex < bays.length
+				? interpolation(position, grips[gripIndex + 1].position, fractions[gripIndex])
+				: undefined;
 		return [...(before ? [before] : []), position, ...(after ? [after] : [])];
 	});
 }
@@ -113,9 +121,9 @@ function createAnchors(
 	atHeight: (point: Vec3, course: number, thickness: number) => Vec3
 ) {
 	const anchors: Anchor[] = [];
-	for (const [i, { normal }] of bays.entries()) {
-		const from = grips[i];
-		const to = grips[i + 1];
+	for (const [bayIndex, { normal }] of bays.entries()) {
+		const from = grips[bayIndex];
+		const to = grips[bayIndex + 1];
 		for (let course = firstCourse; course < bandCount; course++) {
 			for (const grip of [from, to]) {
 				anchors.push({
@@ -146,10 +154,10 @@ export function createBandShell({
 	const cuffs = cuffPaths(grips, bays);
 	const clipWidthM = bandDepthM + clipGrowthM;
 	const clipHeightM = bandHeightM + clipGrowthM;
-	const atHeight = ([x, y, z]: Vec3, course: number, thickness: number): Vec3 => [
-		x,
-		y,
-		z + course * pitchM + thickness / 2
+	const atHeight = ([east, north, elevationM]: Vec3, course: number, thickness: number): Vec3 => [
+		east,
+		north,
+		elevationM + course * pitchM + thickness / 2
 	];
 	for (let course = firstCourse; course < bandCount; course++) {
 		appendValidatedRibbon(

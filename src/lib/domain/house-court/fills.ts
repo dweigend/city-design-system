@@ -12,7 +12,7 @@ import {
 	measureInsetDistance,
 	type DressFaces as Faces
 } from '../house-dress';
-import type { FillKind, RoofKind } from './styles';
+import type { FillKind, RoofShape } from './styles';
 
 /** One closed solid inside one cell: its plan outline, its gap to the cell sides, its storey
  * range, whether its walls are flat between corners, and its role slot. */
@@ -26,7 +26,7 @@ export type CellSolid = Readonly<{
 	flat: boolean;
 	faces: Faces;
 	key: string;
-	roofKind?: RoofKind;
+	roofKind?: RoofShape;
 }>;
 
 /** Picks one entry of a nonempty list with a keyed draw. */
@@ -143,7 +143,7 @@ function stacked(ctx: Context, cell: FineCell, house: HouseCell, kind: FillKind)
 		`${cell.id}/body/0`
 	);
 	if (split === house.toStorey) return [lower];
-	const upperKind = fill.kinds[(fill.kinds.indexOf(kind) + 1) % fill.kinds.length];
+	const upperKind = fill.types[(fill.types.indexOf(kind) + 1) % fill.types.length];
 	const upper = solid(
 		ctx,
 		cell,
@@ -198,7 +198,7 @@ function envelopeTop(ctx: Context, cell: FineCell, house: HouseCell): CellSolid 
 
 function roof(ctx: Context, top: CellSolid): CellSolid[] {
 	const { roof: rule, slots } = ctx.style;
-	const kind: RoofKind = pick(ctx.random, `${top.cell.id}/roof`, rule.kinds);
+	const kind: RoofShape = pick(ctx.random, `${top.cell.id}/roof`, rule.shapes);
 	if (kind === 'flat' || top.toStorey >= ctx.space.storeyCount) return [];
 	const slot = slots.roof.length
 		? pick(ctx.random, `${top.cell.id}/roof/slot`, slots.roof)
@@ -233,7 +233,7 @@ export function cellSolids(ctx: Context): CellSolid[] {
 	return ctx.space.cells.flatMap((cell) => {
 		const house = ctx.occupancy.get(cell.id);
 		if (!house || house.toStorey <= house.fromStorey) return [];
-		const kind = pick(ctx.random, `${cell.id}/fill`, ctx.style.fill.kinds);
+		const kind = pick(ctx.random, `${cell.id}/fill`, ctx.style.fill.types);
 		if (kind === 'envelope') return roof(ctx, envelopeTop(ctx, cell, house));
 		if (kind === 'capsule' && !house.program?.length) return capsules(ctx, cell, house);
 		const bodies = house.program?.length

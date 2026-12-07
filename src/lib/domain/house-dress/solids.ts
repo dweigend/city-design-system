@@ -7,24 +7,37 @@ export type DressFaces = Vec3[][];
 function signedVolume(faces: DressFaces): number {
 	let volume = 0;
 	for (const face of faces)
-		for (let k = 1; k + 1 < face.length; k += 1) {
-			const [a, b, c] = [face[0], face[k], face[k + 1]];
+		for (let cornerIndex = 1; cornerIndex + 1 < face.length; cornerIndex += 1) {
+			const [firstVertex, secondVertex, thirdVertex] = [
+				face[0],
+				face[cornerIndex],
+				face[cornerIndex + 1]
+			];
 			volume +=
-				a[0] * (b[1] * c[2] - b[2] * c[1]) -
-				a[1] * (b[0] * c[2] - b[2] * c[0]) +
-				a[2] * (b[0] * c[1] - b[1] * c[0]);
+				firstVertex[0] * (secondVertex[1] * thirdVertex[2] - secondVertex[2] * thirdVertex[1]) -
+				firstVertex[1] * (secondVertex[0] * thirdVertex[2] - secondVertex[2] * thirdVertex[0]) +
+				firstVertex[2] * (secondVertex[0] * thirdVertex[1] - secondVertex[1] * thirdVertex[0]);
 		}
 	return volume;
 }
 
 /** Sweeps a planar outline by an offset into a closed solid wound outward. */
 function sweep(outline: readonly Vec3[], offset: Vec3): DressFaces {
-	const far = outline.map((p): Vec3 => [p[0] + offset[0], p[1] + offset[1], p[2] + offset[2]]);
-	const n = outline.length;
+	const far = outline.map((point): Vec3 => [
+		point[0] + offset[0],
+		point[1] + offset[1],
+		point[2] + offset[2]
+	]);
+	const vertexCount = outline.length;
 	const faces: DressFaces = [
 		[...outline].reverse(),
 		far,
-		...outline.map((_, i) => [outline[i], outline[(i + 1) % n], far[(i + 1) % n], far[i]])
+		...outline.map((_, vertexIndex) => [
+			outline[vertexIndex],
+			outline[(vertexIndex + 1) % vertexCount],
+			far[(vertexIndex + 1) % vertexCount],
+			far[vertexIndex]
+		])
 	];
 	return signedVolume(faces) < 0 ? faces.map((face) => [...face].reverse()) : faces;
 }
@@ -52,30 +65,34 @@ export function sweepWallFigure(
 	);
 }
 
-/** A square bar of side `thickness` from a to b. */
-export function buildSquareBar(a: Vec3, b: Vec3, thickness: number): DressFaces {
-	const axis: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+/** A square bar of side `thickness` between two endpoints. */
+export function buildSquareBar(start: Vec3, end: Vec3, thickness: number): DressFaces {
+	const axis: Vec3 = [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
 	const length = Math.hypot(...axis);
 	const axisDirection: Vec3 = [axis[0] / length, axis[1] / length, axis[2] / length];
 	const helper: Vec3 =
 		Math.abs(axisDirection[2]) < 1 / 2
 			? /* Exact arithmetic: positive Z axis. */ [0, 0, 1]
 			: /* Exact arithmetic: positive X axis. */ [1, 0, 0];
-	const cross = (p: Vec3, q: Vec3): Vec3 => [
-		p[1] * q[2] - p[2] * q[1],
-		p[2] * q[0] - p[0] * q[2],
-		p[0] * q[1] - p[1] * q[0]
+	const cross = (vector: Vec3, other: Vec3): Vec3 => [
+		vector[1] * other[2] - vector[2] * other[1],
+		vector[2] * other[0] - vector[0] * other[2],
+		vector[0] * other[1] - vector[1] * other[0]
 	];
-	const raw = cross(helper, axisDirection);
-	const size = Math.hypot(...raw);
-	const acrossDirection: Vec3 = [raw[0] / size, raw[1] / size, raw[2] / size];
+	const acrossVector = cross(helper, axisDirection);
+	const size = Math.hypot(...acrossVector);
+	const acrossDirection: Vec3 = [
+		acrossVector[0] / size,
+		acrossVector[1] / size,
+		acrossVector[2] / size
+	];
 	const upDirection = cross(axisDirection, acrossDirection);
-	const corner = (j: number, k: number): Vec3 =>
+	const corner = (acrossCorner: number, upCorner: number): Vec3 =>
 		/* Exact arithmetic: XYZ coordinate indices. */ [0, 1, 2].map(
-			(i) =>
-				a[i] +
-				(j - 1 / 2) * thickness * acrossDirection[i] +
-				(k - 1 / 2) * thickness * upDirection[i]
+			(coordinateIndex) =>
+				start[coordinateIndex] +
+				(acrossCorner - 1 / 2) * thickness * acrossDirection[coordinateIndex] +
+				(upCorner - 1 / 2) * thickness * upDirection[coordinateIndex]
 		) as unknown as Vec3;
 	const low = /* Exact arithmetic: unit square minimum. */ 0;
 	const high = /* Exact arithmetic: unit square maximum. */ 1;

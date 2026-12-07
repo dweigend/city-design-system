@@ -32,8 +32,8 @@ test('a town plot is calm, a hall large, and a calm house draws few colours', ()
 	expect(createHouseCourt(space, { seed: 7 }, houseStyles.memphis).scale).toBe('regular');
 	expect(readHouseStyle(space, houseStyles.memphis, 7)).toBe(houseStyles.memphis);
 	const style = readHouseStyle(space, houseStyles.memphis, 7, houseScale(space));
-	expect(style.fill.kinds).toHaveLength(1);
-	expect(style.roof.kinds).toHaveLength(1);
+	expect(style.fill.types).toHaveLength(1);
+	expect(style.roof.shapes).toHaveLength(1);
 	expect(style.slots.body.length).toBeLessThanOrEqual(
 		Math.ceil(space.cells.length / defaults.cellsPerColour)
 	);

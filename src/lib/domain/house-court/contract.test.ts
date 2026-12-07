@@ -32,14 +32,16 @@ import {
 
 const parcel = (id: string, points: readonly Vec2[], frontage = [0]): Parcel => ({
 	id,
-	corners: points.map((position, i) => ({ id: `c${i}`, position })),
-	frontage: frontage.map((i) => parcelEdgeId(`c${i}`, `c${(i + 1) % points.length}`)),
+	corners: points.map((position, cornerIndex) => ({ id: `c${cornerIndex}`, position })),
+	frontage: frontage.map((edgeIndex) =>
+		parcelEdgeId(`c${edgeIndex}`, `c${(edgeIndex + 1) % points.length}`)
+	),
 	baseZ: 2,
 	storeyCount: 10
 });
-const hexagon = Array.from({ length: 6 }, (_, i): Vec2 => [
-	15 * Math.cos((i * Math.PI) / 3),
-	15 * Math.sin((i * Math.PI) / 3)
+const hexagon = Array.from({ length: 6 }, (_, cornerIndex): Vec2 => [
+	15 * Math.cos((cornerIndex * Math.PI) / 3),
+	15 * Math.sin((cornerIndex * Math.PI) / 3)
 ]);
 const rectangle: Vec2[] = [
 	[0, 0],
@@ -83,42 +85,67 @@ const styles = Object.values(houseStyles) as HouseStyle[];
  * two-manifold surface has none and counts every undirected edge exactly twice. */
 function closure(shape: Shape) {
 	if (shape.kind !== 'mesh') throw new Error('Expected a mesh');
-	const { positions: p, indices } = shape;
-	const key = (i: number) => [0, 1, 2].map((k) => Math.round(p[i * 3 + k] * 1e6)).join(',');
+	const { positions: positions, indices } = shape;
+	const key = (vertexIndex: number) =>
+		[0, 1, 2]
+			.map((coordinateIndex) => Math.round(positions[vertexIndex * 3 + coordinateIndex] * 1e6))
+			.join(',');
 	const directed = new Map<string, number>();
 	const uses = new Map<string, number>();
 	let volume = 0;
-	for (let t = 0; t < indices.length; t += 3) {
-		const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]];
-		const [ax, ay, az, bx, by, bz, cx, cy, cz] = [a, b, c].flatMap((i) => [
-			p[i * 3],
-			p[i * 3 + 1],
-			p[i * 3 + 2]
+	for (let triangleOffset = 0; triangleOffset < indices.length; triangleOffset += 3) {
+		const [firstVertex, secondVertex, thirdVertex] = [
+			indices[triangleOffset],
+			indices[triangleOffset + 1],
+			indices[triangleOffset + 2]
+		];
+		const [
+			firstEast,
+			firstNorth,
+			firstElevation,
+			secondEast,
+			secondNorth,
+			secondElevation,
+			thirdEast,
+			thirdNorth,
+			thirdElevation
+		] = [firstVertex, secondVertex, thirdVertex].flatMap((vertexIndex) => [
+			positions[vertexIndex * 3],
+			positions[vertexIndex * 3 + 1],
+			positions[vertexIndex * 3 + 2]
 		]);
-		volume += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
-		for (const [u, v] of [
-			[a, b],
-			[b, c],
-			[c, a]
+		volume +=
+			(firstEast * (secondNorth * thirdElevation - secondElevation * thirdNorth) -
+				firstNorth * (secondEast * thirdElevation - secondElevation * thirdEast) +
+				firstElevation * (secondEast * thirdNorth - secondNorth * thirdEast)) /
+			6;
+		for (const [fromVertex, toVertex] of [
+			[firstVertex, secondVertex],
+			[secondVertex, thirdVertex],
+			[thirdVertex, firstVertex]
 		]) {
-			const [ku, kv] = [key(u), key(v)];
-			if (ku === kv) continue;
-			directed.set(`${ku}>${kv}`, (directed.get(`${ku}>${kv}`) ?? 0) + 1);
-			const pair = [ku, kv].sort().join('|');
+			const [fromKey, toKey] = [key(fromVertex), key(toVertex)];
+			if (fromKey === toKey) continue;
+			directed.set(`${fromKey}>${toKey}`, (directed.get(`${fromKey}>${toKey}`) ?? 0) + 1);
+			const pair = [fromKey, toKey].sort().join('|');
 			uses.set(pair, (uses.get(pair) ?? 0) + 1);
 		}
 	}
-	const open = [...directed].filter(([edge, n]) => {
-		const [u, v] = edge.split('>');
-		return n !== (directed.get(`${v}>${u}`) ?? 0);
+	const open = [...directed].filter(([edge, edgeUses]) => {
+		const [fromKey, toKey] = edge.split('>');
+		return edgeUses !== (directed.get(`${toKey}>${fromKey}`) ?? 0);
 	}).length;
-	return { volume, open, crowded: [...uses.values()].filter((n) => n > 2).length };
+	return { volume, open, crowded: [...uses.values()].filter((edgeUses) => edgeUses > 2).length };
 }
 
-function inside(quad: readonly Vec2[], [px, py]: Vec2) {
-	return quad.every(([ax, ay], i) => {
-		const [bx, by] = quad[(i + 1) % quad.length];
-		return (bx - ax) * (py - ay) - (by - ay) * (px - ax) >= -1e-6;
+function inside(quad: readonly Vec2[], [pointEast, pointNorth]: Vec2) {
+	return quad.every(([startEast, startNorth], edgeIndex) => {
+		const [endEast, endNorth] = quad[(edgeIndex + 1) % quad.length];
+		return (
+			(endEast - startEast) * (pointNorth - startNorth) -
+				(endNorth - startNorth) * (pointEast - startEast) >=
+			-1e-6
+		);
 	});
 }
 
@@ -147,17 +174,19 @@ function checkMasses(space: CellSpace, house: HouseCourt, style: HouseStyle) {
 		expect(result.crowded).toBe(0);
 		expect(result.volume).toBeGreaterThan(0);
 		volume += result.volume;
-		const cell = space.cells.find((c) => id.startsWith(`${c.id}/`));
-		const occupancy = house.cells.find((c) => c.id === cell?.id);
+		const cell = space.cells.find((candidate) => id.startsWith(`${candidate.id}/`));
+		const occupancy = house.cells.find((candidate) => candidate.id === cell?.id);
 		if (!cell || !occupancy || shape.kind !== 'mesh') continue;
-		const { positions: p } = shape;
+		const { positions: positions } = shape;
 		const top = readStoreyElevation(space, Math.min(space.storeyCount, occupancy.toStorey + 1));
-		for (let i = 0; i < p.length; i += 3) {
-			expect(inside(cell.quad, [p[i], p[i + 1]])).toBe(true);
-			expect(p[i + 2]).toBeGreaterThanOrEqual(
+		for (let coordinateOffset = 0; coordinateOffset < positions.length; coordinateOffset += 3) {
+			expect(
+				inside(cell.quad, [positions[coordinateOffset], positions[coordinateOffset + 1]])
+			).toBe(true);
+			expect(positions[coordinateOffset + 2]).toBeGreaterThanOrEqual(
 				readStoreyElevation(space, occupancy.fromStorey) - 1e-6
 			);
-			expect(p[i + 2]).toBeLessThanOrEqual(top + 1e-6);
+			expect(positions[coordinateOffset + 2]).toBeLessThanOrEqual(top + 1e-6);
 		}
 	}
 	return volume;
@@ -184,7 +213,7 @@ describe('createHouseCourt', () => {
 				for (const inputs of massInputs) {
 					const house = createHouseCourt(space, inputs, style);
 					const volume = checkMasses(space, house, style);
-					if (style.fill.kinds.includes('envelope'))
+					if (style.fill.types.includes('envelope'))
 						expect(volume).toBeCloseTo(occupiedVolume(space, house), 4);
 					const court = house.cells.filter(({ role }) => role === 'court');
 					expect(court.length).toBeGreaterThan(0);
@@ -228,8 +257,8 @@ describe('createHouseCourt', () => {
 					({ toStorey }) => toStorey
 				);
 			for (const height of [3.5, 10.5, 17.5, 28])
-				storeys(height).forEach((value, i) =>
-					expect(storeys(height + 3.5)[i]).toBeGreaterThanOrEqual(value)
+				storeys(height).forEach((value, cellIndex) =>
+					expect(storeys(height + 3.5)[cellIndex]).toBeGreaterThanOrEqual(value)
 				);
 		}
 	});
@@ -355,8 +384,14 @@ describe('createHouseCourt', () => {
 		const house = createHouseCourt(tiny, { height: 21, width: 32, complexity: 1, seed: 3 });
 		for (const { slot, shape } of createHouseObject(tiny, house, 'full').parts)
 			if ((slot === 'gallery' || slot === 'stair') && shape.kind === 'mesh')
-				for (let i = 0; i < shape.positions.length; i += 3)
-					expect(inside(ring, [shape.positions[i], shape.positions[i + 1]])).toBe(true);
+				for (
+					let coordinateOffset = 0;
+					coordinateOffset < shape.positions.length;
+					coordinateOffset += 3
+				)
+					expect(
+						inside(ring, [shape.positions[coordinateOffset], shape.positions[coordinateOffset + 1]])
+					).toBe(true);
 	});
 
 	test('R11-05: cells touching only at an edge go to separate envelope shells', () => {
@@ -376,7 +411,10 @@ describe('createHouseCourt', () => {
 		const [, space] = spaces[0];
 		const renamed = createCellSpace({
 			...parcel('rectangle', rectangle, []),
-			corners: ['w', 'x', 'y', 'z'].map((id, i) => ({ id, position: rectangle[i] }))
+			corners: ['w', 'x', 'y', 'z'].map((id, cornerIndex) => ({
+				id,
+				position: rectangle[cornerIndex]
+			}))
 		});
 		const house = createHouseCourt(space, { seed: 1 });
 		expect(() => createHouseObject(renamed, { ...house }, 'block')).toThrow(RangeError);
@@ -480,7 +518,7 @@ test('builds closed mixed-height mass on all subgrids, including a caller-regist
 test('builds all 44 Memphis parts when rectangular choices need no figure radius', () => {
 	const style: HouseStyle = {
 		...houseStyles.memphis,
-		opening: { ...houseStyles.memphis.opening, kinds: ['rect'], sizeM: 0, shareRatio: 1 }
+		opening: { ...houseStyles.memphis.opening, shapes: ['rect'], sizeM: 0, shareRatio: 1 }
 	};
 	const { space, house } = mixedStoreyExample(
 		'corner-quad',
@@ -513,8 +551,8 @@ test('uses stable JSON refs to attach external functions to storeys and every ho
 		const before = JSON.stringify(object);
 		const rows = readHousePartRefs(house, 'fixture');
 		const storeys = new Set(
-			readCellStoreys(space, 'fixture').map(({ ref }, i) => {
-				attach(ref, i);
+			readCellStoreys(space, 'fixture').map(({ ref }, storeyIndex) => {
+				attach(ref, storeyIndex);
 				return JSON.stringify(ref);
 			})
 		);

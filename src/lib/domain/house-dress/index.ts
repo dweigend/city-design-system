@@ -10,11 +10,11 @@ export {
 	/** Geometric, opening, planting and slot defaults for a style's body role. */
 	type HouseDressDefaults,
 	/** Fill choices used by the style rows. */
-	type DressFillKind,
+	type DressFillType,
 	/** Flat top, mono-pitch wedge, cone or dome. */
-	type RoofKind,
+	type RoofShape,
 	/** Rectangular, round or triangular opening style choice. */
-	type OpeningKind
+	type OpeningShape
 } from './styles';
 
 export {

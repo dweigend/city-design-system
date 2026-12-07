@@ -20,9 +20,9 @@ function openingKey(ctx: Context, solid: CellSolid, side: number, storey: number
 	return `${solid.key}/opening/${side}/${storey}`;
 }
 
-function figuresOn(ctx: Context, solid: CellSolid, i: number, storey: number) {
+function figuresOn(ctx: Context, solid: CellSolid, sideIndex: number, storey: number) {
 	const { opening } = ctx.style;
-	const wall = side(solid.cell.quad, i);
+	const wall = side(solid.cell.quad, sideIndex);
 	// Keep the uniform and mixed schedules' distinct coordinate arithmetic.
 	const heightM = readStoreyHeight(ctx.space, storey);
 	const centerElevationM =
@@ -47,7 +47,7 @@ function figuresOn(ctx: Context, solid: CellSolid, i: number, storey: number) {
 		gapM: solid.gapM,
 		flat: solid.flat,
 		visible,
-		readKind: () => pick(ctx.random, openingKey(ctx, solid, i, storey), opening.kinds)
+		readShape: () => pick(ctx.random, openingKey(ctx, solid, sideIndex, storey), opening.shapes)
 	});
 }
 
@@ -60,14 +60,14 @@ export function figureOpenings(ctx: Context, solids: readonly CellSolid[]): Hous
 		const paneRuns: StoreyRun[] = [];
 		const collarRuns: StoreyRun[] = [];
 		for (let storey = solid.fromStorey; storey < solid.toStorey; storey += 1)
-			solid.cell.sides.forEach(({ neighbour: neighboringCell }, i) => {
+			solid.cell.sides.forEach(({ neighbour: neighboringCell }, sideIndex) => {
 				if (builtAt(ctx, neighboringCell, storey)) return;
 				if (
-					ctx.random.derive(`${openingKey(ctx, solid, i, storey)}/share`).number() >=
+					ctx.random.derive(`${openingKey(ctx, solid, sideIndex, storey)}/share`).number() >=
 					ctx.style.opening.shareRatio
 				)
 					return;
-				const result = figuresOn(ctx, solid, i, storey);
+				const result = figuresOn(ctx, solid, sideIndex, storey);
 				panes.push(...result.panes);
 				collars.push(...result.collars);
 				if (result.panes.length) paneRuns.push([solid.cell.id, storey, storey + 1]);

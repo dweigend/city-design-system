@@ -1,22 +1,22 @@
 import { defaults as dressDefaults } from '../../../config/house-dress';
 
 /** House-engine mass profiles used by the dress style rows. */
-export type DressFillKind = 'box' | 'round' | 'chamfer' | 'capsule' | 'pod';
+export type DressFillType = 'box' | 'round' | 'chamfer' | 'capsule' | 'pod';
 /** Solid set on top of a run, inside the storey above it in the same cell. */
-export type RoofKind = 'flat' | 'wedge' | 'cone' | 'dome';
+export type RoofShape = 'flat' | 'wedge' | 'cone' | 'dome';
 /** Figure of an opening in a wall. */
-export type OpeningKind = 'rect' | 'round' | 'triangle';
+export type OpeningShape = 'rect' | 'round' | 'triangle';
 
 /** Dress choices shared by the body roles of a style. */
 export type HouseDressDefaults = Readonly<{
 	fill: Readonly<{
-		kinds: readonly DressFillKind[];
+		types: readonly DressFillType[];
 		insetM: number;
 		roundShareRatio: number;
 	}>;
-	roof: Readonly<{ kinds: readonly RoofKind[]; riseRatio: number }>;
+	roof: Readonly<{ shapes: readonly RoofShape[]; riseRatio: number }>;
 	opening: Readonly<{
-		kinds: readonly OpeningKind[];
+		shapes: readonly OpeningShape[];
 		pitchM: number;
 		sizeM: number;
 		shareRatio: number;
@@ -35,9 +35,9 @@ const solidFill = {
 };
 
 function createStyle<const Defaults extends HouseDressDefaults>(dress: Defaults) {
-	Object.freeze(dress.fill.kinds);
-	Object.freeze(dress.roof.kinds);
-	Object.freeze(dress.opening.kinds);
+	Object.freeze(dress.fill.types);
+	Object.freeze(dress.roof.shapes);
+	Object.freeze(dress.opening.shapes);
 	Object.freeze(dress.slots.body);
 	Object.freeze(dress.slots.roof);
 	Object.freeze(dress.slots.capsule);
@@ -58,10 +58,10 @@ function createStyle<const Defaults extends HouseDressDefaults>(dress: Defaults)
 /** Ordered house-engine style rows, each indexed by its body roles. */
 export const houseDressStyles = Object.freeze({
 	neutral: createStyle({
-		fill: { ...solidFill, kinds: ['box'] },
-		roof: { kinds: ['flat'], riseRatio: flatRoofRise },
+		fill: { ...solidFill, types: ['box'] },
+		roof: { shapes: ['flat'], riseRatio: flatRoofRise },
 		opening: {
-			kinds: ['rect'],
+			shapes: ['rect'],
 			pitchM: dressDefaults.windowPitchM,
 			sizeM: dressDefaults.windowWidthM,
 			shareRatio: /* Exact arithmetic: every exposed neutral opening uses the same figure. */ 1,
@@ -72,16 +72,16 @@ export const houseDressStyles = Object.freeze({
 	}),
 	memphis: createStyle({
 		fill: {
-			kinds: ['box', 'round', 'box', 'chamfer'],
+			types: ['box', 'round', 'box', 'chamfer'],
 			insetM: dressDefaults.memphisInsetM,
 			roundShareRatio: dressDefaults.roundBlockShareRatio
 		},
 		roof: {
-			kinds: ['flat', 'wedge', 'cone', 'dome', 'flat'],
+			shapes: ['flat', 'wedge', 'cone', 'dome', 'flat'],
 			riseRatio: dressDefaults.memphisRoofRiseRatio
 		},
 		opening: {
-			kinds: ['round', 'triangle'],
+			shapes: ['round', 'triangle'],
 			pitchM: dressDefaults.memphisOpeningPitchM,
 			sizeM: dressDefaults.memphisOpeningSizeM,
 			shareRatio: dressDefaults.memphisOpeningShareRatio,
@@ -96,13 +96,13 @@ export const houseDressStyles = Object.freeze({
 	}),
 	archigram: createStyle({
 		fill: {
-			kinds: ['capsule'],
+			types: ['capsule'],
 			insetM: dressDefaults.archigramCapsuleInsetM,
 			roundShareRatio: dressDefaults.organicRoundShareRatio
 		},
-		roof: { kinds: ['flat'], riseRatio: flatRoofRise },
+		roof: { shapes: ['flat'], riseRatio: flatRoofRise },
 		opening: {
-			kinds: ['round'],
+			shapes: ['round'],
 			pitchM: dressDefaults.archigramOpeningPitchM,
 			sizeM: dressDefaults.archigramOpeningSizeM,
 			shareRatio: dressDefaults.archigramOpeningShareRatio,
@@ -113,13 +113,13 @@ export const houseDressStyles = Object.freeze({
 	}),
 	organic: createStyle({
 		fill: {
-			kinds: ['pod'],
+			types: ['pod'],
 			insetM: dressDefaults.organicInsetM,
 			roundShareRatio: dressDefaults.organicRoundShareRatio
 		},
-		roof: { kinds: ['dome'], riseRatio: dressDefaults.organicRoofRiseRatio },
+		roof: { shapes: ['dome'], riseRatio: dressDefaults.organicRoofRiseRatio },
 		opening: {
-			kinds: ['round'],
+			shapes: ['round'],
 			pitchM: dressDefaults.organicOpeningPitchM,
 			sizeM: dressDefaults.organicOpeningSizeM,
 			shareRatio: dressDefaults.organicOpeningShareRatio,

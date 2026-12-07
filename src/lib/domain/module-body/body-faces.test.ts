@@ -117,3 +117,17 @@ test('attachment faces preserve key order', () => {
 		['top', 'top', 'support']
 	]);
 });
+
+test('attachment faces require one face key per loop', () => {
+	const loop: readonly Vec3[] = [
+		[0, 0, 0],
+		[1, 0, 0],
+		[1, 1, 0],
+		[0, 1, 0]
+	];
+	for (const faceKeys of [[], ['bottom', 'top']]) {
+		expect(() => readAttachmentFaces({ body: 'span-1', facesM: [loop], faceKeys }, 'span')).toThrow(
+			RangeError
+		);
+	}
+});

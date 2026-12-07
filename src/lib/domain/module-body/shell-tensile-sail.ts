@@ -74,28 +74,41 @@ function sampleAt(
 	points: Corners<Vec3>,
 	edges: ReturnType<typeof createEdges>,
 	sag: Vec3,
-	u: number,
-	v: number
+	columnFraction: number,
+	rowFraction: number
 ): Vec3 {
 	const [first, second, third, fourth] = points;
-	const base = interpolation(interpolation(first, second, u), interpolation(fourth, third, u), v);
-	const weights = [bubble(u) * (1 - v), bubble(v) * u, bubble(u) * v, bubble(v) * (1 - u)];
+	const base = interpolation(
+		interpolation(first, second, columnFraction),
+		interpolation(fourth, third, columnFraction),
+		rowFraction
+	);
+	const weights = [
+		bubble(columnFraction) * (1 - rowFraction),
+		bubble(rowFraction) * columnFraction,
+		bubble(columnFraction) * rowFraction,
+		bubble(rowFraction) * (1 - columnFraction)
+	];
 	return edges.reduce(
-		(point, { offset }, i) => (offset ? sum(point, scaled(offset, weights[i])) : point),
-		sum(base, scaled(sag, bubble(u) * bubble(v)))
+		(point, { offset }, edgeIndex) =>
+			offset ? sum(point, scaled(offset, weights[edgeIndex])) : point,
+		sum(base, scaled(sag, bubble(columnFraction) * bubble(rowFraction)))
 	);
 }
 
 function triangulate(points: readonly Vec3[], stride: number, normal: Vec3): MeshShape {
 	const indices: number[] = [];
-	function triangle(a: number, b: number, c: number) {
+	function triangle(firstVertex: number, secondVertex: number, thirdVertex: number) {
 		const facing = dotProduct(
-			crossProduct(displacement(points[a], points[b]), displacement(points[a], points[c])),
+			crossProduct(
+				displacement(points[firstVertex], points[secondVertex]),
+				displacement(points[firstVertex], points[thirdVertex])
+			),
 			normal
 		);
 		if (!Number.isFinite(facing) || facing <= 0)
 			throw new RangeError('Patch sampling requires nondegenerate outward triangles');
-		indices.push(a, b, c);
+		indices.push(firstVertex, secondVertex, thirdVertex);
 	}
 	for (let row = 0; row < stride - 1; row++) {
 		for (let column = 0; column < stride - 1; column++) {
@@ -111,7 +124,7 @@ function triangulate(points: readonly Vec3[], stride: number, normal: Vec3): Mes
 function createCuffs(
 	spec: TensileSailSpec,
 	edges: ReturnType<typeof createEdges>,
-	sample: (u: number, v: number) => Vec3
+	sample: (columnFraction: number, rowFraction: number) => Vec3
 ) {
 	const perimeter = [
 		(parameter: number) => sample(parameter, parameterStart),
@@ -132,10 +145,10 @@ function createCuffs(
 				[midpoint, midpoint + fraction / halves]
 			);
 		for (const [from, to] of ranges) {
-			const a = at(from);
-			const b = at(to);
-			spanM(a, b);
-			clips.append(validateMeshTriangles(squareSegment(a, b, defaults.membraneCuffWidthM)));
+			const start = at(from);
+			const end = at(to);
+			spanM(start, end);
+			clips.append(validateMeshTriangles(squareSegment(start, end, defaults.membraneCuffWidthM)));
 		}
 	}
 	return clips;
@@ -199,7 +212,8 @@ export function createTensileSail(spec: TensileSailSpec): PlaceableObject {
 	const edges = createEdges(points, normal, edgeGrips);
 	const shortest = Math.min(...edges.map(({ span }) => span));
 	const sag = scaled(normal, (-shortest * sagRatio) / (1 + tensionRatio));
-	const sample = (u: number, v: number) => sampleAt(points, edges, sag, u, v);
+	const sample = (columnFraction: number, rowFraction: number) =>
+		sampleAt(points, edges, sag, columnFraction, rowFraction);
 	const stride = subdivisions + 1;
 	const grid: Vec3[] = [];
 	for (let row = 0; row < stride; row++)

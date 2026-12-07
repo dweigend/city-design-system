@@ -6,37 +6,61 @@ import { readWallFrame as side } from './wall';
 
 const { parapetHeightM, rimWidthM } = defaults;
 
-/** The inner corner k of a rim of `rimWidthM` along a counter-clockwise outline: the corner moved
+/** The inner corner of a rim of `rimWidthM` along a counter-clockwise outline: the corner moved
  * inward along the bisector, so neighboring rim sides meet in a miter inside the outline. */
 // Exact arithmetic: unit outward normals of the two sides meeting at the corner.
-function miter(outline: readonly Vec2[], k: number): Vec2 {
-	const n = outline.length;
-	const [a, b] = [side(outline, (k + n - 1) % n).normal, side(outline, k).normal];
-	const scale = rimWidthM / Math.max(1 + a[0] * b[0] + a[1] * b[1], 1 / 2);
-	return [outline[k][0] - (a[0] + b[0]) * scale, outline[k][1] - (a[1] + b[1]) * scale];
+function miter(outline: readonly Vec2[], cornerIndex: number): Vec2 {
+	const vertexCount = outline.length;
+	const [incomingNormal, outgoingNormal] = [
+		side(outline, (cornerIndex + vertexCount - 1) % vertexCount).normal,
+		side(outline, cornerIndex).normal
+	];
+	const scale =
+		rimWidthM /
+		Math.max(
+			1 + incomingNormal[0] * outgoingNormal[0] + incomingNormal[1] * outgoingNormal[1],
+			1 / 2
+		);
+	return [
+		outline[cornerIndex][0] - (incomingNormal[0] + outgoingNormal[0]) * scale,
+		outline[cornerIndex][1] - (incomingNormal[1] + outgoingNormal[1]) * scale
+	];
 }
 
-/** A parapet rim along side i of a flat roof outline: the band between the side and its mitered
- * inner line, standing on the roof at height z. */
+/** A parapet rim along one side of a flat roof outline: the band between the side and its mitered
+ * inner line, standing on the roof at the given elevation. */
 // Exact arithmetic: index arithmetic of a reversed ring.
-export function buildRoofRim(outline: readonly Vec2[], i: number, z: number): DressFaces {
+export function buildRoofRim(
+	outline: readonly Vec2[],
+	edgeIndex: number,
+	elevationM: number
+): DressFaces {
 	const ring = signedArea(outline) < 0 ? [...outline].reverse() : outline;
-	const n = outline.length;
-	const k =
+	const vertexCount = outline.length;
+	const cornerIndex =
 		signedArea(outline) < 0
-			? (2 * n -
+			? (2 * vertexCount -
 					/* Exact arithmetic: reverse corner indices relative to the chosen edge. */ 2 -
-					i) %
-				n
-			: i;
-	const j = (k + 1) % ring.length;
-	return buildPrismFaces([ring[k], ring[j], miter(ring, j), miter(ring, k)], z, z + parapetHeightM);
+					edgeIndex) %
+				vertexCount
+			: edgeIndex;
+	const nextCornerIndex = (cornerIndex + 1) % ring.length;
+	return buildPrismFaces(
+		[
+			ring[cornerIndex],
+			ring[nextCornerIndex],
+			miter(ring, nextCornerIndex),
+			miter(ring, cornerIndex)
+		],
+		elevationM,
+		elevationM + parapetHeightM
+	);
 }
 
 // Exact arithmetic: the shoelace sum; positive for a counter-clockwise outline.
 function signedArea(outline: readonly Vec2[]) {
-	return outline.reduce((sum, [x0, y0], i) => {
-		const [x1, y1] = outline[(i + 1) % outline.length];
-		return sum + x0 * y1 - x1 * y0;
+	return outline.reduce((sum, [east, north], edgeIndex) => {
+		const [nextEast, nextNorth] = outline[(edgeIndex + 1) % outline.length];
+		return sum + east * nextNorth - nextEast * north;
 	}, 0);
 }

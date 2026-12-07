@@ -32,28 +32,31 @@ type FaceBuilder = () => Faces;
 function frame(ctx: Context, runs: StoreyRun[]): FaceBuilder[] {
 	const members = new Map<string, FaceBuilder>();
 	type Joint = Readonly<{ key: Key; position: Vec3 }>;
-	const add = (a: Joint, b: Joint) => {
-		const id = encodePair(a.key, b.key);
-		if (!members.has(id)) members.set(id, () => bar(a.position, b.position, archigramBarM));
+	const add = (startJoint: Joint, endJoint: Joint) => {
+		const id = encodePair(startJoint.key, endJoint.key);
+		if (!members.has(id))
+			members.set(id, () => bar(startJoint.position, endJoint.position, archigramBarM));
 	};
 	const brace = ctx.style.parts.braceShareRatio * ctx.complexity;
 	eachBuilt(ctx, (cell, from, to) => {
 		runs.push([cell.id, groundStorey, to]);
 		const at = (corner: number, storey: number): Joint => {
-			const [x, y] = cell.quad[corner];
-			return { key: [cell.cornerIds[corner], storey], position: [x, y, level(ctx, storey)] };
+			const [east, north] = cell.quad[corner];
+			return { key: [cell.cornerIds[corner], storey], position: [east, north, level(ctx, storey)] };
 		};
-		cell.quad.forEach((_, i) => {
-			const next = (i + 1) % cell.quad.length;
-			add(at(i, groundStorey), at(i, to));
-			for (let storey = from; storey <= to; storey += 1) add(at(i, storey), at(next, storey));
+		cell.quad.forEach((_, cornerIndex) => {
+			const next = (cornerIndex + 1) % cell.quad.length;
+			add(at(cornerIndex, groundStorey), at(cornerIndex, to));
+			for (let storey = from; storey <= to; storey += 1)
+				add(at(cornerIndex, storey), at(next, storey));
 			for (let storey = from; storey < to; storey += 1)
 				if (
-					!builtAt(ctx, cell.sides[i].neighbour, storey) &&
-					ctx.random.derive(`${cell.id}/brace/${i}/${ctx.space.datumIndex + storey}`).number() <
-						brace
+					!builtAt(ctx, cell.sides[cornerIndex].neighbour, storey) &&
+					ctx.random
+						.derive(`${cell.id}/brace/${cornerIndex}/${ctx.space.datumIndex + storey}`)
+						.number() < brace
 				)
-					add(at(i, storey), at(next, storey + 1));
+					add(at(cornerIndex, storey), at(next, storey + 1));
 		});
 	});
 	return [...members.values()];
@@ -79,16 +82,17 @@ function tubes(ctx: Context, runs: StoreyRun[]): FaceBuilder[] {
 	const share = ctx.style.parts.tubeShareRatio * ctx.complexity;
 	const faces: FaceBuilder[] = [];
 	eachBuilt(ctx, (cell, _, to) => {
-		cell.sides.forEach(({ neighbour }, i) => {
-			if (neighbour !== null || ctx.random.derive(`${cell.id}/tube/${i}`).number() >= share) return;
-			const wall = side(cell.quad, i);
-			const [x, y] = wall.at(1 / 2, -(archigramTubeRadiusM + archigramBarM));
+		cell.sides.forEach(({ neighbour }, edgeIndex) => {
+			if (neighbour !== null || ctx.random.derive(`${cell.id}/tube/${edgeIndex}`).number() >= share)
+				return;
+			const wall = side(cell.quad, edgeIndex);
+			const [east, north] = wall.at(1 / 2, -(archigramTubeRadiusM + archigramBarM));
 			const ring = rounded(
 				[
-					[x - archigramTubeRadiusM, y - archigramTubeRadiusM],
-					[x + archigramTubeRadiusM, y - archigramTubeRadiusM],
-					[x + archigramTubeRadiusM, y + archigramTubeRadiusM],
-					[x - archigramTubeRadiusM, y + archigramTubeRadiusM]
+					[east - archigramTubeRadiusM, north - archigramTubeRadiusM],
+					[east + archigramTubeRadiusM, north - archigramTubeRadiusM],
+					[east + archigramTubeRadiusM, north + archigramTubeRadiusM],
+					[east - archigramTubeRadiusM, north + archigramTubeRadiusM]
 				],
 				/* Exact arithmetic: round the original ring without an inset. */ 0,
 				archigramTubeRadiusM * (1 - defaults.tubeCornerInsetRatio)
@@ -118,7 +122,7 @@ function mast(ctx: Context, runs: StoreyRun[]): FaceBuilder[] {
 	});
 	if (!best || best.to + storeys > ctx.space.storeyCount) return [];
 	runs.push([best.cell.id, best.to, best.to + storeys]);
-	const [x, y] = cellCenter(best.cell);
+	const [east, north] = cellCenter(best.cell);
 	const base = level(ctx, best.to);
 	const top = level(ctx, best.to + storeys);
 	const arm =
@@ -127,9 +131,9 @@ function mast(ctx: Context, runs: StoreyRun[]): FaceBuilder[] {
 	const upper = top - mastBarM * defaults.mastUpperBarOffsetRatio;
 	const lower = top - mastBarM * defaults.mastLowerBarOffsetRatio;
 	return [
-		() => bar([x, y, base], [x, y, top], mastBarM * defaults.mastPoleGaugeRatio),
-		() => bar([x - arm, y, upper], [x + arm, y, upper], mastBarM),
-		() => bar([x, y - arm, lower], [x, y + arm, lower], mastBarM)
+		() => bar([east, north, base], [east, north, top], mastBarM * defaults.mastPoleGaugeRatio),
+		() => bar([east - arm, north, upper], [east + arm, north, upper], mastBarM),
+		() => bar([east, north - arm, lower], [east, north + arm, lower], mastBarM)
 	];
 }
 
@@ -172,23 +176,24 @@ export function additionFrames(ctx: Context): HousePart[] {
 		const top = level(ctx, storey + 1);
 		for (const { cell } of cells) {
 			let exposed = false;
-			cell.sides.forEach(({ frontage, court }, i) => {
+			cell.sides.forEach(({ frontage, court }, edgeIndex) => {
 				if (!frontage && !court) return;
 				exposed = true;
-				const ring = ctx.style.fill.kinds.includes('envelope')
+				const ring = ctx.style.fill.types.includes('envelope')
 					? envelopeRing(ctx, cell, storey)
 					: cell.quad;
-				const wall = side(ring, i);
-				const a = ring === cell.quad ? cell.cornerIds[i] : `${cell.id}/inset/${i}`;
-				const next = (i + 1) % cell.quad.length;
-				const b = ring === cell.quad ? cell.cornerIds[next] : `${cell.id}/inset/${next}`;
-				const beam = encodePair(a, b);
+				const wall = side(ring, edgeIndex);
+				const startId =
+					ring === cell.quad ? cell.cornerIds[edgeIndex] : `${cell.id}/inset/${edgeIndex}`;
+				const next = (edgeIndex + 1) % cell.quad.length;
+				const endId = ring === cell.quad ? cell.cornerIds[next] : `${cell.id}/inset/${next}`;
+				const beam = encodePair(startId, endId);
 				if (!members.has(beam))
 					members.set(beam, () => bar([...wall.a, top], [...wall.b, top], archigramBarM));
-				if (!members.has(a))
-					members.set(a, () => bar([...wall.a, bottom], [...wall.a, top], archigramBarM));
-				if (!members.has(b))
-					members.set(b, () => bar([...wall.b, bottom], [...wall.b, top], archigramBarM));
+				if (!members.has(startId))
+					members.set(startId, () => bar([...wall.a, bottom], [...wall.a, top], archigramBarM));
+				if (!members.has(endId))
+					members.set(endId, () => bar([...wall.b, bottom], [...wall.b, top], archigramBarM));
 			});
 			if (exposed) runs.push([cell.id, storey, storey + 1]);
 		}
