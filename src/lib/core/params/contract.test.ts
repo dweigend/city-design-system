@@ -164,3 +164,75 @@ test('keeps ParameterSchema numeric-only and reproduces legacy numeric results',
 		expect(resolveParams(blockInputs, resolved)).toEqual(resolved);
 	}
 });
+
+test('detaches visibility conditions and resolves every field regardless of visibility', () => {
+	const equals = { key: 'guides', equals: true };
+	const oneOf = { key: 'missing', oneOf: ['plan', 1, false] };
+	const schema = defineInput({
+		width: { ...mixed.width, visibleWhen: equals },
+		guides: mixed.guides,
+		view: { ...mixed.view, visibleWhen: oneOf }
+	});
+
+	equals.equals = false;
+	oneOf.key = 'guides';
+	oneOf.oneOf[0] = 'section';
+	expect(schema.width.visibleWhen).toEqual({ key: 'guides', equals: true });
+	expect(schema.view.visibleWhen).toEqual({ key: 'missing', oneOf: ['plan', 1, false] });
+	expect(Object.isFrozen(schema.width.visibleWhen)).toBe(true);
+	expect(Object.isFrozen(schema.view.visibleWhen)).toBe(true);
+	expect(Object.isFrozen(schema.view.visibleWhen.oneOf)).toBe(true);
+	expectTypeOf(schema.view.visibleWhen.oneOf).toEqualTypeOf<
+		readonly (string | number | boolean)[]
+	>();
+	// @ts-expect-error Defined visibility condition properties are readonly.
+	const mutateEquals = () => (schema.width.visibleWhen.equals = false);
+	// @ts-expect-error Defined visibility oneOf lists are deeply readonly.
+	const mutateOneOf = () => schema.view.visibleWhen.oneOf.push('other');
+	expect(mutateEquals).toThrow(TypeError);
+	expect(mutateOneOf).toThrow(TypeError);
+
+	expect(resolveInput(schema)).toEqual({ width: 1.25, guides: true, view: 'plan' });
+	const resolved = resolveInput(schema, { guides: false, width: 1.51, view: 1 });
+	expect(resolved).toEqual({ width: 1.75, guides: false, view: 1 });
+	expect(resolveInput(schema, { guides: false, width: 4 }).width).toBe(3);
+});
+
+test('rejects malformed visibility conditions', () => {
+	const invalidConditions: unknown[] = [
+		undefined,
+		Object.create({ key: 'guides', equals: true }),
+		{ key: '', equals: true },
+		{ key: 1, equals: true },
+		{ key: 'guides' },
+		{ key: 'guides', equals: true, oneOf: [true] },
+		{ key: 'guides', oneOf: [] },
+		{ key: 'guides', equals: true, extra: true },
+		{ key: 'guides', equals: NaN },
+		{ key: 'guides', oneOf: [Infinity] },
+		{ key: 'guides', oneOf: Array(1) }
+	];
+	for (const visibleWhen of invalidConditions) {
+		const raw = { guides: { ...mixed.guides, visibleWhen } };
+		// @ts-expect-error Deliberately pass untrusted metadata to exercise runtime validation.
+		expect(() => defineInput(raw)).toThrow('inputs.guides.visibleWhen');
+	}
+});
+
+test('rejects visibility on legacy parameter and choice definitions', () => {
+	const visibleWhen = { key: 'guides', equals: true };
+	const width = { ...mixed.width, visibleWhen };
+	const view = { ...mixed.view, visibleWhen };
+	const widthUndefined = { ...mixed.width, visibleWhen: undefined };
+	const viewUndefined = { ...mixed.view, visibleWhen: undefined };
+	// @ts-expect-error defineParams excludes visibility even on an already typed object.
+	expect(() => defineParams({ width })).toThrow('only supports visibleWhen in defineInput');
+	// @ts-expect-error defineChoice excludes visibility even on an already typed object.
+	expect(() => defineChoice(view)).toThrow('only supports visibleWhen in defineInput');
+	// @ts-expect-error defineParams rejects an explicit undefined visibleWhen key.
+	expect(() => defineParams({ width: widthUndefined })).toThrow(
+		'only supports visibleWhen in defineInput'
+	);
+	// @ts-expect-error defineChoice rejects an explicit undefined visibleWhen key.
+	expect(() => defineChoice(viewUndefined)).toThrow('only supports visibleWhen in defineInput');
+});

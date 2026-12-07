@@ -8,6 +8,20 @@ type InputMetadata = Readonly<{
 	commit?: 'live' | 'release';
 }>;
 
+/** A serializable value that a visibility condition can compare. Numbers must be finite. */
+export type InputPrimitive = string | number | boolean;
+
+/** A visibility condition for a mixed input field. An absent referenced key leaves it visible. */
+export type InputVisibility = Readonly<
+	| { key: string; equals: InputPrimitive; oneOf?: never }
+	| { key: string; oneOf: readonly InputPrimitive[]; equals?: never }
+>;
+
+type RejectVisibility<F> = 'visibleWhen' extends keyof F
+	? { readonly visibleWhen: never }
+	: unknown;
+type RejectSchemaVisibility<S> = { readonly [K in keyof S]: RejectVisibility<S[K]> };
+
 type NumberParam = InputMetadata &
 	Readonly<{
 		label: string;
@@ -30,8 +44,9 @@ type ChoiceParam<V extends ChoiceValue> = InputMetadata &
 		default: V;
 		options: readonly ChoiceOption<V>[];
 	}>;
-type InputParam =
-	(NumberParam & { readonly kind?: 'number' }) | BooleanParam | ChoiceParam<ChoiceValue>;
+type InputParam = (
+	(NumberParam & { readonly kind?: 'number' }) | BooleanParam | ChoiceParam<ChoiceValue>
+) & { readonly visibleWhen?: InputVisibility };
 
 /** A named table of numeric, boolean and choice parameters. */
 export type InputSchema = Readonly<Record<string, InputParam>>;
@@ -43,18 +58,105 @@ export type InputValues<S extends InputSchema> = {
 	readonly [K in keyof S]: InputValue<S[K]>;
 };
 
-type DefinedSchema<S> = { readonly [K in keyof S]: Readonly<S[K]> };
+type DefinedVisibility<V> = V extends {
+	readonly key: infer K;
+	readonly oneOf: readonly (infer T)[];
+}
+	? Readonly<{ key: K; oneOf: readonly T[] }>
+	: V extends object
+		? Readonly<V>
+		: V;
+type DefinedField<F> = {
+	readonly [P in keyof F]: P extends 'visibleWhen' ? DefinedVisibility<F[P]> : F[P];
+};
+type DefinedSchema<S> = { readonly [K in keyof S]: DefinedField<S[K]> };
 type Values<S extends ParameterSchema> = { readonly [K in keyof S]: number };
 
+type ChoiceFieldInput = {
+	readonly label: string;
+	readonly default: ChoiceValue;
+	readonly options: readonly ChoiceOption<ChoiceValue>[];
+} & InputMetadata;
+
 /** Defines a detached choice field. The options determine the allowed default and value type. */
-export function defineChoice<const Options extends readonly ChoiceOption<ChoiceValue>[]>(
-	field: {
-		readonly label: string;
-		readonly default: NoInfer<Options[number]['value']>;
-		readonly options: Options;
-	} & InputMetadata
-): ChoiceParam<Options[number]['value']> {
+export function defineChoice<const Field extends ChoiceFieldInput>(
+	field: Field & {
+		readonly default: NoInfer<Field['options'][number]['value']>;
+	} & RejectVisibility<Field>
+): ChoiceParam<Field['options'][number]['value']> {
+	rejectVisibility(field, field.label);
 	return freezeChoice({ ...field, kind: 'choice' }, field.label);
+}
+
+function rejectVisibility(field: object, key: string) {
+	if ('visibleWhen' in field)
+		throw new TypeError(`Parameter "${key}" only supports visibleWhen in defineInput`);
+}
+
+function readDataProperty(field: object, key: string, path: string): unknown {
+	const descriptor = Object.getOwnPropertyDescriptor(field, key);
+	if (!descriptor || !Object.hasOwn(descriptor, 'value'))
+		throw new TypeError(`${path}: expected a data property`);
+	return descriptor.value;
+}
+
+function readInputPrimitive(value: unknown, path: string): InputPrimitive {
+	if (typeof value === 'string' || typeof value === 'boolean') return value;
+	if (typeof value === 'number' && Number.isFinite(value)) return value;
+	throw new TypeError(`${path}: expected a string, boolean or finite number`);
+}
+
+function readVisibilityOptions(value: unknown, path: string, limit: number) {
+	if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || !value.length)
+		throw new TypeError(`${path}: expected a non-empty array`);
+	if (value.length > limit) throw new TypeError(`${path}: allows at most ${limit} entries`);
+	if (Reflect.ownKeys(value).length !== value.length + 1)
+		throw new TypeError(`${path}: expected a dense array without extra keys`);
+	const entries: InputPrimitive[] = [];
+	for (let index = 0; index < value.length; index++) {
+		const at = `${path}[${index}]`;
+		entries.push(readInputPrimitive(readDataProperty(value, String(index), at), at));
+	}
+	return Object.freeze(entries);
+}
+
+function readVisibilityKey(value: object, path: string): string {
+	const key = readDataProperty(value, 'key', `${path}.key`);
+	if (typeof key !== 'string' || key.length === 0)
+		throw new TypeError(`${path}.key: expected non-empty text`);
+	return key;
+}
+
+/** Reads a detached, frozen visibility condition from plain data without invoking accessors.
+ * The optional limit caps the number of oneOf entries. Malformed conditions throw TypeError
+ * with the supplied diagnostic path.
+ */
+export function readInputVisibility(
+	value: unknown,
+	path: string,
+	limit = Infinity
+): InputVisibility {
+	if (!value || typeof value !== 'object') throw new TypeError(`${path}: expected a plain object`);
+	const prototype: unknown = Object.getPrototypeOf(value);
+	if (prototype !== Object.prototype && prototype !== null)
+		throw new TypeError(`${path}: expected a plain object`);
+	const hasEquals = Object.hasOwn(value, 'equals');
+	const hasOneOf = Object.hasOwn(value, 'oneOf');
+	if (Reflect.ownKeys(value).length !== 2 || !Object.hasOwn(value, 'key') || hasEquals === hasOneOf)
+		throw new TypeError(`${path}: expected key and exactly one of equals or oneOf`);
+	const key = readVisibilityKey(value, path);
+	if (hasEquals) {
+		const at = `${path}.equals`;
+		return Object.freeze({
+			key,
+			equals: readInputPrimitive(readDataProperty(value, 'equals', at), at)
+		});
+	}
+	const at = `${path}.oneOf`;
+	return Object.freeze({
+		key,
+		oneOf: readVisibilityOptions(readDataProperty(value, 'oneOf', at), at, limit)
+	});
 }
 
 function freezeChoice<V extends ChoiceValue>(field: ChoiceParam<V>, key: string): ChoiceParam<V> {
@@ -110,15 +212,28 @@ function freezeNumber(key: string, field: NumberParam): NumberParam {
  * Invalid metadata types throw TypeError. Invalid bounds, steps or defaults throw RangeError.
  * Leaves the source schema and fields untouched.
  */
-export function defineParams<const S extends ParameterSchema>(schema: S): DefinedSchema<S> {
-	const fields = Object.entries(schema).map(([key, field]) => [key, freezeNumber(key, field)]);
+export function defineParams<const S extends ParameterSchema>(
+	schema: S & RejectSchemaVisibility<S>
+): DefinedSchema<S> {
+	const fields = Object.entries(schema).map(([key, field]) => {
+		rejectVisibility(field, key);
+		return [key, freezeNumber(key, field)];
+	});
 	// The mapping retains each input key and clones its field without changing its values.
 	return Object.freeze(Object.fromEntries(fields)) as DefinedSchema<S>;
 }
 
-/** Validates and freezes mixed input metadata, including a detached list of choice options. */
+/** Validates and freezes mixed input metadata, detaching choice options and visibility conditions.
+ * Invalid visibility conditions throw TypeError. Conditions never affect value resolution.
+ */
 export function defineInput<const S extends InputSchema>(schema: S): DefinedSchema<S> {
-	const fields = Object.entries(schema).map(([key, field]) => {
+	const fields = Object.entries(schema).map(([key, input]) => {
+		const path = `inputs.${key}.visibleWhen`;
+		const visibleWhen =
+			'visibleWhen' in input
+				? readInputVisibility(readDataProperty(input, 'visibleWhen', path), path)
+				: undefined;
+		const field = visibleWhen ? { ...input, visibleWhen } : input;
 		switch (field.kind) {
 			case undefined:
 			case 'number':

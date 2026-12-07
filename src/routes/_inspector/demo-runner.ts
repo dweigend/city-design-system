@@ -1,10 +1,10 @@
 import { readCityStudyLayers } from '$lib/scene/city-volume-projection';
-import { defineInput, resolveInput, type InputSchema } from '$lib/core/params';
+import { resolveInput, type InputSchema } from '$lib/core/params';
 import { familyNames, surfaceLevels } from '$lib/domain/material';
 import { defaults } from '../../config/inspector';
 import { encodeOutput } from './codec';
 import type { DemoCapture, DemoFrameReply, DemoReply, DemoRun } from './demo-wire';
-import { descriptors, invalid, property } from './input';
+import { invalid, property } from './input';
 import {
 	bool,
 	coordinate,
@@ -13,7 +13,7 @@ import {
 	optional,
 	point3,
 	readArray,
-	readTag,
+	readInputSchema,
 	type Reader,
 	text
 } from './readers';
@@ -120,72 +120,16 @@ const readStage = object(
 	['label']
 );
 
-const inputMetadata = {
-	label: text,
-	group: optional(text),
-	description: optional(text),
-	commit: optional(oneOf({ live: true, release: true }))
-};
-const readNumber = object(
-	{
-		...inputMetadata,
-		kind: optional(oneOf({ number: true })),
-		min: coordinate,
-		max: coordinate,
-		step: coordinate,
-		unit: text,
-		default: coordinate
-	},
-	['label', 'min', 'max', 'step', 'unit', 'default']
-);
-const readBoolean = object(
-	{
-		...inputMetadata,
-		kind: oneOf({ boolean: true }),
-		default: bool
-	},
-	['label', 'kind', 'default']
-);
-const choiceValue = (value: unknown, path: string) =>
-	typeof value === 'string' ? value : coordinate(value, path);
-const readChoiceOption = object({ value: choiceValue, label: text }, ['value', 'label']);
-const readChoice = object(
-	{
-		...inputMetadata,
-		kind: oneOf({ choice: true }),
-		default: choiceValue,
-		options: (value, path) => readArray(value, path, defaults.codeMaxReadings, readChoiceOption)
-	},
-	['label', 'kind', 'default', 'options']
-);
-
 function readPreset(value: unknown): PresetModule {
 	if (!value || typeof value !== 'object') invalid('Preset', 'expected a module');
 	const fields = Object.getOwnPropertyDescriptors(value);
 	const label = text(property(fields.label, 'label'), 'label');
-	const inputs = descriptors(property(fields.inputs, 'inputs'), 'inputs');
+	const inputs = readInputSchema(property(fields.inputs, 'inputs'));
 	const draw = property(fields.default, 'default');
 	if (typeof draw !== 'function') invalid('default', 'expected a draw function');
-	const keys = Reflect.ownKeys(inputs);
-	if (keys.length > defaults.codeMaxReadings) invalid('inputs', 'too many input fields');
-	const entries = keys.map((key) => {
-		if (typeof key !== 'string' || !/^[a-zA-Z_$][0-9a-zA-Z_$]*$/.test(key))
-			invalid('inputs', 'expected a parameter name');
-		const path = `inputs.${key}`;
-		const value = property(inputs[key], path);
-		const kind = descriptors(value, path).kind;
-		const reader = !kind
-			? readNumber
-			: {
-					number: readNumber,
-					choice: readChoice,
-					boolean: readBoolean
-				}[oneOf({ number: true, choice: true, boolean: true })(readTag(value, path), path)];
-		return [key, reader(value, path)] as const;
-	});
 	return {
 		label,
-		inputs: defineInput(Object.fromEntries(entries)),
+		inputs,
 		default: draw as PresetModule['default']
 	};
 }

@@ -1,3 +1,5 @@
+import { defineInput, readInputVisibility, type InputSchema } from '$lib/core/params';
+import { defaults } from '../../config/inspector';
 import { descriptors, invalid, property } from './input';
 
 export type Reader<T> = (value: unknown, path: string) => T;
@@ -55,6 +57,9 @@ export const bool: Reader<boolean> = (value, path) => {
 	if (typeof value !== 'boolean') invalid(path, 'expected a boolean');
 	return value;
 };
+export const readVisibleWhen: Reader<ReturnType<typeof readInputVisibility>> = (value, path) =>
+	readInputVisibility(value, path, defaults.codeMaxReadings);
+
 export const coordinate: Reader<number> = (value, path) => {
 	if (typeof value !== 'number' || !Number.isFinite(Math.fround(value)))
 		invalid(path, 'expected a finite Float32-representable number');
@@ -86,4 +91,66 @@ export function point3(value: unknown, path: string): readonly [number, number, 
 	const point = readArray(value, path, 3, coordinate);
 	if (point.length !== 3) invalid(path, 'expected XYZ coordinates');
 	return [point[0], point[1], point[2]];
+}
+
+const inputMetadata = {
+	label: text,
+	group: optional(text),
+	description: optional(text),
+	commit: optional(oneOf({ live: true, release: true })),
+	visibleWhen: readVisibleWhen
+};
+const readNumber = object(
+	{
+		...inputMetadata,
+		kind: optional(oneOf({ number: true })),
+		min: coordinate,
+		max: coordinate,
+		step: coordinate,
+		unit: text,
+		default: coordinate
+	},
+	['label', 'min', 'max', 'step', 'unit', 'default']
+);
+const readBoolean = object(
+	{
+		...inputMetadata,
+		kind: oneOf({ boolean: true }),
+		default: bool
+	},
+	['label', 'kind', 'default']
+);
+const choiceValue = (value: unknown, path: string) =>
+	typeof value === 'string' ? value : coordinate(value, path);
+const readChoiceOption = object({ value: choiceValue, label: text }, ['value', 'label']);
+const readChoice = object(
+	{
+		...inputMetadata,
+		kind: oneOf({ choice: true }),
+		default: choiceValue,
+		options: (value, path) => readArray(value, path, defaults.codeMaxReadings, readChoiceOption)
+	},
+	['label', 'kind', 'default', 'options']
+);
+
+export function readInputSchema(value: unknown): InputSchema {
+	const inputs = descriptors(value, 'inputs');
+	const keys = Reflect.ownKeys(inputs);
+	if (keys.length > defaults.codeMaxReadings) invalid('inputs', 'too many input fields');
+	const entries = keys.map((key) => {
+		if (typeof key !== 'string' || !/^[a-zA-Z_$][0-9a-zA-Z_$]*$/.test(key))
+			invalid('inputs', 'expected a parameter name');
+		const path = `inputs.${key}`;
+		const field = property(inputs[key], path);
+		const kind = descriptors(field, path).kind;
+		const reader = !kind
+			? readNumber
+			: {
+					number: readNumber,
+					choice: readChoice,
+					boolean: readBoolean
+				}[oneOf({ number: true, choice: true, boolean: true })(readTag(field, path), path)];
+		return [key, reader(field, path)] as const;
+	});
+	return defineInput(Object.fromEntries(entries));
 }
