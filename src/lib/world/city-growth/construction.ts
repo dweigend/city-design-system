@@ -97,7 +97,7 @@ export function createWing(
 	);
 	if (!storeyParts.length) return storeyParts;
 	const [part] = storeyParts;
-	if (part.shape.kind !== 'prism') throw Error('Expected a wing prism');
+	if (part.shape.kind !== 'prism') throw new TypeError('Expected a wing prism');
 	const { lowest } = required(burgage.groundByCell.get(cellId), 'wing ground');
 	if (part.shape.base <= lowest) return storeyParts;
 	const foundation = createDatedPrism(

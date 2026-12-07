@@ -75,8 +75,9 @@ When a fitting burgage layout exists, it reserves a dry, side-connected route fr
 midpoint to the rear court, with the front wing and its available rear neighbor both bordering
 the route. The base floor clears the sampled terrain under the parcel and wings. A holding
 where parcel house placement or a burgage court route cannot fit falls back to the compact
-single-footprint building and remains eligible for plain vertical extensions. Both layouts build
-each committed storey through the house engine, including its gravity checks. Terrain samples
+single-footprint building and remains eligible for plain vertical extensions. Both layouts build the occupied storeys of one building prefix together through the house
+engine. Each storey keeps its local mass part and body ID as new work transfers gravity
+through the surviving storeys to the common datum. Terrain samples
 for both plans are captured before advance. The stock-change events preserve earlier parts and
 the reserved open cells (CITY-3, CITY-15, FORM-1, GROW-2, GROW-3).
 

@@ -543,3 +543,6 @@ export function createDimensionedSandboxWorld(
 		})
 	};
 }
+
+/** Reads the common Town plan, structural columns and framing blocks for a seed and city size. */
+export { createTownHouseStudy } from './town-study';

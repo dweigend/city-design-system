@@ -90,3 +90,12 @@ export function projectConnectedHouse(
 
 /** Projects the hull and height of built house bodies as a single coarse extrusion. */
 export { projectOccupiedHouseSilhouette } from './silhouette';
+
+export {
+	/** Projects parcel mass in the function palette, clipped to addressed storey bands. */
+	projectHouseUseBands,
+	/** Attaches an optional function view to the original drawing. */
+	withHouseUseBands,
+	/** Reads the alternate function view for an addressed projection. */
+	readHouseUseDrawing
+} from './use-bands';

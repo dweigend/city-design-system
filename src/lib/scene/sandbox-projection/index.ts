@@ -13,7 +13,12 @@ import {
 } from '../../world/sandbox-world';
 import { cityWindow, type CityGrid, type CitySite } from '../../world/city-site';
 import { projectCityTerrain } from '../city-volume-projection';
-import { houseUseColors, paintHouseFinishes, projectHouseBuild } from '../house-projection';
+import {
+	paintHouseFinishes,
+	projectHouseBuild,
+	projectHouseUseBands,
+	withHouseUseBands
+} from '../house-projection';
 import { projectPathAsset } from '../paths-projection';
 import type { CameraRay, View } from '../stage';
 import {
@@ -101,21 +106,18 @@ export function createSandboxProjection(site: CitySite, layout: CityGrid, holdin
 			placement: { translation: offset, radians: -bearing },
 			...(level === 'plain' ? { plainTone: tone } : {})
 		});
-		const bodyUses = new Map<string, Drawable['useColor']>(
-			build.geometry.bodies.flatMap(({ id, bounds }) => {
-				const row = house.space.storeys.find(
-					({ key, bottomZ, topZ }) =>
-						house.programs.has(key) && bounds.min[2] >= bottomZ && bounds.min[2] < topZ
-				);
-				const use = row && house.programs.get(row.key)?.use;
-				return use ? [[id, houseUseColors[use]] as const] : [];
-			})
-		);
-		const drawables = parts.map((part) => {
-			const [layer, id] = part.id.split('/');
-			const useColor = layer === 'bodies' ? bodyUses.get(id) : undefined;
-			return useColor ? { ...part, useColor } : part;
-		});
+		const drawables = house.programs.size
+			? withHouseUseBands(
+					parts,
+					projectHouseUseBands(
+						build,
+						house.space,
+						({ key }) => house.programs.get(key),
+						toLocal,
+						house.id
+					)
+				)
+			: parts;
 		byLevel.set(level, { budget, tone, parts: drawables });
 		return drawables;
 	}

@@ -1,9 +1,8 @@
 import { encodeKey } from '../../core/ref';
 import { type CellStorey, type StoreyProgram } from '../../domain/cell-space';
-import { readHouseScale } from '../../domain/house-dress';
 import type { SandboxPlacement } from '../../domain/sandbox-document';
 import { placeParcelHouseAsset } from '../asset-registry';
-import { readParcelContactEdges, type ParcelSpaceSite } from '../city-site';
+import { readParcelHouseFeatures, type ParcelSpaceSite } from '../city-site';
 import type { BodyId, HouseNeighborFace } from '../house';
 import type { SandboxHouseRecipe } from './recipe';
 import { editHouseColumns } from './columns';
@@ -70,22 +69,19 @@ export function resolveSandboxHouse(
 			if (use) programs.set(row.key, use);
 		}
 	}
-	const ring = parcel.corners.map(({ position }) => position);
-	const frontage = parcel.corners.findIndex(({ id }) => id === portal.side[0]);
-	const corner = readParcelContactEdges(ring, site.block.netGround).some(
-		(edge) => edge !== frontage
-	);
+
 	return {
 		...result,
 		id: 'house/' + parcel.id,
 		bodiesByCell,
 		cells,
 		programs,
-		features: {
-			large: readHouseScale(parcel.areaM2) === 'large',
-			corner,
-			storeys: Math.max(0, ...cells.map(({ toStorey }) => toStorey))
-		}
+		features: readParcelHouseFeatures(
+			parcel,
+			portal,
+			site.block,
+			Math.max(0, ...cells.map(({ toStorey }) => toStorey))
+		)
 	};
 }
 

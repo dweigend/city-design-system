@@ -8,7 +8,8 @@ the vacant holdings nearest either bridgehead fill in. Equal distances keep carr
 
 A building keeps its plan-cell anchor and construction year throughout the sequence (CITY-3,
 GROW-2). Each plinth and storey keeps its geometry, construction year and datum-indexed ID
-(GROW-3). The house engine builds each dated storey on its reserved outline.
+(GROW-3). The house engine builds all storeys present at a date together, using their reserved outlines
+and carrying upper loads through the lower bodies.
 A snapshot excludes future parts and marks parts built in its own year as additions.
 The riverside hall keeps its original lower storey and gains three upper storeys at handover.
 The precedent adoption identifies the original storey and the first new one.

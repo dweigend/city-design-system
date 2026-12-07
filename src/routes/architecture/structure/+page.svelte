@@ -2,6 +2,9 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
+	import type { Vec3 } from '../../../lib/core/geometry';
+	import type { Drawable } from '../../../lib/scene/surface';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { resolveParams } from '../../../lib/core/params';
 	import { latticeVariants, type LatticeVariant } from '../../../lib/domain/city-volume';
@@ -25,7 +28,8 @@
 	import { Select } from '../../../lib/ui/select';
 	import { Slider } from '../../../lib/ui/slider';
 	import { cityStructureSettings, structureLoadParams } from '../../../lib/world/city-structure';
-	import { townStudy } from './study';
+	import type { StudyContext } from './study-messages';
+	import { createStudyClient, type StudyStatus } from './study-client';
 
 	const percent = new Intl.NumberFormat('en', { style: 'percent' });
 	const overloadLabels = [
@@ -67,7 +71,6 @@
 		supportHeightM: structureProjectionDefaults.supportHeightM * sectionContrast
 	};
 	const trussTensionMembers = new Set([truss.tieId]);
-	const town = $derived(townStudy());
 
 	const location = $derived(page.shallow?.url ?? page.url);
 	const selectedScene = $derived(
@@ -104,33 +107,80 @@
 		});
 	}
 
+	let client = $state.raw<ReturnType<typeof createStudyClient>>();
+	let context = $state.raw<StudyContext>();
+	let stock = $state.raw<readonly Drawable[]>([]);
+	let loadState = $state.raw<StudyStatus & { key: string }>();
+	const studyKey = $derived(`${scene}/${lattice}`);
+
+	onMount(() => {
+		const study = createStudyClient(
+			(value) => (context = value),
+			(value) => (stock = value)
+		);
+		client = study;
+		return () => study.dispose();
+	});
+
+	$effect(() => {
+		if (!client || standalone) return;
+		const key = studyKey;
+		return client.request(lattice, scene === 'town', (state) => {
+			loadState = { ...state, key };
+		});
+	});
+
+	const toLocal = $derived.by(() => {
+		if (!context) return undefined;
+		const {
+			translation: [east, north, elevation],
+			radians
+		} = context;
+		const cos = Math.cos(radians);
+		const sin = Math.sin(radians);
+		return ([x, y, z]: Vec3): Vec3 => [
+			east + x * cos - y * sin,
+			north + x * sin + y * cos,
+			elevation + z
+		];
+	});
+	const current = $derived(loadState?.key === studyKey ? loadState : undefined);
 	const structure = $derived(
-		scene === 'truss' ? truss : scene === 'portal' ? portal : town.build(lattice, scene === 'town')
+		scene === 'truss'
+			? truss
+			: scene === 'portal'
+				? portal
+				: current?.kind === 'ready'
+					? current.result
+					: undefined
 	);
-	const graph = $derived(structure.graph);
+	const graph = $derived(structure?.graph);
 	const loads = $derived(
-		structure.loads.map((load) => ({ ...load, forceKN: (load.forceKN * intensity) / 100 }))
+		structure?.loads.map((load) => ({ ...load, forceKN: (load.forceKN * intensity) / 100 })) ?? []
 	);
-	const analysis = $derived(scene === 'truss' ? truss.analyze(loads) : runGravity(graph, loads));
-	const tieKN = $derived(analysis.members.find(({ id }) => id === truss.tieId)?.axialKN);
-	const rafterKN = $derived(analysis.members.find(({ id }) => id === 'west-rafter')?.axialKN);
-	const stock = $derived(scene === 'town' ? town.stock() : []);
+	const analysis = $derived(
+		scene === 'truss' ? truss.analyze(loads) : graph ? runGravity(graph, loads) : undefined
+	);
+	const tieKN = $derived(analysis?.members.find(({ id }) => id === truss.tieId)?.axialKN);
+	const rafterKN = $derived(analysis?.members.find(({ id }) => id === 'west-rafter')?.axialKN);
 	const drawables = $derived([
-		...(standalone ? [] : town.terrain.drawables),
-		...stock,
-		...projectStructure(graph, {
-			view: mode,
-			// The projector reads analysis only for analysis views or reaction arrows.
-			get analysis() {
-				return analysis;
-			},
-			arrows: standalone ? loads : undefined,
-			tensionMembers: scene === 'truss' ? trussTensionMembers : undefined,
-			markerSizing: scene === 'quarter' ? quarterSupports : undefined,
-			supportPlacement: standalone ? 'below-joint' : 'above-ground',
-			supports: scene !== 'town' || mode !== 'primary',
-			toLocal: standalone ? undefined : town.toLocal
-		})
+		...(standalone ? [] : (context?.drawables ?? [])),
+		...(scene === 'town' ? stock : []),
+		...(graph
+			? projectStructure(graph, {
+					view: mode,
+					// The projector reads analysis only for analysis views or reaction arrows.
+					get analysis() {
+						return analysis;
+					},
+					arrows: standalone ? loads : undefined,
+					tensionMembers: scene === 'truss' ? trussTensionMembers : undefined,
+					markerSizing: scene === 'quarter' ? quarterSupports : undefined,
+					supportPlacement: standalone ? 'below-joint' : 'above-ground',
+					supports: scene !== 'town' || mode !== 'primary',
+					toLocal: standalone ? undefined : toLocal
+				})
+			: [])
 	]);
 	const fit = $derived(
 		standalone
@@ -138,11 +188,14 @@
 			: {
 					fill: structureProjectionDefaults.townFrameFill,
 					bearing: cityCameraBearingRad,
-					subject: projectFocus(
-						view,
-						{ bearing: cityCameraBearingRad },
-						graph.joints.map(({ position }) => town.toLocal(position))
-					)
+					subject:
+						graph && toLocal
+							? projectFocus(
+									view,
+									{ bearing: cityCameraBearingRad },
+									graph.joints.map(({ position }) => toLocal(position))
+								)
+							: undefined
 				}
 	);
 </script>
@@ -187,6 +240,11 @@
 				items={displays}
 				bind:value={() => mode, (value: string) => selectOption('show', value)}
 			/>
+			{#if !standalone && current?.kind === 'error'}
+				<p class="small" role="status">Could not build {selectedScene.label}. {current.message}</p>
+			{:else if !standalone && current?.kind !== 'ready'}
+				<p class="small" role="status">Building {selectedScene.label}…</p>
+			{/if}
 			<Slider
 				label={loadField.label}
 				min={loadField.min}
@@ -230,13 +288,14 @@
 			</div>
 		</figure>
 	{/if}
-	{#if analysis.status === 'unrouted'}
+
+	{#if analysis?.status === 'unrouted'}
 		<p class="small" role="status">
 			{format.format(analysis.unreactedKN)}&nbsp;kN at {analysis.unsupported.length} joints have no gravity
 			route.
 		</p>
 	{/if}
-	{#if !analysis.balanced}
+	{#if analysis && !analysis.balanced}
 		<p class="small" role="status">
 			Balance error: {format.format(analysis.balanceErrorKN)}&nbsp;kN.
 		</p>

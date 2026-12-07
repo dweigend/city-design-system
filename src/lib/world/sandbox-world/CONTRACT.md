@@ -56,6 +56,7 @@ A remove-and-place swap starts with the new record's finishes. Undo restores the
 The placement cache attaches to one document. Structural edits recompute the affected block's
 neighbor faces. Finish-only edits reuse occupancy and restyle the addressed drawing. Scene
 draws houses through `projectHouseBuild` and applies finishes to their projected parts.
+Town and Sandbox share the opening plan, framing block and parcel program.
 The exchange example reopens a `sandbox/5` save and resolves a storey and a body reference.
 
 ## House connections

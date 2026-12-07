@@ -229,5 +229,5 @@ export {
 	type PlacedParcelHouse
 } from './parcel-stock';
 
-/** Builds a single dated storey on a reserved outline through the house engine. */
-export { buildStockStorey } from './storey-build';
+/** Builds the occupied storeys of one dated building together, with stable local body IDs. */
+export { buildDatedStoreys } from './storey-build';

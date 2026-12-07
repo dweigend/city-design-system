@@ -74,3 +74,6 @@ storey heights change within a band.
 The resolver checks the triangulated floor and ceiling over each quad. It emits a whole storey
 prism when the combined model fill covers it, including any wedges addressed to neighboring
 bays.
+
+The Town's parcel-keyed storey program and salience features are shared with the Sandbox.
+The program uses the parcel datum, and corner salience checks net ground beyond frontage.

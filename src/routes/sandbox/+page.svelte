@@ -13,7 +13,7 @@
 		type SandboxEdit,
 		type SandboxPlacement
 	} from '../../lib/domain/sandbox-document';
-	import { blockTriangleBudget, paintHouseUse } from '../../lib/scene/house-projection';
+	import { blockTriangleBudget, readHouseUseDrawing } from '../../lib/scene/house-projection';
 	import {
 		createBuildQueue,
 		createStrokeDraft,
@@ -160,7 +160,7 @@
 		verticalPreview &&
 			town?.projection.projectStoreyPreview(verticalPreview.target.cell, previewStoreys, view)
 	);
-	const shownHouses = $derived(functionsVisible ? placed.map(paintHouseUse) : placed);
+	const shownHouses = $derived(functionsVisible ? placed.flatMap(readHouseUseDrawing) : placed);
 	const drawables = $derived([
 		...layout,
 		...shownConnections,

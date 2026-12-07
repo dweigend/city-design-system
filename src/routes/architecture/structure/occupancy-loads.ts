@@ -76,60 +76,58 @@ function readBaySeats(lattice: CityLattice) {
 	);
 }
 
-function addHouseLoads(
-	{ build }: PlacedParcelHouse,
-	columns: HouseLoadBlock['columns'],
-	options: LoadOptions,
-	lattice: CityLattice,
-	seats: ReturnType<typeof readBaySeats>,
-	totals: Map<string, number>
-) {
-	for (const { footprintM, bounds } of build.geometry.bodies) {
-		const bottom = bounds.min[2];
-		const top = bounds.max[2];
-		const shares = readPlanShares(footprintM, columns, options.linearToleranceM);
-		const weightKNM = measurePolygon(footprintM).area * options.weightKNM3;
-		const { datumZ, levelHeightM } = lattice;
-		const first = Math.floor(readLevelIndex(datumZ, bottom, levelHeightM));
-		const end = Math.ceil(readLevelIndex(datumZ, top, levelHeightM));
-		for (let level = first; level < end; level++) {
-			const floorZ = datumZ + level * levelHeightM;
-			const rise = Math.min(top, floorZ + levelHeightM) - Math.max(bottom, floorZ);
-			if (rise <= options.linearToleranceM) continue;
+type BandLoad = Readonly<{ column: string; level: number; forceKN: number }>;
+
+/** Resolves built house volumes into coarse bay loads once, independently of the lattice.
+ * All block members get their plan-area share, including those outside a cropped study. */
+export function readHouseBandLoads(
+	{ columns, houses }: HouseLoadBlock,
+	{ weightKNM3, linearToleranceM }: LoadOptions,
+	datumZ: number,
+	levelHeightM: number
+): readonly BandLoad[] {
+	const totals = new Map<string, Map<number, number>>();
+	for (const { build } of houses) {
+		for (const { footprintM, bounds } of build.geometry.bodies) {
+			const bottom = bounds.min[2];
+			const top = bounds.max[2];
+			const shares = readPlanShares(footprintM, columns, linearToleranceM);
+			const weightKNM = measurePolygon(footprintM).area * weightKNM3;
+			const first = Math.floor(readLevelIndex(datumZ, bottom, levelHeightM));
+			const end = Math.ceil(readLevelIndex(datumZ, top, levelHeightM));
 			for (const { column, share } of shares) {
-				const levels = seats.get(column);
-				if (!levels) continue; // This part of a merged holding lies outside the study.
-				const joints = required(levels.get(level), 'occupied body bearing level');
-				const forceKN = (rise * weightKNM * share) / joints.length;
-				for (const joint of joints) totals.set(joint, (totals.get(joint) ?? 0) + forceKN);
+				let levels = totals.get(column);
+				if (!levels) totals.set(column, (levels = new Map<number, number>()));
+				for (let level = first; level < end; level++) {
+					const floorZ = datumZ + level * levelHeightM;
+					const rise = Math.min(top, floorZ + levelHeightM) - Math.max(bottom, floorZ);
+					if (rise <= linearToleranceM) continue;
+					const forceKN = rise * weightKNM * share;
+					levels.set(level, (levels.get(level) ?? 0) + forceKN);
+				}
 			}
 		}
 	}
+	return [...totals].flatMap(([column, levels]) =>
+		[...levels].map(([level, forceKN]) => ({ column, level, forceKN }))
+	);
 }
 
-/** Maps built house bodies to a detached list of downward loads on existing joint IDs.
- * Each block supplies all its member columns, including those outside a cropped lattice.
- * Uses occupied body volume in m³, a nominal weight in kN/m³ and a plan tolerance in meters.
- * Loads are aggregated once per joint in ascending ID order. Omitted columns retain their share
- * outside the result. Throws for invalid load parameters or an occupied band without a seat. */
+/** Distributes cached occupancy loads in kN to the top joints of each included lattice bay. */
 export function readHouseOccupancyLoads(
 	lattice: CityLattice,
-	blocks: readonly HouseLoadBlock[],
-	options: LoadOptions
+	blocks: Iterable<readonly BandLoad[]>
 ): readonly JointLoad[] {
-	const { weightKNM3, linearToleranceM } = options;
-	if (
-		!Number.isFinite(weightKNM3) ||
-		weightKNM3 < 0 ||
-		!Number.isFinite(linearToleranceM) ||
-		linearToleranceM <= 0
-	)
-		throw new RangeError('Invalid house occupancy load parameters');
-	if (weightKNM3 === 0) return Object.freeze([]);
 	const seats = readBaySeats(lattice);
 	const totals = new Map<string, number>();
-	for (const { columns, houses } of blocks) {
-		for (const house of houses) addHouseLoads(house, columns, options, lattice, seats, totals);
+	for (const loads of blocks) {
+		for (const { column, level, forceKN } of loads) {
+			const levels = seats.get(column);
+			if (!levels) continue;
+			const joints = required(levels.get(level), 'occupied body bearing level');
+			for (const joint of joints)
+				totals.set(joint, (totals.get(joint) ?? 0) + forceKN / joints.length);
+		}
 	}
 	return Object.freeze(
 		[...totals.keys()]

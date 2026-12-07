@@ -6,7 +6,7 @@ import type { ParcelBlock } from '../../lib/domain/parcels';
 import { createFocusResolver, type DisplayLevel } from '../../lib/scene/focus';
 import {
 	houseLevels,
-	paintHouseUse,
+	projectHouseUseBands,
 	projectConnectedHouse,
 	projectOccupiedHouseSilhouette,
 	urbanFrameTriangleBudget
@@ -95,11 +95,7 @@ type Drawing = Readonly<{ drawables: readonly Drawable[]; triangles: number }>;
 function styleParts(parts: TownParts, focus: TownFocus) {
 	return parts.flatMap(([part, drawables]) => {
 		const level = townFocus.readFocusLevel(focus, part);
-		const uses = part === 'houses' && focus === 'houses';
-		return drawables.map((drawable) => {
-			const styled = style(drawable, level);
-			return uses ? paintHouseUse(styled) : styled;
-		});
+		return drawables.map((drawable) => style(drawable, level));
 	});
 }
 
@@ -119,8 +115,26 @@ export function createTownReview(seed?: number, citySize?: number) {
 	const silhouettes = (sheet: ReturnType<typeof readSheet>) =>
 		sheet.houses.map(({ id, building }) => ({
 			id,
+			building,
 			drawing: { drawables: projectOccupiedHouseSilhouette(building, terrain.toLocal) }
 		}));
+	const useBands = new WeakMap<ReturnType<typeof silhouettes>[number], readonly Drawable[]>();
+	function readUseBands(entry: ReturnType<typeof silhouettes>[number]) {
+		const { id, building } = entry;
+		const cached = useBands.get(entry);
+		if (cached) return cached;
+		const { parcel, datumIndex, space, build } = building;
+		const program = town.readProgram(parcel.id, datumIndex);
+		const bands = projectHouseUseBands(
+			build,
+			space,
+			({ datumIndex }) => program(datumIndex),
+			terrain.toLocal,
+			id
+		);
+		useBands.set(entry, bands);
+		return bands;
+	}
 	const outline = (blocks: readonly ParcelBlock[]) => {
 		const blockHeights: number[] = [];
 		for (const block of blocks) {
@@ -163,7 +177,14 @@ export function createTownReview(seed?: number, citySize?: number) {
 			['transit', transit]
 		];
 	}
-	const silhouette = parts(silhouettes(initial), new Map(), reserved);
+	function withFunctions(parts: TownParts, blocks: ReturnType<typeof silhouettes>): TownParts {
+		return parts.map(([part, drawables]) => [
+			part,
+			part === 'houses' ? blocks.flatMap(readUseBands) : drawables
+		]);
+	}
+	const initialBlocks = silhouettes(initial);
+	const silhouette = parts(initialBlocks, new Map(), reserved);
 	const figures = {
 		houses: initial.houses.length,
 		unbuildable: initial.unbuildable.length,
@@ -291,7 +312,7 @@ export function createTownReview(seed?: number, citySize?: number) {
 			draw(focus: TownFocus): readonly Drawable[] {
 				const all: TownParts =
 					focus === 'structure' ? [...settled, ['structure', structure]] : settled;
-				return styleParts(all, focus);
+				return styleParts(focus === 'houses' ? withFunctions(all, blocks) : all, focus);
 			}
 		};
 	}
@@ -299,7 +320,8 @@ export function createTownReview(seed?: number, citySize?: number) {
 	return {
 		subjects,
 		figures: { ...figures, triangles: 0, claddingTriangles: 0 },
-		draw: (focus: TownFocus): readonly Drawable[] => styleParts(silhouette, focus),
+		draw: (focus: TownFocus): readonly Drawable[] =>
+			styleParts(focus === 'houses' ? withFunctions(silhouette, initialBlocks) : silhouette, focus),
 		/** Creates work for one rendered request. Interrupted requests can reuse finished products
 		 * for this review seed. Publish all finished geometry together so stage batches stay stable
 		 * during the upgrade and subsequent non-structure focus changes are geometry-free. */

@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../../core/geometry';
-import type { StyleId } from '../house';
+import type { BodyId, HouseBuild, StyleId } from '../house';
 import type { StoreyProgram } from '../../domain/cell-space';
 import type { Part, PlaceableObject } from '../../core/object';
 import type { TransitLine, RailStation } from '../../domain/transit-line';
@@ -92,6 +92,8 @@ export type CityGrowthLane = ParcelLane & Readonly<{ builtYear: number }>;
 export type CityGrowthPart = Part &
 	Readonly<{
 		kind: 'foundation' | 'storey';
+		/** Stable local mass part and body ID, assigned at construction for occupied storeys. */
+		bodyId?: BodyId;
 		datumIndex: number;
 		builtYear: number;
 		styleId: StyleId;
@@ -105,9 +107,11 @@ export type CityGrowthBuilding = Readonly<{
 	id: string;
 	holdingId: string;
 	builtYear: number;
+	seed: number;
 	styleId: StyleId;
 	use: Use;
 	parts: readonly CityGrowthPart[];
+	checks: HouseBuild['checks'];
 }>;
 
 export type EventDate = Readonly<{ year: number; sequence: number }>;
@@ -189,6 +193,7 @@ type BuildingAddition<Kind extends 'building-infill' | 'building-extended'> = Bu
 	Readonly<{
 		kind: Kind;
 		parts: readonly CityGrowthPart[];
+		checks: HouseBuild['checks'];
 	}>;
 
 type BuildingConverted = BuildingEdit &

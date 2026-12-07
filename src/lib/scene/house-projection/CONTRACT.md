@@ -12,3 +12,4 @@ The stock silhouette and the connected shell project the built footprint and com
 circulation as coarse stage geometry. Dated stock can use the same presentation treatments.
 
 Sandbox and Town can request matte body-only drawing or budgeted cladding for native exterior faces.
+Their function view projects the occupied body into the storey bands of its containing fine cell.

@@ -2,26 +2,22 @@ import { defaults } from '../../config/town-review';
 import { move } from '../../lib/core/object';
 import { distance, readVertexMean, type Vec3 } from '../../lib/core/geometry';
 import { projectCityTerrain } from '../../lib/scene/city-volume-projection';
-import { citySiteParams, cityWindow, readParcelContactEdges } from '../../lib/world/city-site';
+import {
+	citySiteParams,
+	cityWindow,
+	createTownStoreyProgram,
+	readParcelHouseFeatures
+} from '../../lib/world/city-site';
 import { createCityHouseStock } from '../../lib/world/city-growth';
-import { readHouseScale } from '../../lib/domain/house-dress';
-import { Random } from '../../lib/core/random';
 import {
 	blockTriangleBudget,
-	houseUseColors,
 	projectHouseBuild,
 	readHouseSalience
 } from '../../lib/scene/house-projection';
 import { shareBlockBudget } from '../../lib/scene/sandbox-interaction';
 import { readDrawableTriangleCount } from '../../lib/scene/surface';
-import { createTownHouseStudy } from './study';
+import { createTownHouseStudy } from '../../lib/world/sandbox-world';
 import { createTownParks } from './parks';
-
-const uses = [
-	['public', 'workshop', 'office'],
-	['office', 'housing'],
-	['city-farm', 'greenhouse']
-] as const;
 
 export function createTownStock(citySize: number | undefined, seed?: number, frameCenter = false) {
 	const study = createTownHouseStudy({ citySize, seed });
@@ -56,6 +52,8 @@ export function createTownStock(citySize: number | undefined, seed?: number, fra
 		terrain,
 		local: (object: Parameters<typeof move>[0]) => move(object, translation, bearing),
 		placement: { translation, radians: bearing },
+		readProgram: (parcelId: string, datumIndex: number) =>
+			createTownStoreyProgram(parcelId, datumIndex),
 		toLocal
 	};
 	const ground = [
@@ -81,11 +79,12 @@ export function createTownStock(citySize: number | undefined, seed?: number, fra
 				const candidates = eligible.map(({ id, block, building }) => ({
 					id,
 					block: building.parcel.blockId,
-					features: {
-						storeys: building.build.figures.stories,
-						large: readHouseScale(building.parcel.areaM2) === 'large',
-						corner: readParcelContactEdges(building.parcel.outline, block.netGround).length > 1
-					}
+					features: readParcelHouseFeatures(
+						building.parcel,
+						building.portal,
+						block,
+						Math.max(0, ...building.build.geometry.bodies.map(({ stories }) => stories))
+					)
 				}));
 				const levels = readHouseSalience(candidates, stock.seed, cap);
 				const selected = candidates.filter(({ id }) => levels.get(id) !== 'plain');
@@ -98,22 +97,6 @@ export function createTownStock(citySize: number | undefined, seed?: number, fra
 							id,
 							build(this: void) {
 								const { style, seed, slots } = building.document;
-								const random = Random.create({ seed: 0 })
-									.derive(building.parcel.id)
-									.derive('storey-program');
-								const profile = uses[Math.floor(random.number() * uses.length)];
-								const colors = new Map<
-									string,
-									(typeof houseUseColors)[keyof typeof houseUseColors]
-								>(
-									building.build.geometry.bodies.map(({ id, bounds }) => {
-										const band = Math.max(
-											0,
-											building.space.storeyElevationsM.findLastIndex((z) => z <= bounds.min[2])
-										);
-										return [id, houseUseColors[profile[Math.min(band, profile.length - 1)]]];
-									})
-								);
 								const drawables = projectHouseBuild(building.build, {
 									style,
 									seed,
@@ -121,15 +104,7 @@ export function createTownStock(citySize: number | undefined, seed?: number, fra
 									detail: level === 'near' || level === 'mid' ? level : 'far',
 									placement: town.placement,
 									claddingBudget: budgets.get(id)
-								}).map((part) => {
-									const [layer, body] = part.id.split('/');
-									const useColor = layer === 'bodies' ? colors.get(body) : undefined;
-									return {
-										...part,
-										id: JSON.stringify([id, part.id]),
-										...(useColor && { useColor })
-									};
-								});
+								}).map((part) => ({ ...part, id: JSON.stringify([id, part.id]) }));
 								const triangles = readDrawableTriangleCount(
 									drawables.filter(({ id }) => id.includes('/cladding/'))
 								);

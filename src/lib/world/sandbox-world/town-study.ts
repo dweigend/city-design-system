@@ -1,7 +1,7 @@
-import { distance, measurePolygon, type Vec2 } from '../../lib/core/geometry';
-import { required } from '../../lib/core/invariant';
-import { readCityColumns } from '../../lib/domain/city-volume';
-import type { ParcelBlock } from '../../lib/domain/parcels';
+import { distance, measurePolygon, type Vec2 } from '../../core/geometry';
+import { required } from '../../core/invariant';
+import { readCityColumns } from '../../domain/city-volume';
+import type { ParcelBlock } from '../../domain/parcels';
 import {
 	citySiteParams,
 	createCitySite,
@@ -9,7 +9,7 @@ import {
 	readCityGrid,
 	readCityParcels,
 	readCitySeed
-} from '../../lib/world/city-site';
+} from '../city-site';
 
 /** Reads the Town's plan and three established framing subjects. */
 export function createTownHouseStudy({
@@ -45,14 +45,14 @@ export function createTownHouseStudy({
 			plannedKind === 'block' &&
 			Boolean(parcelsByBlock.get(id)?.some(({ publicUse }) => !publicUse))
 	);
-	const pair = perimeter
-		.filter(({ block }) => block.courtFit === 'fit')
-		.find(({ block }) =>
-			perimeter.some(
-				({ block: candidate }) =>
-					candidate !== block && candidate.laneIds.some((lane) => block.laneIds.includes(lane))
-			)
-		);
+	const blocksByLane = new Map<string, number>();
+	for (const { block } of perimeter)
+		for (const lane of new Set(block.laneIds))
+			blocksByLane.set(lane, (blocksByLane.get(lane) ?? 0) + 1);
+	const pair = perimeter.find(
+		({ block }) =>
+			block.courtFit === 'fit' && block.laneIds.some((lane) => (blocksByLane.get(lane) ?? 0) > 1)
+	);
 	const block = required(pair?.block, 'perimeter block with a neighbouring town block');
 	const lanes = new Set(block.laneIds);
 	const centre = required(measurePolygon(block.outline).centroid, 'town block centre');

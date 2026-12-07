@@ -1,5 +1,5 @@
 import { defaults } from '../../config/sandbox-brush';
-import { distance, measurePolygon, type Vec2, type Vec3 } from '../../lib/core/geometry';
+import { type Vec2, type Vec3 } from '../../lib/core/geometry';
 import type { CellSpace } from '../../lib/domain/cell-space';
 import type { Parcel } from '../../lib/domain/parcels';
 import { readCityColumns } from '../../lib/domain/city-volume';
@@ -29,6 +29,7 @@ import {
 	createDimensionedSandboxWorld,
 	createPlacementCache,
 	createSandboxWorld,
+	createTownHouseStudy,
 	readDispatchedSandbox,
 	readSandboxPlanSave,
 	readStoreyProgram,
@@ -79,42 +80,16 @@ function withPlacement(request: TownRequest, placement: SandboxPlacement): TownR
 
 /** Uses the Architecture Town fixture as the opening subject of the editable city. */
 export function createTownSandbox() {
-	const site = createCitySite();
-	const layout = readCityGrid(site, citySiteParams.citySize.default);
+	const { site, layout, columns, blocks } = createTownHouseStudy();
 	const world = createSandboxWorld(
 		site,
 		layout,
-		readColumns(site, layout, layout.seed),
+		columns,
 		undefined,
 		undefined,
 		townHouseRecipe(site.recipe)
 	);
-	const landing = layout.grid.vertices.find(
-		({ id }) => id === layout.selectedCrossings[0]?.heads[0].nodeId
-	);
-	const target: Vec2 = landing ? [landing.position[0], landing.position[1]] : site.origin;
-	const privateBlocks = new Set(
-		world.holdings.parcels.filter(({ publicUse }) => !publicUse).map(({ blockId }) => blockId)
-	);
-	const perimeter = world.holdings.blocks.filter(
-		({ id, plannedKind }) => plannedKind === 'block' && privateBlocks.has(id)
-	);
-	const block = perimeter
-		.filter(
-			(candidate) =>
-				candidate.courtFit === 'fit' &&
-				perimeter.some(
-					(peer) =>
-						peer !== candidate && peer.laneIds.some((lane) => candidate.laneIds.includes(lane))
-				)
-		)
-		.map((block) => ({
-			block,
-			distance: distance(measurePolygon(block.outline).centroid ?? target, target)
-		}))
-		.sort((a, b) => a.distance - b.distance)[0]?.block;
-	if (!block) throw new SandboxDataError('The town has no perimeter block with a public court');
-	return townSandbox(site, layout, world, block.outline);
+	return townSandbox(site, layout, world, blocks.block.outline);
 }
 
 /** Rebuilds the generator named in a saved world before replacing the open projection. */

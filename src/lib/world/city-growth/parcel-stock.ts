@@ -12,7 +12,7 @@ import {
 	type CitySite,
 	type ParcelSpaceSite
 } from '../city-site';
-import { styleIds, type StyleId } from '../house';
+import { styleIds, type HouseStructure, type StyleId } from '../house';
 
 type Registered = ReturnType<typeof placeParcelHouseAsset>;
 type Placed = Extract<Registered, { status: 'placed' }>;
@@ -30,7 +30,8 @@ export function placeParcelStock(
 	style: StyleId,
 	params: Readonly<Record<string, number>>,
 	seed: number,
-	fillProfile = false
+	fillProfile = false,
+	structure: HouseStructure = 'stack'
 ): ParcelHouseResult {
 	const result = placeParcelHouseAsset(
 		'house/courtyard-' + style,
@@ -38,7 +39,10 @@ export function placeParcelStock(
 		params,
 		Random.create({ seed }).derive(site.parcel.id).seed,
 		[],
-		{ fillProfile }
+		{
+			fillProfile,
+			...(structure !== 'stack' && { edit: (document) => ({ ...document, structure }) })
+		}
 	);
 	if (result.status !== 'placed') return result;
 	return Object.freeze({ ...result, groundZ: result.terrain.low });
@@ -52,12 +56,20 @@ const inputs = {
 };
 
 /** Lazily builds each requested stock block against the shared park mask and vertical schedule.
- * Repeated reads reuse the same block and house references, in the parcel plan's canonical order. */
+ * Reads use canonical parcel order. Blocks retain their built references by default. A caller
+ * that caches a smaller derived result can release the detailed builds. */
 export function createCityHouseStock(
 	site: CitySite,
 	layout: CityGrid,
 	holdings: ParcelPlan,
-	columns: ReadonlyMap<string, CityColumn>
+	columns: ReadonlyMap<string, CityColumn>,
+	{
+		structure = 'stack',
+		retainBuildings = true
+	}: Readonly<{
+		structure?: HouseStructure;
+		retainBuildings?: boolean;
+	}> = {}
 ) {
 	const parkMask = readCityParkMask(holdings, site, layout.seed);
 	const readParcelSite = createTownParcelSites(
@@ -79,7 +91,8 @@ export function createCityHouseStock(
 					style,
 					inputs,
 					layout.seed,
-					true
+					true,
+					structure
 				)
 			);
 		return {
@@ -94,7 +107,7 @@ export function createCityHouseStock(
 		const cached = cache.get(block.id);
 		if (cached) return cached;
 		const entry = buildBlock(block);
-		cache.set(block.id, entry);
+		if (retainBuildings) cache.set(block.id, entry);
 		return entry;
 	}
 	return {
