@@ -10,7 +10,6 @@
 	import { viewItems } from '../view-icons';
 	import { provideCameraReset } from './camera-reset.svelte';
 	import PresetControl from './PresetControl.svelte';
-	import QuickBar from './QuickBar.svelte';
 	import { codeSection, groupSection, readOpenSections, writeOpenSections } from './gui-adapter';
 	import type { DemoSession } from './session.svelte';
 
@@ -21,10 +20,8 @@
 	type PortalSnippet = Snippet<[HTMLElement | undefined]>;
 	type Props = SessionProps & {
 		heroLabel: string;
-		stage: Snippet<[HTMLElement | undefined, Snippet | undefined]>;
+		stage: PortalSnippet;
 		view?: View;
-		settingsOpen?: boolean;
-		quick?: PortalSnippet;
 		primary?: PortalSnippet;
 		sections?: PortalSnippet;
 		openSections?: readonly string[];
@@ -33,11 +30,7 @@
 		timing?: DemoTiming;
 		telemetry?: Telemetry;
 	};
-	let {
-		view = $bindable<View>('iso'),
-		settingsOpen = $bindable(false),
-		...props
-	}: Props = $props();
+	let { view = $bindable<View>('iso'), ...props }: Props = $props();
 	const session = $derived(props.session);
 	const groups = $derived(props.groups ?? []);
 	let root = $state<HTMLElement>();
@@ -45,7 +38,6 @@
 	const supported = $derived(!!root?.requestFullscreen && document.fullscreenEnabled);
 	let hidden = $state(false);
 	let fullscreenButton = $state<HTMLElement | null>(null);
-	let quickFullscreenButton = $state<HTMLElement | null>(null);
 	let fullscreenFailed = $state(false);
 	// Code belongs to the session; chapter defaults apply until the reader opens a section.
 	let chosen = $state<string[]>();
@@ -81,13 +73,8 @@
 		chosen = sections;
 		if (codeOpen !== snapshot?.codeOpen) session?.setCodeOpen(codeOpen);
 	}
-	function setSettingsOpen(value: boolean) {
-		settingsOpen = value;
-		if (value) hidden = false;
-	}
 	function toggleControls() {
 		hidden = !hidden;
-		if (hidden) setSettingsOpen(false);
 	}
 	async function revealCode() {
 		await tick();
@@ -99,11 +86,8 @@
 	}
 	function syncFullscreen() {
 		const next = !!root && document.fullscreenElement === root;
-		if (fullscreen && !next) {
-			const quick = quickFullscreenButton;
-			const shown = quick?.checkVisibility() ? quick : fullscreenButton;
-			if (shown?.checkVisibility()) shown.focus({ preventScroll: true });
-		}
+		if (fullscreen && !next && fullscreenButton?.checkVisibility())
+			fullscreenButton.focus({ preventScroll: true });
 		fullscreen = next;
 	}
 	async function toggleFullscreen() {
@@ -123,28 +107,9 @@
 
 <svelte:document onfullscreenchange={syncFullscreen} onkeydown={exitOnEscape} />
 
-{#snippet quickBar()}
-	<QuickBar
-		label="{props.heroLabel} quick settings"
-		view={shownView}
-		{setView}
-		resetView={camera.reset}
-		{fullscreen}
-		{supported}
-		toggleFullscreen={() => void toggleFullscreen()}
-		bind:fullscreenButton={quickFullscreenButton}
-		bind:settingsOpen={() => settingsOpen, setSettingsOpen}
-		actions={props.quick}
-		{portalTo}
-		onPanelOpen={() => !fullscreen && root?.scrollIntoView({ block: 'start' })}
-	/>
-{/snippet}
-
 <section
 	class="demo-shell chapter-hero"
 	aria-label={props.heroLabel}
-	data-quick={props.quick ? '' : undefined}
-	data-settings-open={settingsOpen || undefined}
 	data-code-open={snapshot?.codeOpen}
 	data-docked={(snapshot?.codeOpen && !hidden) || undefined}
 	data-module-preset={props.modulePreset || undefined}
@@ -157,7 +122,7 @@
 	bind:this={root}
 >
 	<div class="demo-stage" aria-busy={snapshot?.pending}>
-		{@render props.stage(portalTo, props.quick ? quickBar : undefined)}
+		{@render props.stage(portalTo)}
 	</div>
 	<Sidebar label={controlsLabel} collapsed={hidden} bind:open={() => sectionsOpen, setOpen}>
 		{#snippet actions()}
@@ -177,7 +142,7 @@
 			{/if}
 		{/snippet}
 		{#snippet lead()}
-			<div class="cluster sidebar-row quick-bar-twin">
+			<div class="cluster sidebar-row">
 				<ToggleGroup label="View" items={viewItems} bind:value={() => shownView, setView} />
 				<IconButton
 					icon="locate-fixed"

@@ -1,4 +1,3 @@
-import type { Result } from '../dataflow';
 import { createCellSupports } from './cell-support';
 import { compareId, isId, isRecord, isList } from './validation';
 
@@ -17,6 +16,8 @@ export type AssemblyGrammarSpec = Readonly<{
 export type AssemblyGrammar = AssemblyGrammarSpec & Readonly<{ format: 'assembly-grammar/1' }>;
 
 type GrammarError = 'invalid-grammar' | 'invalid-archetype' | 'invalid-port' | 'invalid-neighbor';
+type GrammarResult<T> =
+	Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; code: GrammarError; message: string }>;
 
 function validPort(value: unknown): value is ModulePort {
 	return isRecord(value) && isId(value.id) && isId(value.type) && isId(value.direction);
@@ -49,11 +50,11 @@ function compareReference(a: PortReference, b: PortReference) {
 	return compareId(a.archetypeId, b.archetypeId) || compareId(a.portId, b.portId);
 }
 
-function invalidGrammar(code: GrammarError, message: string): Result<never, GrammarError> {
+function invalidGrammar(code: GrammarError, message: string): GrammarResult<never> {
 	return { ok: false, code, message };
 }
 
-function readArchetypes(values: readonly unknown[]): Result<ModuleArchetype[], GrammarError> {
+function readArchetypes(values: readonly unknown[]): GrammarResult<ModuleArchetype[]> {
 	const ids = new Set<string>();
 	const archetypes: ModuleArchetype[] = [];
 	for (const value of values) {
@@ -98,7 +99,7 @@ function portsByReference(archetypes: readonly ModuleArchetype[]) {
 function readNeighbors(
 	values: readonly unknown[],
 	ports: ReturnType<typeof portsByReference>
-): Result<NeighborRule[], GrammarError> {
+): GrammarResult<NeighborRule[]> {
 	const keys = new Set<string>();
 	const neighbors: NeighborRule[] = [];
 	for (const value of values) {
@@ -169,9 +170,7 @@ function createCompiledGrammar(
 export type CompiledGrammar = ReturnType<typeof createCompiledGrammar>;
 const compiledByGrammar = new WeakMap<AssemblyGrammarSpec, CompiledGrammar>();
 
-export function readCompiledGrammar(
-	spec: AssemblyGrammarSpec
-): Result<CompiledGrammar, GrammarError> {
+export function readCompiledGrammar(spec: AssemblyGrammarSpec): GrammarResult<CompiledGrammar> {
 	const compiled = compiledByGrammar.get(spec);
 	if (compiled) return { ok: true, value: compiled };
 	return compileGrammar(spec);
@@ -181,14 +180,12 @@ export function readCompiledGrammar(
  * allows its ordered pair of ports, including pairs of different types. Ports may be unused.
  * A failure rejects the entire specification with a code. Cell assignments are validated
  * separately against the resulting grammar when a graph is resolved. */
-export function defineAssemblyGrammar(
-	spec: AssemblyGrammarSpec
-): Result<AssemblyGrammar, GrammarError> {
+export function defineAssemblyGrammar(spec: AssemblyGrammarSpec): GrammarResult<AssemblyGrammar> {
 	const result = readCompiledGrammar(spec);
 	return result.ok ? { ok: true, value: result.value.grammar } : result;
 }
 
-function compileGrammar(spec: AssemblyGrammarSpec): Result<CompiledGrammar, GrammarError> {
+function compileGrammar(spec: AssemblyGrammarSpec): GrammarResult<CompiledGrammar> {
 	if (
 		!isRecord(spec) ||
 		!isList(spec.archetypes) ||

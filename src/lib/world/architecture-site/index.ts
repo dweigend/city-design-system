@@ -1,6 +1,5 @@
 /** Module: Builds an address space from a terrain carrier, parcel subgrid or polygon block. */
 
-import type { Result } from '../../core/dataflow';
 import { required } from '../../core/invariant';
 import { encodeKey } from '../../core/ref';
 import {
@@ -56,14 +55,17 @@ export type {
 } from './plan';
 
 /** An addressed site or the declared stage at which its input fails. */
-export type ArchitectureSiteResult = Result<
-	ArchitectureSite,
-	| 'invalid-plan'
-	| 'uneven-parcel-seam'
-	| 'empty-plan'
-	| 'invalid-lattice'
-	| Extract<AddressSpaceResult, { ok: false }>['code']
->;
+export type ArchitectureSiteResult =
+	| Readonly<{ ok: true; value: ArchitectureSite }>
+	| Readonly<{
+			ok: false;
+			code:
+				| 'invalid-plan'
+				| 'uneven-parcel-seam'
+				| 'empty-plan'
+				| Extract<AddressSpaceResult, { ok: false }>['code'];
+			message: string;
+	  }>;
 
 function readProvenance(
 	lattice: CityLattice,

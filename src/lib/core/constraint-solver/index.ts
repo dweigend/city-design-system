@@ -15,13 +15,6 @@ export {
 	/** Resolves a field-guided assembly with a cumulative work budget and resumable frontier. */
 	resolvePortAssembly
 } from './ports';
-export {
-	/** Defines a versioned cell solver that runs through dataflow Op.advance. */
-	defineConstraintSolverOp,
-	/** Defines a versioned port assembly operation with bound pure callbacks. */
-	definePortAssemblyOp
-} from './op';
-
 export type {
 	/** A named, typed and directed connection point on an archetype. */
 	ModulePort,
@@ -75,6 +68,8 @@ export type {
 	PortAssembly
 } from './ports';
 export type {
+	/** Cumulative step limit and maximum steps per call, both positive safe integers. */
+	StepBudget,
 	/** An input validation diagnostic code. */
 	SolverErrorCode,
 	/** Complete versioned JSON data for resuming a solver. */
@@ -82,9 +77,3 @@ export type {
 	/** Completion, contradiction, suspension or declared invalid input. */
 	SolverResult
 } from './slice';
-export type {
-	/** Grammar and optional depth bound passed to the cell solver operation. */
-	ConstraintSolverParameters,
-	/** Grammar and optional placement count passed to the port assembly operation. */
-	PortAssemblyParameters
-} from './op';

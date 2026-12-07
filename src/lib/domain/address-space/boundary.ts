@@ -1,9 +1,10 @@
-import type { Result } from '../../core/dataflow';
 import { isFiniteVector, type Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import type { CityLattice, LatticeSolid } from '../city-volume';
 import type {
 	AddressCell,
+	AddressFault,
+	AddressResult,
 	AddressSpace,
 	AddressSpaceResult,
 	CellRef,
@@ -24,11 +25,10 @@ type Face = {
 type PendingCell = Omit<AddressCell, 'faces'> & { faces: readonly Face[] };
 type Incidences = Map<string, Incidence>;
 type Incidence = { first: Face; second?: Face; reversed?: boolean; invalid?: boolean };
-type Fault = Extract<AddressSpaceResult, { ok: false }>['code'];
 type Joint = CityLattice['nodes'][number] & { index: number };
 type Joints = ReadonlyMap<string, Joint>;
 
-const fail = (code: Fault, message: string) => ({ ok: false, code, message }) as const;
+const fail = (code: AddressFault, message: string) => ({ ok: false, code, message }) as const;
 const uniqueIds = (ids: readonly string[]) =>
 	ids.length > 0 &&
 	ids.every((id) => typeof id === 'string' && id.length > 0) &&
@@ -99,7 +99,7 @@ function readPatches(
 	joints: Joints,
 	incidences: Incidences,
 	readShellFault: ReturnType<typeof createShellReader>
-): Result<Face[], Fault> {
+): AddressResult<Face[]> {
 	const { id, faces } = solid;
 	const fault = readShellFault(faces);
 	if (fault === 'open-solid') return fail(fault, `Solid ${id} does not have a closed boundary`);
@@ -137,7 +137,7 @@ function readCells(
 	joints: Joints,
 	provenance: SolidProvenance,
 	incidences: Incidences
-): Result<PendingCell[], Fault> {
+): AddressResult<PendingCell[]> {
 	const bays = new Map(lattice.cells.map((bay) => [bay.id, bay]));
 	const plans = new Set(lattice.cells.map(({ planCellId }) => planCellId));
 	const pending: PendingCell[] = [];
@@ -177,7 +177,7 @@ function readCells(
 
 const faceId = ({ vertices }: Face) => JSON.stringify(vertices.toSorted());
 
-function pairFaces(incidences: Incidences): Result<undefined, Fault> {
+function pairFaces(incidences: Incidences): AddressResult<undefined> {
 	for (const { first, invalid } of incidences.values())
 		if (invalid) return fail('non-manifold-face', `Invalid face incidence for ${faceId(first)}`);
 	for (const { first, second, reversed } of incidences.values()) {

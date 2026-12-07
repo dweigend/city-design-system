@@ -32,7 +32,6 @@ const routes = [
 	'/paths',
 	'/supply',
 	'/architecture',
-	'/architecture?sheet=town&block=town',
 	'/architecture/structure',
 	'/surfaces',
 	'/interface',
@@ -55,7 +54,7 @@ const dark = [
 	'/town',
 	'/city',
 	'/landscape',
-	'/architecture?sheet=town&block=town',
+	'/architecture',
 	'/surfaces',
 	'/sandbox',
 	'/interface'

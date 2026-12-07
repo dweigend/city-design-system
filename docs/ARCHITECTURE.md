@@ -5,6 +5,7 @@
 ```text
 src/routes/<page>/   Page text and page-local widgets
 src/lib/ui/          Shared controls (Bits UI, Lucide)
+src/lib/facade/      Public composition API over scene, world and core
 src/lib/scene/       Projection, material assignment, stage
 src/lib/world/       Composition of domain modules
 src/lib/domain/      One capability per module
