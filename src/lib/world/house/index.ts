@@ -68,6 +68,8 @@ export {
 	type DressOptions,
 	/** The options a part of one kind carries: type, target and parameters. */
 	type PartOptions,
+	/** The options `part.set` may change: everything except `type`. */
+	type PartSettings,
 	/** One part without identity, as a typology emits it on every build. */
 	type PartSpec,
 	/** A part identity `<type>-<n>`, such as `loggia-1`, counted per type; never reused. */

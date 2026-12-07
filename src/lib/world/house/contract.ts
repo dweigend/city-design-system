@@ -155,8 +155,12 @@ export type PartSpec = {
 }[PartKind];
 
 /** A part identity `<type>-<n>`, such as `loggia-1` or `stair-2`, counted per type in the document.
- * Assigned when the part is added and never reused or changed, also when `part.set` changes the type. */
+ * Assigned when the part is added and never reused; kind and type never change, so it always names the type. */
 export type PartId = `${PartType}-${number}`;
+
+/** The options `part.set` may change: everything except `type`. Kind and type are fixed when a
+ * part is added; to change the type, delete the part and add a new one. */
+export type PartSettings<K extends PartKind = PartKind> = Partial<Omit<PartOptions<K>, 'type'>>;
 
 /** One user part as the document stores it. */
 export type Part = PartSpec & Readonly<{ id: PartId }>;

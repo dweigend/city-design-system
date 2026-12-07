@@ -10,6 +10,7 @@ import {
 	type HouseDocument,
 	type PartId,
 	type PartOptions,
+	type PartSettings,
 	type PartTarget
 } from './index';
 
@@ -77,6 +78,16 @@ test('a type belongs to its kind and a target names a role, a body or a port', (
 		'facade',
 		'wing.east',
 		'wing-1.front'
+	]);
+});
+
+test('part settings change options but never the type', () => {
+	const tallerWingSettings: PartSettings<'mass'> = { stories: 3 };
+	// @ts-expect-error The type is fixed when the part is added; delete it and add a new part.
+	const retypedWingSettings: PartSettings<'mass'> = { type: 'capsule' };
+	expect<unknown[]>([tallerWingSettings, retypedWingSettings]).toEqual([
+		{ stories: 3 },
+		{ type: 'capsule' }
 	]);
 });
 

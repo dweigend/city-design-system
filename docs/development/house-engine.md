@@ -103,7 +103,7 @@ house.add('dress', { type: 'asset', on: 'core-1', asset: 'porthole' });
 house.add('frame', { type: 'mast' });
 house.add('shell', { type: 'tensile-sail', on: 'core-1' });
 house.add('pose', { type: 'turn', on: 'wing', yaw: 0.3 }); // turns every wing; the one way to turn a body
-wingPart.set({ type: 'capsule' }); // a part handle edits its own options only; the id stays box-1
+wingPart.set({ stories: 3 }); // a part handle edits its own options only, never its type
 
 house.set({ style: 'archigram' }); // other shapes, same parts
 house.set({ typology: 'tower' }); // parts keep their roles; misfits are skipped with a reason
@@ -152,8 +152,9 @@ type HouseDocument = Readonly<{
 - Random streams derive from stable identity, never from call order: `['typology', typology, variation, role, purpose]` and `['dress', style, variation, bodyId, faceId, story, purpose]`. Each key becomes a [`derive`](../../src/lib/core/random/index.ts) child of the house seed ([PD-2 to PD-7](../standards/PROCEDURAL_PRINCIPLES.md#1-determinism)).
 - Skipped parts draw nothing, so adding a part that cannot apply leaves every other draw unchanged.
 - `reroll()` increments `variation`; every stream key changes and every part stays.
-- A part id is `<type>-<n>`, such as `loggia-1` or `stair-2`, so it says what the part is. `addedPartCountsByType` counts every part ever added per type and never decreases, so ids are never reused. Because no type name equals a role or another kind's type, a part id never equals a body id (`<role>-<n>`) or another part's id. The id is fixed when the part is added; a later `part.set({ type })` keeps it. Typology parts carry no id; `read()` lists them without one.
+- A part id is `<type>-<n>`, such as `loggia-1` or `stair-2`, so it says what the part is. `addedPartCountsByType` counts every part ever added per type and never decreases, so ids are never reused. Because no type name equals a role or another kind's type, a part id never equals a body id (`<role>-<n>`) or another part's id. A part's kind and type are fixed when it is added: `part.set()` edits its options only and rejects `type`; to change the type, delete the part and add a new one. So an id always names the right type. Typology parts carry no id; `read()` lists them without one.
 - `variants(n)` returns `n` detached documents that differ only in `variation`. Nothing is added to the scene; `scene.addHouse(document)` adopts one.
+- `scene.addHouse(document)` keeps the document's `id` when no house in the scene has it and otherwise assigns a fresh id (format owned by the asset family, #324, #325).
 - `scene.toJSON()` returns `{ version: 'scene/1', seed, houses: readonly HouseDocument[] }` and `createScene(json)` restores it. How `sandbox/5` embeds it is decided in HE5.
 - A typology switch writes only `typology`. Switching back restores the earlier document and therefore the earlier house.
 
@@ -169,9 +170,10 @@ type HouseDocument = Readonly<{
 6. Part ids name their type, count per type and are never reused.
 7. A part without its target is skipped with `missing-target`, its dependant with `skipped-target`, and neither draws random numbers.
 8. `variants(n)` returns detached documents that differ only in `variation`; adopting one adds a house.
-9. Every typology builds on both structures in every style.
-10. A loaded roof conserves force from roof to ground.
-11. Each of the 27 test houses (`th-01` to `th-27`) builds as a fixture on a typology.
+9. An adopted document keeps its id when it is free in the scene and gets a fresh id otherwise.
+10. Every typology builds on both structures in every style.
+11. A loaded roof conserves force from roof to ground.
+12. Each of the 27 test houses (`th-01` to `th-27`) builds as a fixture on a typology.
 
 ## Handles and the GUI seam
 
@@ -183,7 +185,7 @@ type HouseDocument = Readonly<{
 | ------ | -------------------------------------------------- | ------------------ | --------------------------------------------------- | ---------------- |
 | scene  | `addHouse` (settings or a document)                | `toJSON`           | scene settings                                      | its houses       |
 | house  | `set` (document fields), `add`, `reroll`, `delete` | `read`, `variants` | document fields plus the actions `reroll`, `delete` | its part handles |
-| part   | `set` (its own options), `delete`                  | —                  | its part options plus the action `delete`           | —                |
+| part   | `set` (its options, never its type), `delete`      | —                  | its part options plus the action `delete`           | —                |
 
 **GUI seam (reference only).** `core/gui` (owned by the parameter GUI package P2, #343) exports `GuiTarget` and `GuiContainer` with `children()`. `facade/catalog` implements `.gui` on the scene, house and part handles and makes the scene and house handles `GuiContainer`s. Parts are children of their house, never flattened into `house.gui`. GUI targets use `read()` and `delete()` only. HE1 implements none of this; the shapes the examples rely on are declared in [`house-examples.test.ts`](../../src/lib/world/house/house-examples.test.ts) and move to the facade in HE5.
 
@@ -248,5 +250,4 @@ These parts of the contract are opaque on purpose. The named milestone fixes eac
 | Per-type parameters   | HE4   | Parameters beyond those in the syntax, such as `pose` `pivot` and `offset` and the roof `shape` list. |
 | `SlotOverrides`       | HE5   | The value of a slot override.                                                                         |
 | `scene.gui` fields    | HE5   | Which scene settings the scene GUI target exposes, with P2 (#343).                                    |
-| Adoption identity     | HE5   | The `id` a house adopted with `scene.addHouse(document)` takes when its source is in the scene.       |
 | `sandbox/5` embedding | HE5   | How the saved sandbox embeds `scene/1`.                                                               |

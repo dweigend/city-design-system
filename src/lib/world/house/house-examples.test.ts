@@ -8,6 +8,7 @@ import {
 	type HouseSettings,
 	type PartKind,
 	type PartOptions,
+	type PartSettings,
 	type PartReading
 } from './index';
 
@@ -24,7 +25,7 @@ import {
 
 /** A part handle edits its own options only. `gui`: the part options plus `delete`. */
 type PartHandle<K extends PartKind> = {
-	set(options: Partial<PartOptions<K>>): void;
+	set(settings: PartSettings<K>): void;
 	delete(): void;
 };
 /** A house handle. `gui`: the document fields plus `reroll` and `delete`; children: parts. */
@@ -59,7 +60,7 @@ function addTargetSyntaxEdits(house: HouseHandle) {
 	house.add('dress', { type: 'roof', on: 'core-1', shape: 'dome' });
 	house.add('dress', { type: 'asset', on: 'core-1', asset: 'porthole' });
 	house.add('pose', { type: 'turn', on: 'wing', yaw: 0.3 });
-	wingPart.set({ type: 'capsule' });
+	wingPart.set({ stories: 3 });
 }
 
 /** Whether a reading belongs to a user part; typology parts carry no id. */
@@ -154,6 +155,21 @@ test.todo('a part without its target is skipped with a reason and draws no rando
 	expect(figures).toEqual(untouchedTower.read().figures);
 	annexPart.delete();
 	expect(editedTower.read().parts.filter(isUserPart).map(readOutcome)).toEqual(['missing-target']);
+});
+
+test.todo('an adopted document keeps its id when free and gets a fresh id otherwise', () => {
+	const sourceScene = createScene({ seed: 7 });
+	sourceScene.addHouse(memphisCourtyardSettings);
+	const [courtyardDocument] = sourceScene.toJSON().houses;
+
+	const emptyScene = createScene({ seed: 7 });
+	emptyScene.addHouse(courtyardDocument);
+	expect(emptyScene.toJSON().houses.map(({ id }) => id)).toEqual([courtyardDocument.id]);
+
+	sourceScene.addHouse(courtyardDocument);
+	const [sourceHouseId, adoptedHouseId] = sourceScene.toJSON().houses.map(({ id }) => id);
+	expect(sourceHouseId).toBe(courtyardDocument.id);
+	expect(adoptedHouseId).not.toBe(courtyardDocument.id);
 });
 
 test.todo('variants are detached documents that differ only in variation', () => {
