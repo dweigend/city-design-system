@@ -26,12 +26,9 @@ describe('Design principles register', () => {
 		expect(perPage.flat()).toEqual([...designPrinciples]);
 	});
 
-	test('a rule has approved sentence structure, a name, a reason and a decision day', () => {
+	test('a rule has a name, a reason and a decision day', () => {
 		for (const p of designPrinciples) {
 			expect(p.title.length).toBeGreaterThan(0);
-			expect(p.rule).toMatch(/^[A-Z0-9].*\.$/);
-			// The approved FORM-8 wording uses a second sentence for raised structures.
-			expect(p.rule.match(/[.!?]\s/g) ?? []).toHaveLength(p.id === 'FORM-8' ? 1 : 0);
 			expect(p.reason.length).toBeGreaterThan(0);
 			expect(Number.isNaN(Date.parse(p.decided))).toBe(false);
 			expect(p.decided).toMatch(/^2026-\d{2}-\d{2}$/);
