@@ -1,4 +1,4 @@
-/** Module: Fixes the house engine contract: part vocabulary, house document and read shapes. */
+/** Module: Fixes the house engine contract: part vocabulary, documents, read shapes and world function signatures. */
 export {
 	/** The seven part kinds in application order, each with its stage and its types. */
 	partKinds,
@@ -6,7 +6,7 @@ export {
 	houseRoles,
 	/** The sides a port can sit on. */
 	portSides,
-	/** The house figures, each a function that returns base parts. */
+	/** The typologies: functions that emit the base parts of a house. */
 	typologyIds,
 	/** The shape vocabularies: body profiles, roofs, openings, rims and role slots. */
 	styleIds,
@@ -36,7 +36,11 @@ export {
 	type DressType,
 	/** A role from `houseRoles`; as a target it addresses all bodies of that role. */
 	type Role,
-	/** One body: its role and its number, counted from 1 (`wing-1`). */
+	/** A body a typology emits, numbered per role in emission order (`wing-1`). */
+	type TypologyBodyId,
+	/** A body a user adds, named by the id of its `mass` part (`capsule-1`). */
+	type UserBodyId,
+	/** One body of a house, from its typology or from a user. */
 	type BodyId,
 	/** A side from `portSides`. */
 	type PortSide,
@@ -68,28 +72,56 @@ export {
 	type DressOptions,
 	/** The options a part of one kind carries: type, target and parameters. */
 	type PartOptions,
-	/** The options `part.set` may change: everything except `type`. */
-	type PartSettings,
-	/** One part without identity, as a typology emits it on every build. */
+	/** One part without identity, with resolved numbers. */
 	type PartSpec,
 	/** A part identity `<type>-<n>`, such as `loggia-1`, counted per type; never reused. */
 	type PartId,
-	/** One user part as the document stores it. */
+	/** One user part as the document stores it; kind, type and id prefix agree. */
 	type Part,
+	/** The options `part.set` may change; never kind, type or a mass role. */
+	type PartSettings,
 	/** The shared inputs `width`, `height` (meters) and `complexity` (0 to 1). */
 	type HouseInputs,
 	/** Where the house stands: parcel cells or a free polygon. */
 	type HouseSite,
 	/** Per-slot overrides of the style's role slots. */
 	type SlotOverrides,
+	/** A house id `house-<n>`, never reused in its scene. */
+	type HouseId,
 	/** The one document a house is a pure function of. */
 	type HouseDocument,
 	/** The fields a caller may set on a house in one call. */
 	type HouseSettings,
+	/** The scene document: seed, house counter and houses. */
+	type SceneDocument,
+	/** One body a part on a bare role did not fit, with the reason. */
+	type SkippedBody,
 	/** Whether a part applied, or why it was skipped. */
 	type PartStatus,
 	/** One part of a build in application order with its status. */
 	type PartReading,
 	/** The read shape of a build: figures, checks and part readings. */
-	type HouseResult
+	type HouseResult,
+	/** A built house: its read shape plus its geometry. */
+	type HouseBuild,
+	/** What a build reads beyond the document. */
+	type HouseBuildContext,
+	/** A typology number drawn only when its part's target check passed. */
+	type DrawnNumber,
+	/** Typology part options: every number may be drawn lazily. */
+	type TypologyPartOptions,
+	/** One part as a typology emits it. */
+	type TypologyPart,
+	/** What a typology reads: inputs, derived stories and its random stream. */
+	type TypologyInput,
+	/** A typology: a pure step list that emits base parts. */
+	type Typology,
+	/** Options for a new house document. */
+	type HouseDocumentOptions,
+	/** One edit of a house document. */
+	type HouseEdit,
+	/** One edit of a scene document. */
+	type SceneEdit,
+	/** The world functions HE4 exports; they own every document rule. */
+	type HouseFunctions
 } from './contract';
