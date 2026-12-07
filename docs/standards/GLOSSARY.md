@@ -76,49 +76,49 @@ Use US English for repository text and names, including `center` and `color`. Th
 
 ## 3. Architecture, Building & Form Vocabulary
 
-| EN                                | DE                       | Note                                                                                                                       |
-| :-------------------------------- | :----------------------- | :------------------------------------------------------------------------------------------------------------------------- |
-| building volume / massing         | Baukörper / Körper       | Three-dimensional building volume.                                                                                         |
-| floor / story                     | Geschoss                 | Architectural story; do not confuse with discrete _level_.                                                                 |
-| ground floor                      | Erdgeschoss              | Lowest story at the public path.                                                                                           |
-| eaves height / eaves              | Traufhöhe / Traufe       | Roof edge of an existing building.                                                                                         |
-| building zone / zone              | Bauzone / Zone           | Vertical articulation of a building.                                                                                       |
-| plinth / base                     | Sockel                   | Lower public zone of a building.                                                                                           |
-| stack                             | Stapel                   | Middle program zone of stacked stories.                                                                                    |
-| crown / cap                       | Kopf                     | Top termination of a tower or building.                                                                                    |
-| core                              | Kern                     | Load-bearing and circulation interior of a building or tower.                                                              |
-| structural frame / scaffold       | Gerüst                   | Permanent primary structure into which plug-in modules are hung.                                                           |
-| plug-in module / module           | Einschub / Modul         | Replaceable spatial unit inside the structural frame.                                                                      |
-| connection port / port            | Anschluss                | Named attachment interface on an object, with a local frame and aperture.                                                  |
-| form group                        | Formgruppe               | One of the twelve basic families of the form vocabulary.                                                                   |
-| block mass / slab                 | Klotz                    | Form group 1: cuboid, cube stack, wedge, step.                                                                             |
-| cylinder                          | Zylinder                 | Form group 2: silo, round tower, half-cylinder.                                                                            |
-| capsule                           | Kapsel                   | Form group 3: rigid plug-in spatial unit such as tube, sphere house, cushion.                                              |
-| arch / arcade / barrel vault      | Bogen / Arkade / Tonne   | Form group 4: passage and plinth forms.                                                                                    |
-| frame                             | Rahmen                   | Form group 5: lattice cube, scaffold, truss.                                                                               |
-| ring / helix / torus              | Ring / Wendel / Torus    | Form group 6: large circulation gesture around a core.                                                                     |
-| pipe / tube transit               | Rohr / Röhrenbahn        | Form group 7: exposed exterior conduits and transit tubes.                                                                 |
-| envelope / climate skin           | Hülle / Klimahaut        | Form group 9 & level of representation: second skin of glass/membrane or `hull`. A house models it as a `shell` part.      |
-| circulation / access              | Erschließung             | Form group 10: stairs, ramps, footbridges on the exterior.                                                                 |
-| vegetation / voxel tree           | Vegetation / Voxelbaum   | Form group 11: courtyard and roof trees.                                                                                   |
-| roof garden / rooftop farm        | Dachgarten / Dachfarm    | Planted or agricultural roof surface.                                                                                      |
-| deformation cage / cage           | Käfig (Verformungskäfig) | Eight-point cage for trilinear deformation of a tower.                                                                     |
-| shear / tilt                      | Scherung / Neigen        | Lateral tilting of the tower inside the deformation cage.                                                                  |
-| taper / tapering                  | Verjüngung / Verjüngen   | Tower form narrowing toward the top.                                                                                       |
-| twist / rotation                  | Drehung / Drehen         | Rotation of the tower around the vertical axis.                                                                            |
-| corner module                     | Eckmodul                 | Building module placed on the dual grid.                                                                                   |
-| corner mask / mask                | Eckmaske / Maske         | 8-bit occupancy pattern of the eight quad corners.                                                                         |
-| inside corner / re-entrant corner | Innenecke                | Corner module when three of four corners are occupied.                                                                     |
-| house                             | Haus                     | One building on one site; owns one `HouseDocument` ([house engine](../development/house-engine.md#vocabulary)).            |
-| site                              | Standort                 | Where a house stands: parcel cells or a free polygon.                                                                      |
-| body                              | Körper                   | One solid volume of a house.                                                                                               |
-| role                              | Rolle                    | Name of a body: `base`, `core`, `wing`, `shaft`, `crown`, `annex`; numbered when shared (`wing-1`).                        |
-| part                              | Teil                     | One entry of a house: kind, type, target `on` and parameters, from a typology or a user.                                   |
-| kind                              | Art                      | What a part does: `mass`, `pose`, `cut`, `shell`, `span`, `frame`, `dress`.                                                |
-| type                              | Typ                      | Which variant of its kind a part is; always read with its kind.                                                            |
-| on                                | an                       | The target role or port of a part; absent means the whole house.                                                           |
-| typology                          | Typologie                | The figure of a house: a function returning base parts (`courtyard`, `row`, `tower`, `hall`).                              |
-| style                             | Stil                     | The shape vocabulary of a house: profiles, roofs, openings, rims, role slots. Not the _house style_ of the visual grammar. |
+| EN                                | DE                       | Note                                                                                                                                                           |
+| :-------------------------------- | :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| building volume / massing         | Baukörper / Körper       | Three-dimensional building volume.                                                                                                                             |
+| floor / story                     | Geschoss                 | Architectural story; do not confuse with discrete _level_.                                                                                                     |
+| ground floor                      | Erdgeschoss              | Lowest story at the public path.                                                                                                                               |
+| eaves height / eaves              | Traufhöhe / Traufe       | Roof edge of an existing building.                                                                                                                             |
+| building zone / zone              | Bauzone / Zone           | Vertical articulation of a building.                                                                                                                           |
+| plinth / base                     | Sockel                   | Lower public zone of a building.                                                                                                                               |
+| stack                             | Stapel                   | Middle program zone of stacked stories.                                                                                                                        |
+| crown / cap                       | Kopf                     | Top termination of a tower or building.                                                                                                                        |
+| core                              | Kern                     | Load-bearing and circulation interior of a building or tower.                                                                                                  |
+| structural frame / scaffold       | Gerüst                   | Permanent primary structure into which plug-in modules are hung.                                                                                               |
+| plug-in module / module           | Einschub / Modul         | Replaceable spatial unit inside the structural frame.                                                                                                          |
+| connection port / port            | Anschluss                | Named attachment interface on an object, with a local frame and aperture.                                                                                      |
+| form group                        | Formgruppe               | One of the twelve basic families of the form vocabulary.                                                                                                       |
+| block mass / slab                 | Klotz                    | Form group 1: cuboid, cube stack, wedge, step.                                                                                                                 |
+| cylinder                          | Zylinder                 | Form group 2: silo, round tower, half-cylinder.                                                                                                                |
+| capsule                           | Kapsel                   | Form group 3: rigid plug-in spatial unit such as tube, sphere house, cushion.                                                                                  |
+| arch / arcade / barrel vault      | Bogen / Arkade / Tonne   | Form group 4: passage and plinth forms.                                                                                                                        |
+| frame                             | Rahmen                   | Form group 5: lattice cube, scaffold, truss.                                                                                                                   |
+| ring / helix / torus              | Ring / Wendel / Torus    | Form group 6: large circulation gesture around a core.                                                                                                         |
+| pipe / tube transit               | Rohr / Röhrenbahn        | Form group 7: exposed exterior conduits and transit tubes.                                                                                                     |
+| envelope / climate skin           | Hülle / Klimahaut        | Form group 9 & level of representation: second skin of glass/membrane or `hull`. A house models it as a `shell` part.                                          |
+| circulation / access              | Erschließung             | Form group 10: stairs, ramps, footbridges on the exterior.                                                                                                     |
+| vegetation / voxel tree           | Vegetation / Voxelbaum   | Form group 11: courtyard and roof trees.                                                                                                                       |
+| roof garden / rooftop farm        | Dachgarten / Dachfarm    | Planted or agricultural roof surface.                                                                                                                          |
+| deformation cage / cage           | Käfig (Verformungskäfig) | Eight-point cage for trilinear deformation of a tower.                                                                                                         |
+| shear / tilt                      | Scherung / Neigen        | Lateral tilting of the tower inside the deformation cage.                                                                                                      |
+| taper / tapering                  | Verjüngung / Verjüngen   | Tower form narrowing toward the top.                                                                                                                           |
+| twist / rotation                  | Drehung / Drehen         | Rotation of the tower around the vertical axis.                                                                                                                |
+| corner module                     | Eckmodul                 | Building module placed on the dual grid.                                                                                                                       |
+| corner mask / mask                | Eckmaske / Maske         | 8-bit occupancy pattern of the eight quad corners.                                                                                                             |
+| inside corner / re-entrant corner | Innenecke                | Corner module when three of four corners are occupied.                                                                                                         |
+| house                             | Haus                     | One building on one site; owns one `HouseDocument` ([house engine](../development/house-engine.md#vocabulary)).                                                |
+| site                              | Standort                 | Where a house stands: parcel cells or a free polygon.                                                                                                          |
+| body                              | Körper                   | One solid volume of a house.                                                                                                                                   |
+| role                              | Rolle                    | Shared name of bodies: `base`, `core`, `wing`, `shaft`, `crown`, `annex`. A body is numbered from 1 per role (`wing-1`); a bare role addresses all its bodies. |
+| part                              | Teil                     | One entry of a house: kind, type, target `on` and parameters, from a typology or a user. A user part's id is `<type>-<n>` (`loggia-1`).                        |
+| kind                              | Art                      | What a part does: `mass`, `pose`, `cut`, `shell`, `span`, `frame`, `dress`.                                                                                    |
+| type                              | Typ                      | Which variant of its kind a part is; always read with its kind.                                                                                                |
+| on                                | an                       | The target role or port of a part; absent means the whole house.                                                                                               |
+| typology                          | Typologie                | The figure of a house: a function returning base parts (`courtyard`, `row`, `tower`, `hall`).                                                                  |
+| style                             | Stil                     | The shape vocabulary of a house: profiles, roofs, openings, rims, role slots. Not the _house style_ of the visual grammar.                                     |
 
 Retired for houses: _module study_ (use house), _graph document_ (use `HouseDocument`), _envelope_ (use a `shell` part), _house-court style_ (use style).
 

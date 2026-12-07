@@ -4,6 +4,8 @@ export {
 	partKinds,
 	/** The one shared list of body roles, the same in every typology and style. */
 	houseRoles,
+	/** The sides a port can sit on. */
+	portSides,
 	/** The house figures, each a function that returns base parts. */
 	typologyIds,
 	/** The shape vocabularies: body profiles, roofs, openings, rims and role slots. */
@@ -32,13 +34,15 @@ export {
 	type FrameType,
 	/** Types of the `dress` kind. */
 	type DressType,
-	/** A role name from `houseRoles`. */
-	type RoleName,
-	/** The name of a body: a role, numbered when several bodies share it. */
+	/** A role from `houseRoles`; as a target it addresses all bodies of that role. */
 	type Role,
-	/** A named port of a body, such as `wing-1.east`. */
+	/** One body: its role and its number, counted from 1 (`wing-1`). */
+	type BodyId,
+	/** A side from `portSides`. */
+	type PortSide,
+	/** A port of one body, such as `wing-1.east`. */
 	type Port,
-	/** The target of a part: a role or a port; absent means the whole house. */
+	/** The target of a part: a role, a body or a port; absent means the whole house. */
 	type PartTarget,
 	/** A typology from `typologyIds`. */
 	type TypologyId,
@@ -66,7 +70,7 @@ export {
 	type PartOptions,
 	/** One part without identity, as a typology emits it on every build. */
 	type PartSpec,
-	/** A part identity, assigned from the document counter and never reused. */
+	/** A part identity `<type>-<n>`, such as `loggia-1`, counted per type; never reused. */
 	type PartId,
 	/** One user part as the document stores it. */
 	type Part,
