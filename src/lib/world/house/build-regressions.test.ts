@@ -6,6 +6,7 @@ import {
 	createEditedHouse,
 	createHouseBuildContext,
 	createHouseDocument,
+	houseStructures,
 	type HouseSettings,
 	type PartSpec
 } from './index';
@@ -134,6 +135,37 @@ test('gross floor area sums the actual three row story outlines', () => {
 	const result = build({ typology: 'row', width: 12, height: 10.5 }, [], 7);
 	expect(result.figures.footprintAreaM2).toBe(144);
 	expect(result.figures.grossFloorAreaM2).toBeCloseTo(381.12);
+});
+
+test('a raised row has no bearing in either structure', () => {
+	const footprint = [
+		[-20, -20],
+		[20, -20],
+		[20, 20],
+		[-20, 20]
+	] as const;
+	for (const structure of houseStructures) {
+		const result = build(
+			{ typology: 'row', width: 12, height: 3.5, structure, site: { kind: 'polygon', footprint } },
+			[{ kind: 'pose', options: { type: 'turn', on: 'base-1', offset: [0, 0, 0.25] } }]
+		);
+		expect(result.geometry.bodies[0].elevationM).toBe(0.25);
+		expect(result.checks.unsupportedBodies).toEqual(['base-1']);
+		expect(result.checks.forceBalance.reactedKN).toBe(0);
+	}
+});
+
+test('gross floor area counts a through-core footprint once in either structure', () => {
+	for (const structure of houseStructures) {
+		const result = build({ typology: 'row', width: 12, height: 3.5, structure }, [
+			{
+				kind: 'mass',
+				options: { type: 'box', role: 'core', through: ['base-1'], width: 2, depth: 2 }
+			}
+		]);
+		expect(result.parts.at(-1)?.status).toBe('applied');
+		expect(result.figures.grossFloorAreaM2).toBe(144);
+	}
 });
 
 test('a one-story tower request builds only its base', () => {

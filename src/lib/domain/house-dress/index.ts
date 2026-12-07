@@ -150,6 +150,14 @@ export {
 	dressPlaneToleranceM
 } from './fit-dimensions';
 
-export { houseDressScale, readHouseScale, type HouseScale } from './scale';
+export {
+	/** Site area thresholds for the dress tiers. */
+	houseDressScale,
+	/** Selects a dress tier from the site area in square meters. */
+	readHouseScale,
+	/** A dress tier selected by site area. */
+	type HouseScale
+} from './scale';
 
+/** Builds the trim and pane of a circular opening. */
 export { buildPorthole } from './porthole';

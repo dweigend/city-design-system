@@ -87,6 +87,14 @@ test('the bearing frame claims coincident visible edges while the stack leaves t
 	const frame = build('frame');
 	expect(stack.geometry.frameBars.length).toBeGreaterThan(0);
 	expect(frame.geometry.frameBars).toEqual([]);
+	expect(stack.geometry.structureBars).toEqual([]);
+	expect(frame.geometry.structureBars.length).toBeGreaterThan(0);
+	const segment = ({ from, to }: (typeof frame.geometry.structureBars)[number]) =>
+		JSON.stringify(
+			[from, to].map((point) => point.map((coordinate) => Math.round(coordinate * 1e6))).sort()
+		);
+	const bearingSegments = new Set(frame.geometry.structureBars.map(segment));
+	expect(stack.geometry.frameBars.every((bar) => bearingSegments.has(segment(bar)))).toBe(true);
 	expect(frame.parts.at(-1)?.status).toBe('applied');
 	expect(frame.checks.unsupportedBodies).toEqual([]);
 	expect(frame.checks.forceBalance).toEqual(stack.checks.forceBalance);

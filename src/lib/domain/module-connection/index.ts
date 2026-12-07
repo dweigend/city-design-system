@@ -64,7 +64,12 @@ export {
 	/** Supported physical span modes. */
 	spanModes,
 	/** Dimensions and tolerances for deck, tube and stair span stock. */
-	spanStock,
+	spanStock
+} from './span';
+
+export {
+	/** Turns fitted span stock into world-space material, clearance and seat geometry. */
+	buildSpanStock,
 	/** Checks whether two convex solids overlap beyond the span tolerance. */
 	hasSpanOverlap
-} from './span';
+} from './span-stock';

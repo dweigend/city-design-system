@@ -2,9 +2,11 @@ import type { Vec2 } from '../../core/geometry';
 import {
 	circulation,
 	cut,
+	dockedSpindleStudy,
 	frame,
 	mass,
 	pose,
+	roofBasinStudy,
 	shell,
 	span,
 	study,
@@ -139,22 +141,8 @@ export const testHouseStudies = {
 		cut('well', 'base-1.top', { widthM: 4.2, heightM: 3.6 }),
 		frame('grid', 'base-1')
 	),
-	'th-23': study(
-		{ typology: 'row', width: 12, height: 7 },
-		cut('sink', 'base-1.top', { widthM: 4, heightM: 3.5, depthM: 0.8 })
-	),
-	'th-24': study(
-		{ typology: 'tower', structure: 'frame', height: 21 },
-		mass('box', { offsetM: [0, -11], width: 4, stories: 2 }),
-		mass('box', { on: 'box-1.east', width: 3, depth: 3 }),
-		mass('box', { offsetM: [11, -11], width: 4, stories: 2 }),
-		mass('box', { on: 'box-1.west', width: 3, depth: 3 }),
-		mass('box', { offsetM: [-11, -11], width: 4, stories: 2 }),
-		pose('turn', 'box-2', { offset: [0, 0, 3.5] }),
-		span('stair', 'box-2.east', 'box-3.west'),
-		span('stair', 'box-5.east', 'box-4.west'),
-		shell('band', 'shaft-1', { bandCount: 2 })
-	),
+	'th-23': roofBasinStudy(),
+	'th-24': dockedSpindleStudy(),
 	'th-25': study(
 		{ typology: 'hall', width: 9, height: 7, structure: 'frame', style: 'archigram' },
 		...suspendedGantry('base-1', 7, 5),

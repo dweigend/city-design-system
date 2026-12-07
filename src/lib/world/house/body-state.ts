@@ -18,7 +18,7 @@ import type {
 	Role
 } from './contract';
 
-export const bodyPocketSlot = 'pocket';
+const bodyPocketSlot = 'pocket';
 
 export type PlacedBody = Readonly<{
 	id: BodyId;
@@ -37,7 +37,7 @@ export type PlacedBody = Readonly<{
 	through: readonly BodyId[];
 }>;
 
-export type BodyEntry = { role: Role; placed?: PlacedBody };
+type BodyEntry = { role: Role; placed?: PlacedBody };
 export type BodyRegistry = ReadonlyMap<BodyId, BodyEntry>;
 
 export type SpanContact = Readonly<{
@@ -94,7 +94,7 @@ export function readBodyFootprint(placed: PlacedBody) {
 	return convexHull(readBodyPoints(placed).map(([east, north]): Vec2 => [east, north]));
 }
 
-export function readBodyGeometry(placed: PlacedBody): HouseBodyGeometry {
+function readBodyGeometry(placed: PlacedBody): HouseBodyGeometry {
 	const { id, role, type, slot, module, stories } = placed;
 	const extent = readBodyBounds(placed);
 	const polygonalFaces = module.patches.flatMap<readonly Vec3[]>(({ holes, inset, ...patch }) =>

@@ -54,19 +54,27 @@ export function readSolidPlanInBand(
 	return convexHull(points);
 }
 
-export function readGrossFloorArea(body: PlacedBody, site: BodySite) {
-	const plans = readSolidPlans(body);
-	const baseZ = body.pose.origin[2];
-	const storyHeightM = body.dimensions[2] / body.stories;
+export function readGrossFloorArea(bodies: readonly PlacedBody[], site: BodySite) {
+	const bands = new Map<number, (readonly Vec2[])[]>();
+	for (const body of bodies) {
+		const plans = readSolidPlans(body);
+		const baseZ = body.pose.origin[2];
+		const storyHeightM = body.dimensions[2] / body.stories;
+		for (let story = 0; story < body.stories; story++) {
+			const bottom = baseZ + story * storyHeightM;
+			const top = bottom + storyHeightM;
+			const band = Math.round((bottom - site.datumZ) / toleranceM);
+			const outlines = bands.get(band) ?? [];
+			for (const plan of plans) {
+				const outline = readSolidPlanInBand(plan, bottom, top);
+				if (outline.length > 0) outlines.push(outline);
+			}
+			bands.set(band, outlines);
+		}
+	}
 	let area = 0;
-	for (let story = 0; story < body.stories; story++) {
-		const bottom = baseZ + story * storyHeightM;
-		const top = bottom + storyHeightM;
-		const outlines = plans
-			.map((plan) => readSolidPlanInBand(plan, bottom, top))
-			.filter((outline) => outline.length > 0);
+	for (const outlines of bands.values())
 		area +=
 			outlines.length === 1 ? measurePolygon(outlines[0]).area : readPlanUnionArea(outlines, site);
-	}
 	return area;
 }

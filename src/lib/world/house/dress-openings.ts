@@ -16,7 +16,7 @@ import { readBodyBounds, type PlacedBody } from './body-state';
 import type { DressOptions, DressSurface } from './contract';
 import { matchesDressSide, readWallExposure, type BodyWall } from './dress-walls';
 
-export function readBoxFaces({ center, size, rotation }: DressBox) {
+function readBoxFaces({ center, size, rotation }: DressBox) {
 	const [east, north, elevation] = center;
 	const [width, depth, height] = size;
 	const cosine = Math.cos(rotation);

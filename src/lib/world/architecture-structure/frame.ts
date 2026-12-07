@@ -13,7 +13,7 @@ import {
 	readLatticeIndex,
 	type LatticeIndex
 } from './occupied';
-import { readGroundedFreeBodies } from './physical-ground';
+import { hasDatumFloor, readGroundedFreeBodies } from './physical-ground';
 import { readFittedFrame, readFrameFittings } from './frame-fittings';
 import { cellLoads, pairKey, type StructuralSystem, type StructureSite } from './systems';
 
@@ -191,8 +191,10 @@ function readPhysicalBodyJoints(
 ) {
 	const available = new Map(joints.map(({ id, position }) => [id, position[2]]));
 	const bodyJoints = new Map<string, readonly string[]>();
-	for (const { id, cells, physical } of bodies) {
-		if (physical?.free !== 'ground' || !cells.length) continue;
+	for (const body of bodies) {
+		const { id, cells, physical } = body;
+		if (physical?.free !== 'ground' || !cells.length || !hasDatumFloor(body, site.lattice.datumZ))
+			continue;
 		const seats = new Set(
 			cells.flatMap((cell) => {
 				const cellJoints = site.space.cell(cell)?.joints ?? [];

@@ -9,7 +9,7 @@ export const worldNorth: Vec3 = /* Exact arithmetic: basis of the world north ax
 
 const identityAngle = /* Exact arithmetic: zero radians is an identity rotation. */ 0;
 
-export type BodyTransform = Readonly<{
+type BodyTransform = Readonly<{
 	point: (point: Vec3) => Vec3;
 	direction: (direction: Vec3) => Vec3;
 }>;

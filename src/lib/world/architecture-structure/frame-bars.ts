@@ -19,7 +19,7 @@ type FrameBarType = (typeof frameBarTypes)[number];
 /** One part and the one body it applies to. Multi-target resolution supplies one entry per body. */
 export type FrameBarPart = Readonly<{ id: string; type: FrameBarType; body: ModuleBody }>;
 
-/** A visible member in world XYZ meters, keyed by its part, body and source segment. */
+/** A visible member in world XYZ meters with a stable segment ID. */
 export type FrameBar = Readonly<{
 	id: string;
 	from: Vec3;
@@ -78,7 +78,8 @@ function readPerimeterSegments(
 	return faces.flatMap(({ ring, facing, holes }) => {
 		const perimeter = [ring, ...holes].flatMap((loop) => ringSegments(loop));
 		if (facing !== 'side') return perimeter;
-		if (ring.length !== 4 || holes.length) return perimeter;
+		const panelCorners = /* Exact arithmetic: rectangular wall panels have four corners. */ 4;
+		if (ring.length !== panelCorners || holes.length) return perimeter;
 		if (type === 'diagrid') return readDiamond(ring);
 		if (type === 'braced') return [...perimeter, ...readBraces(ring)];
 		return perimeter;
@@ -166,4 +167,22 @@ export function readFrameBars(
 		}
 	}
 	return bars;
+}
+
+/** Reads the drawn segments of the resolved load-bearing graph. */
+export function readStructureBars(graph: MemberGraph): readonly FrameBar[] {
+	const positions = new Map(graph.joints.map(({ id, position }) => [id, position]));
+	return graph.members.flatMap<FrameBar>(({ id, from, to, role }) => {
+		const start = required(positions.get(from), 'bearing start');
+		const end = required(positions.get(to), 'bearing end');
+		if (pointKey(start) === pointKey(end)) return [];
+		return [
+			{
+				id,
+				from: [...start],
+				to: [...end],
+				role: role === 'column' || role === 'beam' ? role : 'brace'
+			}
+		];
+	});
 }

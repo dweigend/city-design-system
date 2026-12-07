@@ -14,7 +14,7 @@ import {
 import type { BodyRegistry, PlacedBody } from './body-state';
 
 export type ResolvedTarget = Readonly<{ body: BodyId; placed: PlacedBody; port?: ModulePort }>;
-export type HouseTarget = ResolvedTarget | Readonly<{ body: BodyId; reason: SkipReason }>;
+type HouseTarget = ResolvedTarget | Readonly<{ body: BodyId; reason: SkipReason }>;
 
 export const isResolvedTarget = (target: HouseTarget): target is ResolvedTarget =>
 	'placed' in target;

@@ -1,5 +1,5 @@
 import { defaults } from '../../../config/architecture-structure';
-import { bounds, distance, type Vec3 } from '../../core/geometry';
+import { distance } from '../../core/geometry';
 import { encodeKey } from '../../core/ref';
 import {
 	readPhysicalVolume,
@@ -16,6 +16,7 @@ import {
 	type StructuralMember
 } from '../../domain/structure';
 import { readCombinedLoads } from './dead-loads';
+import { createPhysicalLoadJoint } from './physical-ground';
 import { spanStock } from '../../domain/module-connection';
 import {
 	bodyLoadJointId,
@@ -31,7 +32,7 @@ type Fork = {
 	loads: JointLoad[];
 };
 
-const half = /* Exact arithmetic: midpoint factor. */ 0.5;
+const memberRoles = { compression: 'column', moment: 'beam', tie: 'tie' } as const;
 const section = 'heavy';
 const tolerance = spanStock.toleranceM;
 
@@ -42,22 +43,10 @@ function freeBodyWeightKN(body: ModuleBody) {
 	return volume * defaults.freeBodyLoadKNM3;
 }
 
-function readBounds(body: ModuleBody) {
-	const range = bounds(body.patches.flatMap(({ inset }) => inset));
-	if (!range) throw new RangeError(`Free body ${body.id} has no extent`);
-	return range;
-}
-
 function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
 	const support = site.physicalBearings?.find(({ seat }) => seat.module === body.id);
 	const ports = readPortIndex(site.bodies);
-	if (!support && site.reportUnsupportedFreeBodies) {
-		const { min, max } = readBounds(body);
-		const id = bodyLoadJointId(body.id);
-		const position: Vec3 = [(min[0] + max[0]) * half, (min[1] + max[1]) * half, min[2]];
-		fork.joints.set(id, { id, position, support: 'free' });
-		return;
-	}
+	if (!support && site.reportUnsupportedFreeBodies) return;
 	if (!support || !ports.has(readPortKey(support.seat)) || !ports.has(readPortKey(support.bearing)))
 		throw new RangeError(`Free body ${body.id} requires a named surviving bearing path`);
 	const {
@@ -67,12 +56,10 @@ function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
 		leverArmM,
 		loadPoint
 	} = support;
-	const { min, max } = readBounds(body);
-	const position: Vec3 =
-		loadPoint ??
-		(mode === 'moment' ? [half * (min[0] + max[0]), half * (min[1] + max[1]), start[2]] : start);
-	const from = bodyLoadJointId(body.id);
-	fork.joints.set(from, { id: from, position, support: 'free' });
+	const load = createPhysicalLoadJoint(body, start[2]);
+	const position = loadPoint ?? (mode === 'moment' ? load.position : start);
+	const from = load.id;
+	fork.joints.set(from, { ...load, position });
 	const contact = encodeKey([id, 'contact']);
 	fork.joints.set(contact, { id: contact, position: end, support: 'free' });
 	fork.members.push({
@@ -80,7 +67,7 @@ function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
 		from,
 		to: contact,
 		section,
-		role: mode === 'tie' ? 'tie' : mode === 'moment' ? 'beam' : 'column'
+		role: memberRoles[mode]
 	});
 	fork.transfers.push({
 		id,
@@ -146,10 +133,13 @@ function addIndependentLoads(
 ) {
 	const receivers = [];
 	for (const body of freeBodies) {
-		fork.loads.push({ joint: bodyLoadJointId(body.id), forceKN: freeBodyWeightKN(body) });
-		if (body.physical?.free !== 'attached') continue;
-		const receiver = addAttachedLoad(body, site, fork);
-		if (receiver) receivers.push(receiver);
+		const joint = bodyLoadJointId(body.id);
+		fork.loads.push({ joint, forceKN: freeBodyWeightKN(body) });
+		if (body.physical?.free === 'attached') {
+			const receiver = addAttachedLoad(body, site, fork);
+			if (receiver) receivers.push(receiver);
+		}
+		if (!fork.joints.has(joint)) fork.joints.set(joint, createPhysicalLoadJoint(body));
 	}
 	for (const attachment of receivers) joinReceiver(attachment, fork, site, layout);
 }

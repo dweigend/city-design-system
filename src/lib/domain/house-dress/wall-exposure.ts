@@ -5,7 +5,7 @@ import type { WallFrame, WallRectangle } from './wall';
  * in world meters. The wall hides only the coincident portion of an oppositely directed face. */
 export type AdjoiningWall = Readonly<{ a: Vec2; b: Vec2; bottom: number; top: number }>;
 
-export type WallRect = WallRectangle;
+type WallRect = WallRectangle;
 
 function overlap(
 	wall: WallFrame,

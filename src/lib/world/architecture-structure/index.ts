@@ -1,4 +1,3 @@
-import { bodyLoadJointId } from './systems';
 /** Module: Lays out module bearings and resolves their gravity load paths. */
 
 import { createCatalog } from '../../core/catalog';
@@ -9,7 +8,13 @@ import { readSupplementedLoadCase } from './bearing-case';
 import { readCombinedLoads, type DeadLoad } from './dead-loads';
 import { frame } from './frame';
 import { stack } from './stack';
-import type { BearingLayout, StructuralLoadCase, StructuralSystem, StructureSite } from './systems';
+import {
+	bodyLoadJointId,
+	type BearingLayout,
+	type StructuralLoadCase,
+	type StructuralSystem,
+	type StructureSite
+} from './systems';
 
 /** Adds authored span and body bearings to a resolved case. */
 export { readSupplementedLoadCase } from './bearing-case';
@@ -20,6 +25,8 @@ export {
 	frameBarTypes,
 	/** Emits visible frame segments and gives matching bearing members precedence. */
 	readFrameBars,
+	/** Publishes world-meter segments of the resolved bearing frame. */
+	readStructureBars,
 	/** A single visible segment in world meters. */
 	type FrameBar,
 	/** A visible part on a resolved body target. */

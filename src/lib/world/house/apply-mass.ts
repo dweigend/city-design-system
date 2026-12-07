@@ -81,8 +81,9 @@ function buildMassRibbon(
 	const ribbonWidth = eastEnd - eastStart;
 	const thicknessM = Math.min(ribbonWidth, height) * bodyDefaults.bodyRibbonThicknessRatio;
 	const halfStock = thicknessM / 2;
-	const landing =
-		/* Exact arithmetic: the ramp occupies the middle half of the section. */ ribbonWidth / 4;
+	// The ramp occupies the middle half of the section and rises halfway to the roof.
+	const landing = /* Exact arithmetic: one quarter of the ribbon width. */ ribbonWidth / 4;
+	const rampTop = /* Exact arithmetic: half the ribbon height. */ height / 2;
 	return buildRibbonBody(
 		{
 			body,
@@ -93,10 +94,11 @@ function buildMassRibbon(
 			pathM: [
 				[eastStart, halfStock],
 				[eastStart + landing, halfStock],
+				[eastEnd - landing, rampTop],
 				[eastEnd - landing, height - halfStock],
 				[eastEnd, height - halfStock]
 			],
-			uses: ['floor', 'ramp', 'roof']
+			uses: ['floor', 'ramp', 'wall', 'roof']
 		},
 		{ ...frame, originM: sum(frame.originM, scaled(pose.north, northStart)) }
 	);

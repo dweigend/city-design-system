@@ -3,6 +3,7 @@ import * as randomModule from '../../core/random';
 import { Random } from '../../core/random';
 import { readLoopAreaVector } from '../../core/geometry';
 import { required } from '../../core/invariant';
+import { encodeKey } from '../../core/ref';
 import { listTestHouseFixtures } from './test-house-fixtures';
 import {
 	buildHouse,
@@ -469,20 +470,48 @@ test('HE4: the 27 study fixtures keep distinct forms and defining tectonics', ()
 	expect(archMouths).toHaveLength(2);
 	expect(archMouths.every((ring) => ring.length > 4)).toBe(true);
 
-	const ribbon = required(builds.get('th-21'), 'ribbon study').geometry.bodies.find(
-		({ type }) => type === 'ribbon'
+	const ribbon = required(
+		required(builds.get('th-21'), 'ribbon study').geometry.bodies.find(
+			({ type }) => type === 'ribbon'
+		),
+		'inhabited ribbon'
 	);
-	expect(ribbon?.faces.filter(({ id }) => id.face.includes('ramp')).length).toBeGreaterThan(0);
-	expect(ribbon?.heightM).toBeCloseTo(10.5);
+	const skins = ['floor', 'ramp', 'wall', 'roof'].map((use, segment) =>
+		required(
+			ribbon.faces.find(({ id }) => id.face === encodeKey(['ribbon', String(segment), use, '2'])),
+			`ribbon ${use} skin`
+		)
+	);
+	const [, , wall] = skins;
+	expect(readLoopAreaVector(wall.outerM)[2]).toBe(0);
+	expect(ribbon.heightM).toBeCloseTo(10.5);
 
 	const basin = required(builds.get('th-23'), 'basin study').geometry.bodies[0];
-	expect(basin.faces.filter(({ holesM }) => holesM.length > 0)).toHaveLength(1);
+	const service = testHouseFixtures.find(({ id }) => id === 'th-23')?.waterPassport?.infrastructure;
+	expect(service?.ports.map(({ id, direction }) => [id, direction])).toEqual([
+		['runoff', 'in'],
+		['drain', 'out']
+	]);
+	expect(service?.storage).toMatchObject([{ capacity: 9, ports: ['runoff', 'drain'] }]);
+	const [rim] = basin.faces.flatMap(({ holesM }) => holesM);
+	const bottom = basin.faces.find(
+		({ role, outerM }) => role === 'pocket' && outerM.every((point) => point[2] === outerM[0][2])
+	);
+	const depthM = basin.bounds.max[2] - required(bottom, 'basin floor').outerM[0][2];
+	expect(depthM).toBeCloseTo(0.6);
+	expect((Math.abs(readLoopAreaVector(rim)[2]) / 2) * depthM).toBeCloseTo(9);
+
+	const spindle = required(builds.get('th-24'), 'spindle study');
+	expect(spindle.geometry.spans.map(({ type, from, to }) => [type, from, to])).toEqual([
+		['stair', 'box-2.east', 'box-3.west'],
+		['stair', 'box-3.north', 'box-4.south'],
+		['stair', 'box-4.west', 'box-5.east']
+	]);
 	expect(
-		basin.faces.some(
-			({ role, outerM }) =>
-				role === 'pocket' && outerM.every(([, , elevation]) => Math.abs(elevation - 6.2) < 1e-6)
-		)
-	).toBe(true);
+		spindle.geometry.bodies
+			.filter(({ id }) => ['box-2', 'box-3', 'box-4', 'box-5'].includes(id))
+			.map(({ elevationM }) => elevationM)
+	).toEqual([3.5, 7, 10.5, 14]);
 
 	const folded = required(builds.get('th-27'), 'folded plate study').geometry.shells[0];
 	expect(folded).toMatchObject({ type: 'plate', thicknessM: 0.35 });

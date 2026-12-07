@@ -3,13 +3,12 @@ import {
 	crossProduct,
 	displacement,
 	dotProduct,
-	length,
 	readLoopAreaVector,
 	scaled,
 	sum,
 	type Vec3
 } from '../../core/geometry';
-import type { ModulePort, PortRef, SinkSolid } from '../module-body';
+import type { ModulePort, PortRef } from '../module-body';
 import { hasPortOpening } from './opening';
 import type { PortPair } from './types';
 
@@ -68,32 +67,6 @@ export function readSpanLoft(from: readonly Vec3[], to: readonly Vec3[]) {
 			return [point, b[i], b[next], a[next]];
 		})
 	];
-}
-
-/** Positive overlap of convex world-space solids, allowing face and edge contact. */
-export function hasSpanOverlap(a: SinkSolid['facesM'], b: SinkSolid['facesM']) {
-	const points = [a.flat(), b.flat()];
-	const normals = [...a, ...b].map(readLoopAreaVector);
-	const edges = (faces: SinkSolid['facesM']) =>
-		faces.flatMap((face) =>
-			face.map((point, i) => displacement(point, face[(i + 1) % face.length]))
-		);
-	const edgesB = edges(b);
-	const axes = [
-		...normals,
-		...edges(a).flatMap((one) => edgesB.map((two) => crossProduct(one, two)))
-	];
-	return axes.every((axis) => {
-		if (length(axis) <= epsilon ** 2) return true;
-		const [first, second] = points.map((vertices) =>
-			vertices.map((point) => dotProduct(point, axis))
-		);
-		return (
-			Math.min(Math.max(...first), Math.max(...second)) -
-				Math.max(Math.min(...first), Math.min(...second)) >
-			epsilon * length(axis)
-		);
-	});
 }
 
 /** Tests a world-space ring against a port plane and its local aperture. */

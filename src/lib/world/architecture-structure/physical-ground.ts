@@ -30,6 +30,25 @@ function readFloorSections(face: FacePatch) {
 	);
 }
 
+/** Tests whether a body has a physical floor at the lattice datum. */
+export function hasDatumFloor({ patches }: ModuleBody, datumZ: number) {
+	return patches.some(
+		({ normal, inset }) =>
+			normal[2] < 0 && inset.every(([, , elevation]) => Math.abs(elevation - datumZ) <= tolerance)
+	);
+}
+
+export function createPhysicalLoadJoint(body: ModuleBody, elevationM?: number): StructuralJoint {
+	const extent = bounds(body.patches.flatMap(({ inset }) => inset));
+	if (!extent) throw new RangeError(`Free body ${body.id} has no extent`);
+	const { min, max } = extent;
+	return {
+		id: bodyLoadJointId(body.id),
+		position: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, elevationM ?? min[2]],
+		support: 'free'
+	};
+}
+
 function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
 	const datum = site.lattice.datumZ;
 	const onDatum = ([, , z]: Vec3) => Math.abs(z - datum) <= tolerance;
@@ -60,7 +79,7 @@ function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
 		(best, contact) => (!best || contact.area > best.area ? contact : best),
 		undefined
 	);
-	if (!largest) throw new RangeError(`Free body ${body.id} has no ground contact on the site`);
+	if (!largest) return;
 	const footings = contacts.map(({ polygon }, index): Part => ({
 		id: encodeKey(['free-foundation', body.id, String(index)]),
 		slot: 'foundation',
@@ -73,7 +92,12 @@ function readGroundBearing(body: ModuleBody, { site }: StructureSite) {
 export function readGroundedFreeBodies(input: StructureSite) {
 	return input.bodies.flatMap((body) => {
 		if (body.physical?.free !== 'ground') return [];
-		const { point, footings } = readGroundBearing(body, input);
+		const bearing = readGroundBearing(body, input);
+		if (!bearing) {
+			if (input.reportUnsupportedFreeBodies) return [];
+			throw new RangeError(`Free body ${body.id} has no ground contact on the site`);
+		}
+		const { point, footings } = bearing;
 		const { max } = required(
 			bounds(body.patches.flatMap(({ inset }) => inset)),
 			'free body extent'

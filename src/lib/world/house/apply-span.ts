@@ -1,7 +1,12 @@
 import type { Vec3 } from '../../core/geometry';
 import { readPortRef } from '../../domain/module-body';
-import { hasSpanOverlap, readConnectionKey, type PortPair } from '../../domain/module-connection';
-import { buildBodySpan } from '../architecture-connections';
+import {
+	buildSpanStock,
+	hasSpanOverlap,
+	readConnectionKey,
+	type PortPair
+} from '../../domain/module-connection';
+import { accessDeckThicknessM, readStairTreads } from '../../domain/movement-network';
 import { intersectsBody, readBodySolids } from './body-collision';
 import {
 	readPlacedBodies,
@@ -37,19 +42,20 @@ function fitStockSpan(
 ): SpanFit | SkipReason {
 	const { type, maxSpanM, widthM, clearanceM } = options;
 	if (type === 'ramp') return 'no-fit';
-	const ends = [readPortRef(ports[0]), readPortRef(ports[1])] as const;
-	const fit = buildBodySpan(
+	const fit = buildSpanStock(
 		ports,
-		{ mode: type, ends, maxSpanM, widthM, clearanceM },
-		readStockMaterials(entries)
+		{ mode: type, maxSpanM, widthM, clearanceM },
+		readStockMaterials(entries),
+		{ thicknessM: accessDeckThicknessM, readTreads: readStairTreads }
 	);
+
 	if (typeof fit === 'string')
 		return fit.startsWith('Span clearance blocked') ? 'collision' : 'no-fit';
 	return {
 		contacts: fit.contacts,
 		seats: fit.seats,
 		clearance: fit.clearance,
-		material: fit.material.map(({ facesM }) => facesM)
+		material: fit.pieces
 	};
 }
 

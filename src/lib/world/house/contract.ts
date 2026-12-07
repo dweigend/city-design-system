@@ -215,8 +215,7 @@ type PartOptionsByKind = {
 	dress: DressOptions;
 };
 
-/** The options a part of kind `K` carries: type, target and parameters. Planned seam: the full
- * per-type parameters are fixed in HE4. */
+/** The options a part of kind `K` carries: type, target and parameters. */
 export type PartOptions<K extends PartKind = PartKind> = PartOptionsByKind[K];
 
 type PartSpecOfKind<K extends PartKind> = Readonly<{ kind: K; options: Readonly<PartOptions<K>> }>;
@@ -455,6 +454,8 @@ export type HouseGeometry = Readonly<{
 	shells: readonly HouseShellGeometry[];
 	spans: readonly HouseSpanGeometry[];
 	frameBars: readonly FrameBar[];
+	/** Load-bearing frame segments. Empty for stack. */
+	structureBars: readonly FrameBar[];
 	dress: HouseDressGeometry;
 }>;
 

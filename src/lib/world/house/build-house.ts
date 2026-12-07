@@ -1,7 +1,11 @@
 import { size } from '../../core/geometry';
 import { houseDressStyles, readHouseScale } from '../../domain/house-dress';
 import { readPhysicalVolume } from '../../domain/module-body';
-import { readLoadedStructure, readStructuralChecks } from '../architecture-structure';
+import {
+	readLoadedStructure,
+	readStructuralChecks,
+	readStructureBars
+} from '../architecture-structure';
 import { runBearPhase } from './bear-phase';
 import { runBodyPhase } from './body-phase';
 import { readBodySite } from './body-site';
@@ -21,10 +25,10 @@ import { readStarterSection } from './site-placement';
 import { houseTypologies } from './typologies';
 
 function readGeometryTop(geometry: HouseGeometry, datumZ: number, assetTopM: number) {
-	const { dress, bodies, frameBars, shells, spans } = geometry;
+	const { dress, bodies, frameBars, structureBars, shells, spans } = geometry;
 	let top = Math.max(datumZ, assetTopM);
 	for (const { bounds } of bodies) top = Math.max(top, bounds.max[2]);
-	for (const { from, to } of frameBars) top = Math.max(top, from[2], to[2]);
+	for (const { from, to } of [...frameBars, ...structureBars]) top = Math.max(top, from[2], to[2]);
 	const surfaces = [
 		...shells,
 		...spans,
@@ -77,7 +81,7 @@ function readFigures(
 			geometry.bodies.map(({ footprintM }) => footprintM),
 			site
 		),
-		grossFloorAreaM2: bodies.reduce((area, body) => area + readGrossFloorArea(body, site), 0),
+		grossFloorAreaM2: readGrossFloorArea(bodies, site),
 		heightM,
 		stories: Math.ceil(
 			(Math.max(site.datumZ, ...geometry.bodies.map(({ bounds }) => bounds.max[2])) - site.datumZ) /
@@ -134,7 +138,12 @@ export function buildHouse(document: HouseDocument, context: HouseBuildContext):
 	const loaded = readLoadedStructure(bear.loadCase, bear.layout, bear.site, dress.deadLoads);
 	const checks = readStructuralChecks(loaded);
 	const parts = [...body.parts, ...bear.parts, ...dress.parts];
-	const geometry = { ...body.geometry, frameBars: bear.frameBars, dress: dress.geometry };
+	const geometry: HouseGeometry = {
+		...body.geometry,
+		frameBars: bear.frameBars,
+		structureBars: house.structure === 'frame' ? readStructureBars(loaded.graph) : [],
+		dress: dress.geometry
+	};
 	return {
 		geometry,
 		figures: readFigures(body, geometry, parts, checks.forceBalance.appliedKN, dress.assetTopM),
