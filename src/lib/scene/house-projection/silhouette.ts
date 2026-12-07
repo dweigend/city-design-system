@@ -5,7 +5,7 @@ import type { Drawable } from '../surface';
 import { houseLevels } from './levels';
 
 // Duplicate the vertices at creases so roof and wall normals stay independent.
-function silhouetteMesh(polygon: readonly Vec2[], base: number, top: number): MeshShape {
+export function silhouetteMesh(polygon: readonly Vec2[], base: number, top: number): MeshShape {
 	const positions = [
 		...polygon.flatMap(([x, y]) => [x, y, base]),
 		...polygon.flatMap(([x, y]) => [x, y, top])

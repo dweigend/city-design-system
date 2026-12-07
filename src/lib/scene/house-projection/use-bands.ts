@@ -4,6 +4,7 @@ import type { HouseBuild } from '../../world/house';
 import type { Drawable } from '../surface';
 import { houseUseColors, paintHouseUse } from './use-surfaces';
 import { houseLevels } from './levels';
+import { silhouetteMesh } from './silhouette';
 
 type UseDrawing = Drawable & Readonly<{ functionView?: readonly Drawable[] }>;
 
@@ -33,7 +34,7 @@ export function projectHouseUseBands(
 			const drawable: Drawable = {
 				...surface,
 				id: JSON.stringify([id, body, base]),
-				shape: { kind: 'prism', polygon, base, top },
+				shape: silhouetteMesh(polygon, base, top),
 				...(use && { useColor: houseUseColors[use] })
 			};
 			bands.push(paintHouseUse(drawable));
