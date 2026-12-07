@@ -1,11 +1,20 @@
-/** Module: Projects house objects and their cladding into the shared stage. */
+/** Module: Projects house builds and legacy placeable houses into the shared stage. */
 
 import { move, PlaceableObject, type Part } from '../../core/object';
 import { defaults } from '../../../config/house-projection';
+import type { HouseBuild } from '../../world/house';
 import type { DisplayLevel } from '../focus';
 import { resolveSurfaces, type Drawable, type SurfaceAssignment } from '../surface';
 import { houseLevels } from './levels';
 import type { HousePlacement } from './clad';
+import { projectHouseBuild, type HouseBuildProjectionOptions } from './build';
+
+export {
+	/** Projects every visible build layer into shared-stage drawables in world XYZ meters. */
+	projectHouseBuild,
+	/** Detail, palette, addressing and rigid placement of a house build. */
+	type HouseBuildProjectionOptions
+} from './build';
 
 /** The drawing of a house at each display level of COLOR-6: which object detail it reads and how the slots look. `hidden` draws nothing. */
 export { houseLevels } from './levels';
@@ -64,15 +73,22 @@ export function readHouseDetail(level: DisplayLevel) {
 	return houseLevels[level].detail;
 }
 
-/** Colours a house object for one display level through the single surface boundary, reading
- * each declared slot from the level's role table. A slot the table lacks throws RangeError. Any
- * object with these role slots can be drawn, not only the court house. */
-export function projectHouse(object: PlaceableObject, level: DisplayLevel): Drawable[] {
-	const { surfaces, hatch, fillAlpha } = houseLevels[level];
+/** Projects the geometry and dress of a built house with the chosen palette and detail. */
+export function projectHouse(build: HouseBuild, options?: HouseBuildProjectionOptions): Drawable[];
+/** Draws a legacy placeable house at its display level. An unmapped slot throws RangeError. */
+export function projectHouse(object: PlaceableObject, level: DisplayLevel): Drawable[];
+export function projectHouse(
+	input: HouseBuild | PlaceableObject,
+	options?: HouseBuildProjectionOptions | DisplayLevel
+): Drawable[] {
+	if ('geometry' in input)
+		return projectHouseBuild(input, typeof options === 'string' ? undefined : options);
+	if (typeof options !== 'string') throw new TypeError('Expected a placeable house display level');
+	const { surfaces, hatch, fillAlpha } = houseLevels[options];
 	if (!surfaces) return [];
 	const table: SurfaceAssignment = surfaces;
-	const assignment = Object.fromEntries(object.slots.map((slot) => [slot, table[slot]]));
-	return resolveSurfaces(object, assignment).map((drawable) => ({
+	const assignment = Object.fromEntries(input.slots.map((slot) => [slot, table[slot]]));
+	return resolveSurfaces(input, assignment).map((drawable) => ({
 		...drawable,
 		...(hatch ? { hatch } : {}),
 		...(fillAlpha < 1 ? { fillAlpha, occlude: true } : {})
