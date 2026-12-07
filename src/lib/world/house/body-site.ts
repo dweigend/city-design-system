@@ -1,4 +1,11 @@
-import { bounds, interpolation, type Bounds3, type Vec2, type Vec3 } from '../../core/geometry';
+import {
+	bounds,
+	displacement,
+	interpolation,
+	type Bounds3,
+	type Vec2,
+	type Vec3
+} from '../../core/geometry';
 import { required } from '../../core/invariant';
 import type { FacePatch } from '../../domain/address-space';
 import { readRotation } from './body-transform';
@@ -13,7 +20,7 @@ export type BodySite = Readonly<{
 	storyHeightM: number;
 }>;
 
-function readFloorTriangles(face: FacePatch) {
+export function readFloorTriangles(face: FacePatch) {
 	const points = new Map(face.vertices.map((vertex, index) => [vertex, face.loop[index]]));
 	return face.triangles.map((triangle) =>
 		triangle.toReversed().map((vertex): Vec2 => {
@@ -35,10 +42,19 @@ export function readBodySite({ site }: HouseDocument, context: HouseBuildContext
 	const floorTriangles = faces
 		.filter(({ normal, loop }) => normal[2] < 0 && loop.every((point) => point[2] === datumZ))
 		.flatMap(readFloorTriangles);
-	const extent = bounds(points.map(unturn));
+	const reference = points[0];
+	if (!reference) throw new RangeError('A house body phase requires addressed site cells');
+	const extent = bounds(points.map((point) => unturn(displacement(reference, point))));
 	if (!extent) throw new RangeError('A house body phase requires addressed site cells');
-	const [east, north] = readRotation({ yaw })(
+	const [eastOffset, northOffset] = readRotation({ yaw })(
 		interpolation(extent.min, extent.max, /* Exact arithmetic: midpoint of the site bounds. */ 0.5)
 	);
-	return { extent, center: [east, north, datumZ], yaw, datumZ, storyHeightM, floorTriangles };
+	return {
+		extent,
+		center: [reference[0] + eastOffset, reference[1] + northOffset, datumZ],
+		yaw,
+		datumZ,
+		storyHeightM,
+		floorTriangles
+	};
 }

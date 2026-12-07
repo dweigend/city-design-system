@@ -152,6 +152,7 @@ export function buildBodySpan(
 		contacts: fitted.contacts,
 		along: fitted.along,
 		seats,
+		clearance,
 		material: pieces.map((facesM) => ({ body: id, facesM }))
 	};
 }

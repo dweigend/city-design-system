@@ -1,4 +1,3 @@
-import { houseCourtScale } from '../../domain/house-court';
 import type { Random } from '../../core/random';
 import {
 	buildEntranceCanopy,
@@ -6,6 +5,8 @@ import {
 	hasOpeningFit,
 	buildPrismFaces,
 	buildWindowBand,
+	houseDressScale,
+	type HouseScale,
 	type DressBox,
 	type HouseDressDefaults,
 	type OpeningShape,
@@ -14,13 +15,6 @@ import {
 import type { PlacedBody } from './body-state';
 import type { DressOptions, DressSurface } from './contract';
 import { matchesDressSide, readWallExposure, type BodyWall } from './dress-walls';
-
-export type DressScale = 'calm' | 'regular' | 'large';
-
-export function readDressScale(areaM2: number): DressScale {
-	if (areaM2 <= houseCourtScale.calmAreaM2) return 'calm';
-	return areaM2 >= houseCourtScale.largeUnitAreaM2 ? 'large' : 'regular';
-}
 
 export function readBoxFaces({ center, size, rotation }: DressBox) {
 	const [east, north, elevation] = center;
@@ -44,7 +38,7 @@ export function readBoxFaces({ center, size, rotation }: DressBox) {
 }
 
 export type OpeningDress = Readonly<{
-	scale: DressScale;
+	scale: HouseScale;
 	calmAddress: string;
 	datumZ: number;
 	storyHeightM: number;
@@ -62,7 +56,7 @@ function readStoryOpenings(
 	elevationM: number,
 	heightM: number
 ) {
-	const scale = options.scale === 'large' ? houseCourtScale.largeOpeningScaleRatio : 1;
+	const scale = options.scale === 'large' ? houseDressScale.largeOpeningScaleRatio : 1;
 	const visible = readWallExposure(wall, options.neighbors);
 	if (shape === 'rect')
 		return buildWindowBand(wall.frame, {
@@ -70,6 +64,8 @@ function readStoryOpenings(
 			heightM,
 			ground: elevationM === options.datumZ,
 			scale,
+			pitchM: options.part?.pitchM,
+			sizeM: options.part?.sizeM,
 			visible
 		}).map(({ box }) => ({ slot: 'pane', faces: readBoxFaces(box) }));
 	const { panes, collars } = buildFigureOpenings(wall.frame, {

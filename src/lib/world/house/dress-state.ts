@@ -28,4 +28,5 @@ export type DressState = {
 	geometry: DressGeometry;
 	loads: DressLoadItem[];
 	treePlanted: boolean;
+	assetTopM: number;
 };

@@ -1,9 +1,13 @@
-import { houseCourtScale } from '../../domain/house-court';
 import { houseDressDefaults } from '../../../config/house';
 import { bounds, measurePolygon, readVertexMean, type Vec2, type Vec3 } from '../../core/geometry';
 import { bounds as readObjectBounds } from '../../core/object';
 import type { Random } from '../../core/random';
-import { buildCourtTree, buildDressField, readBodyDressPatch } from '../../domain/house-dress';
+import {
+	buildCourtTree,
+	buildDressField,
+	dressPlaneToleranceM,
+	readBodyDressPatch
+} from '../../domain/house-dress';
 import type { BodyFace } from '../../domain/module-body';
 import { clipToOutline, familyNames, type Family } from '../../domain/material';
 import {
@@ -25,7 +29,7 @@ import type {
 import { matchesDressSide, readWallExposure, readWallRectangle } from './dress-walls';
 import type { DressedBody } from './dress-state';
 import type { RoofDecision } from './dress-roofs';
-import { readSiteCoverage } from './site-placement';
+import { fitsSitePlan } from './site-placement';
 
 function readGroundPlan([east, north]: Vec2) {
 	const half = houseDressDefaults.courtTreePlanM / 2;
@@ -50,11 +54,7 @@ export function readCourtTree(
 	];
 	for (const point of candidates) {
 		const plan = readGroundPlan(point);
-		if (
-			readSiteCoverage(plan, site) <
-			houseDressDefaults.courtTreePlanM ** 2 - houseCourtScale.faceToleranceM ** 2
-		)
-			continue;
+		if (!fitsSitePlan(plan, site)) continue;
 		const tree = buildCourtTree(plan, site.datumZ);
 		const trunk = tree.trunk();
 		const crown = tree.crown();
@@ -118,8 +118,7 @@ function fitsAsset(
 	const area = (east - west) * (north - south);
 	return (
 		area > 0 &&
-		measurePolygon(clipToOutline(plan, footprint)).area >=
-			area - houseCourtScale.faceToleranceM ** 2
+		measurePolygon(clipToOutline(plan, footprint)).area >= area - dressPlaneToleranceM ** 2
 	);
 }
 
@@ -128,7 +127,7 @@ export function readDressAsset(
 	asset: string,
 	key: string,
 	random: Random
-): HouseAssetGeometry | undefined {
+): { geometry: HouseAssetGeometry; topM: number } | undefined {
 	try {
 		if (!readAsset(asset).hostKinds.includes('ground')) return;
 		const [east, north] = readVertexMean(roof.footprint);
@@ -138,13 +137,16 @@ export function readDressAsset(
 		const assetBounds = product.bounds ?? readObjectBounds(product.object);
 		if (!fitsAsset(assetBounds, roof.footprint)) return;
 		return {
-			id: `${key}/${roof.body}`,
-			body: roof.body,
-			slot: 'asset',
-			asset,
-			positionM,
-			yaw: /* Exact arithmetic: use the registry's unturned placement. */ 0,
-			seed
+			topM: assetBounds.max[2],
+			geometry: {
+				id: `${key}/${roof.body}`,
+				body: roof.body,
+				slot: 'asset',
+				asset,
+				positionM,
+				yaw: /* Exact arithmetic: use the registry's unturned placement. */ 0,
+				seed
+			}
 		};
 	} catch (error) {
 		if (

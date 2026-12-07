@@ -67,7 +67,8 @@ function applyAsset(
 	if (roof?.shape !== 'flat' || !assetId) return false;
 	const asset = readDressAsset(roof, assetId, key, random);
 	if (!asset) return false;
-	state.geometry.assets.push(asset);
+	state.geometry.assets.push(asset.geometry);
+	state.assetTopM = Math.max(state.assetTopM, asset.topM);
 	return true;
 }
 

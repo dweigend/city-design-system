@@ -28,6 +28,8 @@ export type WindowBandOptions = Readonly<{
 	heightM: number;
 	ground: boolean;
 	scale: number;
+	pitchM?: number;
+	sizeM?: number;
 	visible?: WallExposure;
 }>;
 
@@ -35,10 +37,10 @@ export type DressWindow = Readonly<{ rect: WallRectangle; box: DressBox }>;
 
 export function buildWindowBand(wall: WallFrame, options: WindowBandOptions): DressWindow[] {
 	const { elevationM, heightM, ground, scale, visible } = options;
-	const count = Math.floor(wall.length / (windowPitchM * scale));
+	const count = Math.floor(wall.length / ((options.pitchM ?? windowPitchM) * scale));
 	const sill = ground ? 0 : windowSillM * scale;
 	const nominalHeight = (ground ? groundOpeningHeightM : windowHeightM) * scale;
-	const nominalWidth = windowWidthM * scale;
+	const nominalWidth = (options.sizeM ?? windowWidthM) * scale;
 	const height = Math.min(nominalHeight, heightM - sill);
 	if (!(height > 0) || count === 0) return [];
 	const width = Math.min(nominalWidth, wall.length / count);

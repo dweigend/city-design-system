@@ -1,6 +1,6 @@
-import { houseCourtScale } from '../../domain/house-court';
 import { dotProduct, type Vec2, type Vec3 } from '../../core/geometry';
 import {
+	dressPlaneToleranceM,
 	readExposedWall,
 	readWallFrame,
 	type AdjoiningWall,
@@ -13,7 +13,7 @@ import type { PlacedBody } from './body-state';
 import type { HouseBuildContext, PortSide } from './contract';
 import { readSideDirection } from './targets';
 
-const tolerance = houseCourtScale.faceToleranceM;
+const tolerance = dressPlaneToleranceM;
 
 export type BodyWall = Readonly<{
 	frame: WallFrame;

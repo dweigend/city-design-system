@@ -1,3 +1,1 @@
-/** How the house rule reads a cell space: `calm` for a small town parcel, `large` for one
- * building over a large unit, `regular` for everything between (the R11 fixtures). */
-export type HouseScale = 'calm' | 'regular' | 'large';
+export type { HouseScale } from '../house-dress';

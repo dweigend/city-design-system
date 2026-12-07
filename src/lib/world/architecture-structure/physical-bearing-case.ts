@@ -50,6 +50,13 @@ function readBounds(body: ModuleBody) {
 function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
 	const support = site.physicalBearings?.find(({ seat }) => seat.module === body.id);
 	const ports = readPortIndex(site.bodies);
+	if (!support && site.reportUnsupportedFreeBodies) {
+		const { min, max } = readBounds(body);
+		const id = bodyLoadJointId(body.id);
+		const position: Vec3 = [(min[0] + max[0]) * half, (min[1] + max[1]) * half, min[2]];
+		fork.joints.set(id, { id, position, support: 'free' });
+		return;
+	}
 	if (!support || !ports.has(readPortKey(support.seat)) || !ports.has(readPortKey(support.bearing)))
 		throw new RangeError(`Free body ${body.id} requires a named surviving bearing path`);
 	const {
@@ -86,7 +93,7 @@ function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
 }
 
 function joinReceiver(
-	{ contact, host, id, from }: ReturnType<typeof addAttachedLoad>,
+	{ contact, host, id, from }: NonNullable<ReturnType<typeof addAttachedLoad>>,
 	fork: Fork,
 	site: StructureSite,
 	layout: BearingLayout
@@ -144,7 +151,9 @@ export function readPhysicalLoadCase(
 	const receivers = [];
 	for (const body of free) {
 		fork.loads.push({ joint: bodyLoadJointId(body.id), forceKN: freeBodyWeightKN(body) });
-		if (body.physical?.free === 'attached') receivers.push(addAttachedLoad(body, site, fork));
+		if (body.physical?.free !== 'attached') continue;
+		const receiver = addAttachedLoad(body, site, fork);
+		if (receiver) receivers.push(receiver);
 	}
 	for (const attachment of receivers) joinReceiver(attachment, fork, site, layout);
 	const resolved = createMemberGraph({
@@ -152,7 +161,8 @@ export function readPhysicalLoadCase(
 		joints: [...fork.joints.values()],
 		members: fork.members
 	});
-	assertFounded(resolved, fork, [...free, ...hollowed], transfers);
+	if (!site.reportUnsupportedFreeBodies)
+		assertFounded(resolved, fork, [...free, ...hollowed], transfers);
 	return {
 		loadCase: { graph: resolved, loads: fork.loads, transfers: fork.transfers },
 		footings: layout.freeBodyFootings ?? []

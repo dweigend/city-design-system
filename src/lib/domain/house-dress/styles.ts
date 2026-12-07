@@ -9,6 +9,7 @@ export type OpeningShape = 'rect' | 'round' | 'triangle';
 
 /** Dress choices shared by the body roles of a style. */
 export type HouseDressDefaults = Readonly<{
+	large: Readonly<{ fill: readonly DressFillType[]; roof: readonly RoofShape[] }>;
 	fill: Readonly<{
 		types: readonly DressFillType[];
 		insetM: number;
@@ -35,6 +36,8 @@ const solidFill = {
 };
 
 function createStyle<const Defaults extends HouseDressDefaults>(dress: Defaults) {
+	Object.freeze(dress.large.fill);
+	Object.freeze(dress.large.roof);
 	Object.freeze(dress.fill.types);
 	Object.freeze(dress.roof.shapes);
 	Object.freeze(dress.opening.shapes);
@@ -58,6 +61,7 @@ function createStyle<const Defaults extends HouseDressDefaults>(dress: Defaults)
 /** Ordered house-engine style rows, each indexed by its body roles. */
 export const houseDressStyles = Object.freeze({
 	neutral: createStyle({
+		large: { fill: ['box'], roof: ['flat'] },
 		fill: { ...solidFill, types: ['box'] },
 		roof: { shapes: ['flat'], riseRatio: flatRoofRise },
 		opening: {
@@ -71,6 +75,7 @@ export const houseDressStyles = Object.freeze({
 		slots: { body: ['wall'], roof: [], capsule: [] }
 	}),
 	memphis: createStyle({
+		large: { fill: ['box'], roof: ['wedge'] },
 		fill: {
 			types: ['box', 'round', 'box', 'chamfer'],
 			insetM: dressDefaults.memphisInsetM,
@@ -95,6 +100,7 @@ export const houseDressStyles = Object.freeze({
 		}
 	}),
 	archigram: createStyle({
+		large: { fill: ['capsule'], roof: ['flat'] },
 		fill: {
 			types: ['capsule'],
 			insetM: dressDefaults.archigramCapsuleInsetM,
@@ -112,6 +118,7 @@ export const houseDressStyles = Object.freeze({
 		slots: { body: [], roof: [], capsule: ['capsule', 'capsule', 'capsule-accent', 'capsule'] }
 	}),
 	organic: createStyle({
+		large: { fill: ['pod'], roof: ['dome'] },
 		fill: {
 			types: ['pod'],
 			insetM: dressDefaults.organicInsetM,

@@ -5,41 +5,61 @@ import { collidesWithBodies } from './body-collision';
 import type { BodySite } from './body-site';
 import {
 	readBodyFootprint,
-	readBodyPoints,
 	readPlacedBodies,
 	type BodyRegistry,
 	type PlacedBody
 } from './body-state';
 import { createBodyTransform, origin, readRotation, transformBody } from './body-transform';
 
-export function readSiteCoverage(plan: readonly Vec2[], site: BodySite) {
-	return site.floorTriangles.reduce(
-		(area, triangle) => area + measurePolygon(clipToOutline(plan, triangle)).area,
+const zero = /* Exact arithmetic: unchanged plan coordinate or horizontal vector. */ 0;
+const midpoint = /* Exact arithmetic: the mean of two coordinates. */ 2;
+
+export function readSiteLocalPlan(plan: readonly Vec2[], site: BodySite): Vec2[] {
+	const unturn = readRotation({ yaw: -site.yaw });
+	return plan.map(([east, north]) => {
+		const [localEast, localNorth] = unturn([east - site.center[0], north - site.center[1], zero]);
+		return [localEast, localNorth];
+	});
+}
+
+function readLocalFloor(site: BodySite) {
+	return site.floorTriangles.map((triangle) => readSiteLocalPlan(triangle, site));
+}
+
+function fitsLocalPlan(plan: readonly Vec2[], floor: readonly (readonly Vec2[])[]) {
+	const area = measurePolygon(plan).area;
+	const covered = floor.reduce(
+		(total, triangle) => total + measurePolygon(clipToOutline(plan, triangle)).area,
 		0
 	);
+	// Bound lost area by the modeling tolerance and allow roundoff proportional to plan area.
+	const roundoff = area * Math.sqrt(Number.EPSILON);
+	const tolerance = bodyDefaults.bodyCollisionToleranceM;
+	const areaTolerance = Math.min(tolerance ** 2, roundoff);
+	return covered > 0 && area - covered <= areaTolerance;
+}
+
+export function fitsSitePlan(plan: readonly Vec2[], site: BodySite) {
+	return fitsLocalPlan(readSiteLocalPlan(plan, site), readLocalFloor(site));
 }
 
 function readShifts(minimum: number, maximum: number, anchors: readonly number[]) {
-	const unchanged = /* Exact arithmetic: no translation. */ 0;
 	const edges = [
-		...new Set([unchanged, ...anchors.flatMap((anchor) => [anchor - minimum, anchor - maximum])])
+		...new Set([zero, ...anchors.flatMap((anchor) => [anchor - minimum, anchor - maximum])])
 	].sort((first, second) => first - second);
-	const middle = edges.slice(1).map((edge, index) => (edge + edges[index]) / 2);
+	const middle = edges.slice(1).map((edge, index) => (edge + edges[index]) / midpoint);
 	return [...edges, ...middle].sort((first, second) => Math.abs(first) - Math.abs(second));
 }
 
 export function placeSiteMass(body: PlacedBody, site: BodySite, entries: BodyRegistry) {
-	const local = readRotation({ yaw: -site.yaw });
 	const world = readRotation({ yaw: site.yaw });
-	const extent = bounds(readBodyPoints(body).map(local));
+	const floor = readLocalFloor(site);
+	const plan = readSiteLocalPlan(readBodyFootprint(body), site);
+	const extent = bounds(plan.map(([east, north]): Vec3 => [east, north, zero]));
 	if (!extent) return;
-	const limits = site.floorTriangles
-		.flat()
-		.map(([east, north]) => local([east, north, site.datumZ]));
-	for (const placed of readPlacedBodies(entries)) {
-		const obstruction = bounds(readBodyPoints(placed).map(local));
-		if (obstruction) limits.push(obstruction.min, obstruction.max);
-	}
+	const limits = [...floor.flat()];
+	for (const placed of readPlacedBodies(entries))
+		limits.push(...readSiteLocalPlan(readBodyFootprint(placed), site));
 	const eastShifts = readShifts(
 		extent.min[0],
 		extent.max[0],
@@ -50,32 +70,35 @@ export function placeSiteMass(body: PlacedBody, site: BodySite, entries: BodyReg
 		extent.max[1],
 		limits.map(([, north]) => north)
 	);
-	const plan = readBodyFootprint(body);
-	const area = measurePolygon(plan).area;
-	const tolerance = bodyDefaults.bodyCollisionToleranceM ** 2;
 	for (const east of eastShifts) {
 		for (const north of northShifts) {
-			const shift: Vec3 = world([east, north, /* Exact arithmetic: the shift is horizontal. */ 0]);
-			const movedPlan = plan.map(([east, north]): Vec2 => [east + shift[0], north + shift[1]]);
-			const covered = readSiteCoverage(movedPlan, site);
-			if (covered <= 0 || covered < area - Math.min(tolerance, area * Number.EPSILON)) continue;
+			const movedPlan = plan.map(([across, along]): Vec2 => [across + east, along + north]);
+			if (!fitsLocalPlan(movedPlan, floor)) continue;
+			const shift = world([east, north, zero]);
 			const moved = transformBody(body, createBodyTransform(readRotation({}), origin, shift));
 			if (!collidesWithBodies(moved, entries)) return moved;
 		}
 	}
 }
 
-export function readStarterSection(site: BodySite, widthM: number, depthM: number) {
-	const local = readRotation({ yaw: -site.yaw });
-	const world = readRotation({ yaw: site.yaw });
-	const centers = [
-		site.center,
-		...site.floorTriangles.map((triangle): Vec3 => {
-			const centroid = measurePolygon(triangle).centroid;
-			return centroid ? [...centroid, site.datumZ] : site.center;
-		})
+function readCenteredPlan([east, north]: Vec2, width: number, depth: number): Vec2[] {
+	const west = east - width / midpoint;
+	const south = north - depth / midpoint;
+	return [
+		[west, south],
+		[west + width, south],
+		[west + width, south + depth],
+		[west, south + depth]
 	];
-	const [siteEast, siteNorth] = local(site.center);
+}
+
+export function readStarterSection(site: BodySite, widthM: number, depthM: number) {
+	const floor = readLocalFloor(site);
+	const centers: Vec2[] = [[zero, zero]];
+	for (const triangle of floor) {
+		const centroid = measurePolygon(triangle).centroid;
+		if (centroid) centers.push(centroid);
+	}
 	const tolerance = bodyDefaults.bodyCollisionToleranceM;
 	const split = /* Exact arithmetic: halve each dimension per subdivision. */ 2;
 	for (
@@ -83,27 +106,9 @@ export function readStarterSection(site: BodySite, widthM: number, depthM: numbe
 		width > tolerance && depth > tolerance;
 		width /= split, depth /= split
 	) {
-		for (const center of centers) {
-			const [east, north] = local(center);
-			const west = east - width / 2;
-			const south = north - depth / 2;
-			const corners: Vec2[] = [
-				[west, south],
-				[west + width, south],
-				[west + width, south + depth],
-				[west, south + depth]
-			];
-			const ring = corners.map(([east, north]): Vec2 => {
-				const [worldEast, worldNorth] = world([east, north, site.datumZ]);
-				return [worldEast, worldNorth];
-			});
-			const area = width * depth;
-			const covered = readSiteCoverage(ring, site);
-			if (covered > 0 && covered >= area - Math.min(tolerance ** 2, area * Number.EPSILON)) {
-				const offsetM: Vec2 = [east - siteEast, north - siteNorth];
+		for (const offsetM of centers)
+			if (fitsLocalPlan(readCenteredPlan(offsetM, width, depth), floor))
 				return { width, depth, offsetM };
-			}
-		}
 	}
 	throw new RangeError('No founded starter section fits the selected site');
 }

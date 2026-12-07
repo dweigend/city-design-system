@@ -86,3 +86,36 @@ test('distinct spans that cross in the same clearance cannot share the volume', 
 	expect(result.geometry.spans).toHaveLength(1);
 	expect(result.parts.at(-1)).toMatchObject({ status: 'skipped', reason: 'collision' });
 });
+
+test('crossing decks at different elevations respect each other’s headroom', () => {
+	const at = (offsetM: readonly [number, number], elevationM?: number) =>
+		createTypologyPart('mass', {
+			type: 'box',
+			role: 'wing',
+			width: 3,
+			stories: 2,
+			offsetM,
+			elevationM
+		});
+	const low = createTypologyPart('span', {
+		type: 'deck',
+		from: 'wing-1.east',
+		to: 'wing-2.west',
+		clearanceM: 2
+	});
+	const high = createTypologyPart('span', {
+		type: 'deck',
+		from: 'wing-3.north',
+		to: 'wing-4.south',
+		clearanceM: 2
+	});
+	const masses = [at([-4, 0]), at([4, 0]), at([0, -4], 1), at([0, 4], 1)];
+	for (const spans of [
+		[low, high],
+		[high, low]
+	]) {
+		const result = buildBodies([...masses, ...spans]);
+		expect(result.geometry.spans).toHaveLength(1);
+		expect(result.parts.at(-1)).toMatchObject({ status: 'skipped', reason: 'collision' });
+	}
+});

@@ -56,6 +56,10 @@ export function readSidePort(placed: PlacedBody, side: PortSide): ModulePort | u
 	});
 	return candidates.reduce<ModulePort | undefined>((best, port) => {
 		if (!best) return port;
+		if (cap)
+			return dotProduct(port.frame.origin, direction) > dotProduct(best.frame.origin, direction)
+				? port
+				: best;
 		return dotProduct(port.frame.normal, direction) > dotProduct(best.frame.normal, direction)
 			? port
 			: best;

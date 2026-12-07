@@ -6,6 +6,7 @@ import {
 	type FrameBarPart,
 	type StructureSite
 } from '../architecture-structure';
+import { readOccupiedBody, readSiteCellSections } from './body-cells';
 import type { runBodyPhase } from './body-phase';
 import type { HouseBuildContext, HouseDocument, PartReading } from './contract';
 import { readPartFit, readPipelinePart } from './pipeline-order';
@@ -13,16 +14,22 @@ import { isResolvedTarget, readAnyStatus, readBodyStatus, resolveAnyTargets } fr
 
 type BodyPhaseResult = ReturnType<typeof runBodyPhase>;
 
-function readStructureSite(context: HouseBuildContext, phase: BodyPhaseResult): StructureSite {
+function readStructureSite(
+	context: HouseBuildContext,
+	phase: BodyPhaseResult,
+	system: HouseDocument['structure']
+): StructureSite {
 	const { addressSpace, lattice, rights, siteCells } = context;
 	const selected = new Set(siteCells);
 	const space =
 		siteCells.length === addressSpace.cells.length
 			? addressSpace
 			: restoreAddressSpace(addressSpace.cells.filter(({ id }) => selected.has(id)));
-	const bodies = phase.bodies.map(({ module }) => module);
+	const sections = readSiteCellSections(space.cells);
+	const bodies = phase.bodies.map((body) => readOccupiedBody(body, sections));
+	const occupiedBodies = system === 'frame' ? bodies : [];
 	const occupancy = new Map(
-		bodies.flatMap(({ id, cells }) => cells.map((cell) => [cell, id] as const))
+		occupiedBodies.flatMap(({ id, cells }) => cells.map((cell) => [cell, id] as const))
 	);
 	return {
 		site: { space, lattice, rights: rights ?? [] },
@@ -30,6 +37,7 @@ function readStructureSite(context: HouseBuildContext, phase: BodyPhaseResult): 
 		bodies,
 		cutPorts: phase.cutPorts,
 		physicalBearings: phase.physicalBearings,
+		reportUnsupportedFreeBodies: true,
 		spanBearings: phase.spanContacts.map(({ id, contacts, seats, from, to }) => ({
 			id,
 			contacts,
@@ -64,11 +72,12 @@ export function runBearPhase(
 	context: HouseBuildContext,
 	phase: BodyPhaseResult
 ) {
-	const site = readStructureSite(context, phase);
 	const system = document.structure;
+	const site = readStructureSite(context, phase, system);
 	const layout = structuralSystems.layoutBearings(system, site);
 	const base = structuralSystems.resolveStructure(system, layout, [], site);
-	const fitted = readSupplementedLoadCase(site, layout, base);
+	// All house bodies contribute their physical weight in the supplemented load case.
+	const fitted = readSupplementedLoadCase(site, layout, { ...base, loads: [] });
 	if (!fitted.ok) throw new RangeError(fitted.message);
 	const { loadCase } = fitted.value;
 	const { frames, parts } = readFrameParts(phase);

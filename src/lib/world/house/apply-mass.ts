@@ -4,11 +4,11 @@ import { createShapedOutline, houseDressStyles } from '../../domain/house-dress'
 import { buildFreeBody, buildRibbonBody, worldBodyFrame } from '../../domain/module-body';
 import { collidesWithBodies, intersectsBody, readBodySolids } from './body-collision';
 import type { BodySite } from './body-site';
-import type { BodyRegistry, PlacedBody } from './body-state';
+import { readBodyFootprint, type BodyRegistry, type PlacedBody } from './body-state';
 import { readRotation, up, worldEast, worldNorth } from './body-transform';
 import type { BodyId, HouseDocument, MassOptions, Port, SkipReason } from './contract';
 import { readMassPosition, readMassSize } from './mass-placement';
-import { placeSiteMass } from './site-placement';
+import { fitsSitePlan, placeSiteMass } from './site-placement';
 import { readPortSide, type ResolvedTarget } from './targets';
 
 type MassInput = Readonly<{
@@ -172,20 +172,25 @@ function buildMass(input: MassInput): PlacedBody {
 	return { ...bodyProperties, module: buildMassBody(bodyProperties, bearing, yaw) };
 }
 
+function fitsThroughTargets(placed: PlacedBody, targets: readonly ResolvedTarget[]) {
+	const pieces = readBodySolids(placed);
+	return targets.every(
+		({ body, placed: target }) =>
+			!placed.through.includes(body) || pieces.some((piece) => intersectsBody(piece, target))
+	);
+}
+
+function fitMass(candidate: PlacedBody, { options, site, entries, targets, user }: MassInput) {
+	if (user && !targets.length && options.offsetM === undefined)
+		return placeSiteMass(candidate, site, entries) ?? 'collision';
+	if (!targets.length && !fitsSitePlan(readBodyFootprint(candidate), site)) return 'no-fit';
+	if (collidesWithBodies(candidate, entries)) return 'collision';
+	return fitsThroughTargets(candidate, targets) ? candidate : 'no-fit';
+}
+
 export function applyMass(input: MassInput): PlacedBody | SkipReason {
 	try {
-		const candidate = buildMass(input);
-		const automatic = input.user && !input.targets.length && input.options.offsetM === undefined;
-		const placed = automatic ? placeSiteMass(candidate, input.site, input.entries) : candidate;
-		if (!placed) return 'collision';
-		if (collidesWithBodies(placed, input.entries)) return 'collision';
-		const pieces = readBodySolids(placed);
-		const missed = input.targets.some(
-			(target) =>
-				placed.through.includes(target.body) &&
-				!pieces.some((piece) => intersectsBody(piece, target.placed))
-		);
-		return missed ? 'no-fit' : placed;
+		return fitMass(buildMass(input), input);
 	} catch (error) {
 		if (error instanceof RangeError) return 'no-fit';
 		throw error;

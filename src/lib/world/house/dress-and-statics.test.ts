@@ -1,12 +1,12 @@
+import './build-regressions.test';
 import './house-frame.test';
 import './dress-asset-loads.test';
 import { expect, test } from 'bun:test';
-import { readDressDeadLoads } from '../../domain/house-dress';
+import { readDressDeadLoads, readHouseScale } from '../../domain/house-dress';
 import { readLoadedStructure, readStructuralChecks } from '../architecture-structure';
 import { runBearPhase } from './bear-phase';
 import { buildBodies, wing } from './body-test-fixture';
 import { readHouseDeadLoads } from './dress-loads';
-import { readDressScale } from './dress-openings';
 import {
 	buildHouse,
 	createEditedHouse,
@@ -130,7 +130,7 @@ test('one active roof owns the roof load and dome caps alone', () => {
 });
 
 test('site area supplies dress scale and a courtyard planting fits in the free center', () => {
-	expect([450, 451, 3999, 4000].map(readDressScale)).toEqual([
+	expect([450, 451, 3999, 4000].map(readHouseScale)).toEqual([
 		'calm',
 		'regular',
 		'regular',

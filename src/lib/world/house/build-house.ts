@@ -11,42 +11,75 @@ import type {
 	HouseBuildContext,
 	HouseDocument,
 	HouseFigures,
+	HouseGeometry,
 	HouseResult
 } from './contract';
 import { validateHouse } from './documents';
 import { runDressPhase } from './dress-phase';
 import { createDressStream, createHouseStream, createTypologyStream } from './streams';
-import { readStarterSection } from './site-placement';
+import { readSiteLocalPlan, readStarterSection } from './site-placement';
 import { houseTypologies } from './typologies';
 
-function readFootprintArea(bodies: HouseBuild['geometry']['bodies']) {
+function readFootprintArea(bodies: HouseGeometry['bodies'], site: ReturnType<typeof readBodySite>) {
 	const outlines = bodies.map(({ footprintM }) =>
-		footprintM.map(([east, north]) => ({ x: east, y: north }))
+		readSiteLocalPlan(footprintM, site).map(([east, north]) => ({ x: east, y: north }))
 	);
 	const decimals = Math.round(-Math.log10(spanStock.toleranceM));
 	return areaPathsD(unionD(outlines, [], FillRule.NonZero, decimals));
 }
 
+function readGeometryTop(geometry: HouseGeometry, datumZ: number, assetTopM: number) {
+	const { dress, bodies, frameBars, shells, spans } = geometry;
+	let top = Math.max(datumZ, assetTopM);
+	for (const { bounds } of bodies) top = Math.max(top, bounds.max[2]);
+	for (const { from, to } of frameBars) top = Math.max(top, from[2], to[2]);
+	const surfaces = [
+		...shells,
+		...spans,
+		...dress.roofs,
+		...dress.rims,
+		...dress.canopies,
+		...dress.openings,
+		...dress.plantings
+	];
+	for (const { faces } of surfaces)
+		for (const face of faces) for (const [, , elevation] of face) top = Math.max(top, elevation);
+	return Math.max(top, readFieldTop(dress.fields, datumZ));
+}
+
+function readFieldTop(fields: HouseGeometry['dress']['fields'], datumZ: number) {
+	let top = datumZ;
+	for (const { surface } of fields)
+		for (const { positions } of surface.meshes.values())
+			for (let elevation = 2; elevation < positions.length; elevation += 3)
+				top = Math.max(top, positions[elevation]);
+	return top;
+}
+
 function readFigures(
-	{ geometry, bodies, site }: ReturnType<typeof runBodyPhase>,
+	{ bodies, site }: ReturnType<typeof runBodyPhase>,
+	geometry: HouseGeometry,
 	parts: HouseResult['parts'],
-	totalLoadKN: number
+	totalLoadKN: number,
+	assetTopM: number
 ): HouseFigures {
 	const appliedPartCount = parts.filter(({ status }) => status === 'applied').length;
-	const tops = geometry.bodies.map(({ bounds }) => bounds.max[2]);
-	const heightM = Math.max(site.datumZ, ...tops) - site.datumZ;
+	const heightM = readGeometryTop(geometry, site.datumZ, assetTopM) - site.datumZ;
 	return {
 		bodyCount: bodies.length,
 		partCount: parts.length,
 		appliedPartCount,
 		skippedPartCount: parts.length - appliedPartCount,
-		footprintAreaM2: readFootprintArea(geometry.bodies),
+		footprintAreaM2: readFootprintArea(geometry.bodies, site),
 		grossFloorAreaM2: geometry.bodies.reduce(
 			(area, body) => area + measurePolygon(body.footprintM).area * body.stories,
 			0
 		),
 		heightM,
-		stories: Math.ceil(heightM / site.storyHeightM),
+		stories: Math.ceil(
+			(Math.max(site.datumZ, ...geometry.bodies.map(({ bounds }) => bounds.max[2])) - site.datumZ) /
+				site.storyHeightM
+		),
 		volumeM3: bodies.reduce(
 			(volume, { module }) =>
 				volume +
@@ -84,9 +117,10 @@ export function buildHouse(document: HouseDocument, context: HouseBuildContext):
 	const loaded = readLoadedStructure(bear.loadCase, bear.layout, bear.site, dress.deadLoads);
 	const checks = readStructuralChecks(loaded);
 	const parts = [...body.parts, ...bear.parts, ...dress.parts];
+	const geometry = { ...body.geometry, frameBars: bear.frameBars, dress: dress.geometry };
 	return {
-		geometry: { ...body.geometry, frameBars: bear.frameBars, dress: dress.geometry },
-		figures: readFigures(body, parts, checks.forceBalance.appliedKN),
+		geometry,
+		figures: readFigures(body, geometry, parts, checks.forceBalance.appliedKN, dress.assetTopM),
 		checks,
 		parts
 	};

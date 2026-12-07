@@ -1,3 +1,4 @@
+import { bodyLoadJointId } from './systems';
 /** Module: Lays out module bearings and resolves their gravity load paths. */
 
 import { createCatalog } from '../../core/catalog';
@@ -114,8 +115,19 @@ export function readLoadedStructure(
 		graph,
 		loads,
 		gravity,
-		unsupported: readUnsupportedModules(layout, site.occupancy, gravity)
+		unsupported: new Set([
+			...readUnsupportedModules(layout, site.occupancy, gravity),
+			...readUnsupportedFreeBodies(site, gravity)
+		])
 	};
+}
+
+function readUnsupportedFreeBodies(site: StructureSite, gravity: GravityResult) {
+	if (!site.reportUnsupportedFreeBodies) return [];
+	const loose = new Set(gravity.unsupported);
+	return site.bodies.flatMap(({ id, physical }) =>
+		physical?.free && loose.has(bodyLoadJointId(id)) ? [id] : []
+	);
 }
 
 /** The statics checks exposed by a built house. */

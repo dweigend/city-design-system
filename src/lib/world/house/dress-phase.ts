@@ -1,9 +1,9 @@
 import { measurePolygon } from '../../core/geometry';
 import type { Random } from '../../core/random';
-import { houseDressStyles } from '../../domain/house-dress';
+import { houseDressStyles, readHouseScale } from '../../domain/house-dress';
 import type { BodyId, HouseBuildContext, HouseDocument, PartReading } from './contract';
 import { readHouseDeadLoads } from './dress-loads';
-import { addCanopy, readBodyOpenings, readDressScale } from './dress-openings';
+import { addCanopy, readBodyOpenings } from './dress-openings';
 import { buildBodyRoof, buildPlantedCap, readExposedRoof, readRoofDecision } from './dress-roofs';
 import { readAdjoiningWalls, readBodyWalls } from './dress-walls';
 import type { OrderedPart } from './pipeline-order';
@@ -22,7 +22,7 @@ function readDefaultRoof(
 		opening.scale === 'calm'
 			? opening.calmAddress
 			: `${body.id}/${encodeURIComponent(exposed.face)}/1`;
-	const shapes = [...new Set(style.roof.shapes)];
+	const shapes = [...new Set(opening.scale === 'large' ? style.large.roof : style.roof.shapes)];
 	const shape =
 		shapes.length === 1 ? shapes[0] : opening.random.derive(`${address}/roof`).sample(shapes)[0];
 	return readRoofDecision(body, exposed, style, shape, opening.storyHeightM, 'roof');
@@ -35,7 +35,7 @@ function readDressedBodies(
 	random: Random
 ) {
 	const { floorTriangles, datumZ, storyHeightM } = phase.site;
-	const scale = readDressScale(
+	const scale = readHouseScale(
 		floorTriangles.reduce((area, ring) => area + measurePolygon(ring).area, 0)
 	);
 	const walls = phase.bodies.map(readBodyWalls);
@@ -102,7 +102,8 @@ export function runDressPhase(
 		geometry,
 		bodies: readDressedBodies(document, context, phase, random),
 		loads: [],
-		treePlanted: false
+		treePlanted: false,
+		assetTopM: phase.site.datumZ
 	};
 	const entries = phase.remainingParts.filter(({ source }) => source.kind === 'dress');
 	const roofReadings = new Map<string, PartReading>();
@@ -112,5 +113,10 @@ export function runDressPhase(
 		roofReadings.set(entry.key, readDressPart(entry, state));
 	const parts = entries.map((entry) => roofReadings.get(entry.key) ?? readDressPart(entry, state));
 	for (const body of state.bodies.values()) addStyleDress(body, state);
-	return { geometry, parts, deadLoads: readHouseDeadLoads(state.loads) };
+	return {
+		geometry,
+		parts,
+		assetTopM: state.assetTopM,
+		deadLoads: readHouseDeadLoads(state.loads)
+	};
 }

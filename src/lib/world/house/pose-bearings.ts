@@ -1,7 +1,7 @@
 import { readPortRef } from '../../domain/module-body';
 import type { PhysicalBearing } from '../architecture-structure';
 import { readPlacedBodies, type BodyState, type PlacedBody } from './body-state';
-import { readCapContact } from './bearing-overlap';
+import { readMassContact } from './bearing-overlap';
 import { readBodyCentroid } from './body-centroid';
 import { oppositeSide, readSidePort } from './targets';
 
@@ -42,10 +42,7 @@ function readMassBearing(placed: PlacedBody, host: PlacedBody): PhysicalBearing 
 	const bearing = readSidePort(host, side);
 	if (!seat || !bearing) return;
 	const center = readBodyCentroid(placed);
-	const contact =
-		side === 'top' || side === 'bottom'
-			? readCapContact(placed, seat, host, bearing)
-			: bearing.frame.origin;
+	const contact = readMassContact(placed, seat, host, bearing);
 	if (!contact) return;
 	return {
 		id: `mass/${placed.id}`,

@@ -1,10 +1,16 @@
 import { expect, test } from 'bun:test';
-import { readModuleBodies } from '../../domain/module-body';
 import { spanStock } from '../../domain/module-connection';
 import { readLoadedStructure, readStructuralChecks } from '../architecture-structure';
 import { runBearPhase } from './bear-phase';
 import { buildBodies, wing } from './body-test-fixture';
-import { createHouseDocument, createTypologyPart, type PartSpec } from './index';
+import {
+	buildHouse,
+	createEditedHouse,
+	createHouseBuildContext,
+	createHouseDocument,
+	createTypologyPart,
+	type PartSpec
+} from './index';
 
 test.each(['stack', 'frame'] as const)(
 	'visible frame ownership and spans preserve the %s load path',
@@ -61,27 +67,22 @@ test.each(['stack', 'frame'] as const)(
 );
 
 test('the bearing frame claims coincident visible edges while the stack leaves them to grid', () => {
-	const phase = buildBodies(
-		[wing(0)],
-		[{ kind: 'frame', options: { type: 'grid', on: 'wing-1' } }]
-	);
-	const { addressSpace: space, siteCells } = phase.context;
-	const occupancy = new Map([[siteCells[0], 'wing-1']]);
-	const [module] = readModuleBodies({ space, rights: [] }, occupancy);
-	const body = { ...phase.bodies[0], module };
-	const entries = new Map(phase.entries).set(body.id, { role: body.role, placed: body });
-	const occupied = { ...phase, entries, bodies: [body] };
-	const stack = runBearPhase(
-		createHouseDocument({ settings: { structure: 'stack' } }),
-		phase.context,
-		occupied
-	);
-	const frame = runBearPhase(
-		createHouseDocument({ settings: { structure: 'frame' } }),
-		phase.context,
-		occupied
-	);
-	expect(stack.frameBars.length).toBeGreaterThan(0);
-	expect(frame.frameBars).toEqual([]);
-	expect(frame.parts[0]?.status).toBe('applied');
+	const build = (structure: 'stack' | 'frame') => {
+		const house = createEditedHouse(
+			createHouseDocument({ settings: { structure, typology: 'row', height: 3.5 } }),
+			{ action: 'add-part', part: { kind: 'frame', options: { type: 'grid', on: 'base-1' } } }
+		);
+		const context = createHouseBuildContext(
+			{ version: 'scene/1', seed: 1, highestHouseNumber: 1, houses: [house] },
+			house.id
+		);
+		return buildHouse(house, context);
+	};
+	const stack = build('stack');
+	const frame = build('frame');
+	expect(stack.geometry.frameBars.length).toBeGreaterThan(0);
+	expect(frame.geometry.frameBars).toEqual([]);
+	expect(frame.parts.at(-1)?.status).toBe('applied');
+	expect(frame.checks.unsupportedBodies).toEqual([]);
+	expect(frame.checks.forceBalance).toEqual(stack.checks.forceBalance);
 });

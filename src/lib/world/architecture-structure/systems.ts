@@ -84,6 +84,8 @@ export type StructureSite = Readonly<{
 	spanBearings?: readonly SpanBearing[];
 	spanFootings?: readonly Part[];
 	physicalBearings?: readonly PhysicalBearing[];
+	/** Let an edited free body retain its disconnected weight when contact is lost. */
+	reportUnsupportedFreeBodies?: true;
 }>;
 
 /** Resolved graph and its vertical load case, including any directed transfers. */

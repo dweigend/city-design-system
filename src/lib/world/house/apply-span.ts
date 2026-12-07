@@ -17,6 +17,7 @@ type SpanFit = Readonly<{
 	contacts: readonly [Vec3, Vec3];
 	seats: readonly Vec3[];
 	material: SpanContact['material'];
+	clearance: SpanContact['clearance'];
 }>;
 
 function readStockMaterials(entries: BodyRegistry) {
@@ -47,6 +48,7 @@ function fitStockSpan(
 	return {
 		contacts: fit.contacts,
 		seats: fit.seats,
+		clearance: fit.clearance,
 		material: fit.material.map(({ facesM }) => facesM)
 	};
 }
@@ -60,7 +62,17 @@ function fitSpan(
 	const fit = fitHouseRamp(ports, options);
 	if (!fit) return 'no-fit';
 	if (hasBlockedClearance(entries, fit.clearance)) return 'collision';
-	return { ...fit, material: [fit.faces] };
+	return { ...fit, clearance: [fit.clearance], material: [fit.faces] };
+}
+
+function overlapsSpan(candidate: SpanFit, existing: SpanContact) {
+	const overlaps = (pieces: SpanFit['material'], volumes: SpanFit['clearance']) =>
+		pieces.some((piece) => volumes.some((volume) => hasSpanOverlap(piece, volume)));
+	return (
+		overlaps(candidate.material, existing.material) ||
+		overlaps(candidate.material, existing.clearance) ||
+		overlaps(existing.material, candidate.clearance)
+	);
 }
 
 export function applySpan(
@@ -75,12 +87,7 @@ export function applySpan(
 	if (spanContacts.some((span) => span.key === key)) return 'collision';
 	const fit = fitSpan([from.port, to.port], options, entries);
 	if (typeof fit === 'string') return fit;
-	if (
-		spanContacts.some(({ material }) =>
-			material.some((existing) => fit.material.some((piece) => hasSpanOverlap(existing, piece)))
-		)
-	)
-		return 'collision';
+	if (spanContacts.some((span) => overlapsSpan(fit, span))) return 'collision';
 	return {
 		span: {
 			id,
@@ -97,6 +104,7 @@ export function applySpan(
 			contacts: fit.contacts,
 			seats: fit.seats,
 			material: fit.material,
+			clearance: fit.clearance,
 			key,
 			ends
 		}

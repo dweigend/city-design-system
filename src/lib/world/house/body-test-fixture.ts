@@ -9,13 +9,27 @@ import {
 	type TypologyPart
 } from './index';
 
+const fixtureSiteEdgeM = /* Exact arithmetic: cover the authored fixture positions. */ 7;
+
 export function buildBodies(
 	typologyParts: readonly TypologyPart[],
 	userParts: readonly PartSpec[] = []
 ) {
 	const house = userParts.reduce(
 		(document, part) => createEditedHouse(document, { action: 'add-part', part }),
-		createHouseDocument()
+		createHouseDocument({
+			settings: {
+				site: {
+					kind: 'polygon',
+					footprint: [
+						[-fixtureSiteEdgeM, -fixtureSiteEdgeM],
+						[fixtureSiteEdgeM, -fixtureSiteEdgeM],
+						[fixtureSiteEdgeM, fixtureSiteEdgeM],
+						[-fixtureSiteEdgeM, fixtureSiteEdgeM]
+					]
+				}
+			}
+		})
 	);
 	const context = createHouseBuildContext(
 		{

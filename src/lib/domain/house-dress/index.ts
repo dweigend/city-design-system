@@ -149,3 +149,5 @@ export {
 	/** Maximum distance from a plane when fitting cladding, in meters. */
 	dressPlaneToleranceM
 } from './fit-dimensions';
+
+export { houseDressScale, readHouseScale, type HouseScale } from './scale';

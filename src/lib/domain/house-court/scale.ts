@@ -1,15 +1,13 @@
 import { Random } from '../../core/random';
 import { defaults } from '../../../config/house-court';
 import { cellAreaM2, type CellSpace } from '../cell-space';
-import type { HouseScale } from '../massing';
+import { houseDressScale, readHouseScale, type HouseScale } from '../house-dress';
 import type { HouseStyle } from './styles';
 
-const { calmAreaM2, cellsPerColour, largeUnitAreaM2 } = defaults;
+const { cellsPerColour } = defaults;
 
 export const houseCourtScale = Object.freeze({
-	calmAreaM2,
-	largeUnitAreaM2,
-	largeOpeningScaleRatio: defaults.largeOpeningScaleRatio,
+	...houseDressScale,
 	faceToleranceM: defaults.faceToleranceM
 });
 
@@ -17,8 +15,7 @@ export const houseCourtScale = Object.freeze({
  * area, regular otherwise. */
 export function houseScale(space: CellSpace): HouseScale {
 	const area = space.cells.reduce((sum, cell) => sum + cellAreaM2(cell), 0);
-	if (area >= largeUnitAreaM2) return 'large';
-	return area <= calmAreaM2 ? 'calm' : 'regular';
+	return readHouseScale(area);
 }
 
 /** Draws `count` distinct entries of a list in seeded order, or the list when it is shorter. */

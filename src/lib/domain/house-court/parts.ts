@@ -24,7 +24,9 @@ import { entranceGround } from './access';
 import { cellSolids, type CellSolid } from './fills';
 import { exposedWall, type WallRect } from './wall-contact';
 
-const { plotThicknessM, courtRaiseM, largeOpeningScaleRatio, faceToleranceM } = defaults;
+import { houseDressScale } from '../house-dress';
+
+const { plotThicknessM, courtRaiseM, faceToleranceM } = defaults;
 
 const exposed = (context: Context, cell: FineCell, i: number, storey: number) =>
 	!builtAt(context, cell.sides[i].neighbour, storey);
@@ -187,7 +189,7 @@ function windowBandOptions(context: Context, storey: number) {
 		elevationM: level(context, storey),
 		heightM: readStoreyHeight(context.space, storey),
 		ground: storey === 0,
-		scale: context.house.scale === 'large' ? largeOpeningScaleRatio : 1
+		scale: context.house.scale === 'large' ? houseDressScale.largeOpeningScaleRatio : 1
 	};
 }
 
