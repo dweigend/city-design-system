@@ -4,31 +4,31 @@
 
 import type { Random } from '../../core/random';
 
-/** The seven part kinds in application order (stage, then kind), each with its stage and its types. */
+/** The seven part kinds in application order (phase, then kind), each with its phase and its types. */
 export const partKinds = [
 	{
 		kind: 'mass',
-		stage: 'body',
+		phase: 'body',
 		types: ['box', 'round', 'chamfer', 'capsule', 'pod', 'ribbon', 'basement']
 	},
 	{
 		kind: 'pose',
-		stage: 'body',
+		phase: 'body',
 		types: ['turn', 'polar', 'twist', 'setback', 'cantilever', 'hang']
 	},
 	{
 		kind: 'cut',
-		stage: 'body',
+		phase: 'body',
 		types: ['court', 'well', 'passage', 'arch', 'recess', 'loggia', 'sink', 'pierce']
 	},
-	{ kind: 'shell', stage: 'body', types: ['plate', 'perforated', 'band', 'tensile-sail'] },
-	{ kind: 'span', stage: 'body', types: ['deck', 'stair', 'ramp', 'tube'] },
+	{ kind: 'shell', phase: 'body', types: ['plate', 'perforated', 'band', 'tensile-sail'] },
+	{ kind: 'span', phase: 'body', types: ['deck', 'stair', 'ramp', 'tube'] },
 	{
 		kind: 'frame',
-		stage: 'structure',
+		phase: 'structure',
 		types: ['grid', 'braced', 'diagrid', 'exoskeleton', 'mast', 'fanned-truss']
 	},
-	{ kind: 'dress', stage: 'dress', types: ['roof', 'opening', 'field', 'planting', 'asset'] }
+	{ kind: 'dress', phase: 'dress', types: ['roof', 'opening', 'field', 'planting', 'asset'] }
 ] as const;
 
 type PartKindRow = (typeof partKinds)[number];
@@ -36,8 +36,9 @@ type PartKindRow = (typeof partKinds)[number];
 /** What a part does: one of the seven kinds. */
 export type PartKind = PartKindRow['kind'];
 
-/** The pipeline stage that applies a kind: body, structure (inside bear) or dress. */
-export type PartStage = PartKindRow['stage'];
+/** The pipeline phase that applies a kind: body, structure (inside bear) or dress. Not the
+ * render stage of `scene/stage`. */
+export type PartPhase = PartKindRow['phase'];
 
 /** Which variant of a kind a part is; without an argument, the union over all kinds. */
 export type PartType<K extends PartKind = PartKind> = Extract<
@@ -60,7 +61,8 @@ export type FrameType = PartType<'frame'>;
 /** Types of the `dress` kind. */
 export type DressType = PartType<'dress'>;
 
-/** The one shared list of body roles, the same in every typology and style. */
+/** The one shared list of body roles, the same in every typology and style. `world/house` owns
+ * the names; `domain/house-dress` (HE2) keys its role slots by the same plain strings. */
 export const houseRoles = ['base', 'core', 'wing', 'shaft', 'crown', 'annex'] as const;
 
 /** A role from `houseRoles`. As a target, a bare role addresses all bodies of that role. */
@@ -93,7 +95,8 @@ export const typologyIds = ['courtyard', 'row', 'tower', 'hall'] as const;
 /** A typology from `typologyIds`. */
 export type TypologyId = (typeof typologyIds)[number];
 
-/** The shape vocabularies: body profiles, roofs, openings, rims and role slots. */
+/** The shape vocabularies: body profiles, roofs, openings, rims and role slots. `world/house` owns
+ * the names; `domain/house-dress` (HE2) keys its style rows by the same plain strings. */
 export const styleIds = ['neutral', 'memphis', 'archigram', 'organic'] as const;
 
 /** A style from `styleIds`. */
@@ -105,7 +108,9 @@ export const houseStructures = ['stack', 'frame'] as const;
 /** A load path from `houseStructures`. */
 export type HouseStructure = (typeof houseStructures)[number];
 
-/** Why a part was skipped. A skipped part draws no random numbers and skips its dependants. */
+/** Why a part was skipped; its dependants are skipped with `skipped-target`. A part skipped for
+ * `missing-target` or `skipped-target` draws nothing; one skipped for `no-fit` or `collision`
+ * may have drawn the parameters that define its geometry. */
 export const skipReasons = ['missing-target', 'skipped-target', 'no-fit', 'collision'] as const;
 
 /** A reason from `skipReasons`. */
@@ -129,14 +134,19 @@ export type PoseOptions = PartOptionsBase<'pose'> & {
 	angle?: number;
 };
 
-/** Options of a `cut` part. `story` counts from the ground story. */
+/** Options of a `cut` part. `story` counts architectural stories from 1, the ground floor. */
 export type CutOptions = PartOptionsBase<'cut'> & { story?: number };
 
 /** Options of a `shell` part. */
 export type ShellOptions = PartOptionsBase<'shell'>;
 
-/** Options of a `span` part, from one port to another of the same house. */
-export type SpanOptions = PartOptionsBase<'span'> & { from: Port; to: Port };
+/** Options of a `span` part, from one port to another of the same house. A span names its two
+ * ports and never a single target. */
+export type SpanOptions = Omit<PartOptionsBase<'span'>, 'on'> & {
+	on?: never;
+	from: Port;
+	to: Port;
+};
 
 /** Options of a `frame` part. */
 export type FrameOptions = PartOptionsBase<'frame'>;
@@ -178,6 +188,9 @@ type PartOfKind<K extends PartKind> = {
 /** One user part as the document stores it. Kind, `options.type` and the id prefix agree. */
 export type Part = { [K in PartKind]: PartOfKind<K> }[PartKind];
 
+/** The id of a part of kind `K`, such as `loggia-1` for a `cut`. */
+export type PartIdOfKind<K extends PartKind> = `${PartType<K>}-${number}`;
+
 type PartSettingsOfKind<K extends PartKind> = Partial<Omit<PartOptions<K>, 'type' | 'role'>> & {
 	type?: never;
 	role?: never;
@@ -198,10 +211,12 @@ export type HouseSite = Readonly<Record<string, unknown>>;
 /** Per-slot overrides of the style's role slots. Planned seam: value shape fixed in HE5. */
 export type SlotOverrides = Readonly<Record<string, unknown>>;
 
-/** A house id `house-<n>`, minted from the scene's `addedHouseCount` and never reused. */
+/** A house id `house-<n>` with a positive integer `n`; never reused within a scene. */
 export type HouseId = `house-${number}`;
 
-/** The one document a house is a pure function of. Typology parts are never stored.
+/** The one document a house is a pure function of. Typology parts are never stored. `seed`
+ * starts the house stream `Random.create({ seed })`; typology, dress and user-part streams derive
+ * from it by identity (house-engine.md, "Document and determinism").
  * `addedPartCountsByType` counts every part ever added per type, deleted ones included; the
  * next part of a type gets the id `<type>-<count + 1>`. A new part is appended to `parts`. */
 export type HouseDocument = Readonly<{
@@ -232,8 +247,10 @@ export type HouseSettings = Partial<
 	>
 >;
 
-/** The scene document: its seed, the house counter and the houses in insertion order.
- * House ids are `house-<addedHouseCount + 1>`; minting skips ids already in the scene. */
+/** The scene document (`scene/1`): its seed, the house counter and the houses in insertion order.
+ * A new house gets `house-<addedHouseCount + 1>`. Minting or adopting `house-<k>` sets
+ * `addedHouseCount` to `max(addedHouseCount, k)`, so no id is minted twice. Adoption keeps a free
+ * id and mints the next one otherwise. Not the `scene` layer. */
 export type SceneDocument = Readonly<{
 	version: 'scene/1';
 	seed: number;
@@ -241,19 +258,25 @@ export type SceneDocument = Readonly<{
 	houses: readonly HouseDocument[];
 }>;
 
-/** One body a part on a bare role did not fit, with the reason. */
-export type SkippedBody = Readonly<{ body: BodyId; reason: SkipReason }>;
+/** How a part fared on one body it targets. */
+export type BodyReading = Readonly<
+	{ body: BodyId } & ({ status: 'applied' } | { status: 'skipped'; reason: SkipReason })
+>;
 
-/** Whether a part applied, or why it was skipped. A part on a bare role applies when it fits at
- * least one body and lists the bodies it did not fit. */
+/** Whether a part applied, or why it was skipped, with one entry per body its target resolves to
+ * in application order (empty for a missing target or a part on the whole house). A part applies
+ * when it fits at least one body; when every body fails, its reason is that of the first body. */
 export type PartStatus = Readonly<
-	| { status: 'applied'; skippedBodies: readonly SkippedBody[] }
-	| { status: 'skipped'; reason: SkipReason }
+	| { status: 'applied'; bodies: readonly BodyReading[] }
+	| { status: 'skipped'; reason: SkipReason; bodies: readonly BodyReading[] }
 >;
 
 /** One part of a build in application order. User parts carry their `id`, typology parts do not.
- * Drawn typology numbers appear resolved; a skipped part shows none, because it never drew. */
+ * Drawn numbers appear resolved; a part skipped before its draws shows none. */
 export type PartReading = PartStatus & Readonly<{ part: PartSpec | Part }>;
+
+/** The reading of one user part, as `part.read()` returns it. */
+export type UserPartReading = PartStatus & Readonly<{ part: Part }>;
 
 /** The read shape of a build. Planned seams: `checks` is fixed in HE3, `figures` in HE4. */
 export type HouseResult = Readonly<{
@@ -265,8 +288,9 @@ export type HouseResult = Readonly<{
 /** A built house: its read shape plus the geometry `projectHouse` draws. Planned seam: HE4. */
 export type HouseBuild = HouseResult & Readonly<{ geometry: unknown }>;
 
-/** What a build reads beyond the document. Planned seam: the address space and neighbor faces
- * are fixed in HE3. The cache key of a build is the document and this whole context. */
+/** What a build reads beyond the document, created by `createHouseBuildContext`. Planned seam:
+ * the address space and neighbor faces are fixed in HE3. The cache key of a build is the
+ * document and this whole context. */
 export type HouseBuildContext = Readonly<{
 	engineRevision: string;
 	addressSpace: unknown;
@@ -289,51 +313,76 @@ export type TypologyPart = {
 }[PartKind];
 
 /** What a typology reads: the inputs, `stories` derived from `height` and the story height of
- * the address space, and `random`, the stream keyed `typology/<typologyId>/<variation>`. */
+ * the address space, and `random`, the house stream's child `typology/<typologyId>/<variation>`.
+ * A typology derives one child `<bodyId>/<purpose>` per body and drawn number. */
 export type TypologyInput = HouseInputs & Readonly<{ stories: number; random: Random }>;
 
 /** A typology: a pure step list that emits the base parts of a house in order. */
 export type Typology = (input: TypologyInput) => readonly TypologyPart[];
 
-/** Options for a new house document; omitted settings take the engine defaults (HE4). */
+/** Options for a new house document. `id` defaults to `house-1`; `seed` defaults to
+ * `Random.create().derive('house/<id>').seed`, the seed a scene with the default scene seed
+ * gives that id; omitted settings take the engine defaults (HE4). */
 export type HouseDocumentOptions = Readonly<{
-	id: HouseId;
-	sceneSeed: number;
+	id?: HouseId;
+	seed?: number;
 	settings?: HouseSettings;
 }>;
+
+/** Options for a new scene document. `seed` defaults to 1, the default of `core/random`. */
+export type SceneDocumentOptions = Readonly<{ seed?: number }>;
+
+type SetPartEdit = {
+	[K in PartKind]: Readonly<{
+		action: 'set-part';
+		kind: K;
+		partId: PartIdOfKind<K>;
+		settings: PartSettings<K>;
+	}>;
+}[PartKind];
 
 /** One edit of a house document. */
 export type HouseEdit =
 	| Readonly<{ action: 'set'; settings: HouseSettings }>
 	| Readonly<{ action: 'add-part'; part: PartSpec }>
-	| Readonly<{ action: 'set-part'; partId: PartId; settings: PartSettings }>
+	| SetPartEdit
 	| Readonly<{ action: 'delete-part'; partId: PartId }>
 	| Readonly<{ action: 'reroll' }>;
 
-/** One edit of a scene document. A new house is appended to `houses`. */
+/** One edit of a scene document. A new house is appended to `houses`. A house added without a
+ * source or from settings gets the seed `Random.create({ seed: scene.seed }).derive('house/<id>')
+ * .seed`; an adopted document keeps its seed. */
 export type SceneEdit =
 	| Readonly<{ action: 'add-house'; source?: HouseSettings | HouseDocument }>
 	| Readonly<{ action: 'edit-house'; houseId: HouseId; edit: HouseEdit }>
 	| Readonly<{ action: 'delete-house'; houseId: HouseId }>;
 
-/** The world functions HE4 exports from `world/house`. They own every document rule; the facade
- * only calls them. All are pure and return detached data. */
+/** The world functions HE4 exports from `world/house`. They own every document rule and every
+ * default; the facade only calls them. All are pure and return detached data. Every function that
+ * takes a document or an edit validates it like `validateHouse`: `TypeError` for a malformed
+ * shape or settings of the wrong kind, `RangeError` for an unknown house or part id and for an
+ * invalid count. */
 export type HouseFunctions = Readonly<{
-	/** Creates a house document; `seed` defaults to `Random.create({ seed: sceneSeed }).derive('house/' + id).seed`. */
-	createHouseDocument(options: HouseDocumentOptions): HouseDocument;
-	/** Creates the document after one edit: id minting, counters, switching, reroll. */
+	/** Creates a house document; see `HouseDocumentOptions` for the defaults. */
+	createHouseDocument(options?: HouseDocumentOptions): HouseDocument;
+	/** Creates the document after one edit: part ids, counters, switching, reroll. */
 	createEditedHouse(document: HouseDocument, edit: HouseEdit): HouseDocument;
-	/** Creates an empty scene document. */
-	createSceneDocument(options: Readonly<{ seed: number }>): SceneDocument;
-	/** Creates the scene after one edit: house ids, adoption, deletion. */
+	/** Creates an empty scene document; see `SceneDocumentOptions` for the default seed. */
+	createSceneDocument(options?: SceneDocumentOptions): SceneDocument;
+	/** Creates the scene after one edit: house ids, house seeds, adoption, deletion. */
 	createEditedScene(scene: SceneDocument, edit: SceneEdit): SceneDocument;
-	/** Lists `count` detached documents with variations `variation + 1` … `variation + count`. */
+	/** Lists `count` (an integer of at least 1) detached documents with variations
+	 * `variation + 1` … `variation + count`. */
 	listHouseVariants(document: HouseDocument, count: number): readonly HouseDocument[];
+	/** Creates the build context of one house of a scene: the address space of its site and the
+	 * faces of the other houses (HE3, HE4). */
+	createHouseBuildContext(scene: SceneDocument, houseId: HouseId): HouseBuildContext;
 	/** Builds a house from its document and context; equal arguments give equal builds. */
 	buildHouse(document: HouseDocument, context: HouseBuildContext): HouseBuild;
 	/** Reads the detached read shape of a build. */
 	readHouse(build: HouseBuild): HouseResult;
-	/** Validates decoded data as a house document; throws TypeError or RangeError. */
+	/** Validates decoded data as a house document; only `house-<n>` ids pass. Throws TypeError or
+	 * RangeError. */
 	validateHouse(data: unknown): HouseDocument;
 	/** Validates decoded data as a scene document; throws TypeError or RangeError. */
 	validateScene(data: unknown): SceneDocument;
@@ -342,5 +391,5 @@ export type HouseFunctions = Readonly<{
 	/** Lists the style ids in `styleIds` order. */
 	listStyles(): readonly StyleId[];
 	/** Creates one typology part; used inside typology step lists. */
-	createPart<K extends PartKind>(kind: K, options: TypologyPartOptions<K>): TypologyPart;
+	createTypologyPart<K extends PartKind>(kind: K, options: TypologyPartOptions<K>): TypologyPart;
 }>;

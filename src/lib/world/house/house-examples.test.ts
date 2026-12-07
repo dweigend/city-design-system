@@ -1,23 +1,21 @@
 import { expect, test } from 'bun:test';
 import {
-	houseStructures,
 	partKinds,
-	styleIds,
-	typologyIds,
 	type HouseDocument,
 	type HouseResult,
 	type HouseSettings,
-	type Part,
 	type PartKind,
 	type PartOptions,
 	type PartReading,
 	type PartSettings,
-	type SceneDocument
+	type SceneDocument,
+	type UserPartReading
 } from './index';
 
-// Accepted public examples of the house engine (C-43, house-engine.md "Contract examples").
-// They are written in the target syntax before any runtime exists and stay `test.todo` until
-// their milestone (the prefix of each name) lands. HE5 moves this file to
+// Accepted public facade examples of the house engine (C-43, house-engine.md "Contract
+// examples"). They are written in the target syntax before any runtime exists and stay
+// `test.todo` until HE5 lands; world-level examples of HE4 live in `contract.test.ts` and
+// `build-examples.test.ts` and need no facade. HE5 moves this file to
 // `src/lib/facade/catalog`, replaces the declarations below with
 // `import { createScene } from '#lib/catalog'` and turns each `test.todo` into `test`.
 // Run them early with `bun test --todo`.
@@ -28,9 +26,10 @@ import {
 // `core/gui` (#343). Scene and house handles are `GuiContainer`s whose `children()` are their
 // houses and parts; parts are never flattened into `house.gui`.
 
-/** A part handle edits its own options only. `gui`: the part options plus `delete`. */
+/** A part handle edits its own options only. `read()` returns the stored part with its status
+ * and per-body readings. `gui`: the part options plus `delete`. */
 type PartHandle<K extends PartKind> = {
-	read(): Part;
+	read(): UserPartReading;
 	set(settings: PartSettings<K>): void;
 	delete(): void;
 };
@@ -38,6 +37,7 @@ type PartHandle<K extends PartKind> = {
 type HouseHandle = {
 	set(settings: HouseSettings): void;
 	add<K extends PartKind>(kind: K, options: PartOptions<K>): PartHandle<K>;
+	/** The part handles in document insertion order. */
 	listParts(): readonly PartHandle<PartKind>[];
 	read(): HouseResult;
 	reroll(): void;
@@ -48,6 +48,7 @@ type HouseHandle = {
 /** A scene handle. Children: its houses. `addHouse(document)` adopts a document. */
 type Scene = {
 	addHouse(source?: HouseSettings | HouseDocument): HouseHandle;
+	/** The house handles in document insertion order. */
 	listHouses(): readonly HouseHandle[];
 	toJSON(): SceneDocument;
 };
@@ -61,14 +62,18 @@ const memphisCourtyardSettings: HouseSettings = {
 	complexity: 0.4
 };
 
-/** The edits of the target syntax, applied to one house. */
+/** The eight user parts of the target syntax (house-engine.md "Syntax"), one of every kind,
+ * applied to one house. */
 function addTargetSyntaxEdits(house: HouseHandle) {
-	const wingPart = house.add('mass', { type: 'box', role: 'wing' });
+	const annexPart = house.add('mass', { type: 'box', role: 'annex' });
+	house.add('span', { type: 'stair', from: 'wing-1.west', to: 'box-1.east' });
 	house.add('cut', { type: 'loggia', on: 'wing-1', story: 2 });
 	house.add('dress', { type: 'roof', on: 'core-1', shape: 'dome' });
 	house.add('dress', { type: 'asset', on: 'core-1', asset: 'porthole' });
+	house.add('frame', { type: 'mast' });
+	house.add('shell', { type: 'tensile-sail', on: 'core-1' });
 	house.add('pose', { type: 'turn', on: 'wing', yaw: 0.3 });
-	wingPart.set({ stories: 3 });
+	annexPart.set({ stories: 3 });
 }
 
 /** A scene with one memphis courtyard carrying the target-syntax edits. */
@@ -100,8 +105,11 @@ test.todo('HE5: a zero-argument house builds and applies all its typology parts'
 test.todo('HE5: the target-syntax parts all apply on the memphis courtyard', () => {
 	const { courtyardHouse } = createEditedCourtyardScene();
 	const userReadings = courtyardHouse.read().parts.filter(isUserPart);
-	expect(userReadings).toHaveLength(5);
-	expect(userReadings.map(readOutcome)).toEqual(Array(5).fill('applied'));
+	expect(userReadings.map(({ part }) => part.kind).toSorted()).toEqual(
+		partKinds.map(({ kind }) => kind).toSorted()
+	);
+	expect(userReadings).toHaveLength(8);
+	expect(userReadings.map(readOutcome)).toEqual(Array(8).fill('applied'));
 });
 
 test.todo('HE5: switching style A → B → A changes the house and restores it exactly', () => {
@@ -186,15 +194,22 @@ test.todo('HE5: a restored scene lists its houses and their parts as handles', (
 	const [restoredCourtyard] = restoredScene.listHouses();
 	expect(restoredCourtyard.read()).toEqual(courtyardHouse.read());
 	const restoredParts = restoredCourtyard.listParts();
-	expect(restoredParts.map((partHandle) => partHandle.read().id)).toEqual([
+	expect(restoredParts.map((partHandle) => partHandle.read().part.id)).toEqual([
 		'box-1',
+		'stair-1',
 		'loggia-1',
 		'roof-1',
 		'asset-1',
+		'mast-1',
+		'tensile-sail-1',
 		'turn-1'
 	]);
+	expect(restoredParts[2].read()).toMatchObject({
+		status: 'applied',
+		bodies: [{ body: 'wing-1', status: 'applied' }]
+	});
 	restoredParts[1].delete();
-	expect(restoredCourtyard.listParts()).toHaveLength(4);
+	expect(restoredCourtyard.listParts()).toHaveLength(7);
 });
 
 test.todo('HE5: parts apply by kind, then typology before user, then insertion order', () => {
@@ -259,9 +274,9 @@ test.todo('HE5: switching to a typology with more wings moves no user part', () 
 	const house = createScene({ seed: 7 }).addHouse({ typology: 'tower' });
 	house.add('mass', { type: 'capsule', role: 'wing' });
 	house.add('cut', { type: 'loggia', on: 'capsule-1', story: 1 });
-	const partsBeforeSwitch = house.listParts().map((partHandle) => partHandle.read());
+	const partsBeforeSwitch = house.listParts().map((partHandle) => partHandle.read().part);
 	house.set({ typology: 'courtyard' });
-	expect(house.listParts().map((partHandle) => partHandle.read())).toEqual(partsBeforeSwitch);
+	expect(house.listParts().map((partHandle) => partHandle.read().part)).toEqual(partsBeforeSwitch);
 	expect(house.read().parts.filter(isUserPart).map(readOutcome)).toEqual(['applied', 'applied']);
 });
 
@@ -277,25 +292,3 @@ test.todo('HE5: an adopted document keeps its id when free and gets a fresh id o
 	sourceScene.addHouse(courtyardDocument);
 	expect(sourceScene.toJSON().houses.map(({ id }) => id)).toEqual(['house-1', 'house-2']);
 });
-
-for (const typology of typologyIds)
-	for (const structure of houseStructures)
-		test.todo(`HE4: typology ${typology} builds on structure ${structure} in every style`, () => {
-			const house = createScene({ seed: 7 }).addHouse({ typology, structure });
-			for (const style of styleIds) {
-				house.set({ style });
-				const { parts } = house.read();
-				expect(parts.some((reading) => !isUserPart(reading) && reading.part.kind === 'mass')).toBe(
-					true
-				);
-				expect(parts.every((reading) => reading.status === 'applied')).toBe(true);
-			}
-		});
-
-test.todo('HE4: a loaded roof conserves force from the roof to the ground');
-
-const testHouseCount = 27;
-for (let testHouseNumber = 1; testHouseNumber <= testHouseCount; testHouseNumber += 1)
-	test.todo(
-		`HE4: test house th-${String(testHouseNumber).padStart(2, '0')} builds as a typology fixture`
-	);

@@ -1,6 +1,6 @@
 /** Module: Fixes the house engine contract: part vocabulary, documents, read shapes and world function signatures. */
 export {
-	/** The seven part kinds in application order, each with its stage and its types. */
+	/** The seven part kinds in application order, each with its phase and its types. */
 	partKinds,
 	/** The one shared list of body roles, the same in every typology and style. */
 	houseRoles,
@@ -16,8 +16,8 @@ export {
 	skipReasons,
 	/** What a part does: one of the seven kinds. */
 	type PartKind,
-	/** The pipeline stage that applies a kind: body, structure or dress. */
-	type PartStage,
+	/** The pipeline phase that applies a kind: body, structure or dress. */
+	type PartPhase,
 	/** Which variant of a kind a part is. */
 	type PartType,
 	/** Types of the `mass` kind. */
@@ -76,6 +76,8 @@ export {
 	type PartSpec,
 	/** A part identity `<type>-<n>`, such as `loggia-1`, counted per type; never reused. */
 	type PartId,
+	/** The id of a part of one kind, such as `loggia-1` for a `cut`. */
+	type PartIdOfKind,
 	/** One user part as the document stores it; kind, type and id prefix agree. */
 	type Part,
 	/** The options `part.set` may change; never kind, type or a mass role. */
@@ -94,12 +96,14 @@ export {
 	type HouseSettings,
 	/** The scene document: seed, house counter and houses. */
 	type SceneDocument,
-	/** One body a part on a bare role did not fit, with the reason. */
-	type SkippedBody,
+	/** How a part fared on one body it targets. */
+	type BodyReading,
 	/** Whether a part applied, or why it was skipped. */
 	type PartStatus,
 	/** One part of a build in application order with its status. */
 	type PartReading,
+	/** The reading of one user part, as `part.read()` returns it. */
+	type UserPartReading,
 	/** The read shape of a build: figures, checks and part readings. */
 	type HouseResult,
 	/** A built house: its read shape plus its geometry. */
@@ -116,8 +120,10 @@ export {
 	type TypologyInput,
 	/** A typology: a pure step list that emits base parts. */
 	type Typology,
-	/** Options for a new house document. */
+	/** Options for a new house document; id and seed have world defaults. */
 	type HouseDocumentOptions,
+	/** Options for a new scene document; the seed has a world default. */
+	type SceneDocumentOptions,
 	/** One edit of a house document. */
 	type HouseEdit,
 	/** One edit of a scene document. */

@@ -1,0 +1,220 @@
+import { expect, mock, test } from 'bun:test';
+import * as randomModule from '../../core/random';
+import { Random } from '../../core/random';
+import {
+	houseStructures,
+	styleIds,
+	typologyIds,
+	type HouseFunctions,
+	type HouseResult,
+	type HouseSettings,
+	type PartId,
+	type PartSpec,
+	type SceneDocument,
+	type Typology
+} from './index';
+
+// Accepted build examples of the house engine at world level (house-engine.md "Contract
+// examples"). They need no facade: they run against the world functions of `world/house`.
+// HE4 replaces the declarations below with imports from './index' and turns each `test.todo`
+// into `test`. Run them early with `bun test --todo`.
+declare const createSceneDocument: HouseFunctions['createSceneDocument'];
+declare const createEditedScene: HouseFunctions['createEditedScene'];
+declare const createHouseBuildContext: HouseFunctions['createHouseBuildContext'];
+declare const buildHouse: HouseFunctions['buildHouse'];
+declare const readHouse: HouseFunctions['readHouse'];
+declare const createTypologyPart: HouseFunctions['createTypologyPart'];
+
+const memphisCourtyardSettings: HouseSettings = {
+	typology: 'courtyard',
+	style: 'memphis',
+	width: 12,
+	height: 10.5,
+	complexity: 0.4
+};
+
+/** A scene with seed 7 and one house `house-1` carrying the given user parts. */
+function createSceneWithHouse(settings: HouseSettings, parts: readonly PartSpec[] = []) {
+	const sceneWithHouse = createEditedScene(createSceneDocument({ seed: 7 }), {
+		action: 'add-house',
+		source: settings
+	});
+	return parts.reduce(
+		(scene, part) =>
+			createEditedScene(scene, {
+				action: 'edit-house',
+				houseId: 'house-1',
+				edit: { action: 'add-part', part }
+			}),
+		sceneWithHouse
+	);
+}
+
+/** Builds `house-1` of a scene in its scene context and reads it. */
+function readFirstHouse(scene: SceneDocument): HouseResult {
+	const [firstHouse] = scene.houses;
+	if (firstHouse === undefined) throw new RangeError('The scene has no house');
+	return readHouse(buildHouse(firstHouse, createHouseBuildContext(scene, firstHouse.id)));
+}
+
+/** The reading of one user part. */
+const findUserReading = (result: HouseResult, partId: PartId) =>
+	result.parts.find(({ part }) => 'id' in part && part.id === partId);
+
+/** Wraps a stream so every draw logs its stream key; `derive` extends the key with `/<key>`. */
+function countDraws(random: Random, drawLog: string[], streamKey: string): Random {
+	return {
+		algorithm: random.algorithm,
+		get seed() {
+			return random.seed;
+		},
+		get state() {
+			return random.state;
+		},
+		set state(restoredState) {
+			random.state = restoredState;
+		},
+		number(options) {
+			drawLog.push(streamKey);
+			return random.number(options);
+		},
+		sample<T>(source: readonly T[]): T[] {
+			drawLog.push(streamKey);
+			return random.sample(source);
+		},
+		copy: () => countDraws(random.copy(), drawLog, streamKey),
+		derive: (key) => countDraws(random.derive(key), drawLog, `${streamKey}/${key}`)
+	};
+}
+
+test.todo('HE4: the tower typology names its bodies per role and draws only on demand', () => {
+	const tower: Typology = ({ width, stories, random }) => [
+		createTypologyPart('mass', { type: 'box', role: 'base', width, stories: 2 }),
+		createTypologyPart('mass', { type: 'box', role: 'shaft', on: 'base-1', stories: stories - 3 }),
+		createTypologyPart('pose', {
+			type: 'twist',
+			on: 'shaft-1',
+			angle: () => random.derive('shaft-1/twist-angle').number({ min: 0, max: 0.4 })
+		}),
+		createTypologyPart('mass', { type: 'round', role: 'crown', on: 'shaft-1', stories: 1 }),
+		createTypologyPart('mass', {
+			type: 'box',
+			role: 'core',
+			through: ['base-1', 'shaft-1', 'crown-1']
+		})
+	];
+	const drawLog: string[] = [];
+	const typologyStream = Random.create({ seed: 7 }).derive('typology/tower/0');
+	const towerParts = tower({
+		width: 8,
+		height: 21,
+		complexity: 0.5,
+		stories: 7,
+		random: countDraws(typologyStream, drawLog, 'typology/tower/0')
+	});
+	expect(drawLog).toEqual([]);
+	expect(towerParts.map(({ options }) => options.on)).toEqual([
+		undefined,
+		'base-1',
+		'shaft-1',
+		'shaft-1',
+		undefined
+	]);
+	const twistAngle = towerParts[2]?.kind === 'pose' ? towerParts[2].options.angle : undefined;
+	if (typeof twistAngle === 'function') twistAngle();
+	expect(drawLog).toEqual(['typology/tower/0/shaft-1/twist-angle']);
+
+	const { parts } = readFirstHouse(createSceneWithHouse({ typology: 'tower', height: 21 }));
+	expect(parts.map(({ part }) => part.kind)).toEqual(['mass', 'mass', 'mass', 'mass', 'pose']);
+	expect(parts.every(({ status }) => status === 'applied')).toBe(true);
+});
+
+test.todo('HE4: a twist without its target draws nothing and shifts no other draw', () => {
+	const drawLog: string[] = [];
+	const createRandom = Random.create;
+	mock.module('../../core/random', () => ({
+		...randomModule,
+		Random: Object.freeze({
+			create: (options?: Parameters<typeof createRandom>[0]) =>
+				countDraws(createRandom(options), drawLog, 'house')
+		})
+	}));
+	try {
+		const untouchedTower = readFirstHouse(createSceneWithHouse({ typology: 'tower' }));
+		const untouchedDraws = [...drawLog];
+		drawLog.length = 0;
+		const twistedTower = readFirstHouse(
+			createSceneWithHouse({ typology: 'tower' }, [
+				{ kind: 'pose', options: { type: 'twist', on: 'wing-9' } }
+			])
+		);
+		expect(drawLog).toEqual(untouchedDraws);
+		expect(findUserReading(twistedTower, 'twist-1')).toMatchObject({
+			status: 'skipped',
+			reason: 'missing-target',
+			bodies: []
+		});
+		expect(twistedTower.parts.filter(({ part }) => !('id' in part))).toEqual([
+			...untouchedTower.parts
+		]);
+		expect(twistedTower.figures).toEqual(untouchedTower.figures);
+	} finally {
+		mock.module('../../core/random', () => randomModule);
+	}
+});
+
+test.todo('HE4: a turn on every wing applies on wing-1 and collides on wing-2', () => {
+	// The annex on the east side of wing-2 leaves wing-2 no room to turn.
+	const courtyardResult = readFirstHouse(
+		createSceneWithHouse(memphisCourtyardSettings, [
+			{ kind: 'mass', options: { type: 'box', role: 'annex', on: 'wing-2.east' } },
+			{ kind: 'pose', options: { type: 'turn', on: 'wing', yaw: 0.3 } }
+		])
+	);
+	const turnReading = findUserReading(courtyardResult, 'turn-1');
+	expect(turnReading?.status).toBe('applied');
+	expect(turnReading?.bodies).toContainEqual({ body: 'wing-1', status: 'applied' });
+	expect(turnReading?.bodies).toContainEqual({
+		body: 'wing-2',
+		status: 'skipped',
+		reason: 'collision'
+	});
+});
+
+test.todo('HE4: a part that fails on every body takes the reason of the first body', () => {
+	// Two user wings on a tower: box-1 stands on a missing base, box-2 has one story only.
+	const towerResult = readFirstHouse(
+		createSceneWithHouse({ typology: 'tower' }, [
+			{ kind: 'mass', options: { type: 'box', role: 'wing', on: 'base-9' } },
+			{ kind: 'mass', options: { type: 'box', role: 'wing', on: 'base-1', stories: 1 } },
+			{ kind: 'cut', options: { type: 'loggia', on: 'wing', story: 4 } }
+		])
+	);
+	expect(findUserReading(towerResult, 'loggia-1')).toMatchObject({
+		status: 'skipped',
+		reason: 'skipped-target',
+		bodies: [
+			{ body: 'box-1', status: 'skipped', reason: 'skipped-target' },
+			{ body: 'box-2', status: 'skipped', reason: 'no-fit' }
+		]
+	});
+});
+
+for (const typology of typologyIds)
+	for (const structure of houseStructures)
+		test.todo(`HE4: typology ${typology} builds on structure ${structure} in every style`, () => {
+			for (const style of styleIds) {
+				const { parts } = readFirstHouse(createSceneWithHouse({ typology, structure, style }));
+				expect(parts.some(({ part }) => !('id' in part) && part.kind === 'mass')).toBe(true);
+				expect(parts.every(({ status }) => status === 'applied')).toBe(true);
+			}
+		});
+
+// HE3 fixes the shape of `HouseResult.checks`; this example then asserts it.
+test.todo('HE4: a loaded roof conserves force from the roof to the ground');
+
+const testHouseCount = 27;
+for (let testHouseNumber = 1; testHouseNumber <= testHouseCount; testHouseNumber += 1)
+	test.todo(
+		`HE4: test house th-${String(testHouseNumber).padStart(2, '0')} builds as a typology fixture`
+	);
