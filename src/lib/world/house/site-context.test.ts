@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 import { createArchitectureSite, readBlockSite } from '../architecture-site';
-import { createHouseBuildContext, type HouseDocument, type SceneDocument } from './index';
+import {
+	buildHouse,
+	createHouseBuildContext,
+	type HouseDocument,
+	type SceneDocument
+} from './index';
 
 const west = {
 	id: 'west',
@@ -69,6 +74,12 @@ test('two parcel houses share one polygon block space and read neighbor faces fr
 		baseZ: 0,
 		topZ: 6
 	});
+	for (const structure of ['stack', 'frame'] as const) {
+		const westBuild = buildHouse({ ...westHouse, structure }, westContext);
+		expect(westBuild.geometry.bodies[0]?.footprintM).toEqual(west.ring);
+		expect(westBuild.checks.unsupportedBodies).toEqual([]);
+		expect(westBuild.checks.forceBalance.conserved).toBe(true);
+	}
 	const movedEast: HouseDocument = {
 		...eastHouse,
 		site: { kind: 'polygon', at: [20, 10], footprint: east.ring, rotate: Math.PI }

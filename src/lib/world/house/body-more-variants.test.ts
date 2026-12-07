@@ -71,3 +71,18 @@ test('body execution leaves the structure and dress parts in application order',
 		'opening'
 	]);
 });
+
+test('distinct spans that cross in the same clearance cannot share the volume', () => {
+	const at = (offsetM: readonly [number, number]) =>
+		createTypologyPart('mass', { type: 'box', role: 'wing', width: 3, stories: 2, offsetM });
+	const result = buildBodies([
+		at([-4, 0]),
+		at([4, 0]),
+		at([0, -4]),
+		at([0, 4]),
+		createTypologyPart('span', { type: 'deck', from: 'wing-1.east', to: 'wing-2.west' }),
+		createTypologyPart('span', { type: 'deck', from: 'wing-3.north', to: 'wing-4.south' })
+	]);
+	expect(result.geometry.spans).toHaveLength(1);
+	expect(result.parts.at(-1)).toMatchObject({ status: 'skipped', reason: 'collision' });
+});

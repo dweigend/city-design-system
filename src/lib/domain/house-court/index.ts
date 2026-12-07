@@ -70,3 +70,6 @@ export {
 	/** Solid set on top of a run, inside the storey above it in the same cell. */
 	type RoofShape
 } from './styles';
+
+/** Shared site-area tiers and facade tolerances for houses. */
+export { houseCourtScale } from './scale';

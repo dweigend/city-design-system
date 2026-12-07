@@ -33,6 +33,10 @@ function readReceiver(
 	return receiver;
 }
 
+function readSeatPositions(seats: readonly Vec3[], contacts: readonly [Vec3, Vec3]) {
+	return [seats[0] ?? contacts[0], seats.at(-1) ?? contacts[1]];
+}
+
 /** Routes the two seats of a circulation span into its host bodies. */
 export function readHostedSpanCase(
 	site: StructureSite,
@@ -46,7 +50,7 @@ export function readHostedSpanCase(
 	const loads = new Map(base.loads.map(({ joint, forceKN }) => [joint, forceKN]));
 	const transfers = [...(base.transfers ?? [])];
 	for (const { id, hosts, contacts, seats } of spans) {
-		const positions = [seats[0] ?? contacts[0], seats.at(-1) ?? contacts[1]];
+		const positions = readSeatPositions(seats, contacts);
 		for (const [index, host] of hosts.entries()) {
 			const position = positions[index];
 			const receiver = readReceiver(host, position, site, layout, base);

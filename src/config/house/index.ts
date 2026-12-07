@@ -1,4 +1,5 @@
 import { defineSettings, settingValues } from '../setting';
+import { dressSettings, typologySettings } from './dress-typology';
 
 /** Defaults for new house documents. */
 const documentSettings = defineSettings({
@@ -154,10 +155,21 @@ const bodySettings = defineSettings({
 	}
 });
 
-export const settings = defineSettings({ ...documentSettings, ...bodySettings });
+export const settings = defineSettings({
+	...documentSettings,
+	...bodySettings,
+	...dressSettings,
+	...typologySettings
+});
 
 /** Numeric house input defaults consumed by the world document constructors. */
 export const defaults = settingValues(documentSettings);
 
 /** Tunables of the body phase. */
 export const bodyDefaults = settingValues(bodySettings);
+
+/** Physical and geometric defaults for house dress. */
+export const houseDressDefaults = settingValues(dressSettings);
+
+/** Proportions of the starter typology bodies. */
+export const houseTypologyDefaults = settingValues(typologySettings);

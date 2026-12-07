@@ -2,11 +2,15 @@ import { expect, mock, test } from 'bun:test';
 import * as randomModule from '../../core/random';
 import { Random } from '../../core/random';
 import {
+	buildHouse,
+	createEditedScene,
 	createHouseBuildContext,
+	createSceneDocument,
+	createTypologyPart,
+	readHouse,
 	houseStructures,
 	styleIds,
 	typologyIds,
-	type HouseFunctions,
 	type HouseResult,
 	type HouseSettings,
 	type PartId,
@@ -17,13 +21,7 @@ import {
 
 // Accepted build examples of the house engine at world level (house-engine.md "Contract
 // examples"). They need no facade: they run against the world functions of `world/house`.
-// HE4 replaces the declarations below with imports from './index' and turns each `test.todo`
-// into `test`. Run them early with `bun test --todo`.
-declare const createSceneDocument: HouseFunctions['createSceneDocument'];
-declare const createEditedScene: HouseFunctions['createEditedScene'];
-declare const buildHouse: HouseFunctions['buildHouse'];
-declare const readHouse: HouseFunctions['readHouse'];
-declare const createTypologyPart: HouseFunctions['createTypologyPart'];
+// The remaining examples are enabled as the typologies meet their fixture contracts.
 
 const memphisCourtyardSettings: HouseSettings = {
 	typology: 'courtyard',
@@ -359,7 +357,7 @@ for (const typology of typologyIds)
 			}
 		});
 
-test.todo('HE4: dressing a roof adds the same applied and reacted force', () => {
+test('HE4: dressing a roof adds the same applied and reacted force', () => {
 	const bareScene = createSceneWithHouse({ ...memphisCourtyardSettings, style: 'neutral' });
 	const dressedScene = createEditedScene(bareScene, {
 		action: 'edit-house',

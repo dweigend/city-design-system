@@ -6,6 +6,8 @@ import {
 	houseDressStyles
 } from '../../domain/house-dress';
 import {
+	buildHouse,
+	readHouse,
 	houseRoles,
 	houseStructures,
 	createHouseBuildContext,
@@ -27,7 +29,6 @@ import {
 	type HouseAlignment,
 	type HouseDocument,
 	type HouseEdit,
-	type HouseFunctions,
 	type HouseSettings,
 	type Part,
 	type PartId,
@@ -309,8 +310,6 @@ test('a document stores only user parts and counts every part ever added per typ
 });
 
 // The build examples activate when the engine exports these functions.
-declare const buildHouse: HouseFunctions['buildHouse'];
-declare const readHouse: HouseFunctions['readHouse'];
 
 const memphisCourtyardSettings: HouseSettings = {
 	typology: 'courtyard',
@@ -345,7 +344,7 @@ function readFirstHouseDocument(scene: SceneDocument): HouseDocument {
 	return firstHouse;
 }
 
-test.todo('HE4: buildHouse is pure: equal arguments give equal builds and nothing changes', () => {
+test('HE4: buildHouse is pure: equal arguments give equal builds and nothing changes', () => {
 	const courtyardScene = createSceneWithHouse(memphisCourtyardSettings, [wingLoggia]);
 	const courtyardDocument = readFirstHouseDocument(courtyardScene);
 	const courtyardContext = createHouseBuildContext(courtyardScene, 'house-1');
@@ -360,7 +359,7 @@ test.todo('HE4: buildHouse is pure: equal arguments give equal builds and nothin
 	expect(readHouse(firstBuild).parts.length).toBeGreaterThan(0);
 });
 
-test.todo('HE4: switching style or typology and back restores the document and the build', () => {
+test('HE4: switching style or typology and back restores the document and the build', () => {
 	const courtyardScene = createSceneWithHouse(memphisCourtyardSettings, [wingLoggia]);
 	const courtyardDocument = readFirstHouseDocument(courtyardScene);
 	const courtyardContext = createHouseBuildContext(courtyardScene, 'house-1');

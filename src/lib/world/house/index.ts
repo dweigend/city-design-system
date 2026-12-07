@@ -1,4 +1,4 @@
-/** Module: Defines house documents, part vocabulary, build context and world function contracts. */
+/** Module: Validates house documents and builds their geometry, dress and gravity checks. */
 export {
 	/** The seven part kinds in application order, each with its phase and its types. */
 	partKinds,
@@ -108,14 +108,28 @@ export {
 	type UserPartReading,
 	/** The read shape of a build: figures, checks and part readings. */
 	type HouseResult,
-	type HouseFigures,
-	type HouseGeometry,
-	type HouseBodyGeometry,
-	type HouseShellGeometry,
-	type HouseSpanGeometry,
-	type HouseDressGeometry,
 	/** A built house: its read shape plus its geometry. */
 	type HouseBuild,
+	/** Measured geometry, part counts and force for a built house. */
+	type HouseFigures,
+	/** World-space geometry published by the build pipeline. */
+	type HouseGeometry,
+	/** A placed body with its measured bounds, footprint and surfaces. */
+	type HouseBodyGeometry,
+	/** A shell in world meters attached to one body. */
+	type HouseShellGeometry,
+	/** A fitted span between two addressed ports. */
+	type HouseSpanGeometry,
+	/** Dress geometry grouped by the kind of surface or placement. */
+	type HouseDressGeometry,
+	/** An ordered set of world-space faces attached to one body. */
+	type DressSurface,
+	/** A non-flat roof solid and its active shape. */
+	type HouseRoofGeometry,
+	/** An exterior cladding field and its measured area. */
+	type HouseFieldGeometry,
+	/** A replayable registry asset placement on a body. */
+	type HouseAssetGeometry,
 	/** What a build reads beyond the document. */
 	type HouseBuildContext,
 	/** Shared block and polygon sizing inputs for a site context. */
@@ -171,3 +185,10 @@ export {
 } from './edits';
 /** Creates one detached typology part, preserving any lazy numeric options. */
 export { createTypologyPart } from './parts';
+
+export {
+	/** Builds one house from a document and its resolved site context. */
+	buildHouse,
+	/** Returns detached figures, structural checks and ordered part readings. */
+	readHouse
+} from './build-house';

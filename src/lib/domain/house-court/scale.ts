@@ -6,6 +6,13 @@ import type { HouseStyle } from './styles';
 
 const { calmAreaM2, cellsPerColour, largeUnitAreaM2 } = defaults;
 
+export const houseCourtScale = Object.freeze({
+	calmAreaM2,
+	largeUnitAreaM2,
+	largeOpeningScaleRatio: defaults.largeOpeningScaleRatio,
+	faceToleranceM: defaults.faceToleranceM
+});
+
 /** The scale of a cell space by its area: large from the large unit area, calm up to the calm
  * area, regular otherwise. */
 export function houseScale(space: CellSpace): HouseScale {

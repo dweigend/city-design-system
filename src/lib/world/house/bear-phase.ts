@@ -1,0 +1,77 @@
+import { restoreAddressSpace } from '../../domain/address-space';
+import {
+	readFrameBars,
+	readSupplementedLoadCase,
+	structuralSystems,
+	type FrameBarPart,
+	type StructureSite
+} from '../architecture-structure';
+import type { runBodyPhase } from './body-phase';
+import type { HouseBuildContext, HouseDocument, PartReading } from './contract';
+import { readPartFit, readPipelinePart } from './pipeline-order';
+import { isResolvedTarget, readAnyStatus, readBodyStatus, resolveAnyTargets } from './targets';
+
+type BodyPhaseResult = ReturnType<typeof runBodyPhase>;
+
+function readStructureSite(context: HouseBuildContext, phase: BodyPhaseResult): StructureSite {
+	const { addressSpace, lattice, rights, siteCells } = context;
+	const selected = new Set(siteCells);
+	const space =
+		siteCells.length === addressSpace.cells.length
+			? addressSpace
+			: restoreAddressSpace(addressSpace.cells.filter(({ id }) => selected.has(id)));
+	const bodies = phase.bodies.map(({ module }) => module);
+	const occupancy = new Map(
+		bodies.flatMap(({ id, cells }) => cells.map((cell) => [cell, id] as const))
+	);
+	return {
+		site: { space, lattice, rights: rights ?? [] },
+		occupancy,
+		bodies,
+		cutPorts: phase.cutPorts,
+		physicalBearings: phase.physicalBearings,
+		spanBearings: phase.spanContacts.map(({ id, contacts, seats, from, to }) => ({
+			id,
+			contacts,
+			seats,
+			hosts: [from, to]
+		}))
+	};
+}
+
+function readFrameParts({ entries, remainingParts }: BodyPhaseResult) {
+	const frames: FrameBarPart[] = [];
+	const parts: PartReading[] = [];
+	for (const { key, source } of remainingParts) {
+		if (source.kind !== 'frame') continue;
+		const targets = resolveAnyTargets(entries, source.options.on);
+		const part = readPipelinePart(source, { draw: targets.some(isResolvedTarget) });
+		if (part.kind !== 'frame') throw new TypeError('Expected resolved frame part');
+		const fit = readPartFit(part);
+		const bodies = targets.map((target) => {
+			if (!isResolvedTarget(target)) return readBodyStatus(target.body, target.reason);
+			if (fit) return readBodyStatus(target.body, fit);
+			frames.push({ id: key, type: part.options.type, body: target.placed.module });
+			return readBodyStatus(target.body);
+		});
+		parts.push({ part, ...readAnyStatus(bodies) });
+	}
+	return { frames, parts };
+}
+
+export function runBearPhase(
+	document: HouseDocument,
+	context: HouseBuildContext,
+	phase: BodyPhaseResult
+) {
+	const site = readStructureSite(context, phase);
+	const system = document.structure;
+	const layout = structuralSystems.layoutBearings(system, site);
+	const base = structuralSystems.resolveStructure(system, layout, [], site);
+	const fitted = readSupplementedLoadCase(site, layout, base);
+	if (!fitted.ok) throw new RangeError(fitted.message);
+	const { loadCase } = fitted.value;
+	const { frames, parts } = readFrameParts(phase);
+	const frameBars = readFrameBars(frames, system === 'frame' ? loadCase.graph : undefined);
+	return { site, layout, loadCase, parts, frameBars };
+}

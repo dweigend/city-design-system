@@ -1,3 +1,4 @@
+import type { Vec3 } from '../../core/geometry';
 import { spanStock } from '../../domain/module-connection';
 import {
 	createMemberGraph,
@@ -7,12 +8,43 @@ import {
 } from '../../domain/structure';
 import type { BearingLayout, StructuralLoadCase, StructureSite } from './systems';
 
+type SpanBearings = NonNullable<StructureSite['spanBearings']>;
+
+function readLowerReceiver(
+	site: StructureSite,
+	layout: BearingLayout,
+	base: StructuralLoadCase,
+	bearings: SpanBearings,
+	lower: string,
+	bottom: Vec3
+) {
+	const body = new Set(
+		[...site.occupancy].flatMap(([cell, owner]) =>
+			owner === lower ? (layout.cellJoints.get(cell) ?? []) : []
+		)
+	);
+	const underlying = new Set(
+		base.graph.members.flatMap(({ from, to }) =>
+			body.has(from) ? [to] : body.has(to) ? [from] : []
+		)
+	);
+	const continued = bearings.find(
+		({ upper, contacts: [seat] }) => upper === lower && seat[2] < bottom[2] - spanStock.toleranceM
+	);
+	const eligible = base.graph.joints.find(
+		({ id, position, support }) =>
+			position[2] < bottom[2] - spanStock.toleranceM &&
+			(body.has(id) || (support !== 'free' && underlying.has(id)))
+	);
+	return eligible?.id ?? (continued && `${continued.id}/seat`);
+}
+
 export function readSpanLoadCase(
 	site: StructureSite,
 	layout: BearingLayout,
 	base: StructuralLoadCase
 ) {
-	const bearings = site.spanBearings?.filter(({ hosts }) => hosts === undefined) ?? [];
+	const bearings = (site.spanBearings ?? []).filter(({ hosts }) => hosts === undefined);
 	if (!bearings.length) return base;
 	const joints = [...base.graph.joints];
 	const members = [...base.graph.members];
@@ -51,26 +83,7 @@ export function readSpanLoadCase(
 			members.push(column(`${id}/seat-transfer`, anchor.id, seat));
 		} else loads.push({ joint: seat, forceKN: spanStock.supportLoadKN });
 		if (lower) {
-			const body = new Set(
-				[...site.occupancy].flatMap(([cell, owner]) =>
-					owner === lower ? (layout.cellJoints.get(cell) ?? []) : []
-				)
-			);
-			const underlying = new Set(
-				base.graph.members.flatMap(({ from, to }) =>
-					body.has(from) ? [to] : body.has(to) ? [from] : []
-				)
-			);
-			const continued = bearings.find(
-				({ upper, contacts: [seat] }) =>
-					upper === lower && seat[2] < bottom[2] - spanStock.toleranceM
-			);
-			const eligible = base.graph.joints.find(
-				({ id, position, support }) =>
-					position[2] < bottom[2] - spanStock.toleranceM &&
-					(body.has(id) || (support !== 'free' && underlying.has(id)))
-			);
-			const receiver = eligible?.id ?? (continued && `${continued.id}/seat`);
+			const receiver = readLowerReceiver(site, layout, base, bearings, lower, bottom);
 			if (!receiver)
 				return `Support ${id} lands on ${lower}, which has no founded bearing below the contact`;
 			members.push(column(`${id}/transfer`, foot, receiver));

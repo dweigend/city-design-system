@@ -414,25 +414,39 @@ export type HouseSpanGeometry = Readonly<{
 	faces: readonly (readonly Vec3[])[];
 }>;
 
-type DressSurface = Readonly<{
+export type DressSurface = Readonly<{
 	id: string;
 	body: BodyId;
 	slot: string;
 	faces: readonly (readonly Vec3[])[];
 }>;
 
+export type HouseRoofGeometry = DressSurface &
+	Readonly<{
+		shape: 'wedge' | 'cone' | 'dome';
+	}>;
+
+/** An exterior cladding field with its measured area and material surface. */
+export type HouseFieldGeometry = Omit<DressSurface, 'faces'> & DressField;
+
+/** A registered asset placement on a body, in world meters and radians. */
+export type HouseAssetGeometry = Omit<DressSurface, 'faces'> &
+	Readonly<{
+		asset: string;
+		positionM: Vec3;
+		yaw: number;
+		seed: number;
+	}>;
+
 /** Anchored and surfaced dress geometry grouped by its part type. */
 export type HouseDressGeometry = Readonly<{
-	roofs: readonly DressSurface[];
+	roofs: readonly HouseRoofGeometry[];
+	rims: readonly DressSurface[];
+	canopies: readonly DressSurface[];
 	openings: readonly DressSurface[];
-	fields: readonly (Omit<DressSurface, 'faces'> & DressField)[];
+	fields: readonly HouseFieldGeometry[];
 	plantings: readonly DressSurface[];
-	assets: readonly (Omit<DressSurface, 'faces'> &
-		Readonly<{
-			asset: string;
-			positionM: Vec3;
-			yaw: number;
-		}>)[];
+	assets: readonly HouseAssetGeometry[];
 }>;
 
 /** The metric geometry projected by the scene layer. */

@@ -135,3 +135,17 @@ export {
 	/** Reads whether a complete opening fits in one exposed wall rectangle. */
 	fitsOpening as hasOpeningFit
 } from './wall';
+
+export {
+	/** Subtracts opposite-oriented coincident walls from one upright wall run. */
+	readExposedWall,
+	/** An outward-oriented wall segment and its occupied elevation interval. */
+	type AdjoiningWall
+} from './wall-exposure';
+
+export {
+	/** Width of a parapet rim in meters. */
+	roofRimWidthM,
+	/** Maximum distance from a plane when fitting cladding, in meters. */
+	dressPlaneToleranceM
+} from './fit-dimensions';
