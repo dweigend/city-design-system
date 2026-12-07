@@ -4,6 +4,9 @@
 	"private": true,
 	"license": "SEE LICENSE IN LICENSE",
 	"type": "module",
+	"imports": {
+		"#lib/catalog": "./src/lib/facade/catalog/index.ts"
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",

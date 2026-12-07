@@ -2,7 +2,10 @@
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		"strict": true,
-		"paths": { "$lib/*": ["./src/lib/*/index.ts"] },
+		"paths": {
+			"$lib/*": ["./src/lib/*/index.ts"],
+			"#lib/catalog": ["./src/lib/facade/catalog/index.ts"]
+		},
 		"types": ["$app/types", "node"],
 		"noImplicitOverride": true,
 		"noFallthroughCasesInSwitch": true
