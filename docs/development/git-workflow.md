@@ -33,11 +33,12 @@ Build packages on `rebuild`. Deliver releases through `main`. Read [Lanes](../st
 
 ## Example-First History
 
-| ID    | Rule                                                                                                                               |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| GW-30 | Release lane: accepted examples ([C-43](../standards/CODING_STANDARDS.md#reference-code)) are committed before the implementation. |
-| GW-31 | Integrate with normal merge commits that keep these commits in order. No squash, no rebase merge.                                  |
-| GW-32 | Preserve shared history. A force-push requires David’s separate instruction (GW-03).                                               |
+| ID    | Rule                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GW-30 | Release lane: accepted examples ([C-43](../standards/CODING_STANDARDS.md#reference-code)) are committed before the implementation.                                                                                                                                                                                                                                                                          |
+| GW-31 | Integrate with normal merge commits that keep these commits in order. No squash, no rebase merge. The release squash (GW-33) is the one exception.                                                                                                                                                                                                                                                          |
+| GW-32 | Preserve shared history. A force-push requires David’s separate instruction (GW-03).                                                                                                                                                                                                                                                                                                                        |
+| GW-33 | Release `rebuild` as one squashed commit. Freeze `rebuild`, branch `release/<date>` from `main` and add one commit whose tree equals the frozen `rebuild` SHA. Fix findings on `rebuild` and recreate the release commit. Merge the pull request with a merge commit. Then merge `main` into `rebuild` with `-s ours`, so the next release starts from the released tree. `rebuild` keeps its full history. |
 
 ## Delivery and Cleanup
 
