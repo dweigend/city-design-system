@@ -43,11 +43,20 @@ function freeBodyWeightKN(body: ModuleBody) {
 	return volume * defaults.freeBodyLoadKNM3;
 }
 
+function hasBearingEnds(support: NonNullable<StructureSite['physicalBearings']>[number], site: StructureSite) {
+	const { seat, bearing, faceContact } = support;
+	if (faceContact)
+		return [seat, bearing].every(({ module, socket }) =>
+			site.bodies.some(({ id, patches }) => id === module && patches.some(({ id }) => id === socket))
+		);
+	const ports = readPortIndex(site.bodies);
+	return ports.has(readPortKey(seat)) && ports.has(readPortKey(bearing));
+}
+
 function addAttachedLoad(body: ModuleBody, site: StructureSite, fork: Fork) {
 	const support = site.physicalBearings?.find(({ seat }) => seat.module === body.id);
-	const ports = readPortIndex(site.bodies);
 	if (!support && site.reportUnsupportedFreeBodies) return;
-	if (!support || !ports.has(readPortKey(support.seat)) || !ports.has(readPortKey(support.bearing)))
+	if (!support || !hasBearingEnds(support, site))
 		throw new RangeError(`Free body ${body.id} requires a named surviving bearing path`);
 	const {
 		id,

@@ -1,5 +1,9 @@
-import { readPortRef } from '../../domain/module-body';
-import type { PhysicalBearing } from '../architecture-structure';
+import { readFacing, readPortRef } from '../../domain/module-body';
+import {
+	readBearingRoofs,
+	readCoincidentRoofContacts,
+	type PhysicalBearing
+} from '../architecture-structure';
 import { readPlacedBodies, type BodyState, type PlacedBody } from './body-state';
 import { readMassContact } from './bearing-overlap';
 import { readBodyCentroid } from './body-centroid';
@@ -58,16 +62,46 @@ function readMassBearing(placed: PlacedBody, host: PlacedBody): PhysicalBearing 
 	};
 }
 
-/** Binds the bearings to surviving ports after the final pose and cuts. */
+function readRoofBearing(
+	placed: PlacedBody,
+	roofs: ReturnType<typeof readBearingRoofs>
+): PhysicalBearing | undefined {
+	const floors = placed.module.patches.filter(
+		({ normal, physical }) => readFacing(normal) === 'floor' && !physical?.pocket
+	);
+	for (const floor of floors) {
+		const [contact] = readCoincidentRoofContacts(placed.module, floor, roofs);
+		if (!contact) continue;
+		const { body, patch, point } = contact;
+		const [east, north, elevation] = readBodyCentroid(placed);
+		return {
+			id: `mass/${placed.id}`,
+			mode: 'compression',
+			seat: { module: placed.id, socket: floor.id },
+			bearing: { module: body.id, socket: patch.id },
+			faceContact: true,
+			contacts: [floor.inset[0], point],
+			loadPoint: [east, north, Math.max(elevation, point[2])]
+		};
+	}
+}
+
+/** Binds the bearings to surviving ports or faces after the final pose and cuts. */
 export function readFinalBodyBearings({ entries, physicalBearings }: BodyState): PhysicalBearing[] {
-	return readPlacedBodies(entries).flatMap((placed) => {
+	const bodies = readPlacedBodies(entries);
+	let roofs: ReturnType<typeof readBearingRoofs> | undefined;
+	return bodies.flatMap((placed) => {
+		if (placed.module.physical?.free !== 'attached') return [];
 		const host = placed.hostId && entries.get(placed.hostId)?.placed;
-		if (!host) return [];
 		const authored = physicalBearings.get(placed.id);
-		const bearing =
-			authored && authored.mode !== 'compression'
+		const bearing = host
+			? authored && authored.mode !== 'compression'
 				? readPoseBearing(placed, host, { id: authored.id, mode: authored.mode })
-				: readMassBearing(placed, host);
+				: readMassBearing(placed, host) ??
+					((placed.attachedSide ?? 'top') === 'top'
+						? readRoofBearing(placed, readBearingRoofs([host.module]))
+						: undefined)
+			: readRoofBearing(placed, (roofs ??= readBearingRoofs(bodies.map(({ module }) => module))));
 		return bearing ? [bearing] : [];
 	});
 }

@@ -51,7 +51,11 @@ export type {
 export {
 	/** Measures the fitted ground contact of a posed body. */ readFittedGroundContact,
 	/** Finds the actual floor carrying a posed body at its nominal ground seat. */
-	readFittedGroundPatch
+	readFittedGroundPatch,
+	/** Finds coincident material on a floor and its candidate roofs. */
+	readCoincidentRoofContacts,
+	/** Indexes the roof patches of the candidate supporting bodies. */
+	readBearingRoofs
 } from './bearing-contacts';
 
 const catalog = createCatalog<StructuralSystem>({ rows: [frame, stack] });

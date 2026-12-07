@@ -49,12 +49,14 @@ export type ResolvedDockBearing = Readonly<{
 	throughM: number;
 }>;
 
-/** A named, resolved bearing from an independent body to another body. */
+/** A resolved bearing from an independent body to another body. */
 export type PhysicalBearing = Readonly<{
 	id: string;
 	mode: 'tie' | 'compression' | 'moment';
 	seat: PortRef;
 	bearing: PortRef;
+	/** The two sockets identify material faces when no docking aperture survives. */
+	faceContact?: true;
 	contacts: readonly [Vec3, Vec3];
 	/** Position of the body load joint, when the placed body provides it. */
 	loadPoint?: Vec3;

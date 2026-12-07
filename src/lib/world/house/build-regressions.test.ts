@@ -137,6 +137,64 @@ test('gross floor area sums the actual three row story outlines', () => {
 	expect(result.figures.grossFloorAreaM2).toBeCloseTo(381.12);
 });
 
+test('an unhosted rooftop box carries the same load as a named attachment', () => {
+	for (const structure of houseStructures) {
+		const settings = { typology: 'row', height: 3.5, structure } as const;
+		const options = { type: 'box', role: 'annex', width: 2, depth: 2, stories: 1 } as const;
+		const rooftop = build(settings, [{ kind: 'mass', options: { ...options, elevationM: 3.5 } }]);
+		const attached = build(settings, [{ kind: 'mass', options: { ...options, on: 'base-1' } }]);
+		expect(rooftop.checks.unsupportedBodies).toEqual([]);
+		expect(rooftop.checks.forceBalance).toEqual(attached.checks.forceBalance);
+		expect(rooftop.checks.forceBalance.reactedKN).toBe(518);
+		expect(rooftop.checks.forceBalance.appliedKN).toBe(518);
+	}
+});
+
+test('a cut roof ring carries the tower shaft and crown in both structures', () => {
+	const balances = houseStructures.map((structure) => {
+		const tower = build({ typology: 'tower', height: 14, structure }, [
+			{ kind: 'cut', options: { type: 'well', on: 'base-1.top' } }
+		]);
+		expect(tower.parts.at(-1)?.status).toBe('applied');
+		expect(tower.checks.unsupportedBodies).toEqual([]);
+		expect(tower.checks.forceBalance.conserved).toBe(true);
+		expect(tower.checks.forceBalance.reactedKN).toBeCloseTo(tower.checks.forceBalance.appliedKN);
+		return tower.checks.forceBalance.reactedKN;
+	});
+	expect(balances[0]).toBeCloseTo(balances[1]);
+});
+
+test('plate thickness adds conserved shell weight to both structures', () => {
+	for (const structure of houseStructures) {
+		const settings = { typology: 'row', height: 3.5, structure } as const;
+		const bare = build(settings).checks.forceBalance.reactedKN;
+		const [thin, thick] = [0.2, 0.5].map((thicknessM) => {
+			const result = build(settings, [{ kind: 'shell', options: { type: 'plate', thicknessM } }]);
+			const { appliedKN, reactedKN } = result.checks.forceBalance;
+			expect(result.parts.at(-1)?.status).toBe('applied');
+			expect(result.checks.unsupportedBodies).toEqual([]);
+			expect(reactedKN).toBe(appliedKN);
+			return reactedKN;
+		});
+		expect(thin).toBeGreaterThan(bare);
+		expect(thick).toBeGreaterThan(thin);
+	}
+});
+
+test('visible frame bay pitch and perimeter offset move their bars', () => {
+	const settings = { typology: 'row', height: 3.5, structure: 'stack' } as const;
+	const grid = (bayM: number) =>
+		build(settings, [{ kind: 'frame', options: { type: 'grid', bayM } }]).geometry.frameBars;
+	const perimeter = (offsetM: number) =>
+		build(settings, [{ kind: 'frame', options: { type: 'exoskeleton', offsetM } }]).geometry.frameBars;
+	const columns = grid(3).filter(({ role }) => role === 'column');
+	expect(columns.some(({ from }) => from[0] === -3 && from[1] === -6)).toBe(true);
+	expect(grid(3).length).toBeGreaterThan(grid(6).length);
+	const furthestEast = (offsetM: number) =>
+		Math.max(...perimeter(offsetM).flatMap(({ from, to }) => [from[0], to[0]]));
+	expect(furthestEast(2) - furthestEast(1)).toBeCloseTo(Math.SQRT1_2);
+});
+
 test('a raised row has no bearing in either structure', () => {
 	const footprint = [
 		[-20, -20],
