@@ -65,7 +65,7 @@ export function syncControls(
 }
 
 type Updates = {
-	sync(this: void, source: Source): void;
+	sync(this: void, source: Source, schema?: InputSchema): void;
 	changed(this: void): void;
 	closed(this: void): boolean;
 };
@@ -113,9 +113,9 @@ export function createSources({ sync, changed, closed }: Updates) {
 		for (const binding of bindings) binding.activate?.();
 		return bindings;
 	}
-	function deleteSource(id: string, source: Source) {
+	function deleteSource(id: string, source: Source, schema: InputSchema | undefined) {
 		source.layer = undefined;
-		if (source.retained) return sync(source);
+		if (schema) return sync(source, schema);
 		for (const [key, control] of source.controls) {
 			if (control.fetched) deactivate(control);
 			else source.controls.delete(key);

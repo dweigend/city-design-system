@@ -102,13 +102,19 @@ export function createGui(
 
 	function syncChildren() {
 		const children = container?.children() ?? [];
-		// A replacement must have working schemas and subscriptions before the layout changes.
+		const nextIds = new Set(children.map(({ gui }) => gui.id));
+		const removed = new Map<string, InputSchema | undefined>();
+		// Read retained schemas before connecting replacement targets or changing the layout.
+		for (const [id, source] of sources) {
+			if (source.layer && !nextIds.has(id))
+				removed.set(id, source.retained ? source.target.schema() : undefined);
+		}
 		const bindings = connectChildren(children.map(({ gui }) => gui));
 		const layers = layout.setLayers(children);
 		for (const [id, source] of sources) {
-			if (!source.layer || layers.has(id)) continue;
+			if (!removed.has(id)) continue;
 			layout.deleteLayer(source);
-			deleteSource(id, source);
+			deleteSource(id, source, removed.get(id));
 		}
 		for (const { source, schema } of bindings) {
 			source.layer = layers.get(source.target.id);

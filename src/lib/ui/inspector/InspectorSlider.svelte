@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Slider } from '../slider';
+	import { resolveSliderStops, Slider, stepSliderValue } from '../slider';
 	import type { InspectorNumberControl } from './types';
 
 	let { control }: { control: InspectorNumberControl } = $props();
@@ -14,6 +14,8 @@
 			? draft
 			: null
 	);
+	const value = $derived(activeDraft?.value ?? control.value);
+	const stops = $derived(resolveSliderStops(control, value));
 
 	function updateValue(value: number) {
 		if (control.disabled) return;
@@ -34,8 +36,14 @@
 
 	function startKeyEdit(event: KeyboardEvent) {
 		if (event.metaKey || event.ctrlKey || event.altKey) return;
-		if (!control.disabled && control.onCommit && sliderKeys.includes(event.key))
-			editKey = event.key;
+		if (control.disabled || !sliderKeys.includes(event.key)) return;
+		if (control.onCommit) editKey = event.key;
+		if (!stops.bounded || event.shiftKey) return;
+		event.preventDefault();
+		// Bits UI handles keydown even when the default is prevented.
+		event.stopPropagation();
+		editKey = event.key;
+		updateValue(stepSliderValue(control, value, event.key));
 	}
 
 	function finishKeyEdit(event: KeyboardEvent) {
@@ -67,10 +75,9 @@
 		disabled={control.disabled}
 		min={control.min}
 		max={control.max}
-		step={control.step}
-		defaultValue={control.default}
+		step={stops.stops}
 		valueText={activeDraft ? undefined : control.displayValue}
-		bind:value={() => activeDraft?.value ?? control.value, updateValue}
+		bind:value={() => value, updateValue}
 		onCommit={() => {
 			// Bits UI commits on keydown. Explicit finish callbacks wait for keyup.
 			if (editKey === undefined) commitValue();

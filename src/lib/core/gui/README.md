@@ -34,7 +34,7 @@ gui.delete();
 - **Selection values ignored:** Passing a values object such as `gui.add(target, preset.input)` picks only its keys. Always write values via `target.set(patch, options?)`.
 - **Commit phase:** `target.set(patch, options?: { final: boolean })` defaults to `final: true` for external calls. An unchanged release (`final: true`) skips `target.set` and calls `onFinishChange` only. Live drags write once per distinct step (`final: false`).
 - **Canonical values vs. display:** Numeric DTO entries keep the exact canonical `value` and carry a separate formatted `displayValue` preserving scientific steps and offset minimums (`#350`).
-- **Schema changes & dormancy:** Controllers persist by `(target.id, key)`. Missing or incompatible fields go dormant and receive a new `dispatchId` on reactivation so late events write nothing.
+- **Schema changes & dormancy:** Controllers persist by `(target.id, key)` and go dormant when their key disappears and receive a new `dispatchId` on reactivation so late events write nothing. Both claiming a key and fetching it with `gui.controller(target, key)` pin its kind, so those controls go dormant on an incompatible kind change, unclaimed and unfetched controls rebind, and dynamic live-code routes use target schema projections to select fields.
 - **Containers (`GuiContainer`):** `createGui(scene)` sums ordered `scene.children()`, opens explicit layers, collapses `implicit` layers, includes default target actions, and reacts to child additions/deletions.
 
 See [CONTRACT.md](CONTRACT.md) for the complete behavioral invariants.

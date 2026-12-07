@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createContainer, createPart, dispatchOf, height } from './fixtures.test';
+import { createContainer, createPart, dispatchOf, height, show } from './fixtures.test';
 import { createGui } from './index';
 
 test.each(['first child', 'new child', 'same-ID replacement'] as const)(
@@ -42,3 +42,37 @@ test.each(['first child', 'new child', 'same-ID replacement'] as const)(
 		gui.delete();
 	}
 );
+
+test('a failing schema read preserves a removed layer and its manual binding', () => {
+	const child = createPart({ height, show });
+	const replacement = createPart({ height }, { id: 'replacement' });
+	let fail = false;
+	const target = {
+		...child.target,
+		schema() {
+			if (fail) {
+				fail = false;
+				throw new Error('Child schema failed');
+			}
+			return child.target.schema();
+		}
+	};
+	const scene = createContainer([{ gui: target }]);
+	const gui = createGui(scene.container);
+	gui.add(target, 'height');
+	const before = gui.read();
+	let notifications = 0;
+	gui.subscribe(() => notifications++);
+
+	fail = true;
+	expect(() => scene.setChildren([{ gui: replacement.target }])).toThrow('Child schema failed');
+	expect(gui.read()).toEqual(before);
+	expect(notifications).toBe(0);
+	expect(scene.listeners.size).toBe(1);
+	expect(child.listeners.size).toBe(1);
+	expect(replacement.listeners.size).toBe(0);
+	gui.input(dispatchOf(before, 'show'), false, true);
+	gui.input(dispatchOf(before, 'height'), 3, true);
+	expect(child.target.read()).toEqual({ show: false, height: 3 });
+	gui.delete();
+});

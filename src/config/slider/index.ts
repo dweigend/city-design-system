@@ -11,7 +11,8 @@ export const settings = defineSettings({
 		value: 4096,
 		unit: 'steps',
 		meaning: 'Maximum number of explicit schema step stops built for a slider',
-		rationale: 'Caps array allocation on wide live-edited numeric ranges.'
+		rationale:
+			'Wide ranges use coarse pointer stops and arithmetic keyboard steps to bound allocation.'
 	}
 });
 
