@@ -168,3 +168,31 @@ test('an action-only target is never read for values', () => {
 test('the fixed example returns identical DTOs across calls', () => {
 	expect(example()).toEqual(example());
 });
+
+test.each(['selection', 'layer'] as const)(
+	'a failed %s replacement preserves the previous target and snapshot',
+	(binding) => {
+		const part = createPart({ height });
+		const replacement = createPart({ height }, { id: part.target.id, label: 'Replacement' });
+		replacement.target.set({ height: 7 });
+		const scene = createContainer([{ gui: part.target }]);
+		const gui = binding === 'layer' ? createGui(scene.container) : createGui(part.target);
+		const before = gui.read();
+		const failing = {
+			...replacement.target,
+			schema() {
+				throw new Error('Replacement schema failed');
+			}
+		};
+		const replace = () => {
+			if (binding === 'layer') scene.setChildren([{ gui: failing }]);
+			else gui.add(failing);
+		};
+		expect(replace).toThrow('Replacement schema failed');
+		expect(gui.read()).toEqual(before);
+		expect(replacement.listeners.size).toBe(0);
+		expect(part.listeners.size).toBe(1);
+		part.target.set({ height: 3 });
+		expect(controls(gui.read())).toMatchObject([{ value: 3 }]);
+	}
+);

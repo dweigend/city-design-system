@@ -2,26 +2,66 @@ import { expect, test } from 'bun:test';
 import { controls, createPart, dispatchOf, height, material } from './fixtures.test';
 import { createGui, createObjectTarget } from './index';
 
-test('observes synchronous schema removal and re-add during a write', () => {
+test('a synchronous schema removal and re-add silences callbacks for the old edit', () => {
 	const part = createPart({ height });
 	const gui = createGui(part.target);
 	const old = dispatchOf(gui.read(), 'height');
 	const observed: string[] = [];
+	const calls: unknown[] = [];
+	gui
+		.controller(part.target, 'height')
+		?.onChange((value) => calls.push(['change', value]))
+		.onFinishChange((value) => calls.push(['finish', value]));
 	gui.subscribe(() => observed.push(dispatchOf(gui.read(), 'height')));
 	const stop = part.target.subscribe(() => {
 		stop();
 		part.setSchema({});
 		part.setSchema({ height });
 	});
-	gui.input(old, 3, false);
+	gui.input(old, 3, true);
 	const current = dispatchOf(gui.read(), 'height');
 	expect(current).not.toBe(old);
 	expect(observed).toEqual([current]);
+	expect(calls).toEqual([]);
 	gui.input(old, 4, true);
 	expect(part.writes).toHaveLength(1);
 	gui.input(current, 4, true);
 	expect(part.writes).toHaveLength(2);
+	expect(calls).toEqual([
+		['change', 4],
+		['finish', 4]
+	]);
 });
+
+test.each(['subscriber', 'change callback'] as const)(
+	'a rebinding by a %s silences remaining callbacks for the old edit',
+	(stage) => {
+		const part = createPart({ height });
+		const gui = createGui(part.target);
+		const old = dispatchOf(gui.read(), 'height');
+		const calls: string[] = [];
+		const rebind = () => {
+			part.setSchema({});
+			part.setSchema({ height });
+		};
+		if (stage === 'subscriber') {
+			const stop = gui.subscribe(() => {
+				stop();
+				rebind();
+			});
+		}
+		gui
+			.controller(part.target, 'height')
+			?.onChange(() => {
+				calls.push('change');
+				if (stage === 'change callback') rebind();
+			})
+			.onFinishChange(() => calls.push('finish'));
+		gui.input(old, 3, true);
+		expect(dispatchOf(gui.read(), 'height')).not.toBe(old);
+		expect(calls).toEqual(stage === 'subscriber' ? [] : ['change']);
+	}
+);
 
 test('scopes DTO keys by target and gives each inline action its own identity', () => {
 	const schema = { height: { ...height, group: 'Shared' } };

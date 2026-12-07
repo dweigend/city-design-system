@@ -6,6 +6,7 @@ type ChoiceField = Extract<Field, { kind: 'choice' }>;
 type Values = InputValues<InputSchema>;
 type Label = string | (() => string);
 type Kind = 'number' | 'boolean' | 'choice:string' | 'choice:number' | 'choice:mixed';
+type ControlField = { field: Field; folder: Folder };
 type EditCallback = (value: InputPrimitive) => void;
 
 export function scopedId(...parts: string[]) {
@@ -54,7 +55,7 @@ export type Control = {
 	key: string;
 	controller: GuiChoiceController;
 	claim?: { folder: Folder; order: number };
-	bound?: { field: Field; folder: Folder };
+	bound?: ControlField & { kind: Kind };
 	fetched?: boolean;
 	kind?: Kind;
 	subset?: ReadonlySet<string | number>;
@@ -102,7 +103,7 @@ export function deactivate(control: Control) {
 
 export function bindControl(
 	control: Control,
-	bound: NonNullable<Control['bound']>,
+	bound: ControlField,
 	nextId: () => string,
 	renew: () => Control
 ) {
@@ -113,7 +114,8 @@ export function bindControl(
 		control = renew();
 	}
 	if (!retained || !control.kind) control.kind = kind;
-	control.bound = bound;
+	if (control.bound && control.bound.kind !== kind) bind(control.entry);
+	control.bound = { ...bound, kind };
 	bind(control.entry, nextId);
 	return control;
 }

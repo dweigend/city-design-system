@@ -84,34 +84,36 @@ export function createGui(
 		if (closed) throw new Error('GUI has been deleted');
 	}
 
-	function sync(source: Source) {
-		targets.syncControls(source, layout.reserve, nextId, changed);
+	function sync(source: Source, schema = source.target.schema()) {
+		targets.syncControls(source, schema, layout.reserve, nextId, changed);
 		layout.sync(source);
 	}
 
 	function claim(folder: Folder | undefined, target: Target, key: string) {
 		requireOpen();
-		const source = connect(target, true);
+		const { source, schema } = connect(target, true);
 		const control = source.controls.get(key) ?? createControl(target.id, key, changed);
 		folder ??= layout.reserve(target.label);
 		if (control.claim?.folder !== folder) control.claim = { folder, order: ++serial };
 		source.controls.set(key, control);
-		sync(source);
+		sync(source, schema);
 		return changed(control.controller);
 	}
 
 	function syncChildren() {
 		const children = container?.children() ?? [];
+		// Read schemas before changing the layout so a failed replacement leaves it intact.
+		const definitions = children.map(({ gui: target }) => ({ target, schema: target.schema() }));
 		const layers = layout.setLayers(children);
 		for (const [id, source] of sources) {
 			if (!source.layer || layers.has(id)) continue;
 			layout.deleteLayer(source);
 			deleteSource(id, source);
 		}
-		for (const { gui: target } of children) {
-			const source = connect(target);
+		for (const { target, schema } of definitions) {
+			const { source } = connect(target, false, schema);
 			source.layer = layers.get(target.id);
-			sync(source);
+			sync(source, schema);
 		}
 	}
 
@@ -121,8 +123,8 @@ export function createGui(
 			return changed(layout.add(folder ?? layout.reserve('Actions'), target, key));
 		}
 		if (typeof target !== 'string' && typeof key === 'string') {
-			const source = connect(target, true);
-			sync(source);
+			const { source, schema } = connect(target, true);
+			sync(source, schema);
 			return changed(layout.add(folder ?? layout.reserve(target.label), key, source));
 		}
 		throw new TypeError('Expected a target and action key or a label and function');
@@ -142,9 +144,9 @@ export function createGui(
 		add: ((target: Target, selection?: object | string) => {
 			if (typeof selection === 'string') return claim(undefined, target, selection);
 			requireOpen();
-			const source = connect(target, true);
+			const { source, schema } = connect(target, true);
 			source.selections.push(targets.selectKeys(selection));
-			sync(source);
+			sync(source, schema);
 			return changed(gui);
 		}) as Gui['add'],
 		// Key-specific callback types follow the schema the controller was bound to.

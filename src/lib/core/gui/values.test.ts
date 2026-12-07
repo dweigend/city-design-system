@@ -90,3 +90,15 @@ test('object targets validate their schema and detach field metadata', () => {
 	target.set({ height: 3 });
 	expect(target.read().height).toBe(3);
 });
+
+test('object targets skip listeners unsubscribed during a notification', () => {
+	const target = createObjectTarget({ height });
+	const calls: string[] = [];
+	target.subscribe(() => {
+		calls.push('first');
+		stop();
+	});
+	const stop = target.subscribe(() => calls.push('second'));
+	target.set({ height: 3 });
+	expect(calls).toEqual(['first']);
+});

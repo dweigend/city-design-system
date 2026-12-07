@@ -40,12 +40,12 @@ export function selectKeys(selection?: object): Selection {
 
 export function syncControls(
 	source: Source,
+	schema: InputSchema,
 	reserve: (label: string) => Folder,
 	nextId: () => string,
 	changed: () => void
 ) {
 	const { controls } = source;
-	const schema = source.target.schema();
 	const selected = (key: string) => source.selections.some((includes) => includes(key));
 	const create = (key: string) => createControl(source.target.id, key, changed);
 	for (const key of Object.keys(schema)) {
@@ -72,28 +72,38 @@ type Updates = {
 
 export function createSources({ sync, changed, closed }: Updates) {
 	const sources = new Map<string, Source>();
-	function connect(target: Target, retained = false) {
+	function connect(target: Target, retained = false, schema?: InputSchema) {
 		const source = sources.get(target.id) ?? createSource(target);
 		if (source.target !== target || !source.stop) {
 			const stop = subscribeTo(target, () => {
-				if (closed()) return;
+				if (closed() || source.stop !== stop) return;
 				sync(source);
 				if (!source.writing) changed();
 			});
+			try {
+				schema ??= target.schema();
+			} catch (error) {
+				stop();
+				throw error;
+			}
 			const previousStop = source.stop;
 			source.target = target;
 			source.stop = stop;
 			previousStop?.();
 			sources.set(target.id, source);
 		}
+		schema ??= target.schema();
 		if (retained) source.retained = true;
-		return source;
+		return { source, schema };
 	}
 	function deleteSource(id: string, source: Source) {
 		source.layer = undefined;
 		if (source.retained) return sync(source);
-		if (![...source.controls.values()].some((control) => control.fetched)) sources.delete(id);
-		for (const control of source.controls.values()) deactivate(control);
+		for (const [key, control] of source.controls) {
+			if (control.fetched) deactivate(control);
+			else source.controls.delete(key);
+		}
+		if (source.controls.size === 0) sources.delete(id);
 		source.stop?.();
 		source.stop = undefined;
 	}
@@ -107,13 +117,15 @@ export function createSources({ sync, changed, closed }: Updates) {
 	};
 	function write(source: Source, control: Control, value: unknown, final: boolean) {
 		if (source.writing) return;
+		const activeDispatchId = control.entry.dispatchId;
+		const active = () => !closed() && control.entry.dispatchId === activeDispatchId;
 		const { key } = control;
 		const values = source.target.read();
 		const next = readEdit(control, values, value);
 		if (next === undefined) return;
 		const current = values[key];
 		const actual = Object.is(next, current) ? current : applyEdit(next);
-		if (final && actual !== undefined && !closed()) control.finish?.(actual);
+		if (final && actual !== undefined && active()) control.finish?.(actual);
 
 		function applyEdit(nextValue: typeof next) {
 			source.writing = true;
@@ -124,10 +136,10 @@ export function createSources({ sync, changed, closed }: Updates) {
 				if (!closed()) sync(source);
 			}
 			if (closed()) return;
-			// A synchronous schema change can make the original controller dormant during the write.
-			const actual = control.bound ? source.target.read()[key] : undefined;
+			// A synchronous schema change can invalidate the edit even if the controller rebinds.
+			const actual = active() ? source.target.read()[key] : undefined;
 			changed();
-			if (!closed() && actual !== undefined) control.change?.(actual);
+			if (actual !== undefined && active()) control.change?.(actual);
 			return actual;
 		}
 	}
@@ -162,7 +174,9 @@ export function createObjectTarget<const S extends InputSchema, A extends string
 			const next = resolveInput(definition, { ...values, ...patch });
 			if (Object.keys(next).every((key) => Object.is(next[key], values[key]))) return;
 			values = next;
-			for (const listener of [...listeners]) listener();
+			for (const listener of [...listeners]) {
+				if (listeners.has(listener)) listener();
+			}
 		},
 		subscribe(listener) {
 			listeners.add(listener);

@@ -89,3 +89,44 @@ test('an unclaimed choice accepts a new primitive type with a new dispatch ID', 
 	expect(part.writes).toEqual([]);
 	expect(controls(gui.read())).toMatchObject([{ kind: 'choice', value: 1 }]);
 });
+
+test.each(['unclaimed', 'fetched', 'claimed'] as const)(
+	'a %s mixed choice gets fresh dispatch IDs across compatible kind-class changes',
+	(binding) => {
+		const mixed = { ...material, options: [...material.options, ...numericChoice.options] };
+		const part = createPart({ material: mixed });
+		const gui = createGui(part.target);
+		if (binding === 'fetched') gui.controller(part.target, 'material');
+		if (binding === 'claimed') gui.add(part.target, 'material');
+		let previous = dispatchOf(gui.read(), 'material');
+		for (const field of [material, mixed, numericChoice, mixed]) {
+			part.setSchema({ material: field });
+			const current = dispatchOf(gui.read(), 'material');
+			expect(current).not.toBe(previous);
+			previous = current;
+		}
+	}
+);
+
+test('controller lookup preserves identity through schema dormancy', () => {
+	const part = createPart({ height });
+	const gui = createGui(part.target);
+	const controller = gui.controller(part.target, 'height');
+	expect(controller).toBeDefined();
+	part.setSchema({});
+	expect(gui.controller(part.target, 'height')).toBe(controller);
+	part.setSchema({ height });
+	expect(gui.controller(part.target, 'height')).toBe(controller);
+});
+
+test('removing a layer discards unfetched siblings of dormant controllers', () => {
+	const part = createPart({ height, material });
+	const scene = createContainer([{ gui: part.target }]);
+	const gui = createGui(scene.container);
+	const fetched = gui.controller(part.target, 'height');
+	scene.setChildren([]);
+	expect(gui.controller(part.target, 'height')).toBe(fetched);
+	expect(gui.controller(part.target, 'material')).toBeUndefined();
+	scene.setChildren([{ gui: part.target }]);
+	expect(gui.controller(part.target, 'material')).toBeDefined();
+});
