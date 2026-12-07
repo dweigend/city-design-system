@@ -197,7 +197,15 @@ export default defineConfig(
 				'error',
 				{
 					globals: [
-						...new Set([...browserOnlyGlobals, 'navigator', 'localStorage', 'sessionStorage'])
+						...new Set([
+							...browserOnlyGlobals,
+							'navigator',
+							'localStorage',
+							'sessionStorage',
+							'process',
+							'Bun',
+							'fetch'
+						])
 					],
 					checkGlobalObject: true
 				}
