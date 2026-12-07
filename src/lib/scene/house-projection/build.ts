@@ -3,14 +3,20 @@ import {
 	crossProduct,
 	displacement,
 	isFiniteVector,
+	readLoopAreaVector,
 	scaled,
 	sum,
 	unitVector,
 	type Vec3
 } from '../../core/geometry';
 import { createPackedMesh, move, type Shape } from '../../core/object';
-import { buildSquareBar } from '../../domain/house-dress';
-import { hasPrintedMarks, readLevelDetail } from '../../domain/material';
+import { buildSquareBar, readBodyDressPatch } from '../../domain/house-dress';
+import {
+	buildSurface,
+	hasPrintedMarks,
+	readLevelDetail,
+	readPatchArea
+} from '../../domain/material';
 import { memberSections } from '../../domain/structure';
 import type { FrameBar } from '../../world/architecture-structure';
 import { buildAssetResult } from '../../world/asset-registry';
@@ -28,10 +34,12 @@ import {
 	readModelSurface,
 	shapeArrays,
 	type Drawable,
+	type ModelTone,
 	type Surface
 } from '../surface';
 import { meshHouseFaces } from './build-mesh';
 import { readBuildSurface } from './build-surfaces';
+import { houseMaterials, planHouseMaterials, type HouseMaterials } from './materials';
 import type { HousePlacement } from './clad';
 
 type Detail = 'far' | 'mid' | 'near';
@@ -46,6 +54,9 @@ export type HouseBuildProjectionOptions = Readonly<{
 	slots?: SlotOverrides;
 	detail?: Detail;
 	placement?: HousePlacement;
+	plainTone?: ModelTone;
+	/** Optional shared cap for procedural markings on otherwise unadorned exterior faces. */
+	claddingBudget?: number;
 }>;
 
 type ReadSurface = ReturnType<typeof readBuildSurface>;
@@ -159,6 +170,61 @@ function drawField(field: HouseFieldGeometry, detail: Detail, surface: ReadSurfa
 	}
 }
 
+function drawModelCladding(
+	bodies: readonly HouseBodyGeometry[],
+	style: StyleId,
+	id: string,
+	seed: number | undefined,
+	detail: Detail,
+	budget: number,
+	palette: ReadSurface,
+	draw: Draw
+) {
+	const materials: HouseMaterials = houseMaterials[style];
+	const plan = planHouseMaterials(materials, id, seed);
+	const patches = bodies.flatMap((body) =>
+		body.faces.flatMap((face, index) => {
+			if (face.role !== 'exterior' || readLoopAreaVector(face.outerM)[2] < 0) return [];
+			const role = Object.hasOwn(materials.slots, face.slot)
+				? materials.slots[face.slot]
+				: undefined;
+			const material = role && plan[role];
+			if (!material || !hasPrintedMarks(material.family, detail)) return [];
+			try {
+				const patch = readBodyDressPatch(face);
+				const area = readPatchArea(patch);
+				return area > 0
+					? [
+							{
+								body: body.id,
+								slot: face.slot,
+								key: `bodies/${body.id}/${face.slot}/cladding/${index}`,
+								patch,
+								area,
+								material
+							}
+						]
+					: [];
+			} catch (error) {
+				if (!(error instanceof RangeError)) throw error;
+				return [];
+			}
+		})
+	);
+	const area = patches.reduce((sum, patch) => sum + patch.area, 0);
+	for (const { body, slot, key, patch, area: faceArea, material } of patches) {
+		const limit = Math.floor((budget * faceArea) / area);
+		if (limit <= 0) continue;
+		const surface = buildSurface(material.family, { ...patch, budget: limit }, { level: detail });
+		drawField(
+			{ id: key, body, slot, areaM2: faceArea, surface },
+			detail,
+			palette,
+			(id, shape, surface, details) => draw(id.slice('fields/'.length), shape, surface, details)
+		);
+	}
+}
+
 function drawAsset(asset: HouseAssetGeometry, surface: ReadSurface, draw: Draw) {
 	const { asset: name, id, positionM, yaw, seed } = asset;
 	const { object, metadata } = buildAssetResult(
@@ -190,11 +256,15 @@ export function projectHouseBuild(
 		seed,
 		slots = {},
 		detail = 'near',
-		placement
+		placement,
+		plainTone,
+		claddingBudget
 	}: HouseBuildProjectionOptions = {}
 ): Drawable[] {
 	const { bodies, shells, spans, frameBars, structureBars, dress } = geometry;
-	const palette = readBuildSurface(style, id ?? '', seed, slots, detail);
+	const palette = plainTone
+		? () => readModelSurface({ family: 'board', tone: plainTone }, 'normal')
+		: readBuildSurface(style, id ?? '', seed, slots, detail);
 	const transform = placement && readTransform(placement);
 	const drawables: Drawable[] = [];
 	const draw: Draw = (key, shape, surface, details = {}) => {
@@ -218,6 +288,9 @@ export function projectHouseBuild(
 		});
 	};
 	for (const body of bodies) drawBody(body, palette, draw);
+	if (plainTone) return drawables;
+	if (claddingBudget && !dress.fields.length)
+		drawModelCladding(bodies, style, id ?? '', seed, detail, claddingBudget, palette, draw);
 	drawPolygons('shells', shells, palette, draw);
 	drawPolygons('spans', spans, palette, draw);
 	drawBars('frameBars', frameBars, palette, draw);

@@ -34,41 +34,33 @@ Voronoi saves from the earlier corner rule belong to the previous address namesp
 Supply generated place records to `createDocument(stock)` to start with a populated baseline.
 Player strokes can overwrite that stock or clear a slot. Undo and redo keep the original
 placements available for recovery. The [document contract](../../domain/sandbox-document/CONTRACT.md)
-defines the stock, history, and override fields in `sandbox/4`. The world reads compatible
-`sandbox/3` saves and writes `sandbox/4`, keeping the saved position and redo history.
-A retained orphan resolves again when the host returns in the same world.
+defines the stock, history, and override fields in `sandbox/5`. The world upgrades compatible
+`sandbox/3` and `sandbox/4` saves to canonical `city-assets/5` references before replay. A retained
+orphan resolves again when the host returns in the same world.
 
 The sandbox loads saves from before its house program with `restore(json, { allowUnprogrammedHouses: true })`.
 This option matches the earlier ID for the current plan. The restored document uses the current
 house recipe and keeps its placement edits and history.
 
-A cell override changes the top of an existing built column. The count is an integer measured
-from the cell's original floor. The house clamps positive counts to the allowed parcel height.
-A count of zero clears the column and leaves an open passage at a gate. Invalid cells and changes
-that leave an unusable entrance, shared court access, or house cause the stroke to fail before
-wall exposure and part addresses are derived.
+The registered house document builds through `world/house`. The sandbox reads occupied storeys
+against the parcel's `city-site` fine cells. A saved override replaces one addressed column of
+the display geometry. Positive counts fit within the allowed storeys and zero clears the column.
+An unknown fine-cell ID fails validation before the stroke publishes.
 
-A finish carries a world-scoped house-part reference and a material family with an optional
-palette tone. The reference must name the placement's parcel. A missing part leaves its saved
-finish dormant. When the part returns, the finish applies again. A remove-and-place type swap
-starts with the new record's finishes. Undo restores those of the previous record.
+A finish carries a world-scoped house-part reference, a material family and an optional tone.
+The reference must name the placement's parcel. A missing part leaves its saved finish dormant.
+A remove-and-place swap starts with the new record's finishes. Undo restores the previous record.
 
-The placement cache attaches to one document. Changes in structural inputs resolve occupancy
-and rebuild neighbors whose party-wall exposure changes. A finish-only edit reuses the house
-and its exposure and restyles its projected surfaces. Scene applies the family face and any
-grain allowed at the current detail to the addressed part and its existing cladding. It keeps
-the drawable shapes and authored geometry, including pattern meshes and strokes.
-
-The exchange example reopens one `sandbox/4` save in separate plan and spatial readers. It
-passes rail and ground survey records alongside the save and resolves parcel, house, grove,
-lane, bridge, storey and part refs against the shared world. The rail record encodes the straight
-line's infinite radius as `unbounded`.
+The placement cache attaches to one document. Structural edits recompute the affected block's
+neighbor faces. Finish-only edits reuse occupancy and restyle the addressed drawing. Scene
+draws houses through `projectHouseBuild` and applies finishes to their projected parts.
+The exchange example reopens a `sandbox/5` save and resolves a storey and a body reference.
 
 ## House connections
 
 `placeHouseConnection` joins the active house's entrance to the ground lane node for its
 permanent frontage portal. The approach uses the registry walkway width. Its full horizontal
-footprint must clear every built fine cell in the intersected parcels. A boundary touch is
+footprint must clear the ground-level bodies in the intersected parcels. A boundary touch is
 allowed. An intersection exceeding the square of the parcel plan's linear tolerance returns
 `landing-overlap` before the document changes.
 

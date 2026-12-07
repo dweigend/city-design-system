@@ -27,7 +27,7 @@ a snapshot where a host has returned reevaluates the original record.
 
 ## Save format
 
-`sandbox/4` stores `world`, the ordered `strokes`, and the history cursor `position`. An optional
+`sandbox/5` stores `world`, the ordered `strokes`, and the history cursor `position`. An optional
 `stock` list stores baseline place records, with their original parameters and seeds, outside the
 stroke history. Every place record uses a versioned host reference. Each history stroke stores
 its edits in application order.
@@ -38,12 +38,13 @@ values keyed by `Ref<'house-part'>`. Replacement retains either set when omitted
 when given `null` or an empty collection. An atomic remove-and-place stroke starts with the new
 placement's own overrides. Undo restores the original placement and overrides.
 
-Restore accepts `sandbox/3` and `sandbox/4` logs from the same world with a compatible registry
-revision. A caller may supply one earlier world ID for the same plan. Restore then updates
-placement IDs and scoped references to the current world ID during replay. A saved plan scope
-must match the target snapshot. Restore keeps the cursor, redo tail and unavailable records.
-Resaving writes `sandbox/4`. `UnsupportedSandboxVersionError` identifies `sandbox/1` and
-`sandbox/2` saves. Version 2 encoded revisions into slot IDs and used different movement addresses.
+Restore upgrades `sandbox/3` and `sandbox/4` logs from a compatible world and asset registry.
+Version 3 has no stock or house overrides. Before replay, the upgrade applies the registry's
+ID conversion to stock and every stroke in order. A caller can supply one earlier world ID for
+the same plan. In that case the upgrade also updates placement IDs and scoped references.
+A saved plan scope must match the target snapshot. Restore keeps the cursor, redo tail and
+unavailable records. Resaving writes `sandbox/5`. `UnsupportedSandboxVersionError` identifies
+`sandbox/1` and `sandbox/2` saves.
 
 Restore checks the configured UTF-8 byte limit before JSON parsing and the combined stock and
 history edit limit before replay. Edits past the cursor count toward the limit. A save that exceeds

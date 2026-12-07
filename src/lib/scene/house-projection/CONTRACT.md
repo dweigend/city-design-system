@@ -10,3 +10,5 @@ Near includes every layer, mid retains openings and rims, and far omits those sm
 
 Legacy `projectHouse(object, displayLevel)`, `projectCladHouse` and the stock silhouette
 entry point retain their existing drawing and placement contracts.
+
+Sandbox callers can request a matte body-only drawing or budgeted cladding for native exterior faces.

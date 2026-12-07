@@ -1,11 +1,11 @@
 import type { AssetEntry } from '../../core/asset-registry';
 import { buildPorthole } from '../../domain/house-dress';
-import type { CityAssetHost } from './hosts';
+import type { AssetHost } from '../../core/asset-registry';
 
 export const portholeAssetId = 'porthole';
 export const domeApexMountTag = 'dome-apex';
 
-export const portholeAsset: AssetEntry<CityAssetHost> = {
+export const portholeAsset: AssetEntry<Extract<AssetHost, { kind: 'ground' }>> = {
 	id: portholeAssetId,
 	kind: 'house-dress',
 	tags: ['roof', 'glazing', domeApexMountTag],

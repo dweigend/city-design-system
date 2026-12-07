@@ -3,7 +3,7 @@ import { createBuildQueue, createStrokeState, selectHouseDetail } from './index'
 /** Paints across three parcels, queues one build per parcel and picks the detail of the first. */
 export function example() {
 	const stroke = createStrokeState<{ id: string }>();
-	const tool = 'house/court-neutral';
+	const tool = 'house/courtyard-neutral';
 	const effects = [
 		...stroke.read({ type: 'down', pointer: 1, hits: [{ id: 'a' }], tool }),
 		...stroke.read({ type: 'move', pointer: 1, hits: [{ id: 'a' }, { id: 'b' }], tool }),

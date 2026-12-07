@@ -1,47 +1,39 @@
 import { defaults } from '../../config/sandbox-brush';
-import type { Vec2, Vec3 } from '../../lib/core/geometry';
+import { distance, measurePolygon, type Vec2, type Vec3 } from '../../lib/core/geometry';
 import type { CellSpace } from '../../lib/domain/cell-space';
 import type { Parcel } from '../../lib/domain/parcels';
 import { readCityColumns } from '../../lib/domain/city-volume';
 import {
 	SandboxDataError,
 	type createSandboxDocument,
-	type FinishOverride,
 	type SandboxPlacement
 } from '../../lib/domain/sandbox-document';
-import {
-	readHouseFeatures,
-	type HouseFeatures,
-	type HouseStyleName
-} from '../../lib/domain/house-court';
-import type { HouseCell, HouseStorey } from '../../lib/domain/massing';
 import { blockTriangleBudget } from '../../lib/scene/house-projection';
 import type { SurfaceLevel } from '../../lib/domain/material';
 import { projectSketch } from '../../lib/scene/sketch';
 import { createBuildQueue, readPreviewHeight } from '../../lib/scene/sandbox-interaction';
 import { createSandboxProjection } from '../../lib/scene/sandbox-projection';
 import type { Drawable, ModelTone } from '../../lib/scene/surface';
+import type { StyleId } from '../../lib/world/house';
 import { groveLawnLiftM } from '../../lib/world/asset-registry';
 import {
 	citySiteParams,
 	createCitySite,
+	createParcelSpace,
 	readCityDistricts,
 	readCityGrid,
 	type CityGrid,
 	type CitySite
 } from '../../lib/world/city-site';
 import {
-	createParcelSpace,
-	createTownHouseStudy,
-	townHouseRecipe,
-	type PlacedParcelHouse
-} from '../../lib/world/house-site';
-import {
 	createDimensionedSandboxWorld,
 	createPlacementCache,
 	createSandboxWorld,
 	readDispatchedSandbox,
 	readSandboxPlanSave,
+	readStoreyProgram,
+	townHouseRecipe,
+	type PlacedSandboxHouse,
 	UnavailableHostError
 } from '../../lib/world/sandbox-world';
 
@@ -50,7 +42,7 @@ const styleTones = {
 	memphis: 'pink',
 	archigram: 'grey',
 	organic: 'cork'
-} as const satisfies Record<HouseStyleName, ModelTone>;
+} as const satisfies Record<StyleId, ModelTone>;
 
 const brushParams = {
 	width: defaults.sandboxBrushWidthM,
@@ -66,17 +58,14 @@ export type Detail = Readonly<{ level: SurfaceLevel; budget: number }>;
 export type PlacementRequest = Readonly<{
 	placement: SandboxPlacement;
 	parcel?: Parcel;
-	salience?: Readonly<{ block: string; features: HouseFeatures }>;
+	salience?: Readonly<{ block: string; features: PlacedSandboxHouse['features'] }>;
 	reason?: string;
-	house?: PlacedParcelHouse;
-	program?: readonly Pick<HouseStorey, 'storey' | 'phase' | 'use'>[];
+	house?: PlacedSandboxHouse;
+	program?: ReturnType<typeof readStoreyProgram>;
 	build?: (detail: Detail) => readonly Drawable[];
 }>;
 
-type ProjectPlacement = (
-	detail: Detail,
-	finishes?: readonly FinishOverride[]
-) => readonly Drawable[];
+type ProjectPlacement = (detail: Detail, placement: SandboxPlacement) => readonly Drawable[];
 type TownRequest = PlacementRequest & Readonly<{ project?: ProjectPlacement }>;
 
 function withPlacement(request: TownRequest, placement: SandboxPlacement): TownRequest {
@@ -84,22 +73,48 @@ function withPlacement(request: TownRequest, placement: SandboxPlacement): TownR
 	return {
 		...request,
 		placement,
-		...(project ? { build: (detail: Detail) => project(detail, placement.finishOverrides) } : {})
+		...(project ? { build: (detail: Detail) => project(detail, placement) } : {})
 	};
 }
 
 /** Uses the Architecture Town fixture as the opening subject of the editable city. */
 export function createTownSandbox() {
-	const { site, layout, columns, blocks } = createTownHouseStudy();
+	const site = createCitySite();
+	const layout = readCityGrid(site, citySiteParams.citySize.default);
 	const world = createSandboxWorld(
 		site,
 		layout,
-		columns,
+		readColumns(site, layout, layout.seed),
 		undefined,
 		undefined,
 		townHouseRecipe(site.recipe)
 	);
-	return townSandbox(site, layout, world, blocks.block.outline);
+	const landing = layout.grid.vertices.find(
+		({ id }) => id === layout.selectedCrossings[0]?.heads[0].nodeId
+	);
+	const target: Vec2 = landing ? [landing.position[0], landing.position[1]] : site.origin;
+	const privateBlocks = new Set(
+		world.holdings.parcels.filter(({ publicUse }) => !publicUse).map(({ blockId }) => blockId)
+	);
+	const perimeter = world.holdings.blocks.filter(
+		({ id, plannedKind }) => plannedKind === 'block' && privateBlocks.has(id)
+	);
+	const block = perimeter
+		.filter(
+			(candidate) =>
+				candidate.courtFit === 'fit' &&
+				perimeter.some(
+					(peer) =>
+						peer !== candidate && peer.laneIds.some((lane) => candidate.laneIds.includes(lane))
+				)
+		)
+		.map((block) => ({
+			block,
+			distance: distance(measurePolygon(block.outline).centroid ?? target, target)
+		}))
+		.sort((a, b) => a.distance - b.distance)[0]?.block;
+	if (!block) throw new SandboxDataError('The town has no perimeter block with a public court');
+	return townSandbox(site, layout, world, block.outline);
 }
 
 /** Rebuilds the generator named in a saved world before replacing the open projection. */
@@ -229,7 +244,7 @@ function townSandbox(
 	const parcels = new Map(world.holdings.parcels.map((parcel) => [parcel.id, parcel]));
 	const isHouse = (id: string) => kinds.get(id) === 'house';
 	const toneOf = (id: string) =>
-		isHouse(id) ? styleTones[id.replace('house/court-', '') as HouseStyleName] : 'lawn';
+		isHouse(id) ? styleTones[id.replace('house/courtyard-', '') as StyleId] : 'lawn';
 	const readBrushParams = (id: string) => (isHouse(id) ? brushParams : {});
 	const previewBody = (parcel: Parcel, id: string, assetId: string, height: number) =>
 		projection.projectBody(parcel, isHouse(assetId) ? height : groveLawnLiftM, id, toneOf(assetId));
@@ -275,7 +290,7 @@ function townSandbox(
 					const { assetId } = placement;
 					const drawables =
 						house?.status === 'placed'
-							? projection.projectParcelHouse(house, [], assetId, {
+							? projection.projectParcelHouse(house, placement, {
 									level: 'plain',
 									budget: blockTriangleBudget,
 									tone: toneOf(assetId)
@@ -339,7 +354,8 @@ function townSandbox(
 						placement.host.kind === 'parcel' ? parcels.get(placement.host.id) : undefined;
 					const where = parcel && { parcel };
 					if (house?.status === 'unbuildable') return { placement, ...where, reason: house.reason };
-					if (house)
+					if (house) {
+						let dressed: PlacedSandboxHouse | undefined;
 						return withPlacement(
 							{
 								placement,
@@ -347,20 +363,24 @@ function townSandbox(
 								...where,
 								salience: {
 									block: house.parcel.blockId,
-									features: readHouseFeatures(house.space, house.house)
+									features: house.features
 								},
-								program: readStoreyProgram(house.house.cells),
-								project: (detail, finishes) =>
-									projection.projectParcelHouse(
-										house,
-										adjoining,
-										placement.id,
-										{ ...detail, tone },
-										finishes
-									)
+								program: readStoreyProgram(house),
+								project: (detail, placement) => {
+									if (!dressed && detail.level !== 'plain' && adjoining.length) {
+										const peerHouse = world.resolveHouse(placement, adjoining);
+										dressed = peerHouse?.status === 'placed' ? peerHouse : house;
+									}
+									return projection.projectParcelHouse(
+										detail.level === 'plain' ? house : (dressed ?? house),
+										placement,
+										{ ...detail, tone }
+									);
+								}
 							},
 							placement
 						);
+					}
 					const object = world.build(placement);
 					return {
 						placement,
@@ -373,14 +393,6 @@ function townSandbox(
 				withPlacement
 			)
 	};
-}
-
-function readStoreyProgram(cells: readonly HouseCell[]) {
-	const rows = new Map<string, NonNullable<PlacementRequest['program']>[number]>();
-	for (const cell of cells)
-		for (const { storey, phase, use } of cell.program ?? [])
-			rows.set(JSON.stringify([storey, phase, use]), { storey, phase, use });
-	return [...rows.values()].sort((a, b) => a.storey - b.storey);
 }
 
 /** Keeps the build queue aligned with current requests, cancelling any slot that is no longer buildable. */

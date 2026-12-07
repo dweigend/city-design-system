@@ -7,7 +7,7 @@ import {
 	type Family,
 	type FamilySlot
 } from '../../domain/material';
-import type { CityAssetHost } from './hosts';
+import type { AssetHost } from '../../core/asset-registry';
 
 /** The family and role of every generated material specimen slot. */
 export type SpecimenMaterials = Readonly<
@@ -15,7 +15,9 @@ export type SpecimenMaterials = Readonly<
 >;
 
 // Exact arithmetic: the sample patch faces up, with its across axis along world X.
-function samplePlate(family: Family): AssetEntry<CityAssetHost, SpecimenMaterials> {
+function samplePlate(
+	family: Family
+): AssetEntry<Extract<AssetHost, { kind: 'ground' }>, SpecimenMaterials> {
 	const id = `surface/${family}`;
 	return {
 		id,

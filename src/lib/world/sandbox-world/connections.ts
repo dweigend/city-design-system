@@ -1,4 +1,4 @@
-import { distance, measurePolygon, type Vec2 } from '../../core/geometry';
+import { distance, measurePolygon, type Vec2, type Vec3 } from '../../core/geometry';
 import type { createPolygonIndex } from '../../core/polygon-index';
 import {
 	createMovementNetwork,
@@ -7,7 +7,8 @@ import {
 } from '../../domain/movement-network';
 import type { Parcel } from '../../domain/parcels';
 import type { createSandboxDocument, SandboxPlacement } from '../../domain/sandbox-document';
-import { createParcelHouseObject, type ParcelHouseResult } from '../house-site';
+import { readEditedHouseBuild } from './columns';
+import type { PlacedSandboxHouse, SandboxHouseResult } from './house';
 import type { readCityMovement } from '../city-movement';
 
 type Document = ReturnType<typeof createSandboxDocument>;
@@ -79,11 +80,35 @@ function createLanding(a: Vec2, b: Vec2, widthM: number, toleranceM: number) {
 	return { outline, overlaps };
 }
 
+function readEntrance(house: PlacedSandboxHouse, placement: SandboxPlacement, [x, y]: Vec3) {
+	let entrance: Vec3 | undefined;
+	let best = Infinity;
+	for (const { footprintM, bounds } of readEditedHouseBuild(house, placement.cellOverrides).geometry
+		.bodies) {
+		if (bounds.min[2] > house.space.baseZ) continue;
+		for (const [i, [a, b]] of footprintM.entries()) {
+			const [c, d] = footprintM[(i + 1) % footprintM.length];
+			const dx = c - a;
+			const dy = d - b;
+			const lengthSquared = dx * dx + dy * dy;
+			if (!lengthSquared) continue;
+			const t = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / lengthSquared));
+			const point: Vec2 = [a + dx * t, b + dy * t];
+			const gap = distance([x, y], point);
+			if (gap < best) {
+				best = gap;
+				entrance = [...point, bounds.min[2]];
+			}
+		}
+	}
+	return entrance;
+}
+
 export function createHouseConnections(
 	movement: Movement,
 	parcelsById: ReadonlyMap<string, Parcel>,
 	polygons: ReturnType<typeof createPolygonIndex<Parcel>>,
-	resolveHouse: (placement: SandboxPlacement) => ParcelHouseResult | undefined,
+	resolveHouse: (placement: SandboxPlacement) => SandboxHouseResult | undefined,
 	toleranceM: number
 ) {
 	const landingNodes = new Map<string, MovementNode | undefined>();
@@ -99,38 +124,31 @@ export function createHouseConnections(
 	function readApproach(document: Document, parcelId: string, widthM: number) {
 		const placement = document.readPlacement({ kind: 'parcel', id: parcelId });
 		const house = placement && resolveHouse(placement);
-		if (house?.status !== 'placed') return { status: 'no-house' } as const;
+		if (!placement || house?.status !== 'placed') return { status: 'no-house' } as const;
 		const planned = house.portal.approach;
 		const portalNode = movement.portalNodeIds.get(house.portal.id);
 		const to =
 			planned && portalNode ? movement.network.readNode(portalNode) : readLandingNode(parcelId);
-		const entrance = createParcelHouseObject(house, 'block').anchors.find(
-			({ name }) => name === 'entrance'
-		);
-		if (!entrance || !to) return { status: 'no-path' } as const;
-		const [x, y] = entrance.position;
-		if (planned && distance([x, y], planned.door) > toleranceM)
-			return { status: 'no-path' } as const;
+		if (!to) return { status: 'no-path' } as const;
+		const entrance = readEntrance(house, placement, to.position);
+		if (!entrance) return { status: 'no-path' } as const;
+		const [x, y] = entrance;
 		const [u, v] = to.position;
 		const landing = createLanding([x, y], [u, v], widthM, toleranceM);
 		if (!landing) return { status: 'no-path' } as const;
 		const blocked = polygons.someCandidate(landing.outline, ({ id }) => {
-			const peer = document.readPlacement({ kind: 'parcel', id });
+			const peer = id === parcelId ? placement : document.readPlacement({ kind: 'parcel', id });
 			const occupied = id === parcelId ? house : peer && resolveHouse(peer);
-			if (occupied?.status !== 'placed') return false;
-			const occupiedIds = new Set(
-				occupied.house.cells.flatMap(({ id, fromStorey, toStorey }) =>
-					toStorey > fromStorey ? [id] : []
-				)
-			);
-			return occupied.space.cells.some(
-				({ id, quad }) => occupiedIds.has(id) && landing.overlaps(quad)
+			if (!peer || occupied?.status !== 'placed') return false;
+			return readEditedHouseBuild(occupied, peer.cellOverrides).geometry.bodies.some(
+				({ bounds, footprintM }) =>
+					bounds.min[2] <= occupied.space.baseZ && landing.overlaps(footprintM)
 			);
 		});
 		if (blocked) return { status: 'landing-overlap' } as const;
 		const from: MovementNode = {
 			id: 'house-entrance/' + parcelId,
-			position: entrance.position,
+			position: entrance,
 			level: 'ground'
 		};
 		const link: MovementLink<'walkway'> = {

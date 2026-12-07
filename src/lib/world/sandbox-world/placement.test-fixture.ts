@@ -7,7 +7,7 @@ export function placeableHouse() {
 	for (const { id, publicUse } of parcels) {
 		if (publicUse) continue;
 		const host = { kind: 'parcel', id } as const;
-		const edit = world.place('house/court-neutral', host);
+		const edit = world.place('house/courtyard-neutral', host);
 		document.apply([edit]);
 		const record = required(document.readPlacement(host), 'initial placement');
 		const placed = world.resolveHouse(record);

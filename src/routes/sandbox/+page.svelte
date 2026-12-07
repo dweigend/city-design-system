@@ -64,10 +64,10 @@
 	type Tally = { placed: number; removed: number; reseeded: number; occupied: number; off: number };
 
 	const styleNames: Readonly<Record<string, string>> = {
-		'house/court-neutral': 'Neutral',
-		'house/court-memphis': 'Memphis',
-		'house/court-archigram': 'Archigram',
-		'house/court-organic': 'Organic',
+		'house/courtyard-neutral': 'Neutral',
+		'house/courtyard-memphis': 'Memphis',
+		'house/courtyard-archigram': 'Archigram',
+		'house/courtyard-organic': 'Organic',
 		'park/grove': 'Grove'
 	};
 	const reasons: Readonly<Record<string, string>> = {
@@ -124,7 +124,7 @@
 	let functionsVisible = $state(false);
 	let transparent = $state(false);
 	let tool = $state<Tool>('paint');
-	let style = $state('house/court-neutral');
+	let style = $state('house/courtyard-neutral');
 	let status = $state('');
 	let loading = $state(false);
 	let spacePanning = $state(false);
@@ -242,7 +242,7 @@
 		let target: { space: CellSpace; cell: FineCell } | undefined;
 		for (const { house } of requests.values()) {
 			if (!house) continue;
-			const hit = readOccupiedCell(house.space, house.house.cells, ray, distance);
+			const hit = readOccupiedCell(house.space, house.cells, ray, distance);
 			if (!hit) continue;
 			target = { space: house.space, cell: hit.cell };
 			distance = hit.distance;

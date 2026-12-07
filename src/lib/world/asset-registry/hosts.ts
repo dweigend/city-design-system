@@ -9,7 +9,7 @@ import type {
 } from '../../domain/cell-space';
 import type { CityLattice, LatticeVariant } from '../../domain/city-volume';
 import type { Parcel as PlanParcel } from '../../domain/parcels';
-import type { ParcelHouseSite } from '../house-site';
+import type { ParcelSpaceSite } from '../city-site';
 import type { AccessEdge } from '../../domain/movement-network';
 import type { GroveRootSite } from './grove-roots';
 import type { MemberGraph, SupportedFrame } from '../../domain/structure';
@@ -37,7 +37,7 @@ export type CityAssetHost =
 	| Exclude<Base, { kind: 'plan-edge' | 'graph-edge' | 'lattice-bay' | 'frame' | 'parcel' }>
 	| Edge
 	| (ParcelHost & RootedParcel)
-	| (Readonly<{ kind: 'parcel'; parcel: PlanParcel; site: ParcelHouseSite }> & RootedParcel)
+	| (Readonly<{ kind: 'parcel'; parcel: PlanParcel; site: ParcelSpaceSite }> & RootedParcel)
 	| (Readonly<{
 			kind: 'parcel';
 			parcel: Pick<PlanParcel, 'id' | 'outline'>;

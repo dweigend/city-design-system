@@ -5,10 +5,7 @@ import { resolveParams } from '../../core/params';
 import { readWorldReference, type ReferenceResolution } from '../../core/ref';
 import { createPolygonIndex } from '../../core/polygon-index';
 import type { CityColumn } from '../../domain/city-volume';
-import type { CellStorey, FineCell } from '../../domain/cell-space';
-import { readHousePartRefs, type HousePartRef } from '../../domain/house-court';
 import { createWalkwayObject } from '../../domain/movement-network';
-import type { HouseStorey } from '../../domain/massing';
 import type { ParcelPlan } from '../../domain/parcels';
 import { planEdges, type PlanEdge } from '../../domain/terrain-grid';
 import {
@@ -24,7 +21,8 @@ import {
 import {
 	buildAsset,
 	listAssets,
-	placeParcelHouseAsset,
+	createRegisteredHouseObject,
+	upgradeHouseAssetId,
 	readAsset,
 	validateAssetHost,
 	type CityAssetHost,
@@ -37,14 +35,13 @@ import {
 	readCityParcels,
 	riverCityRecipe,
 	type CityGrid,
-	type CitySite
+	type CitySite,
+	type ParcelSpaceSite
 } from '../city-site';
-import {
-	createParcelHouseObject,
-	createTownParcelSites,
-	readParcelHouseWalls,
-	type ParcelHouseRecipe
-} from '../house-site';
+import type { SandboxHouseRecipe } from './recipe';
+import { readEditedHouseBuild } from './columns';
+import type { HouseNeighborFace } from '../house';
+import { readHousePart, readSandboxStorey, resolveSandboxHouse } from './house';
 import { readSandboxIdentity } from './identity';
 import { readSandboxPlanSave } from './dispatch';
 import {
@@ -63,8 +60,27 @@ export {
 /** Address generator revisions supported by the sandbox save dispatcher. */
 export type { CityPlanRevision } from './dispatch';
 
+export {
+	/** Occupied interval at a fine-cell address. */
+	type OccupiedCell,
+	/** A sandbox house and its addressed city cell space. */
+	type PlacedSandboxHouse,
+	/** A built sandbox house or its garden reason. */
+	type SandboxHouseResult,
+	/** Reads the occupied Town uses sorted by storey. */
+	readStoreyProgram
+} from './house';
+export {
+	/** Selects sizing, subdivision and semantic uses of a sandbox house. */
+	type SandboxHouseRecipe,
+	/** The default Town's mixed storey schedule and use program. */
+	townHouseRecipe
+} from './recipe';
+
 /** Maintains active objects by placement ID. */
 export { createPlacementCache } from './cache';
+/** Applies a placement's fine-cell overrides to its native display geometry. */
+export { readEditedHouseBuild } from './columns';
 /** A well-formed address cannot host a placement in the current snapshot. */
 export { UnavailableHostError };
 
@@ -76,8 +92,8 @@ type CityReferenceValue =
 	| PlanEdge
 	| CityGrid['plan']['cells' | 'vertices'][number]
 	| ReturnType<typeof readCityMovement>['network']['nodes' | 'edges'][number]
-	| (CellStorey & { quad: FineCell['quad']; program?: HouseStorey })
-	| HousePartRef;
+	| NonNullable<ReturnType<typeof readSandboxStorey>>
+	| NonNullable<ReturnType<typeof readHousePart>>;
 
 function referenceOwner(key: string): string | undefined {
 	try {
@@ -126,7 +142,7 @@ export function createSandboxWorld(
 	columns: ReadonlyMap<string, CityColumn>,
 	customTerrainRevision?: string,
 	customTerrainId?: string,
-	houseRecipe?: ParcelHouseRecipe,
+	houseRecipe?: SandboxHouseRecipe,
 	overrides?: SandboxWorldOverrides
 ) {
 	const cityVertical = site.recipe ?? riverCityRecipe;
@@ -156,13 +172,27 @@ export function createSandboxWorld(
 		: baseHoldings;
 	const allowGroundHosts = overrides?.allowGroundHosts ?? false;
 	const polygons = createPolygonIndex(holdings.parcels, holdings.linearToleranceM);
-	const readParcelSite = createTownParcelSites(
-		holdings,
-		columnSnapshot,
-		layout.datumZ,
-		([x, y]) => site.sampleGround(x, y).height,
-		recipe
-	);
+	const holdingsById = byId(holdings.parcels);
+	const blocks = byId(holdings.blocks);
+	const portals = byId(holdings.portals);
+	const groundAt: NonNullable<ParcelSpaceSite['groundAt']> = ([x, y]) =>
+		site.sampleGround(x, y).height;
+	function readParcelSite(id: string): ParcelSpaceSite | undefined {
+		const parcel = holdingsById.get(id);
+		if (!parcel || parcel.publicUse) return undefined;
+		const block = blocks.get(parcel.blockId);
+		const portal = portals.get(parcel.portalId);
+		if (!block || !portal) return undefined;
+		return {
+			parcel,
+			block,
+			portal,
+			columns: columnSnapshot,
+			datumZ: layout.datumZ,
+			groundAt,
+			recipe
+		};
+	}
 	const movement = readCityMovement(
 		site,
 		layout,
@@ -187,7 +217,10 @@ export function createSandboxWorld(
 		customTerrainId
 	);
 	const createDocument = (stock?: readonly StockEdit[]) =>
-		createSandboxDocument(identity, prepare, { stock, validate: validateOverrides });
+		createSandboxDocument(identity, prepare, {
+			stock: stock?.map((edit) => ({ ...edit, assetId: upgradeHouseAssetId(edit.assetId) })),
+			validate: validateOverrides
+		});
 
 	const hosts = new Map<TopologyHostKind, (id: string) => CityAssetHost | undefined>([
 		[
@@ -228,6 +261,8 @@ export function createSandboxWorld(
 
 	function prepare(assetId: string, host: HostAddress, params: Placement['params']) {
 		const definition = readAsset(assetId);
+		if (definition.id !== assetId)
+			throw new SandboxDataError('Expected the current asset ID: ' + definition.id);
 		const parameters = resolveParams(definition.params, params);
 		const parcelId = host.kind === 'graph-edge' ? readConnectionParcel(host.id) : undefined;
 		if (parcelId !== undefined) {
@@ -275,17 +310,25 @@ export function createSandboxWorld(
 		}
 	}
 
-	function resolveHouse(placement: SandboxPlacement) {
+	const houseCache = new WeakMap<SandboxPlacement, ReturnType<typeof resolveSandboxHouse>>();
+
+	function resolveHouse(placement: SandboxPlacement, neighbors?: readonly HouseNeighborFace[]) {
 		validatePlacement(placement);
-		const { assetId, host, params, seed, cellOverrides } = placement;
+		const { assetId, host } = placement;
 		if (host.kind !== 'parcel' || readAsset(assetId).kind !== 'house') return undefined;
 		const site = readParcelSite(host.id);
 		if (!site) throw new UnavailableHostError('Unavailable house parcel: ' + host.id);
-		return placeParcelHouseAsset(assetId, site, {
-			...prepare(assetId, host, params),
-			seed,
-			cellOverrides
-		});
+		const cached = !neighbors?.length && houseCache.get(placement);
+		if (cached) return cached;
+		const house = resolveSandboxHouse(
+			placement,
+			site,
+			recipe,
+			holdings.linearToleranceM,
+			neighbors
+		);
+		if (!neighbors?.length) houseCache.set(placement, house);
+		return house;
 	}
 
 	function resolveAvailableHouse(placement: SandboxPlacement) {
@@ -322,30 +365,16 @@ export function createSandboxWorld(
 		if (!placement) return undefined;
 		const placed = resolveAvailableHouse(placement);
 		if (placed?.status !== 'placed') return undefined;
-		if (kind === 'storey') {
-			const storey = placed.space.storeys.find((row) => row.key === key);
-			if (!storey) return undefined;
-			const quad = placed.space.cells.find(({ id }) => id === storey.cellId)?.quad;
-			if (!quad) return undefined;
-			const program = placed.house.cells
-				.find(({ id }) => id === storey.cellId)
-				?.program?.find((row) => row.key === key);
-			return { ...storey, quad, ...(program ? { program } : {}) };
-		}
-		const walls = document.readPlacements().flatMap((peer) => {
-			if (
-				peer.id === placement.id ||
-				peer.host.kind !== 'parcel' ||
-				holdingsById.get(peer.host.id)?.blockId !== placed.parcel.blockId
-			)
-				return [];
-			const other = resolveAvailableHouse(peer);
-			return other?.status === 'placed' ? readParcelHouseWalls(other) : [];
-		});
-		return readHousePartRefs(placed.house, identity.id, walls).find(({ ref }) => ref.key === key);
+		return kind === 'storey'
+			? readSandboxStorey(placed, key)
+			: readHousePart(
+					placed.id,
+					readEditedHouseBuild(placed, placement.cellOverrides),
+					identity.id,
+					key
+				);
 	}
 
-	const holdingsById = byId(holdings.parcels);
 	const connections = createHouseConnections(
 		movement,
 		holdingsById,
@@ -463,9 +492,9 @@ export function createSandboxWorld(
 			return {
 				...overrides,
 				kind: 'place',
-				assetId,
+				assetId: upgradeHouseAssetId(assetId),
 				host,
-				params: prepare(assetId, host, params)
+				params: prepare(upgradeHouseAssetId(assetId), host, params)
 			} as const;
 		},
 		/** Resolves a city house's occupancy before contextual object building. Graph-edge assets
@@ -475,12 +504,14 @@ export function createSandboxWorld(
 		build(placement: SandboxPlacement) {
 			validatePlacement(placement);
 			const { assetId, host, params, seed } = placement;
-			if (placement.cellOverrides) {
-				const result = resolveHouse(placement);
-				if (result?.status !== 'placed')
-					throw new SandboxDataError('Cannot build overridden house');
-				return createParcelHouseObject(result, 'full');
-			}
+			const house = resolveHouse(placement);
+			if (house?.status === 'unbuildable')
+				throw new RangeError('Unbuildable parcel: ' + house.reason);
+			if (house)
+				return createRegisteredHouseObject(
+					house.id,
+					readEditedHouseBuild(house, placement.cellOverrides)
+				);
 			return buildAsset(assetId, resolveHost(host), params, seed);
 		},
 		/** Restores a same-plan document, retaining unavailable hosts as orphans. The sandbox can
@@ -498,13 +529,10 @@ export function createSandboxWorld(
 				json,
 				identity,
 				prepare,
-				[
-					// Registry additions preserve the existing asset builders and parameter schemas.
-					'city-assets/2',
-					'city-assets/3'
-				],
+				['city-assets/2', 'city-assets/3', 'city-assets/4'],
 				validateOverrides,
-				allowUnprogrammedHouses ? unprogrammedWorldId : undefined
+				allowUnprogrammedHouses ? unprogrammedWorldId : undefined,
+				upgradeHouseAssetId
 			);
 		}
 	});
@@ -520,7 +548,7 @@ export function createDimensionedSandboxWorld(
 		complexity?: number;
 		terrainRevision?: string;
 		terrainId?: string;
-		houseRecipe?: ParcelHouseRecipe;
+		houseRecipe?: SandboxHouseRecipe;
 	}> = {}
 ) {
 	const { height, complexity, terrainRevision, terrainId, houseRecipe } = options;

@@ -4,7 +4,7 @@ import type { FinishOverride } from '../../domain/sandbox-document';
 import { readModelSurface, type Drawable } from '../surface';
 
 function readAddressedPartId(drawableId: string, prefix: string): string | undefined {
-	if (!drawableId.startsWith(prefix)) return drawableId;
+	if (!drawableId.startsWith(prefix)) return drawableId.split('/cladding/')[0];
 	try {
 		const parsed: unknown = JSON.parse(
 			decodeURIComponent(drawableId.slice(prefix.length).split('/')[0])

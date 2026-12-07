@@ -4,7 +4,7 @@ import { size, type Vec3 } from '../../core/geometry';
 import { bounds, move, type Part, type PlaceableObject } from '../../core/object';
 import { defineParams } from '../../core/params';
 import { Random } from '../../core/random';
-import type { CityAssetHost } from './hosts';
+import type { AssetHost } from '../../core/asset-registry';
 import type { SpecimenMaterials } from './plates';
 
 const [minScale, maxScale, scale, scaleStep] = defaults.sculptureScaleBand;
@@ -117,7 +117,7 @@ function sculpture(
 	id: string,
 	layout: Layout,
 	materials: SpecimenMaterials
-): AssetEntry<CityAssetHost, SpecimenMaterials> {
+): AssetEntry<Extract<AssetHost, { kind: 'ground' }>, SpecimenMaterials> {
 	for (const material of Object.values(materials)) Object.freeze(material);
 	return {
 		id,

@@ -64,8 +64,9 @@ type ResolveParams = (
 	params: Placement['params']
 ) => Placement['params'];
 type ValidatePlacement = (placement: SandboxPlacement, checkCells: boolean) => void;
-const format = 'sandbox/4';
-const compatibleFormat = 'sandbox/3';
+const format = 'sandbox/5';
+const stockFormat = 'sandbox/4';
+const firstScopedFormat = 'sandbox/3';
 const noChanges: readonly PlacementChange[] = Object.freeze([]);
 
 /** Maximum UTF-8 byte size accepted when serializing or restoring a sandbox save. */
@@ -390,10 +391,10 @@ export function readSandboxSave(json: string) {
 			'Sandbox/2 uses incompatible placement and movement addresses'
 		);
 	if (
-		(version !== format && version !== compatibleFormat) ||
+		(version !== format && version !== stockFormat && version !== firstScopedFormat) ||
 		!Array.isArray(strokes) ||
 		!Array.isArray(stock) ||
-		(version === compatibleFormat && stock.length > 0) ||
+		(version === firstScopedFormat && stock.length > 0) ||
 		!Number.isSafeInteger(position) ||
 		typeof position !== 'number' ||
 		position < 0 ||
@@ -409,36 +410,66 @@ export function readSandboxSave(json: string) {
 	}
 	if (editCount > defaults.maxRestoreEdits)
 		throw new SandboxDataError('Sandbox save exceeds the restore edit limit');
-	return Object.freeze({ version, world: worldIdentity(world), strokes, position, stock });
+	return Object.freeze({
+		version,
+		world: worldIdentity(world),
+		strokes: strokes as unknown[][],
+		position,
+		stock: stock as unknown[]
+	});
 }
 
-/** Restores a versioned document by replaying every stroke, then moving to the saved position.
- * Rejects malformed data, invalid strokes, a different world or an incompatible registry.
- * The caller may list compatible registry revisions and one earlier ID for the same plan.
- * When that earlier ID matches the save, replay uses the current world ID for its addresses.
- * An unavailable host becomes an orphan that stays in history and is omitted from projection. */
+type Save = ReturnType<typeof readSandboxSave>;
+type UpgradeAsset = (assetId: string) => string;
+
+function upgradeSave(save: Save, world: WorldIdentity, upgradeAsset: UpgradeAsset | undefined) {
+	// Version 3 had scoped hosts and a cursor, but no baseline or overrides.
+	const readsOverrides = save.version !== firstScopedFormat;
+	const readEdit = (input: unknown) => {
+		const operation = replayEdit(input, save.world, readsOverrides, world.id);
+		if (operation.kind !== 'place' || !upgradeAsset) return savedEdit(operation, world);
+		return savedEdit({ ...operation, assetId: upgradeAsset(operation.assetId) }, world);
+	};
+	return {
+		version: format,
+		world,
+		position: save.position,
+		stock: save.stock.map(readEdit),
+		strokes: save.strokes.map((stroke: unknown[]) => stroke.map(readEdit))
+	};
+}
+
+/** Restores a versioned document by replaying the full history and returning to the saved cursor.
+ * Compatible legacy saves first upgrade stock and every stroke together. The caller supplies
+ * compatible registry revisions, an optional old world ID and an optional asset ID conversion.
+ * Unavailable hosts stay in history as orphans. */
 export function restoreSandboxDocument(
 	json: string,
 	expectedWorld?: WorldIdentity,
 	resolveParams?: ResolveParams,
 	compatibleRegistryRevisions: readonly string[] = [],
 	validate?: ValidatePlacement,
-	compatibleWorldId?: string
+	compatibleWorldId?: string,
+	upgradeAsset?: UpgradeAsset
 ) {
-	const { version, world: saved, strokes, position, stock } = readSandboxSave(json);
+	const decoded = readSandboxSave(json);
+	const { world: saved } = decoded;
 	const identity = expectedWorld ? worldIdentity(expectedWorld) : saved;
+	const legacy = decoded.version !== format;
 	if (
-		(saved.id !== identity.id && saved.id !== compatibleWorldId) ||
+		(saved.id !== identity.id && (!legacy || saved.id !== compatibleWorldId)) ||
 		(saved.planScope !== undefined && saved.planScope !== identity.planScope)
 	)
 		throw new SandboxDataError('This document belongs to a different world');
 	if (
 		saved.registryRevision !== identity.registryRevision &&
-		!compatibleRegistryRevisions.includes(saved.registryRevision)
+		(!legacy || !compatibleRegistryRevisions.includes(saved.registryRevision))
 	)
 		throw new SandboxDataError('This document uses a different asset registry revision');
-	const readEdit = (operation: unknown) =>
-		replayEdit(operation, saved, version === format, identity.id);
+	const { world, stock, strokes, position } = legacy
+		? upgradeSave(decoded, identity, upgradeAsset)
+		: decoded;
+	const readEdit = (operation: unknown) => replayEdit(operation, world, true, identity.id);
 	let replaying = true;
 	const stockEdits = stock.map((operation): StockEdit => {
 		const edit = readEdit(operation);
@@ -452,7 +483,7 @@ export function restoreSandboxDocument(
 		() => replaying
 	);
 	for (const input of strokes) {
-		if (!Array.isArray(input) || !document.apply(input.map(readEdit)).length)
+		if (!document.apply(input.map(readEdit)).length)
 			throw new SandboxDataError('Expected a stroke that changes the document');
 	}
 	while (document.readHistory().position > position) document.undo();

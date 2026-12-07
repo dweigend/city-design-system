@@ -5,7 +5,7 @@ import type { WorldIdentity } from '../../domain/sandbox-document';
 import type { TerrainGrid } from '../../domain/terrain-grid';
 import { coarseCellSize, riverCityRecipe, type CityGrid, type CitySite } from '../city-site';
 import { cityAssetRegistryRevision } from '../asset-registry';
-import type { ParcelHouseRecipe } from '../house-site';
+import type { SandboxHouseRecipe } from './recipe';
 
 // Bump when a generator can reuse a local key for a different feature.
 const planAddressRevision = 'city-plan/1';
@@ -16,7 +16,7 @@ function houseSignature({
 	subgridOptions,
 	key,
 	fillProfile
-}: ParcelHouseRecipe) {
+}: SandboxHouseRecipe) {
 	const count = vertical?.storeysPerLevel ?? riverCityRecipe.storeysPerLevel;
 	const level = vertical?.levelHeightM ?? riverCityRecipe.levelHeightM;
 	const heights =
@@ -124,7 +124,7 @@ export function readSandboxIdentity(
 	holdings: ParcelPlan,
 	columns: ReadonlyMap<string, CityColumn>,
 	network: MovementNetwork,
-	houseRecipe: ParcelHouseRecipe,
+	houseRecipe: SandboxHouseRecipe,
 	customTerrainRevision?: string,
 	customTerrainId?: string
 ): { identity: WorldIdentity; unprogrammedWorldId?: string } {

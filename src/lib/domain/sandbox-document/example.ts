@@ -12,7 +12,7 @@ export function example() {
 	document.apply(
 		['north', 'south'].map((id) => ({
 			kind: 'place',
-			assetId: 'house/court-neutral',
+			assetId: 'house/courtyard-neutral',
 			host: { kind: 'parcel', id },
 			params: { height: 14 }
 		}))
