@@ -112,7 +112,7 @@ function applyToBody(part: ReadingPart, key: string, target: ResolvedTarget, pha
 	if (part.kind === 'shell') {
 		const shell = applyShell(placed, part.options, key);
 		if (typeof shell === 'string') return shell;
-		state.shells.push(shell);
+		state.shells.push({ ...shell, part });
 		return;
 	}
 	if (part.kind === 'pose') {
@@ -161,6 +161,7 @@ export function runBodyPhase(
 		.map((part) => readBodyPart(part, phase));
 	return {
 		geometry: readBodyGeometryPhase(state),
+		shells: state.shells,
 		parts,
 		site,
 		bodies: readPlacedBodies(state.entries),

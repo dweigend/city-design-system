@@ -1,14 +1,25 @@
 import { restoreAddressSpace } from '../../domain/address-space';
+import { readPhysicalVolume } from '../../domain/module-body';
+import { hasSpanOverlap } from '../../domain/module-connection';
 import {
+	nominalMaterialLoadKNM3,
 	readFrameBars,
+	readLatticeBarSolids,
 	readSupplementedLoadCase,
 	structuralSystems,
+	type DeadLoad,
 	type FrameBarPart,
 	type StructureSite
 } from '../architecture-structure';
 import { readOccupiedBody, readSiteCellSections } from './body-cells';
 import type { runBodyPhase } from './body-phase';
-import type { HouseBuildContext, HouseDocument, PartReading } from './contract';
+import type {
+	BodyId,
+	HouseBuildContext,
+	HouseDocument,
+	HouseShellGeometry,
+	PartReading
+} from './contract';
 import { readPartFit, readPipelinePart } from './pipeline-order';
 import { isResolvedTarget, readAnyStatus, readBodyStatus, resolveAnyTargets } from './targets';
 
@@ -60,7 +71,8 @@ function readFrameParts({ entries, remainingParts }: BodyPhaseResult) {
 		const bodies = targets.map((target) => {
 			if (!isResolvedTarget(target)) return readBodyStatus(target.body, target.reason);
 			if (fit) return readBodyStatus(target.body, fit);
-			frames.push({ id: key, type: part.options.type, body: target.placed.module });
+			const { type, bayM, offsetM } = part.options;
+			frames.push({ id: key, type, bayM, offsetM, body: target.placed.module });
 			return readBodyStatus(target.body);
 		});
 		parts.push({ part, ...readAnyStatus(bodies) });
@@ -83,6 +95,35 @@ export function readHouseBearings(
 	return { site, layout, loadCase: fitted.value.loadCase };
 }
 
+function readBearingShells(
+	{ shells, parts }: BodyPhaseResult,
+	frames: ReturnType<typeof readLatticeBarSolids>
+) {
+	const fitted: HouseShellGeometry[] = [];
+	const deadLoads: DeadLoad[] = [];
+	const collisions = new Map<PartReading['part'], Set<BodyId>>();
+	for (const { part, geometry, material } of shells) {
+		if (material.some((piece) => frames.some((bar) => hasSpanOverlap(piece, bar)))) {
+			const targets = collisions.get(part) ?? new Set<BodyId>();
+			targets.add(geometry.body);
+			collisions.set(part, targets);
+			continue;
+		}
+		const volumeM3 = material.reduce((sum, piece) => sum + Math.abs(readPhysicalVolume(piece)), 0);
+		fitted.push(geometry);
+		deadLoads.push({ body: geometry.body, forceKN: volumeM3 * nominalMaterialLoadKNM3 });
+	}
+	const bodyParts = parts.map((reading) => {
+		const affected = collisions.get(reading.part);
+		if (!affected) return reading;
+		const bodies = reading.bodies.map((target) =>
+			affected.has(target.body) ? readBodyStatus(target.body, 'collision') : target
+		);
+		return { ...reading, ...readAnyStatus(bodies) };
+	});
+	return { shells: fitted, bodyParts, deadLoads };
+}
+
 export function runBearPhase(
 	document: HouseDocument,
 	context: HouseBuildContext,
@@ -91,5 +132,8 @@ export function runBearPhase(
 	const bearings = readHouseBearings(document, context, phase);
 	const { frames, parts } = readFrameParts(phase);
 	const graph = document.structure === 'frame' ? bearings.loadCase.graph : undefined;
-	return { ...bearings, parts, frameBars: readFrameBars(frames, graph) };
+	const latticeBars =
+		graph && phase.shells.length ? readLatticeBarSolids(bearings.site.site.lattice, graph) : [];
+	const shells = readBearingShells(phase, latticeBars);
+	return { ...bearings, ...shells, parts, frameBars: readFrameBars(frames, graph) };
 }

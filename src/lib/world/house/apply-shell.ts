@@ -9,12 +9,12 @@ import {
 	createTensileSail,
 	worldBodyFrame
 } from '../../domain/module-body';
-import { readBodyBounds, readBodyPoints, type PlacedBody } from './body-state';
+import { readBodyBounds, readBodyPoints, type FittedShell, type PlacedBody } from './body-state';
 import { up } from './body-transform';
-import type { HouseShellGeometry, Port, ShellOptions, SkipReason } from './contract';
+import type { Port, ShellOptions, SkipReason } from './contract';
 import { readCutFace } from './cut-profile';
 import { readPortSide } from './targets';
-import { readPlateFaces, readShellMeshFaces } from './shell-faces';
+import { readPlateShell, readSurveyedShell } from './shell-faces';
 
 function readBandEdge(placed: PlacedBody, options: ShellOptions) {
 	const side = options.on?.includes('.') ? readPortSide(options.on as Port) : 'south';
@@ -76,10 +76,16 @@ function readSail(id: string, placed: PlacedBody, options: ShellOptions) {
 	});
 }
 
-function readShellFaces(id: string, placed: PlacedBody, options: ShellOptions, thicknessM: number) {
+function readShellMaterial(
+	id: string,
+	placed: PlacedBody,
+	options: ShellOptions,
+	thicknessM: number
+) {
 	if (options.type === 'band')
-		return readShellMeshFaces(readBandShell(id, placed, options, thicknessM));
-	if (options.type === 'tensile-sail') return readShellMeshFaces(readSail(id, placed, options));
+		return readSurveyedShell(readBandShell(id, placed, options, thicknessM), thicknessM);
+	if (options.type === 'tensile-sail')
+		return readSurveyedShell(readSail(id, placed, options), thicknessM);
 	const { offsetM, facets, rimM } = bodyShellRanges;
 	const shell = buildShell(
 		{
@@ -95,7 +101,7 @@ function readShellFaces(id: string, placed: PlacedBody, options: ShellOptions, t
 		worldBodyFrame,
 		readBodyBounds(placed).min[2]
 	);
-	return readPlateFaces(shell, { perforated: options.type === 'perforated' });
+	return readPlateShell(shell, options.type === 'perforated');
 }
 
 const defaultShellThickness: Readonly<Record<ShellOptions['type'], number>> = {
@@ -109,17 +115,14 @@ export function applyShell(
 	placed: PlacedBody,
 	options: ShellOptions,
 	key: string
-): HouseShellGeometry | SkipReason {
+): FittedShell | SkipReason {
 	const id = `${key}/${placed.id}`;
 	const thicknessM = options.thicknessM ?? defaultShellThickness[options.type];
 	try {
+		const { faces, pieces } = readShellMaterial(id, placed, options, thicknessM);
 		return {
-			id,
-			body: placed.id,
-			type: options.type,
-			slot: 'shell',
-			thicknessM,
-			faces: readShellFaces(id, placed, options, thicknessM)
+			geometry: { id, body: placed.id, type: options.type, slot: 'shell', thicknessM, faces },
+			material: pieces
 		};
 	} catch (error) {
 		if (error instanceof RangeError) return 'no-fit';

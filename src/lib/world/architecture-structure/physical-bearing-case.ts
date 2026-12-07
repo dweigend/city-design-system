@@ -21,6 +21,7 @@ import { spanStock } from '../../domain/module-connection';
 import {
 	bodyLoadJointId,
 	type BearingLayout,
+	type PhysicalBearing,
 	type StructureSite,
 	type StructuralLoadCase
 } from './systems';
@@ -43,11 +44,13 @@ function freeBodyWeightKN(body: ModuleBody) {
 	return volume * defaults.freeBodyLoadKNM3;
 }
 
-function hasBearingEnds(support: NonNullable<StructureSite['physicalBearings']>[number], site: StructureSite) {
+function hasBearingEnds(support: PhysicalBearing, site: StructureSite) {
 	const { seat, bearing, faceContact } = support;
 	if (faceContact)
 		return [seat, bearing].every(({ module, socket }) =>
-			site.bodies.some(({ id, patches }) => id === module && patches.some(({ id }) => id === socket))
+			site.bodies.some(
+				({ id, patches }) => id === module && patches.some(({ id }) => id === socket)
+			)
 		);
 	const ports = readPortIndex(site.bodies);
 	return ports.has(readPortKey(seat)) && ports.has(readPortKey(bearing));

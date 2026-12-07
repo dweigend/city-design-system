@@ -229,24 +229,24 @@ export function readRoofContacts(
 		}));
 }
 
-/** Exact-elevation contact for independently placed bodies, including surviving cut rings. */
-export function readCoincidentRoofContacts(
+/** First coincident material contact in roof order, including surviving cut rings. */
+export function readCoincidentRoofContact(
 	upper: ModuleBody,
 	floor: BodyPatch,
 	roofs: ReturnType<typeof readBearingRoofs>
 ) {
-	if (!isLevel(floor)) return [];
-	return roofs.flatMap(({ body, patch }) => {
+	if (!isLevel(floor)) return;
+	for (const { body, patch } of roofs) {
 		const elevation = patch.inset[0][2];
 		if (
 			body.id === upper.id ||
 			!isLevel(patch) ||
 			Math.abs(floor.inset[0][2] - elevation) > defaults.frameBearingToleranceM
 		)
-			return [];
+			continue;
 		const point = readContactPoint(floor, patch);
-		return point ? [{ body, patch, point: [point[0], point[1], elevation] as Vec3 }] : [];
-	});
+		if (point) return { body, patch, point: [point[0], point[1], elevation] as Vec3 };
+	}
 }
 
 /** Tests each physical floor patch against the highest eligible roofs below it. */

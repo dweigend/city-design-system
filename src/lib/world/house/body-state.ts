@@ -16,9 +16,11 @@ import type {
 	HouseShellGeometry,
 	HouseSpanGeometry,
 	MassOptions,
+	PartReading,
 	PortSide,
 	Role
 } from './contract';
+import type { ShellMaterial } from './shell-faces';
 
 const bodyPocketSlot = 'pocket';
 
@@ -54,9 +56,14 @@ export type SpanContact = Readonly<{
 	ends: readonly [PortRef, PortRef];
 }>;
 
+export type FittedShell = Readonly<{
+	geometry: HouseShellGeometry;
+	material: ShellMaterial['pieces'];
+}>;
+
 export type BodyState = {
 	entries: Map<BodyId, BodyEntry>;
-	shells: HouseShellGeometry[];
+	shells: (FittedShell & { part: PartReading['part'] })[];
 	spans: HouseSpanGeometry[];
 	cutPorts: CutPortRecord[];
 	openings: PrismOpening[];
@@ -122,7 +129,7 @@ function readBodyGeometry(placed: PlacedBody): HouseBodyGeometry {
 export function readBodyGeometryPhase(state: BodyState) {
 	return {
 		bodies: readPlacedBodies(state.entries).map(readBodyGeometry),
-		shells: state.shells,
+		shells: state.shells.map(({ geometry }) => geometry),
 		spans: state.spans
 	};
 }

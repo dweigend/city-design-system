@@ -1,5 +1,6 @@
 /** Module: Lays out module bearings and resolves their gravity load paths. */
 
+import { defaults } from '../../../config/architecture-structure';
 import { createCatalog } from '../../core/catalog';
 import type { Occupancy } from '../../domain/module-body';
 import type { FittedConnection } from '../../domain/module-connection';
@@ -18,6 +19,8 @@ import {
 
 /** Adds authored span and body bearings to a resolved case. */
 export { readSupplementedLoadCase } from './bearing-case';
+/** Reads the physical square-section solids of the selected lattice. */
+export { readLatticeBarSolids } from './frame-material';
 /** An added force in kN with a body and optional face address. */
 export type { DeadLoad } from './dead-loads';
 export {
@@ -52,8 +55,8 @@ export {
 	/** Measures the fitted ground contact of a posed body. */ readFittedGroundContact,
 	/** Finds the actual floor carrying a posed body at its nominal ground seat. */
 	readFittedGroundPatch,
-	/** Finds coincident material on a floor and its candidate roofs. */
-	readCoincidentRoofContacts,
+	/** Finds the first coincident material contact on a floor and its candidate roofs. */
+	readCoincidentRoofContact,
 	/** Indexes the roof patches of the candidate supporting bodies. */
 	readBearingRoofs
 } from './bearing-contacts';
@@ -162,8 +165,10 @@ export function readStructuralChecks({
 	return { unsupportedBodies: [...unsupported], forceBalance: readSupportForceBalance(gravity) };
 }
 
-/** A named bearing for an independent body, including its world contacts. */
+/** A bearing for an independent body, including its world contacts. */
 export type { PhysicalBearing } from './systems';
 
 /** Thickness of a compact footing beneath a body or member, in meters. */
 export { foundationDepthM } from '../../../config/architecture-structure';
+/** Nominal downward load in kN per cubic meter of built material. */
+export const nominalMaterialLoadKNM3 = defaults.freeBodyLoadKNM3;

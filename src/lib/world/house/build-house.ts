@@ -135,11 +135,15 @@ export function buildHouse(document: HouseDocument, context: HouseBuildContext):
 	const body = runHouseBodyPhase(house, context, random);
 	const bear = runBearPhase(house, context, body);
 	const dress = runDressPhase(house, context, body, createDressStream(house, random));
-	const loaded = readLoadedStructure(bear.loadCase, bear.layout, bear.site, dress.deadLoads);
+	const loaded = readLoadedStructure(bear.loadCase, bear.layout, bear.site, [
+		...bear.deadLoads,
+		...dress.deadLoads
+	]);
 	const checks = readStructuralChecks(loaded);
-	const parts = [...body.parts, ...bear.parts, ...dress.parts];
+	const parts = [...bear.bodyParts, ...bear.parts, ...dress.parts];
 	const geometry: HouseGeometry = {
 		...body.geometry,
+		shells: bear.shells,
 		frameBars: bear.frameBars,
 		structureBars: house.structure === 'frame' ? readStructureBars(loaded.graph) : [],
 		dress: dress.geometry

@@ -147,6 +147,9 @@ test('an unhosted rooftop box carries the same load as a named attachment', () =
 		expect(rooftop.checks.forceBalance).toEqual(attached.checks.forceBalance);
 		expect(rooftop.checks.forceBalance.reactedKN).toBe(518);
 		expect(rooftop.checks.forceBalance.appliedKN).toBe(518);
+		const floating = build(settings, [{ kind: 'mass', options: { ...options, elevationM: 3.51 } }]);
+		expect(floating.checks.unsupportedBodies).toEqual(['box-1']);
+		expect(floating.checks.forceBalance.reactedKN).toBe(504);
 	}
 });
 
@@ -164,16 +167,25 @@ test('a cut roof ring carries the tower shaft and crown in both structures', () 
 	expect(balances[0]).toBeCloseTo(balances[1]);
 });
 
-test('plate thickness adds conserved shell weight to both structures', () => {
+test('shell weight reaches the ground and only Frame rejects a shell crossing its lattice', () => {
 	for (const structure of houseStructures) {
 		const settings = { typology: 'row', height: 3.5, structure } as const;
 		const bare = build(settings).checks.forceBalance.reactedKN;
+		const band = build(settings, [{ kind: 'shell', options: { type: 'band', bandCount: 1 } }]);
+		if (structure === 'frame') {
+			expect(band.parts.at(-1)).toMatchObject({ status: 'skipped', reason: 'collision' });
+			expect(band.geometry.shells).toEqual([]);
+			expect(band.checks.forceBalance.reactedKN).toBe(bare);
+		} else {
+			expect(band.parts.at(-1)?.status).toBe('applied');
+			expect(band.checks.forceBalance.reactedKN).toBeGreaterThan(bare);
+		}
 		const [thin, thick] = [0.2, 0.5].map((thicknessM) => {
 			const result = build(settings, [{ kind: 'shell', options: { type: 'plate', thicknessM } }]);
 			const { appliedKN, reactedKN } = result.checks.forceBalance;
 			expect(result.parts.at(-1)?.status).toBe('applied');
 			expect(result.checks.unsupportedBodies).toEqual([]);
-			expect(reactedKN).toBe(appliedKN);
+			expect(reactedKN).toBeCloseTo(appliedKN);
 			return reactedKN;
 		});
 		expect(thin).toBeGreaterThan(bare);
@@ -182,17 +194,25 @@ test('plate thickness adds conserved shell weight to both structures', () => {
 });
 
 test('visible frame bay pitch and perimeter offset move their bars', () => {
-	const settings = { typology: 'row', height: 3.5, structure: 'stack' } as const;
-	const grid = (bayM: number) =>
-		build(settings, [{ kind: 'frame', options: { type: 'grid', bayM } }]).geometry.frameBars;
-	const perimeter = (offsetM: number) =>
-		build(settings, [{ kind: 'frame', options: { type: 'exoskeleton', offsetM } }]).geometry.frameBars;
-	const columns = grid(3).filter(({ role }) => role === 'column');
-	expect(columns.some(({ from }) => from[0] === -3 && from[1] === -6)).toBe(true);
-	expect(grid(3).length).toBeGreaterThan(grid(6).length);
-	const furthestEast = (offsetM: number) =>
-		Math.max(...perimeter(offsetM).flatMap(({ from, to }) => [from[0], to[0]]));
-	expect(furthestEast(2) - furthestEast(1)).toBeCloseTo(Math.SQRT1_2);
+	for (const structure of houseStructures) {
+		const settings = { typology: 'row', height: 3.5, structure } as const;
+		const bare = build(settings).checks.forceBalance;
+		const grid = (bayM: number) =>
+			build(settings, [{ kind: 'frame', options: { type: 'grid', bayM } }]);
+		const perimeter = (offsetM: number) =>
+			build(settings, [{ kind: 'frame', options: { type: 'exoskeleton', offsetM } }]);
+		const narrow = grid(3);
+		const columns = narrow.geometry.frameBars.filter(({ role }) => role === 'column');
+		expect(columns.some(({ from }) => from[0] === -3 && from[1] === -6)).toBe(true);
+		expect(narrow.geometry.frameBars.length).toBeGreaterThan(grid(6).geometry.frameBars.length);
+		expect(narrow.checks.forceBalance).toEqual(bare);
+		const furthestEast = (offsetM: number) =>
+			Math.max(
+				...perimeter(offsetM).geometry.frameBars.flatMap(({ from, to }) => [from[0], to[0]])
+			);
+		expect(furthestEast(2) - furthestEast(1)).toBeCloseTo(Math.SQRT1_2);
+		expect(perimeter(2).checks.forceBalance).toEqual(bare);
+	}
 });
 
 test('a raised row has no bearing in either structure', () => {
