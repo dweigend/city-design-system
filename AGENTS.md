@@ -1,40 +1,39 @@
 # City Design System
 
-Design bible for a city-builder game as a SvelteKit website. TypeScript, bun. All texts, comments and docs are English.
+Design bible and 3D sandbox for a city-builder game. SvelteKit, TypeScript, Bun, three.js (WebGPU + TSL), Bits UI. Use English for repository text, names and commit messages.
 
-## Rules
+## Git
 
-- Read [docs/standards/README.md](docs/standards/README.md) and the standards it links before changing code. They are binding; each rule has one owner file.
-- UI components: Bits UI (https://www.bits-ui.com/docs/llms). 3D: three.js. UI is sleek and minimalist.
-- Everything lives modularly in `src/lib/catalog/`. `data/` and `logic/` are headless: no Svelte, three.js or DOM. `scene/` projects data with three.js. UI changes domain state only through public actions.
-- Independent modules: import other modules through their public entry point only; keep helpers private; one owner per domain fact ([ARCHITECTURE](docs/standards/ARCHITECTURE.md)).
-- Short functions: one job per function, one responsibility per file; about 20 and 200 lines trigger review ([CODING_STANDARDS](docs/standards/CODING_STANDARDS.md)).
-- One vocabulary: names follow [NAMING_CONVENTIONS](docs/standards/NAMING_CONVENTIONS.md) and [GLOSSARY](docs/standards/GLOSSARY.md). Document every public function (C-23).
-- CSS only in `src/app.css` (globals only, short) and in catalog components. None in `src/routes/**`: no `<style>`, no inline styles.
-- Procedural code: seed, draw sequence, units (meters, radians), tolerances and invariants follow [PROCEDURAL_PRINCIPLES](docs/standards/PROCEDURAL_PRINCIPLES.md). No performance or quality claim without measurement.
-- Research, ideas and side experiments happen in the private repo `city-design-lab` (sibling folder); `main` only gets accepted results. Code experiments that need the catalog stay on branch `experimente`, which is never merged into `main` ([GW-13–GW-16](docs/development/git-workflow.md#branches)).
-- A new public contract phase starts with 4–5 accepted, executable examples. Refactors preserve behavior, identity, ordering and RNG continuation.
-- Root cause first; review roles, merge council and browser evidence: [Roles and Review](docs/standards/README.md#roles-and-review).
+- `main` is the only long-lived branch. Work on short-lived branches off `main` and merge through a pull request.
+- Use the existing checkout. Add a worktree only when two writers edit the repo at the same time.
+- Check branch and status first, preserve other agents' work and stage named paths.
+- Never force-push. No AI attribution in commits or pull requests.
+- Keep secrets, private skills, third-party reference images and lab material out of Git. Never write local home-directory paths into repository files.
 
-## Verification
+## Architecture
 
-- Run `bun run verify` before reporting any code change as done. It must exit 0: lint, check, test, boundaries, Fallow, private skills, build.
-- Fallow and boundary gates block new findings. Never extend a baseline (`.fallow-baselines/`, `.dependency-cruiser-baseline.json`, `eslint-suppressions.json`) to pass; fix the code.
-- Single test file: `bun test <path>`.
-- Browser-facing changes and dependency updates: `bun run test:browser`, then operate them in a real browser; an independent agent signs off on current screenshots.
-- Report only executed checks. Implementer and reviewer are always different agents.
+Details and checks: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Delivery
+1. Imports point downward: routes → scene → world → domain → core; ui stays within ui.
+2. Import a module only through its `index.ts`; dependencies stay acyclic.
+3. Core, domain and world are headless and run in Bun.
+4. Geometry names slots, scene assigns materials, only the stage renders.
+5. Only scene imports three.js; only ui imports Bits UI and Lucide.
+6. Routes own page content, `src/app.css` owns all CSS, `src/lib/ui` owns controls.
+7. Tunable numbers live in `src/config/`; randomness is seeded and keyed.
 
-- Git follows [docs/development/git-workflow.md](docs/development/git-workflow.md). Do not commit or push without authorization. Preserve other agents' work and frozen evidence.
-- `.agents/skills/` and `.claude/skills/` must never be tracked.
-- Local skills: `refactor-catalog` (headless logic), `refactor-scene` (demos, scenes), `git-delivery`, `model-routing`, `frontend-design`.
+Preserve behavior, identity, ordering and RNG continuation when refactoring.
 
-## Code Review Rules
+## Design
 
-- Report only real issues: bugs, regressions, security, accessibility. No pure style nitpicks.
-- Report tracked files under `.claude/skills/` or `.agents/skills/`.
-- Report UI not built with Bits UI, 3D not built with three.js, and UI mixed with logic in `src/lib/catalog/`.
-- Report non-global styles in `src/app.css` and any CSS in `src/routes/`.
-- Report extended baselines without a documented owner decision.
-- Review changes to `.github/workflows/`, build configuration or secrets especially strictly.
+- The design register is `src/routes/design-principles.ts`. Record every changed decision there and cite its ID in code and commits.
+- UI reference: [docs/DESIGN.md](docs/DESIGN.md).
+
+## Build and verify
+
+- While building, run `bun run check`.
+- At completion, run `heavy-slot --mem 4G -- bun run verify` (exit 0 required).
+- Tests follow `test-audit` (owner-local tooling). Keep 0–3 tests for plausible regressions the suite would miss. `Tests kept: none` is valid.
+- Gates follow `ORCHESTRATOR.md` (owner-local tooling). Run `council` (owner-local tooling) only at milestones, architecture inflection points, critical surfaces (CI, build config, verification scripts, secrets) or on owner request.
+- Screenshots only at the end of a task with visible UI changes: 1–4 labeled `bun run shot` captures.
+- Run builds, tests and browsers on the shared server through `heavy-slot` (owner-local tooling).

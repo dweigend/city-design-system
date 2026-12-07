@@ -1,57 +1,68 @@
 # Scripts
 
-Repository tooling that runs under Bun, outside the app bundle. App code lives in `src/`; nothing here is shipped to the browser.
+Run tests, checks, builds and browsers through `heavy-slot` on the shared server.
 
-## Quality gate
+| Command                    | What it does                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `bun run lint`             | Checks formatting and runs ESLint.                                                                            |
+| `bun run check`            | Syncs SvelteKit and checks types for the app, tests and scripts.                                              |
+| `bun test`                 | Runs the Bun test files when present.                                                                         |
+| `bun run check:boundaries` | Checks dependency cycles, layer direction, module entries, headless imports and rendering imports.            |
+| `bun run check:skills`     | Checks that Git tracks no private skills.                                                                     |
+| `bun run build`            | Builds the app with Vite.                                                                                     |
+| `bun run verify`           | Runs lint, boundary and private-skill checks in parallel, then type checks, Bun test discovery and the build. |
 
-`bun run verify` runs every gate and must exit 0 before a change counts as done.
+## Capture the preview
 
-| Script                                                                | Command                          | Checks                                                                                                                                                                          |
-| --------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verify.ts`                                                           | `bun run verify`                 | Runs lint, check, test, boundaries, Fallow, private skills, baselines and build in order.                                                                                       |
-| `check-boundaries.ts`                                                 | `bun run check:boundaries`       | Runtime and type import boundaries between catalog layers.                                                                                                                      |
-| `check-svelte-type-boundaries.ts`, `svelte-type-boundaries.ts`        | `bun run check:boundaries:types` | Type-only imports in Svelte and TypeScript files.                                                                                                                               |
-| `svelte-type-boundaries.test.ts`, `fixtures/`                         | `bun test`                       | Cases for the type boundary check.                                                                                                                                              |
-| `check-fallow.ts`                                                     | `bun run check:fallow`           | Dead code, complexity and duplication against `.fallow-baselines/`.                                                                                                             |
-| `check-private-skills.ts`                                             | `bun run check:skills`           | No private skills tracked in git.                                                                                                                                               |
-| `check-baselines.ts`, `baseline-guards.ts`, `baseline-guards.test.ts` | `bun run check:baselines`        | `.dependency-cruiser-baseline.json` and `eslint-suppressions.json` only shrink: fails on an entry, count or suppressed ESLint finding the base ref lacks, and on stale entries. |
-| `baseline-base.ts`                                                    | —                                | Base ref for every growth check (Fallow included): `BASELINE_BASE`, required in CI; locally the merge-base of HEAD with `origin/main` or `main`.                                |
-
-### Baseline rules
-
-- No baseline can grow through CI: there is no exception flag and no ruleset bypass. A moved or renamed file counts as new, so the move fixes its finding first. An owner-approved exception (C-64) needs an explicit change to the gate, reviewed by the merge council.
-
-- Growth is measured against `BASELINE_BASE`. CI sets it to the first parent of the pull request merge commit (the exact `main` commit the PR merges into), or to `github.event.before` on a push to `main`. Locally it defaults to the merge-base with `origin/main`; fetch first, because a stale `origin/main` gives an older base, and on `main` itself without `origin/main` the base is `HEAD`, so committed growth is only caught in CI.
-- dependency-cruiser entries match by rule and ends (cycles by member set), as dependency-cruiser does. Stale means `depcruise` no longer produces the entry.
-- ESLint suppressions are stored as counts per file and rule, but the guard compares the findings behind them. It lints every suppressed file twice with the current ESLint config, restricted to the suppressed rules: once as it is in the working tree and once with its content at `BASELINE_BASE`. A finding is identified by file, rule and the token texts in the source range ESLint reports for it, preserving token boundaries and whitespace inside literals while ignoring formatting trivia, and identical texts are counted. Growth means a new file/rule entry, a higher count, or a finding that occurs more often than at the base, so a new violation cannot take the place of a removed one. Removing a suppressed finding passes, and so does moving or rewrapping it. Stale means the file no longer exists or the count exceeds the findings ESLint reports; `eslint` itself also fails on unused counts (ESLint 10 exits 2 unless `--pass-on-unpruned-suppressions`).
-- Limits of that identity: editing the text of a suppressed finding (renaming a variable inside it) counts as new, so the edit fixes the finding. A new finding with exactly the text of one removed from the same file and rule passes. The base content is linted with the current config and, for type-aware rules, against the current types on disk; the only suppressed rule today, `no-non-null-assertion`, is syntactic.
-- The guard runs from the checked-out tree. A pull request that changes `check-baselines.ts`, `baseline-guards.ts`, the ESLint config or the workflow redefines its own check, and CI cannot detect that. Review of such changes (merge council) is the only protection.
-
-## Gate probes
-
-`bun run probe:gates [name-prefix ...]` (`probe-gates.ts`, `probe-cases.ts`, `probe-sandbox.ts`) proves that each gate fails on an injected violation: Prettier, ESLint rule, unused ESLint suppression, type check, unit test, import boundary, Fallow, private skills, growth and stale entries for both baseline guards, and a suppressed ESLint finding swapped for a new one. A probe passes only when the gate exits non-zero and its output names the injected violation. Each probe runs in a temporary copy of the working tree (tracked plus untracked, non-ignored files) with `node_modules` symlinked and a fresh git repository; the real worktree and git index are untouched. It takes about a minute, so it is not part of `bun test` or `verify`; run it after changing a gate.
-
-## Worktree setup
-
-`bun run bootstrap` (`bootstrap-worktree.ts`) prepares a fresh worktree: it checks that bun matches the pin in `.github/workflows/verify.yml`, runs `bun install --frozen-lockfile` and `svelte-kit sync`, prints branch, upstream and status, and suggests a free dev port from 5190 on. Port 5180 is the shared preview and is never suggested. Nothing outside the worktree changes.
-
-## CI and branch protection
-
-`.github/workflows/verify.yml` runs on pull requests to `main` and pushes to `main`: bun 1.4.4, frozen install, `bun run verify`, then Playwright Chromium and `bun run test:browser`. Its job `verify` is the required status check.
-
-`.github/rulesets/main.json` protects `main`: pull request required (0 approvals), `verify` from GitHub Actions (integration 15368) required and up to date, no force push, no deletion, merge commits only (no squash or rebase merges, GW-31), linear history not required. It covers `main` only; `experimente` stays force-pushable for its rebase (GW-32). Apply it only after the workflow is on `main` and has reported `verify` once; otherwise every pull request waits for a check that never runs:
+Start Vite from the clean checkout you want to capture and keep it running. Shot defaults to this checkout on port 5182.
 
 ```sh
-gh api --method POST repos/dweigend/city-design-system/rulesets --input .github/rulesets/main.json
+heavy-slot -- bun run dev --host 127.0.0.1 --port 5182 --strictPort
+heavy-slot --wait 180 -- bun run shot
 ```
 
-To update an applied ruleset, look up its id with `gh api repos/dweigend/city-design-system/rulesets` and use `gh api --method PUT repos/dweigend/city-design-system/rulesets/<id> --input .github/rulesets/main.json`.
+Shot verifies the preview checkout and revision, then captures `/`, `/landscape`, `/interface` and `/blocks` in Chrome at 390 × 844 and 1366 × 768. Each route gets light viewport and full-page shots at both sizes. Interface also gets dark shots at both sizes, Blocks gets a dark desktop shot, and the contents page gets a dark phone shot with the chapter menu open.
 
-## Manual
+See the [design reference](../docs/DESIGN.md#screenshots). Capture 1–4 labeled shots only at the end of a task with visible changes. Screenshots and the manifest are saved under `_lokal/rebuild-shots/`. To use a different loopback port, pass the same port to Vite and Shot.
 
-| Script                   | Command                     | Purpose                                                                                                                                                                          |
-| ------------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `review.ts`              | `bun run review`            | Prints Fallow reports, then runs `verify`.                                                                                                                                       |
-| `statik-vorberechnen.ts` | `bun run precompute:statik` | Precomputes the structural form finding into `src/lib/catalog/data/vorberechnet/`. Run after changing the generator; `hausAuftrag.test.ts` fails while the stored file is stale. |
-| `probe-gates.ts`         | `bun run probe:gates`       | Negative probes for every gate; see Gate probes.                                                                                                                                 |
-| `bootstrap-worktree.ts`  | `bun run bootstrap`         | Fresh worktree setup; see Worktree setup.                                                                                                                                        |
+```sh
+heavy-slot -- bun run dev --host 127.0.0.1 --port 5284 --strictPort
+heavy-slot --wait 180 -- bun run shot --port 5284
+```
+
+Add `--software` to capture with SwiftShader when no hardware GPU is available.
+
+Pass one or more routes to capture specific pages. Use `--size desktop` to capture only that size and put the Blocks view or display in the URL.
+
+```sh
+heavy-slot --wait 180 -- bun run shot --size desktop '/blocks?view=plan&display=transparency'
+```
+
+Supply `--reference /absolute/path/to/image.png` or a matching first-parent capture with `--before <shot-folder>` to create comparison sheets.
+
+## Numerical studies
+
+Run these commands from the checkout you want to measure. A detached checkout works with frozen dependencies installed and a shared-server slot.
+
+```sh
+heavy-slot --exclusive --mem 4G --time 1800 --wait 900 -- bun run city-study
+heavy-slot --exclusive --mem 4G --wait 900 -- bun run terrain-study
+```
+
+The city study writes plan, lattice, shoreline and parcel measurements to `_lokal/r10a-parcels/study/`. The terrain study writes `_lokal/r08c-drainage/study.json`. Both print summaries and exit nonzero when an acceptance check fails.
+
+## Performance baseline
+
+On the Radeon server, run:
+
+```sh
+heavy-slot --exclusive --mem 4G --time 600 --wait 900 -- bun run perf:baseline
+```
+
+The command builds the preview, starts it on a free loopback port, and closes Chrome and Vite when the run ends. Compare mode is the default. Use `-- --skip-build` in compare mode to reuse the current build. Linux runs require an explicit `--exclusive` reservation. The table shows the measured values, differences and limits. Each timing, draw-call and tile-pack metric with a reference limit allows the larger of 50% growth and its configured absolute noise floor. The command fails if a hard limit or a reference limit is exceeded, or if a route cannot prove hardware AMD WebGPU. It warns if the browser, driver or viewport changes and requires an updated reference for a schema change. To refresh the reference, start with a clean worktree and replace the command suffix with `bun run perf:baseline -- --write`. Reference runs always build fresh. The JSON records the revision, timestamp, inputs, hardware and results.
+
+Each Bun case starts in a fresh process. Both use the organic plan with seed 1201. The 1,800 m town builds every private parcel. The 7,000 m case builds the complete terrain, plan, parcel network, ground movement graph, lattice and ground drawables. It places and projects houses from 200 blocks evenly spaced in the private-block order. Plain and salient projections count and release house drawables one house at a time. The sample keeps the largest case within the slot while retaining actual placement and projection timings. The pipeline reports its full wall time, output counts, heap and RSS after each measured stage, plus process peak RSS. Preparation between stages is included in the total.
+
+Chrome runs headless with native Radeon Vulkan, a 1366 × 900 viewport and DPR 1. Each route begins in a fresh browser context. Architecture measures first frame for the two blocks and hall (`block=town`). A separate **Whole town** run (`block=all`) measures camera updates with default salient detail. Sandbox runs pointer drag, wheel zoom, parcel hover and one 30-parcel Paint stroke followed by Undo. Each load opens a generated save with the public file picker in a fresh Sandbox context. The small save uses 300 private placements and the full save uses every available private parcel. Paint, Undo and file loads end at the first stage submission observed after the expected placement count and empty build queue have been published. Tile packs are the change in the stage’s cumulative chunk rebuild counter during the operation.
+
+First-frame time runs from navigation start to the first observed stage submission. Pan, zoom, hover and Architecture navigation each use four short gestures of 26 driven updates. Frame percentiles use at least 100 intervals within those gestures and exclude the pauses between them. The separate paint stroke reports its own interval count. The stage CPU metric includes camera, style and render submission work and excludes queued house generation before the draw. Frame intervals also include input pacing, Playwright dispatch and any work between submissions. Browser heap is Chrome JavaScript heap used after a requested garbage collection at the end of the workload. Peak browser RSS is sampled roughly every 200 ms and sums Chrome’s reported process IDs, including shared pages counted by each process. The reference records host load, available memory, swap and available DRM readings before and after the run. Desktop activity can affect the result.

@@ -1,0 +1,145 @@
+import type { Vec2 } from '../../core/geometry';
+import { columnRoof, type CityColumn } from '../../domain/city-volume';
+import {
+	createStraightLevelTransitLine,
+	type RailAnchor,
+	type RailObstacle,
+	type StraightLevelRailSurvey
+} from '../../domain/transit-line';
+import type { CityGrid, CitySite } from '../city-site';
+import { defaults } from '../../../config/city-movement';
+import { columnClearance, occupiedClearance } from './clearance';
+import { stairSurvey } from './stairs';
+import { raised, stationDockClear } from './links';
+import type { groundSurvey } from './ground';
+import { localCorridors, regionalCorridors } from './rail-corridors';
+import { readRailGround, readSurfaceBound } from './terrain-bound';
+
+/** Caller-selected rail survey origin, station catchment centres and terrain upper bounds. */
+export type CityRailOptions = Readonly<{
+	center: Vec2;
+	catchments: readonly { id: string; center: Vec2 }[];
+	readSpanUpperM: StraightLevelRailSurvey['readSpanUpperM'];
+	/** Survey low corridors across the occupied window instead of the regional alignment. */
+	local?: boolean;
+}>;
+
+export function cityRail(
+	site: CitySite,
+	layout: CityGrid,
+	ground: ReturnType<typeof groundSurvey>,
+	columns: readonly CityColumn[],
+	options: CityRailOptions,
+	levelHeightM: number,
+	buildingSolids?: readonly RailObstacle[]
+) {
+	const { bearing } = site.frame;
+	const u = Math.cos(bearing);
+	const v = Math.sin(bearing);
+	const [x, y] = site.origin;
+	const at = (along: number, across: number): Vec2 => [
+		x + u * along - v * across,
+		y + v * along + u * across
+	];
+	const getAlong = ([wx, wy]: Vec2) => (wx - x) * u + (wy - y) * v;
+	const getAcross = ([wx, wy]: Vec2) => (wy - y) * u - (wx - x) * v;
+	const corridors = options.local
+		? localCorridors(site, layout, columns, ground)
+		: regionalCorridors(at, getAcross(options.center));
+	const occupied = new Set(columns.map(({ planCellId }) => planCellId));
+	const boundary = new Set(
+		ground.edges
+			.filter(({ cellIds }) => cellIds.length === 1 || cellIds.some((id) => !occupied.has(id)))
+			.flatMap(({ nodeIds }) => nodeIds)
+	);
+	const approaches: RailAnchor[] = [...ground.nodes]
+		.filter(([id]) => options.local || boundary.has(id))
+		.map(
+			([
+				,
+				{
+					id,
+					position: [wx, wy]
+				}
+			]) => ({ id, point: [wx, wy] })
+		);
+
+	const catchments = options.catchments.map(({ id, center }) => {
+		const target = getAlong(center);
+		return {
+			id,
+			approaches: approaches.filter(
+				({ point }) => Math.abs(getAlong(point) - target) <= defaults.railCatchmentHalfWidthM
+			)
+		};
+	});
+	const obstacles =
+		buildingSolids ??
+		columns.map((column) => ({
+			outline: column.corners.map(({ position: [wx, wy] }): Vec2 => [wx, wy]),
+			topM: columnRoof(column, layout.datumZ, levelHeightM)
+		}));
+	const anchorNodes = new Map(
+		[...layout.plan.vertices, ...layout.grid.vertices].map((node) => [node.id, node])
+	);
+	let alongMin = Infinity;
+	let alongMax = -Infinity;
+	let acrossMin = Infinity;
+	let acrossMax = -Infinity;
+	for (const { outline } of obstacles)
+		for (const point of outline) {
+			const along = getAlong(point);
+			const across = getAcross(point);
+			alongMin = Math.min(alongMin, along);
+			alongMax = Math.max(alongMax, along);
+			acrossMin = Math.min(acrossMin, across);
+			acrossMax = Math.max(acrossMax, across);
+		}
+	const clear = buildingSolids
+		? occupiedClearance(() => buildingSolids)
+		: columnClearance(columns, layout.datumZ, levelHeightM);
+	const stair = stairSurvey(site, ground.clear, clear);
+	const nodes = new Map([...ground.nodes.values()].map((node) => [node.id, node]));
+	const stairAccess = new Map<string, boolean>();
+	const dockSurfaceBound = readSurfaceBound(site);
+	return createStraightLevelTransitLine({
+		readSpanUpperM: options.readSpanUpperM,
+		acceptsApproach({ id }, platform) {
+			const z = platform[2];
+			const node = nodes.get(id);
+			if (!node) return false;
+			const level = Math.round((z - layout.datumZ) / levelHeightM);
+			const top = raised(node, level, z);
+			const key = id + '/' + z;
+			const usable = stairAccess.get(key) ?? Boolean(stair(id, node, top));
+			stairAccess.set(key, usable);
+			const destination = { ...top, id: 'rail-platform', position: platform };
+			return (
+				usable && stationDockClear(top, destination, dockSurfaceBound, buildingSolids && clear)
+			);
+		},
+		corridors,
+		...(options.local && {
+			constraints: {
+				maximumViaductRiseM: defaults.localRailMaximumRiseM,
+				maximumUnsupportedSpanM: defaults.localRailMaximumSpanM
+			}
+		}),
+		readGround: (wx, wy) => readRailGround(site, wx, wy),
+		anchors: (options.local ? [] : [...anchorNodes.values()]).map(
+			({ id, position: [wx, wy] }): RailAnchor => ({
+				id,
+				point: [wx, wy]
+			})
+		),
+		requiresAnchor(point) {
+			const a = getAlong(point);
+			const b = getAcross(point);
+			return !options.local && a >= alongMin && a <= alongMax && b >= acrossMin && b <= acrossMax;
+		},
+		obstacles,
+		catchments,
+		dockReachM: options.local ? defaults.localRailDockReachM : defaults.railDockReachM,
+		levels: { datumM: layout.datumZ, spacingM: levelHeightM }
+	});
+}

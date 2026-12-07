@@ -1,13 +1,12 @@
 <script lang="ts">
 	import '../app.css';
-	import favicon from '#lib/assets/favicon.svg';
-	import type { LayoutProps } from './$types';
+	import SiteHeader from './SiteHeader.svelte';
 
-	let { children }: LayoutProps = $props();
+	let { children } = $props();
 </script>
 
-<svelte:head>
-	<link rel="icon" href={favicon} />
-</svelte:head>
-
-{@render children()}
+<a class="skip-link" href="#main-content">Skip to content</a>
+<SiteHeader />
+<main class="page" id="main-content" tabindex="-1">
+	{@render children()}
+</main>

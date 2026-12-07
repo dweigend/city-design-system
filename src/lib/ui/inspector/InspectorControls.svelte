@@ -1,0 +1,48 @@
+<script lang="ts">
+	import { Button } from '../button';
+	import { Select } from '../select';
+	import { Switch } from '../switch';
+	import InspectorSlider from './InspectorSlider.svelte';
+	import type { InspectorGroup } from './types';
+	let { group, portalTo }: { group: InspectorGroup; portalTo?: string | Element } = $props();
+	function choiceId(value: string | number) {
+		// Select accepts string IDs. Keep 1 and '1' distinct and reserve the empty ID.
+		return `${typeof value}:${value}`;
+	}
+</script>
+
+<div class="inspector-controls">
+	{#each group.controls as control (control.id)}
+		{#if control.kind === 'number'}
+			{#key control.dispatchId}
+				<InspectorSlider {control} />
+			{/key}
+		{:else if control.kind === 'boolean'}
+			<Switch {...control} bind:checked={() => control.value, control.onChange} />
+		{:else}
+			<Select
+				label={control.label}
+				disabled={control.disabled}
+				items={control.options.map(({ value, ...option }) => ({
+					...option,
+					value: choiceId(value)
+				}))}
+				{portalTo}
+				bind:value={
+					() => choiceId(control.value),
+					(id) => {
+						const option = control.options.find((option) => choiceId(option.value) === id);
+						if (option && !option.disabled) control.onChange(option.value);
+					}
+				}
+			/>
+		{/if}
+	{/each}
+	{#if group.actions?.length}
+		<div class="cluster">
+			{#each group.actions as action (action.id)}
+				<Button label={action.label} disabled={action.disabled} onclick={action.onClick} />
+			{/each}
+		</div>
+	{/if}
+</div>

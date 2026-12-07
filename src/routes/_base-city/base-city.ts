@@ -1,0 +1,130 @@
+import type { Vec3 } from '../../lib/core/geometry';
+import { cityVolumeParams, readCityColumns } from '../../lib/domain/city-volume';
+import {
+	cityPresentation,
+	projectCityPlan,
+	projectCityTerrain,
+	readCityStock,
+	readCitySubjectPoints,
+	type CityDrawable
+} from '../../lib/scene/city-volume-projection';
+import type { DisplayLevel } from '../../lib/scene/focus';
+import type { View } from '../../lib/scene/stage';
+import {
+	cityParcelBudget,
+	cityscapeRecipe,
+	citySiteParams,
+	createCitySite,
+	readCityGrid,
+	readCityParcels,
+	readCityscapeDistricts,
+	readCitySeed,
+	riverCityRecipe
+} from '../../lib/world/city-site';
+import type { ModulePassportRegister } from '../../lib/domain/module-body';
+import { readCityFit, readCitySubject } from '../city/city';
+import { readHouses } from './houses';
+
+export type { BaseCityHouse } from './houses';
+
+/** Largest number of houses a chapter may stand on: the upper end of the City parcel budget. */
+export const baseCityHouseLimit = cityParcelBudget.max;
+
+/**
+ * Builds the one small city every chapter after Landscape stands on: the City chapter's default
+ * valley, organic plan, parcel budget and skyline for a seed, with its occupied houses. The same
+ * seed returns the same city on every page, so each chapter adds a layer to one picture.
+ */
+export function readBaseCity(
+	seedText?: number | string | null,
+	passports?: ModulePassportRegister
+) {
+	const seed = readCitySeed(seedText);
+	const site = createCitySite(undefined, { seed, recipe: cityscapeRecipe });
+	const layout = readCityGrid(
+		site,
+		citySiteParams.citySize.default,
+		'organic',
+		seed,
+		cityParcelBudget.default
+	);
+	const { levelHeightM, storeysPerLevel } = site.recipe ?? riverCityRecipe;
+	const terrain = projectCityTerrain(site, layout.grid, layout.plan);
+	const districts = readCityscapeDistricts(site, layout, {
+		storeys: cityVolumeParams.storeys.default,
+		complexity: cityVolumeParams.complexity.default
+	});
+	const columns = readCityColumns(layout.grid, districts, cityVolumeParams.storeys.max);
+	const holdings = readCityParcels(site, layout);
+	const { planLines, parcelDrawables } = projectCityPlan(
+		terrain,
+		layout.selectedCrossings,
+		holdings
+	);
+	const ground = [...terrain.drawables, ...planLines, ...parcelDrawables];
+	const stock = readCityStock(site, layout, holdings, columns, terrain, ground);
+	const houses = readHouses(stock.readBuildings(), terrain.toLocal, passports);
+	const relief = site.valley.parameters.relief;
+	const tiles: readonly CityDrawable[] = stock.drawables;
+
+	return {
+		seed,
+		readBuildings: stock.readBuildings,
+		readConnectionDetails(snapshot: Parameters<typeof stock.readDetails>[0]) {
+			const iterator = stock.readDetails(snapshot);
+			let next = iterator.next();
+			while (!next.done) next = iterator.next();
+			return next.value;
+		},
+		site,
+		layout,
+		holdings,
+		districts,
+		columns,
+		terrain,
+		ground,
+		tiles,
+		houses,
+		relief,
+		/** Ground and houses in the order the presentation styles them. */
+		drawables: [...ground, ...tiles],
+		/** A world point in the local frame of the picture. */
+		toLocal: ([x, y, z]: Vec3): Vec3 => [...terrain.toLocal(x, y), z],
+		/** Frames the skyline as the City chapter does. `landmarks` are local points of a chapter's
+		 * own layer that must stay in the picture. */
+		readFit(view: View, landmarks: readonly Vec3[] = []) {
+			function* points() {
+				yield* readCitySubjectPoints(columns, layout.datumZ, terrain, levelHeightM);
+				yield* landmarks;
+			}
+			return readCityFit(relief, readCitySubject(view, relief, points()), undefined, [0, 0]);
+		},
+		/** Styles ground and houses at true scale. `readLevel` names how each subsystem is drawn. */
+		present(
+			readLevel: (part: string) => DisplayLevel,
+			envelope = tiles,
+			connectionLayers?: Pick<
+				Parameters<typeof cityPresentation>[0],
+				'connections' | 'showConnections'
+			>
+		) {
+			return cityPresentation({
+				terrain: ground,
+				envelope,
+				...connectionLayers,
+				members: [],
+				focus: { readLevel },
+				peak: stock.peakHeightM,
+				relief,
+				trueScale: true,
+				maxProfileScale: terrain.autoHeightScale,
+				levelHeightM,
+				storeysPerLevel,
+				taper: 0
+			});
+		}
+	};
+}
+
+/** The shared base city with its houses, ground and framing. */
+export type BaseCity = ReturnType<typeof readBaseCity>;
