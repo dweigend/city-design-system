@@ -15,10 +15,12 @@ import {
 	type Part,
 	type PartId,
 	type PartOptions,
+	type PartReading,
 	type PartSettings,
 	type PartSpec,
 	type PartTarget,
-	type SceneDocument
+	type SceneDocument,
+	type TypologyPartOptions
 } from './index';
 
 // The vocabulary is an owner decision (house-engine.md, decisions 7 and 8): one list, no synonyms.
@@ -201,6 +203,53 @@ test('a part edit names its kind, so settings of another kind do not compile', (
 	]).toHaveLength(4);
 });
 
+test('a mass reading names the body it creates; no other reading names a body', () => {
+	const annexPart = { id: 'box-1', kind: 'mass', options: { type: 'box', role: 'annex' } } as const;
+	const loggiaPart = {
+		id: 'loggia-1',
+		kind: 'cut',
+		options: { type: 'loggia', on: 'wing-1' }
+	} as const;
+	const appliedOnWing = [{ body: 'wing-1', status: 'applied' }] as const;
+	const annexReading: PartReading = {
+		status: 'applied',
+		bodies: [],
+		part: annexPart,
+		body: 'box-1'
+	};
+	// @ts-expect-error A mass reading names the body it creates.
+	const bodilessAnnexReading: PartReading = { status: 'applied', bodies: [], part: annexPart };
+	const loggiaReading: PartReading = { status: 'applied', bodies: appliedOnWing, part: loggiaPart };
+	// @ts-expect-error Only a mass creates a body.
+	const loggiaWithBodyReading: PartReading = {
+		status: 'applied',
+		bodies: appliedOnWing,
+		part: loggiaPart,
+		body: 'wing-1'
+	};
+	expect<unknown[]>([
+		annexReading.body,
+		bodilessAnnexReading.part.kind,
+		loggiaReading.body,
+		loggiaWithBodyReading.part.kind
+	]).toEqual(['box-1', 'mass', undefined, 'cut']);
+});
+
+test('a typology never draws an option that must stay absent', () => {
+	const drawnStoryLoggia: TypologyPartOptions<'cut'> = { type: 'loggia', story: () => 2 };
+	const drawnTargetStair: TypologyPartOptions<'span'> = {
+		type: 'stair',
+		from: 'wing-1.west',
+		to: 'wing-1.east',
+		// @ts-expect-error A span takes no target, not even a drawn one.
+		on: () => 1
+	};
+	expect<unknown[]>([typeof drawnStoryLoggia.story, drawnTargetStair.type]).toEqual([
+		'function',
+		'stair'
+	]);
+});
+
 test('a stored part agrees in kind, type and id prefix', () => {
 	const loggiaPart: Part = { id: 'loggia-2', kind: 'cut', options: { type: 'loggia', story: 2 } };
 	// @ts-expect-error A roof id cannot name a loggia cut.
@@ -276,7 +325,7 @@ function createSceneWithHouse(settings: HouseSettings, parts: readonly PartSpec[
 }
 
 /** The document of `house-1`. */
-function readFirstHouse(scene: SceneDocument): HouseDocument {
+function readFirstHouseDocument(scene: SceneDocument): HouseDocument {
 	const [firstHouse] = scene.houses;
 	if (firstHouse === undefined) throw new RangeError('The scene has no house');
 	return firstHouse;
@@ -284,7 +333,7 @@ function readFirstHouse(scene: SceneDocument): HouseDocument {
 
 test.todo('HE4: buildHouse is pure: equal arguments give equal builds and nothing changes', () => {
 	const courtyardScene = createSceneWithHouse(memphisCourtyardSettings, [wingLoggia]);
-	const courtyardDocument = readFirstHouse(courtyardScene);
+	const courtyardDocument = readFirstHouseDocument(courtyardScene);
 	const courtyardContext = createHouseBuildContext(courtyardScene, 'house-1');
 	const sceneBeforeBuild = structuredClone(courtyardScene);
 	const firstBuild = buildHouse(courtyardDocument, courtyardContext);
@@ -299,7 +348,7 @@ test.todo('HE4: buildHouse is pure: equal arguments give equal builds and nothin
 
 test.todo('HE4: switching style or typology and back restores the document and the build', () => {
 	const courtyardScene = createSceneWithHouse(memphisCourtyardSettings, [wingLoggia]);
-	const courtyardDocument = readFirstHouse(courtyardScene);
+	const courtyardDocument = readFirstHouseDocument(courtyardScene);
 	const courtyardContext = createHouseBuildContext(courtyardScene, 'house-1');
 	const courtyardResult = readHouse(buildHouse(courtyardDocument, courtyardContext));
 	for (const settings of [{ style: 'archigram' }, { typology: 'tower' }] as const) {
@@ -318,7 +367,7 @@ test.todo('HE4: switching style or typology and back restores the document and t
 });
 
 test.todo('HE4: part ids are minted per type and never reused', () => {
-	const courtyardDocument = readFirstHouse(
+	const courtyardDocument = readFirstHouseDocument(
 		createSceneWithHouse(memphisCourtyardSettings, [wingLoggia, wingLoggia])
 	);
 	const withoutFirstLoggia = createEditedHouse(courtyardDocument, {
@@ -342,7 +391,7 @@ test.todo('HE4: house ids are minted per scene; adopting a taken id mints the ne
 	const afterMinting = createEditedScene(afterDeletion, { action: 'add-house' });
 	const afterAdoption = createEditedScene(afterMinting, {
 		action: 'add-house',
-		source: readFirstHouse(afterMinting)
+		source: readFirstHouseDocument(afterMinting)
 	});
 	expect(afterAdoption.houses.map(({ id }) => id)).toEqual(['house-2', 'house-3', 'house-4']);
 	expect(afterAdoption.highestHouseNumber).toBe(4);
@@ -379,6 +428,7 @@ test.todo('HE4: world owns the scene seed, house id and house seed defaults', ()
 	});
 	const defaultHouse = createHouseDocument();
 	expect(defaultHouse.id).toBe('house-1');
+	expect(defaultHouse.variation).toBe(0);
 	expect(defaultHouse.seed).toBe(Random.create().derive('house/house-1').seed);
 	const [sceneHouse] = createEditedScene(createSceneDocument({ seed: 7 }), {
 		action: 'add-house'
@@ -393,7 +443,7 @@ test.todo('HE4: world owns the scene seed, house id and house seed defaults', ()
 
 test.todo('HE4: variants are detached documents with the next variations', () => {
 	const courtyardDocument = createEditedHouse(
-		readFirstHouse(createSceneWithHouse(memphisCourtyardSettings, [wingLoggia])),
+		readFirstHouseDocument(createSceneWithHouse(memphisCourtyardSettings, [wingLoggia])),
 		{ action: 'reroll' }
 	);
 	const documentBeforeVariants = structuredClone(courtyardDocument);
@@ -408,13 +458,18 @@ test.todo('HE4: variants are detached documents with the next variations', () =>
 			courtyardDocument
 		);
 	expect(courtyardDocument).toEqual(documentBeforeVariants);
+	const [firstVariant, secondVariant] = courtyardVariants;
+	for (const otherDocument of [courtyardDocument, secondVariant]) {
+		expect(firstVariant?.parts).not.toBe(otherDocument?.parts);
+		expect(firstVariant?.parts[0]?.options).not.toBe(otherDocument?.parts[0]?.options);
+	}
 });
 
 test.todo(
 	'HE4: edits fail with TypeError for bad shapes and RangeError for bad ids or counts',
 	() => {
 		const courtyardScene = createSceneWithHouse(memphisCourtyardSettings, [wingLoggia]);
-		const courtyardDocument = readFirstHouse(courtyardScene);
+		const courtyardDocument = readFirstHouseDocument(courtyardScene);
 		const decodedCrossKindEdit = JSON.parse(
 			'{"action":"set-part","kind":"cut","partId":"loggia-1","settings":{"stories":3}}'
 		) as HouseEdit;

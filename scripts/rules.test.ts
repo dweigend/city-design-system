@@ -33,6 +33,9 @@ const facadeViolations: Record<string, string[]> = {
 		'downward-only-facade: src/lib/facade/catalog/index.ts → src/lib/ui/controls/index.ts',
 		'downward-only-scene: src/lib/scene/facade-user/index.ts → src/lib/facade/catalog/index.ts'
 	],
+	'03-entry': [
+		'module-entry-from-outside: src/routes/example.ts → src/lib/facade/catalog/private.ts'
+	],
 	'04-headless': ['headless-imports: src/lib/facade/catalog/index.ts → svelte/store']
 };
 
@@ -134,7 +137,7 @@ for (const { fixture, graph, lint, fanout } of probes) {
 				expect([...new Set(names)].sort()).toEqual([...(graph ?? [])].sort());
 				expect(passGraph.summary.violations).toEqual([]);
 
-				if (fixture === '01-downward' || fixture === '04-headless') {
+				if (fixture in facadeViolations) {
 					const facadeEdges = failGraph.summary.violations
 						.filter(({ from, to }) => `${from} ${to}`.includes('src/lib/facade/'))
 						.map(({ rule, from, to }) => `${rule.name}: ${from} → ${to}`);

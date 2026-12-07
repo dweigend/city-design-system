@@ -33,9 +33,13 @@ const memphisCourtyardSettings: HouseSettings = {
 	complexity: 0.4
 };
 
-/** A scene with seed 7 and one house `house-1` carrying the given user parts. */
-function createSceneWithHouse(settings: HouseSettings, parts: readonly PartSpec[] = []) {
-	const sceneWithHouse = createEditedScene(createSceneDocument({ seed: 7 }), {
+/** A scene (seed 7 unless given) with one house `house-1` carrying the given user parts. */
+function createSceneWithHouse(
+	settings: HouseSettings,
+	parts: readonly PartSpec[] = [],
+	sceneSeed = 7
+) {
+	const sceneWithHouse = createEditedScene(createSceneDocument({ seed: sceneSeed }), {
 		action: 'add-house',
 		source: settings
 	});
@@ -51,7 +55,7 @@ function createSceneWithHouse(settings: HouseSettings, parts: readonly PartSpec[
 }
 
 /** Builds `house-1` of a scene in its scene context and reads it. */
-function readFirstHouse(scene: SceneDocument): HouseResult {
+function readFirstHouseResult(scene: SceneDocument): HouseResult {
 	const [firstHouse] = scene.houses;
 	if (firstHouse === undefined) throw new RangeError('The scene has no house');
 	return readHouse(buildHouse(firstHouse, createHouseBuildContext(scene, firstHouse.id)));
@@ -85,6 +89,26 @@ function countDraws(random: Random, drawLog: string[], streamKey: string): Rando
 		copy: () => countDraws(random.copy(), drawLog, streamKey),
 		derive: (key) => countDraws(random.derive(key), drawLog, `${streamKey}/${key}`)
 	};
+}
+
+/** Runs `run` while every stream of `core/random` logs its draws; restores the module after.
+ * Each caller uses its own scene seed, so no cached build from another example can hide draws. */
+function runWithDrawLog(run: (drawLog: string[]) => void) {
+	const drawLog: string[] = [];
+	const originalRandomModule = { ...randomModule };
+	const createRandom = originalRandomModule.Random.create;
+	mock.module('../../core/random', () => ({
+		...originalRandomModule,
+		Random: Object.freeze({
+			create: (options?: Parameters<typeof createRandom>[0]) =>
+				countDraws(createRandom(options), drawLog, 'house')
+		})
+	}));
+	try {
+		run(drawLog);
+	} finally {
+		mock.module('../../core/random', () => originalRandomModule);
+	}
 }
 
 test.todo('HE4: the tower typology names its bodies per role and draws only on demand', () => {
@@ -126,7 +150,7 @@ test.todo('HE4: the tower typology names its bodies per role and draws only on d
 
 	const towerScene = createSceneWithHouse({ typology: 'tower', height: 21 });
 	const [towerDocument] = towerScene.houses;
-	const { parts } = readFirstHouse(towerScene);
+	const { parts } = readFirstHouseResult(towerScene);
 	expect(parts.map(({ part }) => part.kind)).toEqual(['mass', 'mass', 'mass', 'mass', 'pose']);
 	expect(parts.every(({ status }) => status === 'applied')).toBe(true);
 	expect(parts.flatMap(({ body }) => (body === undefined ? [] : [body]))).toEqual([
@@ -145,28 +169,23 @@ test.todo('HE4: the tower typology names its bodies per role and draws only on d
 	expect(builtTwistAngle).toBe(documentedTwistAngle);
 });
 
-test.todo('HE4: a twist without its target draws nothing and shifts no other draw', () => {
-	const drawLog: string[] = [];
-	const originalRandomModule = { ...randomModule };
-	const createRandom = originalRandomModule.Random.create;
-	mock.module('../../core/random', () => ({
-		...originalRandomModule,
-		Random: Object.freeze({
-			create: (options?: Parameters<typeof createRandom>[0]) =>
-				countDraws(createRandom(options), drawLog, 'house')
-		})
-	}));
-	try {
+test.todo('HE4: a twist on a missing body causes no draw and shifts no other draw', () => {
+	runWithDrawLog((drawLog) => {
 		const tallTowerSettings: HouseSettings = { typology: 'tower', height: 21 };
-		const untouchedTower = readFirstHouse(createSceneWithHouse(tallTowerSettings));
+		const twistSceneSeed = 31;
+		const untouchedTower = readFirstHouseResult(
+			createSceneWithHouse(tallTowerSettings, [], twistSceneSeed)
+		);
 		const untouchedDraws = [...drawLog];
 		expect(untouchedDraws.length).toBeGreaterThan(0);
 		expect(untouchedDraws).toContain('house/typology/tower/0/shaft-1/twist-angle');
 		drawLog.length = 0;
-		const twistedTower = readFirstHouse(
-			createSceneWithHouse(tallTowerSettings, [
-				{ kind: 'pose', options: { type: 'twist', on: 'wing-9' } }
-			])
+		const twistedTower = readFirstHouseResult(
+			createSceneWithHouse(
+				tallTowerSettings,
+				[{ kind: 'pose', options: { type: 'twist', on: 'wing-9' } }],
+				twistSceneSeed
+			)
 		);
 		expect(drawLog).toEqual(untouchedDraws);
 		expect(findUserReading(twistedTower, 'twist-1')).toMatchObject({
@@ -178,14 +197,42 @@ test.todo('HE4: a twist without its target draws nothing and shifts no other dra
 			...untouchedTower.parts
 		]);
 		expect(twistedTower.figures).toEqual(untouchedTower.figures);
-	} finally {
-		mock.module('../../core/random', () => originalRandomModule);
-	}
+	});
+});
+
+test.todo('HE4: draws are keyed per body: a skipped wing never draws, a colliding wing may', () => {
+	runWithDrawLog((drawLog) => {
+		// box-1 is a wing on a missing base, so it is skipped; the annex box-3 keeps box-2 from turning.
+		const towerResult = readFirstHouseResult(
+			createSceneWithHouse(
+				{ typology: 'tower', height: 21 },
+				[
+					{ kind: 'mass', options: { type: 'box', role: 'wing', on: 'base-9' } },
+					{ kind: 'mass', options: { type: 'box', role: 'wing', on: 'base-1.east' } },
+					{ kind: 'mass', options: { type: 'box', role: 'annex', on: 'box-2.east' } },
+					{ kind: 'pose', options: { type: 'turn', on: 'wing', yaw: 0.3 } }
+				],
+				37
+			)
+		);
+		expect(findUserReading(towerResult, 'turn-1')).toMatchObject({
+			status: 'skipped',
+			reason: 'skipped-target',
+			bodies: [
+				{ body: 'box-1', status: 'skipped', reason: 'skipped-target' },
+				{ body: 'box-2', status: 'skipped', reason: 'collision' }
+			]
+		});
+		// Draws keyed with box-2 are allowed: it was evaluated for fit.
+		expect(drawLog.filter((streamKey) => streamKey.startsWith('house/part/turn-1/box-1/'))).toEqual(
+			[]
+		);
+	});
 });
 
 test.todo('HE4: a turn on every wing applies on wing-1 and collides on wing-2', () => {
 	// The annex on the east side of wing-2 leaves wing-2 no room to turn.
-	const courtyardResult = readFirstHouse(
+	const courtyardResult = readFirstHouseResult(
 		createSceneWithHouse(memphisCourtyardSettings, [
 			{ kind: 'mass', options: { type: 'box', role: 'annex', on: 'wing-2.east' } },
 			{ kind: 'pose', options: { type: 'turn', on: 'wing', yaw: 0.3 } }
@@ -202,11 +249,12 @@ test.todo('HE4: a turn on every wing applies on wing-1 and collides on wing-2', 
 });
 
 test.todo('HE4: a part that fails on every body takes the reason of the first body', () => {
-	// Two user wings on a tower: box-1 stands on a missing base, box-2 has one story only.
-	const towerResult = readFirstHouse(
+	// Two user wings on a tower: box-1 stands on a missing base, box-2 has one story only and is
+	// attached at the east side of base-1, clear of shaft-1.
+	const towerResult = readFirstHouseResult(
 		createSceneWithHouse({ typology: 'tower' }, [
 			{ kind: 'mass', options: { type: 'box', role: 'wing', on: 'base-9' } },
-			{ kind: 'mass', options: { type: 'box', role: 'wing', on: 'base-1', stories: 1 } },
+			{ kind: 'mass', options: { type: 'box', role: 'wing', on: 'base-1.east', stories: 1 } },
 			{ kind: 'cut', options: { type: 'loggia', on: 'wing', story: 4 } }
 		])
 	);
@@ -221,7 +269,7 @@ test.todo('HE4: a part that fails on every body takes the reason of the first bo
 });
 
 test.todo('HE4: a stair to a missing port is skipped and lists both port bodies', () => {
-	const courtyardResult = readFirstHouse(
+	const courtyardResult = readFirstHouseResult(
 		createSceneWithHouse(memphisCourtyardSettings, [
 			{ kind: 'span', options: { type: 'stair', from: 'wing-1.east', to: 'wing-9.west' } }
 		])
@@ -230,18 +278,22 @@ test.todo('HE4: a stair to a missing port is skipped and lists both port bodies'
 		status: 'skipped',
 		reason: 'missing-target',
 		bodies: [
-			{ body: 'wing-1', status: 'applied' },
+			{ body: 'wing-1', status: 'skipped', reason: 'missing-target' },
 			{ body: 'wing-9', status: 'skipped', reason: 'missing-target' }
 		]
 	});
 });
 
-test.todo('HE4: a mass through a skipped body is skipped and lists every listed body', () => {
-	// box-1 stands on a missing base, so it is skipped; box-2 runs through base-1 and box-1.
-	const towerResult = readFirstHouse(
+test.todo('HE4: a mass through a skipped body is skipped and lists every target body', () => {
+	// box-1 stands on a missing base, so it is skipped; box-2 is attached at base-1 and runs
+	// through box-1.
+	const towerResult = readFirstHouseResult(
 		createSceneWithHouse({ typology: 'tower' }, [
 			{ kind: 'mass', options: { type: 'box', role: 'annex', on: 'base-9' } },
-			{ kind: 'mass', options: { type: 'box', role: 'core', through: ['base-1', 'box-1'] } }
+			{
+				kind: 'mass',
+				options: { type: 'box', role: 'annex', on: 'base-1.east', through: ['box-1'] }
+			}
 		])
 	);
 	expect(findUserReading(towerResult, 'box-2')).toMatchObject({
@@ -249,14 +301,35 @@ test.todo('HE4: a mass through a skipped body is skipped and lists every listed 
 		reason: 'skipped-target',
 		body: 'box-2',
 		bodies: [
-			{ body: 'base-1', status: 'applied' },
+			{ body: 'base-1', status: 'skipped', reason: 'skipped-target' },
 			{ body: 'box-1', status: 'skipped', reason: 'skipped-target' }
 		]
 	});
 });
 
+test.todo('HE4: a mass needs all its targets; resolved bodies take the first failure', () => {
+	const towerResult = readFirstHouseResult(
+		createSceneWithHouse({ typology: 'tower', height: 21 }, [
+			{
+				kind: 'mass',
+				options: { type: 'box', role: 'core', on: 'base-1', through: ['shaft-1', 'wing-9'] }
+			}
+		])
+	);
+	expect(findUserReading(towerResult, 'box-1')).toMatchObject({
+		status: 'skipped',
+		reason: 'missing-target',
+		body: 'box-1',
+		bodies: [
+			{ body: 'base-1', status: 'skipped', reason: 'missing-target' },
+			{ body: 'shaft-1', status: 'skipped', reason: 'missing-target' },
+			{ body: 'wing-9', status: 'skipped', reason: 'missing-target' }
+		]
+	});
+});
+
 test.todo('HE4: a part without on acts on every body; a mass without on stands on the site', () => {
-	const courtyardResult = readFirstHouse(
+	const courtyardResult = readFirstHouseResult(
 		createSceneWithHouse(memphisCourtyardSettings, [
 			{ kind: 'mass', options: { type: 'box', role: 'annex' } },
 			{ kind: 'dress', options: { type: 'opening' } }
@@ -278,7 +351,9 @@ for (const typology of typologyIds)
 	for (const structure of houseStructures)
 		test.todo(`HE4: typology ${typology} builds on structure ${structure} in every style`, () => {
 			for (const style of styleIds) {
-				const { parts } = readFirstHouse(createSceneWithHouse({ typology, structure, style }));
+				const { parts } = readFirstHouseResult(
+					createSceneWithHouse({ typology, structure, style })
+				);
 				expect(parts.some(({ part }) => !('id' in part) && part.kind === 'mass')).toBe(true);
 				expect(parts.every(({ status }) => status === 'applied')).toBe(true);
 			}

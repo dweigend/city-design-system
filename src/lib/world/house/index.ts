@@ -12,7 +12,7 @@ export {
 	styleIds,
 	/** The load paths, separate from a deletable `frame` part. */
 	houseStructures,
-	/** Why a part was skipped; only `missing-target` and `skipped-target` guarantee no draws. */
+	/** Why a part or one target body was skipped; a missing or skipped body causes no draw. */
 	skipReasons,
 	/** What a part does: one of the seven kinds. */
 	type PartKind,

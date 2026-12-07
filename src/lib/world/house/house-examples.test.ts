@@ -247,19 +247,26 @@ test.todo('HE5: part ids name their type, count per type and are never reused', 
 	expect(readUserPartIds(house)).toEqual(['loggia-2', 'loggia-3', 'roof-1']);
 });
 
-test.todo('HE5: a missing-target part and its skipped-target dependant draw nothing', () => {
-	const towerSettings: HouseSettings = { typology: 'tower', style: 'organic' };
-	const untouchedTower = createScene({ seed: 7 }).addHouse(towerSettings);
-	const editedTower = createScene({ seed: 7 }).addHouse(towerSettings);
-	const annexPart = editedTower.add('mass', { type: 'box', role: 'annex', on: 'wing-9' });
-	editedTower.add('pose', { type: 'turn', on: 'box-1', yaw: 0.3 });
-	const { parts, figures } = editedTower.read();
-	expect(parts.filter(isUserPart).map(readOutcome)).toEqual(['missing-target', 'skipped-target']);
-	expect(parts.filter((reading) => !isUserPart(reading))).toEqual([...untouchedTower.read().parts]);
-	expect(figures).toEqual(untouchedTower.read().figures);
-	annexPart.delete();
-	expect(editedTower.read().parts.filter(isUserPart).map(readOutcome)).toEqual(['missing-target']);
-});
+test.todo(
+	'HE5: a part on a missing body and its dependant on a skipped body change no other reading',
+	() => {
+		const towerSettings: HouseSettings = { typology: 'tower', style: 'organic' };
+		const untouchedTower = createScene({ seed: 7 }).addHouse(towerSettings);
+		const editedTower = createScene({ seed: 7 }).addHouse(towerSettings);
+		const annexPart = editedTower.add('mass', { type: 'box', role: 'annex', on: 'wing-9' });
+		editedTower.add('pose', { type: 'turn', on: 'box-1', yaw: 0.3 });
+		const { parts, figures } = editedTower.read();
+		expect(parts.filter(isUserPart).map(readOutcome)).toEqual(['missing-target', 'skipped-target']);
+		expect(parts.filter((reading) => !isUserPart(reading))).toEqual([
+			...untouchedTower.read().parts
+		]);
+		expect(figures).toEqual(untouchedTower.read().figures);
+		annexPart.delete();
+		expect(editedTower.read().parts.filter(isUserPart).map(readOutcome)).toEqual([
+			'missing-target'
+		]);
+	}
+);
 
 test.todo(
 	'HE5: deleting the first of two user bodies keeps the second one’s parts in place',

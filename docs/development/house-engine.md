@@ -45,7 +45,7 @@ This is the complete list. The [glossary](../standards/GLOSSARY.md#3-architectur
 | `site`      | Where the house stands: parcel cells or a free polygon (`at`, `rotate`, `footprint`, `align`).                                                                                              |
 | `story`     | One architectural story, counted from 1 at the ground floor (`story: 1`). The address space counts its discrete levels from 0.                                                              |
 | `scene`     | The `SceneDocument` of several houses (`scene/1`) and its facade handle. Not the `scene` layer and not a rendered stage scene.                                                              |
-| `variation` | The document field `reroll()` increments. `variants(n)` lists documents with the next variations. Not the NC-40 _variant_ of a module.                                                      |
+| `variation` | The document field that starts at 0 and that `reroll()` increments. `variants(n)` lists documents with the next variations. Not the NC-40 _variant_ of a module.                            |
 | `body`      | One solid volume of the house. A typology body is `<role>-<n>` (`wing-1`); a user body is named by the id of the `mass` part that created it (`capsule-1`).                                 |
 | `role`      | The shared name of bodies, from one list: `base`, `core`, `wing`, `shaft`, `crown`, `annex`. As a target, a bare role (`wing`) addresses all bodies of that role.                           |
 | `port`      | An attachment of one body on one of six sides: `<body>.<north\|east\|south\|west\|top\|bottom>`, such as `wing-1.east` or `capsule-1.top`.                                                  |
@@ -59,7 +59,7 @@ This is the complete list. The [glossary](../standards/GLOSSARY.md#3-architectur
 | `structure` | The load path: `stack` or `frame`. A document field, not a part kind.                                                                                                                       |
 | `slot`      | A named surface role (the glossary's material role slot). The scene assigns its material. Not a spatial occupied slot.                                                                      |
 
-Disambiguation: a house `part` is not the `Part` of a placeable object in `core/object`. A part `phase` is not the render stage of `scene/stage`. The kind `span` connects ports; it is not a span distance. The role `shaft` is a body; a void cut is the `cut` type `well`. A typology arranges bodies; `HouseResult.figures` are measured numbers of a build. The `frame` type `grid` is a member grid; it is not the parcel grid, a grid topology or the address space.
+Disambiguation: a house `part` is not the `Part` of a placeable object in `core/object`. A part `phase` is not the render stage of `scene/stage` and not the motion phase. The kind `span` connects ports; it is not a span distance. The role `shaft` is a body; a void cut is the `cut` type `well`. A typology arranges bodies; `HouseResult.figures` are measured numbers of a build. The `frame` type `grid` is a member grid; it is not the parcel grid, a grid topology or the address space.
 
 | Kind    | Types                                                                                       | Phase     | Absorbs today                                                                 |
 | ------- | ------------------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------- |
@@ -78,13 +78,12 @@ Disambiguation: a house `part` is not the `Part` of a placeable object in `core/
 - **Typology bodies** are `<role>-<n>`, numbered per role in the typology's emission order. A skipped typology `mass` still consumes its number. They are a pure function of typology, variation and inputs.
 - **User bodies** are addressed by the id of the `mass` part that created them (`box-2`, `capsule-1`). Part ids are never reused, so deleting one user body never retargets a part on another.
 - **Ports** are `<body>.<side>` for both (`wing-1.east`, `capsule-1.east`).
-- **Target rules.** Every reading, applied or skipped, carries `bodies`, one `{ body, status, reason? }` per body. A body reads `applied` when it resolves and the part fits it. One rule per target:
-  - A bare role (`on: 'wing'`): `bodies` lists every body of the role, typology and user, including the bodies of skipped masses (`skipped-target`). The part is `applied` when it fits at least one body; otherwise it is `skipped` with the reason of the first body in application order. A role without bodies is `missing-target` with no entries.
-  - One body or port: `bodies` has that one entry; the part is applied or skipped with its reason.
-  - A `span`: `bodies` lists the bodies of `from` and `to` in that order (one entry when both ports are on one body). It applies only when both ports resolve and it fits; otherwise it is skipped with `missing-target`, `skipped-target`, `no-fit` or `collision`.
-  - A `mass` with `through`: `bodies` lists each listed body; it applies only when every one resolves.
-  - No `on`: a `pose`, `cut`, `shell`, `frame` or `dress` part acts on every body of the house, and `bodies` lists them in application order. A `mass` without `on` stands on the site and lists none.
-- **Mass readings** carry `body`, the body the part creates (`wing-1`, `box-2`). A `mass` stands `on` one body or port, never a bare role.
+- **Target rules.** Every reading, applied or skipped, carries `bodies`, one `{ body, status, reason? }` per target body. Order: the `on` body first, then `through` in listed order; a `span` lists `from`, then `to` (one entry when both ports are on one body); a role, or no `on`, lists its bodies in application order. The part's own `reason` is the reason of its first non-applied entry. No body reads `applied` inside a skipped part.
+  - **Any target** (a bare role such as `on: 'wing'`, or no `on` for a `pose`, `cut`, `shell`, `frame` or `dress` part): `bodies` lists every body of the role or of the house, typology and user, including the bodies of skipped masses (`skipped-target`). The part is `applied` when it fits at least one body. A role without bodies is `missing-target` with no entries.
+  - **One body or port:** `bodies` has that one entry; the part is applied or skipped with its reason.
+  - **All targets** (a `span`, a `mass` with `on` or `through`): the part applies only when every target resolves and it fits. Otherwise it is skipped and every entry reads `skipped`: failed targets with their own reason, resolved bodies with the part's reason (the first failed target's, else `no-fit` or `collision`). Example: a `mass` `on: 'base-1'` `through: ['shaft-1', 'wing-9']` is `missing-target` with all three entries `missing-target`.
+  - A `mass` without `on` and `through` stands on the site and lists no bodies.
+- **Mass placement and readings.** `on: '<body>'` stands on top of that body; `on: '<body>.<side>'` is attached at that side; never a bare role. A `mass` reading always carries `body`, the body it creates (`wing-1`, `box-2`); no other reading does.
 - **Fixed at add.** A part's `kind`, `type` and, for `mass`, `role` never change. `part.set()` edits the other options; to change them, delete the part and add a new one. So a part id always names the right type.
 
 ### Rules
@@ -99,7 +98,7 @@ Disambiguation: a house `part` is not the `Part` of a placeable object in `core/
 | Reason           | Meaning                                                                         |
 | ---------------- | ------------------------------------------------------------------------------- |
 | `missing-target` | The role, body or port named by `on`, `from`, `to` or `through` does not exist. |
-| `skipped-target` | The target exists in the document but the part that creates it was skipped.     |
+| `skipped-target` | The target names a body whose `mass` part, typology or user, was skipped.       |
 | `no-fit`         | The part does not fit its target: reach or height bounds fail.                  |
 | `collision`      | The part would overlap a solid it may not enter.                                |
 
@@ -138,7 +137,7 @@ const [restoredCourtyard] = restoredScene.listHouses();
 const restoredParts = restoredCourtyard.listParts();
 ```
 
-A typology in code (HE4) emits typology parts with `createTypologyPart`. It reads `width`, `height`, `complexity`, `stories` (derived by the engine from `height` and the story height of the address space) and `random`, its typology stream. A number that needs a draw is a `DrawnNumber`: the engine calls it only after the part's target check passed, so a part without its target draws nothing.
+A typology in code (HE4) emits typology parts with `createTypologyPart`. It reads `width`, `height`, `complexity`, `stories` (derived by the engine from `height` and the story height of the address space) and `random`, its typology stream. A number that needs a draw is a `DrawnNumber`: the engine calls it only after the part's target check passed, so a missing or skipped target body causes no draw.
 
 ```ts
 export const tower: Typology = ({ width, stories, random }) => [
@@ -165,7 +164,7 @@ type HouseDocument = Readonly<{
 	version: 'house/1';
 	id: HouseId; // `house-<n>` with n ≥ 1
 	seed: number; // starts the house stream; see the defaults below
-	variation: number; // reroll() increments it
+	variation: number; // starts at 0; reroll() increments it
 	site: HouseSite;
 	typology: TypologyId;
 	style: StyleId;
@@ -190,7 +189,7 @@ type SceneDocument = Readonly<{
   - Typology: `.derive('typology/<typologyId>/<variation>').derive('<bodyId>/<purpose>')`; the typology receives the first link as `random` and derives the second per body.
   - Dress: `.derive('dress/<styleId>/<variation>').derive('<bodyId>/<faceId>/<story>/<purpose>')`.
   - User parts: `.derive('part/<partId>').derive('<bodyId>/<purpose>')` per body when the part resolves to bodies, `.derive('part/<partId>').derive('<purpose>')` otherwise.
-- **Draws and skipping.** Because streams are keyed by identity, no part's draws ever shift another part's draws. A part skipped for `missing-target` or `skipped-target` draws nothing. A part skipped for `no-fit` or `collision` may have drawn the parameters that define its geometry. A reading shows drawn numbers resolved.
+- **Draws per body.** Streams are keyed by identity and per body (`…/<bodyId>/<purpose>`), so no part's draws ever shift another part's draws, and the guarantee holds per target body: a `missing-target` or `skipped-target` body causes no draw for that body; a body evaluated for fit may draw the parameters that define its geometry, even when it ends in `no-fit` or `collision`. A reading shows drawn numbers resolved.
 - **Part ids** are `<type>-<n>`, such as `loggia-1` or `stair-2`. `addedPartCountsByType` counts every part ever added per type and never decreases, so ids are never reused. Because no type name equals a role or another kind's type, a part id never equals a typology body id or another part's id. A new part is appended to `parts`.
 - **House ids** are `house-<n>` with a positive integer `n`; `validateHouse` rejects every other id. A new house gets `house-<highestHouseNumber + 1>`. Minting or adopting `house-<k>` sets `highestHouseNumber` to `max(highestHouseNumber, k)`, so no id is ever minted twice.
 - **Adoption.** `scene.addHouse(document)` keeps the document's id when no house in the scene has it and otherwise mints the next id.
@@ -216,7 +215,7 @@ type SceneDocument = Readonly<{
 | `listTypologies()`, `listStyles()`               | The ids in table order.                                                                                             |
 | `createTypologyPart(kind, options)`              | One typology part inside a typology step list.                                                                      |
 
-**Failures.** Every function that takes a document or an edit validates it like `validateHouse`: `TypeError` for a malformed shape or settings of the wrong kind, `RangeError` for an unknown house or part id and for an invalid count such as `variants(0)`. A `set-part` edit names the part's kind, so settings of another kind do not compile.
+**Failures.** Every function that takes a document or an edit validates it like `validateHouse`: `TypeError` for a malformed shape or settings of the wrong kind, `RangeError` for an unknown or malformed house or part id and for an invalid count such as `variants(0)`. A `set-part` edit names the part's kind, so settings of another kind do not compile.
 
 ## Contract examples
 
@@ -237,15 +236,17 @@ World level, documents, [`contract.test.ts`](../../src/lib/world/house/contract.
 World level, builds, [`build-examples.test.ts`](../../src/lib/world/house/build-examples.test.ts):
 
 1. HE4: the tower typology (the example above) draws only on demand, builds the bodies `base-1`, `shaft-1`, `crown-1`, `core-1`, and its twist angle equals the documented derive chain.
-2. HE4: a twist without its target draws nothing and shifts no other draw, counted with a counting `Random`.
-3. HE4: a turn on every wing applies on `wing-1` and collides on `wing-2`.
-4. HE4: a part that fails on every body takes the reason of the first body.
-5. HE4: a stair to a missing port is skipped and lists both port bodies.
-6. HE4: a mass through a skipped body is skipped and lists every listed body.
-7. HE4: a part without `on` acts on every body; a mass without `on` stands on the site.
-8. HE4: every typology builds on both structures in every style, with at least one typology mass.
-9. HE4: a loaded roof conserves force from roof to ground.
-10. HE4: each of the 27 test houses (`th-01` to `th-27`) builds as a fixture on a typology.
+2. HE4: a twist on a missing body causes no draw and shifts no other draw, counted with a counting `Random`.
+3. HE4: draws are keyed per body: a skipped wing never draws, a colliding wing may.
+4. HE4: a turn on every wing applies on `wing-1` and collides on `wing-2`.
+5. HE4: a part that fails on every body takes the reason of the first body.
+6. HE4: a stair to a missing port is skipped and lists both port bodies as skipped.
+7. HE4: a mass through a skipped body is skipped and lists every target body.
+8. HE4: a mass needs all its targets; resolved bodies take the first failure.
+9. HE4: a part without `on` acts on every body; a mass without `on` stands on the site.
+10. HE4: every typology builds on both structures in every style, with at least one typology mass.
+11. HE4: a loaded roof conserves force from roof to ground.
+12. HE4: each of the 27 test houses (`th-01` to `th-27`) builds as a fixture on a typology.
 
 Facade level, [`house-examples.test.ts`](../../src/lib/world/house/house-examples.test.ts) (HE5 moves it to the facade):
 
@@ -259,7 +260,7 @@ Facade level, [`house-examples.test.ts`](../../src/lib/world/house/house-example
 8. HE5: a restored scene lists its houses and their parts as handles in insertion order.
 9. HE5: parts apply by kind, then typology before user, then insertion order.
 10. HE5: part ids name their type, count per type and are never reused.
-11. HE5: a `missing-target` part and its `skipped-target` dependant draw nothing and change no other reading.
+11. HE5: a part on a missing body and its dependant on a skipped body change no other reading.
 12. HE5: deleting the first of two user bodies keeps the second one's parts in place.
 13. HE5: switching to a typology with more wings moves no user part.
 14. HE5: an adopted document keeps its id when free and gets a fresh id otherwise.
@@ -301,7 +302,7 @@ Facade level, [`house-examples.test.ts`](../../src/lib/world/house/house-example
 
 `contract` means HE1 delivered the vocabulary, the document and read shapes and the world function signatures only. HE4 delivers the functions in the same module.
 
-**Deleted outright (HE6):** `domain/massing`, `domain/house-court`, `domain/envelope`, `world/architecture-graph`, `world/architecture-studies`, `world/architecture-connections`, `world/house-site`, `scene/architecture-projection`, the graph panel and study worker in routes, lab code and lab CSS, `config/house-court`, `config/module-study`, `config/architecture-study`. `core/dataflow` leaves the house path; its remaining consumers `domain/address-space` and `world/variant-acceptance` are checked before it goes. HE1 already deleted `domain/panel-rationalize` and `config/panel-rationalize`, which had no consumer.
+**Deleted outright (HE6):** `domain/massing`, `domain/house-court`, `domain/envelope`, `world/architecture-graph`, `world/architecture-studies`, `world/architecture-connections`, `world/house-site`, `scene/architecture-projection`, the graph panel and study worker in routes, lab code and lab CSS, `config/house-court`, `config/module-study`, `config/architecture-study`. `core/dataflow` leaves the house path; its remaining consumers `domain/address-space`, `world/variant-acceptance` and `world/architecture-site` (which imports its `Result` type) are checked before it goes. HE1 already deleted `domain/panel-rationalize` and `config/panel-rationalize`, which had no consumer.
 
 Expected size: about 62.7k to 29k non-test lines. The library shrinks by about 40 %, routes by about 88 %. Geometry kernels, statics and material stay.
 
