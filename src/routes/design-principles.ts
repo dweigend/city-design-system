@@ -12,7 +12,6 @@ export type PrinciplePage =
 /** Routes a principle may point to as its live demo. */
 type DemoRoute =
 	| '/architecture'
-	| '/architecture/modules'
 	| '/architecture/structure'
 	| '/city'
 	| '/interface'
@@ -211,7 +210,7 @@ const forms: DesignPrinciple[] = [
 		reason:
 			'Module bodies form the mass while open regions form courts, passages and openings. A house with a boundary tagged for shared court access opens along that boundary and shares the public court. Each small town house sets one eaves height for its frontage within the permitted storey count. A large merged parcel takes one building whose roof is the main figure.',
 		decided: '2026-12-04',
-		demo: { route: '/architecture/modules', label: 'Place module bodies on two parcels' }
+		demo: { route: '/architecture', label: 'Add a mass part to one house' }
 	},
 	{
 		id: 'FORM-2',
@@ -221,7 +220,7 @@ const forms: DesignPrinciple[] = [
 		reason:
 			'Forms stay large and sculptural, and small parcels may take calmer houses. White rounded houses with window bands and cornices read as tame 1930s modernism and were rejected; a busy surface or a house of many parts reads as noise at block scale. Every picture is judged first at block and town scale, then at the single house.',
 		decided: '2026-11-24',
-		demo: { route: '/architecture', label: 'Style variants side by side' }
+		demo: { route: '/architecture', label: 'Switch the style of one house' }
 	},
 	{
 		id: 'FORM-3',
@@ -251,7 +250,7 @@ const forms: DesignPrinciple[] = [
 		reason:
 			'Parts that only lie next to or on top of each other look placed, not built. A connector binds two ports, so it can join bodies that touch or bridge a gap between them, and the suggestions from contact can be switched off. A slim part that ends in mid-air or on a face without a port is a fault; supports follow the connection types and load paths of FORM-13 and FORM-14. Connectors take the color of the flow that runs through them; the in-between is as important as the elements.',
 		decided: '2026-12-05',
-		demo: { route: '/architecture/modules', label: 'Join two module ports' }
+		demo: { route: '/architecture', label: 'Read the target of each part' }
 	},
 	{
 		id: 'FORM-6',
@@ -290,8 +289,8 @@ const forms: DesignPrinciple[] = [
 			'A plan grid with its storeys or a 3D lattice yields addressed cells with bounding faces, and module bodies, ports and connectors read only those. Corner grids use quads, town frontage strips keep the convex polygons produced along the parcel boundary (GRID-1), and box or antiprism lattices shape the cells above them.',
 		decided: '2026-12-04',
 		demo: {
-			route: '/architecture/modules',
-			label: 'Switch plan grid and lattice under the same modules'
+			route: '/architecture',
+			label: 'Read applied and skipped parts'
 		}
 	},
 	{
@@ -302,7 +301,7 @@ const forms: DesignPrinciple[] = [
 		reason:
 			'The phases change chiefly the surfaces and colors of the same house grammar. An early building becomes recognizable stock when the next phase builds around it.',
 		decided: '2026-11-21',
-		demo: { route: '/architecture', label: 'Compare the styles of one house rule' }
+		demo: { route: '/architecture', label: 'Switch the style of one house' }
 	},
 	{
 		id: 'FORM-11',
@@ -321,7 +320,7 @@ const forms: DesignPrinciple[] = [
 		reason:
 			'A bay or parent unit groups related units, and a shared module ID joins occupied units into one body. Every unit records all the parcels it touches so the building rights of each parcel apply.',
 		decided: '2026-12-04',
-		demo: { route: '/architecture/modules', label: 'Span one body across two parcels' }
+		demo: { route: '/architecture', label: 'Add a mass part on an existing body' }
 	},
 	{
 		id: 'FORM-13',
@@ -331,7 +330,7 @@ const forms: DesignPrinciple[] = [
 		reason:
 			'A collar or a gangway is a registered type that checks whether two ports fit and declares whether it carries load or only passage. A frame or a stack lays out the bearings for the same modules, so one placement can be read under either system and a body without a bearing shows at once.',
 		decided: '2026-12-04',
-		demo: { route: '/architecture/modules', label: 'Compare frame and stack on the same modules' }
+		demo: { route: '/architecture', label: 'Switch between stack and frame' }
 	},
 	{
 		id: 'FORM-14',
@@ -370,7 +369,7 @@ const grid: DesignPrinciple[] = [
 		reason:
 			'For a corner grid, each triangle of a concave parcel gives three quads. Frontage strip cells may be triangles, quads or polygons with more sides as the parcel boundary requires. Narrow cuts are combined where the boundary allows, and cells below the minimum strip width stay open.',
 		decided: '2026-11-24',
-		demo: { route: '/architecture', label: 'Compare corner quads and town frontage strips' }
+		demo: { route: '/architecture', label: 'Build one house on its parcel' }
 	},
 	{
 		id: 'GRID-2',
@@ -399,7 +398,7 @@ const grid: DesignPrinciple[] = [
 		reason:
 			'The path of the bible is used first and then extended on purpose. The house brush stays with quads.',
 		decided: '2026-11-18',
-		demo: { route: '/architecture', label: 'Try the house rule on different parcel shapes' }
+		demo: { route: '/architecture', label: 'Change house width and height' }
 	},
 	{
 		id: 'GRID-5',
@@ -429,7 +428,7 @@ const grid: DesignPrinciple[] = [
 		reason:
 			'The cell says where something may stand and who owns it, not what it looks like. A body may take a share of the cell, set back from its faces or shift inside it, while address and ownership stay with the cell. A separate subdivision operation can create finer units within a cell. Connections cross free units between the bodies they join. Thin structural frames and outer shells act as hosts beside occupied units.',
 		decided: '2026-12-05',
-		demo: { route: '/architecture/modules', label: 'Grow one module over several cells' }
+		demo: { route: '/architecture', label: 'Add a mass part over several stories' }
 	},
 	{
 		id: 'GRID-8',
@@ -439,7 +438,7 @@ const grid: DesignPrinciple[] = [
 		reason:
 			'Modules, connectors and structures take their positions from the grid but never draw it as their own frame. The guide is off by default and shows faint lines when switched on. The storey setting changes only the height of the address space, so its top would stay invisible until a body reaches it; four posts and a top ring above the plinth show that limit without drawing a single cell.',
 		decided: '2026-12-05',
-		demo: { route: '/architecture/modules', label: 'Switch on the grid guide' }
+		demo: { route: '/architecture', label: 'Build one house on its parcel' }
 	},
 	{
 		id: 'GRID-9',

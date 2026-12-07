@@ -795,6 +795,10 @@
 	.blocks-table thead th:nth-child(4) { inline-size: 15%; }
 	.blocks-table thead th:nth-child(5) { inline-size: 9%; }
 	.blocks-table thead th:nth-child(6) { inline-size: 13%; }
+	/* Parts of one house on /architecture: skipped parts recede behind applied ones. */
+	.parts-status { overflow-x: auto; }
+	.parts-status tr[data-status='skipped'] { color: var(--ink-2); }
+	.parts-status tr[aria-current='true'] td { background: var(--paper-2); }
 	.grid-aside { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
 	.scale-legend { margin: 0; inline-size: min(100%, 14rem); }
 	.scale-ramp { block-size: 0.45rem; background: linear-gradient(90deg in srgb-linear, var(--height-low), var(--height-mid) 15%, var(--height-high)); }

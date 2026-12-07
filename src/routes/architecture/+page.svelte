@@ -1,59 +1,55 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
-	import { untrack } from 'svelte';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
-	import { ParameterTable } from '$lib/ui/inspector';
+	import { createScene, type PartHandle } from '#lib/catalog';
+	import { projectHouseBuild } from '$lib/scene/house-projection';
+	import { Button } from '$lib/ui/button';
+	import { InspectorControls } from '$lib/ui/inspector';
+	import { Select } from '$lib/ui/select';
 	import ChapterHeader from '../ChapterHeader.svelte';
 	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
-	import DemoShell from '../_inspector/DemoShell.svelte';
-	import type { DemoTiming } from '../_inspector/demo-wire';
-	import { toStage } from '../_inspector/session';
-	import { readStage } from '../_inspector/stage';
+	import { readInspectorGroups } from '../_inspector/gui-adapter';
 	import { chapterAt } from '../chapters';
 	import ArchitectureEditorial from './ArchitectureEditorial.svelte';
-	import { createArchitectureDemo } from './demo';
-	import { architectureGroups, parameters, readSheet, sheetItems } from './descriptor';
-	import SandboxSupplement from './SandboxSupplement.svelte';
-	import type { PageProps } from './$types';
+	import { addSamplePart, readFigures, readPartRow, sampleKinds, type SampleKind } from './parts';
 
-	let { data }: PageProps = $props();
 	const chapter = chapterAt('/architecture');
-	const demo = $derived(createArchitectureDemo(page.url.searchParams, data.presets));
-	const session = $derived(demo.session);
-	const groups = $derived(architectureGroups(session, setSheet));
-	const snapshot = $derived(session.snapshot);
-	const frame = $derived(snapshot.frame);
-	const view = $derived(snapshot.view);
-	const stageProps = $derived(
-		readStage(frame, view, () => ({ label: 'House and court on a parcel', display: 'normal' }))
-	);
-	const sheet = $derived(readSheet(snapshot.preset.id, frame.input.sheet));
-	const heroLabel = $derived(
-		['massing', 'frame', 'envelope', 'tubes', 'docking'].includes(sheet)
-			? (sheetItems.find(({ value }) => value === sheet)?.label ?? 'Architecture')
-			: 'House and court on a parcel'
-	);
+	const scene = createScene({ seed: 7 });
+	const house = scene.addHouse({ typology: 'courtyard', style: 'memphis' });
+	const format = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 
-	$effect(() => {
-		const current = demo;
-		untrack(() => current.session.start());
-		return () => current.close();
+	// Every house, part and GUI edit notifies the house; the version re-reads the build.
+	let version = $state(0);
+	$effect(() => house.gui.subscribe(() => version++));
+
+	const build = $derived.by(() => {
+		void version;
+		return house.readBuild();
 	});
+	const drawables = $derived.by(() => {
+		const { style, seed, slots } = house.readDocument();
+		return projectHouseBuild(build, { id: house.id, style, seed, slots, detail: 'near' });
+	});
+	const figures = $derived(readFigures(build));
+	const rows = $derived(build.parts.map(readPartRow));
+	const handles = $derived.by(() => {
+		void version;
+		return new Map<string, PartHandle>(house.parts().map((part) => [part.id, part]));
+	});
+	// The house target keeps its reroll action; the page always shows one house.
+	const houseGroups = $derived(
+		readInspectorGroups(house.gui).map((group) => ({
+			...group,
+			actions: group.actions?.filter(({ id }) => !id.endsWith(':action:delete'))
+		}))
+	);
+	let selectedId = $state<string>();
+	const selected = $derived(selectedId === undefined ? undefined : handles.get(selectedId));
+	const partGroups = $derived(selected ? readInspectorGroups(selected.gui) : []);
+	let kind = $state<SampleKind>('cut');
 
-	function setSheet(value: string) {
-		demo.setSheet(value);
-		const location = page.shallow?.url ?? page.url;
-		const query = new SvelteURLSearchParams(location.search);
-		query.set('sheet', value === 'one' ? 'house' : value);
-		void goto(resolve(`/architecture?${query}${location.hash}`), {
-			shallow: true,
-			replace: true,
-			reset: false,
-			state: page.state
-		});
+	function addPart() {
+		selectedId = addSamplePart(house, kind).id;
 	}
 </script>
 
@@ -63,43 +59,113 @@
 
 <ChapterHeader number={chapter.number} title={chapter.title} />
 
-<DemoShell
-	{session}
-	{groups}
-	{heroLabel}
-	modulePreset
-	timing={'timing' in frame ? (frame.timing as DemoTiming) : undefined}
->
-	{#snippet stage()}
-		<!-- Landscape rendering is selected when the stage opens. -->
-		{#key Boolean(stageProps.landscape)}
-			<StageViewer {...toStage(session.snapshot)} {...stageProps} />
-		{/key}
-	{/snippet}
-</DemoShell>
+<section class="grid grid-aside" aria-label="House viewer">
+	<StageViewer {drawables} view="iso" display="normal" label="One house with its parts" />
+	<div class="stack">
+		<div class="stack">
+			<h2>House</h2>
+			{#each houseGroups as group (group.id)}
+				<InspectorControls {group} />
+			{/each}
+		</div>
+		<h3>Figures</h3>
+		<table>
+			<tbody class="data">
+				<tr><th scope="row">Bodies</th><td>{figures.bodyCount}</td></tr>
+				<tr><th scope="row">Height</th><td>{format.format(figures.heightM)} m</td></tr>
+				<tr><th scope="row">Stories</th><td>{figures.stories}</td></tr>
+				<tr><th scope="row">Total load</th><td>{format.format(figures.totalLoadKN)} kN</td></tr>
+				<tr>
+					<th scope="row">Parts</th><td>{figures.applied} applied, {figures.skipped} skipped</td>
+				</tr>
+				<tr>
+					<th scope="row">Structure</th><td>{figures.structurePasses ? 'pass' : 'fail'}</td>
+				</tr>
+			</tbody>
+		</table>
+		<div class="cluster">
+			<Select
+				label="Part kind"
+				items={sampleKinds.map((value) => ({ value, label: value }))}
+				bind:value={kind}
+			/>
+			<Button label="Add part" variant="primary" onclick={addPart} />
+		</div>
+	</div>
+</section>
+
+<section class="grid grid-aside" aria-labelledby="architecture-parts">
+	<div class="stack">
+		<h2 id="architecture-parts">Parts</h2>
+		<div class="parts-status">
+			<table>
+				<thead>
+					<tr>
+						<th scope="col">Part</th>
+						<th scope="col">Kind</th>
+						<th scope="col">Target</th>
+						<th scope="col">Status</th>
+						<th scope="col">Edit</th>
+					</tr>
+				</thead>
+				<tbody class="data">
+					{#each rows as row (row.key)}
+						{@const handle = row.id === undefined ? undefined : handles.get(row.id)}
+						<tr data-status={row.status} aria-current={row.id === selectedId || undefined}>
+							<td>{row.label}</td>
+							<td>{row.kind} · {row.type}</td>
+							<td>{row.target}</td>
+							<td>{row.reason ? `skipped: ${row.reason}` : row.status}</td>
+							<td>
+								{#if handle}
+									<div class="cluster">
+										<Button
+											label="Inspect"
+											ariaLabel="Inspect {row.label}"
+											size="s"
+											onclick={() => (selectedId = handle.id)}
+										/>
+										<Button
+											label="Delete"
+											ariaLabel="Delete {row.label}"
+											size="s"
+											onclick={handle.delete}
+										/>
+									</div>
+								{:else}
+									base
+								{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	</div>
+	<div class="stack">
+		<h2>Selected part</h2>
+		{#if selected}
+			{#each partGroups as group (group.id)}
+				<InspectorControls {group} />
+			{/each}
+		{:else}
+			<p class="small">Add a part or inspect one of the user parts.</p>
+		{/if}
+	</div>
+</section>
 
 <div class="chapter-notes stack">
 	<p class="lead">
-		<code translate="no">domain/cell-space</code> divides the parcel into quads and stacks them into
-		storeys. <code translate="no">domain/house-court</code> occupies cells from the frontage inward, leaving
-		room for a court and a passage to it (FORM-1). The style sets parameters over the same cell space.
+		One house is a pure function of its document: a typology emits the base parts, a style sets
+		their shapes and user parts follow in order.
 	</p>
 	<p>
-		<code translate="no">scene/house-projection</code> assigns materials, limits cladding triangles and
-		projects the occupied cells. The massing sheet applies setback and porosity, then projects an assembled,
-		exploded or sectioned model. The comparison sheets hold the other inputs constant while changing their
-		named dimensions.
+		<code translate="no">#lib/catalog</code> edits the house and its parts,
+		<code translate="no">scene/house-projection</code> draws the build. Each part either applies or
+		is skipped with a reason: a missing target, a skipped target, no fit or a collision. Switch the
+		typology and parts addressed to vanished bodies read <code>missing-target</code>. The
+		<a href={resolve('/architecture/structure')}>structure study</a> reads the load path of a town quarter.
 	</p>
-	<p>
-		The construction sheets cover attachments, load paths, tubes and fabric at fixed grips. Explore
-		the <a href={resolve('/architecture/dock-study')}>face docking study</a> and the
-		<a href={resolve('/architecture/structure')}>structure study</a> for their carrier and frame
-		controls. The
-		<a href={resolve('/architecture/modules?sink=study&seed=7')}>sink insertion study</a>
-		exposes insertion depth and joint width (FORM-15).
-	</p>
-	<h2>API parameter reference</h2>
-	<ParameterTable label="Architecture API parameters" {parameters} />
 </div>
 
 <PrincipleNotes title="Planned foundations" ids={['FORM-8', 'FORM-14']} />
@@ -108,5 +174,4 @@
 	ids={['GRID-7', 'GRID-10', 'FORM-5', 'FORM-15', 'FORM-16']}
 />
 
-<SandboxSupplement />
 <ArchitectureEditorial />
