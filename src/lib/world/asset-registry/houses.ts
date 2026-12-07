@@ -58,13 +58,14 @@ function createRegisteredHouse(
 	space: CellSpace,
 	overrides: Readonly<Record<string, number>>,
 	seed: number,
-	neighborFaces: readonly HouseNeighborFace[]
+	neighborFaces: readonly HouseNeighborFace[],
+	fillProfile = false
 ) {
 	const style = stylesByAssetId.get(upgradeHouseAssetId(assetId));
 	if (!style) throw new UnknownAssetError('No courtyard house style for ' + assetId);
 	const inputs = resolveParams(params, overrides);
 	const cap = readStoreyElevation(space, space.storeyCount) - space.baseZ;
-	const height = Math.min(inputs.height, cap);
+	const height = fillProfile ? cap : Math.min(inputs.height, cap);
 	const levelHeightM = space.storeyHeightM ?? cap / space.storeyCount;
 	const document = createHouseDocument({
 		seed,
@@ -72,26 +73,40 @@ function createRegisteredHouse(
 	});
 	const scene = { version: 'scene/1', seed, highestHouseNumber: 1, houses: [document] } as const;
 	const context = createHouseBuildContext(scene, document.id, {
-		sizing: { datumZ: space.baseZ, levelHeightM }
+		sizing: {
+			datumZ: space.baseZ,
+			levelHeightM,
+			...(fillProfile && { storeys: space.storeyCount, maxLevels: space.storeyCount })
+		}
 	});
 	return { document, build: buildHouse(document, { ...context, neighborFaces }) };
 }
 
 /** Resolves a registered courtyard house's fine cells and builds its house/1 document in world meters.
+ * Full-profile stock fills the available bay height. The default uses the brush height.
  * A parcel without a complete storey or a fitted body returns a garden reason. */
 export function placeParcelHouseAsset(
 	assetId: string,
 	site: ParcelSpaceSite,
 	params: Readonly<Record<string, number>>,
 	seed: number,
-	neighborFaces: readonly HouseNeighborFace[] = []
+	neighborFaces: readonly HouseNeighborFace[] = [],
+	options: Readonly<{ fillProfile?: boolean }> = {}
 ) {
 	const { parcel, portal } = site;
 	const prepared = readParcelSpace(site);
 	if (!prepared.space)
 		return { status: 'unbuildable', parcel, portal, reason: prepared.reason } as const;
 	const { space, ring, terrain, datumIndex } = prepared;
-	const result = createRegisteredHouse(assetId, ring, space, params, seed, neighborFaces);
+	const result = createRegisteredHouse(
+		assetId,
+		ring,
+		space,
+		params,
+		seed,
+		neighborFaces,
+		options.fillProfile
+	);
 	if (!result.build.geometry.bodies.length)
 		return { status: 'unbuildable', parcel, portal, reason: 'no-built-cells' } as const;
 	return { status: 'placed', parcel, portal, space, terrain, datumIndex, ...result } as const;

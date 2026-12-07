@@ -1,5 +1,4 @@
 import { Random } from '../../core/random';
-import type { HouseFeatures } from '../../domain/house-court';
 import { defaults } from '../../../config/house-projection';
 import type { SurfaceLevel } from '../../domain/material';
 
@@ -10,7 +9,7 @@ const { salientShareRatio, salientBlockCap, salientViewCap } = defaults;
 export type SalienceCandidate = Readonly<{
 	id: string;
 	block: string;
-	features: HouseFeatures;
+	features: Readonly<{ storeys: number; corner: boolean; large: boolean }>;
 	focus?: boolean;
 	selected?: boolean;
 }>;

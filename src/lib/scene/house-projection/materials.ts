@@ -1,5 +1,5 @@
 import { Random } from '../../core/random';
-import type { HouseStyleName } from '../../domain/house-court';
+import type { StyleId } from '../../world/house';
 import type { ModelMaterial } from '../surface';
 
 /** The material roles of a house (MAT-10): the dominant body, a contrasting second body, a small
@@ -71,7 +71,7 @@ export const houseMaterials = Object.freeze({
 		},
 		slots: { mass: 'main', 'body-shell': 'main', accent: 'accent' }
 	}
-} as const satisfies Record<HouseStyleName, HouseMaterials>);
+} as const satisfies Record<StyleId, HouseMaterials>);
 
 /** One house's draw of materials: one per role that has choices, keyed by the house so the same
  * house always wears the same materials. The accent never repeats the main material. */

@@ -63,28 +63,23 @@ function metrics(result: Baseline) {
 	}
 	const { city, architecture, architectureTown, sandbox, loads } = result.browser;
 	time('/city first frame', city.firstFrameMs, 'perfCityFirstFrame');
-	time('Architecture study first frame', architectureTown.firstFrameMs, 'perfStudyFirstFrame');
-	time('Architecture Whole Town first frame', architecture.firstFrameMs, 'perfWholeTownFirstFrame');
+	time('Town block first frame', architectureTown.firstFrameMs, 'perfStudyFirstFrame');
+	time('Town overview first frame', architecture.firstFrameMs, 'perfWholeTownFirstFrame');
 	time('/sandbox first frame', sandbox.firstFrameMs, 'perfSandboxFirstFrame');
 	profile('Pan', sandbox.pan, 'perfPanFrame', 'perfPanCpu');
 	profile('Zoom', sandbox.zoom, 'perfZoomFrame', 'perfZoomCpu');
 	profile('Hover', sandbox.hover, 'perfHoverFrame', 'perfHoverCpu');
 	profile('Paint', sandbox.paint, 'perfPaintFrame', 'perfPaintCpu');
-	profile('Architecture', architecture, 'perfArchitectureFrame', 'perfArchitectureCpu');
+	profile('Town', architecture, 'perfArchitectureFrame', 'perfArchitectureCpu');
 	time('Paint stroke wall', sandbox.paint.wallMs, 'perfStroke');
 	time('Undo wall', sandbox.undo.wallMs, 'perfUndo');
 	budget('Paint draw calls', sandbox.paint.drawCalls, 'perfPaintCalls', 'perfCallNoiseFloor');
 	budget('Paint tile packs', sandbox.paint.tilePacks, 'perfPaintPacks', 'perfPackNoiseFloor');
 	budget('Sandbox paint JS heap', sandbox.paint.heapMiB, 'perfPaintHeap');
 	budget('Sandbox interaction peak RSS', sandbox.peakRssMiB, 'perfSandboxRss');
-	budget(
-		'Architecture draw calls',
-		architecture.drawCalls,
-		'perfArchitectureCalls',
-		'perfCallNoiseFloor'
-	);
-	budget('Architecture JS heap', architecture.heapMiB, 'perfArchitectureHeap');
-	budget('Architecture peak RSS', architecture.peakRssMiB, 'perfArchitectureRss');
+	budget('Town draw calls', architecture.drawCalls, 'perfArchitectureCalls', 'perfCallNoiseFloor');
+	budget('Town JS heap', architecture.heapMiB, 'perfArchitectureHeap');
+	budget('Town peak RSS', architecture.peakRssMiB, 'perfArchitectureRss');
 	for (const [scope, load] of Object.entries(loads)) {
 		const small = scope === 'small';
 		const name = small ? 'Small load' : 'Full-town load';

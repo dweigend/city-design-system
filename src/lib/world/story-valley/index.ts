@@ -3,9 +3,10 @@
 import { defaults } from '../../../config/story-valley';
 import { Random } from '../../core/random';
 import { required } from '../../core/invariant';
-import type { Vec3 } from '../../core/geometry';
+import type { Vec2 } from '../../core/geometry';
 import type { Part } from '../../core/object';
 import type { StoreyProgram } from '../../domain/cell-space';
+import { buildStockStorey } from '../city-growth';
 import { createCitySite, riverCityRecipe, type CitySite } from '../city-site';
 import { createStoryReach } from './reach';
 
@@ -43,13 +44,23 @@ function createStorey(
 	datumIndex: number,
 	builtYear: StoryYear,
 	use: StoryPart['use'],
-	center: Vec3,
-	size: Vec3
+	center: Vec2,
+	sideM: number,
+	base: number,
+	seed: number
 ) {
-	const part: Part = {
+	const [x, y] = center;
+	const half = sideM / 2;
+	const outline: Vec2[] = [
+		[x - half, y - half],
+		[x + half, y - half],
+		[x + half, y + half],
+		[x - half, y + half]
+	];
+	const part = {
 		id: `${id}/storey/${datumIndex}`,
 		slot: 'mass',
-		shape: { kind: 'box', center, size, rotation: /* Exact arithmetic: aligned with world XY. */ 0 }
+		shape: buildStockStorey(outline, base, base + storeyHeightM, 'neutral', seed)
 	};
 	return { part, datumIndex, builtYear, use };
 }
@@ -79,28 +90,23 @@ function createBuilding(
 	let use: StoryPart['use'] = 'housing';
 	if (isHall) use = 'public';
 	else if (builtYear === crossingYear) use = 'workshop';
-	const size = (height: number): Vec3 => [sideM, sideM, height];
-	const plinthHeight = base - Math.min(...ground);
-	const plinth = {
+	const random = Random.create({ seed });
+	const first = createStorey(
+		id,
+		datumIndex,
+		builtYear,
+		use,
+		[x, y],
+		sideM,
+		base,
+		random.derive(datumIndex.toString()).seed
+	);
+	const plinth: Part = {
 		id: `${id}/plinth/${datumIndex}`,
 		slot: 'mass',
-		shape: {
-			kind: 'box',
-			center: [x, y, base - plinthHeight / 2],
-			size: size(plinthHeight),
-			rotation: /* Exact arithmetic: aligned with world XY. */ 0
-		}
-	} as const satisfies Part;
-	const storeys = [
-		createStorey(
-			id,
-			datumIndex,
-			builtYear,
-			use,
-			[x, y, base + storeyHeightM / 2],
-			size(storeyHeightM)
-		)
-	];
+		shape: { ...first.part.shape, base: Math.min(...ground), top: base }
+	};
+	const storeys = [first];
 	const added = isHall ? defaults.storyHallStoreys : Number(builtYear === infill);
 	const upperSideM = sideM * defaults.storyUpperWidthShare;
 	for (let level = 1; level <= added; level++) {
@@ -110,8 +116,10 @@ function createBuilding(
 				datumIndex + level,
 				isHall ? handover : builtYear,
 				isHall ? 'office' : use,
-				[x, y, base + level * storeyHeightM + storeyHeightM / 2],
-				[upperSideM, upperSideM, storeyHeightM]
+				[x, y],
+				upperSideM,
+				base + level * storeyHeightM,
+				random.derive((datumIndex + level).toString()).seed
 			)
 		);
 	}

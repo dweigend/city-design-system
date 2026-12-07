@@ -13,7 +13,7 @@ import {
 	createPorousMassing,
 	createSetbackMassing
 } from '../../domain/massing';
-import { projectHouse } from '../house-projection';
+import { projectHouse } from './house-display';
 import type { Drawable } from '../surface';
 import { parcelShapes, type ParcelShape } from './parcels';
 

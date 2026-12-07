@@ -103,23 +103,24 @@ function styleParts(parts: TownParts, focus: TownFocus) {
 	});
 }
 
-/** Builds the silhouette from occupancy, reserved parks and the walking and rail networks.
- * Garden geometry and the salient houses' faces and models are deferred until after rendering. */
+/** Prepares the Town's plan, study blocks and parks for first paint. The frame queue builds
+ * the remaining parcels, then matches connections and projects the visible details. */
 export function createTownReview(seed?: number, citySize?: number) {
-	const { town, parkPlan, sheet, frames, stock } = createTownStock(citySize, seed, true);
+	const { town, parkPlan, readSheet, frames, stock, ground, chosen } = createTownStock(
+		citySize,
+		seed,
+		true
+	);
 	const reserved = parkPlan.reservedPlantings.map(parkPlan.draw);
-	const gardens = parkPlan.readGardens(sheet.unbuildable);
+	const initial = readSheet(frames.quarter);
 	const columns = [...town.columns.values()];
 	const { site, layout, terrain } = town;
 	const recipe = site.recipe ?? riverCityRecipe;
-	const blocks = sheet.houses.map(({ id, building }) => ({
-		id,
-		drawing: { drawables: projectOccupiedHouseSilhouette(building, terrain.toLocal) }
-	}));
-	const visibleBuildings = new Set(sheet.houses.map(({ id }) => id));
-	const heights = sheet.points.map(([, , z]) => z);
-	const wholeLow = Math.min(...heights);
-	const wholeTop = Math.max(...heights);
+	const silhouettes = (sheet: ReturnType<typeof readSheet>) =>
+		sheet.houses.map(({ id, building }) => ({
+			id,
+			drawing: { drawables: projectOccupiedHouseSilhouette(building, terrain.toLocal) }
+		}));
 	const outline = (blocks: readonly ParcelBlock[]) => {
 		const blockHeights: number[] = [];
 		for (const block of blocks) {
@@ -129,14 +130,14 @@ export function createTownReview(seed?: number, citySize?: number) {
 				if (column) blockHeights.push(columnRoof(column, layout.datumZ, recipe.levelHeightM));
 			}
 		}
-		const low = blockHeights.length ? Math.min(...blockHeights) : wholeLow;
-		const top = blockHeights.length ? Math.max(...blockHeights) : wholeTop;
+		const low = Math.min(...blockHeights);
+		const top = Math.max(...blockHeights);
 		return blocks.flatMap(({ outline: ring }) =>
 			ring.flatMap(([x, y]: Vec2): Vec3[] => [town.toLocal([x, y, low]), town.toLocal([x, y, top])])
 		);
 	};
 	const subjects: Record<TownFrame, readonly Vec3[]> = {
-		whole: sheet.points,
+		whole: outline(chosen),
 		quarter: outline(frames.quarter),
 		block: outline([frames.block])
 	};
@@ -148,36 +149,44 @@ export function createTownReview(seed?: number, citySize?: number) {
 	}
 
 	function parts(
+		blocks: ReturnType<typeof silhouettes>,
 		details: ReadonlyMap<string, Drawing>,
 		green: readonly Drawing[],
 		paths: readonly Drawable[] = [],
 		transit: readonly Drawable[] = []
 	): TownParts {
 		return [
-			['ground', sheet.drawables],
+			['ground', ground],
 			['houses', blocks.flatMap(({ id, drawing }) => (details.get(id) ?? drawing).drawables)],
 			['parks', green.flatMap(({ drawables }) => drawables)],
 			['walkways', paths],
 			['transit', transit]
 		];
 	}
-	const silhouette = parts(new Map(), reserved);
+	const silhouette = parts(silhouettes(initial), new Map(), reserved);
 	const figures = {
-		houses: sheet.houses.length,
-		unbuildable: sheet.unbuildable.length,
+		houses: initial.houses.length,
+		unbuildable: initial.unbuildable.length,
 		railKm: 0,
 		stations: 0
 	};
 	const completed = new Map<string, Drawing>();
-	const gardenJobs = gardens.map((garden) => ({
-		id: JSON.stringify(['garden', garden.garden.id]),
-		run: () => parkPlan.draw(garden)
-	}));
+	const built = new Set(frames.quarter.map(({ id }) => id));
+	const pending = town.holdings.blocks.filter(({ id }) => !built.has(id));
+	let stockBlock = 0;
 	type Job = Pick<BuildJob<Drawing>, 'id' | 'run'>;
 	let detailJobs: ReturnType<typeof prepareDetails> | undefined;
 	let cancelPass: (() => void) | undefined;
 
 	function prepareDetails() {
+		const sheet = readSheet();
+		const blocks = silhouettes(sheet);
+		const gardens = parkPlan.readGardens(sheet.unbuildable);
+		const gardenJobs = gardens.map((garden) => ({
+			id: JSON.stringify(['garden', garden.garden.id]),
+			run: () => parkPlan.draw(garden)
+		}));
+		const visibleBuildings = new Set(sheet.houses.map(({ id }) => id));
 		const snapshot = readVerticalCity(site, layout, columns, stock.readBuildings());
 		const selection = readVisibleVerticalLinks(
 			snapshot,
@@ -205,6 +214,10 @@ export function createTownReview(seed?: number, citySize?: number) {
 			)
 			.map(({ id, build }) => ({ id, run: build }));
 		return {
+			blocks,
+			gardenJobs,
+			houses: sheet.houses.length,
+			unbuildable: sheet.unbuildable.length,
 			connected,
 			regular,
 			links: projectBuildingLinks(selection.spans, terrain),
@@ -217,9 +230,10 @@ export function createTownReview(seed?: number, citySize?: number) {
 
 	function settle(detail: ReturnType<typeof prepareDetails>) {
 		const read = ({ id }: { id: string }) => required(completed.get(id), 'completed town drawing');
+		const { blocks, gardenJobs } = detail;
 		const green = [...reserved, ...gardenJobs.map(read)];
 		const details = new Map<string, Drawing>();
-		const base = parts(details, green, detail.paths, detail.transit);
+		const base = parts(blocks, details, green, detail.paths, detail.transit);
 		const count = (parts: TownParts) =>
 			readDrawableTriangleCount(parts.flatMap(([, drawables]) => drawables));
 		const trianglesByHouse = new Map(
@@ -251,10 +265,11 @@ export function createTownReview(seed?: number, citySize?: number) {
 			available -= cost;
 			structureAvailable -= cost;
 		}
-		const settled = parts(details, green, [...detail.paths, ...links], detail.transit);
+		const settled = parts(blocks, details, green, [...detail.paths, ...links], detail.transit);
 		return {
 			figures: {
-				...figures,
+				houses: detail.houses,
+				unbuildable: detail.unbuildable,
 				railKm: (detail.rail?.lengthM ?? 0) / 1000,
 				stations: detail.rail?.stations.length ?? 0,
 				detailedHouses: details.size,
@@ -267,7 +282,7 @@ export function createTownReview(seed?: number, citySize?: number) {
 				parks: {
 					parks: reserved.filter(({ kind }) => kind === 'parks').length,
 					shore: reserved.filter(({ kind }) => kind === 'shore').length,
-					gardens: gardens.length,
+					gardens: gardenJobs.length,
 					greenBlocks: parkPlan.greenBlocks,
 					drawables: green.reduce((sum, { drawables }) => sum + drawables.length, 0),
 					triangles: green.reduce((sum, { triangles }) => sum + triangles, 0)
@@ -306,11 +321,17 @@ export function createTownReview(seed?: number, citySize?: number) {
 				advance() {
 					if (!rendered || !open) return;
 					if (!detailJobs) {
+						const block = pending[stockBlock];
+						if (block) {
+							stock.readBlock(block);
+							stockBlock++;
+							return;
+						}
 						detailJobs = prepareDetails();
 						return;
 					}
 					if (!jobs) {
-						jobs = [...detailJobs.regular, ...detailJobs.connected, ...gardenJobs];
+						jobs = [...detailJobs.regular, ...detailJobs.connected, ...detailJobs.gardenJobs];
 						for (const job of jobs)
 							if (!completed.has(job.id)) queue.submit({ ...job, key: job.id });
 					}

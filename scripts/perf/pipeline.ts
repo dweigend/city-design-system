@@ -1,5 +1,6 @@
 import { defaults as brush } from '../../src/config/sandbox-brush';
 import { resolveParams } from '../../src/lib/core/params';
+import { cityAssetRegistryRevision } from '../../src/lib/world/asset-registry';
 import { createCityLattice, readCityColumns } from '../../src/lib/domain/city-volume';
 import { readCityMovement } from '../../src/lib/world/city-movement';
 import {
@@ -133,6 +134,7 @@ function measure(largest: boolean) {
 		seed,
 		variant,
 		houseInputs: { ...brushParams, seed: houseSeed, style: 'neutral' },
+		registryRevision: cityAssetRegistryRevision,
 		stages,
 		counts: {
 			cells: layout.grid.cells.length,

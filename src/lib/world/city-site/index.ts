@@ -629,3 +629,6 @@ export function readCityPublicCrossing(city: CitySite, layout: CityGrid) {
 			Math.abs((b - y) * u - (a - x) * v) <= width / 2
 	);
 }
+
+/** Indexes private holdings with their frontage, common datum and terrain sampler. */
+export { createTownParcelSites } from './parcel-sites';

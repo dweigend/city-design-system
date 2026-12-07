@@ -19,7 +19,7 @@ type World = ReturnType<typeof createSandboxWorld>;
 type Document = ReturnType<World['createDocument']>;
 type Building = CityGrowthSnapshot['buildings'][number];
 
-function buildHouse(building: Building, holding: CityGrowthSnapshot['holdings'][number]) {
+function makeStockObject(building: Building, holding: CityGrowthSnapshot['holdings'][number]) {
 	const [[x, y], [u, v]] = holding.portal.points;
 	const unmeasured = /* Exact arithmetic: placeholder before measuring the footprint. */ 0;
 	const up = /* Exact arithmetic: world up in XYZ. */ [0, 0, 1] as const;
@@ -61,7 +61,7 @@ function createStockEdits(snapshot: CityGrowthSnapshot, seed: number): StockEdit
 	const random = Random.create({ seed });
 	const houses = snapshot.buildings.map((building): StockEdit => ({
 		kind: 'place',
-		assetId: 'house/court-' + building.styleId,
+		assetId: 'house/courtyard-' + building.styleId,
 		host: { kind: 'parcel', id: building.holdingId },
 		params: { height: readOccupiedHeight(building) },
 		seed: random.derive(building.id).seed
@@ -275,7 +275,7 @@ export function createHandover(carrier: GrowthCarrier, snapshot: CityGrowthSnaps
 			if ('object' in record) return record.object;
 			const holding = holdings.get(record.holdingId);
 			if (!holding) throw new SandboxDataError('Stock building lacks its addressed holding');
-			return buildHouse(record, holding);
+			return makeStockObject(record, holding);
 		},
 		/** Saves the editable document together with exact dated stock, including civic ground assets. */
 		serialize(doc: Document) {

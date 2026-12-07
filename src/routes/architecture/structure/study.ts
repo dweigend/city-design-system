@@ -1,4 +1,4 @@
-import type { Vec2, Vec3 } from '../../../lib/core/geometry';
+import type { Vec3 } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
 import {
 	createCityLattice,
@@ -6,13 +6,13 @@ import {
 	type LatticeVariant,
 	type StructuralColumn
 } from '../../../lib/domain/city-volume';
-import { houseStyles } from '../../../lib/domain/house-court';
 import {
 	projectCityDistricts,
 	projectCityTerrain
 } from '../../../lib/scene/city-volume-projection';
 import { structureProjectionDefaults } from '../../../lib/scene/structure-projection';
 import { stockSurfaces } from '../../../lib/scene/surface';
+import { createCityHouseStock } from '../../../lib/world/city-growth';
 import {
 	citySiteParams,
 	createCitySite,
@@ -27,13 +27,7 @@ import {
 	createCityStructure,
 	readStructureQuarter
 } from '../../../lib/world/city-structure';
-import {
-	createTownParcelSites,
-	placeTownBlockHouses,
-	readHouseOccupancyLoads,
-	townHouseRecipe,
-	type HouseLoadBlock
-} from '../../../lib/world/house-site';
+import { readHouseOccupancyLoads, type HouseLoadBlock } from './occupancy-loads';
 
 export function buildStructureStudy(
 	columns: readonly StructuralColumn[],
@@ -56,15 +50,7 @@ export function townStudy() {
 	const loadBlocks = new Map<boolean, readonly HouseLoadBlock[]>();
 	const holdings = readCityParcels(city, layout);
 	const columnsById = new Map(columns.map((column) => [column.planCellId, column]));
-	const parcelsByBlock = Map.groupBy(holdings.parcels, ({ blockId }) => blockId);
-	const groundAt = ([x, y]: Vec2) => city.sampleGround(x, y).height;
-	const readParcelSite = createTownParcelSites(
-		holdings,
-		columnsById,
-		layout.datumZ,
-		groundAt,
-		townHouseRecipe(recipe)
-	);
+	const stock = createCityHouseStock(city, layout, holdings, columnsById);
 
 	function occupancy(selected: readonly StructuralColumn[]) {
 		const active = new Set(selected.map(({ planCellId }) => planCellId));
@@ -74,12 +60,7 @@ export function townStudy() {
 				columns: block.memberCellIds.map((id) =>
 					required(columnsById.get(id), 'house block column')
 				),
-				houses: placeTownBlockHouses(
-					{ parcelsByBlock, readParcelSite },
-					block,
-					{ seed: layout.seed },
-					houseStyles.neutral
-				).placed
+				houses: stock.readBlock(block).placed
 			}));
 	}
 

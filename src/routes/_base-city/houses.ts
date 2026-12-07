@@ -1,10 +1,9 @@
 import type { Vec2 } from '../../lib/core/geometry';
-import { readStoreyElevation } from '../../lib/domain/cell-space';
 import type { ModuleBody, ModulePassportRegister } from '../../lib/domain/module-body';
-import type { PlacedParcelHouse } from '../../lib/world/house-site';
+import type { PlacedParcelHouse } from '../../lib/world/city-growth';
 import { readRoofModule } from './roof-modules';
 
-/** One house of the base city: its roof cells in the local frame of the picture, its tallest
+/** One house of the base city: its body roofs in the local frame of the picture, its tallest
  * roof and the middle of its lane frontage on the ground, all in meters. */
 export type BaseCityHouse = Readonly<{
 	index: number;
@@ -15,10 +14,10 @@ export type BaseCityHouse = Readonly<{
 	/** Resolved roof modules named in the base city passport register. */
 	modules?: readonly ModuleBody[];
 	roofZ: number;
-	/** Roof of the occupied cell nearest the door: its elevation and its middle in the local
-	 * frame. A house without occupied cells keeps the door on the ground. */
+	/** Built roof nearest the door: its elevation and its middle in the local
+	 * frame. A house without roof geometry keeps the door on the ground. */
 	front: Readonly<{ center: Vec2; topZ: number }>;
-	/** Occupied cells with the elevation of their roof: `outline` in the local frame of the
+	/** Built roof outlines at their elevation: `outline` in the local frame of the
 	 * picture and `footprint` in world XY. */
 	roofs: readonly Readonly<{
 		outline: readonly Vec2[];
@@ -42,22 +41,20 @@ export function readHouses(
 	toLocal: (x: number, y: number) => Vec2,
 	passports?: ModulePassportRegister
 ): BaseCityHouse[] {
-	return buildings.map(({ portal, space, house, groundZ }, index) => {
+	return buildings.map(({ portal, build, groundZ }, index) => {
 		const modules: ModuleBody[] = [];
-		const roofs = house.cells.flatMap(({ fromStorey, toStorey }, cell) => {
-			if (toStorey <= fromStorey) return [];
-			const { id, quad } = space.cells[cell];
-			const topZ = readStoreyElevation(space, toStorey);
+		const roofs = build.geometry.bodies.map(({ id, footprintM, bounds, heightM, stories }) => {
+			const topZ = bounds.max[2];
 			const roof = readRoofModule(
 				portal.id,
 				id,
-				quad,
-				readStoreyElevation(space, toStorey - 1),
+				footprintM,
+				topZ - heightM / stories,
 				topZ,
 				passports
 			);
 			if (roof) modules.push(roof);
-			return [{ outline: quad.map(([x, y]) => toLocal(x, y)), footprint: quad, topZ }];
+			return { outline: footprintM.map(([x, y]) => toLocal(x, y)), footprint: footprintM, topZ };
 		});
 		const [[ax, ay], [bx, by]] = portal.points;
 		const door: Vec2 = [(ax + bx) / 2, (ay + by) / 2];

@@ -10,7 +10,7 @@ import {
 	readCityMovement,
 	readCityRail
 } from '../city-movement';
-import type { PlacedParcelHouse } from '../house-site';
+import type { PlacedParcelHouse } from '../city-growth';
 import { connections } from './graph';
 import { createVerticalMatches, obstructs, type VerticalMatchInput } from './match';
 import { readOccupiedBuilding, readTerminalStock, type EntranceApproach } from './occupancy';

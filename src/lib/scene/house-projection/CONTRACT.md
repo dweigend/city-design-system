@@ -8,7 +8,7 @@ house prefix. The style material draw is keyed by house ID and seed (MAT-10).
 Slots can override the style with a material role name or a model material.
 Near includes every layer, mid retains openings and rims, and far omits those small parts.
 
-Legacy `projectHouse(object, displayLevel)`, `projectCladHouse` and the stock silhouette
-entry point retain their existing drawing and placement contracts.
+The stock silhouette and the connected shell project the built footprint and committed
+circulation as coarse stage geometry. Dated stock can use the same presentation treatments.
 
-Sandbox callers can request a matte body-only drawing or budgeted cladding for native exterior faces.
+Sandbox and Town can request matte body-only drawing or budgeted cladding for native exterior faces.

@@ -1,6 +1,6 @@
 import { convexHull, type Vec2 } from '../../core/geometry';
 import type { MeshShape } from '../../core/mesh';
-import type { PlacedParcelHouse } from '../../world/house-site';
+import type { PlacedParcelHouse } from '../../world/city-growth';
 import type { Drawable } from '../surface';
 import { houseLevels } from './levels';
 
@@ -29,22 +29,18 @@ function silhouetteMesh(polygon: readonly Vec2[], base: number, top: number): Me
 }
 
 /** A coarse occupied parcel silhouette for the first paint. Its hull and height come from
- * occupied cells and cost one extrusion, independently of facade and floor detail. */
+ * built bodies and cost one extrusion, independently of facade and floor detail. */
 export function projectOccupiedHouseSilhouette(
-	{ space, house, groundZ }: PlacedParcelHouse,
+	{ space, build, groundZ }: PlacedParcelHouse,
 	toLocal: (x: number, y: number) => Vec2
 ): Drawable[] {
-	const occupied = house.cells.flatMap(({ toStorey, fromStorey }, i) =>
-		toStorey > fromStorey ? [{ toStorey, fromStorey, quad: space.cells[i].quad }] : []
+	const { bodies } = build.geometry;
+	if (!bodies.length) return [];
+	const polygon = convexHull(bodies.flatMap(({ footprintM }) => footprintM)).map(([x, y]) =>
+		toLocal(x, y)
 	);
-	if (!occupied.length) return [];
-	const polygon = convexHull(occupied.flatMap(({ quad }) => quad)).map(([x, y]) => toLocal(x, y));
-	const base = Math.min(
-		...occupied.map(({ fromStorey }) =>
-			fromStorey === 0 ? groundZ : space.storeyElevationsM[fromStorey]
-		)
-	);
-	const top = Math.max(...occupied.map(({ toStorey }) => space.storeyElevationsM[toStorey]));
+	const base = Math.min(groundZ, ...bodies.map(({ bounds }) => bounds.min[2]));
+	const top = Math.max(...bodies.map(({ bounds }) => bounds.max[2]));
 	return [
 		{
 			...houseLevels.silhouette.surfaces.mass,

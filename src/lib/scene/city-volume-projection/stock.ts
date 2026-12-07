@@ -1,4 +1,3 @@
-import { readStoreyElevation } from '../../domain/cell-space';
 import { columnRoof, type CityColumn } from '../../domain/city-volume';
 import type { ParcelBlock, ParcelPlan } from '../../domain/parcels';
 import {
@@ -14,7 +13,7 @@ import type { projectCityTerrain } from './terrain';
 import { projectBuildingLinks } from '../paths-projection';
 import { readDrawableTriangleCount, type Drawable } from '../surface';
 import { cityWindow, riverCityRecipe, type CityGrid, type CitySite } from '../../world/city-site';
-import { createCityHouseStock, type PlacedParcelHouse } from '../../world/house-site';
+import { createCityHouseStock, type PlacedParcelHouse } from '../../world/city-growth';
 import {
 	readConnectedBuildings,
 	readVerticalCity,
@@ -24,19 +23,18 @@ import {
 type Terrain = ReturnType<typeof projectCityTerrain>;
 
 function stockBoxes(
-	{ space, house, groundZ }: PlacedParcelHouse,
+	{ space, build, groundZ }: PlacedParcelHouse,
 	kind: CityDrawable['kind'],
 	terrain: Terrain,
 	levelHeightM: number
 ) {
-	return house.cells.flatMap(({ id, fromStorey, toStorey }, index): CityDrawable[] => {
-		if (toStorey <= fromStorey) return [];
-		const bottom = readStoreyElevation(space, fromStorey);
-		const top = readStoreyElevation(space, toStorey);
+	return build.geometry.bodies.flatMap(({ id, footprintM, bounds }): CityDrawable[] => {
+		const bottom = bounds.min[2];
+		const top = bounds.max[2];
 		const shape = {
 			kind: 'prism' as const,
-			polygon: space.cells[index].quad.map(([x, y]) => terrain.toLocal(x, y)),
-			base: fromStorey === 0 ? groundZ : bottom,
+			polygon: footprintM.map(([x, y]) => terrain.toLocal(x, y)),
+			base: bottom <= space.baseZ ? groundZ : bottom,
 			top
 		};
 		const levels = (top - bottom) / levelHeightM;
@@ -200,7 +198,7 @@ export function readCityStock(
 					...part,
 					kind: house.kind,
 					drawn: false,
-					levels: house.building.house.storeys / storeysPerLevel,
+					levels: house.building.build.figures.stories / storeysPerLevel,
 					role: 'body',
 					shellLayer: 'connected'
 				}))

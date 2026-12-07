@@ -27,15 +27,16 @@ import {
 	type Surface,
 	type SurfaceAssignment
 } from '../surface';
-import { houseLevels } from './levels';
-import { planHouseMaterials, type HouseMaterials } from './materials';
-import { houseUseColors, paintHousePhase, type ProgramDrawing } from './use-surfaces';
+import {
+	houseLevels,
+	houseUseColors,
+	planHouseMaterials,
+	type HouseMaterials,
+	type HousePlacement
+} from '../house-projection';
+import { paintHousePhase, type ProgramDrawing } from './house-use';
 
 const { cladOffsetM, cladSkinM, plainCreaseRad } = defaults;
-
-/** Where a house stands on the stage: a translation after a rotation in radians about Z, as
- * `move` applies it. */
-export type HousePlacement = Readonly<{ translation: Vec3; radians: number }>;
 
 /** Options of a clad house drawing: its cladding triangle budget, a placement, a seed for the
  * material draw and the surface level asked for, `plain` by default and at most the display
@@ -134,31 +135,6 @@ function patchOf(face: HouseFace, skin: Skin, budget: number): Patch {
 		openings: face.openings.map(([u0, v0, u1, v1]) => [u0 + extend, v0, u1 + extend, v1] as const),
 		budget
 	};
-}
-
-/** Claddings of the faces that need one at the level (see `projectCladHouse`), each in its
- * body's material from the house's material draw, faces of one body sharing one pattern box, given
- * its share of the budget by area. `house` and `seed` key the draw. */
-// Exact arithmetic: seed zero is the default draw.
-export function houseCladdings(
-	faces: readonly HouseFace[],
-	materials: HouseMaterials,
-	budget: number,
-	level: SurfaceLevel | SurfaceLevelAlias = 'near',
-	house = '',
-	seed = /* Exact arithmetic: neutral default draw seed. */ 0,
-	programmed = false,
-	addressed = false
-): Cladding[] {
-	return claddingsForPlan(
-		faces,
-		materials,
-		planHouseMaterials(materials, house, seed),
-		budget,
-		lowerLevel(level, undefined),
-		programmed,
-		addressed
-	);
 }
 
 function claddingsForPlan(

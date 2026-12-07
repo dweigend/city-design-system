@@ -1,5 +1,5 @@
 import { defaults, settings } from '../../../config/city-growth';
-import { houseStyles } from '../../domain/house-court';
+import { styleIds } from '../house';
 import { cityPlanVariants, citySiteParams } from '../city-site';
 import type {
 	CityConstructionEra,
@@ -142,7 +142,7 @@ function captureEras(eras: readonly CityConstructionEra[]) {
 			if (
 				!Number.isSafeInteger(fromYear) ||
 				fromYear <= previous ||
-				!Object.hasOwn(houseStyles, styleId) ||
+				!styleIds.includes(styleId) ||
 				!Number.isSafeInteger(setbackDepth) ||
 				setbackDepth < 0 ||
 				setbackDepth > maximumSetbackDepth ||

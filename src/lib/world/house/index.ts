@@ -192,3 +192,6 @@ export {
 	/** Returns detached figures, structural checks and ordered part readings. */
 	readHouse
 } from './build-house';
+
+/** Returns the water passport used by the th-23 roof basin fixture. */
+export { createRoofBasinStudyPassport } from './test-support-house-parts-example';

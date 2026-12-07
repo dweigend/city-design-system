@@ -6,7 +6,7 @@ import {
 	type Vec3
 } from '../../lib/core/geometry';
 import { mesh, createMeshObject } from '../../lib/core/mesh';
-import { createFacadeBands, createTensionPatch } from '../../lib/domain/envelope';
+import { createBandShell, createTensileSail } from '../../lib/domain/module-body';
 import {
 	createSupportedFrame,
 	type FrameObstruction,
@@ -139,9 +139,9 @@ export function buildCivicEnvelope(holding: Holding, groundAt: Ground, court?: r
 	const corners = quad.map(([x, y], index) => ({
 		id: 'grip-' + index,
 		position: [x, y, grade + heightM + (index % 2 ? 0 : riseM)] as Vec3
-	})) as unknown as Parameters<typeof createTensionPatch>[0]['corners'];
-	const canopy = createTensionPatch({ id: 'market-canopy', corners });
-	const bands = createFacadeBands({
+	})) as unknown as Parameters<typeof createTensileSail>[0]['corners'];
+	const canopy = createTensileSail({ id: 'market-canopy', corners });
+	const bands = createBandShell({
 		id: 'market-frontage',
 		grips: corners.slice(0, 2).map(({ id, position: [x, y] }) => ({
 			id,

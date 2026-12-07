@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../../core/geometry';
-import type { HouseStyleName } from '../../domain/house-court';
+import type { StyleId } from '../house';
 import type { StoreyProgram } from '../../domain/cell-space';
 import type { Part, PlaceableObject } from '../../core/object';
 import type { TransitLine, RailStation } from '../../domain/transit-line';
@@ -51,7 +51,7 @@ export type CityGrowthDevelopment = Readonly<{
 /** Calendar threshold and construction style, with optional edits to new upper storeys. */
 export type CityConstructionEra = Readonly<{
 	fromYear: number;
-	styleId: HouseStyleName;
+	styleId: StyleId;
 	setbackDepth?: number;
 	porosityRatio?: number;
 }>;
@@ -94,7 +94,7 @@ export type CityGrowthPart = Part &
 		kind: 'foundation' | 'storey';
 		datumIndex: number;
 		builtYear: number;
-		styleId: HouseStyleName;
+		styleId: StyleId;
 		use: Use;
 		cellId?: string;
 		convertedYear?: number;
@@ -105,7 +105,7 @@ export type CityGrowthBuilding = Readonly<{
 	id: string;
 	holdingId: string;
 	builtYear: number;
-	styleId: HouseStyleName;
+	styleId: StyleId;
 	use: Use;
 	parts: readonly CityGrowthPart[];
 }>;

@@ -1,0 +1,106 @@
+import { defaults } from '../../../config/house-site';
+import { required } from '../../core/invariant';
+import { Random } from '../../core/random';
+import type { CityColumn } from '../../domain/city-volume';
+import type { ParcelBlock, ParcelPlan } from '../../domain/parcels';
+import { placeParcelHouseAsset } from '../asset-registry';
+import {
+	createTownParcelSites,
+	readCityParkMask,
+	riverCityRecipe,
+	type CityGrid,
+	type CitySite,
+	type ParcelSpaceSite
+} from '../city-site';
+import { styleIds, type StyleId } from '../house';
+
+type Registered = ReturnType<typeof placeParcelHouseAsset>;
+type Placed = Extract<Registered, { status: 'placed' }>;
+
+/** A city-assets/5 house build and its addresses in the terrain and storey plan. */
+export type PlacedParcelHouse = Placed & Readonly<{ groundZ: number }>;
+
+/** Build result for a private city holding, including named garden reasons. */
+export type ParcelHouseResult = PlacedParcelHouse | Exclude<Registered, Placed>;
+
+/** Resolves a registered city house once against its city address.
+ * The layout seed is keyed by parcel ID. Heights and the optional terrain sampler are in meters. */
+export function placeParcelStock(
+	site: ParcelSpaceSite,
+	style: StyleId,
+	params: Readonly<Record<string, number>>,
+	seed: number,
+	fillProfile = false
+): ParcelHouseResult {
+	const result = placeParcelHouseAsset(
+		'house/courtyard-' + style,
+		site,
+		params,
+		Random.create({ seed }).derive(site.parcel.id).seed,
+		[],
+		{ fillProfile }
+	);
+	if (result.status !== 'placed') return result;
+	return Object.freeze({ ...result, groundZ: result.terrain.low });
+}
+
+const firstStyle: StyleId = 'memphis';
+const inputs = {
+	height: defaults.cityHouseHeightM,
+	width: defaults.cityHouseWidthM,
+	complexity: defaults.cityHouseComplexityRatio
+};
+
+/** Lazily builds each requested stock block against the shared park mask and vertical schedule.
+ * Repeated reads reuse the same block and house references, in the parcel plan's canonical order. */
+export function createCityHouseStock(
+	site: CitySite,
+	layout: CityGrid,
+	holdings: ParcelPlan,
+	columns: ReadonlyMap<string, CityColumn>
+) {
+	const parkMask = readCityParkMask(holdings, site, layout.seed);
+	const readParcelSite = createTownParcelSites(
+		holdings,
+		columns,
+		layout.datumZ,
+		([x, y]) => site.sampleGround(x, y).height,
+		{ vertical: site.recipe ?? riverCityRecipe, fillProfile: true }
+	);
+	const ordinals = new Map(holdings.blocks.map(({ id }, index) => [id, index]));
+	function buildBlock(block: ParcelBlock) {
+		const index = required(ordinals.get(block.id), 'stock block ' + block.id);
+		const style = styleIds[(styleIds.indexOf(firstStyle) + index) % styleIds.length];
+		const results = (parkMask.parcelsByBlock.get(block.id) ?? [])
+			.filter(({ publicUse }) => !publicUse)
+			.map(({ id }) =>
+				placeParcelStock(
+					required(readParcelSite(id), 'stock parcel ' + id),
+					style,
+					inputs,
+					layout.seed,
+					true
+				)
+			);
+		return {
+			block,
+			style,
+			placed: results.filter((result) => result.status === 'placed'),
+			unbuildable: results.filter((result) => result.status === 'unbuildable')
+		};
+	}
+	const cache = new Map<string, ReturnType<typeof buildBlock>>();
+	function readBlock(block: ParcelBlock) {
+		const cached = cache.get(block.id);
+		if (cached) return cached;
+		const entry = buildBlock(block);
+		cache.set(block.id, entry);
+		return entry;
+	}
+	return {
+		parkMask,
+		seed: layout.seed,
+		readBlock,
+		readBuildings: () => holdings.blocks.flatMap((block) => readBlock(block).placed)
+	};
+}

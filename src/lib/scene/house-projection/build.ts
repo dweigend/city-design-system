@@ -40,7 +40,9 @@ import {
 import { meshHouseFaces } from './build-mesh';
 import { readBuildSurface } from './build-surfaces';
 import { houseMaterials, planHouseMaterials, type HouseMaterials } from './materials';
-import type { HousePlacement } from './clad';
+
+/** The world-meter translation after a rotation in radians about world Z. */
+export type HousePlacement = Readonly<{ translation: Vec3; radians: number }>;
 
 type Detail = 'far' | 'mid' | 'near';
 

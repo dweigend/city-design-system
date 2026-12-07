@@ -1,3 +1,6 @@
+import { projectProgrammedHouse } from './house-program';
+import { readHouseDetail } from './house-display';
+import { faceAreaM2, projectCladHouse } from './house-clad';
 import type { Vec3 } from '../../core/geometry';
 import { required } from '../../core/invariant';
 import { move, type PlaceableObject } from '../../core/object';
@@ -17,12 +20,8 @@ import { projectCityDistricts, projectCityTerrain } from '../city-volume-project
 import { readDisplayPresentation, readDistanceDetail } from '../focus';
 import {
 	blockTriangleBudget,
-	faceAreaM2,
-	readHouseDetail,
 	houseLevels,
 	houseMaterials,
-	projectCladHouse,
-	projectProgrammedHouse,
 	readHouseSalience
 } from '../house-projection';
 import { cityWindow, riverCityRecipe } from '../../world/city-site';

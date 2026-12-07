@@ -22,7 +22,7 @@ export type {
 	CityInfrastructurePart,
 	/** A dated registry object anchored to a holding, network edge or station approach. */
 	CityGrowthAsset,
-	/** Starts a construction style in a calendar year and supplies optional upper massing edits. */
+	/** Starts a construction style in a calendar year and supplies optional upper storey edits. */
 	CityConstructionEra,
 	/** Schedules a targeted or seeded change to existing stock. */
 	CityStockChange,
@@ -217,3 +217,17 @@ export function createSandboxHandover(run: CityGrowthRun): CitySandboxHandover {
 		throw new RangeError('Sandbox handover requires a recorded 2030 snapshot');
 	return createHandover(carrier, readCitySnapshot(run, { kind: 'year', year }), run.seed);
 }
+
+export {
+	/** Builds and caches registered houses on the private holdings of the city plan. */
+	createCityHouseStock,
+	/** Builds one house against the parcel space and the keyed seed. */
+	placeParcelStock,
+	/** Built stock or the reason the parcel remains garden. */
+	type ParcelHouseResult,
+	/** A full house build attached to an addressed private holding. */
+	type PlacedParcelHouse
+} from './parcel-stock';
+
+/** Builds a single dated storey on a reserved outline through the house engine. */
+export { buildStockStorey } from './storey-build';

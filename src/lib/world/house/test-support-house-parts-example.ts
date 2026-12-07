@@ -75,11 +75,12 @@ export function study(settings: HouseSettings, ...parts: PartSpec[]): StudyFixtu
 	return { settings, parts };
 }
 
-/** Adapts the roof-retention passport from the tectonic study to a house sink. */
-export function roofBasinStudy(): StudyFixture {
-	const storageId = 'roof-retention';
+const storageId = 'roof-retention';
+
+/** Returns the authored th-23 roof basin passport, including both water ports. */
+export function createRoofBasinStudyPassport(): ModulePassport {
 	const flow = { value: 3, unit: 'm³/h' } as const;
-	const waterPassport: ModulePassport = {
+	return {
 		infrastructure: {
 			ports: [
 				{
@@ -109,6 +110,11 @@ export function roofBasinStudy(): StudyFixture {
 			]
 		}
 	};
+}
+
+/** Adapts the roof-retention passport from the tectonic study to a house sink. */
+export function roofBasinStudy(): StudyFixture {
+	const waterPassport = createRoofBasinStudyPassport();
 	const { widthM, depthM } = readBasinDimensions(waterPassport, storageId);
 	return study(
 		{ typology: 'row', width: 12, height: 7 },

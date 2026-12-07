@@ -7,8 +7,10 @@ import {
 import { required } from '../../core/invariant';
 import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
+import { Random } from '../../core/random';
 import type { AddressedParcel, ParcelPortal } from '../../domain/parcels';
 import { readCityStoreyElevation, type CityVerticalRecipe } from '../city-site';
+import { buildStockStorey } from './storey-build';
 import type { CityConstructionEra, CityGrowthBuilding, CityGrowthPart } from './types';
 
 function boundaryDistance(point: Vec2, outline: readonly Vec2[]) {
@@ -113,24 +115,21 @@ export function createPrismRun(
 	first: number,
 	storeys: number,
 	planes: StoreyPlanes,
-	construction: Construction
+	construction: Construction,
+	cellId?: string
 ) {
+	const random = Random.create({ seed: construction.seed });
 	const parts: CityGrowthPart[] = [];
-	for (let index = first; index < first + storeys; index++)
-		parts.push(
-			createDatedPrism(
-				id,
-				'storey',
-				index,
-				{
-					kind: 'prism',
-					polygon,
-					base: planes.atIndex(index),
-					top: planes.atIndex(index + 1)
-				},
-				construction
-			)
+	for (let index = first; index < first + storeys; index++) {
+		const shape = buildStockStorey(
+			polygon,
+			planes.atIndex(index),
+			planes.atIndex(index + 1),
+			construction.era.styleId,
+			random.derive(encodeKey([cellId ?? id, index])).seed
 		);
+		parts.push(createDatedPrism(id, 'storey', index, shape, construction, cellId));
+	}
 	return parts;
 }
 
@@ -150,7 +149,10 @@ export function createBuilding(
 		use
 	} = construction;
 	if (cellParts) return Object.freeze({ id, holdingId, builtYear, styleId, use, parts: cellParts });
-	const floorZ = planes.atIndex(first);
+	const floors = createPrismRun(id, polygon, first, storeys, planes, construction);
+	const floor = floors[0].shape;
+	if (floor.kind !== 'prism') throw Error('Expected a storey prism');
+	const floorZ = floor.base;
 	const parts = [];
 	if (floorZ > lowest)
 		parts.push(
@@ -159,14 +161,13 @@ export function createBuilding(
 				'foundation',
 				first,
 				{
-					kind: 'prism',
-					polygon,
+					...floor,
 					base: lowest,
 					top: floorZ
 				},
 				construction
 			)
 		);
-	parts.push(...createPrismRun(id, polygon, first, storeys, planes, construction));
+	parts.push(...floors);
 	return Object.freeze({ id, holdingId, builtYear, styleId, use, parts: Object.freeze(parts) });
 }

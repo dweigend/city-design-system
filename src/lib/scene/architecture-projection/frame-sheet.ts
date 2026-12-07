@@ -1,6 +1,6 @@
 import { defaults, frameSpec, frameHosts } from '../../../config/architecture-study';
 import type { createSupportedFrame } from '../../domain/structure';
-import { projectHouse } from '../house-projection';
+import { projectHouse } from './house-display';
 import { buildAsset } from '../../world/asset-registry';
 import { box, studyStock } from './study-parts';
 

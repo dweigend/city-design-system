@@ -1,14 +1,7 @@
 import { required } from '../../core/invariant';
-import { createCellSpaceStoreys, type CellSpace } from '../../domain/cell-space';
-import { createHouseCourt, houseStyles } from '../../domain/house-court';
-import {
-	createMassing,
-	createMassingParts,
-	createPorousMassing,
-	createSetbackMassing,
-	type Massing
-} from '../../domain/massing';
-import { createDatedPrism, type Construction, type StoreyPlanes } from './building';
+import { Random } from '../../core/random';
+import { readCellHops, readStoreyKey } from '../../domain/cell-space';
+import { createDatedPrism, createPrismRun, type Construction, type StoreyPlanes } from './building';
 import type { Burgage } from './burgage';
 import type { CityGrowthPart } from './types';
 
@@ -18,56 +11,8 @@ export function readBurgageGround({ placed, frontId, rearId, groundByCell }: Bur
 	return Math.max(placed.space.baseZ, front.highest, rear.highest);
 }
 
-// Each run describes only construction in this event. Retained storeys stay outside both cutters.
-function createWindowMassing(
-	space: CellSpace,
-	burgage: Burgage,
-	useByCell: ReadonlyMap<string, CityGrowthPart['use']>,
-	construction: Construction
-): Massing {
-	const { house: placedHouse, style: placedStyle, groundZ } = burgage.placed;
-	const eraStyle = houseStyles[construction.era.styleId];
-	const windowStyle = {
-		...eraStyle,
-		occupancy: {
-			...eraStyle.occupancy,
-			groundOpenRatio: /* Exact arithmetic: dated window slices start at the window floor. */ 0
-		},
-		large: {
-			...eraStyle.large,
-			// Reservation-time court topology stays invariant across later construction eras (CITY-15).
-			court: placedHouse.scale === 'large' ? placedStyle.large.court : eraStyle.large.court
-		}
-	};
-	const house = createHouseCourt(
-		space,
-		{
-			height: space.storeyElevationsM[space.storeyCount] - space.baseZ,
-			width: placedHouse.inputs.width,
-			complexity: placedHouse.inputs.complexity,
-			seed: construction.seed
-		},
-		windowStyle,
-		{
-			scale: placedHouse.scale,
-			corner: placedHouse.site.corner,
-			groundZ,
-			entranceRiseM: placedHouse.site.entranceRiseM
-		}
-	);
-	const baseMassing = createMassing(house);
-	const runs = house.cells
-		.filter(({ id, fromStorey }) => useByCell.has(id) && fromStorey < space.storeyCount)
-		.map((cell) =>
-			Object.freeze({
-				...cell,
-				role: 'wing' as const,
-				toStorey: space.storeyCount
-			})
-		);
-	return Object.freeze({ base: baseMassing.base, runs: Object.freeze(runs) });
-}
-
+/** Constructs the selected cells as dated storeys. The event window's first floor is reserved
+ * before applying the era's cell-hop setback and seeded upper-floor porosity. */
 export function createCellConstruction(
 	buildingId: string,
 	burgage: Burgage,
@@ -77,40 +22,57 @@ export function createCellConstruction(
 	useByCell: ReadonlyMap<string, CityGrowthPart['use']>,
 	construction: Construction
 ): readonly CityGrowthPart[] {
-	const elevations = Array.from({ length: storeyCount + 1 }, (_, i) =>
-		planes.atIndex(datumIndex + i)
+	const { space } = burgage.placed;
+	const depth = construction.era.setbackDepth ?? 0;
+	const ratio = construction.era.porosityRatio ?? 0;
+	const front = space.cells.filter(({ sides }) => sides.some(({ frontage }) => frontage));
+	const hops = readCellHops(
+		space,
+		front.map(({ id }) => id)
 	);
-	const space = createCellSpaceStoreys(burgage.placed.space, {
-		baseZ: elevations[0],
-		datumIndex,
-		storeyCount,
-		storeyElevationsM: elevations,
-		storeyHeightsM: elevations.slice(1).map((top, i) => top - elevations[i])
-	});
-	const massing = createWindowMassing(space, burgage, useByCell, construction);
-	const setback = createSetbackMassing(space, massing, {
-		startStorey: /* Exact arithmetic: keep the first new storey before cutting above it. */ 1,
-		depth: construction.era.setbackDepth ?? 0
-	});
-	const porous = createPorousMassing(space, setback, {
-		ratio: construction.era.porosityRatio ?? 0
-	});
-	const volumes = createMassingParts(space, porous.massing);
-	let index = 0;
-	const parts = porous.massing.runs.flatMap(({ id, fromStorey: from, toStorey: to }) => {
-		const use = required(useByCell.get(id), 'new cell use');
-		return Array.from({ length: to - from }, (_, offset) => {
-			const { shape } = volumes[index++];
-			if (shape.kind !== 'prism') throw Error('Expected a massing prism');
-			return createDatedPrism(
-				buildingId,
-				'storey',
-				datumIndex + from + offset,
-				shape,
-				{ ...construction, use },
-				id
-			);
-		});
+	const counts = new Map(
+		space.cells
+			.filter(({ id }) => useByCell.has(id))
+			.map(({ id }) => [
+				id,
+				depth > 0
+					? Math.min(storeyCount, 1 + Math.floor((hops.get(id) ?? Infinity) / depth))
+					: storeyCount
+			])
+	);
+	const random = Random.create({ seed: construction.seed });
+	const upper = [...counts].flatMap(([id, count]) =>
+		Array.from({ length: count - 1 }, (_, index) => {
+			const band = index + 1;
+			const key = readStoreyKey(space.id, id, datumIndex + band);
+			return { id, band, key, rank: random.derive('porosity/' + key).number() };
+		})
+	);
+	const target = Math.round(ratio * upper.length);
+	let removed = 0;
+	upper.sort((a, b) => a.rank - b.rank || Number(a.key > b.key) - Number(a.key < b.key));
+	while (removed < target) {
+		const roof = upper.find(({ id, band }) => counts.get(id) === band + 1);
+		if (!roof) break;
+		counts.set(roof.id, roof.band);
+		removed++;
+	}
+	const parts = space.cells.flatMap(({ id, quad }) => {
+		const use = useByCell.get(id);
+		return use === undefined
+			? []
+			: createPrismRun(
+					buildingId,
+					quad,
+					datumIndex,
+					required(counts.get(id), 'dated cell count'),
+					planes,
+					{
+						...construction,
+						use
+					},
+					id
+				);
 	});
 	return Object.freeze(parts.sort((a, b) => a.datumIndex - b.datumIndex));
 }

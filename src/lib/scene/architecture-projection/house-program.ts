@@ -6,8 +6,8 @@ import {
 } from '../../domain/house-court';
 import type { PlacedParcelHouse } from '../../world/house-site';
 import { stockPencilShare, type DisplayLevel } from '../focus';
-import { projectCladHouse, type CladHouseOptions } from './clad';
-import type { HouseMaterials } from './materials';
+import { projectCladHouse, type CladHouseOptions } from './house-clad';
+import type { HouseMaterials } from '../house-projection';
 
 /** Draws addressed phases and uses through the standard cladding and detail pipeline. */
 export function projectProgrammedHouse(

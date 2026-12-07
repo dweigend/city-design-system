@@ -1,3 +1,5 @@
+import { readHouseDetail } from './house-display';
+import { projectCladHouse } from './house-clad';
 import { defaults } from '../../../config/architecture-study';
 import { bounds } from '../../core/object';
 import { createCellSpace } from '../../domain/cell-space';
@@ -10,13 +12,7 @@ import {
 	type HouseStyleName
 } from '../../domain/house-court';
 import type { DisplayLevel } from '../focus';
-import {
-	blockTriangleBudget,
-	readHouseDetail,
-	houseMaterials,
-	houseSheetGapM,
-	projectCladHouse
-} from '../house-projection';
+import { blockTriangleBudget, houseMaterials, houseSheetGapM } from '../house-projection';
 import type { Drawable } from '../surface';
 import { parcelShapes, type ParcelShape } from './parcels';
 
