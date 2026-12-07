@@ -1,11 +1,10 @@
 import type { Random } from '../../core/random';
 import { houseDressStyles, readHouseScale } from '../../domain/house-dress';
-import type { BodyId, HouseBuildContext, HouseDocument, PartReading } from './contract';
+import type { BodyId, HouseBuildContext, HouseDocument } from './contract';
 import { readHouseDeadLoads } from './dress-loads';
 import { addCanopy, readBodyOpenings } from './dress-openings';
 import { buildBodyRoof, buildPlantedCap, readExposedRoof, readRoofDecision } from './dress-roofs';
 import { readAdjoiningWalls, readBodyWalls } from './dress-walls';
-import type { OrderedPart } from './pipeline-order';
 import { addTree, readDressPart } from './dress-parts';
 import type { BodyPhaseResult, DressedBody, DressGeometry, DressState } from './dress-state';
 
@@ -21,7 +20,7 @@ function readDefaultRoof(
 		opening.scale === 'calm'
 			? opening.calmAddress
 			: `${body.id}/${encodeURIComponent(exposed.face)}/1`;
-	const shapes = [...new Set(opening.scale === 'large' ? style.large.roof : style.roof.shapes)];
+	const shapes = opening.scale === 'large' ? style.large.roof : style.roof.shapes;
 	const shape =
 		shapes.length === 1 ? shapes[0] : opening.random.derive(`${address}/roof`).sample(shapes)[0];
 	return readRoofDecision(body, exposed, style, shape, opening.storyHeightM, 'roof');
@@ -52,6 +51,7 @@ function readDressedBodies(
 			walls: walls[index],
 			style,
 			opening,
+			openingFaces: new Set(),
 			roof: readDefaultRoof(body, phase.bodies, style, opening)
 		});
 	}
@@ -61,8 +61,9 @@ function readDressedBodies(
 function addStyleDress(target: DressedBody, state: DressState) {
 	const { body, roof, style, opening, walls } = target;
 	const { geometry, loads } = state;
-	if (!target.explicitOpenings)
-		geometry.openings.push(...readBodyOpenings(body, walls, style.opening, opening));
+	const defaultWalls = walls.filter(({ face }) => !target.openingFaces.has(face.id));
+	for (const { surfaces } of readBodyOpenings(body, defaultWalls, style.opening, opening))
+		geometry.openings.push(...surfaces);
 	addCanopy(target.body, target.walls, target.style, target.opening, geometry.canopies);
 	if (roof) {
 		const result = buildBodyRoof(roof, style);
@@ -95,6 +96,7 @@ export function runDressPhase(
 	};
 	const state: DressState = {
 		document,
+		random,
 		phase,
 		geometry,
 		bodies: readDressedBodies(document, context, phase, random),
@@ -103,12 +105,7 @@ export function runDressPhase(
 		assetTopM: phase.site.datumZ
 	};
 	const entries = phase.remainingParts.filter(({ source }) => source.kind === 'dress');
-	const roofReadings = new Map<string, PartReading>();
-	const isRoof = ({ source }: OrderedPart) =>
-		source.kind === 'dress' && source.options.type === 'roof';
-	for (const entry of entries.filter(isRoof))
-		roofReadings.set(entry.key, readDressPart(entry, state));
-	const parts = entries.map((entry) => roofReadings.get(entry.key) ?? readDressPart(entry, state));
+	const parts = entries.map((entry) => readDressPart(entry, state));
 	for (const body of state.bodies.values()) addStyleDress(body, state);
 	return {
 		geometry,

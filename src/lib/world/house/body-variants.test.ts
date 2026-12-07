@@ -1,7 +1,6 @@
-import './body-more-variants.test';
 import { expect, test } from 'bun:test';
 import { measurePolygon } from '../../core/geometry';
-import { buildBodies, wing } from './body-test-fixture';
+import { buildBodies, wing } from './test-support-bodies';
 import { createTypologyPart } from './index';
 
 test.each(['box', 'round', 'chamfer', 'capsule', 'pod', 'ribbon', 'basement'] as const)(

@@ -96,7 +96,7 @@ function readOpeningShape(
 	const face = encodeURIComponent(wall.face.id);
 	const address = options.scale === 'calm' ? options.calmAddress : `${body.id}/${face}/${story}`;
 	const key = options.partKey ? `${body.id}/opening-${face}-${story}` : `${address}/opening`;
-	return options.random.derive(key).sample([...new Set(shapes)])[0];
+	return options.random.derive(key).sample(shapes)[0];
 }
 
 export function readBodyOpenings(
@@ -104,7 +104,7 @@ export function readBodyOpenings(
 	walls: readonly BodyWall[],
 	style: HouseDressDefaults['opening'],
 	options: OpeningDress
-): DressSurface[] {
+) {
 	const bodyBase = Math.max(options.datumZ, readBodyBounds(body).min[2]);
 	const ceiling = options.scale === 'large' ? bodyBase + options.storyHeightM : Infinity;
 	return walls.flatMap((wall) => {
@@ -112,7 +112,7 @@ export function readBodyOpenings(
 		const bottom = Math.max(options.datumZ, wall.bottom);
 		const top = Math.min(ceiling, wall.top);
 		const visibleStories = Math.max(0, Math.ceil((top - bottom) / options.storyHeightM));
-		return Array.from({ length: visibleStories }, (_, index) => {
+		const surfaces: DressSurface[] = Array.from({ length: visibleStories }, (_, index) => {
 			const elevation = bottom + index * options.storyHeightM;
 			const height = Math.min(options.storyHeightM, top - elevation);
 			const story = Math.floor((elevation - options.datumZ) / options.storyHeightM) + 1;
@@ -125,6 +125,7 @@ export function readBodyOpenings(
 				})
 			);
 		}).flat();
+		return [{ face: wall.face.id, surfaces }];
 	});
 }
 

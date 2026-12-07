@@ -6,7 +6,7 @@ import { createHouseDocument } from './documents';
 import { runDressPhase } from './dress-phase';
 import { createHouseBuildContext } from './site-context';
 import { createDressStream, createHouseStream } from './streams';
-import { listTestHouseFixtures } from './test-house-fixtures';
+import { listTestHouseFixtures } from './test-support-houses';
 
 const fixtureSeed = 7;
 const warmupBatches = 2;
@@ -86,7 +86,7 @@ function prepareStatics(): Measurement[] {
 	);
 }
 
-// Run with heavy-slot --exclusive -- bun src/lib/world/house/perf-house-engine.evidence.ts.
+// Run with heavy-slot --exclusive -- bun src/lib/world/house/test-support-performance.evidence.ts.
 if (import.meta.main) {
 	report('build ms/house', prepareBuilds());
 	report('statics ms/house', prepareStatics(), staticsIterations);

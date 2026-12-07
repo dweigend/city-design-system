@@ -75,11 +75,14 @@ export function readSite(value: unknown): HouseSite {
 	switch (kind) {
 		case 'parcel': {
 			const { cells, align } = readRecord(value, 'parcel site', ['kind', 'cells', 'align']);
+			const selection = Array.from(readList(cells, 'parcel cells'), (cell) =>
+				readString(cell, 'parcel cell')
+			);
+			if (!selection.length || new Set(selection).size !== selection.length)
+				throw new RangeError('A parcel site needs a nonempty selection of distinct cells');
 			return {
 				kind,
-				cells: Array.from(readList(cells, 'parcel cells'), (cell) =>
-					readString(cell, 'parcel cell')
-				),
+				cells: selection,
 				...(align !== undefined && { align: readAlignment(align) })
 			};
 		}

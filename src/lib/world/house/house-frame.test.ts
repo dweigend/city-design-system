@@ -5,7 +5,7 @@ import { spanStock } from '../../domain/module-connection';
 import { readLoadedStructure, readStructuralChecks } from '../architecture-structure';
 import { runBearPhase } from './bear-phase';
 import { readOccupiedBody, readSiteCellSections } from './body-cells';
-import { buildBodies, wing } from './body-test-fixture';
+import { buildBodies, wing } from './test-support-bodies';
 import {
 	buildHouse,
 	createEditedHouse,
@@ -115,7 +115,7 @@ test('a one-story row carries weight through lattice columns', () => {
 		{ version: 'scene/1', seed: 1, highestHouseNumber: 1, houses: [document] },
 		document.id
 	);
-	const phase = runBodyPhase(document, context, starter, Random.create({ seed: 1 }));
+	const phase = runBodyPhase(document, context, starter);
 	const { site, layout, loadCase } = runBearPhase(document, context, phase);
 	const loaded = readLoadedStructure(loadCase, layout, site);
 	const latticeColumns = new Set(context.lattice.edges.map(({ id }) => id));

@@ -6,11 +6,7 @@ import type { Bounds3, Vec2, Vec3 } from '../../core/geometry';
 import type { CellRef } from '../../domain/address-space';
 import type { AddressLatticeVariant } from '../../domain/city-volume';
 import type { ArchitectureSite, ArchitectureSizing, SiteEdge } from '../architecture-site';
-import type {
-	BodyFace,
-	ModuleInfrastructurePort,
-	WaterStorage
-} from '../../domain/module-body';
+import type { BodyFace, ModuleInfrastructurePort, WaterStorage } from '../../domain/module-body';
 import type { DressField } from '../../domain/house-dress';
 import { frameBarTypes, type FrameBar, type StructuralChecks } from '../architecture-structure';
 import type { Random } from '../../core/random';
@@ -521,7 +517,15 @@ export type TypologyPart = {
 /** What a typology reads: the inputs, `stories` derived from `height` and the story height of
  * the address space, and `random`, the house stream's child `typology/<typologyId>/<variation>`.
  * A typology derives one child `<bodyId>/<purpose>` per body and drawn number. */
-export type TypologyInput = HouseInputs & Readonly<{ stories: number; random: Random }>;
+export type TypologyInput = HouseInputs &
+	Readonly<{
+		/** Fitted section depth in meters. Width is the fitted section width. */
+		depth: number;
+		/** Fitted section center in site-local XY meters. */
+		offsetM: Vec2;
+		stories: number;
+		random: Random;
+	}>;
 
 /** A typology: a pure step list that emits the base parts of a house in order. */
 export type Typology = (input: TypologyInput) => readonly TypologyPart[];

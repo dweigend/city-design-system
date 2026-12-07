@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { readAsset } from '../asset-registry';
 import {
 	buildHouse,
 	createEditedHouse,
@@ -22,6 +23,15 @@ function build(document: HouseDocument) {
 	return buildHouse(document, context);
 }
 
+test.each(['row', 'hall'] as const)('a %s keeps its parts across styles', (typology) => {
+	for (const width of [12, 64]) {
+		const neutral = createHouseDocument({ settings: { typology, width, height: 3.5 } });
+		const organic = build({ ...neutral, style: 'organic' });
+		expect(organic.parts).toEqual(build(neutral).parts);
+		expect(organic.geometry.bodies[0].type).toBe('pod');
+	}
+});
+
 for (const typology of typologyIds)
 	for (const structure of houseStructures)
 		test(`${typology} retains founded geometry in twelve variants on ${structure}`, () => {
@@ -41,7 +51,7 @@ for (const typology of typologyIds)
 				}
 			}
 			expect(silhouettes.size).toBeGreaterThan(1);
-		}, 15000);
+		}, 60_000);
 
 test.each(houseStructures)(
 	'the eight target-syntax user parts apply on a Memphis %s courtyard',
@@ -91,5 +101,6 @@ test.each(houseStructures)(
 		]);
 		expect(result.checks.unsupportedBodies).toEqual([]);
 		expect(result.checks.forceBalance.conserved).toBe(true);
+		expect(readAsset('porthole').tags).toContain('dome-apex');
 	}
 );

@@ -1,6 +1,6 @@
 import { bodyDefaults } from '../../../config/house';
 import { convexHull, scaled, sum, type Vec2, type Vec3 } from '../../core/geometry';
-import { createShapedOutline, houseDressStyles } from '../../domain/house-dress';
+import { createShapedOutline, houseDressStyles, readHouseScale } from '../../domain/house-dress';
 import { buildFreeBody, buildRibbonBody, worldBodyFrame } from '../../domain/module-body';
 import { collidesWithBodies, intersectsBody, readBodySolids } from './body-collision';
 import type { BodySite } from './body-site';
@@ -21,7 +21,12 @@ type MassInput = Readonly<{
 	user: boolean;
 }>;
 
-function readMassProfile(options: MassOptions, dimensions: Vec3, roundShare: number) {
+function readMassProfile(
+	type: MassOptions['type'],
+	dimensions: Vec3,
+	insetM: number,
+	roundShare: number
+) {
 	const [width, depth] = dimensions;
 	const rectangle: readonly Vec2[] = /* Exact arithmetic: rectangle starts at its origin. */ [
 		[0, 0],
@@ -29,11 +34,10 @@ function readMassProfile(options: MassOptions, dimensions: Vec3, roundShare: num
 		[width, depth],
 		[0, depth]
 	];
-	const shape = options.type === 'ribbon' || options.type === 'basement' ? 'box' : options.type;
-	const inset = options.insetM ?? 0;
-	if (!Number.isFinite(inset) || inset < 0 || inset + inset >= Math.min(width, depth))
+	const shape = type === 'ribbon' || type === 'basement' ? 'box' : type;
+	if (!Number.isFinite(insetM) || insetM < 0 || insetM + insetM >= Math.min(width, depth))
 		throw new RangeError('Mass inset exhausts its footprint');
-	const outline = createShapedOutline(shape, rectangle, inset, roundShare);
+	const outline = createShapedOutline(shape, rectangle, insetM, roundShare);
 	return convexHull(outline).map(([east, north]): Vec2 => [
 		Math.max(0, Math.min(1, east / width)),
 		Math.max(0, Math.min(1, north / depth))
@@ -143,9 +147,12 @@ function buildMass(input: MassInput): PlacedBody {
 		targets[0]?.placed
 	);
 	const style = houseDressStyles[house.style].roles[options.role];
+	const fills = readHouseScale(site.areaM2) === 'large' ? style.large.fill : style.fill.types;
+	const type = input.user ? options.type : (fills[0] ?? options.type);
 	const profile = readMassProfile(
-		options,
+		type,
 		size,
+		options.insetM ?? 0,
 		style.fill.roundShareRatio || bodyDefaults.bodyRoundShareRatio
 	);
 	const { center, yaw, heightM } = readMassPosition(options, { size, profile }, site, targets);
@@ -159,7 +166,7 @@ function buildMass(input: MassInput): PlacedBody {
 	const bodyProperties = {
 		id,
 		role: options.role,
-		type: options.type,
+		type,
 		slot: style.slots.body[0] ?? 'body',
 		stories: options.through?.length ? Math.ceil(heightM / site.storyHeightM) : stories,
 		dimensions,

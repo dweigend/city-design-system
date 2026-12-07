@@ -71,9 +71,11 @@ function readVector(value: unknown, key: string, dimensions: number) {
 
 function checkDressOptions(
 	type: PartType,
-	{ shape, asset, family }: Record<string, unknown>
+	{ shape, asset, family, forceKN }: Record<string, unknown>
 ): void {
 	if (family !== undefined) readString(family, 'dress family');
+	if (forceKN !== undefined && (type === 'roof' || type === 'opening'))
+		throw new TypeError('Only fields, plantings and assets accept an authored forceKN');
 	if (shape !== undefined) {
 		if (type !== 'roof') throw new TypeError('Only a roof accepts a shape');
 		readString(shape, 'roof shape');

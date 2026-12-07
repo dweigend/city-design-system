@@ -1,4 +1,3 @@
-import { Random } from '../../core/random';
 import { runBodyPhase } from './body-phase';
 import {
 	createEditedHouse,
@@ -41,7 +40,7 @@ export function buildBodies(
 		house.id
 	);
 	return {
-		...runBodyPhase(house, context, typologyParts, Random.create({ seed: house.seed })),
+		...runBodyPhase(house, context, typologyParts),
 		context
 	};
 }

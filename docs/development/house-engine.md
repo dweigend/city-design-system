@@ -35,7 +35,9 @@ HouseDocument
   → HouseBuild → projectHouse (scene, HE5) | readHouseObject (world/house, city stock, HE5)
 ```
 
-**Application order.** One sort key orders every part: phase (body → structure → dress), then kind inside the body phase (mass → pose → cut → shell → span), then origin (typology parts before user parts), then insertion order. `read().parts` lists the parts in exactly this order. A user `pose` added before its `mass` therefore still applies after it.
+**Application order.** Parts apply by phase (body → structure → dress), then kind within each phase, then origin (typology before user), then insertion order. `read().parts` follows that order. A user `pose` added before its `mass` applies after it. All dress types share one kind, so each uses the roof that exists at its turn. The engine emits the final roof after applying the dress parts.
+
+`partCount`, `appliedPartCount` and `skippedPartCount` count the corresponding readings, including parts with missing targets.
 
 Gross floor area sums the union of body footprints at each story elevation. Setbacks and twists use their own story outlines for both area and frame cell occupancy. On polygon sites the authored local outline sets the dress scale, so translating and rotating the site keeps its tier.
 
@@ -93,6 +95,8 @@ Disambiguation: a house `part` is not the `Part` of a placeable object in `core/
 ### Rules
 
 - **One roof owner.** The style gives the default roof. A `dress` part of type `roof` on the same body replaces it.
+- **Opening ownership.** A dress opening replaces style openings on each wall face where it fits. The style still supplies openings on every other exposed face.
+- **Asset mounts.** An asset with a ground-point host can seat on a flat roof if its footprint fits. An asset with the `dome-apex` registry tag can also seat at a dome apex.
 - **Roles survive a switch.** A typology switch keeps every user part and its target. A part whose target the new typology lacks is skipped, not deleted, and it never moves to another body.
 - **Skipping.** A part whose target is missing or which fails is skipped with a reason. Its dependants are skipped transitively with `skipped-target`. Draws follow [Document and determinism](#document-and-determinism).
 - **Nothing is deleted by the engine.** Only `part.delete()` removes a part from the document.
@@ -141,7 +145,7 @@ const [restoredCourtyard] = restoredScene.listHouses();
 const restoredParts = restoredCourtyard.listParts();
 ```
 
-A typology in code (HE4) emits typology parts with `createTypologyPart`. It reads `width`, `height`, `complexity`, `stories` (derived by the engine from `height` and the story height of the address space) and `random`, its typology stream. A number that needs a draw is a `DrawnNumber`: the engine calls it only after the part's target check passed, so a missing or skipped target body causes no draw.
+A typology emits parts with `createTypologyPart` from the fitted section `width`, `depth` and center `offsetM`, the requested `height` and `complexity`, the resolved `stories` and its typology stream `random`. The same inputs emit the same parts in every style. When building a typology mass, the engine takes the first fill from the style's role row for that site scale. User masses keep their declared types. The engine calls a `DrawnNumber` only after the part's target check passes.
 
 ```ts
 export const tower: Typology = ({ width, stories, random }) => [
@@ -358,6 +362,8 @@ Frame checks the selected lattice against added shell material (FORM-16). In `bu
 
 For the house pipeline, lay out and resolve bearings with `structuralSystems` and `readSupplementedLoadCase`. After dress, pass the resolved case, shell loads and dress loads to `readLoadedStructure`. A `DeadLoad` is `{ body, face?, forceKN }`, with downward force in kN. A body load is split across its load joints. An addressed face uses its cell's load joints. `readStructuralChecks` returns `unsupportedBodies` and `forceBalance` with `appliedKN`, `reactedKN`, `differenceKN` and `conserved`. Conservation compares applied force with support reactions within `1e-9 × appliedKN`.
 
+The final raised roof contributes its exposed skin area times the configured load density. A field, planting or asset contributes its optional `forceKN` once per fitted body. A field splits that force across its fitted faces. Openings, rims, canopies and style planting contribute zero. Roof and opening parts reject an authored `forceKN`.
+
 One `readFrameBars` pass emits the six visible frame types from resolved part and body targets (FORM-6, NC-53). Bars follow the nominal face loops of stock bodies and the resolved inset loops of altered bodies. Grid follows body edges, braced adds diagonals, diagrid crosses the wall panels with diamonds, exoskeleton offsets the perimeter, mast adds an axis with roof spokes, and fanned truss rises from the base to the roof rim. The signed `offsetM` moves the perimeter radially in plan. `bayM` spaces subdivisions along uncut four-sided wall panels or along the roof rims of radial frames. The smallest pitch is the width of the light member section.
 
 Two segments occupy the same edge when both endpoint positions match after rounding to the nearest micrometer. The pair is unordered. The load-bearing graph supplied for `structure: 'frame'` owns each matching segment first. Its members are available as `HouseBuild.geometry.structureBars`, with beam, column and brace roles. Stack builds return an empty `structureBars` list. For the remaining segments the first visible part in application order owns the bar. Deleting a visible part leaves the bearing graph as it was.
@@ -380,7 +386,7 @@ Bun 1.4.4 on Linux 7.0.0-43-generic, AMD Ryzen 9 8945HX. The sites and occupied 
 
 The ten fixed fixture result hashes match `53f624df` byte for byte. The SHA-256 of their ordered hash lines is `67855bacdc2e6dd0611bbc6f6aa9aff9deb34718f407d73df7f04bc1f448da54`.
 
-Run the [house engine benchmark](../../src/lib/world/house/perf-house-engine.evidence.ts) with `heavy-slot --exclusive -- bun src/lib/world/house/perf-house-engine.evidence.ts`. It measures `buildHouse` on all 27 studies with resolved site contexts. It also measures bearing layout, graph resolution and loaded gravity on the four default typologies in Stack and Frame, using prebuilt bodies and dress loads. Both measurements use two warmup batches and five timed batches. Each statics batch averages 100 runs per house.
+Run the [house engine benchmark](../../src/lib/world/house/test-support-performance.evidence.ts) with `heavy-slot --exclusive -- bun src/lib/world/house/test-support-performance.evidence.ts`. It measures `buildHouse` on all 27 studies with resolved site contexts. It also measures bearing layout, graph resolution and loaded gravity on the four default typologies in Stack and Frame, using prebuilt bodies and dress loads. Both measurements use two warmup batches and five timed batches. Each statics batch averages 100 runs per house.
 
 Across the 27 build fixtures, the measured median was 2.917516 ms and p95 was 13.980849 ms. Across the eight default typology and structure combinations, statics measured 0.231011 ms median and 0.548803 ms p95.
 

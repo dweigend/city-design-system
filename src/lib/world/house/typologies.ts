@@ -1,12 +1,7 @@
 import { defaults, houseTypologyDefaults } from '../../../config/house';
 import type { Vec2 } from '../../core/geometry';
-import type { DressFillType } from '../../domain/house-dress';
 import type { Typology, TypologyId } from './contract';
 import { createTypologyPart } from './parts';
-
-type StarterInput = Parameters<Typology>[0] &
-	Readonly<{ depth: number; offsetM: Vec2; largeFill?: DressFillType }>;
-type StarterTypology = (input: StarterInput) => ReturnType<Typology>;
 
 const firstStory = /* Exact arithmetic: minimum built story count. */ 1;
 const twoStories = /* Exact arithmetic: two occupied levels. */ 2;
@@ -19,7 +14,7 @@ function readComplexityRatio(drawn: number, min: number, max: number, complexity
 	return drawn + (max - drawn) * ((complexity - defaultComplexity) / (1 - defaultComplexity));
 }
 
-const courtyard: StarterTypology = ({ width, depth, stories, offsetM, random, complexity }) => {
+const courtyard: Typology = ({ width, depth, stories, offsetM, random, complexity }) => {
 	const [east, north] = offsetM;
 	const offset = ([eastRatio, northRatio]: Vec2): Vec2 => [
 		east + width * eastRatio,
@@ -64,17 +59,9 @@ const courtyard: StarterTypology = ({ width, depth, stories, offsetM, random, co
 	];
 };
 
-const row: StarterTypology = ({
-	width,
-	depth,
-	stories,
-	offsetM,
-	random,
-	largeFill,
-	complexity
-}) => {
+const row: Typology = ({ width, depth, stories, offsetM, random, complexity }) => {
 	const base = createTypologyPart('mass', {
-		type: largeFill ?? 'box',
+		type: 'box',
 		role: 'base',
 		width,
 		depth,
@@ -96,7 +83,7 @@ const row: StarterTypology = ({
 	];
 };
 
-const tower: StarterTypology = ({ width, depth, stories, random, offsetM }) => {
+const tower: Typology = ({ width, depth, stories, random, offsetM }) => {
 	const [min, max] = houseTypologyDefaults.towerTwistRangeRad;
 	const base = createTypologyPart('mass', {
 		type: 'box',
@@ -134,15 +121,7 @@ const tower: StarterTypology = ({ width, depth, stories, random, offsetM }) => {
 	];
 };
 
-const hall: StarterTypology = ({
-	width,
-	depth,
-	stories,
-	offsetM,
-	random,
-	largeFill,
-	complexity
-}) => {
+const hall: Typology = ({ width, depth, stories, offsetM, random, complexity }) => {
 	const hallDepth = depth * houseTypologyDefaults.hallDepthRatio;
 	const flankDepth = depth - hallDepth;
 	const [east, north] = offsetM;
@@ -150,7 +129,7 @@ const hall: StarterTypology = ({
 	const midpointDivisor = /* Exact arithmetic: distance from a center to an edge. */ 2;
 	return [
 		createTypologyPart('mass', {
-			type: largeFill ?? 'chamfer',
+			type: 'chamfer',
 			role: 'base',
 			width,
 			depth: hallDepth,
@@ -172,7 +151,7 @@ const hall: StarterTypology = ({
 	];
 };
 
-export const houseTypologies: Readonly<Record<TypologyId, StarterTypology>> = {
+export const houseTypologies: Readonly<Record<TypologyId, Typology>> = {
 	courtyard,
 	row,
 	tower,

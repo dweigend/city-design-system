@@ -27,16 +27,10 @@ test('style rows expose all ordered body roles with immutable shared defaults', 
 		'flat',
 		'wedge',
 		'cone',
-		'dome',
-		'flat'
+		'dome'
 	]);
 	expect(houseDressStyles.neutral.roles.core.fill.types).toEqual(['box']);
-	expect(houseDressStyles.memphis.roles.core.fill.types).toEqual([
-		'box',
-		'round',
-		'box',
-		'chamfer'
-	]);
+	expect(houseDressStyles.memphis.roles.core.fill.types).toEqual(['box', 'round', 'chamfer']);
 	expect(houseDressStyles.archigram.roles.core.fill.types).toEqual(['capsule']);
 	expect(houseDressStyles.organic.roles.core.fill.types).toEqual(['pod']);
 });

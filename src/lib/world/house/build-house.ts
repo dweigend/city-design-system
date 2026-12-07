@@ -1,5 +1,4 @@
 import { size } from '../../core/geometry';
-import { houseDressStyles, readHouseScale } from '../../domain/house-dress';
 import { readPhysicalVolume } from '../../domain/module-body';
 import {
 	readLoadedStructure,
@@ -59,24 +58,13 @@ function readFigures(
 	totalLoadKN: number,
 	assetTopM: number
 ): HouseFigures {
-	// The readings retain missing targets. The figures count parts that reached fitting.
-	const evaluated = parts.filter(
-		(part) =>
-			part.status === 'applied' ||
-			part.bodies.some(
-				(body) =>
-					body.status === 'skipped' && (body.reason === 'no-fit' || body.reason === 'collision')
-			) ||
-			part.reason === 'no-fit' ||
-			part.reason === 'collision'
-	);
-	const appliedPartCount = evaluated.filter(({ status }) => status === 'applied').length;
+	const appliedPartCount = parts.filter(({ status }) => status === 'applied').length;
 	const heightM = readGeometryTop(geometry, site.datumZ, assetTopM) - site.datumZ;
 	return {
 		bodyCount: bodies.length,
-		partCount: evaluated.length,
+		partCount: parts.length,
 		appliedPartCount,
-		skippedPartCount: evaluated.length - appliedPartCount,
+		skippedPartCount: parts.length - appliedPartCount,
 		footprintAreaM2: readPlanUnionArea(
 			geometry.bodies.map(({ footprintM }) => footprintM),
 			site
@@ -113,18 +101,13 @@ export function runHouseBodyPhase(
 		Math.min(house.inputs.width, siteDepth)
 	);
 
-	const largeFill =
-		readHouseScale(site.areaM2) === 'large'
-			? houseDressStyles[house.style].roles.base.large.fill[0]
-			: undefined;
 	const typology = houseTypologies[house.typology]({
 		...house.inputs,
 		...section,
-		largeFill,
 		stories: Math.ceil(Math.min(house.inputs.height, siteHeight) / site.storyHeightM),
 		random: createTypologyStream(house, random)
 	});
-	return runBodyPhase(house, context, typology, random, site);
+	return runBodyPhase(house, context, typology, site);
 }
 
 /** Builds detached world-meter geometry, ordered part readings and gravity checks from a validated

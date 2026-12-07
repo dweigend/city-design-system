@@ -12,7 +12,7 @@ import {
 	study,
 	suspendedGantry,
 	type StudyFixture
-} from './test-house-parts-example';
+} from './test-support-house-parts-example';
 
 // Adapted from the study recipes in architecture-studies/tectonic-houses.ts.
 export const testHouseStudies = {

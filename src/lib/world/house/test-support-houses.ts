@@ -1,7 +1,7 @@
 import type { HouseDocument } from './contract';
 import { createHouseDocument } from './documents';
 import { createEditedHouse } from './edits';
-import { testHouseFootprint, testHouseStudies } from './test-house-studies-example';
+import { testHouseFootprint, testHouseStudies } from './test-support-house-studies-example';
 
 /** Returns fresh study documents in tectonic sheet order, with stable seeds and user part IDs. */
 export function listTestHouseFixtures(): { id: string; document: HouseDocument }[] {

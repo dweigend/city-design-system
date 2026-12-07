@@ -544,7 +544,7 @@ test('scene validation rejects duplicate ids and stale counters and detaches nes
 	expect(() => validateScene({ ...sourceScene, version: 'scene/2' })).toThrow(TypeError);
 });
 
-test('house validation checks identity, numeric inputs, part options and counters', () => {
+test('house validation checks identity, numeric inputs, parcel selection, part options and counters', () => {
 	const sourceHouse = createEditedHouse(createHouseDocument(), {
 		action: 'add-part',
 		part: wingLoggia
@@ -580,6 +580,17 @@ test('house validation checks identity, numeric inputs, part options and counter
 	expect(() => listHouseVariants(sourceHouse, '1' as unknown as number)).toThrow(TypeError);
 	expect(() => listHouseVariants(sourceHouse, Infinity)).toThrow(RangeError);
 	expect(() => listHouseVariants(sourceHouse, 1.5)).toThrow(RangeError);
+	for (const cells of [[], ['west', 'west']]) {
+		const site = { kind: 'parcel', cells } as const;
+		const edit = { action: 'set', settings: { site } } as const;
+		expect(() => validateHouse({ ...sourceHouse, site })).toThrow(RangeError);
+		expect(() => createEditedHouse(sourceHouse, edit)).toThrow(RangeError);
+	}
+	for (const type of ['opening', 'roof'] as const) {
+		const part = { id: `${type}-1`, kind: 'dress', options: { type, forceKN: 5 } };
+		const loaded = { ...sourceHouse, parts: [part], addedPartCountsByType: { [type]: 1 } };
+		expect(() => validateHouse(loaded)).toThrow(/force/i);
+	}
 });
 
 test('set-part preserves identity, role and counters and detaches through targets', () => {

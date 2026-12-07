@@ -14,6 +14,27 @@ import type { CityAssetHost } from './hosts';
 const houseId = ({ id }: HouseStyle) => `house/court-${id}`;
 const stylesByAssetId = new Map(Object.values(houseStyles).map((style) => [houseId(style), style]));
 
+// Standalone court assets replay saved seeds against the original ordered choices.
+const courtReplayStyles: Readonly<Partial<Record<string, HouseStyle>>> = {
+	memphis: {
+		...houseStyles.memphis,
+		fill: { ...houseStyles.memphis.fill, types: ['block', 'round', 'block', 'chamfer'] },
+		roof: { ...houseStyles.memphis.roof, shapes: ['flat', 'wedge', 'cone', 'dome', 'flat'] },
+		slots: {
+			...houseStyles.memphis.slots,
+			body: ['body-main', 'body-main', 'body-second', 'body-main'],
+			roof: ['roof', 'body-second', 'roof']
+		}
+	},
+	archigram: {
+		...houseStyles.archigram,
+		slots: {
+			...houseStyles.archigram.slots,
+			capsule: ['capsule', 'capsule', 'capsule-accent', 'capsule']
+		}
+	}
+};
+
 /** Places a registered court-house style on a resolved city parcel. Returns occupancy and
  * site geometry so a caller can derive party-wall contacts before building the object. */
 export function placeParcelHouseAsset(assetId: string, site: ParcelHouseSite, inputs: HouseInputs) {
@@ -53,8 +74,9 @@ function courtHouse(style: HouseStyle): AssetEntry<CityAssetHost> {
 						? host.space
 						: undefined;
 			if (!space) throw new RangeError('Court houses require a parcel or a cell-space');
-			const house = createHouseCourt(space, { ...params, seed }, style);
-			return createHouseObject(space, house, 'full', style);
+			const replayStyle = courtReplayStyles[style.id] ?? style;
+			const house = createHouseCourt(space, { ...params, seed }, replayStyle);
+			return createHouseObject(space, house, 'full', replayStyle);
 		}
 	};
 }

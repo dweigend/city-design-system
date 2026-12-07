@@ -1,3 +1,4 @@
+import type { Random } from '../../core/random';
 import type { DressLoadItem, HouseDressDefaults } from '../../domain/house-dress';
 import type { runBodyPhase } from './body-phase';
 import type { PlacedBody } from './body-state';
@@ -17,12 +18,13 @@ export type DressedBody = {
 	style: HouseDressDefaults;
 	opening: OpeningDress;
 	roof?: RoofDecision;
-	explicitOpenings?: boolean;
+	openingFaces: Set<string>;
 	planted?: boolean;
 };
 
 export type DressState = {
 	document: HouseDocument;
+	random: Random;
 	phase: BodyPhaseResult;
 	bodies: Map<BodyId, DressedBody>;
 	geometry: DressGeometry;

@@ -1,4 +1,3 @@
-import type { Random } from '../../core/random';
 import { applyCut } from './apply-cut';
 import { applyMass } from './apply-mass';
 import { applyPose } from './apply-pose';
@@ -147,12 +146,8 @@ export function runBodyPhase(
 	document: HouseDocument,
 	context: HouseBuildContext,
 	typologyParts: readonly TypologyPart[],
-	houseRandom: Random,
 	site = readBodySite(document, context)
 ) {
-	// DrawnNumber closures already carry their derived typology stream.
-	// The caller retains the house stream for the later phases.
-	void houseRandom;
 	const state = createBodyState();
 	const ordered = orderParts(document, typologyParts);
 	const phase = { house: document, site, state };

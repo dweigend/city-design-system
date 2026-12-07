@@ -42,6 +42,8 @@ export { placeParcelHouseAsset } from './houses';
 export { groveLawnLiftM } from './grove';
 /** Registry ID of the roof-mounted glazed porthole. */
 export { portholeAssetId } from './porthole';
+/** A ground-point asset with this tag can also seat at a dome apex. */
+export { domeApexMountTag } from './porthole';
 export {
 	/** Reads the seeded tree positions, canopy radii and heights in plan meters. */
 	readGrovePlan,

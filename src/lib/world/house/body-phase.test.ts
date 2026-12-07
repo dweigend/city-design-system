@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { buildBodies, wing } from './body-test-fixture';
+import { buildBodies, wing } from './test-support-bodies';
 import {
 	readLoadedStructure,
 	readStructuralChecks,

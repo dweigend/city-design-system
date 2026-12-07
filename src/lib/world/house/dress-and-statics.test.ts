@@ -1,11 +1,8 @@
-import './build-regressions.test';
-import './house-frame.test';
-import './dress-asset-loads.test';
 import { expect, test } from 'bun:test';
 import { readDressDeadLoads, readHouseScale } from '../../domain/house-dress';
 import { readLoadedStructure, readStructuralChecks } from '../architecture-structure';
 import { runBearPhase } from './bear-phase';
-import { buildBodies, wing } from './body-test-fixture';
+import { buildBodies, wing } from './test-support-bodies';
 import { readHouseDeadLoads } from './dress-loads';
 import {
 	buildHouse,
@@ -85,7 +82,8 @@ test.each(['neutral', 'organic'] as const)(
 				site: { kind: 'polygon', at: [12, 0] }
 			}
 		});
-		const bareWall = onEastWall(build(row).geometry.dress.openings, 6);
+		const bareOpenings = build(row).geometry.dress.openings;
+		const bareWall = onEastWall(bareOpenings, 6);
 		expect(bareWall.length).toBeGreaterThan(0);
 		const upperWall = onEastWall(build(row, [neighbor]).geometry.dress.openings, 6);
 		expect(upperWall.length).toBeGreaterThan(0);
@@ -100,10 +98,19 @@ test.each(['neutral', 'organic'] as const)(
 				options: { type: 'box', role: 'annex', on: 'base-1.east', width: 3, depth: 12 }
 			}
 		});
-		const siblingWall = onEastWall(build(withSibling).geometry.dress.openings, 6);
+		const { geometry } = build(withSibling);
+		expect(geometry.bodies.find(({ id }) => id === 'box-1')?.type).toBe('box');
+		const siblingWall = onEastWall(geometry.dress.openings, 6);
 		expect(siblingWall.length).toBe(upperWall.length);
 		expect(siblingWall.flatMap(({ faces }) => faces.flat()).every((point) => point[2] >= 3.5)).toBe(
 			true
+		);
+		const edit = { kind: 'dress', options: { type: 'opening', on: 'base-1.east' } } as const;
+		const openings = build(createEditedHouse(row, { action: 'add-part', part: edit })).geometry
+			.dress.openings;
+		expect(onEastWall(openings, 6).some(({ id }) => id.startsWith('opening-1/'))).toBe(true);
+		expect(openings.filter(({ id }) => id.startsWith('opening/'))).toEqual(
+			bareOpenings.filter((opening) => !bareWall.includes(opening))
 		);
 	}
 );
@@ -127,6 +134,10 @@ test('one active roof owns the roof load and dome caps alone', () => {
 	const appliedIncrease = dressed.appliedKN - bare.appliedKN;
 	expect(appliedIncrease).toBeGreaterThan(0);
 	expect(dressed.reactedKN - bare.reactedKN).toBeCloseTo(appliedIncrease);
+	const field = { kind: 'dress', options: { type: 'field', on: 'base-1.top' } } as const;
+	const dome = roof('dome');
+	expect(build(addParts(neutral, [field, dome])).parts.at(-2)?.status).toBe('applied');
+	expect(build(addParts(neutral, [dome, field])).parts.at(-1)?.status).toBe('skipped');
 });
 
 test('site area supplies dress scale and a courtyard planting fits in the free center', () => {

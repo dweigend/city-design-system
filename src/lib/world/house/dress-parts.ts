@@ -1,5 +1,5 @@
 import type { Random } from '../../core/random';
-import type { DressOptions, PartReading, Port, SkipReason } from './contract';
+import type { DressOptions, PartReading, Port } from './contract';
 import { readCourtTree, readDressAsset, readFields } from './dress-attachments';
 import { readBodyOpenings } from './dress-openings';
 import type { DressedBody, DressState } from './dress-state';
@@ -14,11 +14,12 @@ import {
 	resolveAnyTargets
 } from './targets';
 
-function fitRoof(target: DressedBody, options: DressOptions, key: string): SkipReason | undefined {
+function applyRoof(target: DressedBody, options: DressOptions, key: string): boolean {
 	const shape = options.shape === undefined ? target.roof?.shape : readRoofShape(options.shape);
-	if (!shape || !target.roof) return 'no-fit';
+	if (!shape || !target.roof) return false;
 	const { body, roof, style, opening } = target;
 	target.roof = readRoofDecision(body, roof, style, shape, opening.storyHeightM, key);
+	return true;
 }
 
 export function addTree(state: DressState, target: DressedBody, key: string): boolean {
@@ -82,15 +83,18 @@ function applyDress(
 	const { body, walls, style, opening } = target;
 	switch (options.type) {
 		case 'opening': {
-			const surfaces = readBodyOpenings(body, walls, style.opening, {
+			const openings = readBodyOpenings(body, walls, style.opening, {
 				...opening,
 				random,
 				part: options,
 				partKey: key
 			});
-			state.geometry.openings.push(...surfaces);
-			target.explicitOpenings ||= surfaces.length > 0;
-			return surfaces.length > 0;
+			const occupied = openings.filter(({ surfaces }) => surfaces.length > 0);
+			for (const { face, surfaces } of occupied) {
+				target.openingFaces.add(face);
+				state.geometry.openings.push(...surfaces);
+			}
+			return occupied.length > 0;
 		}
 		case 'field':
 			return applyField(state, target, options, key);
@@ -99,7 +103,7 @@ function applyDress(
 		case 'asset':
 			return applyAsset(state, target, options.asset, key, random);
 		case 'roof':
-			throw new TypeError('Roofs must be resolved before other dress parts');
+			return applyRoof(target, options, key);
 	}
 }
 
@@ -113,17 +117,12 @@ export function readDressPart({ source, key }: OrderedPart, state: DressState): 
 	const side =
 		options.side ?? (options.on?.includes('.') ? readPortSide(options.on as Port) : undefined);
 	const resolved = { ...options, side };
-	const random =
-		'id' in part
-			? createPartStream(state.document, part.id)
-			: state.bodies.values().next().value?.opening.random;
+	const random = 'id' in part ? createPartStream(state.document, part.id) : state.random;
 	const bodies = targets.map((target) => {
 		if (!isResolvedTarget(target)) return readBodyStatus(target.body, target.reason);
 		if (fit) return readBodyStatus(target.body, fit);
 		const dressed = state.bodies.get(target.body);
-		if (!dressed || !random) return readBodyStatus(target.body, 'no-fit');
-		if (options.type === 'roof')
-			return readBodyStatus(target.body, fitRoof(dressed, resolved, key));
+		if (!dressed) return readBodyStatus(target.body, 'no-fit');
 		if (!applyDress(state, dressed, resolved, key, random))
 			return readBodyStatus(target.body, 'no-fit');
 		if ((options.type === 'asset' || options.type === 'planting') && options.forceKN !== undefined)

@@ -77,12 +77,12 @@ export const houseDressStyles = Object.freeze({
 	memphis: createStyle({
 		large: { fill: ['box'], roof: ['wedge'] },
 		fill: {
-			types: ['box', 'round', 'box', 'chamfer'],
+			types: ['box', 'round', 'chamfer'],
 			insetM: dressDefaults.memphisInsetM,
 			roundShareRatio: dressDefaults.roundBlockShareRatio
 		},
 		roof: {
-			shapes: ['flat', 'wedge', 'cone', 'dome', 'flat'],
+			shapes: ['flat', 'wedge', 'cone', 'dome'],
 			riseRatio: dressDefaults.memphisRoofRiseRatio
 		},
 		opening: {
@@ -94,8 +94,8 @@ export const houseDressStyles = Object.freeze({
 		},
 		parts: { rims: true, accent: true, planters: false, treeShareRatio: absentPart },
 		slots: {
-			body: ['body-main', 'body-main', 'body-second', 'body-main'],
-			roof: ['roof', 'body-second', 'roof'],
+			body: ['body-main', 'body-second'],
+			roof: ['roof', 'body-second'],
 			capsule: []
 		}
 	}),
@@ -115,7 +115,7 @@ export const houseDressStyles = Object.freeze({
 			collar: false
 		},
 		parts: { rims: false, accent: false, planters: false, treeShareRatio: absentPart },
-		slots: { body: [], roof: [], capsule: ['capsule', 'capsule', 'capsule-accent', 'capsule'] }
+		slots: { body: [], roof: [], capsule: ['capsule', 'capsule-accent'] }
 	}),
 	organic: createStyle({
 		large: { fill: ['pod'], roof: ['dome'] },
