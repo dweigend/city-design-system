@@ -9,7 +9,7 @@ import {
 	type BodyPatch,
 	type ModuleBody
 } from '../../domain/module-body';
-import type { StructuralJoint, StructuralMember } from '../../domain/structure';
+import type { LoadTransfer, StructuralJoint, StructuralMember } from '../../domain/structure';
 import { readLatticeMemberRole } from '../city-structure';
 import {
 	readBearingRoofs,
@@ -90,7 +90,7 @@ function readFrameSeat(
 		point,
 		(layout.cellJoints.get(floor.cell) ?? []).map((id) => joints.get(id))
 	);
-	if (receiver) return readSeat(point, receiver);
+	if (receiver) return { ...readSeat(point, receiver), height: receiver.position[2] };
 }
 
 function readRoofSeats(
@@ -113,7 +113,11 @@ function readRoofSeats(
 		first.key < second.key ? -1 : Number(first.key !== second.key)
 	);
 	for (const { body: lower, point } of contactsByFace) {
-		const receiver = readReceiver(point, receivers.get(lower.id) ?? []);
+		const candidates = receivers.get(lower.id) ?? [];
+		const bodyJoint = bodyLoadJointId(lower.id);
+		const receiver =
+			candidates.find((candidate) => candidate?.id === bodyJoint) ??
+			readReceiver(point, candidates);
 		if (receiver && !seats.has(receiver.id)) seats.set(receiver.id, readSeat(point, receiver));
 	}
 	return [...seats.values()];
@@ -154,40 +158,80 @@ function readSharedJoints(
 	return { jointId, aliases };
 }
 
+type FrameGraph = {
+	joints: Map<string, StructuralJoint>;
+	members: Map<string, StructuralMember>;
+	transfers: LoadTransfer[];
+};
+
+function joinSeat(
+	{ members }: FrameGraph,
+	seatId: string,
+	segment: string,
+	start: StructuralJoint,
+	end: StructuralJoint
+) {
+	const pair = pairKey(start.id, end.id);
+	const existing = members.get(pair);
+	if (existing) return existing.id;
+	const edge = { id: encodeKey([seatId, segment]), from: start.id, to: end.id };
+	members.set(pair, { ...edge, role: readLatticeMemberRole(edge, start, end), section: 'heavy' });
+	return edge.id;
+}
+
 function addSeat(
 	loadJoint: StructuralJoint,
 	{ id: seatId, point }: Seat & Readonly<{ id: string }>,
 	receiver: StructuralJoint,
-	joints: Map<string, StructuralJoint>,
-	members: Map<string, StructuralMember>
+	graph: FrameGraph
 ) {
 	if (loadJoint.id === receiver.id) return;
 	const receiverZ = receiver.position[2];
-	const loadZ = loadJoint.position[2];
-	if (receiverZ > loadZ || receiverZ > point[2] + toleranceM) return;
-	// Equal-height transfers stay horizontal and other contacts descend to the receiver.
-	const contact: Vec3 = [point[0], point[1], Math.max(point[2], receiverZ)];
-	const join = (start: StructuralJoint, end: StructuralJoint, segment: string) => {
-		const edge = { id: encodeKey([seatId, segment]), from: start.id, to: end.id };
-		const pair = pairKey(start.id, end.id);
-		if (!members.has(pair))
-			members.set(pair, {
-				...edge,
-				role: readLatticeMemberRole(edge, start, end),
-				section: 'heavy'
-			});
-	};
-	if (
-		distance(contact, receiver.position) <= toleranceM ||
-		distance(contact, loadJoint.position) <= toleranceM
-	) {
-		join(loadJoint, receiver, 'contact');
+	const upward = receiverZ > point[2] + toleranceM;
+	const contact: Vec3 = [point[0], point[1], upward ? point[2] : Math.max(point[2], receiverZ)];
+	if (distance(contact, receiver.position) <= toleranceM) {
+		joinSeat(graph, seatId, 'contact', loadJoint, receiver);
 		return;
 	}
-	const seat: StructuralJoint = { id: seatId, position: contact, support: 'free' };
-	joints.set(seatId, seat);
-	join(loadJoint, seat, 'body');
-	join(seat, receiver, 'support');
+	let seat = loadJoint;
+	if (distance(contact, loadJoint.position) > toleranceM) {
+		seat = { id: seatId, position: contact, support: 'free' };
+		graph.joints.set(seatId, seat);
+		joinSeat(graph, seatId, 'body', loadJoint, seat);
+	}
+	const member = joinSeat(
+		graph,
+		seatId,
+		seat === loadJoint ? 'contact' : 'support',
+		seat,
+		receiver
+	);
+	if (upward && seat.position[2] < receiverZ) {
+		graph.transfers.push({
+			id: member,
+			loadJoint: seat.id,
+			supportJoint: receiver.id,
+			mode: 'tie',
+			memberIds: [member]
+		});
+	}
+}
+
+function readFloorSeats(
+	frameSeat: (Seat & { height: number }) | undefined,
+	roofSeats: readonly Seat[]
+) {
+	if (!frameSeat) return roofSeats;
+	// A roof above the lattice joint intercepts that floor's bearing. At the same height
+	// independent receivers share the load, while coincident receivers keep one seat.
+	const latticeZ = frameSeat.height;
+	if (roofSeats.some(({ point }) => point[2] > latticeZ + toleranceM)) return roofSeats;
+	return [
+		frameSeat,
+		...roofSeats.filter(
+			({ point, receiver }) => point[2] >= latticeZ - toleranceM && receiver !== frameSeat.receiver
+		)
+	];
 }
 
 function readRoofReceivers(
@@ -246,9 +290,14 @@ export function readFittedFrame(
 		[...fittings.values()].map(({ body, joint, floors, seats }) => {
 			const verifiedSeats = floors.flatMap((floor) => {
 				const frameSeat = readFrameSeat(floor, seats.get(floor), joints, layout);
-				const floorSeats = frameSeat
-					? [frameSeat]
-					: readRoofSeats(body, floor, roofs, receivers, nominalHosts.get(body.id) ?? []);
+				const roofSeats = readRoofSeats(
+					body,
+					floor,
+					roofs,
+					receivers,
+					nominalHosts.get(body.id) ?? []
+				);
+				const floorSeats = readFloorSeats(frameSeat, roofSeats);
 				return floorSeats.map((seat) => ({
 					...seat,
 					id: encodeKey([
@@ -280,12 +329,19 @@ export function readFittedFrame(
 			return [pairKey(from, to), { ...member, from, to }];
 		})
 	);
+	const graph: FrameGraph = { joints, members, transfers: [] };
 	for (const [id, seats] of contacts) {
 		const loadJoint = required(joints.get(jointId(id)), 'fitted body load joint');
 		for (const seat of seats) {
 			const receiver = required(joints.get(jointId(seat.receiver)), 'frame seat receiver');
-			addSeat(loadJoint, seat, receiver, joints, members);
+			addSeat(loadJoint, seat, receiver, graph);
 		}
 	}
-	return { ...layout, joints: [...joints.values()], members: [...members.values()], cellJoints };
+	return {
+		...layout,
+		joints: [...joints.values()],
+		members: [...members.values()],
+		cellJoints,
+		...(graph.transfers.length && { transfers: graph.transfers })
+	};
 }

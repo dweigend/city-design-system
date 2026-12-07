@@ -99,7 +99,7 @@ export function readFoundations(
 	bodies: readonly ModuleBody[] = []
 ): Part[] {
 	const placed = readFittedFootprints(bodies, space);
-	const coveredFeet = new Set<string>();
+	const coveredFeet = new Set(frame?.foundedJoints);
 	const parts = [...occupancy].flatMap(([id, owner]) => {
 		const cell = space.cell(id);
 		return cell ? readCellPads(cell, occupancy, lattice, placed.get(owner), coveredFeet) : [];

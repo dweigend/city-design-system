@@ -224,7 +224,8 @@ export const frame: StructuralSystem = {
 				],
 				members: [...members, ...freeGround.map(({ member }) => member)],
 				...(freeGround.length && {
-					freeBodyFootings: freeGround.flatMap(({ footings }) => footings)
+					freeBodyFootings: freeGround.flatMap(({ footings }) => footings),
+					foundedJoints: freeGround.map(({ ground }) => ground.id)
 				}),
 				cellJoints: new Map(
 					[...input.occupancy.keys()].map((cell) => [cell, floorJoints(site, positions, cell)])
@@ -235,6 +236,10 @@ export const frame: StructuralSystem = {
 	},
 	resolve(layout) {
 		const graph = createMemberGraph({ joints: layout.joints, members: layout.members });
-		return { graph, loads: cellLoads(layout) };
+		return {
+			graph,
+			loads: cellLoads(layout),
+			...(layout.transfers && { transfers: layout.transfers })
+		};
 	}
 };

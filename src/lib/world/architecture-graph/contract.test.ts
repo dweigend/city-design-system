@@ -7,6 +7,7 @@ import {
 	type GraphContinuation
 } from '../../core/dataflow';
 import { required } from '../../core/invariant';
+import { buildFreeBody } from '../../domain/module-body';
 import { runGravity } from '../../domain/structure';
 import { architectureConnections } from '../architecture-connections';
 import { type ArchitectureSite } from '../architecture-site';
@@ -349,4 +350,35 @@ test('carved-only hosts keep nominal pads when their original floors survive', (
 	expect(readFoundations(site, occupancy, undefined, carved)).toEqual(stock);
 	const noFloor = carved.map((body) => ({ ...body, patches: [] }));
 	expect(readFoundations(site, occupancy, undefined, noFloor)).toEqual([]);
+});
+
+test('a single free frame plinth has no duplicate column footing', () => {
+	const built = addressSpaceOp.run(plan, addressSpace);
+	if (!built.ok) throw new RangeError(built.message);
+	const site = built.value;
+	const cell = required(
+		site.space.cells.find(({ level }) => level === 0),
+		'ground cell'
+	);
+	const floor = required(
+		cell.faces.find(({ normal }) => normal[2] < 0),
+		'cell floor'
+	);
+	const east = floor.loop.reduce((total, point) => total + point[0], 0) / floor.loop.length;
+	const north = floor.loop.reduce((total, point) => total + point[1], 0) / floor.loop.length;
+	const body = buildFreeBody({
+		body: 'plinth',
+		frame: 'world',
+		originM: [east, north, site.lattice.datumZ],
+		sizeM: [0.5, 0.5, 1],
+		bearing: 'ground'
+	});
+	const input = {
+		site: { ...site, rights: site.rights ?? [] },
+		occupancy: new Map(),
+		bodies: [body]
+	};
+	const frame = structuralSystems.layoutBearings('frame', input);
+	expect(frame.freeBodyFootings?.length).toBeGreaterThan(0);
+	expect(readFoundations(site, input.occupancy, frame, input.bodies)).toEqual([]);
 });

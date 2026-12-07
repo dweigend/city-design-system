@@ -140,6 +140,93 @@ test.each(['stack', 'frame'])('%s supports a stepped body on its upper floor alo
 	expect(path.gravity.reactedKN).toBeCloseTo(240);
 });
 
+test.each(['stack', 'frame'])('%s shares a fitted floor load between both plinths', (system) => {
+	const site = squareSite('box');
+	const upperCell = required(
+		site.space.cells.find(({ level }) => level === 1),
+		'upper cell'
+	);
+	const input = structureSite(site, new Map([[upperCell.id, 'upper']]));
+	const [base] = input.bodies;
+	const roofBody = fitModuleBody(base, {
+		...bodyPlacementDefaults,
+		body: base.id,
+		fill: [0.8, 0.8, 1]
+	});
+	const floorZ = required(
+		roofBody.patches.find(({ normal }) => readFacing(normal) === 'floor'),
+		'fitted floor'
+	).inset[0][2];
+	const plinths = [-10, -7.5].map((east, index) =>
+		buildFreeBody({
+			body: `plinth-${index + 1}`,
+			frame: 'world',
+			originM: [east, -10, 0],
+			sizeM: [2.5, 5, floorZ],
+			bearing: 'ground'
+		})
+	);
+	const path = readLoadPath(system, { ...input, bodies: [roofBody, ...plinths] }, []);
+	expect([...path.unsupported]).toEqual([]);
+	for (const plinth of plinths) {
+		const receiver = `body/${plinth.id}`;
+		const bearing = required(
+			path.graph.members.find(
+				({ from, to }) =>
+					[from, to].includes(receiver) && [from, to].some((id) => id.includes('upper'))
+			),
+			'fitted floor to plinth'
+		);
+		expect(path.gravity.members.find(({ id }) => id === bearing.id)?.verticalKN).toBeCloseTo(30);
+	}
+	expect(path.gravity.reactedKN).toBeCloseTo(path.gravity.appliedKN);
+});
+
+test.each(['stack', 'frame'])(
+	'%s carries a lower roof load through a stepped receiver',
+	(system) => {
+		const site = squareSite('box', 3);
+		const groundCells = site.space.cells.filter(({ level }) => level === 0);
+		const cellAt = (columnIndex: number, level: number) =>
+			required(
+				site.space.cells.find(
+					(cell) =>
+						cell.level === level && cell.planCells[0] === groundCells[columnIndex].planCells[0]
+				),
+				'cell in stepped roof example'
+			).id;
+		const input = structureSite(
+			site,
+			new Map([
+				[cellAt(1, 0), 'support'],
+				[cellAt(1, 1), 'support'],
+				[cellAt(2, 0), 'step'],
+				[cellAt(2, 1), 'step'],
+				[cellAt(2, 2), 'step'],
+				[cellAt(3, 2), 'step'],
+				[cellAt(6, 0), 'step'],
+				[cellAt(8, 0), 'roof-load']
+			])
+		);
+		const bodies = input.bodies.map((body) => {
+			if (body.id === 'step') return moveBody(body, [-10, 0, 0]);
+			if (body.id === 'roof-load') return moveBody(body, [0, -5, 2.3]);
+			return body;
+		});
+		const path = readLoadPath(system, { ...input, bodies }, []);
+		expect([...path.unsupported]).toEqual([]);
+		const lowerRoofTransfer = required(
+			path.graph.members.find(({ from, to }) => to === 'body/step' && from.includes('roof-load')),
+			'lower roof to stepped receiver'
+		);
+		expect(
+			path.gravity.members.find(({ id }) => id === lowerRoofTransfer.id)?.verticalKN
+		).toBeCloseTo(60);
+		expect(path.gravity.appliedKN).toBeCloseTo(480);
+		expect(path.gravity.reactedKN).toBeCloseTo(480);
+	}
+);
+
 test('Frame seats an altered floor on the lattice and reports a floor clear of its seat', () => {
 	const site = groundBody();
 	const [base] = site.bodies;

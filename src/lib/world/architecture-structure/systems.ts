@@ -28,6 +28,10 @@ export type BearingLayout = Readonly<{
 	members: readonly StructuralMember[];
 	/** Footings of free bodies whose grounds are already in the layout. */
 	freeBodyFootings?: readonly Part[];
+	/** Support joints with a footing supplied by the layout. */
+	foundedJoints?: readonly string[];
+	/** Rigid receiver transfers from contacts below their body load joints. */
+	transfers?: readonly LoadTransfer[];
 	/** Load joints of each occupied cell. */
 	cellJoints: ReadonlyMap<CellRef, readonly string[]>;
 }>;
