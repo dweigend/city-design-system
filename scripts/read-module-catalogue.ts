@@ -17,7 +17,7 @@ export async function readModuleCatalogue(root = resolve(import.meta.dir, '..'))
 		})
 	);
 	const paths = [
-		'docs/standards/ARCHITECTURE.md',
+		'docs/ARCHITECTURE.md',
 		...['src/lib/**/*.{ts,svelte,md}', 'src/config/**/*.ts'].flatMap((pattern) =>
 			Array.from(new Bun.Glob(pattern).scanSync(root))
 		)

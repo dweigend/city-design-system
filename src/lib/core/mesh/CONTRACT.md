@@ -40,7 +40,7 @@ come from `@types/earcut` 3.0.0 (MIT, 2,408 B for `index.d.ts`). `scene/surface`
 to the headless `core/mesh` drawing functions, and the inspector uses the same revision to count indices
 before accepting crease groups. The standalone triangulator keeps three.js in the scene layer
 and lets the mesh assembler and inspector codec run in Bun.
-[Architecture rules 4 and 9](../../../../docs/standards/ARCHITECTURE.md#rules)
+[Architecture rules](../../../../docs/ARCHITECTURE.md#rules)
 
 `createDrawMesh` produces detached, ordered buffers for projection. Positions round once to
 Float32. At a coordinate magnitude of 1,800 m the absolute rounding bound is about 0.061 mm.

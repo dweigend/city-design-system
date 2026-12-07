@@ -29,7 +29,14 @@ src/app.css          All styles
 
 - One flat folder per module. `index.ts` is the only entry; it opens with `/** Module: … */` and documents every export. `bun run modules:catalogue` reads them.
 - Provide a fixed-input `example.ts`. An optional `CONTRACT.md` records invariants, stable IDs and ordering.
-- Presentational UI and stage-view modules are demonstrated on their pages instead of `example.ts`.
+
+Modules under `src/lib/ui` are presentational and are demonstrated on the `/interface` page instead of carrying `example.ts`.
+
+Modules under `src/lib/ui/file-picker` are presentational and are demonstrated on the `/sandbox` page instead of carrying `example.ts`.
+
+Modules under `src/lib/ui/scale-legend` are presentational and are demonstrated on the `/city` page instead of carrying `example.ts`.
+
+Modules under `src/lib/scene/stage-view` are presentational and are demonstrated on the `/sandbox` page instead of carrying `example.ts`.
 
 ## Procedural core
 

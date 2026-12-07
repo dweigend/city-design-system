@@ -1,6 +1,5 @@
 // House engine contract (HE1, issue #336): vocabulary as data, document and read shapes, and the
-// world function signatures. The target design lives
-// in docs/development/house-engine.md; every name here is defined there.
+// world function signatures.
 
 import type { Bounds3, Vec2, Vec3 } from '../../core/geometry';
 import type { CellRef } from '../../domain/address-space';
@@ -283,7 +282,7 @@ export type HouseId = `house-${number}`;
 
 /** The one document a house is a pure function of. Typology parts are never stored. `seed`
  * starts the house stream `Random.create({ seed })`; typology, dress and user-part streams derive
- * from it by identity (house-engine.md, "Document and determinism").
+ * from it by identity.
  * `addedPartCountsByType` counts every part ever added per type, deleted ones included; the
  * next part of a type gets the id `<type>-<count + 1>`. A new part is appended to `parts`. */
 export type HouseDocument = Readonly<{

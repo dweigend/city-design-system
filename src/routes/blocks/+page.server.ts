@@ -5,7 +5,7 @@ const files = import.meta.glob<string>(
 	[
 		'/src/lib/{core,domain,world,scene,ui}/**/*.{ts,svelte,md}',
 		'/src/config/**/*.ts',
-		'/docs/standards/ARCHITECTURE.md'
+		'/docs/ARCHITECTURE.md'
 	],
 	{ query: '?raw', import: 'default', eager: true }
 );

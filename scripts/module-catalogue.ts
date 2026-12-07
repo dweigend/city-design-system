@@ -137,7 +137,7 @@ function row(folder: string, sources: Sources, knownPrinciples: ReadonlySet<stri
 	const exampleCall = calls.includes('example') ? 'example' : (calls[0] ?? null);
 	const errors = [];
 	if (!purpose) errors.push('Missing module purpose in index.ts');
-	const architecture = sources['docs/standards/ARCHITECTURE.md'] ?? '';
+	const architecture = sources['docs/ARCHITECTURE.md'] ?? '';
 	const demo = Array.from(architecture.matchAll(exampleExemption)).findLast(
 		([, path]) => folder === path || folder.startsWith(path + '/')
 	)?.[2];
