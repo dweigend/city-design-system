@@ -1,5 +1,14 @@
 import { bodyDefaults } from '../../../config/house';
-import { bounds, type Bounds3, type Vec2, type Vec3 } from '../../core/geometry';
+import {
+	bounds,
+	length,
+	measureOffsetDot,
+	readLoopAreaVector,
+	type Bounds3,
+	type Vec2,
+	type Vec3
+} from '../../core/geometry';
+import { readLoopCenter } from '../../domain/address-space';
 import { hasSpanOverlap, spanStock } from '../../domain/module-connection';
 import {
 	readBodyBounds,
@@ -23,13 +32,34 @@ export function readBodySolids({ module }: PlacedBody): readonly Solid[] {
 	return module.physical?.pieces ?? [];
 }
 
+function containsBall(faces: Solid, points: readonly Vec3[], center: Vec3) {
+	const interior = readLoopCenter(points);
+	return faces.every((face) => {
+		const normal = readLoopAreaVector(face);
+		const magnitude = length(normal);
+		if (magnitude === 0) return false;
+		const inward = Math.sign(measureOffsetDot(normal, face[0], interior));
+		const distance = inward * measureOffsetDot(normal, face[0], center);
+		return distance > spanStock.toleranceM * magnitude;
+	});
+}
+
 function hasSolidOverlap(first: Solid, second: Solid) {
-	const firstBounds = bounds(first.flat());
-	const secondBounds = bounds(second.flat());
+	const firstPoints = first.flat();
+	const secondPoints = second.flat();
+	const firstBounds = bounds(firstPoints);
+	const secondBounds = bounds(secondPoints);
+	if (!firstBounds || !secondBounds || !hasBoundsOverlap(firstBounds, secondBounds)) return false;
+	const midpoint = /* Exact arithmetic: midpoint of the overlapping bounds. */ 0.5;
+	const [east, north, elevation] = firstBounds.min.map(
+		(minimum, axis) =>
+			midpoint * Math.max(minimum, secondBounds.min[axis]) +
+			midpoint * Math.min(firstBounds.max[axis], secondBounds.max[axis])
+	);
+	const center: Vec3 = [east, north, elevation];
+	// A ball inside both solids overlaps by more than the tolerance on every axis.
 	return (
-		firstBounds !== undefined &&
-		secondBounds !== undefined &&
-		hasBoundsOverlap(firstBounds, secondBounds) &&
+		(containsBall(first, firstPoints, center) && containsBall(second, secondPoints, center)) ||
 		hasSpanOverlap(first, second)
 	);
 }

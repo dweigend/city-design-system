@@ -390,6 +390,8 @@ Run the [house engine benchmark](../../src/lib/world/house/test-support-performa
 
 On Bun 1.4.4 and Ryzen 9 8945HX, the same benchmark measured `buildHouse` p95 at 144.14 ms on `84cfff52` and 18.94 ms with the plan-and-height overlap check for upright through-masses. The previous check projected rounded solids onto every pair of crossed edge directions. Upright prisms only need their plan edge normals and the common vertical axis.
 
+A confirmed ball of material inside both convex pieces also proves overlap along every axis. This check speeds up finding tree clearance beside rounded halls. The full separating-axis check still resolves cases without that proof. With CPU profiling enabled, twelve Organic Hall builds went from about 4.3 s to under 60 ms in each structure and produced identical planting geometry.
+
 Across the 27 build fixtures, the measured median was 2.917516 ms and p95 was 13.980849 ms. Across the eight default typology and structure combinations, statics measured 0.231011 ms median and 0.548803 ms p95.
 
 | Typology  | Stack median / p95 (ms) | Frame median / p95 (ms) |
