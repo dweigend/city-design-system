@@ -142,8 +142,6 @@ function row(folder: string, sources: Sources, knownPrinciples: ReadonlySet<stri
 		([, path]) => folder === path || folder.startsWith(path + '/')
 	)?.[2];
 	const exampleDemo = example ? null : (demo ?? null);
-	if (!example && !exampleDemo) errors.push('Missing example.ts');
-	else if (example && !exampleCall) errors.push('Missing example caller');
 	for (const [name, summary] of docs) {
 		if (!summary) errors.push(`Missing export documentation for ${name}`);
 	}

@@ -2,36 +2,15 @@
 
 Run tests, checks, builds and browsers through `heavy-slot` on the shared server.
 
-| Command                    | What it does                                                                                                                                                                               |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `bun run bootstrap`        | Checks the pinned Bun version, installs frozen dependencies and syncs SvelteKit. Links private skills and suggests a free dev port.                                                        |
-| `bun run lint`             | Checks formatting and runs ESLint, including the rules for slots, exports, styles, controls, headless globals and the stage.                                                               |
-| `bun run check`            | Syncs SvelteKit and checks types for the app, tests and scripts.                                                                                                                           |
-| `bun test`                 | Runs unit tests and the architecture probes. Run `bun test scripts/rules.test.ts` for the probes alone.                                                                                    |
-| `bun run test:browser`     | Loads every chapter and exercises the stage, chapter controls, specimen filtering and sandbox in Playwright.                                                                               |
-| `bun run check:boundaries` | Checks file and module-folder cycles, layer direction, public entries, headless imports, stylesheets, routes and three.js. Counts distinct domain peers from the dependency-cruiser graph. |
-| `bun run check:config`     | Checks the settings catalogue for duplicate keys, invalid metadata and unrecognized design principle IDs.                                                                                  |
-| `bun run check:naming`     | Checks public function verbs and US English spelling in core, domain, world and scene entries.                                                                                             |
-| `bun run check:skills`     | Checks that Git tracks no private skills.                                                                                                                                                  |
-| `bun run build`            | Builds the app with Vite.                                                                                                                                                                  |
-| `bun run verify`           | Runs lint, type checks, tests, import boundaries, configuration and naming checks, the private-skill check and the build. It reports every result and fails if any step fails.             |
-
-The [architecture rules](../docs/standards/ARCHITECTURE.md#rules) name the checks. Each test in `scripts/rules.test.ts` uses a failing and a passing source tree from `scripts/fixtures/rules/`. The probes apply the production lint and graph rules to the fixture paths. Bun skips the fixture trees during test discovery. ESLint, TypeScript and dependency-cruiser exclude them from product checks.
-
-## Browser tests
-
-`bun run test:browser` starts a Vite preview on a free loopback port and stops it when Playwright exits. Local runs build the app before starting the preview. Set `CITY_BROWSER_SKIP_BUILD=1` to reuse an existing build; GitHub Actions (`GITHUB_ACTIONS=true`) reuses the output from `bun run verify` and builds if missing.
-
-Run all five suites or pass a filename to focus on smoke, chapters, stage, sandbox or editor.
-
-```sh
-heavy-slot --exclusive --mem 4G --wait 900 -- bun run test:browser scripts/browser/*.browser.ts
-heavy-slot --exclusive --mem 4G --wait 900 -- env CI=true bun run test:browser scripts/browser/stage.browser.ts
-```
-
-Local runs use Chrome with native Radeon WebGPU when the process can open `/dev/dri/renderD128`. CI and local runs without access to the device use Playwright Chromium with SwiftShader. Install it with `bunx playwright install --with-deps chromium`. Both modes require a rendered stage. When `TMPDIR` is unset or points to `/tmp`, the runner uses `_lokal/playwright-tmp` for temporary files.
-
-If Playwright hits `EDQUOT` while loading its config, create `_lokal/playwright-tmp` and export its absolute path as `TMPDIR` before starting the command. Playwright initializes its TypeScript cache before loading the config.
+| Command                    | What it does                                                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `bun run lint`             | Checks formatting and runs ESLint.                                                                          |
+| `bun run check`            | Syncs SvelteKit and checks types for the app, tests and scripts.                                            |
+| `bun test`                 | Runs the Bun test files when present.                                                                       |
+| `bun run check:boundaries` | Checks dependency cycles, layer direction, module entries, headless imports and rendering imports.          |
+| `bun run check:skills`     | Checks that Git tracks no private skills.                                                                   |
+| `bun run build`            | Builds the app with Vite.                                                                                   |
+| `bun run verify`           | Runs lint, boundary and private-skill checks in parallel, then type checks, tests if present and the build. |
 
 ## Capture the preview
 
@@ -59,10 +38,6 @@ heavy-slot --wait 180 -- bun run shot --size desktop '/blocks?view=plan&display=
 ```
 
 Supply `--reference /absolute/path/to/image.png` or a matching first-parent capture with `--before <shot-folder>` to create comparison sheets.
-
-## Ship a package
-
-Run `bun run ship <package-branch>` from the clean package worktree with the rebuild preview running. Ship checks the package against the current `rebuild` base, including `check:config`, then captures the base, pushes the merge to `rebuild` and captures it. It removes the package worktree and branch after recording the delivery. Pass `--package <id>`, `--started-at <UTC timestamp>` and `--reference <path>` to include the package details.
 
 ## Numerical studies
 

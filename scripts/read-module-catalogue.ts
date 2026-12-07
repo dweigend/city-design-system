@@ -4,7 +4,7 @@ import { readdir } from 'node:fs/promises';
 import { designPrinciples } from '../src/routes/design-principles';
 import { buildModuleCatalogue } from './module-catalogue';
 
-/** Reads the source tree used by the catalogue CLI and the executable example tests. */
+/** Reads the source tree used by the catalogue CLI. */
 export async function readModuleCatalogue(root = resolve(import.meta.dir, '..')) {
 	// The facade layer may not exist yet; its folder appears with its first module.
 	const layers = ['core', 'domain', 'world', 'scene', 'facade', 'ui'];

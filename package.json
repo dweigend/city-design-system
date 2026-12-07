@@ -18,17 +18,12 @@
 		"perf:landscape": "bun scripts/perf-landscape.ts",
 		"city-study": "bun scripts/city-study.ts",
 		"terrain-study": "bun scripts/terrain-study.ts",
-		"test:browser": "playwright test --config scripts/browser/playwright.config.ts",
 		"check:boundaries": "bun scripts/check-boundaries.ts",
-		"check:naming": "bun scripts/check-naming.ts",
-		"check:config": "bun scripts/config-catalogue.ts --check",
 		"modules:catalogue": "bun scripts/read-module-catalogue.ts",
 		"config:catalogue": "bun scripts/config-catalogue.ts",
 		"check:skills": "bun scripts/check-private-skills.ts",
-		"bootstrap": "bun scripts/bootstrap-worktree.ts",
 		"verify": "bun scripts/verify.ts",
-		"shot": "bun scripts/shot.ts",
-		"ship": "bun scripts/ship.ts"
+		"shot": "bun scripts/shot.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

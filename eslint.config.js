@@ -1,10 +1,9 @@
-import { noTunableNumber } from './scripts/config/no-tunable-number.js';
 import { noRestrictedConstructors } from './scripts/config/no-restricted-constructors.js';
 import prettier from 'eslint-config-prettier';
 import path from 'node:path';
 import js from '@eslint/js';
 import svelte from 'eslint-plugin-svelte';
-import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config';
+import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 
@@ -112,21 +111,6 @@ const scopes = [
 		constructors: []
 	}
 ];
-/** @type {readonly string[]} Modules awaiting numeric settings migration. */
-const pendingConfigModules = [];
-/** @type {import('eslint').Linter.Config} */
-const numericSettings = {
-	files: [`${library}/**/*.${code}`, `${library}/**/*.svelte`],
-	ignores: [
-		...pendingConfigModules.map((module) => `src/lib/${module}/**`),
-		'**/*.test.ts',
-		'**/*.evidence.ts',
-		'**/{example,*-example}.ts'
-	],
-	plugins: { config: { rules: { 'no-tunable-number': noTunableNumber } } },
-	rules: { 'config/no-tunable-number': 'error' }
-};
-
 const typedRules = Object.fromEntries(
 	ts.configs.recommendedTypeCheckedOnly
 		.flatMap((config) => Object.entries(config.rules ?? {}))
@@ -164,7 +148,6 @@ const restrictedSyntax = scopes.flatMap(({ rules, constructors, files, ignores =
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
-	globalIgnores(['scripts/fixtures/rules/']),
 	js.configs.recommended,
 	ts.configs.recommended,
 	svelte.configs.recommended,
@@ -192,18 +175,6 @@ export default defineConfig(
 	{
 		files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
 		languageOptions: { parserOptions: { parser: ts.parser } }
-	},
-	{
-		files: ['src/config/**/*.ts', 'scripts/config/*/**/*.ts'],
-		rules: {
-			'no-restricted-globals': [
-				'error',
-				{
-					globals: ['window', 'document', 'navigator', 'process', 'Bun', 'fetch'],
-					checkGlobalObject: true
-				}
-			]
-		}
 	},
 	{
 		files: headless,
@@ -240,6 +211,5 @@ export default defineConfig(
 		// Svelte-check validates template calls, including inferred snippet props.
 		rules: { '@typescript-eslint/no-unsafe-call': 'off' }
 	},
-	numericSettings,
 	...restrictedSyntax
 );

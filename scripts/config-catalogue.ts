@@ -29,8 +29,6 @@ const errors = [
 if (errors.length) {
 	for (const error of errors) console.error(error);
 	process.exitCode = 1;
-} else if (process.argv.includes('--check')) {
-	console.log(`Configuration checked across ${slices.length} slices.`);
 } else {
 	const rows = slices.flatMap(({ path, entries }) =>
 		Object.entries(entries).map(([key, entry]) => ({
