@@ -61,7 +61,7 @@ export {
 	isParcelEdge,
 	/** Distance from a cell's vertex average to the nearest frontage segment, in meters. */
 	measureFrontageDistance,
-	/** Hop depths from all cells that have a side with no neighbour. */
+	/** Hop depths from all cells that have a side with no neighbor. */
 	readBoundaryDepth,
 	/** Connected components of the selected cells, in cell and side traversal order. */
 	readCellComponents,

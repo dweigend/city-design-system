@@ -33,7 +33,7 @@ const centerOffset = /* Exact arithmetic: zero vertical thickness leaves the cen
 const ringVertices = /* Exact arithmetic: four profile vertices per ribbon ring. */ 4;
 const xyzStride = /* Exact arithmetic: three coordinates per packed vertex. */ 3;
 const topSides = /* Exact arithmetic: left and right top edges of each ribbon segment. */ [0, 1];
-const { facadeBandDepthM: bandDepthM, envelopeClipGrowthM: clipGrowthM } = defaults;
+const { facadeBandDepthM: bandDepthM, shellClipGrowthM: clipGrowthM } = defaults;
 
 function validateFrontage(grips: readonly ShellGrip[]) {
 	const points = grips.map(({ position: [x, y] }): Vec2 => [x, y]);
@@ -89,7 +89,7 @@ function appendValidatedRibbon(
 					(shape.positions[b + 1] - shape.positions[a + 1]) * dy <=
 				0
 			)
-				throw new RangeError('Envelope frontage turns too tightly for its profile width');
+				throw new RangeError('Shell frontage turns too tightly for its profile width');
 		}
 	}
 	target.append(shape);

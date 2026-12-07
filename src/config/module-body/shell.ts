@@ -52,7 +52,7 @@ export const shellSettings = defineSettings({
 		value: 0.0001,
 		unit: 'm',
 		meaning: 'Integer grid of the outline union',
-		rationale: 'A tenth of a millimetre is exact enough for metre-scale outlines.'
+		rationale: 'A tenth of a millimeter is exact enough for meter-scale outlines.'
 	},
 	shellOffsetRangeM: {
 		value: [0.9, 1.2, 2],
@@ -85,7 +85,7 @@ export const shellSettings = defineSettings({
 		value: 0.1,
 		unit: 'm',
 		meaning: 'Inspector step of the rim height',
-		rationale: 'Ten centimetres is visible at house scale.'
+		rationale: 'Ten centimeters is visible at house scale.'
 	}
 });
 
@@ -105,7 +105,7 @@ export const surveyedShellSettings = defineSettings({
 		bounds: { exclusiveMin: 0 },
 		rationale: 'Gives the band a visible sill and a shadowed reveal.'
 	},
-	envelopeClipGrowthM: {
+	shellClipGrowthM: {
 		value: 0.13,
 		unit: 'm',
 		meaning: 'Total thickness added at a facade clip',
@@ -113,7 +113,7 @@ export const surveyedShellSettings = defineSettings({
 		principle: 'FORM-5',
 		rationale: 'Separates the connector silhouette from the band profile.'
 	},
-	envelopeClipLengthM: {
+	shellClipLengthM: {
 		value: 0.48,
 		unit: 'm',
 		meaning: 'Preferred length of a cuff from a grip along a seam',
@@ -121,7 +121,7 @@ export const surveyedShellSettings = defineSettings({
 		principle: 'FORM-5',
 		rationale: 'Makes the surveyed contact visible at building scale.'
 	},
-	envelopeClipSpanRatio: {
+	shellClipSpanRatio: {
 		value: 0.2,
 		unit: 'ratio',
 		meaning: 'Maximum fraction of a span occupied by each end clip',
@@ -157,7 +157,7 @@ export const surveyedShellSettings = defineSettings({
 		bounds: { min: 2, max: 128 },
 		rationale: 'Resolves the fabric curvature within a bounded mesh budget.'
 	},
-	envelopeGripToleranceM: {
+	shellGripToleranceM: {
 		value: 1e-8,
 		unit: 'm',
 		meaning: 'Minimum resolved span and allowance for projected edge-grip roundoff',

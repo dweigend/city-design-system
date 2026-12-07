@@ -38,18 +38,18 @@ export function fineCellsExample() {
 		{ id: 'e', position: [20, 0, 10] },
 		{ id: 'f', position: [20, 10, 10] }
 	] as const;
-	const [a, b, c, d, e, f] = corners;
+	const [westSouth, seamSouth, seamNorth, westNorth, eastSouth, eastNorth] = corners;
 	const lattice = createCityLattice(
 		[
 			{
 				planCellId: 'west',
-				corners: [a, b, c, d],
+				corners: [westSouth, seamSouth, seamNorth, westNorth],
 				neighbors: [null, 'east', null, null],
 				levels: 2
 			},
 			{
 				planCellId: 'east',
-				corners: [b, e, f, c],
+				corners: [seamSouth, eastSouth, eastNorth, seamNorth],
 				neighbors: [null, null, null, 'west'],
 				levels: 2
 			}

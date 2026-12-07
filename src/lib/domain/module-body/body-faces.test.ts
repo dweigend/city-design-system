@@ -95,7 +95,7 @@ test('shell faces preserve cut-chain addresses and exposed piece order', () => {
 	expect(Object.hasOwn(collar, 'cut')).toBe(false);
 });
 
-test('attachment faces require one face key per loop and preserve key order', () => {
+test('attachment faces preserve key order', () => {
 	const firstLoop: readonly Vec3[] = [
 		[0, 0, 0],
 		[1, 0, 0],
@@ -108,12 +108,6 @@ test('attachment faces require one face key per loop and preserve key order', ()
 		[1, 1, 1],
 		[0, 1, 1]
 	];
-	expect(() =>
-		readAttachmentFaces({ body: 'span-1', facesM: [firstLoop], faceKeys: [] }, 'support')
-	).toThrow(RangeError);
-	expect(() =>
-		readAttachmentFaces({ body: 'span-1', facesM: [firstLoop], faceKeys: ['a', 'b'] }, 'support')
-	).toThrow(RangeError);
 	const attachmentFaces = readAttachmentFaces(
 		{ body: 'span-1', facesM: [firstLoop, secondLoop], faceKeys: ['bottom', 'top'] },
 		'support'

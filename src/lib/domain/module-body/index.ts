@@ -1,4 +1,4 @@
-/** Module: Owns occupied addresses, face-connected module bodies and their oriented ports. */
+/** Module: Owns occupied addresses, module bodies, oriented ports, resolved BodyFace geometry and shells. */
 
 /** Module body geometry, port addresses and their lookup. */
 export {
@@ -284,10 +284,3 @@ export type {
 	/** A surveyed attachment address and its XYZ position in meters. */
 	ShellGrip
 } from './shell-grips';
-
-export {
-	/** Builds a band shell or tensile sail from its explicit survey. */
-	buildSurveyedShell,
-	/** Survey and type discriminator for a band shell or tensile sail. */
-	type SurveyedShellSpec
-} from './shell-survey';

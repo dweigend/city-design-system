@@ -14,25 +14,12 @@ import {
 	createCityLattice,
 	latticeVariants,
 	readLatticeBay,
-	type CityColumn,
 	type CityLattice,
 	type StructuralColumn
 } from '../../domain/city-volume';
 import { createParcelPlan } from '../../domain/parcels';
 import { dryPlanEdges, TerrainGrid } from '../../domain/terrain-grid';
-import {
-	cityPlanVariants,
-	createCitySite,
-	readCityGrid,
-	readCityParcels,
-	readCityParkMask,
-	readCityStoreyElevation,
-	readFineCells,
-	readParcelEdgeContact,
-	readParcelStoreyWindow,
-	riverCityRecipe,
-	type BayFineCell
-} from './index';
+import { cityPlanVariants, readFineCells, readParcelStoreyWindow, type BayFineCell } from './index';
 import { fineCellsExample } from './example';
 
 const recipe = { storeyHeightsM: [2, 3, 2] };
@@ -285,34 +272,6 @@ test('fills interior upper bands across tetrahedra and pyramids assigned to othe
 	}
 });
 
-test('city-site vertical, fine-cell, park-mask and edge-contact boundaries reject NaN and degenerate inputs', () => {
-	expect(() => readCityStoreyElevation(riverCityRecipe, 0, Number.POSITIVE_INFINITY)).toThrow(
-		RangeError
-	);
-	expect(() => readCityStoreyElevation(riverCityRecipe, Number.NaN, 0)).toThrow(RangeError);
-	const { lattice } = fineCellsExample();
-	expect(() => readFineCells({ ...lattice, datumZ: Number.NaN }, 'west/level/0', 'nan')).toThrow(
-		RangeError
-	);
-	expect(() => readParcelEdgeContact([0, 0], [1, 1], [1, 1])).toThrow(RangeError);
+test('a parcel with no columns has an unbounded storey window', () => {
 	expect(readParcelStoreyWindow([], 0, 7)).toEqual({ baseLevel: -Infinity, roofLevel: Infinity });
-	const sampleColumn: CityColumn = {
-		...squareColumn([0, 0, 0, 0]),
-		districtId: 'd0',
-		densityRegionId: 'r0',
-		kind: 'block',
-		planScope: 'boundary-check'
-	};
-	expect(() => readParcelStoreyWindow([sampleColumn], 0, 7, () => Number.NaN)).toThrow(RangeError);
-	const site = createCitySite();
-	const layout = readCityGrid(site, 1200, 'organic');
-	const holdings = readCityParcels(site, layout);
-	const brokenSite = {
-		...site,
-		sampleGround: (x: number, y: number) => ({
-			...site.sampleGround(x, y),
-			waterClearance: Number.NaN
-		})
-	};
-	expect(() => readCityParkMask(holdings, brokenSite, 1)).toThrow(RangeError);
 });

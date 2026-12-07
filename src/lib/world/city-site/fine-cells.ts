@@ -48,10 +48,6 @@ export function readFineCells(
 	recipe?: CityVerticalRecipeInput
 ): readonly BayFineCell[] {
 	const { datumZ, levelHeightM } = lattice;
-	if (!Number.isFinite(datumZ)) throw new RangeError('Lattice datum elevation must be finite');
-	if (!Number.isFinite(levelHeightM) || levelHeightM <= 0) {
-		throw new RangeError('Lattice level height must be positive and finite');
-	}
 	if (recipe?.levelHeightM !== undefined && recipe.levelHeightM !== levelHeightM)
 		throw new RangeError('Fine storeys and coarse bays must use the same level spacing');
 	const vertical = createCityVerticalRecipe({ ...recipe, levelHeightM });

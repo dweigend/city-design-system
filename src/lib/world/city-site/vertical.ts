@@ -8,8 +8,6 @@ export function readCityStoreyElevation(
 	datumZ: number,
 	index: number
 ): number {
-	if (!Number.isFinite(datumZ)) throw new RangeError('City datum elevation must be finite');
-	if (!Number.isInteger(index)) throw new RangeError('Storey boundary index must be an integer');
 	return vertical.storeyHeightsM
 		? createMixedStoreyBoundaries(
 				datumZ,
@@ -23,10 +21,9 @@ export function readCityStoreyElevation(
 
 /** Lattice level of the column's lowest full bay, above its highest corner. */
 function readBaseLevel(column: CityColumn, datumZ: number, levelHeightM: number): number {
-	const baseLevel =
-		Math.round((columnRoof(column, datumZ, levelHeightM) - datumZ) / levelHeightM) - column.levels;
-	if (!Number.isFinite(baseLevel)) throw new RangeError('Column base level must be finite');
-	return baseLevel;
+	return (
+		Math.round((columnRoof(column, datumZ, levelHeightM) - datumZ) / levelHeightM) - column.levels
+	);
 }
 
 /** Intersects the vertical windows of all columns supporting a parcel. */
@@ -36,18 +33,9 @@ export function readParcelStoreyWindow(
 	levelHeightM: number,
 	readLevels: (column: CityColumn) => number = ({ levels }) => levels
 ): { baseLevel: number; roofLevel: number } {
-	if (!Number.isFinite(datumZ)) throw new RangeError('City datum elevation must be finite');
-	if (!Number.isFinite(levelHeightM) || levelHeightM <= 0) {
-		throw new RangeError('Coarse level height must be positive and finite');
-	}
 	const bases = columns.map((column) => readBaseLevel(column, datumZ, levelHeightM));
-	const roofs = columns.map((column, i) => {
-		const levels = readLevels(column);
-		if (!Number.isFinite(levels)) throw new RangeError('Column storey levels must be finite');
-		return bases[i] + levels;
-	});
 	return {
 		baseLevel: Math.max(...bases),
-		roofLevel: Math.min(...roofs)
+		roofLevel: Math.min(...columns.map((column, index) => bases[index] + readLevels(column)))
 	};
 }

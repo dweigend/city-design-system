@@ -19,28 +19,6 @@ type EmptyStoreySizing = Readonly<{
 type FullStoreySizing = StoreySizing &
 	Readonly<{ status: 'sized'; datumIndex: number; storeyElevationsM: readonly number[] }>;
 
-function assertValidSchedule(schedule: ParcelStoreySchedule): void {
-	const { levelHeightM, storeyHeightM, storeyHeightsM, storeysPerLevel } = schedule;
-	if (!Number.isFinite(levelHeightM) || levelHeightM <= 0) {
-		throw new RangeError('Parcel level height must be positive and finite');
-	}
-	if (!Number.isInteger(storeysPerLevel) || storeysPerLevel <= 0) {
-		throw new RangeError('Storeys per level must be a positive integer');
-	}
-	if (storeyHeightsM) {
-		if (storeyHeightsM.length !== storeysPerLevel) {
-			throw new RangeError('Mixed storey heights must match storeysPerLevel');
-		}
-		for (const height of storeyHeightsM) {
-			if (!Number.isFinite(height) || height <= 0) {
-				throw new RangeError('Mixed storey heights must be positive and finite');
-			}
-		}
-	} else if (!Number.isFinite(storeyHeightM) || storeyHeightM <= 0) {
-		throw new RangeError('Uniform storey height must be positive and finite');
-	}
-}
-
 /** Intersects the common bay and sampled terrain with complete bands on the coarse datum. */
 export function createParcelStoreySizing(
 	schedule: ParcelStoreySchedule,
@@ -49,14 +27,6 @@ export function createParcelStoreySizing(
 	roofLevel: number,
 	groundZ?: number
 ): EmptyStoreySizing | FullStoreySizing {
-	assertValidSchedule(schedule);
-	if (!Number.isFinite(datumZ)) throw new RangeError('Parcel datum elevation must be finite');
-	if (!Number.isInteger(baseLevel) || !Number.isInteger(roofLevel)) {
-		throw new RangeError('Parcel base and roof levels must be integers');
-	}
-	if (groundZ !== undefined && !Number.isFinite(groundZ)) {
-		throw new RangeError('Parcel ground elevation must be finite');
-	}
 	const { levelHeightM, storeyHeightM, storeyHeightsM, storeysPerLevel } = schedule;
 	const first = baseLevel * storeysPerLevel;
 	const count = (roofLevel - baseLevel) * storeysPerLevel;

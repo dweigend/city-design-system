@@ -41,11 +41,6 @@ export function readCityParkMask(
 		// Exact arithmetic: evaluate the frontage midpoint as well as its ends.
 		const midpoint: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 		const samples = [a, midpoint, b].map(([x, y]) => site.sampleGround(x, y));
-		for (const { waterClearance } of samples) {
-			if (!Number.isFinite(waterClearance)) {
-				throw new RangeError('Sampled water clearance must be finite');
-			}
-		}
 		const clearance = Math.min(...samples.map(({ waterClearance }) => waterClearance));
 		return nearShore.has(portal.laneId) || clearance <= shoreReachM ? [{ parcel, clearance }] : [];
 	});

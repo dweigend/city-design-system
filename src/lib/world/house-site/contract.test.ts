@@ -11,12 +11,26 @@ import {
 	readStoreyElevation,
 	type CellSubgridGenerator
 } from '../../domain/cell-space';
-import { columnRoof, createCityLattice, levelHeight } from '../../domain/city-volume';
+import {
+	columnRoof,
+	createCityLattice,
+	levelHeight,
+	readCityColumns
+} from '../../domain/city-volume';
 import { runGravity, createMemberGraph } from '../../domain/structure';
 import { houseFigures, houseStyles } from '../../domain/house-court';
-import { createCityVerticalRecipe, createParcelSpace } from '../city-site';
+import {
+	createCitySite,
+	createCityVerticalRecipe,
+	createParcelSpace,
+	readCityDistricts,
+	readCityGrid,
+	readCityParcels,
+	readCityParkMask
+} from '../city-site';
 import { example, parcelFrameExample } from './example';
 import {
+	createCityHouseStock,
 	createParcelHouse,
 	createParcelHouseObject,
 	createTownHouseStudy,
@@ -30,6 +44,31 @@ test('the parcel example stays on its common lattice base', () => {
 	expect(placed.space.id).toBe(placed.parcel.id);
 	expect(placed.space.storeyCount).toBeGreaterThan(0);
 	expect(houseFigures(placed.space, placed.house).builtCells).toBeGreaterThan(0);
+});
+
+test('reserves district parks and places house stock on a dry site with no shore', () => {
+	const site = createCitySite(() => ({ height: 24, waterKind: null, waterClearance: Infinity }));
+	const layout = readCityGrid(site, 600, 'square');
+	const holdings = readCityParcels(site, layout);
+	const districts = readCityDistricts(site, layout);
+	const columns = new Map(
+		readCityColumns(layout.grid, districts).map((column) => [column.planCellId, column])
+	);
+
+	const parkMask = readCityParkMask(holdings, site, layout.seed);
+	expect(parkMask.shoreParcels).toEqual([]);
+	expect(parkMask.parkParcels.length).toBeGreaterThan(0);
+
+	const stock = createCityHouseStock(site, layout, holdings, columns);
+	expect(stock.parkMask).toEqual(parkMask);
+	const buildings = stock.readBuildings();
+	const parkParcels = new Set(parkMask.parkParcels.map(({ id }) => id));
+	expect(buildings.length).toBeGreaterThan(0);
+	for (const { parcel, space } of buildings) {
+		expect(parkParcels.has(parcel.id)).toBe(false);
+		expect(space.storeyCount).toBeGreaterThan(0);
+		expect(space.baseZ).toBeGreaterThanOrEqual(24);
+	}
 });
 
 test('each Town parcel takes an addressed house, including merged halls with sub-centimeter edges', () => {

@@ -481,10 +481,3 @@ test('recognizes shared court tags independently of frontage', () => {
 	expect(hasCourtAccess(courtSpace)).toBe(true);
 	expect(readEntranceSide(courtSpace, [[courtSpace.cells[0].id]])).toBeUndefined();
 });
-
-test('parcel storey sizing rejects non-finite elevations and fractional levels', () => {
-	const schedule = { levelHeightM: 7, storeysPerLevel: 2, storeyHeightM: 3.5 };
-	expect(() => createParcelStoreySizing(schedule, 0, 0, 1, Number.NaN)).toThrow(RangeError);
-	expect(() => createParcelStoreySizing(schedule, 0, 0, 0.75)).toThrow(RangeError);
-	expect(() => createParcelStoreySizing(schedule, Number.NaN, 0, 1)).toThrow(RangeError);
-});

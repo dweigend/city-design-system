@@ -11,7 +11,7 @@ import type { ShellGeometry } from './shell';
 export type BodyFaceRole =
 	'exterior' | 'pocket' | 'reveal' | 'joint' | 'collar' | 'shell' | 'span' | 'support';
 
-/** One measured planar surface in world metres with ordered outer and hole loops. */
+/** One measured planar surface in world meters with ordered outer and hole loops. */
 export type BodyFace<TSlot extends string = string> = Readonly<{
 	id: BodyFaceRef;
 	slot: TSlot;
@@ -57,7 +57,7 @@ function readPatchFace<TSlot extends string>(
 	};
 }
 
-/** Reads ordered body patches or exposed sink material in world metres. Sink openings are
+/** Reads ordered body patches or exposed sink material in world meters. Sink openings are
  * limited to the caller's known opening IDs, and pockets take precedence over the body slot. */
 export function readBodyFaces<TSlot extends string>(
 	{ id: body, patches }: Pick<ModuleBody, 'id' | 'patches'>,
@@ -150,14 +150,5 @@ export function readAttachmentFaces(
 	{ body, facesM, faceKeys }: SinkSolid & Readonly<{ faceKeys: readonly string[] }>,
 	role: AttachmentRole
 ): BodyFace<AttachmentRole>[] {
-	if (facesM.length !== faceKeys.length) {
-		throw new RangeError(
-			`Expected one face key per attachment loop (${facesM.length} loops, ${faceKeys.length} keys)`
-		);
-	}
-	return facesM.map((outerM, index) => {
-		const faceKey = faceKeys[index];
-		if (faceKey === undefined) throw new RangeError(`Missing face key at index ${index}`);
-		return attachmentFace(body, faceKey, role, outerM);
-	});
+	return facesM.map((outerM, index) => attachmentFace(body, faceKeys[index], role, outerM));
 }

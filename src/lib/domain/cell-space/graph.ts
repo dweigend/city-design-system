@@ -15,17 +15,18 @@ export function readCellHops(
 	while (frontier.length) {
 		const next: string[] = [];
 		for (const id of frontier)
-			for (const { neighbour } of byId.get(id)?.sides ?? [])
-				if (neighbour && !result.has(neighbour)) {
-					result.set(neighbour, (result.get(id) ?? 0) + 1);
-					next.push(neighbour);
+			for (const { neighbour: neighbor } of byId.get(id)?.sides ?? [])
+				if (neighbor && !result.has(neighbor)) {
+					result.set(neighbor, (result.get(id) ?? 0) + 1);
+					next.push(neighbor);
 				}
 		frontier = next;
 	}
 	return result;
 }
 
-const onBoundary = (cell: FineCell) => cell.sides.some(({ neighbour }) => neighbour === null);
+const onBoundary = (cell: FineCell) =>
+	cell.sides.some(({ neighbour: neighbor }) => neighbor === null);
 /** Cells touching the frontage. */
 export function hasFrontage(cell: FineCell): boolean {
 	return cell.sides.some(({ frontage }) => frontage);
@@ -46,11 +47,11 @@ function isSeamEdge(edge: string): boolean {
 }
 
 /** An outside side of the parcel. Strip subdivisions also have internal, unmatched seam sides. */
-export function isParcelEdge({ neighbour, edge }: CellSide): boolean {
-	return neighbour === null && edge !== null && !isSeamEdge(edge);
+export function isParcelEdge({ neighbour: neighbor, edge }: CellSide): boolean {
+	return neighbor === null && edge !== null && !isSeamEdge(edge);
 }
 
-/** Hop depth of every cell from sides with no neighbour. */
+/** Hop depth of every cell from sides with no neighbor. */
 export function readBoundaryDepth(space: CellSpace): ReadonlyMap<string, number> {
 	return readCellHops(
 		space,
@@ -67,13 +68,13 @@ export function readFrontageSegments(space: CellSpace): readonly (readonly [Vec2
 	);
 }
 
-/** Plan distance in meters from a cell's centre to the nearest frontage side; infinite without one. */
+/** Plan distance in meters from a cell's center to the nearest frontage side; infinite without one. */
 export function measureFrontageDistance(
 	cell: FineCell,
 	segments: readonly (readonly [Vec2, Vec2])[]
 ): number {
-	const centre = cellCenter(cell);
-	return Math.min(Infinity, ...segments.map(([a, b]) => measurePointSegmentDistance(centre, a, b)));
+	const center = cellCenter(cell);
+	return Math.min(Infinity, ...segments.map(([a, b]) => measurePointSegmentDistance(center, a, b)));
 }
 
 /** The first entrance path’s cell and the index of its frontage side, if present. */
@@ -88,9 +89,13 @@ export function readEntranceSide(
 	return { cell, index };
 }
 
-function neighboursIn(space: Map<string, FineCell>, id: string, selected: ReadonlySet<string>) {
-	return (space.get(id)?.sides ?? []).flatMap(({ neighbour }) =>
-		neighbour && selected.has(neighbour) ? [neighbour] : []
+function selectedNeighbors(
+	space: Map<string, FineCell>,
+	id: string,
+	selected: ReadonlySet<string>
+) {
+	return (space.get(id)?.sides ?? []).flatMap(({ neighbour: neighbor }) =>
+		neighbor && selected.has(neighbor) ? [neighbor] : []
 	);
 }
 
@@ -104,10 +109,10 @@ export function readCellComponents(space: CellSpace, selected: ReadonlySet<strin
 		const group = [id];
 		seen.add(id);
 		for (let k = 0; k < group.length; k += 1)
-			for (const neighbour of neighboursIn(byId, group[k], selected))
-				if (!seen.has(neighbour)) {
-					seen.add(neighbour);
-					group.push(neighbour);
+			for (const neighbor of selectedNeighbors(byId, group[k], selected))
+				if (!seen.has(neighbor)) {
+					seen.add(neighbor);
+					group.push(neighbor);
 				}
 		groups.push(group);
 	}

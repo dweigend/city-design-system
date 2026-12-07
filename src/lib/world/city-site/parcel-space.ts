@@ -14,7 +14,12 @@ import {
 import { readLevelIndex, type CityColumn } from '../../domain/city-volume';
 import type { AddressedParcel, ParcelBlock, ParcelPortal } from '../../domain/parcels';
 import { readParcelContactEdges, parcelGroundRange } from './parcel-ground';
-import { createCityVerticalRecipe, riverCityRecipe, type CityVerticalRecipeInput } from './recipe';
+import {
+	createCityVerticalRecipe,
+	riverCityRecipe,
+	type CityVerticalRecipe,
+	type CityVerticalRecipeInput
+} from './recipe';
 import { readParcelStoreyWindow } from './vertical';
 
 /** Vertical sizing and plan subdivision for a private parcel. */
@@ -71,29 +76,33 @@ function frontageCorners(parcel: AddressedParcel, [from, to]: ParcelPortal['side
 	return corners;
 }
 
-/** Reads a parcel's terrain-clipped subdivision and datum, or the reason it is empty. */
-export function readParcelSpace({
-	parcel,
-	portal,
-	block,
-	columns,
-	datumZ,
-	groundAt,
-	recipe
-}: ParcelSpaceSite): ParcelSpaceResult {
+function readParcelMembers(
+	parcel: AddressedParcel,
+	portal: ParcelPortal,
+	block: ParcelBlock,
+	columns: ReadonlyMap<string, CityColumn>
+): CityColumn[] {
 	if (parcel.publicUse) throw new RangeError('A public holding cannot take a house');
 	if (parcel.blockId !== block.id || portal.parcelId !== parcel.id || portal.id !== parcel.portalId)
 		throw new RangeError('Parcel, block and portal must belong to the same holding');
-	const members = block.memberCellIds.map((id) => {
+	return block.memberCellIds.map((id) => {
 		const column = columns.get(id);
 		if (!column) throw new RangeError('Missing house block member ' + id);
 		return column;
 	});
-	const vertical = recipe?.vertical ? createCityVerticalRecipe(recipe.vertical) : riverCityRecipe;
-	const { levelHeightM } = vertical;
-	const { baseLevel, roofLevel } = readParcelStoreyWindow(members, datumZ, levelHeightM);
-	if (!(roofLevel > baseLevel)) return { reason: 'no-common-bay' } as const;
+}
 
+function createParcelBay(
+	{
+		parcel,
+		portal,
+		block,
+		recipe,
+		datumZ
+	}: Pick<ParcelSpaceSite, 'parcel' | 'portal' | 'block' | 'recipe' | 'datumZ'>,
+	vertical: CityVerticalRecipe,
+	{ baseLevel, roofLevel }: ReturnType<typeof readParcelStoreyWindow>
+) {
 	const corners = parcel.dimensioned
 		? parcel.dimensioned.frontage.buildableFootprint.map((position): ParcelCorner => ({
 				id: JSON.stringify([parcel.id, 'footprint', position]),
@@ -105,7 +114,7 @@ export function readParcelSpace({
 	const edge = /* Exact arithmetic: first parcel side is the entrance edge. */ 0;
 	const edgeId = (i: number) => parcelEdgeId(corners[i].id, corners[(i + 1) % corners.length].id);
 	const sizing = createParcelStoreySizing(vertical, datumZ, baseLevel, roofLevel);
-	if (sizing.status === 'empty') return { reason: sizing.reason } as const;
+	if (sizing.status === 'empty') return { reason: sizing.reason, bay: undefined } as const;
 	const bay = createSubgridSpace(
 		{
 			id: parcel.id,
@@ -120,21 +129,69 @@ export function readParcelSpace({
 		recipe?.subgridOptions,
 		recipe?.subgridCatalog
 	);
-	const terrain = groundAt
-		? parcelGroundRange(bay, parcel.outline, groundAt)
-		: {
-				low: Math.min(
-					...members.flatMap(({ corners }) => corners.map(({ position }) => position[2]))
-				),
-				high: sizing.baseZ
-			};
+	return { bay, sizing, ring, edge };
+}
+
+function readParcelTerrain(
+	groundAt: ParcelSpaceSite['groundAt'],
+	bay: CellSpace,
+	parcel: AddressedParcel,
+	members: readonly CityColumn[],
+	baseZ: number
+): Readonly<{ low: number; high: number }> {
+	if (groundAt) return parcelGroundRange(bay, parcel.outline, groundAt);
+	return {
+		low: Math.min(...members.flatMap(({ corners }) => corners.map(({ position }) => position[2]))),
+		high: baseZ
+	};
+}
+
+function readTerrainBaseLevel(
+	baseLevel: number,
+	datumZ: number,
+	groundZ: number,
+	levelHeightM: number,
+	recipe: ParcelSpaceRecipe | undefined
+): number {
 	// Specimen and persisted parcel houses use the existing terrain-based plinth datum.
-	const activeBase =
-		groundAt && !recipe?.fillProfile
-			? Math.min(baseLevel, Math.floor(readLevelIndex(datumZ, terrain.high, levelHeightM)))
-			: baseLevel;
+	return recipe?.fillProfile
+		? baseLevel
+		: Math.min(baseLevel, Math.floor(readLevelIndex(datumZ, groundZ, levelHeightM)));
+}
+
+/** Reads a parcel's terrain-clipped subdivision and datum, or the reason it is empty. */
+export function readParcelSpace({
+	parcel,
+	portal,
+	block,
+	columns,
+	datumZ,
+	groundAt,
+	recipe
+}: ParcelSpaceSite): ParcelSpaceResult {
+	const members = readParcelMembers(parcel, portal, block, columns);
+	const vertical = recipe?.vertical ? createCityVerticalRecipe(recipe.vertical) : riverCityRecipe;
+	const { levelHeightM } = vertical;
+	const storeyWindow = readParcelStoreyWindow(members, datumZ, levelHeightM);
+	const { baseLevel, roofLevel } = storeyWindow;
+	if (!(roofLevel > baseLevel)) return { reason: 'no-common-bay' } as const;
+
+	const subdivision = createParcelBay(
+		{ parcel, portal, block, recipe, datumZ },
+		vertical,
+		storeyWindow
+	);
+	if (!subdivision.bay) return { reason: subdivision.reason };
+	const { bay, sizing, ring, edge } = subdivision;
+	const terrain = readParcelTerrain(groundAt, bay, parcel, members, sizing.baseZ);
 	const active = groundAt
-		? createParcelStoreySizing(vertical, datumZ, activeBase, roofLevel, terrain.high)
+		? createParcelStoreySizing(
+				vertical,
+				datumZ,
+				readTerrainBaseLevel(baseLevel, datumZ, terrain.high, levelHeightM, recipe),
+				roofLevel,
+				terrain.high
+			)
 		: sizing;
 	if (active.status === 'empty') return { reason: active.reason } as const;
 	const space = groundAt ? createCellSpaceStoreys(bay, active) : bay;

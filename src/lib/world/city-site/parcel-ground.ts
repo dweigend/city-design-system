@@ -18,7 +18,6 @@ export function parcelGroundRange(
 	let high = -Infinity;
 	const sample = (point: Vec2) => {
 		const z = groundAt(point);
-		if (!Number.isFinite(z)) throw new RangeError('Sampled parcel ground elevation must be finite');
 		low = Math.min(low, z);
 		high = Math.max(high, z);
 	};
@@ -75,21 +74,8 @@ export function readParcelContactEdges(
 
 /** Whether a point falls within the lateral and endpoint tolerances of a parcel edge. */
 export function readParcelEdgeContact([x, y]: Vec2, [ax, ay]: Vec2, [bx, by]: Vec2): boolean {
-	if (
-		!Number.isFinite(x) ||
-		!Number.isFinite(y) ||
-		!Number.isFinite(ax) ||
-		!Number.isFinite(ay) ||
-		!Number.isFinite(bx) ||
-		!Number.isFinite(by)
-	) {
-		throw new RangeError('Parcel edge contact coordinates must be finite');
-	}
 	const [dx, dy] = [bx - ax, by - ay];
 	const length = Math.hypot(dx, dy);
-	if (!Number.isFinite(length) || length === 0) {
-		throw new RangeError('Parcel edge must have positive finite length');
-	}
 	const across = ((x - ax) * dy - (y - ay) * dx) / length;
 	const along = ((x - ax) * dx + (y - ay) * dy) / length;
 	return (

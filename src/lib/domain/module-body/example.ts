@@ -1,10 +1,12 @@
 import type { Vec3 } from '../../core/geometry';
 import type { AddressCell, FacePatch } from '../address-space';
 import {
-	buildSurveyedShell,
+	createBandShell,
+	createTensileSail,
 	moduleOccupancy,
 	readBodyFaces,
 	readModuleBodies,
+	type BandShellSpec,
 	type BodyFace,
 	type ModuleSite,
 	type TensileSailSpec
@@ -44,7 +46,7 @@ function box(
 		groundJoints: joints.slice(0, 4),
 		faces: faces.map(([indices, normal, across]): FacePatch => {
 			const vertices = indices.map((index) => joints[index]);
-			const [a, b, c, d] = vertices;
+			const [first, second, third, fourth] = vertices;
 			return {
 				id: vertices.toSorted().join('|'),
 				vertices,
@@ -52,8 +54,8 @@ function box(
 				normal,
 				across,
 				triangles: [
-					[a, b, c],
-					[a, c, d]
+					[first, second, third],
+					[first, third, fourth]
 				],
 				dockable: true
 			};
@@ -117,22 +119,21 @@ export const canopySurvey = {
 	]
 } as const satisfies TensileSailSpec;
 
+/** Three frontage bays spanning a return. */
+export const frontageSurvey = {
+	id: 'frontage',
+	grips: [
+		{ id: 'west', position: [-10, -4, 2.5] },
+		{ id: 'south', position: [-3, -4, 2.5] },
+		{ id: 'east', position: [4, -4, 2.5] },
+		{ id: 'return', position: [10, -3, 2.5] }
+	],
+	bandCount: 3,
+	bandHeightM: 0.58,
+	pitchM: 1.25
+} as const satisfies BandShellSpec;
+
 /** Spans three bays across a return and four noncoplanar canopy corners. */
 export function surveyedShellExample() {
-	return {
-		bands: buildSurveyedShell({
-			type: 'band',
-			id: 'frontage',
-			grips: [
-				{ id: 'west', position: [-10, -4, 2.5] },
-				{ id: 'south', position: [-3, -4, 2.5] },
-				{ id: 'east', position: [4, -4, 2.5] },
-				{ id: 'return', position: [10, -3, 2.5] }
-			],
-			bandCount: 3,
-			bandHeightM: 0.58,
-			pitchM: 1.25
-		}),
-		patch: buildSurveyedShell({ ...canopySurvey, type: 'tensile-sail' })
-	};
+	return { bands: createBandShell(frontageSurvey), patch: createTensileSail(canopySurvey) };
 }
