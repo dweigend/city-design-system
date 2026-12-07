@@ -1,10 +1,15 @@
 import { bodyDefaults } from '../../../config/house';
-import { displacement, dotProduct } from '../../core/geometry';
-import { buildPrismCut } from '../../domain/module-body';
+import { displacement, dotProduct, readLoopAreaVector, type Vec3 } from '../../core/geometry';
+import {
+	buildPrismCut,
+	type ModuleBody,
+	type ModulePassport,
+	type ModulePort
+} from '../../domain/module-body';
 import type { PlacedBody } from './body-state';
 import type { CutOptions, Port, PortSide, SkipReason } from './contract';
 import { readCutFace, readCutRim } from './cut-profile';
-import { oppositeSide, readPortSide } from './targets';
+import { oppositeSide, readPortSide, readSideDirection } from './targets';
 
 function readCutSide(options: CutOptions): PortSide {
 	if (options.on?.includes('.')) return readPortSide(options.on as Port);
@@ -18,6 +23,46 @@ function isThroughCut({ type, depthM }: CutOptions, extent: number) {
 			depthM !== undefined && Math.abs(extent - depthM) <= bodyDefaults.bodyCollisionToleranceM
 		);
 	return type === 'well' || type === 'passage' || type === 'pierce';
+}
+
+function findSidePort(placed: PlacedBody, ports: readonly ModulePort[], side: PortSide) {
+	const direction = readSideDirection(placed, side);
+	return ports
+		.filter((port) => dotProduct(port.frame.normal, direction) > 0)
+		.toSorted(
+			(first, second) =>
+				dotProduct(second.frame.normal, direction) - dotProduct(first.frame.normal, direction)
+		)[0];
+}
+
+function attachRoofBasinPassport(
+	body: ModuleBody,
+	placed: PlacedBody,
+	rimM: readonly Vec3[],
+	depthM: number,
+	key: string
+): ModuleBody {
+	const inlet = findSidePort(placed, body.ports, 'west');
+	const outlet = findSidePort(placed, body.ports, 'east');
+	if (!inlet || !outlet || inlet.socket === outlet.socket) return body;
+	const areaM2 = Math.abs(readLoopAreaVector(rimM)[2]) / /* Exact arithmetic: shoelace factor. */ 2;
+	const capacity = areaM2 * depthM;
+	const existing = body.passport?.infrastructure;
+	const passport: ModulePassport = {
+		...body.passport,
+		infrastructure: {
+			ports: [
+				...(existing?.ports ?? []),
+				{ id: 'runoff', socket: inlet.socket, service: 'water', direction: 'in' },
+				{ id: 'drain', socket: outlet.socket, service: 'water', direction: 'out' }
+			],
+			storage: [
+				...(existing?.storage ?? []),
+				{ id: key, kind: 'basin', capacity, unit: 'm³', ports: ['runoff', 'drain'], depthM }
+			]
+		}
+	};
+	return { ...body, passport };
 }
 
 function cutBody(placed: PlacedBody, options: CutOptions, key: string) {
@@ -36,7 +81,13 @@ function cutBody(placed: PlacedBody, options: CutOptions, key: string) {
 		return buildPrismCut(placed.module, { ...common, mode: 'pierce', exit: exit.id }, key);
 	}
 	const depthM = options.depthM ?? extent * bodyDefaults.bodyCutDepthRatio;
-	return buildPrismCut(placed.module, { ...common, mode: 'sink', depthM }, key);
+	const cutResult = buildPrismCut(placed.module, { ...common, mode: 'sink', depthM }, key);
+	if (options.type === 'sink' && side === 'top')
+		return {
+			...cutResult,
+			body: attachRoofBasinPassport(cutResult.body, placed, rimM, depthM, key)
+		};
+	return cutResult;
 }
 
 export function applyCut(placed: PlacedBody, options: CutOptions, key: string) {

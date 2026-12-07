@@ -6,7 +6,11 @@ import type { Bounds3, Vec2, Vec3 } from '../../core/geometry';
 import type { CellRef } from '../../domain/address-space';
 import type { AddressLatticeVariant } from '../../domain/city-volume';
 import type { ArchitectureSite, ArchitectureSizing, SiteEdge } from '../architecture-site';
-import type { BodyFace } from '../../domain/module-body';
+import type {
+	BodyFace,
+	ModuleInfrastructurePort,
+	WaterStorage
+} from '../../domain/module-body';
 import type { DressField } from '../../domain/house-dress';
 import { frameBarTypes, type FrameBar, type StructuralChecks } from '../architecture-structure';
 import type { Random } from '../../core/random';
@@ -391,6 +395,8 @@ export type HouseBodyGeometry = Readonly<{
 	stories: number;
 	faces: readonly BodyFace[];
 	polygonalFaces: readonly (readonly Vec3[])[];
+	infrastructurePorts: readonly ModuleInfrastructurePort[];
+	waterStorage: readonly WaterStorage[];
 }>;
 
 /** Body shell or surveyed shell, expressed as world-space polygons. */

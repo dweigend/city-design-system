@@ -15,7 +15,6 @@ import type {
 export type StudyFixture = Readonly<{
 	settings: HouseSettings;
 	parts: readonly PartSpec[];
-	waterPassport?: ModulePassport;
 }>;
 
 export const mass = (
@@ -111,13 +110,10 @@ export function roofBasinStudy(): StudyFixture {
 		}
 	};
 	const { widthM, depthM } = readBasinDimensions(waterPassport, storageId);
-	return {
-		...study(
-			{ typology: 'row', width: 12, height: 7 },
-			cut('sink', 'base-1.top', { widthM, heightM: widthM, depthM, rimM: 0.6 })
-		),
-		waterPassport
-	};
+	return study(
+		{ typology: 'row', width: 12, height: 7 },
+		cut('sink', 'base-1.top', { widthM, heightM: widthM, depthM, rimM: 0.6 })
+	);
 }
 
 export function dockedSpindleStudy(): StudyFixture {

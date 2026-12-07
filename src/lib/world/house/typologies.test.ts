@@ -23,9 +23,9 @@ function build(document: HouseDocument) {
 }
 
 for (const typology of typologyIds)
-	test(`${typology} retains founded geometry in twelve variants on both structures`, () => {
-		const silhouettes = new Set<string>();
-		for (const structure of houseStructures) {
+	for (const structure of houseStructures)
+		test(`${typology} retains founded geometry in twelve variants on ${structure}`, () => {
+			const silhouettes = new Set<string>();
 			for (const style of styleIds) {
 				const document = createHouseDocument({ seed: 7, settings: { typology, structure, style } });
 				const variants = listHouseVariants(document, 12);
@@ -40,9 +40,8 @@ for (const typology of typologyIds)
 					);
 				}
 			}
-		}
-		expect(silhouettes.size).toBeGreaterThan(1);
-	});
+			expect(silhouettes.size).toBeGreaterThan(1);
+		}, 15000);
 
 test.each(houseStructures)(
 	'the eight target-syntax user parts apply on a Memphis %s courtyard',

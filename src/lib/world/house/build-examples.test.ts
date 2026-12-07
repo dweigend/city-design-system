@@ -487,12 +487,16 @@ test('HE4: the 27 study fixtures keep distinct forms and defining tectonics', ()
 	expect(ribbon.heightM).toBeCloseTo(10.5);
 
 	const basin = required(builds.get('th-23'), 'basin study').geometry.bodies[0];
-	const service = testHouseFixtures.find(({ id }) => id === 'th-23')?.waterPassport?.infrastructure;
-	expect(service?.ports.map(({ id, direction }) => [id, direction])).toEqual([
+	expect(
+		basin.infrastructurePorts.map(({ service: { id, direction } }) => [id, direction])
+	).toEqual([
 		['runoff', 'in'],
 		['drain', 'out']
 	]);
-	expect(service?.storage).toMatchObject([{ capacity: 9, ports: ['runoff', 'drain'] }]);
+	expect(basin.waterStorage).toHaveLength(1);
+	expect(basin.waterStorage[0].capacityM3).toBeCloseTo(9);
+	expect(basin.waterStorage[0].inlets.map(({ service }) => service.id)).toEqual(['runoff']);
+	expect(basin.waterStorage[0].outlets.map(({ service }) => service.id)).toEqual(['drain']);
 	const [rim] = basin.faces.flatMap(({ holesM }) => holesM);
 	const bottom = basin.faces.find(
 		({ role, outerM }) => role === 'pocket' && outerM.every((point) => point[2] === outerM[0][2])

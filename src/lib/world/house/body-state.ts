@@ -2,6 +2,8 @@ import { bounds, convexHull, size, type Vec2, type Vec3 } from '../../core/geome
 import {
 	readBodyFaces,
 	readBodyPatchTriangles,
+	readInfrastructurePorts,
+	readWaterStorage,
 	type CutPortRecord,
 	type ModuleBody,
 	type PortRef,
@@ -111,7 +113,9 @@ function readBodyGeometry(placed: PlacedBody): HouseBodyGeometry {
 		elevationM: extent.min[2],
 		heightM: size(extent)[2],
 		faces: readBodyFaces(module, { frame: 'world', slot, pocketSlot: bodyPocketSlot }),
-		polygonalFaces
+		polygonalFaces,
+		infrastructurePorts: readInfrastructurePorts(module),
+		waterStorage: readWaterStorage(module)
 	};
 }
 
