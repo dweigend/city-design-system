@@ -5,9 +5,7 @@
 	import { Icon } from '../icon';
 
 	interface Props {
-		/** Stable section ID, unique within its sidebar. */
 		value: string;
-		/** Section heading in words, such as "View". */
 		label: string;
 		disabled?: boolean;
 		/** Section content. It stays mounted and hidden while the section is closed. */

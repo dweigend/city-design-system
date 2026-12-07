@@ -13,14 +13,13 @@ import {
 import {
 	bool,
 	coordinate,
+	list,
 	object,
 	oneOf,
 	optional,
 	point3,
 	readArray,
-	readFields,
 	readTag,
-	required,
 	text,
 	type Reader
 } from './readers';
@@ -46,50 +45,43 @@ const opacity: Reader<`--alpha-${string}`> = (value, path) => {
 	return value as `--alpha-${string}`;
 };
 
-const readView = oneOf<View>({ iso: true, plan: true });
-const finish = oneOf<Finish>({
-	matte: true,
-	gloss: true,
-	glass: true,
-	line: true,
-	terrain: true,
-	shadow: true
-});
-const surfaceRole = oneOf<SurfaceRole>({
-	body: true,
-	structure: true,
-	flow: true,
-	accent: true,
-	diagnostic: true,
-	ground: true
-});
+const readView = oneOf<View>('iso', 'plan');
+const finish = oneOf<Finish>('matte', 'gloss', 'glass', 'line', 'terrain', 'shadow');
+const surfaceRole = oneOf<SurfaceRole>(
+	'body',
+	'structure',
+	'flow',
+	'accent',
+	'diagnostic',
+	'ground'
+);
 
 function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Reader<WireDrawable> {
-	const numbers: Reader<number[]> = (value, path) =>
-		readArray(value, path, defaults.codeMaxVertices * 3, coordinate);
-	const readers = {
+	const numbers = list(defaults.codeMaxVertices * 3, coordinate);
+	const index: Reader<number> = (value, path) => {
+		if (typeof value !== 'number') throw new RangeError(`${path}: expected an integer index`);
+		return value;
+	};
+	const readDrawable = object({
 		cityBody: optional(
-			object(
-				{
-					kind: oneOf({ detached: true, block: true, center: true }),
-					levels: coordinate,
-					drawn: bool,
-					role: oneOf({
-						body: true,
-						roof: true,
-						storeys: true,
-						joints: true,
-						block: true,
-						'block-roof': true,
-						'block-storeys': true,
-						contact: true,
-						cast: true
-					}),
-					shellLayer: optional(oneOf({ solid: true, connected: true })),
-					boxShade: optional(bool)
-				},
-				['kind', 'levels', 'drawn', 'role']
-			)
+			object({
+				kind: oneOf('detached', 'block', 'center'),
+				levels: coordinate,
+				drawn: bool,
+				role: oneOf(
+					'body',
+					'roof',
+					'storeys',
+					'joints',
+					'block',
+					'block-roof',
+					'block-storeys',
+					'contact',
+					'cast'
+				),
+				shellLayer: optional(oneOf('solid', 'connected')),
+				boxShade: optional(bool)
+			})
 		),
 		id: text,
 		shape: (value, path) => readShape(value, path, registry, budget),
@@ -99,59 +91,39 @@ function drawableReader(registry: MeshRegistry | undefined, budget: Budget): Rea
 		flat: optional(bool),
 		preserveColor: optional(bool),
 		opacity: optional(opacity),
-		grain: optional(object({ amount: coordinate, cellM: coordinate }, ['amount', 'cellM'])),
+		grain: optional(object({ amount: coordinate, cellM: coordinate })),
 		stroke: optional(
-			object(
-				{
-					color,
-					width: coordinate,
-					opacity: coordinate,
-					hidden: optional(coordinate),
-					recede: optional(coordinate)
-				},
-				['color', 'width', 'opacity']
-			)
+			object({
+				color,
+				width: coordinate,
+				opacity: coordinate,
+				hidden: optional(coordinate),
+				recede: optional(coordinate)
+			})
 		),
 		useColor: optional(color),
 		heightScale: optional(coordinate),
 		terrainField: optional((value, path) => readTerrain(value, path, budget)),
 		boundaryStroke: optional(bool),
 		creaseAngleRad: optional(coordinate),
-		creaseGroups: optional((value, path) =>
-			readArray(value, path, defaults.codeMaxVertices * 3, (end, at) => {
-				if (typeof end !== 'number') throw new RangeError(`${at}: expected an integer index`);
-				return end;
-			})
-		),
+		creaseGroups: optional(list(defaults.codeMaxVertices * 3, index)),
 		strokeSegments: optional(numbers),
 		visible: optional(bool),
-		time: optional(object({ born: coordinate, died: optional(coordinate) }, ['born'])),
+		time: optional(object({ born: coordinate, died: optional(coordinate) })),
 		fillVisible: optional(bool),
 		fillAlpha: optional(coordinate),
-		colorMix: optional(object({ token: color, amount: coordinate }, ['token', 'amount'])),
+		colorMix: optional(object({ token: color, amount: coordinate })),
 		vertical: optional(
-			object({ scale: coordinate, pivot: coordinate, offset: optional(coordinate) }, [
-				'scale',
-				'pivot'
-			])
+			object({ scale: coordinate, pivot: coordinate, offset: optional(coordinate) })
 		),
-		section: optional(object({ normal: point3, constant: coordinate }, ['normal', 'constant'])),
+		section: optional(object({ normal: point3, constant: coordinate })),
 		occlude: optional(bool),
 		hatch: optional(coordinate),
-		faces: optional(
-			object({ top: coordinate, lit: coordinate, shadow: coordinate }, ['top', 'lit', 'shadow'])
-		),
-		warp: optional(
-			object({ fill: numbers, stroke: optional(numbers), amount: coordinate }, ['fill', 'amount'])
-		)
-	} satisfies { [K in keyof FrameDrawable]-?: Reader<WireDrawable[K]> };
+		faces: optional(object({ top: coordinate, lit: coordinate, shadow: coordinate })),
+		warp: optional(object({ fill: numbers, stroke: optional(numbers), amount: coordinate }))
+	} satisfies { [K in keyof FrameDrawable]-?: Reader<WireDrawable[K]> });
 	return (value, path) => {
-		const drawable = required(readFields(value, path, readers), path, [
-			'id',
-			'shape',
-			'color',
-			'finish'
-		]);
+		const drawable = readDrawable(value, path);
 		validateCreaseGroups(drawable);
 		if (
 			drawable.shape.kind === 'mesh' &&
@@ -206,17 +178,14 @@ const precision: Reader<number> = (value, path) => {
 	return digits;
 };
 
-const readReading: Reader<KpiReading> = object(
-	{
-		id: text,
-		label: text,
-		value: (value, path) =>
-			value === null || typeof value === 'string' ? value : coordinate(value, path),
-		unit: optional(text),
-		precision: optional(precision)
-	} satisfies { [K in keyof KpiReading]-?: Reader<KpiReading[K]> },
-	['id', 'label', 'value']
-);
+const readReading: Reader<KpiReading> = object({
+	id: text,
+	label: text,
+	value: (value, path) =>
+		value === null || typeof value === 'string' ? value : coordinate(value, path),
+	unit: optional(text),
+	precision: optional(precision)
+} satisfies { [K in keyof KpiReading]-?: Reader<KpiReading[K]> });
 
 function uniqueIds<T extends { id: string }>(items: T[], path: string) {
 	const seen = new Set<string>();
@@ -232,10 +201,10 @@ export function encodeOutput(value: unknown, schema: InputSchema, registry?: Mes
 	const transfer: ArrayBuffer[] = [];
 	const kind = readTag(value, path);
 	if (kind === 'request') {
-		const output = object(
-			{ kind: oneOf({ request: true }), input: (value) => normalizeInput(schema, value) },
-			['kind', 'input']
-		)(value, path);
+		const output = object({
+			kind: oneOf('request'),
+			input: (value) => normalizeInput(schema, value)
+		})(value, path);
 		return { output, transfer };
 	}
 	if (kind !== 'frame') invalid(path, 'expected a request or frame');
@@ -244,21 +213,18 @@ export function encodeOutput(value: unknown, schema: InputSchema, registry?: Mes
 		triangles: defaults.codeMaxTriangles,
 		terrainTexels: defaults.codeMaxTerrainTexels
 	};
-	const output = object(
-		{
-			kind: oneOf({ frame: true }),
-			input: (value) => normalizeInput(schema, value, true),
-			view: optional(readView),
-			drawables: (value, path) =>
-				uniqueIds(
-					readArray(value, path, defaults.codeMaxDrawables, drawableReader(registry, budget)),
-					path
-				),
-			readings: (value, path) =>
-				uniqueIds(readArray(value, path, defaults.codeMaxReadings, readReading), path)
-		},
-		['kind', 'input', 'drawables', 'readings']
-	)(value, path);
+	const output = object({
+		kind: oneOf('frame'),
+		input: (value) => normalizeInput(schema, value, true),
+		view: optional(readView),
+		drawables: (value, path) =>
+			uniqueIds(
+				readArray(value, path, defaults.codeMaxDrawables, drawableReader(registry, budget)),
+				path
+			),
+		readings: (value, path) =>
+			uniqueIds(readArray(value, path, defaults.codeMaxReadings, readReading), path)
+	})(value, path);
 	for (const { shape, terrainField } of output.drawables) {
 		if (shape.kind === 'mesh') transfer.push(shape.positions.buffer, shape.indices.buffer);
 		if (terrainField) transfer.push(terrainField.samples.buffer as ArrayBuffer);

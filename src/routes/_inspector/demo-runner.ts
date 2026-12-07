@@ -8,6 +8,7 @@ import { invalid, property } from './input';
 import {
 	bool,
 	coordinate,
+	list,
 	object,
 	oneOf,
 	optional,
@@ -47,19 +48,14 @@ function readCaptureList<const T extends string>(choices: readonly T[]): Reader<
 }
 
 const readCapture = optional(
-	object(
-		{
-			camera: optional(
-				object({ bearing: optional(coordinate), elevation: optional(coordinate) }, [])
-			),
-			relief: optional(readCaptureRelief),
-			show: optional(readCaptureList(familyNames)),
-			levels: optional(readCaptureList(surfaceLevels)),
-			zoom: optional(readCaptureZoom),
-			bodyZoom: optional(readCaptureZoom)
-		},
-		[]
-	)
+	object({
+		camera: optional(object({ bearing: optional(coordinate), elevation: optional(coordinate) })),
+		relief: optional(readCaptureRelief),
+		show: optional(readCaptureList(familyNames)),
+		levels: optional(readCaptureList(surfaceLevels)),
+		zoom: optional(readCaptureZoom),
+		bodyZoom: optional(readCaptureZoom)
+	})
 );
 
 const readCount: Reader<number> = (value, path) => {
@@ -69,56 +65,35 @@ const readCount: Reader<number> = (value, path) => {
 	return count;
 };
 
-const cityFields = {
+const readCityStage = object({
 	groundCount: readCount,
 	envelopeCount: readCount,
 	memberCount: readCount,
-	shares: object({ detached: coordinate, block: coordinate, center: coordinate }, [
-		'detached',
-		'block',
-		'center'
-	]),
+	shares: object({ detached: coordinate, block: coordinate, center: coordinate }),
 	relief: readCaptureRelief,
 	maxProfileScale: readCaptureZoom,
 	peak: coordinate,
 	levelHeightM: readCaptureZoom,
 	storeysPerLevel: readCaptureZoom
-};
-const readCityStage = object(cityFields, [
-	'groundCount',
-	'envelopeCount',
-	'memberCount',
-	'shares',
-	'relief',
-	'maxProfileScale',
-	'peak',
-	'levelHeightM',
-	'storeysPerLevel'
-]);
+});
 
-const readStage = object(
-	{
-		label: text,
-		view: optional(oneOf({ iso: true, plan: true })),
-		display: optional(oneOf({ normal: true, transparency: true })),
-		landscape: optional(bool),
-		city: optional(readCityStage),
-		fit: optional(
-			object(
-				{
-					bearing: optional(coordinate),
-					elevation: optional(coordinate),
-					fill: optional(coordinate),
-					width: optional(coordinate),
-					zoom: optional(coordinate)
-				},
-				[]
-			)
-		),
-		points: optional((value, path) => readArray(value, path, defaults.codeMaxStagePoints, point3))
-	},
-	['label']
-);
+const readStage = object({
+	label: text,
+	view: optional(oneOf('iso', 'plan')),
+	display: optional(oneOf('normal', 'transparency')),
+	landscape: optional(bool),
+	city: optional(readCityStage),
+	fit: optional(
+		object({
+			bearing: optional(coordinate),
+			elevation: optional(coordinate),
+			fill: optional(coordinate),
+			width: optional(coordinate),
+			zoom: optional(coordinate)
+		})
+	),
+	points: optional(list(defaults.codeMaxStagePoints, point3))
+});
 
 function readPreset(value: unknown): PresetModule {
 	if (!value || typeof value !== 'object') invalid('Preset', 'expected a module');
@@ -127,11 +102,7 @@ function readPreset(value: unknown): PresetModule {
 	const inputs = readInputSchema(property(fields.inputs, 'inputs'));
 	const draw = property(fields.default, 'default');
 	if (typeof draw !== 'function') invalid('default', 'expected a draw function');
-	return {
-		label,
-		inputs,
-		default: draw as PresetModule['default']
-	};
+	return { label, inputs, default: draw as PresetModule['default'] };
 }
 
 function diagnostic(error: unknown) {
@@ -154,33 +125,35 @@ function isProgressive(value: unknown): value is Generator<unknown, unknown> {
 	);
 }
 
+const readVisualization = object({
+	stage: readStage,
+	drawables: (value) => value,
+	readings: optional((value) => value)
+});
+
 function encodeVisualization(
 	visualization: unknown,
-	revision: number,
-	input: Frame['input'],
-	inputs: InputSchema,
-	start: number,
-	prepared: number
+	{
+		revision,
+		input,
+		inputs,
+		start,
+		prepared
+	}: {
+		revision: number;
+		input: Frame['input'];
+		inputs: InputSchema;
+		start: number;
+		prepared: number;
+	}
 ): { reply: DemoFrameReply; transfer: ArrayBuffer[] } {
-	const result = object(
-		{
-			stage: readStage,
-			drawables: (value) => value,
-			readings: optional((value) => value)
-		},
-		['stage', 'drawables']
-	)(visualization, 'Visualization');
+	const result = readVisualization(visualization, 'Visualization');
 	const drawn = performance.now();
 	const { view, ...metadata } = result.stage;
 	const stage: StageMetadata = { ...metadata, display: metadata.display ?? 'normal' };
+	const { drawables, readings } = result;
 	const { output: frame, transfer } = encodeOutput(
-		{
-			kind: 'frame',
-			input,
-			view,
-			drawables: result.drawables,
-			readings: result.readings ?? []
-		},
+		{ kind: 'frame', input, view, drawables, readings: readings ?? [] },
 		inputs
 	);
 	if (frame.kind !== 'frame') throw new Error('Expected a visualization frame');
@@ -256,32 +229,20 @@ export function createDemoRunner(loadShipped: LoadPreset, loadEdited: LoadPreset
 				)
 			);
 			const input = resolveInput(module.inputs, values);
+			const encode = (value: unknown) =>
+				encodeVisualization(value, { revision, input, inputs: module.inputs, start, prepared });
 			let visualization = await module.default(input, capture);
 			if (isProgressive(visualization)) {
 				visualization = await finishVisualization(
 					visualization,
 					(preview) => {
-						const interim = encodeVisualization(
-							preview,
-							revision,
-							input,
-							module.inputs,
-							start,
-							prepared
-						);
-						publishPreview?.(interim.reply, interim.transfer);
+						const { reply, transfer } = encode(preview);
+						publishPreview?.(reply, transfer);
 					},
 					checkpoint
 				);
 			}
-			const result = encodeVisualization(
-				visualization,
-				revision,
-				input,
-				module.inputs,
-				start,
-				prepared
-			);
+			const result = encode(visualization);
 			if (source !== undefined) edited = { source, preset, module };
 			return result;
 		} catch (error) {

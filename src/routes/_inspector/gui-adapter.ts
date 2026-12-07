@@ -57,21 +57,17 @@ export function readInspectorGroups(
 		controls: controls.map((control) => {
 			const { dispatchId, kind } = control;
 			const onChange = (value: Input[string]) => gui.input(dispatchId, value, kind !== 'number');
-			if (kind === 'number') {
-				return {
-					...control,
-					unit: showUnits ? control.unit : undefined,
-					displayValue: showFormattedValues ? control.displayValue : undefined,
-					onChange,
-					onCommit: (value: number) => gui.input(dispatchId, value, true)
-				};
-			}
-			return { ...control, onChange };
+			if (kind !== 'number') return { ...control, onChange };
+			return {
+				...control,
+				onChange,
+				unit: showUnits ? control.unit : undefined,
+				displayValue: showFormattedValues ? control.displayValue : undefined,
+				onCommit: (value: number) => gui.input(dispatchId, value, true)
+			};
 		}),
-		actions: actions.map(({ id, label, disabled, dispatchId }) => ({
-			id,
-			label,
-			disabled,
+		actions: actions.map(({ dispatchId, ...action }) => ({
+			...action,
 			onClick: () => gui.trigger(dispatchId)
 		}))
 	}));

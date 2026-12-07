@@ -3,7 +3,7 @@ import { specimenSettings as settings } from '$lib/scene/surface-specimens';
 import { crossProduct, displacement, length, type Vec3 } from '../../lib/core/geometry';
 import * as material from '../../lib/domain/material';
 import { createSampleBoard, createSampleBody } from '$lib/scene/surface-specimens';
-import { readControl, readSpecimen } from './controls';
+import { readControl, readSpecimen } from './demo';
 
 test('the module query underflow clamps to the slider minimum before building', () => {
 	const query = new URL('/surfaces?module=5e-324&seed=-1', 'http://localhost').searchParams;

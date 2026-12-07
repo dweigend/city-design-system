@@ -5,14 +5,7 @@
 	import InspectorSlider from './InspectorSlider.svelte';
 	import type { InspectorGroup } from './types';
 
-	interface Props {
-		/** The group whose controls and actions to show. */
-		group: InspectorGroup;
-		/** Portal container for choice menus, for example in fullscreen. */
-		portalTo?: string | Element;
-	}
-
-	let { group, portalTo }: Props = $props();
+	let { group, portalTo }: { group: InspectorGroup; portalTo?: string | Element } = $props();
 
 	function choiceId(value: string | number) {
 		// Select accepts string IDs. Keep 1 and '1' distinct and reserve the empty ID.

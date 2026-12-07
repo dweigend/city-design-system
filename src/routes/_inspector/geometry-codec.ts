@@ -8,17 +8,7 @@ import {
 import type { TerrainField } from '$lib/scene/surface';
 import { defaults } from '../../config/inspector';
 import { descriptors, invalid, property } from './input';
-import {
-	coordinate,
-	object,
-	oneOf,
-	point2,
-	point3,
-	readArray,
-	readFields,
-	readTag,
-	required
-} from './readers';
+import { coordinate, list, object, oneOf, point2, point3, readArray, readTag } from './readers';
 
 type Mesh = Extract<Shape, { kind: 'mesh' }>;
 type WireMesh = {
@@ -42,19 +32,13 @@ export function createMeshRegistry() {
 
 export type MeshRegistry = ReturnType<typeof createMeshRegistry>;
 
-const readBox = object(
-	{ kind: oneOf({ box: true }), center: point3, size: point3, rotation: coordinate },
-	['kind', 'center', 'size', 'rotation']
-);
-const readPrism = object(
-	{
-		kind: oneOf({ prism: true }),
-		polygon: (value, path) => readArray(value, path, defaults.codeMaxPrismPoints, point2),
-		base: coordinate,
-		top: coordinate
-	},
-	['kind', 'polygon', 'base', 'top']
-);
+const readBox = object({ kind: oneOf('box'), center: point3, size: point3, rotation: coordinate });
+const readPrism = object({
+	kind: oneOf('prism'),
+	polygon: list(defaults.codeMaxPrismPoints, point2),
+	base: coordinate,
+	top: coordinate
+});
 
 function readMesh(
 	value: unknown,
@@ -71,27 +55,18 @@ function readMesh(
 		registry?.has(value as Mesh) ||
 		hasMeshBuffers(value as Mesh) ||
 		readPackedMesh(value as Mesh) !== undefined;
-	let shape: Mesh;
-	if (trusted) {
-		// The core WeakMaps supply the buffers without reading the public lazy-accessor views.
-		shape = value as Mesh;
-	} else {
-		shape = {
-			kind: 'mesh',
-			positions: readArray(
-				property(fields.positions, `${path}.positions`),
-				`${path}.positions`,
-				budget.vertices * 3,
-				coordinate
-			),
-			indices: readArray(
-				property(fields.indices, `${path}.indices`),
-				`${path}.indices`,
-				budget.triangles * 3,
-				coordinate
-			)
-		};
+	// The core WeakMaps supply trusted buffers without reading public lazy-accessor views.
+	function readCoordinates(key: 'positions' | 'indices', limit: number) {
+		const at = `${path}.${key}`;
+		return readArray(property(fields[key], at), at, limit * 3, coordinate);
 	}
+	const shape: Mesh = trusted
+		? (value as Mesh)
+		: {
+				kind: 'mesh',
+				positions: readCoordinates('positions', budget.vertices),
+				indices: readCoordinates('indices', budget.triangles)
+			};
 	const { positions, indices } = readMeshBuffers(shape);
 	const vertices = positions.length / 3;
 	const triangles = indices.length / 3;
@@ -183,15 +158,16 @@ function terrainSamples(value: unknown, path: string, count: number) {
 	return new Float32Array(samples);
 }
 
+const readTerrainFields = object({
+	columns: textureAxis,
+	rows: textureAxis,
+	width: coordinate,
+	depth: coordinate,
+	samples: (value: unknown) => value
+});
+
 export function readTerrain(value: unknown, path: string, budget: Budget): TerrainField {
-	const terrain = readFields(value, path, {
-		columns: textureAxis,
-		rows: textureAxis,
-		width: coordinate,
-		depth: coordinate,
-		samples: (value: unknown) => value
-	});
-	required(terrain, path, ['columns', 'rows', 'width', 'depth', 'samples']);
+	const terrain = readTerrainFields(value, path);
 	const texels = terrain.columns * terrain.rows;
 	budget.terrainTexels -= texels;
 	if (budget.terrainTexels < 0) invalid(path, 'frame exceeds the terrain texture limit');

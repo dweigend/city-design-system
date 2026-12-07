@@ -53,13 +53,14 @@ export function openDemoWorker() {
 		active?.reject(new Error(message));
 		advance();
 		if (!active && restore) {
-			// Rewarm after a crash or watchdog expiry. The session keeps its displayed frame.
+			// Rewarm without disturbing the displayed frame.
+			const ignore = () => undefined;
 			send({
 				job: restore,
 				restore: true,
 				signal: new AbortController().signal,
-				resolve: () => undefined,
-				reject: () => undefined
+				resolve: ignore,
+				reject: ignore
 			});
 		}
 	}
@@ -72,13 +73,9 @@ export function openDemoWorker() {
 		if (next) send(next);
 	}
 
-	function showPreview(request: Request, preview: DemoFrameReply) {
-		if (preview.revision !== request.job.revision) return;
+	function watch(message: string, durationMs: number) {
 		clearTimeout(timer);
-		timer = setTimeout(() => fail('Preset detail timed out.'), defaults.codeDetailTimeoutMs);
-		if (request.restore || pending || request.signal.aborted || !request.preview) return;
-		const frame = decodeFrame(preview);
-		if (frame) request.preview(frame);
+		timer = setTimeout(() => fail(message), durationMs);
 	}
 
 	function start(source: string | undefined) {
@@ -91,12 +88,18 @@ export function openDemoWorker() {
 			if ('loaded' in data) {
 				if (data.loaded === active.job.revision && loaded !== data.loaded) {
 					loaded = data.loaded;
-					watchExecution(source);
+					const timeout =
+						source === undefined ? defaults.codeLoadTimeoutMs : defaults.codeExecutionTimeoutMs;
+					watch('Preset execution timed out.', timeout);
 				}
 				return;
 			}
 			if ('preview' in data) {
-				showPreview(active, data.preview);
+				if (data.preview.revision !== active.job.revision) return;
+				watch('Preset detail timed out.', defaults.codeDetailTimeoutMs);
+				if (active.restore || pending || active.signal.aborted || !active.preview) return;
+				const frame = decodeFrame(data.preview);
+				if (frame) active.preview(frame);
 				return;
 			}
 			if (data.revision !== active.job.revision) return;
@@ -128,13 +131,6 @@ export function openDemoWorker() {
 		return port;
 	}
 
-	function watchExecution(source: string | undefined) {
-		clearTimeout(timer);
-		const timeout =
-			source === undefined ? defaults.codeLoadTimeoutMs : defaults.codeExecutionTimeoutMs;
-		timer = setTimeout(() => fail('Preset execution timed out.'), timeout);
-	}
-
 	function send(request: Request) {
 		if (request.signal.aborted) {
 			request.reject(cancelled());
@@ -145,7 +141,7 @@ export function openDemoWorker() {
 			const { source } = request.job;
 			if (connection && connection.source !== source) stop();
 			const port = connection?.port ?? start(source);
-			timer = setTimeout(() => fail('The preset worker did not load.'), defaults.codeLoadTimeoutMs);
+			watch('The preset worker did not load.', defaults.codeLoadTimeoutMs);
 			port.postMessage(request.job);
 		} catch (error) {
 			fail(error instanceof Error ? error.message : String(error));

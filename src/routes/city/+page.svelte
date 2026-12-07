@@ -100,44 +100,41 @@
 		worker = undefined;
 	}
 
-	function showStudy() {
+	function resetPlayback(playing: boolean) {
 		stopWorker();
-		playback.reset(false);
-		activeGrowthInput = undefined;
+		playback.reset(playing);
 		growthFailed = false;
 		shown = undefined;
-		growthYear = undefined;
-		grown = undefined;
 		frames = [];
 		parts = [];
 		timeline = createTimedParts();
+	}
+
+	function showStudy() {
+		resetPlayback(false);
+		activeGrowthInput = undefined;
+		growthYear = undefined;
+		grown = undefined;
 	}
 
 	let growthControls = $state<HTMLDivElement>();
 
 	function readGrowthInput(): CityGrowthInput {
-		const { seed, grid, city, sinuosity, relief, runoff } = snapshot.input;
-		return {
-			...(typeof seed === 'number' && { seed }),
-			...(typeof grid === 'string' && {
-				grid: cityPlanVariants.find((variant) => variant === grid)
-			}),
-			...(typeof city === 'number' && { city }),
-			...(typeof sinuosity === 'number' && { sinuosity }),
-			...(typeof relief === 'number' && { relief }),
-			...(typeof runoff === 'number' && { runoff })
-		};
+		const { input } = snapshot;
+		const result: { -readonly [K in keyof CityGrowthInput]: CityGrowthInput[K] } = {};
+		for (const key of ['seed', 'grid', 'city', 'sinuosity', 'relief', 'runoff'] as const) {
+			const value = input[key];
+			if (key === 'grid') {
+				if (typeof value === 'string')
+					result.grid = cityPlanVariants.find((item) => item === value);
+			} else if (typeof value === 'number') result[key] = value;
+		}
+		return result;
 	}
 
 	function startGrowth(input: CityGrowthInput) {
-		stopWorker();
-		playback.reset(true);
+		resetPlayback(true);
 		activeGrowthInput = input;
-		growthFailed = false;
-		shown = undefined;
-		frames = [];
-		parts = [];
-		timeline = createTimedParts();
 		try {
 			const active = new Worker(new URL('./growth.worker.ts', import.meta.url), { type: 'module' });
 			worker = active;
@@ -203,15 +200,11 @@
 		demo.selectStep(value);
 	}
 
-	const growthLabel = $derived(
-		growthFailed
-			? 'Retry growth'
-			: playback.snapshot.playing
-				? 'Pause'
-				: growthActive && !playback.snapshot.ended
-					? 'Resume'
-					: 'Grow city'
-	);
+	const growthLabel = $derived.by(() => {
+		if (growthFailed) return 'Retry growth';
+		if (playback.snapshot.playing) return 'Pause';
+		return growthActive && !playback.snapshot.ended ? 'Resume' : 'Grow city';
+	});
 	const growthFit = $derived(
 		growthActive &&
 			readCityFit(
@@ -286,20 +279,12 @@
 				taper
 			})
 	);
-	const points = $derived(stageMetadata?.points);
-	const relief = $derived(city?.relief);
-	const stageFit = $derived(stageMetadata?.fit);
-	const view = $derived(snapshot.view);
 	const fit = $derived.by(() => {
-		if (relief === undefined) return stageFit;
-		const subject = readCitySubject(view, relief, points ?? []);
-		return {
-			...readCityFit(relief, subject, cityNumber(query, 'width'), [
-				cityNumber(query, 'x') ?? 0,
-				cityNumber(query, 'y') ?? 0
-			]),
-			...stageFit
-		};
+		const { fit, points } = stageMetadata ?? {};
+		if (!city) return fit;
+		const subject = readCitySubject(snapshot.view, city.relief, points ?? []);
+		const center = [cityNumber(query, 'x') ?? 0, cityNumber(query, 'y') ?? 0] as const;
+		return { ...readCityFit(city.relief, subject, cityNumber(query, 'width'), center), ...fit };
 	});
 </script>
 

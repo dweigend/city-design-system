@@ -1,6 +1,6 @@
 import { createGui } from '$lib/core/gui';
 import { required } from '$lib/core/invariant';
-import { type InputSchema } from '$lib/core/params';
+import type { InputSchema } from '$lib/core/params';
 import { Random } from '$lib/core/random';
 import { readCitySeed, riverCityRecipe } from '$lib/world/city-site';
 import { createChapterDemo, type PresetMetadata } from '../_inspector/chapter-demo.svelte';
@@ -52,15 +52,12 @@ export function createCityDemo(
 	manifest: readonly PresetMetadata[],
 	onParameterEdit: () => void
 ) {
-	const sources = new Map(
-		readPresetEntries(
-			import.meta.glob<string>('./presets/[0-9]*-*.ts', {
-				query: '?raw',
-				import: 'default',
-				eager: true
-			})
-		)
-	);
+	const files = import.meta.glob<string>('./presets/[0-9]*-*.ts', {
+		query: '?raw',
+		import: 'default',
+		eager: true
+	});
+	const sources = new Map(readPresetEntries(files));
 	const steps = Object.entries(presetByStep).map(([value, id]) => ({
 		value,
 		label: required(
@@ -105,10 +102,9 @@ export function createCityControls(
 		schema() {
 			const { inputs } = session.snapshot;
 			if (readStep() !== '01') return inputs;
-			const visible = { ...inputs };
-			delete visible.storeys;
-			delete visible.complexity;
-			return visible;
+			return Object.fromEntries(
+				Object.entries(inputs).filter(([key]) => key !== 'storeys' && key !== 'complexity')
+			);
 		},
 		write(patch, merged) {
 			onParameterEdit();
@@ -122,9 +118,8 @@ export function createCityControls(
 
 	function readStep() {
 		const id = session.snapshot.preset.id.slice('city/'.length);
-		return readCityStep(
-			Object.entries(presetByStep).find(([, preset]) => preset === id)?.[0] ?? null
-		);
+		const step = Object.entries(presetByStep).find(([, preset]) => preset === id)?.[0];
+		return readCityStep(step ?? null);
 	}
 
 	return {

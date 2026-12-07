@@ -16,20 +16,28 @@ export function createStagePlayback(
 		snapshot = next;
 		if (!next.needsFrame) {
 			work = undefined;
-		} else if (!work) {
-			let previous = performance.now();
-			const task = {
-				run() {
-					if (work !== task) return false;
-					const now = performance.now();
-					const more = cursor.advance(((now - previous) / 1000) * rate(snapshot.index));
-					previous = now;
-					publish();
-					return more;
-				}
-			};
-			work = task;
+			return;
 		}
+		if (work) return;
+		let previous = performance.now();
+		const task = {
+			run() {
+				if (work !== task) return false;
+				const now = performance.now();
+				const more = cursor.advance(((now - previous) / 1000) * rate(snapshot.index));
+				previous = now;
+				publish();
+				return more;
+			}
+		};
+		work = task;
+	}
+
+	function control<Args extends unknown[]>(apply: (...args: Args) => void) {
+		return (...args: Args) => {
+			apply(...args);
+			publish();
+		};
 	}
 
 	return {
@@ -39,22 +47,10 @@ export function createStagePlayback(
 		get work() {
 			return work;
 		},
-		setAvailable(length: number, done: boolean) {
-			cursor.setAvailable(length, done);
-			publish();
-		},
-		play() {
-			cursor.play();
-			publish();
-		},
-		pause() {
-			cursor.pause();
-			publish();
-		},
-		seek(index: number) {
-			cursor.seek(index);
-			publish();
-		},
+		setAvailable: control((length: number, done: boolean) => cursor.setAvailable(length, done)),
+		play: control(() => cursor.play()),
+		pause: control(() => cursor.pause()),
+		seek: control((index: number) => cursor.seek(index)),
 		reset(playing: boolean) {
 			cursor = createStreamPlayback(intervalS);
 			if (playing) cursor.play();

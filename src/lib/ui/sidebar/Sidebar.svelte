@@ -3,17 +3,11 @@
 	import type { Snippet } from 'svelte';
 
 	interface Props {
-		/** A unique accessible name, such as "River valley controls". */
 		label: string;
-		/** Bind the open section IDs. Sections are independently collapsible. */
 		open?: string[];
-		/** Hide the sections and keep only the header, for example over a fullscreen view. */
 		collapsed?: boolean;
-		/** Always-visible header actions, such as fullscreen and hide. */
 		actions?: Snippet;
-		/** Primary controls shown flat above the sections, without a section heading. */
 		lead?: Snippet;
-		/** SidebarSection children in display order. */
 		children: Snippet;
 	}
 

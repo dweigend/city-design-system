@@ -35,8 +35,8 @@
 	}
 
 	function startKeyEdit(event: KeyboardEvent) {
-		if (event.metaKey || event.ctrlKey || event.altKey) return;
-		if (control.disabled || !sliderKeys.includes(event.key)) return;
+		if (event.metaKey || event.ctrlKey || event.altKey || control.disabled) return;
+		if (!sliderKeys.includes(event.key)) return;
 		if (control.onCommit) editKey = event.key;
 		if (!stops.bounded || event.shiftKey) return;
 		event.preventDefault();
@@ -52,13 +52,9 @@
 		commitValue();
 	}
 
-	function cancelKeyEdit() {
-		editKey = undefined;
-	}
-
 	function finishOnBlur() {
 		if (editKey === undefined && !activeDraft) return;
-		cancelKeyEdit();
+		editKey = undefined;
 		commitValue();
 	}
 </script>
@@ -67,7 +63,7 @@
 	role="presentation"
 	onkeydowncapture={startKeyEdit}
 	onkeyup={finishKeyEdit}
-	onpointerdowncapture={cancelKeyEdit}
+	onpointerdowncapture={() => (editKey = undefined)}
 	onfocusout={finishOnBlur}
 >
 	<Slider

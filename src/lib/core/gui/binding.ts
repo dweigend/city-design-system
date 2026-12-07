@@ -1,18 +1,14 @@
 import { resolveInput, type InputPrimitive, type InputSchema, type InputValues } from '../params';
-import type { Folder, GuiChoiceController, GuiControlData } from './types';
+import type { Folder, GuiChoiceController, GuiControlData, Target } from './types';
 
 type Field = InputSchema[string];
-type ChoiceField = Extract<Field, { kind: 'choice' }>;
 type Values = InputValues<InputSchema>;
 type Label = string | (() => string);
 type Kind = 'number' | 'boolean' | 'choice:string' | 'choice:number' | 'choice:mixed';
-type ControlField = { field: Field; folder: Folder };
-type EditCallback = (value: InputPrimitive) => void;
+type Edit = (value: InputPrimitive) => void;
 
-export function scopedId(...parts: string[]) {
-	return parts.map((part) => part.replaceAll('%', '%25').replaceAll(':', '%3A')).join(':');
-}
-
+export const scopedId = (...parts: string[]) =>
+	parts.map((part) => part.replaceAll('%', '%25').replaceAll(':', '%3A')).join(':');
 export type Binding = {
 	id: string;
 	label?: Label;
@@ -20,15 +16,13 @@ export type Binding = {
 	disabled?: boolean;
 	dispatchId?: string;
 };
-
 export function bind(entry: Binding, nextId?: () => string) {
 	entry.dispatchId = nextId ? (entry.dispatchId ?? nextId()) : undefined;
 }
-
 export function appearance(entry: Binding, changed: () => void) {
-	function toggle(key: 'hidden' | 'disabled', value: boolean) {
+	function set(patch: Partial<Binding>) {
 		return function <T>(this: T) {
-			entry[key] = value;
+			Object.assign(entry, patch);
 			changed();
 			return this;
 		};
@@ -39,36 +33,51 @@ export function appearance(entry: Binding, changed: () => void) {
 			changed();
 			return this;
 		},
-		show: toggle('hidden', false),
-		hide: toggle('hidden', true),
-		enable: toggle('disabled', false),
-		disable: toggle('disabled', true)
+		show: set({ hidden: false }),
+		hide: set({ hidden: true }),
+		enable: set({ disabled: false }),
+		disable: set({ disabled: true })
 	};
 }
-
 export function readLabel(label: Label | undefined, fallback: string) {
 	return typeof label === 'function' ? label() : (label ?? fallback);
 }
 
-export type Control = {
-	entry: Binding;
+export type Control = Binding & {
 	key: string;
 	controller: GuiChoiceController;
 	claim?: { folder: Folder; order: number };
-	bound?: ControlField & { kind: Kind };
-	fetched?: boolean;
+	field?: Field;
+	folder?: Folder;
+	activeKind?: Kind;
 	kind?: Kind;
+	fetched?: boolean;
 	subset?: ReadonlySet<string | number>;
-	change?: EditCallback;
-	finish?: EditCallback;
+	change?: Edit;
+	finish?: Edit;
+};
+export type Source = {
+	target: Target;
+	controls: Map<string, Control>;
+	selections: ((key: string) => boolean)[];
+	layer?: Folder;
+	stop?: () => void;
+	retained?: boolean;
+	writing?: boolean;
 };
 
 export function createControl(targetId: string, key: string, changed: () => void): Control {
-	const entry: Binding = { id: scopedId(targetId, key) };
+	const state: Binding = { id: scopedId(targetId, key) };
+	function edit(event: 'change' | 'finish') {
+		return function <T>(this: T, callback: Edit) {
+			control[event] = callback;
+			return this;
+		};
+	}
 	const controller: GuiChoiceController = {
-		...appearance(entry, changed),
-		onChange: onEdit('change'),
-		onFinishChange: onEdit('finish'),
+		...appearance(state, changed),
+		onChange: edit('change'),
+		onFinishChange: edit('finish'),
 		options(subset) {
 			if (!control.kind?.startsWith('choice:'))
 				throw new TypeError(`Parameter "${key}" is not a choice`);
@@ -77,115 +86,112 @@ export function createControl(targetId: string, key: string, changed: () => void
 			return this;
 		}
 	};
-	const control: Control = { entry, key, controller };
-	function onEdit(event: 'change' | 'finish') {
-		return function <T>(this: T, callback: EditCallback) {
-			control[event] = callback;
-			return this;
-		};
-	}
-
+	const control = Object.assign(state, { key, controller }) as Control;
 	return control;
 }
-
 function fieldKind(field: Field): Kind {
 	if (field.kind !== 'choice') return field.kind ?? 'number';
 	const type = typeof field.default === 'string' ? 'string' : 'number';
-	const mixed = field.options.some(({ value }) => typeof value !== type);
-	return mixed ? 'choice:mixed' : `choice:${type}`;
+	return field.options.some(({ value }) => typeof value !== type)
+		? 'choice:mixed'
+		: `choice:${type}`;
 }
-
 export function deactivate(control: Control) {
-	control.bound = undefined;
-	bind(control.entry);
+	control.field = control.folder = undefined;
+	bind(control);
 	return control;
 }
-
 export function bindControl(
 	control: Control,
-	bound: ControlField,
+	field: Field,
+	folder: Folder,
 	nextId: () => string,
 	renew: () => Control
 ) {
-	const kind = fieldKind(bound.field);
-	const retained = control.fetched || !!control.claim;
-	if (!compatible(control.kind, kind)) {
-		if (retained) return deactivate(control);
+	const kind = fieldKind(field);
+	const pinned = control.fetched || !!control.claim;
+	const previous = control.kind;
+	if (
+		previous &&
+		previous !== kind &&
+		!(previous === 'choice:mixed' && kind.startsWith('choice:'))
+	) {
+		if (pinned) return deactivate(control);
 		control = renew();
 	}
-	if (!retained || !control.kind) control.kind = kind;
-	if (control.bound && control.bound.kind !== kind) bind(control.entry);
-	control.bound = { ...bound, kind };
-	bind(control.entry, nextId);
+	if (!pinned || !previous) control.kind = kind;
+	if (control.activeKind !== kind) bind(control);
+	Object.assign(control, { field, folder, activeKind: kind });
+	bind(control, nextId);
 	return control;
 }
-
-function compatible(previous: Kind | undefined, next: Kind) {
-	return (
-		!previous || previous === next || (previous === 'choice:mixed' && next.startsWith('choice:'))
-	);
-}
-
-function visible(field: Field, values: Values) {
+function visibleField({ field, dispatchId, hidden }: Control, values: Values) {
+	if (!field || !dispatchId || hidden) return;
 	const condition = field.visibleWhen;
-	if (!condition || !Object.hasOwn(values, condition.key)) return true;
+	if (!condition || !Object.hasOwn(values, condition.key)) return field;
 	const value = values[condition.key];
-	return condition.oneOf ? condition.oneOf.includes(value) : value === condition.equals;
+	if (condition.oneOf ? condition.oneOf.includes(value) : value === condition.equals) return field;
 }
-
 export function readEdit(control: Control, values: Values, value: unknown) {
-	const { bound, entry, subset, key } = control;
-	if (!bound || entry.hidden || entry.disabled || !visible(bound.field, values)) return;
-	const { field } = bound;
-	if (field.kind === 'choice') return readChoice(field.options, subset, value);
-	if (field.kind === 'boolean') return typeof value === 'boolean' ? value : undefined;
-	if (typeof value === 'number' && Number.isFinite(value)) {
+	const { disabled, subset, key } = control;
+	const field = visibleField(control, values);
+	if (!field || disabled) return;
+	if (field.kind === 'choice') {
+		const option = field.options.find((item) => item.value === value);
+		if (option && (!subset || subset.has(option.value))) return option.value;
+	} else if (field.kind === 'boolean') {
+		if (typeof value === 'boolean') return value;
+	} else if (typeof value === 'number' && Number.isFinite(value)) {
 		return resolveInput({ [key]: field }, { [key]: value })[key];
 	}
 }
-
-function readChoice(options: ChoiceField['options'], subset: Control['subset'], value: unknown) {
-	const option = options.find((item) => item.value === value);
-	if (option && (!subset || subset.has(option.value))) return option.value;
-}
-
 export function readControl(control: Control, values: Values): GuiControlData | undefined {
-	const { bound, key, entry } = control;
-	const field = bound?.field;
-	const { id, dispatchId } = entry;
-	if (!field || !dispatchId || entry.hidden || !visible(field, values)) return;
-	const value = values[key];
-	const common = {
+	const { key, id, dispatchId, label, disabled, subset } = control;
+	const field = visibleField(control, values);
+	if (!field || !dispatchId) return;
+	const base = {
 		id,
 		key,
 		dispatchId,
-		label: readLabel(entry.label, field.label),
+		label: readLabel(label, field.label),
 		description: field.description,
-		disabled: !!entry.disabled
+		disabled: !!disabled
 	};
-	// The active schema field and the stored value at that key have the same kind.
+	const value = values[key];
 	if (field.kind === 'boolean')
-		return { ...common, kind: field.kind, default: field.default, value: value as boolean };
+		return { ...base, kind: 'boolean', default: field.default, value: value as boolean };
 	if (field.kind === 'choice') {
 		const options = field.options
-			.filter(({ value }) => !control.subset || control.subset.has(value))
+			.filter(({ value }) => !subset || subset.has(value))
 			.map(({ value, label }) => ({ value, label }));
-		const choice = value as string | number;
-		return { ...common, kind: field.kind, default: field.default, value: choice, options };
+		return {
+			...base,
+			kind: 'choice',
+			default: field.default,
+			value: value as string | number,
+			options
+		};
 	}
 	const { min, max, step, unit, commit } = field;
-	const numeric = { default: field.default, min, max, step, unit, commit };
 	const number = value as number;
-	const displayValue = displayNumber(number, field);
-	return { ...common, kind: 'number', ...numeric, value: number, displayValue };
+	return {
+		...base,
+		kind: 'number',
+		default: field.default,
+		min,
+		max,
+		step,
+		unit,
+		commit,
+		value: number,
+		displayValue: displayNumber(number, min, max, step)
+	};
 }
-
 function decimalPlaces(value: number) {
 	const [mantissa, exponent = '0'] = String(value).split('e');
 	return Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(exponent));
 }
-
-function displayNumber(value: number, { min, max, step }: Extract<Field, { unit: string }>) {
+function displayNumber(value: number, min: number, max: number, step: number) {
 	const digits = Math.max(decimalPlaces(step), decimalPlaces(min));
 	const fixedLimit = /* Exact arithmetic: Number.toFixed fraction digit limit. */ 100;
 	if (digits > fixedLimit) return String(value);

@@ -16,27 +16,14 @@
 
 	type Props = {
 		view?: View;
-		/**
-		 * Receives the fullscreen root, so floating content of the stage stays visible there, and
-		 * the quick bar when `quick` is set, which the chapter places right under its view.
-		 */
-		stage: Snippet<[portalTo: HTMLElement | undefined, quickBar: Snippet | undefined]>;
-		/**
-		 * Chapter actions for the quick bar, such as a graph toggle. Setting it gives a phone a bar
-		 * under the view with view, fullscreen and settings, which opens the sidebar as a sheet.
-		 */
-		quick?: Snippet<[portalTo: HTMLElement | undefined]>;
-		/** Whether a phone shows the sidebar as a sheet under the quick bar. */
+		stage: Snippet<[HTMLElement | undefined, Snippet | undefined]>;
+		quick?: Snippet<[HTMLElement | undefined]>;
 		settingsOpen?: boolean;
-		/** Primary chapter controls, such as a seed or step switch, shown flat beside View. */
-		primary?: Snippet<[portalTo: HTMLElement | undefined]>;
-		/** Chapter sections placed before the parameter groups in the same sidebar. */
+		primary?: Snippet<[HTMLElement | undefined]>;
 		sections?: Snippet<[portalTo: HTMLElement | undefined]>;
-		/** Chapter section IDs that start open beside the first group. */
 		openSections?: readonly string[];
 		heroLabel: string;
 		modulePreset?: boolean;
-		/** Show the default preset selector unless the chapter supplies its own. */
 		presetPicker?: boolean;
 		timing?: DemoTiming;
 		telemetry?: { generationMs?: number; projectionMs?: number; triangles?: number };
@@ -58,7 +45,8 @@
 		presetPicker = true,
 		timing,
 		telemetry,
-		...inspector
+		session,
+		groups = []
 	}: Props = $props();
 
 	let root = $state<HTMLElement>();
@@ -72,7 +60,6 @@
 	// use the chapter and inspector defaults.
 	let chosen = $state<string[]>();
 	const inspectorSections = $derived.by(() => {
-		const groups = inspector.groups ?? [];
 		const defaults = groups.some(({ defaultOpen }) => defaultOpen !== undefined)
 			? groups.filter(({ defaultOpen }) => defaultOpen)
 			: groups.slice(0, 1);
@@ -80,17 +67,14 @@
 	});
 	const open = $derived(chosen ?? [...openSections, ...inspectorSections]);
 	const camera = provideCameraReset();
-	const snapshot = $derived(inspector.session?.snapshot);
-	const presets = $derived(
-		inspector.session?.presets.map(({ id, label }) => ({ value: id, label })) ?? []
-	);
+	const snapshot = $derived(session?.snapshot);
+	const presets = $derived(session?.presets.map(({ id, label }) => ({ value: id, label })) ?? []);
 	const portalTo = $derived(fullscreen ? root : undefined);
-	const label = $derived(`${heroLabel} controls`);
 	const shownView = $derived(snapshot?.view ?? view);
 
 	function setView(value: string) {
 		const next = value === 'plan' ? 'plan' : 'iso';
-		if (inspector.session) inspector.session.setView(next);
+		if (session) session.setView(next);
 		else view = next;
 	}
 
@@ -101,12 +85,17 @@
 	function setOpen(next: string[]) {
 		const { sections, codeOpen } = readOpenSections(next);
 		chosen = sections;
-		if (codeOpen !== snapshot?.codeOpen) inspector.session?.setCodeOpen(codeOpen);
+		if (codeOpen !== snapshot?.codeOpen) session?.setCodeOpen(codeOpen);
 	}
 
-	function toggleHidden() {
-		hidden = !hidden;
-		if (hidden && settingsOpen) settingsOpen = false;
+	function setHidden(value: boolean) {
+		hidden = value;
+		if (value) settingsOpen = false;
+	}
+
+	function setSettingsOpen(value: boolean) {
+		settingsOpen = value;
+		if (value) hidden = false;
 	}
 
 	async function revealCode() {
@@ -159,14 +148,7 @@
 		{supported}
 		toggleFullscreen={() => void toggleFullscreen()}
 		bind:fullscreenButton={quickFullscreenButton}
-		bind:settingsOpen={
-			() => settingsOpen,
-			(open: boolean) => {
-				settingsOpen = open;
-				// The phone sheet is the sidebar, so it never opens collapsed by "Hide controls".
-				if (open) hidden = false;
-			}
-		}
+		bind:settingsOpen={() => settingsOpen, setSettingsOpen}
 		actions={quick}
 		{portalTo}
 		onPanelOpen={() => !fullscreen && root?.scrollIntoView({ block: 'start' })}
@@ -193,17 +175,16 @@
 		{@render stage(portalTo, quick ? quickBar : undefined)}
 	</div>
 	<Sidebar
-		{label}
+		label="{heroLabel} controls"
 		collapsed={hidden}
 		bind:open={() => writeOpenSections(open, !!snapshot?.codeOpen), setOpen}
 	>
 		{#snippet actions()}
 			<span class="sidebar-title label">{heroLabel}</span>
-			<!-- Over the view the controls can always step aside (UI-6). -->
 			<IconButton
 				icon={hidden ? 'panel-open' : 'panel-close'}
 				label={hidden ? 'Show controls' : 'Hide controls'}
-				onclick={toggleHidden}
+				onclick={() => setHidden(!hidden)}
 			/>
 			{#if supported}
 				<IconButton
@@ -225,37 +206,32 @@
 				/>
 			</div>
 			{@render primary?.(portalTo)}
-			{#if inspector.session && presetPicker}
-				{@const session = inspector.session}
-				{@const current = session.snapshot}
+			{#if session && snapshot && presetPicker}
 				<PresetControl
 					items={presets}
-					value={current.preset.id}
+					value={snapshot.preset.id}
 					select={(id: string) => session.selectPreset(id)}
 					reset={() => session.reset()}
-					modified={current.modified}
-					canReset={current.canReset}
+					modified={snapshot.modified}
+					canReset={snapshot.canReset}
 					{portalTo}
 				/>
 			{/if}
 		{/snippet}
 		{@render sections?.(portalTo)}
-		{#if inspector.session}
-			{@const { session, groups } = inspector}
-			{@const current = session.snapshot}
+		{#if session && snapshot}
 			{#each groups as group (group.id)}
 				<SidebarSection value={groupSection(group.id)} label={group.label}>
 					<InspectorControls {group} {portalTo} />
 				</SidebarSection>
 			{/each}
 			<SidebarSection value={codeSection} label="Code">
-				<!-- The editor loads only once the reader opens Code. -->
-				{#if current.codeOpen}
+				{#if snapshot.codeOpen}
 					<CodeEditor
 						{modulePreset}
 						onReady={modulePreset ? revealCode : undefined}
-						source={current.source}
-						diagnostics={current.diagnostics}
+						source={snapshot.source}
+						diagnostics={snapshot.diagnostics}
 						onChange={(source: string) => session.editSource(source)}
 					/>
 				{/if}

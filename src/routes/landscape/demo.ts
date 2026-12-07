@@ -68,15 +68,12 @@ export function createLandscapeDemo(
 	query: Pick<URLSearchParams, 'get'>,
 	manifest: readonly PresetMetadata[]
 ) {
-	const sources = new Map(
-		readPresetEntries(
-			import.meta.glob<string>('./presets/[0-9]*-*.ts', {
-				query: '?raw',
-				import: 'default',
-				eager: true
-			})
-		)
-	);
+	const files = import.meta.glob<string>('./presets/[0-9]*-*.ts', {
+		query: '?raw',
+		import: 'default',
+		eager: true
+	});
+	const sources = new Map(readPresetEntries(files));
 	const { preset, values, view } = readLandscapeQuery(query, manifest);
 	const demo = createChapterDemo({
 		chapter: 'landscape',
@@ -101,7 +98,7 @@ export function createLandscapeDemo(
 	return {
 		session: demo.session,
 		gui,
-		rerollSeed() {
+		rerollSeed(this: void) {
 			const seed = target.read().seed;
 			if (typeof seed !== 'number') return;
 			const next = seeds[(seeds.indexOf(seed) + 1) % seeds.length];

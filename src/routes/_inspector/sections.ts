@@ -1,10 +1,4 @@
-/**
- * Accordion values of the demo sidebar. Chapter sections, parameter groups and the code editor
- * share one accordion, so `group:` and `shell:` are reserved prefixes for DemoShell-owned entries:
- * a parameter group whose domain ID is `code` must not open the editor (#351). Labels and domain
- * group IDs stay unchanged.
- */
-
+// Reserved prefixes let a domain group named "code" coexist with the editor (#351).
 /** Accordion value of the code editor section. */
 export const codeSection = 'shell:code';
 
@@ -14,10 +8,7 @@ export function groupSection(id: string): string {
 }
 
 /** Splits the open accordion values into the open sections and the code editor state. */
-export function readOpenSections(values: readonly string[]): {
-	sections: string[];
-	codeOpen: boolean;
-} {
+export function readOpenSections(values: readonly string[]) {
 	return {
 		sections: values.filter((value) => value !== codeSection),
 		codeOpen: values.includes(codeSection)

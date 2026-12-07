@@ -1,12 +1,10 @@
 <script lang="ts">
 	import type { InspectorParameter } from './types';
 
-	interface Props {
-		label?: string;
-		parameters: readonly InspectorParameter[];
-	}
-
-	let { label = 'Parameter reference', parameters }: Props = $props();
+	let {
+		label = 'Parameter reference',
+		parameters
+	}: { label?: string; parameters: readonly InspectorParameter[] } = $props();
 </script>
 
 <table class="inspector-parameter-table" aria-label={label}>

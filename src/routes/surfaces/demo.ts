@@ -5,7 +5,6 @@ import { specimenSettings, surfaceSchema } from '$lib/scene/surface-specimens';
 import { createChapterDemo, type PresetMetadata } from '../_inspector/chapter-demo.svelte';
 import { createSessionTarget } from '../_inspector/gui-adapter';
 import { readPresetEntries } from '../_inspector/preset-path';
-import { readControl, readSpecimen } from './controls';
 
 export const specimenField = {
 	...defineChoice({
@@ -22,15 +21,22 @@ export const specimenField = {
 const specimenPresets = { body: 'library', board: 'plates' } as const;
 const platesId = `surfaces/${specimenPresets.board}`;
 
-const sources = new Map(
-	readPresetEntries(
-		import.meta.glob<string>('./presets/[0-9]*-*.ts', {
-			query: '?raw',
-			import: 'default',
-			eager: true
-		})
-	)
-);
+/** Reads a shared URL's slider value, clamped to the same band as the on-page control. */
+export function readControl(value: string | null, [min, max]: readonly [number, number, number]) {
+	const number = value === null ? 1 : Number(value);
+	return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : 1;
+}
+
+/** Resolves a capture URL to its requested specimen, including older board links. */
+export function readSpecimen(query: Pick<URLSearchParams, 'get' | 'has'>): 'body' | 'board' {
+	const specimen = query.get('specimen');
+	if (specimen === 'body' || specimen === 'board') return specimen;
+	return query.has('show') ||
+		query.has('levels') ||
+		(query.has('zoom') && !query.has('body') && !query.has('bodyZoom'))
+		? 'board'
+		: 'body';
+}
 
 function readSurfaceQuery(query: Pick<URLSearchParams, 'get' | 'has'>) {
 	const show = (query.get('show') ?? '')
@@ -61,6 +67,12 @@ export function createSurfaceDemo(
 	manifest: readonly PresetMetadata[],
 	onSpecimenChange: (value: string) => void
 ) {
+	const files = import.meta.glob<string>('./presets/[0-9]*-*.ts', {
+		query: '?raw',
+		import: 'default',
+		eager: true
+	});
+	const sources = new Map(readPresetEntries(files));
 	const initialSpecimen = readSpecimen(search);
 	const { input, capture } = readSurfaceQuery(search);
 	const demo = createChapterDemo({

@@ -44,12 +44,11 @@ export function createTimedPartEncoder() {
 			});
 			for (const { row } of open) if (!retained.has(row)) close(row, time);
 
+			const anchors = Array<number>(matches.length);
 			let nextRetained = -1;
-			const anchors = matches.map(() => -1);
 			for (let i = matches.length - 1; i >= 0; i--) {
-				const match = matches[i];
-				if (match) nextRetained = match.row;
-				else anchors[i] = nextRetained;
+				anchors[i] = nextRetained;
+				nextRetained = matches[i]?.row ?? nextRetained;
 			}
 			open = indices.map((part, offset) => ({
 				part,
@@ -103,11 +102,10 @@ export function createTimedParts() {
 			for (let i = 0; i < changes.length;) {
 				const part = changes[i++];
 				const time = changes[i++];
-				if (part >= 0) {
-					insert(part, { ...read(part), time: { born: time } }, changes[i++]);
-				} else {
+				if (part >= 0) insert(part, { ...read(part), time: { born: time } }, changes[i++]);
+				else {
 					const row = rows[~part];
-					row.drawable = { ...row.drawable, time: { born: row.drawable.time.born, died: time } };
+					row.drawable = { ...row.drawable, time: { ...row.drawable.time, died: time } };
 				}
 			}
 			let index = 0;

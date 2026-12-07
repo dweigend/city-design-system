@@ -1,14 +1,19 @@
-import { appearance, bind, readControl, readLabel, scopedId, type Binding } from './binding';
-import type { Source } from './source';
+import {
+	appearance,
+	bind,
+	readControl,
+	readLabel,
+	scopedId,
+	type Binding,
+	type Source
+} from './binding';
 import type {
 	Folder,
 	GuiAction,
-	GuiActionController,
-	GuiActionData,
 	GuiContainerChild,
 	GuiControlData,
 	GuiFolder,
-	GuiFolderData
+	GuiActionData
 } from './types';
 
 function uniqueId(preferred: string, used: { has(id: string): boolean }) {
@@ -16,139 +21,121 @@ function uniqueId(preferred: string, used: { has(id: string): boolean }) {
 	for (let suffix = 1; used.has(id); suffix++) id = `${preferred}:${suffix}`;
 	return id;
 }
-
 type ManualFolder = Folder & { handle?: GuiFolder };
-
-function readFolders(
-	folders: Folder[],
-	sources: Iterable<Source>,
-	actions: Iterable<Action>
-): readonly GuiFolderData[] {
-	const data = new Map(folders.map((folder) => [folder.id, emptyFolder(folder)]));
-	const claims: { folder: Folder; order: number; entry: GuiControlData }[] = [];
-	for (const source of sources) collectControls(source);
-	for (const { folder, entry } of claims.sort((left, right) => left.order - right.order)) {
-		data.get(folder.id)?.controls.push(entry);
-	}
-	for (const action of actions) {
-		const entry = actionData(action);
-		if (entry) data.get(action.folder.id)?.actions.push(entry);
-	}
-	return [...data.values()].filter(({ controls, actions }) => controls.length || actions.length);
-
-	function collectControls({ target, controls, stop }: Source) {
-		if (!controls.size || !stop) return;
-		const values = target.read();
-		for (const key of Object.keys(target.schema())) {
-			const control = controls.get(key);
-			const entry = control && readControl(control, values);
-			if (!entry) continue;
-			if (control.claim) claims.push({ ...control.claim, entry });
-			else if (control.bound) data.get(control.bound.folder.id)?.controls.push(entry);
-		}
-	}
-}
-
-function emptyFolder({ id, label, defaultOpen }: Folder) {
-	const controls: GuiControlData[] = [];
-	const actions: GuiActionData[] = [];
-	return { id, label, defaultOpen, controls, actions };
-}
-
 type Action = {
 	entry: Binding;
 	folder: Folder;
 	label: string;
-	read: () => GuiAction | undefined;
-	controller: GuiActionController;
-	source?: Source;
+	operation: Source | (() => void);
+	controller: ReturnType<typeof appearance>;
 };
-
-function readAction(source: Source, key: string) {
-	const { actions } = source.target;
-	return Object.hasOwn(actions, key) ? actions[key] : undefined;
+function readAction({ operation, label }: Action): GuiAction | undefined {
+	if (typeof operation === 'function') return operation;
+	const { actions } = operation.target;
+	return Object.hasOwn(actions, label) ? actions[label] : undefined;
 }
-
-function actionData({ entry, label: fallback, read }: Action) {
-	const { id, dispatchId } = entry;
-	const operation = read();
-	if (!dispatchId || entry.hidden || !operation) return;
-	const fallbackLabel = typeof operation === 'function' ? fallback : operation.label;
-	const label = readLabel(entry.label, fallbackLabel);
-	return { id, dispatchId, label, disabled: !!entry.disabled };
-}
-
 export function createLayout(nextId: () => string, changed: () => void) {
 	const entries = new Map<string, Action>();
-	let inlineIndex = 0;
 	const manual = new Map<string, ManualFolder>();
 	let layers = new Map<string, Folder>();
-	const usedFolderIds = (current = layers) =>
-		new Set([...current.values(), ...manual.values()].map(({ id }) => id));
-
-	// Remember first insertion and reserve identities for folders that are currently empty.
-	function reserve(label: string, defaultOpen = true): ManualFolder {
-		const existing = manual.get(label);
-		if (existing) return existing;
-		const folder = { id: uniqueId(label, usedFolderIds()), label, defaultOpen };
-		manual.set(label, folder);
-		return folder;
-	}
-
+	let inlineIndex = 0;
+	const usedFolderIds = () => new Set([...layers.values(), ...manual.values()].map(({ id }) => id));
 	function add(folder: Folder, label: string, operation: Source | (() => void)) {
 		const source = typeof operation === 'function' ? undefined : operation;
-		if (source) {
+		if (source)
 			for (const action of entries.values()) {
-				if (action.folder.id === folder.id && action.source === source && action.label === label)
+				if (action.folder.id === folder.id && action.operation === source && action.label === label)
 					return action.controller;
 			}
-		}
 		const preferred = source
 			? scopedId(source.target.id, 'action', label)
 			: scopedId(folder.id, 'action', String(inlineIndex++));
 		const entry: Binding = { id: uniqueId(preferred, entries) };
-		const read =
-			typeof operation === 'function' ? () => operation : () => readAction(operation, label);
-		const controller = appearance(entry, changed);
-		bind(entry, read() ? nextId : undefined);
-		entries.set(entry.id, { entry, folder, label, read, source, controller });
-		return controller;
+		const action = { entry, folder, label, operation, controller: appearance(entry, changed) };
+		bind(entry, readAction(action) ? nextId : undefined);
+		entries.set(entry.id, action);
+		return action.controller;
 	}
-	function deleteLayer(source: Source, scope: 'all' | 'missing' = 'all') {
+	function deleteLayer(source: Source, missingOnly = false) {
 		for (const [id, action] of entries) {
-			if (action.source !== source || action.folder.id !== source.layer?.id) continue;
-			if (scope === 'all' || !action.read()) entries.delete(id);
+			if (
+				action.operation === source &&
+				action.folder.id === source.layer?.id &&
+				(!missingOnly || !readAction(action))
+			)
+				entries.delete(id);
 		}
 	}
-
 	return {
-		reserve,
+		reserve(label: string, defaultOpen = true): ManualFolder {
+			const existing = manual.get(label);
+			if (existing) return existing;
+			const folder = { id: uniqueId(label, usedFolderIds()), label, defaultOpen };
+			manual.set(label, folder);
+			return folder;
+		},
 		setLayers(children: readonly GuiContainerChild[]) {
-			const previous = layers;
 			const ids = new Set(children.map(({ gui }) => gui.id));
-			for (const id of previous.keys()) if (!ids.has(id)) previous.delete(id);
-			const used = usedFolderIds(previous);
+			for (const id of layers.keys()) if (!ids.has(id)) layers.delete(id);
+			const used = usedFolderIds();
 			layers = new Map(
 				children.map(({ gui, implicit }) => {
-					const id = previous.get(gui.id)?.id ?? uniqueId(gui.id, used);
+					const id = layers.get(gui.id)?.id ?? uniqueId(gui.id, used);
 					used.add(id);
 					return [gui.id, { id, label: gui.label, defaultOpen: !implicit }];
 				})
 			);
 			return layers;
 		},
-		read: (sources: Iterable<Source>) =>
-			readFolders([...layers.values(), ...manual.values()], sources, entries.values()),
+		read(sources: Iterable<Source>) {
+			const folders = [...layers.values(), ...manual.values()];
+			const data = new Map(
+				folders.map(({ id, label, defaultOpen }) => {
+					const controls: GuiControlData[] = [];
+					const actions: GuiActionData[] = [];
+					return [id, { id, label, defaultOpen, controls, actions }];
+				})
+			);
+			const claims: { folder: Folder; order: number; entry: GuiControlData }[] = [];
+			for (const { target, controls, stop } of sources) {
+				if (!controls.size || !stop) continue;
+				const values = target.read();
+				for (const key of Object.keys(target.schema())) {
+					const control = controls.get(key);
+					if (!control?.folder) continue;
+					const entry = readControl(control, values);
+					if (!entry) continue;
+					if (control.claim) claims.push({ ...control.claim, entry });
+					else data.get(control.folder.id)?.controls.push(entry);
+				}
+			}
+			for (const { folder, entry } of claims.sort((left, right) => left.order - right.order))
+				data.get(folder.id)?.controls.push(entry);
+			for (const action of entries.values()) {
+				const { id, dispatchId, hidden, disabled, label } = action.entry;
+				const operation = readAction(action);
+				if (!dispatchId || hidden || !operation) continue;
+				const fallback = typeof operation === 'function' ? action.label : operation.label;
+				const actionData = {
+					id,
+					dispatchId,
+					label: readLabel(label, fallback),
+					disabled: !!disabled
+				};
+				data.get(action.folder.id)?.actions.push(actionData);
+			}
+			return [...data.values()].filter((folder) => folder.controls.length || folder.actions.length);
+		},
 		add,
 		deleteLayer,
 		sync(source: Source) {
-			const layer = source.layer;
-			if (layer) {
-				deleteLayer(source, 'missing');
-				for (const key of Object.keys(source.target.actions)) add(layer, key, source);
+			if (source.layer) {
+				deleteLayer(source, true);
+				for (const key of Object.keys(source.target.actions)) add(source.layer, key, source);
 			}
 			for (const action of entries.values()) {
-				if (action.source === source) bind(action.entry, action.read() ? nextId : undefined);
+				if (action.operation === source)
+					bind(action.entry, readAction(action) ? nextId : undefined);
 			}
 		},
 		clear() {
@@ -158,9 +145,10 @@ export function createLayout(nextId: () => string, changed: () => void) {
 		},
 		trigger(this: void, dispatchId: string) {
 			if (!dispatchId) return;
-			for (const { entry, read } of entries.values()) {
+			for (const action of entries.values()) {
+				const { entry } = action;
 				if (entry.dispatchId !== dispatchId || entry.hidden || entry.disabled) continue;
-				const operation = read();
+				const operation = readAction(action);
 				if (typeof operation === 'function') operation();
 				else operation?.run();
 				return;

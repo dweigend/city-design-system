@@ -27,7 +27,7 @@
 		return untrack(() => createLandscapeDemo(search, presets));
 	});
 	const session = $derived(demo.session);
-	const seed = $derived(Number(session.snapshot.input.seed));
+	const seed = $derived(session.snapshot.input.seed);
 	const groups = $derived(readInspectorGroups(demo.gui, { showFormattedValues: false }));
 	const parameters = $derived([...readParameters(data.presets[0].inputs), viewParameter]);
 	const timing = $derived((session.snapshot.frame as { timing?: DemoTiming }).timing);
@@ -43,10 +43,6 @@
 		untrack(() => current.session.start());
 		return () => current.close();
 	});
-
-	function drawSeed() {
-		demo.rerollSeed();
-	}
 </script>
 
 <svelte:head>
@@ -57,9 +53,9 @@
 
 <DemoShell {session} {groups} {timing} modulePreset heroLabel="River valley">
 	{#snippet primary()}
-		{#if typeof session.snapshot.input.seed === 'number'}
+		{#if typeof seed === 'number'}
 			<div class="cluster sidebar-row">
-				<IconButton icon="dices" label="New terrain" onclick={drawSeed} />
+				<IconButton icon="dices" label="New terrain" onclick={demo.rerollSeed} />
 				<span class="data">Seed {seed}</span>
 			</div>
 		{/if}

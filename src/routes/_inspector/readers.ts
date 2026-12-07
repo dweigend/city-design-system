@@ -3,13 +3,9 @@ import { defaults } from '../../config/inspector';
 import { descriptors, invalid, property } from './input';
 
 export type Reader<T> = (value: unknown, path: string) => T;
-type Readers = Record<string, Reader<unknown>>;
+type Readers = Record<string, Reader<unknown> & { optional?: true }>;
 type ReadFields<R extends Readers> = { [K in keyof R]: ReturnType<R[K]> };
-export function readFields<R extends Readers>(
-	value: unknown,
-	path: string,
-	readers: R
-): ReadFields<R> {
+function readFields<R extends Readers>(value: unknown, path: string, readers: R): ReadFields<R> {
 	const fields = descriptors(value, path);
 	const entries = Reflect.ownKeys(fields).map((key) => {
 		const at = `${path}.${String(key)}`;
@@ -24,17 +20,6 @@ export function readTag(value: unknown, path: string) {
 	return property(Object.hasOwn(fields, 'kind') ? fields.kind : undefined, `${path}.kind`);
 }
 
-export function required<T extends object, K extends keyof T>(
-	record: T,
-	path: string,
-	keys: readonly K[]
-) {
-	for (const key of keys) {
-		if (!Object.hasOwn(record, key)) invalid(`${path}.${String(key)}`, 'required');
-	}
-	return record;
-}
-
 export function readArray<T>(value: unknown, path: string, limit: number, item: Reader<T>): T[] {
 	if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype)
 		invalid(path, 'expected an array');
@@ -47,6 +32,10 @@ export function readArray<T>(value: unknown, path: string, limit: number, item: 
 		result.push(item(property(Object.getOwnPropertyDescriptor(value, index), at), at));
 	}
 	return result;
+}
+
+export function list<T>(limit: number, item: Reader<T>): Reader<T[]> {
+	return (value, path) => readArray(value, path, limit, item);
 }
 
 export const text: Reader<string> = (value, path) => {
@@ -65,20 +54,27 @@ export const coordinate: Reader<number> = (value, path) => {
 		invalid(path, 'expected a finite Float32-representable number');
 	return value;
 };
-export function oneOf<const T extends string>(keys: Readonly<Record<T, true>>): Reader<T> {
+export function oneOf<const T extends string>(...keys: readonly T[]): Reader<T> {
 	return (value, path) => {
-		if (typeof value !== 'string' || !Object.hasOwn(keys, value))
-			invalid(path, `expected one of ${Object.keys(keys).join(', ')}`);
-		return value as T;
+		const match = keys.find((key) => key === value);
+		if (match === undefined) invalid(path, `expected one of ${keys.join(', ')}`);
+		return match;
 	};
 }
 
-export function optional<T>(reader: Reader<T>): Reader<T | undefined> {
-	return (value, path) => (value === undefined ? undefined : reader(value, path));
+const omittable = <T>(reader: Reader<T>) => Object.assign(reader, { optional: true as const });
+export function optional<T>(reader: Reader<T>) {
+	return omittable((value, path) => (value === undefined ? undefined : reader(value, path)));
 }
 
-export function object<R extends Readers>(readers: R, keys: readonly (keyof R)[]) {
-	return (value: unknown, path: string) => required(readFields(value, path, readers), path, keys);
+export function object<R extends Readers>(readers: R) {
+	const required = Object.keys(readers).filter((key) => !readers[key].optional);
+	return (value: unknown, path: string) => {
+		const record = readFields(value, path, readers);
+		for (const key of required)
+			if (!Object.hasOwn(record, key)) invalid(`${path}.${key}`, 'required');
+		return record;
+	};
 }
 
 export function point2(value: unknown, path: string): readonly [number, number] {
@@ -97,41 +93,31 @@ const inputMetadata = {
 	label: text,
 	group: optional(text),
 	description: optional(text),
-	commit: optional(oneOf({ live: true, release: true })),
-	visibleWhen: readVisibleWhen
+	commit: optional(oneOf('live', 'release')),
+	visibleWhen: omittable(readVisibleWhen)
 };
-const readNumber = object(
-	{
-		...inputMetadata,
-		kind: optional(oneOf({ number: true })),
-		min: coordinate,
-		max: coordinate,
-		step: coordinate,
-		unit: text,
-		default: coordinate
-	},
-	['label', 'min', 'max', 'step', 'unit', 'default']
-);
-const readBoolean = object(
-	{
-		...inputMetadata,
-		kind: oneOf({ boolean: true }),
-		default: bool
-	},
-	['label', 'kind', 'default']
-);
+const readNumber = object({
+	...inputMetadata,
+	kind: optional(oneOf('number')),
+	min: coordinate,
+	max: coordinate,
+	step: coordinate,
+	unit: text,
+	default: coordinate
+});
+const readBoolean = object({ ...inputMetadata, kind: oneOf('boolean'), default: bool });
 const choiceValue = (value: unknown, path: string) =>
 	typeof value === 'string' ? value : coordinate(value, path);
-const readChoiceOption = object({ value: choiceValue, label: text }, ['value', 'label']);
-const readChoice = object(
-	{
-		...inputMetadata,
-		kind: oneOf({ choice: true }),
-		default: choiceValue,
-		options: (value, path) => readArray(value, path, defaults.codeMaxReadings, readChoiceOption)
-	},
-	['label', 'kind', 'default', 'options']
-);
+const readChoiceOption = object({ value: choiceValue, label: text });
+const readChoice = object({
+	...inputMetadata,
+	kind: oneOf('choice'),
+	default: choiceValue,
+	options: list(defaults.codeMaxReadings, readChoiceOption)
+});
+
+const fieldReaders = { number: readNumber, choice: readChoice, boolean: readBoolean };
+const readKind = oneOf('number', 'choice', 'boolean');
 
 export function readInputSchema(value: unknown): InputSchema {
 	const inputs = descriptors(value, 'inputs');
@@ -143,13 +129,7 @@ export function readInputSchema(value: unknown): InputSchema {
 		const path = `inputs.${key}`;
 		const field = property(inputs[key], path);
 		const kind = descriptors(field, path).kind;
-		const reader = !kind
-			? readNumber
-			: {
-					number: readNumber,
-					choice: readChoice,
-					boolean: readBoolean
-				}[oneOf({ number: true, choice: true, boolean: true })(readTag(field, path), path)];
+		const reader = kind ? fieldReaders[readKind(readTag(field, path), path)] : readNumber;
 		return [key, reader(field, path)] as const;
 	});
 	return defineInput(Object.fromEntries(entries));
