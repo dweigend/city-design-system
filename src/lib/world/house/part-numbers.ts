@@ -1,3 +1,4 @@
+import { createBlockInputs, type ParameterSchema } from '../../core/params';
 import type { PartKind } from './contract';
 import { readCount, readFiniteNumber, readPositiveNumber } from './document-fields';
 
@@ -32,43 +33,64 @@ function readRatio(value: unknown, key: string) {
 	return ratio;
 }
 
-const numericChecks: Readonly<Record<string, (value: unknown, key: string) => number>> = {
-	width: readPositiveNumber,
-	depth: readPositiveNumber,
-	stories: checkStoryCount,
-	elevationM: readFiniteNumber,
-	insetM: readNonnegativeNumber,
-	yaw: readFiniteNumber,
-	pitch: readFiniteNumber,
-	roll: readFiniteNumber,
-	angle: readFiniteNumber,
-	stepM: readPositiveNumber,
-	reachM: readPositiveNumber,
-	dropM: readPositiveNumber,
-	radiusM: readNonnegativeNumber,
-	story: readStoryIndex,
-	depthM: readPositiveNumber,
-	widthM: readPositiveNumber,
-	heightM: readPositiveNumber,
-	rimM: readPositiveNumber,
-	thicknessM: readPositiveNumber,
-	bandHeightM: readPositiveNumber,
-	pitchM: readPositiveNumber,
-	bandCount: checkStoryCount,
-	sagRatio: readRatio,
-	maxSpanM: readPositiveNumber,
-	clearanceM: readNonnegativeNumber,
-	bayM: readPositiveNumber,
-	forceKN: readNonnegativeNumber,
-	sizeM: readPositiveNumber
-};
+const inputs = createBlockInputs();
+const meters = inputs.width;
+const distance = { ...meters, min: meters.step };
+const signedMeters = { ...meters, min: -meters.max };
+const nonnegativeMeters = { ...meters, min: 0 };
+const count = { ...meters, unit: '', min: 1, step: 1 };
+const turnRad = Math.ceil(Math.PI);
+const radians = { ...inputs.complexity, unit: 'rad', min: -turnRad, max: turnRad };
+
+const dimensions = [readPositiveNumber, distance] as const;
+const signedDistance = [readFiniteNumber, signedMeters] as const;
+const nonnegativeDistance = [readNonnegativeNumber, nonnegativeMeters] as const;
+const angle = [readFiniteNumber, radians] as const;
+const positiveCount = [checkStoryCount, count] as const;
+
+const numericOptions = {
+	width: dimensions,
+	depth: dimensions,
+	stories: positiveCount,
+	elevationM: signedDistance,
+	insetM: nonnegativeDistance,
+	yaw: angle,
+	pitch: angle,
+	roll: angle,
+	angle,
+	stepM: dimensions,
+	reachM: dimensions,
+	dropM: dimensions,
+	radiusM: nonnegativeDistance,
+	story: [readStoryIndex, { ...count, min: -count.max }],
+	depthM: dimensions,
+	widthM: dimensions,
+	heightM: dimensions,
+	rimM: dimensions,
+	thicknessM: dimensions,
+	bandHeightM: dimensions,
+	pitchM: dimensions,
+	bandCount: positiveCount,
+	sagRatio: [readRatio, inputs.complexity],
+	maxSpanM: dimensions,
+	clearanceM: nonnegativeDistance,
+	bayM: dimensions,
+	forceKN: [readNonnegativeNumber, { ...nonnegativeMeters, unit: 'kN' }],
+	sizeM: dimensions
+} as const;
+
+/** Metric and unitless editor ranges for the authored scalar options checked by the engine. */
+export const partNumberFields: Readonly<Record<string, ParameterSchema[string]>> = Object.freeze({
+	...Object.fromEntries(Object.entries(numericOptions).map(([key, [, field]]) => [key, field])),
+	offsetM: signedMeters
+});
 
 export function checkPartNumbers(
 	kind: PartKind,
 	entries: Record<string, unknown>,
 	allowDraw: boolean
 ) {
-	for (const [key, readNumber] of Object.entries(numericChecks))
+	for (const [key, [readNumber]] of Object.entries(numericOptions))
 		checkNumberOption(entries[key], key, readNumber, allowDraw);
 	if (kind === 'frame')
 		checkNumberOption(entries.offsetM, 'frame offset', readFiniteNumber, allowDraw);

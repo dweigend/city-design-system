@@ -94,6 +94,7 @@ export function runHouseBodyPhase(
 	random: ReturnType<typeof createHouseStream>
 ) {
 	const site = readBodySite(house, context);
+	if (house.base === 'authored') return runBodyPhase(house, context, [], site);
 	const [siteWidth, siteDepth, siteHeight] = size(site.extent);
 	const section = readStarterSection(
 		site,

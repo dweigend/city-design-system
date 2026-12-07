@@ -31,17 +31,17 @@ import {
 import { readCityMovement, type CommittedBridgeDecks } from '../city-movement';
 import {
 	createCityVerticalRecipe,
+	createTownParcelSites,
 	readDimensionedCityHoldings,
 	readCityParcels,
 	riverCityRecipe,
 	type CityGrid,
-	type CitySite,
-	type ParcelSpaceSite
+	type CitySite
 } from '../city-site';
 import type { SandboxHouseRecipe } from './recipe';
-import { readEditedHouseBuild } from './columns';
 import type { HouseNeighborFace } from '../house';
-import { readHousePart, readSandboxStorey, resolveSandboxHouse } from './house';
+import { readSandboxStorey, resolveSandboxHouse } from './house';
+import { readHousePart } from './finishes';
 import { readSandboxIdentity } from './identity';
 import { readSandboxPlanSave } from './dispatch';
 import {
@@ -77,10 +77,11 @@ export {
 	townHouseRecipe
 } from './recipe';
 
+/** Resolves saved finishes to the current addressable geometry. */
+export { readHouseFinishOverrides } from './finishes';
+
 /** Maintains active objects by placement ID. */
 export { createPlacementCache } from './cache';
-/** Applies a placement's fine-cell overrides to its native display geometry. */
-export { readEditedHouseBuild } from './columns';
 /** A well-formed address cannot host a placement in the current snapshot. */
 export { UnavailableHostError };
 
@@ -173,26 +174,13 @@ export function createSandboxWorld(
 	const allowGroundHosts = overrides?.allowGroundHosts ?? false;
 	const polygons = createPolygonIndex(holdings.parcels, holdings.linearToleranceM);
 	const holdingsById = byId(holdings.parcels);
-	const blocks = byId(holdings.blocks);
-	const portals = byId(holdings.portals);
-	const groundAt: NonNullable<ParcelSpaceSite['groundAt']> = ([x, y]) =>
-		site.sampleGround(x, y).height;
-	function readParcelSite(id: string): ParcelSpaceSite | undefined {
-		const parcel = holdingsById.get(id);
-		if (!parcel || parcel.publicUse) return undefined;
-		const block = blocks.get(parcel.blockId);
-		const portal = portals.get(parcel.portalId);
-		if (!block || !portal) return undefined;
-		return {
-			parcel,
-			block,
-			portal,
-			columns: columnSnapshot,
-			datumZ: layout.datumZ,
-			groundAt,
-			recipe
-		};
-	}
+	const readParcelSite = createTownParcelSites(
+		holdings,
+		columnSnapshot,
+		layout.datumZ,
+		([x, y]) => site.sampleGround(x, y).height,
+		recipe
+	);
 	const movement = readCityMovement(
 		site,
 		layout,
@@ -302,7 +290,7 @@ export function createSandboxWorld(
 		if (!checkCells || !cellOverrides) return;
 		try {
 			const result = resolveHouse(placement);
-			if (result?.status !== 'placed')
+			if (result?.status !== 'placed' && result?.reason !== 'no-built-cells')
 				throw new RangeError('Unbuildable parcel: ' + result?.reason);
 		} catch (cause) {
 			if (!(cause instanceof RangeError)) throw cause;
@@ -320,13 +308,7 @@ export function createSandboxWorld(
 		if (!site) throw new UnavailableHostError('Unavailable house parcel: ' + host.id);
 		const cached = !neighbors?.length && houseCache.get(placement);
 		if (cached) return cached;
-		const house = resolveSandboxHouse(
-			placement,
-			site,
-			recipe,
-			holdings.linearToleranceM,
-			neighbors
-		);
+		const house = resolveSandboxHouse(placement, site, recipe, neighbors);
 		if (!neighbors?.length) houseCache.set(placement, house);
 		return house;
 	}
@@ -367,12 +349,7 @@ export function createSandboxWorld(
 		if (placed?.status !== 'placed') return undefined;
 		return kind === 'storey'
 			? readSandboxStorey(placed, key)
-			: readHousePart(
-					placed.id,
-					readEditedHouseBuild(placed, placement.cellOverrides),
-					identity.id,
-					key
-				);
+			: readHousePart(placed, identity.id, key);
 	}
 
 	const connections = createHouseConnections(
@@ -507,11 +484,7 @@ export function createSandboxWorld(
 			const house = resolveHouse(placement);
 			if (house?.status === 'unbuildable')
 				throw new RangeError('Unbuildable parcel: ' + house.reason);
-			if (house)
-				return createRegisteredHouseObject(
-					house.id,
-					readEditedHouseBuild(house, placement.cellOverrides)
-				);
+			if (house) return createRegisteredHouseObject(house.id, house.build);
 			return buildAsset(assetId, resolveHost(host), params, seed);
 		},
 		/** Restores a same-plan document, retaining unavailable hosts as orphans. The sandbox can

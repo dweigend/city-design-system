@@ -1,5 +1,5 @@
 import { bodyDefaults } from '../../../config/house';
-import { convexHull, scaled, sum, type Vec2, type Vec3 } from '../../core/geometry';
+import { bounds, convexHull, scaled, size, sum, type Vec2, type Vec3 } from '../../core/geometry';
 import { createShapedOutline, houseDressStyles, readHouseScale } from '../../domain/house-dress';
 import { buildFreeBody, buildRibbonBody, worldBodyFrame } from '../../domain/module-body';
 import { collidesWithBodies, intersectsUnposedMass } from './body-collision';
@@ -22,7 +22,7 @@ type MassInput = Readonly<{
 }>;
 
 function readMassProfile(
-	type: MassOptions['type'],
+	type: Exclude<MassOptions['type'], 'prism'>,
 	dimensions: Vec3,
 	insetM: number,
 	roundShare: number
@@ -44,7 +44,7 @@ function readMassProfile(
 	]);
 }
 
-function buildMassBody(
+export function buildMassBody(
 	placed: Omit<PlacedBody, 'module'>,
 	bearing: 'ground' | 'attached',
 	yaw: number
@@ -140,6 +140,7 @@ function checkMassDimensions(stories: number, dimensions: Vec3) {
 
 function buildMass(input: MassInput): PlacedBody {
 	const { body: id, options, house, site, targets } = input;
+	if (options.type === 'prism') return buildOutlineMass(input);
 	const { stories, size } = readMassSize(
 		options,
 		house.inputs.width,
@@ -181,6 +182,39 @@ function buildMass(input: MassInput): PlacedBody {
 	return { ...bodyProperties, module: buildMassBody(bodyProperties, bearing, yaw) };
 }
 
+function buildOutlineMass({ body: id, house, site, options }: MassInput): PlacedBody {
+	const {
+		outlineM,
+		role,
+		stories = 1,
+		heightM = stories * site.storyHeightM,
+		elevationM = 0
+	} = options;
+	if (!outlineM || house.site.kind !== 'polygon' || options.on || options.through?.length)
+		throw new RangeError('A prism needs an independent polygon-site outline');
+	const extent = bounds(outlineM.map(([east, north]): Vec3 => [east, north, 0]));
+	if (!extent) throw new RangeError('Prism has no extent');
+	const [width, depth] = size(extent);
+	const dimensions: Vec3 = [width, depth, heightM];
+	checkMassDimensions(stories, dimensions);
+	const [west, south] = extent.min;
+	const turn = readRotation({ yaw: site.yaw });
+	const [east, north] = house.site.at ?? [0, 0];
+	const origin = sum([east, north, site.datumZ + elevationM], turn([west, south, 0]));
+	const placed = {
+		id,
+		role,
+		type: 'prism' as const,
+		slot: houseDressStyles[house.style].roles[role].slots.body[0] ?? 'body',
+		stories,
+		dimensions,
+		profile: outlineM.map(([x, y]): Vec2 => [(x - west) / width, (y - south) / depth]),
+		pose: { origin, east: turn(worldEast), north: turn(worldNorth), up },
+		through: []
+	};
+	return { ...placed, module: buildMassBody(placed, 'ground', site.yaw) };
+}
+
 function fitsThroughTargets(placed: PlacedBody, targets: readonly ResolvedTarget[]) {
 	return targets.every(
 		({ body, placed: target }) =>
@@ -189,7 +223,7 @@ function fitsThroughTargets(placed: PlacedBody, targets: readonly ResolvedTarget
 }
 
 function fitMass(candidate: PlacedBody, { options, site, entries, targets, user }: MassInput) {
-	if (user && !targets.length && options.offsetM === undefined)
+	if (user && !targets.length && options.offsetM === undefined && options.type !== 'prism')
 		return placeSiteMass(candidate, site, entries) ?? 'collision';
 	if (!targets.length && !fitsSitePlan(readBodyFootprint(candidate), site)) return 'no-fit';
 	if (collidesWithBodies(candidate, entries)) return 'collision';

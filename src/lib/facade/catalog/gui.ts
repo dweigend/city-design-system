@@ -7,6 +7,7 @@ import {
 } from '../../core/params';
 import {
 	houseStructures,
+	partNumberFields,
 	portSides,
 	styleIds,
 	typologyIds,
@@ -67,31 +68,6 @@ function numberField(field: ParameterSchema[string], label: string, value: numbe
 	};
 }
 
-// Presentation ranges extend to include the authored value. Document validation stays in world.
-const meters = blockInputs.width;
-const signedMeters = { ...meters, min: -meters.max };
-const nonnegativeMeters = { ...meters, min: 0 };
-const count = { ...meters, unit: '', min: 1, step: 1 };
-const turnRad = Math.ceil(Math.PI);
-const radians = { ...blockInputs.complexity, unit: 'rad', min: -turnRad, max: turnRad };
-const partNumberFields = new Map<string, ParameterSchema[string]>([
-	['stories', count],
-	['bandCount', count],
-	['story', { ...count, min: -count.max }],
-	['sagRatio', blockInputs.complexity],
-	['forceKN', { ...nonnegativeMeters, unit: 'kN' }],
-	['offsetM', signedMeters],
-	['elevationM', signedMeters],
-	['insetM', nonnegativeMeters],
-	['radiusM', nonnegativeMeters],
-	['clearanceM', nonnegativeMeters],
-	['yaw', radians],
-	['pitch', radians],
-	['roll', radians],
-	['angle', radians]
-]);
-const distance = { ...meters, min: meters.step };
-
 function partFields({ options }: Part) {
 	const schema: Record<string, InputSchema[string]> = {};
 	const values: Record<string, string | number> = {};
@@ -100,13 +76,13 @@ function partFields({ options }: Part) {
 			schema[key] = choice('Side', value, portSides);
 			values[key] = value;
 		}
-		if (typeof value !== 'number') continue;
+		if (typeof value !== 'number' || !Object.hasOwn(partNumberFields, key)) continue;
 		const words = key
 			.replace(/(?:M|KN|Ratio)$/, '')
 			.replace(/([a-z])([A-Z])/g, '$1 $2')
 			.toLowerCase();
 		schema[key] = numberField(
-			partNumberFields.get(key) ?? distance,
+			partNumberFields[key],
 			words.charAt(0).toUpperCase() + words.slice(1),
 			value
 		);

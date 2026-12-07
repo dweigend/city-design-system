@@ -87,6 +87,7 @@ const houseKeys = [
 	'variation',
 	'site',
 	'typology',
+	'base',
 	'style',
 	'structure',
 	'inputs',
@@ -109,6 +110,9 @@ export function validateHouse(data: unknown): HouseDocument {
 		variation: readCount(house.variation, 'variation'),
 		site: readSite(house.site),
 		typology: readChoice(house.typology, typologyIds, 'typology'),
+		...(house.base !== undefined && {
+			base: readChoice(house.base, ['authored'] as const, 'house base')
+		}),
 		style: readChoice(house.style, styleIds, 'style'),
 		structure: readChoice(house.structure, houseStructures, 'structure'),
 		inputs: readInputs(house.inputs),

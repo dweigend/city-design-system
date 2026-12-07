@@ -21,6 +21,7 @@ import {
 const settingsKeys = [
 	'site',
 	'typology',
+	'base',
 	'style',
 	'structure',
 	'slots',
@@ -142,7 +143,7 @@ export function readInputs(value: unknown): HouseInputs {
 }
 
 export function applyHouseSettings(document: HouseDocument, value: unknown): HouseDocument {
-	const { site, typology, style, structure, slots, width, height, complexity } = readRecord(
+	const { site, typology, base, style, structure, slots, width, height, complexity } = readRecord(
 		value,
 		'house settings',
 		settingsKeys
@@ -151,6 +152,7 @@ export function applyHouseSettings(document: HouseDocument, value: unknown): Hou
 		...document,
 		...(site !== undefined && { site: readSite(site) }),
 		...(typology !== undefined && { typology: readChoice(typology, typologyIds, 'typology') }),
+		...(base !== undefined && { base: readChoice(base, ['authored'] as const, 'house base') }),
 		...(style !== undefined && { style: readChoice(style, styleIds, 'style') }),
 		...(structure !== undefined && {
 			structure: readChoice(structure, houseStructures, 'structure')

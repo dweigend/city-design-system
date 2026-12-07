@@ -7,7 +7,6 @@ import {
 } from '../../domain/movement-network';
 import type { Parcel } from '../../domain/parcels';
 import type { createSandboxDocument, SandboxPlacement } from '../../domain/sandbox-document';
-import { readEditedHouseBuild } from './columns';
 import type { PlacedSandboxHouse, SandboxHouseResult } from './house';
 import type { readCityMovement } from '../city-movement';
 
@@ -80,12 +79,11 @@ function createLanding(a: Vec2, b: Vec2, widthM: number, toleranceM: number) {
 	return { outline, overlaps };
 }
 
-function readEntrance(house: PlacedSandboxHouse, placement: SandboxPlacement, [x, y]: Vec3) {
+function readEntrance(house: PlacedSandboxHouse, [x, y]: Vec3, toleranceM: number) {
 	let entrance: Vec3 | undefined;
 	let best = Infinity;
-	for (const { footprintM, bounds } of readEditedHouseBuild(house, placement.cellOverrides).geometry
-		.bodies) {
-		if (bounds.min[2] > house.space.baseZ) continue;
+	for (const { footprintM, bounds } of house.build.geometry.bodies) {
+		if (bounds.min[2] > house.space.baseZ + toleranceM) continue;
 		for (const [i, [a, b]] of footprintM.entries()) {
 			const [c, d] = footprintM[(i + 1) % footprintM.length];
 			const dx = c - a;
@@ -130,7 +128,7 @@ export function createHouseConnections(
 		const to =
 			planned && portalNode ? movement.network.readNode(portalNode) : readLandingNode(parcelId);
 		if (!to) return { status: 'no-path' } as const;
-		const entrance = readEntrance(house, placement, to.position);
+		const entrance = readEntrance(house, to.position, toleranceM);
 		if (!entrance) return { status: 'no-path' } as const;
 		const [x, y] = entrance;
 		const [u, v] = to.position;
@@ -140,9 +138,9 @@ export function createHouseConnections(
 			const peer = id === parcelId ? placement : document.readPlacement({ kind: 'parcel', id });
 			const occupied = id === parcelId ? house : peer && resolveHouse(peer);
 			if (!peer || occupied?.status !== 'placed') return false;
-			return readEditedHouseBuild(occupied, peer.cellOverrides).geometry.bodies.some(
+			return occupied.build.geometry.bodies.some(
 				({ bounds, footprintM }) =>
-					bounds.min[2] <= occupied.space.baseZ && landing.overlaps(footprintM)
+					bounds.min[2] <= occupied.space.baseZ + toleranceM && landing.overlaps(footprintM)
 			);
 		});
 		if (blocked) return { status: 'landing-overlap' } as const;

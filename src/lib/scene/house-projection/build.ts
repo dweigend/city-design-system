@@ -9,25 +9,22 @@ import {
 	unitVector,
 	type Vec3
 } from '../../core/geometry';
-import { createPackedMesh, move, type Shape } from '../../core/object';
-import { buildSquareBar, readBodyDressPatch } from '../../domain/house-dress';
+import { createPackedMesh, type Shape } from '../../core/object';
+import { readBodyDressPatch } from '../../domain/house-dress';
 import {
 	buildSurface,
 	hasPrintedMarks,
 	readLevelDetail,
 	readPatchArea
 } from '../../domain/material';
-import { memberSections } from '../../domain/structure';
-import type { FrameBar } from '../../world/architecture-structure';
-import { buildAssetResult } from '../../world/asset-registry';
-import type {
-	DressSurface,
-	HouseAssetGeometry,
-	HouseBodyGeometry,
-	HouseBuild,
-	HouseFieldGeometry,
-	SlotOverrides,
-	StyleId
+import {
+	readHouseFieldParts,
+	readHouseGeometryParts,
+	type HouseBodyGeometry,
+	type HouseBuild,
+	type HouseFieldPart,
+	type SlotOverrides,
+	type StyleId
 } from '../../world/house';
 import {
 	readMaterialSurface,
@@ -37,7 +34,6 @@ import {
 	type ModelTone,
 	type Surface
 } from '../surface';
-import { meshHouseFaces } from './build-mesh';
 import { readBuildSurface } from './build-surfaces';
 import { houseMaterials, planHouseMaterials, type HouseMaterials } from './materials';
 
@@ -87,55 +83,8 @@ function mapPositions(positions: ArrayLike<number>, mapPoint: (point: Vec3) => V
 	return packed;
 }
 
-function drawBody(body: HouseBodyGeometry, surface: ReadSurface, draw: Draw) {
-	const id = 'bodies/' + body.id;
-	const groups = new Map<string, HouseBodyGeometry['faces'][number][]>();
-	for (const face of body.faces) {
-		const group = groups.get(face.slot);
-		if (group) group.push(face);
-		else groups.set(face.slot, [face]);
-	}
-	if (!groups.size) {
-		const shape = meshHouseFaces(body.polygonalFaces.map((outerM) => ({ outerM })));
-		if (shape) draw(id, shape, surface(body.slot), { creaseAngleRad: defaults.plainCreaseRad });
-	}
-	for (const [slot, faces] of groups) {
-		const shape = meshHouseFaces(faces);
-		if (shape)
-			draw(`${id}/${slot}`, shape, surface(slot), { creaseAngleRad: defaults.plainCreaseRad });
-	}
-}
-
-function drawPolygons(
-	layer: string,
-	parts: readonly Pick<DressSurface, 'id' | 'slot' | 'faces'>[],
-	surface: ReadSurface,
-	draw: Draw
-) {
-	for (const { id, slot, faces } of parts) {
-		const shape = meshHouseFaces(faces.map((outerM) => ({ outerM })));
-		if (shape) draw(`${layer}/${id}`, shape, surface(slot));
-	}
-}
-
-function drawBars(
-	layer: 'frameBars' | 'structureBars',
-	bars: readonly FrameBar[],
-	surface: ReadSurface,
-	draw: Draw
-) {
-	const fallback = layer === 'frameBars' ? 'frame' : 'structure';
-	for (const { id, from, to, role } of bars) {
-		if (from.every((value, axis) => value === to[axis])) continue;
-		const section = layer === 'structureBars' && role !== 'brace' ? 'heavy' : 'light';
-		const shape = meshHouseFaces(
-			buildSquareBar(from, to, memberSections[section].widthM).map((outerM) => ({ outerM }))
-		);
-		if (shape) draw(`${layer}/${id}`, shape, surface(role, fallback));
-	}
-}
-
-function drawField(field: HouseFieldGeometry, detail: Detail, surface: ReadSurface, draw: Draw) {
+function drawFieldPart(part: HouseFieldPart, detail: Detail, surface: ReadSurface, draw: Draw) {
+	const { field, channel, id, shape } = part;
 	const { family, meshes, moduleScale, lines } = field.surface;
 	const face = meshes.get('face');
 	if (!face?.indices.length) return;
@@ -151,25 +100,20 @@ function drawField(field: HouseFieldGeometry, detail: Detail, surface: ReadSurfa
 		: scaled(unitVector(normal), defaults.cladOffsetM);
 	const lift = (point: Vec3) => sum(point, offset);
 	const { grain, joints } = readLevelDetail(detail);
-	for (const [slot, { positions, indices }] of meshes) {
-		if (!indices.length || (slot === 'mark' && !hasPrintedMarks(family, detail, moduleScale)))
-			continue;
-		const finish =
-			slot === 'face'
-				? surface(field.slot, 'body', readModelSurface({ family }, 'normal', grain))
-				: readMaterialSurface(family, slot, 'normal');
-		const shape = createPackedMesh({
-			positions: mapPositions(positions, lift),
-			indices: Uint32Array.from(indices)
-		});
-		const drawJoints = slot === 'face' && joints && lines.length > 0;
-		draw(
-			`fields/${field.id}/${slot}`,
-			shape,
-			drawJoints ? { ...finish, stroke: surface('opening').stroke } : finish,
-			{ strokeSegments: drawJoints ? Array.from(mapPositions(lines, lift)) : [] }
-		);
-	}
+	if (channel === 'mark' && !hasPrintedMarks(family, detail, moduleScale)) return;
+	const finish =
+		channel === 'face'
+			? surface(field.slot, 'body', readModelSurface({ family }, 'normal', grain))
+			: readMaterialSurface(family, channel, 'normal');
+	const arrays = shapeArrays(shape);
+	const lifted = createPackedMesh({
+		positions: mapPositions(arrays.positions, lift),
+		indices: Uint32Array.from(arrays.indices)
+	});
+	const drawJoints = channel === 'face' && joints && lines.length > 0;
+	draw(id, lifted, drawJoints ? { ...finish, stroke: surface('opening').stroke } : finish, {
+		strokeSegments: drawJoints ? Array.from(mapPositions(lines, lift)) : []
+	});
 }
 
 function drawModelCladding(
@@ -218,32 +162,10 @@ function drawModelCladding(
 		const limit = Math.floor((budget * faceArea) / area);
 		if (limit <= 0) continue;
 		const surface = buildSurface(material.family, { ...patch, budget: limit }, { level: detail });
-		drawField(
-			{ id: key, body, slot, areaM2: faceArea, surface },
-			detail,
-			palette,
-			(id, shape, surface, details) => draw(id.slice('fields/'.length), shape, surface, details)
-		);
-	}
-}
-
-function drawAsset(asset: HouseAssetGeometry, surface: ReadSurface, draw: Draw) {
-	const { asset: name, id, positionM, yaw, seed } = asset;
-	const { object, metadata } = buildAssetResult(
-		name,
-		{ kind: 'ground', point: positionM },
-		{},
-		seed
-	);
-	const rotatedOrigin = yaw
-		? readTransform({ radians: yaw, translation: zero })(positionM)
-		: positionM;
-	const placed = yaw ? move(object, displacement(rotatedOrigin, positionM), yaw) : object;
-	for (const part of placed.parts) {
-		const material = metadata?.[part.slot];
-		const authored = material && readMaterialSurface(material.family, material.role, 'normal');
-		const finish = surface(part.slot, asset.slot, authored);
-		draw(`assets/${id}/${part.id}`, part.shape, finish);
+		for (const part of readHouseFieldParts({ id: key, body, slot, areaM2: faceArea, surface }))
+			drawFieldPart(part, detail, palette, (id, shape, surface, details) =>
+				draw(id.slice('fields/'.length), shape, surface, details)
+			);
 	}
 }
 
@@ -251,7 +173,7 @@ function drawAsset(asset: HouseAssetGeometry, surface: ReadSurface, draw: Draw) 
  * Near keeps every layer, mid keeps openings and rims, and far keeps the larger features.
  * The stage owns mesh creation and disposal. */
 export function projectHouseBuild(
-	{ geometry }: HouseBuild,
+	build: HouseBuild,
 	{
 		id,
 		style = 'neutral',
@@ -263,7 +185,7 @@ export function projectHouseBuild(
 		claddingBudget
 	}: HouseBuildProjectionOptions = {}
 ): Drawable[] {
-	const { bodies, shells, spans, frameBars, structureBars, dress } = geometry;
+	const { bodies, dress } = build.geometry;
 	const palette = plainTone
 		? () => readModelSurface({ family: 'board', tone: plainTone }, 'normal')
 		: readBuildSurface(style, id ?? '', seed, slots, detail);
@@ -289,20 +211,26 @@ export function projectHouseBuild(
 			shape
 		});
 	};
-	for (const body of bodies) drawBody(body, palette, draw);
+	for (const part of readHouseGeometryParts(build, (layer) => layer === 'bodies'))
+		draw(part.id, part.shape, palette(part.slot), { creaseAngleRad: defaults.plainCreaseRad });
 	if (plainTone) return drawables;
 	if (claddingBudget && !dress.fields.length)
 		drawModelCladding(bodies, style, id ?? '', seed, detail, claddingBudget, palette, draw);
-	drawPolygons('shells', shells, palette, draw);
-	drawPolygons('spans', spans, palette, draw);
-	drawBars('frameBars', frameBars, palette, draw);
-	drawBars('structureBars', structureBars, palette, draw);
-	drawPolygons('roofs', dress.roofs, palette, draw);
-	if (detail !== 'far') drawPolygons('rims', dress.rims, palette, draw);
-	drawPolygons('canopies', dress.canopies, palette, draw);
-	if (detail !== 'far') drawPolygons('openings', dress.openings, palette, draw);
-	for (const field of dress.fields) drawField(field, detail, palette, draw);
-	drawPolygons('plantings', dress.plantings, palette, draw);
-	for (const asset of dress.assets) drawAsset(asset, palette, draw);
+	for (const part of readHouseGeometryParts(
+		build,
+		(layer) =>
+			layer !== 'bodies' && (detail !== 'far' || (layer !== 'rims' && layer !== 'openings'))
+	)) {
+		if (part.layer === 'fields') {
+			drawFieldPart(part, detail, palette, draw);
+			continue;
+		}
+		const material = part.layer === 'assets' && part.material;
+		const authored = material
+			? readMaterialSurface(material.family, material.role, 'normal')
+			: undefined;
+		const fallback = 'fallback' in part ? part.fallback : undefined;
+		draw(part.id, part.shape, palette(part.slot, fallback, authored));
+	}
 	return drawables;
 }

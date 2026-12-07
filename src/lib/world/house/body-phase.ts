@@ -1,5 +1,5 @@
 import { applyCut } from './apply-cut';
-import { applyMass } from './apply-mass';
+import { applyMass, buildMassBody } from './apply-mass';
 import { applyPose } from './apply-pose';
 import { applyShell } from './apply-shell';
 import { applySpan } from './apply-span';
@@ -90,12 +90,45 @@ function readSpan(source: Extract<PipelinePart, { kind: 'span' }>, key: string, 
 	return createReading(part, readAllStatus(targets));
 }
 
+function trimPrism(
+	{ story, heightM }: Extract<PartSpec, { kind: 'cut' }>['options'],
+	{ body, placed }: ResolvedTarget,
+	state: BodyState
+) {
+	const { role, module, pose, dimensions, stories } = placed;
+	if (
+		placed.type !== 'prism' ||
+		!module.physical ||
+		module.physical.pieces[0] !== module.physical.envelope ||
+		story === undefined ||
+		story < 0 ||
+		story >= stories
+	)
+		return 'no-fit';
+	if (story === 0) {
+		state.entries.set(body, { role });
+		return;
+	}
+	if (heightM === undefined || heightM >= dimensions[2]) return 'no-fit';
+	const trimmed = {
+		...placed,
+		stories: story,
+		dimensions: [dimensions[0], dimensions[1], heightM] as const
+	};
+	const yaw = Math.atan2(pose.east[1], pose.east[0]);
+	state.entries.set(body, {
+		role,
+		placed: { ...trimmed, module: buildMassBody(trimmed, 'ground', yaw) }
+	});
+}
+
 function applyBodyCut(
 	part: Extract<PartSpec, { kind: 'cut' }>,
 	{ body, placed }: ResolvedTarget,
 	key: string,
 	state: BodyState
 ) {
+	if (part.options.type === 'trim') return trimPrism(part.options, { body, placed }, state);
 	const result = applyCut(placed, part.options, key);
 	if (typeof result === 'string') return result;
 	state.entries.set(body, { role: placed.role, placed: { ...placed, module: result.body } });

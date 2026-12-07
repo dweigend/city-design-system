@@ -7,7 +7,7 @@ import type { SurfaceLevel } from '../../domain/material';
 import type { Parcel } from '../../domain/parcels';
 import type { SandboxPlacement } from '../../domain/sandbox-document';
 import {
-	readEditedHouseBuild,
+	readHouseFinishOverrides,
 	type createSandboxWorld,
 	type PlacedSandboxHouse
 } from '../../world/sandbox-world';
@@ -84,17 +84,13 @@ export function createSandboxProjection(site: CitySite, layout: CityGrid, holdin
 	type Drawing = Readonly<{ budget: number; tone: ModelTone; parts: readonly Drawable[] }>;
 	const houses = new WeakMap<PlacedSandboxHouse, Map<SurfaceLevel, Drawing>>();
 
-	function readHouseDrawing(
-		house: PlacedSandboxHouse,
-		placement: SandboxPlacement,
-		{ level, budget, tone }: HouseDetail
-	) {
+	function readHouseDrawing(house: PlacedSandboxHouse, { level, budget, tone }: HouseDetail) {
 		const byLevel = houses.get(house) ?? new Map<SurfaceLevel, Drawing>();
 		houses.set(house, byLevel);
 		const cached = byLevel.get(level);
 		if (cached?.budget === budget && cached.tone === tone) return cached.parts;
 		const { style, seed, slots } = house.document;
-		const build = readEditedHouseBuild(house, placement.cellOverrides);
+		const { build } = house;
 		const detail = level === 'near' || level === 'mid' ? level : 'far';
 		const parts = projectHouseBuild(build, {
 			style,
@@ -153,9 +149,14 @@ export function createSandboxProjection(site: CitySite, layout: CityGrid, holdin
 			placement: SandboxPlacement,
 			detail: HouseDetail
 		): Drawable[] {
-			const parts = readHouseDrawing(house, placement, detail);
+			const parts = readHouseDrawing(house, detail);
 			return address(
-				paintHouseFinishes(parts, house.id, placement.finishOverrides ?? [], detail.level),
+				paintHouseFinishes(
+					parts,
+					house.id,
+					readHouseFinishOverrides(house, placement.finishOverrides ?? []),
+					detail.level
+				),
 				placement.id
 			);
 		},

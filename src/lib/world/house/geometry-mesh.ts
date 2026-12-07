@@ -16,7 +16,7 @@ const xyz = /* Exact arithmetic: XYZ components per vertex. */ 3;
 function openLoop(loop: readonly Vec3[]) {
 	const first = loop[0];
 	const last = loop.at(-1);
-	return last && first.every((value, axis) => value === last[axis]) ? loop.slice(0, -1) : loop;
+	return last && first?.every((value, axis) => value === last[axis]) ? loop.slice(0, -1) : loop;
 }
 
 /** Packs each polygon in its own outward-oriented plane, retaining any holes in the face. */

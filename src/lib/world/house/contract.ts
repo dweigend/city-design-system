@@ -15,7 +15,7 @@ export const partKinds = [
 	{
 		kind: 'mass',
 		phase: 'body',
-		types: ['box', 'round', 'chamfer', 'capsule', 'pod', 'ribbon', 'basement']
+		types: ['box', 'round', 'chamfer', 'capsule', 'pod', 'ribbon', 'basement', 'prism']
 	},
 	{
 		kind: 'pose',
@@ -25,7 +25,7 @@ export const partKinds = [
 	{
 		kind: 'cut',
 		phase: 'body',
-		types: ['court', 'well', 'passage', 'arch', 'recess', 'loggia', 'sink', 'pierce']
+		types: ['court', 'well', 'passage', 'arch', 'recess', 'loggia', 'sink', 'pierce', 'trim']
 	},
 	{ kind: 'shell', phase: 'body', types: ['plate', 'perforated', 'band', 'tensile-sail'] },
 	{ kind: 'span', phase: 'body', types: ['deck', 'stair', 'ramp', 'tube'] },
@@ -143,6 +143,10 @@ export type MassOptions = Omit<PartOptionsBase<'mass'>, 'on'> & {
 	offsetM?: Vec2;
 	elevationM?: number;
 	insetM?: number;
+	/** Convex CCW footprint in polygon-site coordinates, required by prism. */
+	outlineM?: readonly Vec2[];
+	/** Exact height of an addressed prism in meters. */
+	heightM?: number;
 };
 
 /** Options of a `pose` part. Angles in radians. */
@@ -293,6 +297,8 @@ export type HouseDocument = Readonly<{
 	variation: number;
 	site: HouseSite;
 	typology: TypologyId;
+	/** An authored base uses the stored mass parts as its complete massing. */
+	base?: 'authored';
 	style: StyleId;
 	structure: HouseStructure;
 	inputs: HouseInputs;
@@ -306,6 +312,7 @@ export type HouseSettings = Partial<
 	Readonly<
 		{
 			typology: TypologyId;
+			base: 'authored';
 			style: StyleId;
 			structure: HouseStructure;
 			site: HouseSite;
@@ -478,8 +485,8 @@ export type HouseBuildContextOptions = Readonly<{
 	engineRevision?: string;
 }>;
 
-/** An outward edge of another house's document footprint, extruded to its declared height. */
-export type HouseNeighborFace = SiteEdge & Readonly<{ house: HouseId; topZ: number }>;
+/** An outward edge of another house, with its scene or city address and elevation range. */
+export type HouseNeighborFace = SiteEdge & Readonly<{ house: string; topZ: number }>;
 
 /** Shared address space, selected cell IDs and document-derived neighbors. A build's cache key
  * includes the document and its whole context. The address space and lattice are references to

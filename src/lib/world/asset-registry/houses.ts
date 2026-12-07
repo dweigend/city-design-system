@@ -1,27 +1,22 @@
 import { UnknownAssetError, type AssetEntry } from '../../core/asset-registry';
-import { bounds, measurePolygon, size, type Vec2, type Vec3 } from '../../core/geometry';
-import { PlaceableObject, type Anchor, type Part } from '../../core/object';
+import { size, type Vec2 } from '../../core/geometry';
+import { bounds, PlaceableObject, type Anchor } from '../../core/object';
 import { createBlockInputs, defineParams, resolveParams } from '../../core/params';
-import {
-	createSubgridSpace,
-	readFrontageSegments,
-	readStoreyElevation,
-	type CellSpace
-} from '../../domain/cell-space';
-import { buildSquareBar } from '../../domain/house-dress';
-import { memberSections } from '../../domain/structure';
+import { createSubgridSpace, readStoreyElevation, type CellSpace } from '../../domain/cell-space';
 import { readParcelSpace, type ParcelSpaceSite } from '../city-site';
 import {
 	buildHouse,
-	createHouseBuildContext,
+	createHousePolygonContext,
 	createHouseDocument,
-	type DressSurface,
+	readHouseGeometryParts,
 	type HouseBuild,
+	type HouseDocument,
 	type HouseNeighborFace,
 	type StyleId,
 	styleIds
 } from '../house';
 import type { CityAssetHost } from './hosts';
+import { prepareHouseColumns, type HouseColumn } from './house-columns';
 
 const { height, width, complexity } = createBlockInputs();
 const params = defineParams({
@@ -38,19 +33,15 @@ export function upgradeHouseAssetId(assetId: string): string {
 	return legacyHouseIds.get(assetId) ?? assetId;
 }
 
-function readSitePose(ring: readonly Vec2[], space: CellSpace) {
-	const [[a, b] = [ring[0], ring[1]]] = readFrontageSegments(space);
-	const rotate = Math.atan2(b[1] - a[1], b[0] - a[0]);
-	const at = measurePolygon(ring).centroid ?? a;
-	const cos = Math.cos(rotate);
-	const sin = Math.sin(rotate);
-	const footprint = ring.map(([x, y]): Vec2 => {
-		const dx = x - at[0];
-		const dy = y - at[1];
-		return [dx * cos + dy * sin, dy * cos - dx * sin];
-	});
-	return { kind: 'polygon', at, rotate, footprint } as const;
-}
+type ParcelHouseOptions = Readonly<{
+	fillProfile?: boolean;
+	/** Applies addressed edits to the authored base before the house engine runs. */
+	edit?: (
+		document: HouseDocument,
+		space: CellSpace,
+		columns: ReadonlyMap<string, HouseColumn>
+	) => HouseDocument;
+}>;
 
 function createRegisteredHouse(
 	assetId: string,
@@ -59,7 +50,7 @@ function createRegisteredHouse(
 	overrides: Readonly<Record<string, number>>,
 	seed: number,
 	neighborFaces: readonly HouseNeighborFace[],
-	fillProfile = false
+	{ fillProfile = false, edit }: ParcelHouseOptions = {}
 ) {
 	const style = stylesByAssetId.get(upgradeHouseAssetId(assetId));
 	if (!style) throw new UnknownAssetError('No courtyard house style for ' + assetId);
@@ -67,19 +58,25 @@ function createRegisteredHouse(
 	const cap = readStoreyElevation(space, space.storeyCount) - space.baseZ;
 	const height = fillProfile ? cap : Math.min(inputs.height, cap);
 	const levelHeightM = space.storeyHeightM ?? cap / space.storeyCount;
-	const document = createHouseDocument({
-		seed,
-		settings: { ...inputs, height, style, site: readSitePose(ring, space) }
-	});
-	const scene = { version: 'scene/1', seed, highestHouseNumber: 1, houses: [document] } as const;
-	const context = createHouseBuildContext(scene, document.id, {
-		sizing: {
-			datumZ: space.baseZ,
-			levelHeightM,
-			...(fillProfile && { storeys: space.storeyCount, maxLevels: space.storeyCount })
-		}
-	});
-	return { document, build: buildHouse(document, { ...context, neighborFaces }) };
+	const plan = prepareHouseColumns(ring, space);
+	const base = plan.author(
+		createHouseDocument({ seed, settings: { ...inputs, height, style, site: plan.site } }),
+		fillProfile
+	);
+	const document = edit?.(base.document, space, base.columns) ?? base.document;
+	const context = createHousePolygonContext(
+		document,
+		{
+			sizing: {
+				datumZ: space.baseZ,
+				levelHeightM,
+				storeys: space.storeyCount,
+				maxLevels: space.storeyCount
+			}
+		},
+		neighborFaces
+	);
+	return { document, build: buildHouse(document, context) };
 }
 
 /** Resolves a registered courtyard house's fine cells and builds its house/1 document in world meters.
@@ -91,96 +88,34 @@ export function placeParcelHouseAsset(
 	params: Readonly<Record<string, number>>,
 	seed: number,
 	neighborFaces: readonly HouseNeighborFace[] = [],
-	options: Readonly<{ fillProfile?: boolean }> = {}
+	options: ParcelHouseOptions = {}
 ) {
 	const { parcel, portal } = site;
 	const prepared = readParcelSpace(site);
 	if (!prepared.space)
 		return { status: 'unbuildable', parcel, portal, reason: prepared.reason } as const;
 	const { space, ring, terrain, datumIndex } = prepared;
-	const result = createRegisteredHouse(
-		assetId,
-		ring,
-		space,
-		params,
-		seed,
-		neighborFaces,
-		options.fillProfile
-	);
+	const result = createRegisteredHouse(assetId, ring, space, params, seed, neighborFaces, options);
 	if (!result.build.geometry.bodies.length)
 		return { status: 'unbuildable', parcel, portal, reason: 'no-built-cells' } as const;
 	return { status: 'placed', parcel, portal, space, terrain, datumIndex, ...result } as const;
 }
 
-function polygonPart(id: string, slot: string, faces: readonly (readonly Vec3[])[]): Part[] {
-	const positions: number[] = [];
-	const indices: number[] = [];
-	for (const ring of faces) {
-		const last = ring.at(-1);
-		const points =
-			last && ring[0].every((value, axis) => value === last[axis]) ? ring.slice(0, -1) : ring;
-		if (points.length < 3) continue;
-		const start = positions.length / 3;
-		for (const point of points) positions.push(...point);
-		for (let i = 1; i < points.length - 1; i++) indices.push(start, start + i, start + i + 1);
-	}
-	return indices.length ? [{ id, slot, shape: { kind: 'mesh', positions, indices } }] : [];
-}
-
 /** Publishes a registered house's slot geometry as a detached placeable object. */
 export function createRegisteredHouseObject(
 	id: string,
-	{ geometry }: HouseBuild,
+	build: HouseBuild,
 	anchors: readonly Anchor[] = []
 ): PlaceableObject {
-	const { bodies, shells, spans, frameBars, structureBars, dress } = geometry;
-	const surfaces = (
-		layer: string,
-		entries: readonly Pick<DressSurface, 'id' | 'slot' | 'faces'>[]
-	) => entries.flatMap(({ id, slot, faces }) => polygonPart(`${layer}/${id}`, slot, faces));
-	const bars = (layer: string, entries: typeof frameBars) =>
-		entries.flatMap(({ id, from, to, role }) =>
-			polygonPart(
-				`${layer}/${id}`,
-				layer,
-				buildSquareBar(
-					from,
-					to,
-					memberSections[layer === 'structure' && role !== 'brace' ? 'heavy' : 'light'].widthM
-				)
-			)
-		);
-	const parts = [
-		...bodies.flatMap(({ id, slot, polygonalFaces }) =>
-			polygonPart(`bodies/${id}`, slot, polygonalFaces)
-		),
-		...surfaces('shells', shells),
-		...surfaces('spans', spans),
-		...bars('frame', frameBars),
-		...bars('structure', structureBars),
-		...surfaces('roofs', dress.roofs),
-		...surfaces('rims', dress.rims),
-		...surfaces('canopies', dress.canopies),
-		...surfaces('openings', dress.openings),
-		...surfaces('plantings', dress.plantings)
-	];
-	const extent = bounds(
-		parts.flatMap(({ shape }) => {
-			if (shape.kind !== 'mesh') return [];
-			const points: Vec3[] = [];
-			for (let i = 0; i < shape.positions.length; i += 3)
-				points.push([shape.positions[i], shape.positions[i + 1], shape.positions[i + 2]]);
-			return points;
-		})
-	);
-	const [width, depth] = extent ? size(extent) : [0, 0];
-	return PlaceableObject.create({
+	const parts = Array.from(readHouseGeometryParts(build), ({ id, slot, shape }) => ({
 		id,
-		parts,
-		slots: [...new Set(parts.map(({ slot }) => slot))],
-		footprint: { width, depth },
-		anchors
-	});
+		slot,
+		shape
+	}));
+	const slots = [...new Set(parts.map(({ slot }) => slot))];
+	const object = { id, parts, slots, footprint: { width: 0, depth: 0 }, anchors };
+	const [width, depth] = parts.length ? size(bounds(object)) : [0, 0];
+	return PlaceableObject.create({ ...object, footprint: { width, depth } });
 }
 
 function courtHouse(style: StyleId): AssetEntry<CityAssetHost> {

@@ -1,4 +1,3 @@
-import { readEditedHouseBuild } from './columns';
 import type { HouseNeighborFace } from '../house';
 import {
 	hasSamePlacementStructure,
@@ -43,13 +42,7 @@ export function createPlacementCache<T>(
 		return {
 			placement,
 			house,
-			walls:
-				house?.status === 'placed'
-					? readHouseNeighbors({
-							...house,
-							build: readEditedHouseBuild(house, placement.cellOverrides)
-						})
-					: []
+			walls: house?.status === 'placed' ? readHouseNeighbors(house) : []
 		};
 	}
 
