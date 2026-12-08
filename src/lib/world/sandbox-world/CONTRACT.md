@@ -43,14 +43,16 @@ This option matches the earlier ID for the current plan. The restored document u
 house recipe and keeps its placement edits and history.
 
 The registered house document builds through `world/house`. The sandbox reads occupied storeys
-against the parcel's `city-site` fine cells. A saved override authors mass and trim parts before
-the engine builds the house. Positive counts fit within the allowed storeys and zero clears
-the column. An unknown fine-cell ID fails validation before the stroke publishes.
+against the parcel's `city-site` fine cells. The courtyard typology applies a saved column count to the site's cell plan before statics
+and dress. Positive counts fit within the allowed storeys and zero clears the column. Unknown
+cells, empty houses and lost entrance or shared-court access fail before the stroke publishes.
 
 A finish carries a world-scoped house-part reference, a material family and an optional tone.
-The reference must name the placement's parcel. Legacy wall slices resolve to the current
-body wall of their surviving cell and storey. Legacy cell roofs resolve to the current roof
-surface. A missing part leaves its saved finish dormant.
+The reference names the placement's parcel and a canonical house surface. The restore upgrade
+maps legacy cell walls to `bodies/<id>/<slot>/datum/<n>` and cell roofs to their addressed roof
+surfaces. It writes the resulting references into the stock and full stroke history. Legacy
+finishes whose host or surface cannot be recovered are discarded. A missing canonical part
+leaves its saved finish dormant.
 A remove-and-place swap starts with the new record's finishes. Undo restores the previous record.
 
 The placement cache attaches to one document. Structural edits recompute the affected block's
@@ -61,8 +63,9 @@ The exchange example reopens a `sandbox/5` save and resolves a storey and a body
 
 ## House connections
 
-`placeHouseConnection` joins the active house's entrance to the ground lane node for its
-permanent frontage portal. The approach uses the registry walkway width. Its full horizontal
+`placeHouseConnection` joins the active house's published entrance anchor to the ground lane node for its
+permanent frontage portal. An oblique approach can turn after clearing the threshold.
+The approach uses the registry walkway width. Its full horizontal
 footprint must clear the ground-level bodies in the intersected parcels. A boundary touch is
 allowed. An intersection exceeding the square of the parcel plan's linear tolerance returns
 `landing-overlap` before the document changes.

@@ -16,16 +16,17 @@ storey window through `city-site`.
 `city-assets/5` registers `house/courtyard-{neutral,memphis,archigram,organic}`. Each entry builds
 a `house/1` document through `world/house` with the courtyard typology, its registered style
 and the supplied seed. `placeParcelHouseAsset` returns the document, built geometry and parcel
-cell space. `buildAsset` publishes that geometry as a placeable object with semantic slots.
+cell space. The document carries the fine-cell layout and storey boundaries. The house engine
+uses that layout for courtyard massing and fits the other typologies to the same site.
+`buildAsset` publishes the built geometry with semantic slots and the site's entrance and court anchors.
 The published `height`, `width` and `complexity` parameters keep their saved units and defaults.
 Stock with `fillProfile` uses the full storey window and unlimited frontage reach. Other
 placements round the brush height to a storey boundary and apply the style's occupancy rules.
 Prism IDs follow cell and convex-piece order, including unbuilt cells. Gates and raised wings
 start at the first upper storey and bear on edge piers that leave the ground passage open.
 
-`upgradeHouseAssetId` maps each older `house/court-<style>` ID to its matching entry. Registry
-lookups accept these aliases, while sandbox saves persist the canonical IDs. Changing the engine
-changes generated bodies and dress for the same legacy inputs; placement IDs and seeds survive.
+The registry accepts canonical IDs. The sandbox upgrades historical `house/court-<style>`
+IDs during restoration, preserving placement IDs and seeds.
 
 ## Static sculptures
 

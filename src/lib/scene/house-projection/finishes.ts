@@ -124,7 +124,7 @@ function paintBands(drawable: Drawable, finishes: readonly BandedFinish[], grain
 	return pieces;
 }
 
-/** Paints addressed parts, clipping legacy wall overrides to their original storey bands. */
+/** Paints addressed parts, clipping body-band overrides to their original storey bands. */
 export function paintHouseFinishes(
 	drawables: readonly Drawable[],
 	houseId: string,

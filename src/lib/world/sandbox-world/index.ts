@@ -22,7 +22,6 @@ import {
 	buildAsset,
 	listAssets,
 	createRegisteredHouseObject,
-	upgradeHouseAssetId,
 	readAsset,
 	validateAssetHost,
 	type CityAssetHost,
@@ -41,7 +40,8 @@ import {
 import type { SandboxHouseRecipe } from './recipe';
 import type { HouseNeighborFace } from '../house';
 import { readSandboxStorey, resolveSandboxHouse } from './house';
-import { readHousePart } from './finishes';
+import { isHouseSurfaceId, localPartId, readHousePart } from './finishes';
+import { upgradeAssetId, upgradeFinishes } from './upgrade';
 import { readSandboxIdentity } from './identity';
 import { readSandboxPlanSave } from './dispatch';
 import {
@@ -206,7 +206,7 @@ export function createSandboxWorld(
 	);
 	const createDocument = (stock?: readonly StockEdit[]) =>
 		createSandboxDocument(identity, prepare, {
-			stock: stock?.map((edit) => ({ ...edit, assetId: upgradeHouseAssetId(edit.assetId) })),
+			stock,
 			validate: validateOverrides
 		});
 
@@ -249,8 +249,6 @@ export function createSandboxWorld(
 
 	function prepare(assetId: string, host: HostAddress, params: Placement['params']) {
 		const definition = readAsset(assetId);
-		if (definition.id !== assetId)
-			throw new SandboxDataError('Expected the current asset ID: ' + definition.id);
 		const parameters = resolveParams(definition.params, params);
 		const parcelId = host.kind === 'graph-edge' ? readConnectionParcel(host.id) : undefined;
 		if (parcelId !== undefined) {
@@ -287,11 +285,21 @@ export function createSandboxWorld(
 		if (!cellOverrides && !finishOverrides) return;
 		if (readAsset(assetId).kind !== 'house')
 			throw new SandboxDataError('House overrides require a house asset');
+		for (const { ref } of finishOverrides ?? []) {
+			const id =
+				placement.host.kind === 'parcel' && localPartId('house/' + placement.host.id, ref.key);
+			if (!id || !isHouseSurfaceId(id))
+				throw new SandboxDataError('Expected a canonical house surface');
+		}
 		if (!checkCells || !cellOverrides) return;
 		try {
 			const result = resolveHouse(placement);
-			if (result?.status !== 'placed' && result?.reason !== 'no-built-cells')
+			if (result?.status !== 'placed')
 				throw new RangeError('Unbuildable parcel: ' + result?.reason);
+			if (!result.build.anchors.some(({ name }) => name === 'entrance'))
+				throw new RangeError('Unbuildable parcel: no-frontage-route');
+			if (!result.build.parcel?.sharedCourtAccessible)
+				throw new RangeError('Unbuildable parcel: no-court-route');
 		} catch (cause) {
 			if (!(cause instanceof RangeError)) throw cause;
 			throw new SandboxDataError('Invalid cell overrides: ' + cause.message, { cause });
@@ -407,7 +415,10 @@ export function createSandboxWorld(
 				.map(({ placement, parcelId, from, to, link, width }) => ({
 					placement,
 					parcelId,
-					object: createWalkwayObject({ id: link.id, points: [from.position, to.position] }, width)
+					object: createWalkwayObject(
+						{ id: link.id, points: [from.position, ...(link.via ?? []), to.position] },
+						width
+					)
 				}));
 		},
 		/** Reads the ground graph with the current document's clear house approaches. */
@@ -469,9 +480,9 @@ export function createSandboxWorld(
 			return {
 				...overrides,
 				kind: 'place',
-				assetId: upgradeHouseAssetId(assetId),
+				assetId,
 				host,
-				params: prepare(upgradeHouseAssetId(assetId), host, params)
+				params: prepare(assetId, host, params)
 			} as const;
 		},
 		/** Resolves a city house's occupancy before contextual object building. Graph-edge assets
@@ -505,7 +516,10 @@ export function createSandboxWorld(
 				['city-assets/2', 'city-assets/3', 'city-assets/4'],
 				validateOverrides,
 				allowUnprogrammedHouses ? unprogrammedWorldId : undefined,
-				upgradeHouseAssetId
+				{
+					assetId: upgradeAssetId,
+					finishes: (placement) => upgradeFinishes(placement, resolveAvailableHouse)
+				}
 			);
 		}
 	});

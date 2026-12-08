@@ -1,6 +1,11 @@
 import { isFiniteVector, isSimpleRingCounterclockwise, type Vec2 } from '../../core/geometry';
 import { defaultStoreyHeightM } from '../../domain/cell-space';
-import { createArchitectureSite, readBlockSite, type SiteEdge } from '../architecture-site';
+import {
+	createArchitectureSite,
+	readBlockSite,
+	type SiteEdge,
+	type ArchitectureSizing
+} from '../architecture-site';
 import type {
 	HouseBuildContext,
 	HouseBuildContextOptions,
@@ -50,6 +55,21 @@ function readWorldFootprint({ site, inputs }: HouseDocument): readonly Vec2[] {
 	]);
 }
 
+function readPolygonSizing(house: HouseDocument, fallback: ArchitectureSizing): ArchitectureSizing {
+	const layout = house.site.kind === 'polygon' ? house.site.parcelLayout : undefined;
+	if (!layout) return fallback;
+	const levels = layout.storeyHeightsM.length;
+	const cap = layout.storeyElevationsM[levels] - layout.storeyElevationsM[0];
+	const first = layout.storeyHeightsM[0];
+	return {
+		...fallback,
+		datumZ: layout.storeyElevationsM[0],
+		levelHeightM: layout.storeyHeightsM.every((height) => height === first) ? first : cap / levels,
+		storeys: levels,
+		maxLevels: levels
+	};
+}
+
 function readParcelSite(house: HouseDocument, block: HouseBuildContextOptions['block']) {
 	if (!block || house.site.kind !== 'parcel')
 		throw new RangeError(`House ${house.id} needs a shared block for its parcel site`);
@@ -90,11 +110,13 @@ export function createHouseBuildContext(
 			: checkedScene.houses.flatMap((neighbor): HouseNeighborFace[] =>
 					neighbor.id === checkedHouseId
 						? []
-						: readNeighborEdges(neighbor, block, sizing.datumZ).map((edge) => ({
-								...edge,
-								house: neighbor.id,
-								topZ: edge.baseZ + neighbor.inputs.height
-							}))
+						: readNeighborEdges(neighbor, block, readPolygonSizing(neighbor, sizing).datumZ).map(
+								(edge) => ({
+									...edge,
+									house: neighbor.id,
+									topZ: edge.baseZ + neighbor.inputs.height
+								})
+							)
 				);
 	if (house.site.kind === 'parcel') {
 		if (!block)
@@ -122,11 +144,12 @@ export function createHousePolygonContext(
 		block,
 		lattice = 'box',
 		engineRevision = defaultEngineRevision,
-		sizing = defaultSizing
+		sizing: fallback = defaultSizing
 	}: HouseBuildContextOptions = {},
 	neighborFaces: readonly HouseNeighborFace[] = []
 ): HouseBuildContext {
 	const house = validateHouse(document);
+	const sizing = readPolygonSizing(house, fallback);
 	const site = createArchitectureSite(
 		{
 			kind: 'polygon',

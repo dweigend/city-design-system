@@ -29,14 +29,21 @@ function walls(
 	base: number,
 	top: number,
 	openings: readonly PortOpening[],
+	party: readonly Readonly<{ leftM: number; rightM: number }>[],
 	id: string
 ): Part[] {
 	const { frame, length } = face(cell, side, base);
-	const cuts = openings.map(({ origin, leftM, rightM, bottomM, topM }): WallRect => {
+	const cuts: WallRect[] = party.map(({ leftM, rightM }) => [leftM, rightM, 0, top - base]);
+	for (const { origin, leftM, rightM, bottomM, topM } of openings) {
 		const offset =
 			(origin[0] - frame.origin[0]) * frame.u[0] + (origin[1] - frame.origin[1]) * frame.u[1];
-		return [offset + leftM, offset + rightM, origin[2] + bottomM - base, origin[2] + topM - base];
-	});
+		cuts.push([
+			offset + leftM,
+			offset + rightM,
+			origin[2] + bottomM - base,
+			origin[2] + topM - base
+		]);
+	}
 	const rects = cuts.reduce<WallRect[]>(
 		(rects, hole) => rects.flatMap((rect) => subtract(rect, hole)),
 		[[-length / 2, length / 2, /* Exact arithmetic: the wall starts at its base. */ 0, top - base]]
@@ -95,7 +102,7 @@ function houseParts(
 	cuts: PortOpening[]
 ): Part[] {
 	const { space, groundZ } = stock.building;
-	const { cells, bands } = stock.occupied;
+	const { cells, bands, partyWalls } = stock.occupied;
 	const parts: Part[] = [];
 	const ports = spans
 		.flatMap(({ ports }) => ports)
@@ -157,6 +164,11 @@ function houseParts(
 						base,
 						top,
 						openings.filter((cut) => cut.side === side),
+						partyWalls
+							.get(cell.id)
+							?.[side].filter(
+								({ fromStorey, toStorey }) => fromStorey <= band && band < toStorey
+							) ?? [],
 						id
 					)
 				);

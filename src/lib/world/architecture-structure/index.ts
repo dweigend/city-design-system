@@ -176,3 +176,10 @@ export type { PhysicalBearing } from './systems';
 export { foundationDepthM } from '../../../config/architecture-structure';
 /** Nominal downward load in kN per cubic meter of built material. */
 export const nominalMaterialLoadKNM3 = defaults.freeBodyLoadKNM3;
+
+export {
+	/** Integrates occupied body volumes over city bay elevations to give coarse column loads in kN. */
+	readHouseBandLoads,
+	/** Distributes the band loads in kN to the top joints of each included lattice bay. */
+	readHouseOccupancyLoads
+} from './occupancy-loads';

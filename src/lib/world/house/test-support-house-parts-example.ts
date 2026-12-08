@@ -1,5 +1,4 @@
-import { encodeKey } from '../../core/ref';
-import { readBasinDimensions, type ModulePassport } from '../../domain/module-body';
+import { readBasinDimensions } from '../../domain/module-body';
 import type {
 	BodyId,
 	CutOptions,
@@ -11,6 +10,7 @@ import type {
 	ShellOptions,
 	SpanOptions
 } from './contract';
+import { createRoofBasinStudyPassport, storageId } from './roof-basin-study';
 
 export type StudyFixture = Readonly<{
 	settings: HouseSettings;
@@ -73,43 +73,6 @@ export function suspendedGantry(host: BodyId, headWidth: number, reachM: number)
 
 export function study(settings: HouseSettings, ...parts: PartSpec[]): StudyFixture {
 	return { settings, parts };
-}
-
-const storageId = 'roof-retention';
-
-/** Returns the authored th-23 roof basin passport, including both water ports. */
-export function createRoofBasinStudyPassport(): ModulePassport {
-	const flow = { value: 3, unit: 'm³/h' } as const;
-	return {
-		infrastructure: {
-			ports: [
-				{
-					id: 'runoff',
-					socket: encodeKey(['side', '3']),
-					service: 'water',
-					direction: 'in',
-					capacity: flow
-				},
-				{
-					id: 'drain',
-					socket: encodeKey(['side', '1']),
-					service: 'water',
-					direction: 'out',
-					capacity: flow
-				}
-			],
-			storage: [
-				{
-					id: storageId,
-					kind: 'basin',
-					capacity: 9,
-					unit: 'm³',
-					ports: ['runoff', 'drain'],
-					depthM: 0.6
-				}
-			]
-		}
-	};
 }
 
 /** Adapts the roof-retention passport from the tectonic study to a house sink. */

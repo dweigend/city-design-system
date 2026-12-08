@@ -18,7 +18,7 @@ import {
 	type FineCell
 } from '../../domain/cell-space';
 import { houseDressStyles, readHouseScale } from '../../domain/house-dress';
-import type { HouseDocument, StyleId } from '../house';
+import type { HouseDocument, StyleId } from './contract';
 
 const { height, width, complexity } = createBlockInputs();
 export const parcelHouseParams = defineParams({
@@ -224,7 +224,7 @@ export function planHouseOccupancy(
 		return { fromStorey: openGround ? firstUpperStorey : groundStorey, toStorey };
 	});
 
-	if (!space.houseRules?.requireConnectedEntrance) return runs;
+	if (!space.houseRules?.requireConnectedEntrance) return { runs, paths, court };
 	const built = space.cells.filter((_, index) => runs[index].toStorey > groundStorey);
 	const reachable = readCellHops(
 		space,
@@ -235,5 +235,9 @@ export function planHouseOccupancy(
 		entry === undefined
 			? space.cells.some((cell) => hasFrontage(cell) && reachable.has(cell.id))
 			: reachable.has(entry);
-	return connected ? runs : runs.map(() => ({ fromStorey: groundStorey, toStorey: groundStorey }));
+	return {
+		runs: connected ? runs : runs.map(() => ({ fromStorey: groundStorey, toStorey: groundStorey })),
+		paths,
+		court
+	};
 }

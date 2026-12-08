@@ -3,12 +3,14 @@ import { readVertexMean, type Vec2 } from '../../core/geometry';
 import type { FineCell } from '../../domain/cell-space';
 import type { PlacedParcelHouse } from '../city-growth';
 import { face } from './face';
+import { readPartyWalls, type WallContact } from './party-walls';
 
 type BodyBands = Readonly<{ fromStorey: number; toStorey: number }>;
 
 export type OccupiedSpace = Readonly<{
 	cells: readonly FineCell[];
 	bands: ReadonlyMap<string, BodyBands>;
+	partyWalls: ReadonlyMap<string, readonly (readonly WallContact[])[]>;
 	entrances: readonly Readonly<{ cell: FineCell; index: number }>[];
 }>;
 
@@ -16,7 +18,7 @@ export type OccupiedSpace = Readonly<{
  * belongs to that body's real wall, so a connected opening never targets a parcel grid line. */
 export function readOccupiedSpace({ build, space, portal }: PlacedParcelHouse): OccupiedSpace {
 	const bands = new Map<string, BodyBands>();
-	const cells: FineCell[] = [];
+	const bodies: FineCell[] = [];
 	const { storeyElevationsM } = space;
 	for (const { id, footprintM, bounds } of build.geometry.bodies) {
 		const fromStorey = storeyElevationsM.findIndex((z) => z >= bounds.min[2] - defaults.toleranceM);
@@ -25,7 +27,7 @@ export function readOccupiedSpace({ build, space, portal }: PlacedParcelHouse): 
 		);
 		if (fromStorey < 0 || toStorey <= fromStorey) continue;
 		bands.set(id, { fromStorey, toStorey });
-		cells.push({
+		bodies.push({
 			id,
 			parent: space.id,
 			corner: id,
@@ -36,6 +38,15 @@ export function readOccupiedSpace({ build, space, portal }: PlacedParcelHouse): 
 		});
 	}
 
+	const partyWalls = readPartyWalls(bodies, bands);
+	const cells = bodies.map((cell) => ({
+		...cell,
+		sides: cell.sides.map((side, index) => ({
+			...side,
+			neighbour: partyWalls.get(cell.id)?.[index][0]?.neighbour ?? null
+		}))
+	}));
+
 	const [x, y]: Vec2 = readVertexMean(portal.points);
 	const [[a, b], [c, d]] = portal.points;
 	const span = Math.hypot(c - a, d - b);
@@ -43,6 +54,7 @@ export function readOccupiedSpace({ build, space, portal }: PlacedParcelHouse): 
 	const entrances = cells.flatMap((cell) => {
 		if (bands.get(cell.id)?.fromStorey !== 0) return [];
 		return cell.sides.flatMap((_, index) => {
+			if (partyWalls.get(cell.id)?.[index].some(({ fromStorey }) => fromStorey === 0)) return [];
 			const { frame, length } = face(cell, index, space.baseZ);
 			const [east, north] = frame.origin;
 			const [nx, ny] = frame.normal;
@@ -59,5 +71,5 @@ export function readOccupiedSpace({ build, space, portal }: PlacedParcelHouse): 
 		});
 	});
 	entrances.sort((a, b) => b.alignment - a.alignment || a.distance - b.distance);
-	return { cells, bands, entrances };
+	return { cells, bands, partyWalls, entrances };
 }

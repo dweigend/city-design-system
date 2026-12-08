@@ -13,7 +13,14 @@ import {
 	type TypologyId
 } from './contract';
 import { readChoice, readCount, readList, readRecord, readSeed } from './document-fields';
-import { applyHouseSettings, readInputs, readSite, readSlots } from './house-settings';
+import {
+	applyHouseSettings,
+	isPrismPart,
+	readInputs,
+	readSite,
+	readSlots,
+	reserveSitePrisms
+} from './house-settings';
 import { partTypes, readHouseIdentity } from './ids';
 import { readPart } from './parts';
 import { readHouseSeed } from './streams';
@@ -103,23 +110,31 @@ export function validateHouse(data: unknown): HouseDocument {
 	if (house.version !== 'house/1') throw new TypeError('Expected house/1');
 	const { id } = readHouseIdentity(house.id);
 	const addedPartCountsByType = readPartCounts(house.addedPartCountsByType);
-	return {
+	const typology = readChoice(house.typology, typologyIds, 'typology');
+	let site = readSite(house.site);
+	let parts = readHouseParts(house.parts, addedPartCountsByType);
+	if (house.base !== undefined) {
+		readChoice(house.base, ['authored'] as const, 'legacy house base');
+		const prisms = parts.filter(isPrismPart);
+		if (site.kind !== 'polygon' || !prisms.length || site.recorded || site.parcelLayout)
+			throw new RangeError('Legacy site massing needs recorded polygon prisms');
+		site = { ...site, recorded: { typology, prisms } };
+		parts = parts.filter((part) => !isPrismPart(part));
+	}
+	return reserveSitePrisms({
 		version: house.version,
 		id,
 		seed: readSeed(house.seed),
 		variation: readCount(house.variation, 'variation'),
-		site: readSite(house.site),
-		typology: readChoice(house.typology, typologyIds, 'typology'),
-		...(house.base !== undefined && {
-			base: readChoice(house.base, ['authored'] as const, 'house base')
-		}),
+		site,
+		typology,
 		style: readChoice(house.style, styleIds, 'style'),
 		structure: readChoice(house.structure, houseStructures, 'structure'),
 		inputs: readInputs(house.inputs),
 		slots: readSlots(house.slots),
 		addedPartCountsByType,
-		parts: readHouseParts(house.parts, addedPartCountsByType)
-	};
+		parts
+	});
 }
 
 /** Checks decoded scene data and detaches the scene and its houses in insertion order. Invalid

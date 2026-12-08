@@ -169,6 +169,9 @@ Use `readStock(document, host)` to look up the dated record behind an active bas
 and `build(document, placement)` to project its exact geometry. Edited placements use the
 sandbox's ordinary asset builders. `serialize(document)` saves both the editable document
 and baseline. `restore(json)` validates the baseline, then restores the editable document
-through the sandbox world. Use the same 2030 run or regenerate it from the same recipe,
+through the sandbox world. Earlier city-assets/4 archives validate their dated holdings, parts and
+geometry against the carrier, then keep the recorded routes, surfaces and dates. The upgraded
+archive persists canonical sandbox placements and records the source revision of the dated geometry.
+Use the same 2030 run or regenerate it from the same recipe,
 site and seed. Custom terrain needs a stable revision and the same sampler for the
 editable sandbox (GROW-4).

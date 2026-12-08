@@ -17,8 +17,7 @@ import type {
 	HouseDocument,
 	PartReading,
 	PartSpec,
-	PartStatus,
-	TypologyPart
+	PartStatus
 } from './contract';
 import {
 	isBodyPart,
@@ -178,7 +177,7 @@ function readBodyPart(entry: OrderedPart, phase: BodyPhase): PartReading {
 export function runBodyPhase(
 	document: HouseDocument,
 	context: HouseBuildContext,
-	typologyParts: readonly TypologyPart[],
+	typologyParts: readonly PipelinePart[],
 	site = readBodySite(document, context)
 ) {
 	const state = createBodyState();

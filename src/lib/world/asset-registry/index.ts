@@ -8,7 +8,7 @@ import {
 } from '../../core/asset-registry';
 import type { Bounds3 } from '../../core/geometry';
 import { groveAsset } from './grove';
-import { courtHouses, upgradeHouseAssetId } from './houses';
+import { courtHouses } from './houses';
 import { accessAssets } from './access';
 import { structuralAssets } from './structures';
 import { plugInAsset, readPlugInBounds } from './plug-in';
@@ -43,8 +43,6 @@ export type { SpecimenMaterials } from '../ground-assets';
 export {
 	/** Builds a registered courtyard house on a resolved city parcel. */
 	placeParcelHouseAsset,
-	/** Maps legacy house asset IDs to their canonical registered typology and style. */
-	upgradeHouseAssetId,
 	/** Publishes a registered house build as slot geometry in world meters. */
 	createRegisteredHouseObject
 } from './houses';
@@ -105,10 +103,9 @@ export function listAssets(
 	return entries.filter(({ id }) => id !== plugInAsset.id && id !== portholeAsset.id);
 }
 /** Reads one city asset definition by ID. */
-export const readAsset = (id: string) => registry.readAsset(upgradeHouseAssetId(id));
+export const readAsset = registry.readAsset;
 /** Builds one city asset in world meters from a resolved host, overrides and seed. */
-export const buildAsset: typeof registry.buildAsset = (id, host, overrides, seed) =>
-	registry.buildAsset(upgradeHouseAssetId(id), host, overrides, seed);
+export const buildAsset = registry.buildAsset;
 
 /** Builds a city asset with its explicit material roles and any docking collision bounds. */
 export function buildAssetResult(
@@ -117,11 +114,10 @@ export function buildAssetResult(
 	overrides: Parameters<typeof registry.buildAssetResult>[2],
 	seed: number
 ): AssetBuild<SpecimenMaterials> & Readonly<{ bounds?: Bounds3 }> {
-	const product = registry.buildAssetResult(upgradeHouseAssetId(id), host, overrides, seed);
+	const product = registry.buildAssetResult(id, host, overrides, seed);
 	const bounds = readPlugInBounds(product.object);
 	return bounds ? Object.freeze({ ...product, bounds }) : product;
 }
 
 /** Checks whether the resolved host fits the asset before recording a placement. */
-export const validateAssetHost: typeof registry.validateHost = (id, host) =>
-	registry.validateHost(upgradeHouseAssetId(id), host);
+export const validateAssetHost = registry.validateHost;

@@ -8,6 +8,8 @@ import type { ArchitectureSite, ArchitectureSizing, SiteEdge } from '../architec
 import type { BodyFace, ModuleInfrastructurePort, WaterStorage } from '../../domain/module-body';
 import type { DressField } from '../../domain/house-dress';
 import { frameBarTypes, type FrameBar, type StructuralChecks } from '../architecture-structure';
+import type { Anchor } from '../../core/object';
+import type { ParcelHouseLayout } from './parcel-layout';
 import type { Random } from '../../core/random';
 
 /** The seven part kinds in application order (phase, then kind), each with its phase and its types. */
@@ -274,6 +276,13 @@ export type HouseSite = Readonly<
 			at?: Vec2;
 			rotate?: number;
 			footprint?: readonly Vec2[];
+			/** Repeatable fine-cell source for this site's courtyard typology. */
+			parcelLayout?: ParcelHouseLayout;
+			/** Geometry already recorded at this site, bound to its original typology. */
+			recorded?: Readonly<{
+				typology: TypologyId;
+				prisms: readonly Extract<Part, { id: `prism-${number}` }>[];
+			}>;
 			align?: HouseAlignment;
 	  }
 >;
@@ -297,8 +306,6 @@ export type HouseDocument = Readonly<{
 	variation: number;
 	site: HouseSite;
 	typology: TypologyId;
-	/** An authored base uses the stored mass parts as its complete massing. */
-	base?: 'authored';
 	style: StyleId;
 	structure: HouseStructure;
 	inputs: HouseInputs;
@@ -312,7 +319,6 @@ export type HouseSettings = Partial<
 	Readonly<
 		{
 			typology: TypologyId;
-			base: 'authored';
 			style: StyleId;
 			structure: HouseStructure;
 			site: HouseSite;
@@ -475,7 +481,15 @@ export type HouseResult = Readonly<{
 }>;
 
 /** A built house: its read shape plus the geometry projectHouse draws. */
-export type HouseBuild = HouseResult & Readonly<{ geometry: HouseGeometry }>;
+export type HouseBuild = HouseResult &
+	Readonly<{
+		geometry: HouseGeometry;
+		anchors: readonly Anchor[];
+		parcel?: Readonly<{
+			columns: readonly Readonly<{ id: string; bodies: readonly BodyId[]; fromStorey: number }>[];
+			sharedCourtAccessible: boolean;
+		}>;
+	}>;
 
 /** Source for the parcel sites of the scene and settings for its free polygons. */
 export type HouseBuildContextOptions = Readonly<{

@@ -5,7 +5,6 @@ import { placeParcelHouseAsset } from '../asset-registry';
 import { readParcelHouseFeatures, type ParcelSpaceSite } from '../city-site';
 import type { BodyId, HouseNeighborFace } from '../house';
 import type { SandboxHouseRecipe } from './recipe';
-import { editHouseColumns } from './columns';
 
 type ParcelHouse = Extract<ReturnType<typeof placeParcelHouseAsset>, { status: 'placed' }>;
 
@@ -32,34 +31,21 @@ export function resolveSandboxHouse(
 	recipe: SandboxHouseRecipe,
 	neighbors?: readonly HouseNeighborFace[]
 ): SandboxHouseResult {
-	const bodiesByCell = new Map<string, readonly BodyId[]>();
-	const startsByCell = new Map<string, number>();
-	const edit = placement.cellOverrides && editHouseColumns(placement.cellOverrides);
 	const result = placeParcelHouseAsset(
 		placement.assetId,
 		site,
 		placement.params,
 		placement.seed,
 		neighbors,
-		{
-			edit(document, space, columns) {
-				for (const [id, { prisms, fromStorey }] of columns) {
-					startsByCell.set(id, fromStorey);
-					bodiesByCell.set(
-						id,
-						prisms.map(({ id }) => id)
-					);
-				}
-				return edit?.(document, space, columns) ?? document;
-			}
-		}
+		{ columnHeights: placement.cellOverrides }
 	);
 	if (result.status !== 'placed') return result;
 	const { space, build, datumIndex, parcel, portal } = result;
 	const bodies = new Map(build.geometry.bodies.map((body) => [body.id, body]));
-	const cells = [...bodiesByCell].flatMap(([id, bodyIds]): OccupiedCell[] => {
+	const columns = build.parcel?.columns ?? [];
+	const bodiesByCell = new Map(columns.map(({ id, bodies }) => [id, bodies]));
+	const cells = columns.flatMap(({ id, bodies: bodyIds, fromStorey }): OccupiedCell[] => {
 		const storeys = Math.max(0, ...bodyIds.map((id) => bodies.get(id)?.stories ?? 0));
-		const fromStorey = startsByCell.get(id) ?? 0;
 		return storeys > 0 ? [{ id, fromStorey, toStorey: fromStorey + storeys }] : [];
 	});
 	const program = recipe.storeyProgram?.(parcel.id, datumIndex);

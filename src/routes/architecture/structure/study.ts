@@ -29,7 +29,10 @@ import {
 	readStructureQuarter
 } from '../../../lib/world/city-structure';
 import type { HouseStructure } from '../../../lib/world/house';
-import { readHouseBandLoads, readHouseOccupancyLoads } from './occupancy-loads';
+import {
+	readHouseBandLoads,
+	readHouseOccupancyLoads
+} from '../../../lib/world/architecture-structure';
 
 export function buildStructureStudy(
 	columns: readonly StructuralColumn[],

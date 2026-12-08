@@ -64,6 +64,12 @@ test('two sandbox/4 wall finishes paint distinct levels of one cell after sandbo
 	oldSave.stock[0].finishOverrides = finishes;
 
 	const upgraded = world.restore(JSON.stringify(oldSave)).serialize();
+	const saved = JSON.parse(upgraded);
+	expect(saved).toMatchObject({
+		format: 'sandbox/5',
+		world: { registryRevision: 'city-assets/5' },
+		stock: [{ assetId: edit.assetId }]
+	});
 	const reloaded = world.restore(upgraded);
 	const placement = required(reloaded.readPlacement(host), 'restored house');
 	const rebuilt = world.resolveHouse(placement);
@@ -72,7 +78,13 @@ test('two sandbox/4 wall finishes paint distinct levels of one cell after sandbo
 	const projection = createSandboxProjection(site, layout, world.holdings);
 	const detail = { level: 'near', budget: 0, tone: 'white' } as const;
 	const drawing = projection.projectParcelHouse(rebuilt, placement, detail);
-	for (const [storey, finish] of finishes.entries()) {
+	const canonicalFinishes = required(placement.finishOverrides, 'canonical wall finishes');
+	expect(saved.stock[0].finishOverrides).toEqual(canonicalFinishes);
+	expect(canonicalFinishes).toHaveLength(2);
+	for (const [storey, finish] of canonicalFinishes.entries()) {
+		const partId = JSON.parse(finish.ref.key)[1];
+		expect(partId).toMatch(new RegExp(`^bodies/prism-\\d+/wall/datum/${3 + storey}$`));
+		expect(finish).toMatchObject({ family: finishes[storey].family, tone: finishes[storey].tone });
 		const target = world.resolveReference(finish.ref, reloaded);
 		if (target.status !== 'resolved' || !('partId' in target.value))
 			throw new Error('Expected the migrated wall reference');

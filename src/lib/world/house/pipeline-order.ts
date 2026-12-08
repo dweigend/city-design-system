@@ -40,10 +40,12 @@ function userEntry(source: Part): OrderedPart {
 	return { source, key: source.id };
 }
 
-export function orderParts(document: HouseDocument, typologyParts: readonly TypologyPart[]) {
+export function orderParts(document: HouseDocument, typologyParts: readonly PipelinePart[]) {
 	const counts = new Map<Role, number>();
 	const entries = [
-		...typologyParts.map((part, index) => typologyEntry(part, index, counts)),
+		...typologyParts.map((part, index) =>
+			'id' in part ? userEntry(part) : typologyEntry(part, index, counts)
+		),
 		...document.parts.map(userEntry)
 	];
 	// Stable sort preserves emission and insertion order, with the typology emitted first.

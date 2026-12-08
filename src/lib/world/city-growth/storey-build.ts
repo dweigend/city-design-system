@@ -35,20 +35,15 @@ export function buildDatedStoreys(storeys: readonly DatedStorey[], style: StyleI
 			heightM: shape.top - shape.base
 		}
 	}));
-	const document: HouseDocument = {
-		...createHouseDocument({
-			seed,
-			settings: {
-				site: { kind: 'polygon', at, footprint },
-				typology: 'row',
-				base: 'authored',
-				style,
-				height
-			}
-		}),
-		parts,
-		addedPartCountsByType: { prism: parts.length }
-	};
+	const document = createHouseDocument({
+		seed,
+		settings: {
+			site: { kind: 'polygon', at, footprint, recorded: { typology: 'row', prisms: parts } },
+			typology: 'row',
+			style,
+			height
+		}
+	});
 	const build = buildHouse(
 		document,
 		createHousePolygonContext(document, {

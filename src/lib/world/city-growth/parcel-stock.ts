@@ -30,7 +30,7 @@ export function placeParcelStock(
 	style: StyleId,
 	params: Readonly<Record<string, number>>,
 	seed: number,
-	fillProfile = false,
+	fillProfile?: boolean,
 	structure: HouseStructure = 'stack'
 ): ParcelHouseResult {
 	const result = placeParcelHouseAsset(

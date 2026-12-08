@@ -159,6 +159,16 @@ export {
 } from './contract';
 
 export {
+	/** Captures the parcel pose and detached fine-cell layout for a courtyard document. */
+	createParcelHouseSite,
+	/** Traces the single external outline of a fine-cell space in world meters. */
+	readCellSpaceRing
+} from './parcel-columns';
+
+/** Resolved neutral input schema shared by the parcel builder and its registered assets. */
+export { parcelHouseParams } from './parcel-occupancy';
+
+export {
 	/** Reads the addressed site and neighbor faces for one house document in a scene. */
 	createHouseBuildContext,
 	/** Reads a single-house polygon site context with optional neighbor faces. */
@@ -198,7 +208,7 @@ export {
 } from './build-house';
 
 /** Returns the water passport used by the th-23 roof basin fixture. */
-export { createRoofBasinStudyPassport } from './test-support-house-parts-example';
+export { createRoofBasinStudyPassport } from './roof-basin-study';
 
 export {
 	/** Iterates the world-meter geometry, slots and stable IDs of a house build. */

@@ -1,17 +1,14 @@
 import { areaPaths, FillRule, intersect } from 'clipper2-ts';
-import { measurePolygon, type Vec2 } from '../../../lib/core/geometry';
-import { required } from '../../../lib/core/invariant';
-import {
-	readLevelIndex,
-	type CityLattice,
-	type StructuralColumn
-} from '../../../lib/domain/city-volume';
-import type { JointLoad } from '../../../lib/domain/structure';
-import type { PlacedParcelHouse } from '../../../lib/world/city-growth';
+import { measurePolygon, type Bounds3, type Vec2 } from '../../core/geometry';
+import { required } from '../../core/invariant';
+import { readLevelIndex, type CityLattice, type StructuralColumn } from '../../domain/city-volume';
+import type { JointLoad } from '../../domain/structure';
 
 export type HouseLoadBlock = Readonly<{
 	columns: readonly StructuralColumn[];
-	houses: readonly PlacedParcelHouse[];
+	houses: readonly {
+		build: { geometry: { bodies: readonly { footprintM: readonly Vec2[]; bounds: Bounds3 }[] } };
+	}[];
 }>;
 
 type LoadOptions = Readonly<{ weightKNM3: number; linearToleranceM: number }>;

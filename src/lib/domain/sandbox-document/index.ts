@@ -64,6 +64,8 @@ type ResolveParams = (
 	params: Placement['params']
 ) => Placement['params'];
 type ValidatePlacement = (placement: SandboxPlacement, checkCells: boolean) => void;
+type UpgradeFinishes = (placement: SandboxPlacement) => readonly FinishOverride[];
+type SaveUpgrade = Readonly<{ assetId?: (id: string) => string; finishes?: UpgradeFinishes }>;
 const format = 'sandbox/5';
 const stockFormat = 'sandbox/4';
 const firstScopedFormat = 'sandbox/3';
@@ -109,7 +111,8 @@ function createDocument(
 		stock = [],
 		validate
 	}: Readonly<{ stock?: readonly StockEdit[]; validate?: ValidatePlacement }>,
-	replaying?: () => boolean
+	replaying?: () => boolean,
+	upgradeFinishes?: UpgradeFinishes
 ) {
 	const world = worldIdentity(identity);
 	const placements = new Map<string, SandboxPlacement>();
@@ -186,6 +189,14 @@ function createDocument(
 		);
 	}
 
+	function upgradeOverrides<T extends StockEdit | Extract<SandboxEdit, { kind: 'replace' }>>(
+		operation: T,
+		after: SandboxPlacement
+	): T {
+		if (!replaying?.() || !upgradeFinishes || !operation.finishOverrides?.length) return operation;
+		return edit({ ...operation, finishOverrides: upgradeFinishes(after) }) as T;
+	}
+
 	function stage(input: readonly SandboxEdit[]) {
 		const edits: SandboxEdit[] = [];
 		const staged = new Map<string, SandboxPlacement | undefined>();
@@ -198,13 +209,16 @@ function createDocument(
 					operation.host,
 					operation.params
 				);
-				const after = placement(world, { ...operation, params });
+				let after = placement(world, { ...operation, params });
+				const resolved = upgradeOverrides({ ...operation, params, seed: after.seed }, after);
+				if (resolved.finishOverrides !== operation.finishOverrides)
+					after = placement(world, resolved);
 				const prior = current(after.id);
 				if (prior && prior !== baseline.get(after.id))
 					throw new OccupiedHostError('Host already occupied: ' + after.id);
 				if (orphan) orphans.add(after);
 				else validate?.(after, true);
-				edits.push(Object.freeze({ ...operation, params, seed: after.seed }));
+				edits.push(Object.freeze(resolved));
 				staged.set(after.id, after);
 				continue;
 			}
@@ -217,8 +231,9 @@ function createDocument(
 				continue;
 			}
 			const { params, orphan } = preparePlacement(before.assetId, before.host, operation.params);
-			const resolved = Object.freeze({ ...operation, params });
-			const after = replace(before, resolved);
+			let after = replace(before, { ...operation, params });
+			const resolved = upgradeOverrides(Object.freeze({ ...operation, params }), after);
+			if (resolved.finishOverrides !== operation.finishOverrides) after = replace(before, resolved);
 			if (orphan) orphans.add(after);
 			else validate?.(after, !hasSamePlacementStructure(before, after));
 			edits.push(resolved);
@@ -420,9 +435,7 @@ export function readSandboxSave(json: string) {
 }
 
 type Save = ReturnType<typeof readSandboxSave>;
-type UpgradeAsset = (assetId: string) => string;
-
-function upgradeSave(save: Save, world: WorldIdentity, upgradeAsset: UpgradeAsset | undefined) {
+function upgradeSave(save: Save, world: WorldIdentity, upgradeAsset: SaveUpgrade['assetId']) {
 	// Version 3 had scoped hosts and a cursor, but no baseline or overrides.
 	const readsOverrides = save.version !== firstScopedFormat;
 	const readEdit = (input: unknown) => {
@@ -441,7 +454,7 @@ function upgradeSave(save: Save, world: WorldIdentity, upgradeAsset: UpgradeAsse
 
 /** Restores a versioned document by replaying the full history and returning to the saved cursor.
  * Compatible legacy saves first upgrade stock and every stroke together. The caller supplies
- * compatible registry revisions, an optional old world ID and an optional asset ID conversion.
+ * compatible registry revisions, an optional old world ID and optional asset ID and finish conversions.
  * Unavailable hosts stay in history as orphans. */
 export function restoreSandboxDocument(
 	json: string,
@@ -450,7 +463,7 @@ export function restoreSandboxDocument(
 	compatibleRegistryRevisions: readonly string[] = [],
 	validate?: ValidatePlacement,
 	compatibleWorldId?: string,
-	upgradeAsset?: UpgradeAsset
+	upgrade?: SaveUpgrade
 ) {
 	const decoded = readSandboxSave(json);
 	const { world: saved } = decoded;
@@ -467,7 +480,7 @@ export function restoreSandboxDocument(
 	)
 		throw new SandboxDataError('This document uses a different asset registry revision');
 	const { world, stock, strokes, position } = legacy
-		? upgradeSave(decoded, identity, upgradeAsset)
+		? upgradeSave(decoded, identity, upgrade?.assetId)
 		: decoded;
 	const readEdit = (operation: unknown) => replayEdit(operation, world, true, identity.id);
 	let replaying = true;
@@ -480,13 +493,22 @@ export function restoreSandboxDocument(
 		identity,
 		resolveParams,
 		{ stock: stockEdits, validate },
-		() => replaying
+		() => replaying,
+		legacy ? upgrade?.finishes : undefined
 	);
-	for (const input of strokes) {
-		if (!document.apply(input.map(readEdit)).length)
+	let restoredPosition = 0;
+	for (const [index, input] of strokes.entries()) {
+		const edits = input.map(readEdit);
+		if (document.apply(edits).length) {
+			if (index < position) restoredPosition++;
+		} else if (
+			!legacy ||
+			!edits.some((operation) => operation.kind === 'replace' && operation.finishOverrides?.length)
+		) {
 			throw new SandboxDataError('Expected a stroke that changes the document');
+		}
 	}
-	while (document.readHistory().position > position) document.undo();
+	while (document.readHistory().position > restoredPosition) document.undo();
 	replaying = false;
 	return document;
 }

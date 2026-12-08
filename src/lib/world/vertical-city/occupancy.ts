@@ -109,11 +109,13 @@ function terminalStock(
 		const hallNear = core.point(core.hall, core.start);
 		const from = core.point(centerline, core.start);
 		const to = core.point(centerline, core.end, height);
-		const neighbour = cell.sides[side].neighbour;
+		const internal = occupied.partyWalls
+			.get(cell.id)
+			?.[side].some(({ fromStorey, toStorey }) => fromStorey <= band && band < toStorey);
 		if (
 			band > 0 &&
 			(!peopleOnly || bottom - stack[0] >= defaults.skywalkMinimumHeightM) &&
-			(!neighbour || !built(occupied, neighbour, band))
+			!internal
 		) {
 			const datumIndex = building.space.datumIndex + band;
 			const landing = [...via, hallNear, core.point(centerline, core.start)];
