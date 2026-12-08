@@ -4,6 +4,7 @@ import {
 	distance,
 	isConvexCounterclockwise,
 	measurePolygon,
+	sum,
 	type Vec2
 } from '../../core/geometry';
 import { readFrontageSegments, readStoreyElevation, type CellSpace } from '../../domain/cell-space';
@@ -11,13 +12,14 @@ import { memberSections } from '../../domain/structure';
 import type { HouseSite, HouseDocument, Part, Role } from './contract';
 import { planHouseOccupancy } from './parcel-occupancy';
 import { readParcelAccess } from './parcel-access';
-import { readParcelLayoutSpace } from './parcel-layout';
+import { localCoordinates, readParcelLayoutSpace } from './parcel-layout';
+import { readRotation } from './body-transform';
 
 type Prism = Extract<Part, { id: `prism-${number}` }>;
 
 type PolygonSite = Extract<HouseSite, { kind: 'polygon' }>;
 
-/** Captures a detached polygon frame, subdivision and storey window in world meters.
+/** Captures a detached polygon frame and subdivision in site-local XY meters and world Z meters.
  * Optional column heights count occupied storeys above each column's planned start. */
 export function createParcelHouseSite(
 	ring: readonly Vec2[],
@@ -29,15 +31,17 @@ export function createParcelHouseSite(
 	const rotate = Math.atan2(b[1] - a[1], b[0] - a[0]);
 	const at = measurePolygon(ring).centroid ?? a;
 	const { id, kind, cells, houseRules, datumIndex, storeyHeightsM, storeyElevationsM } = space;
+	const toLocal = localCoordinates(at, rotate);
 	return {
 		kind: 'polygon',
 		at,
 		rotate,
-		footprint: ring.map(localCoordinates(at, rotate)),
+		footprint: ring.map(toLocal),
 		parcelLayout: structuredClone({
 			id,
 			kind,
-			cells,
+			coordinates: 'site',
+			cells: cells.map((cell) => ({ ...cell, quad: cell.quad.map(toLocal) })),
 			houseRules,
 			datumIndex,
 			storeyHeightsM,
@@ -45,16 +49,6 @@ export function createParcelHouseSite(
 			fillProfile,
 			columnHeights
 		})
-	};
-}
-
-function localCoordinates(at: Vec2, rotate: number) {
-	const cos = Math.cos(rotate);
-	const sin = Math.sin(rotate);
-	return ([x, y]: Vec2): Vec2 => {
-		const dx = x - at[0];
-		const dy = y - at[1];
-		return [dx * cos + dy * sin, dy * cos - dx * sin];
 	};
 }
 
@@ -98,7 +92,7 @@ export function planParcelCourtyard(
 	if (!parcelLayout) throw new RangeError('Expected a parcel layout');
 	const { fillProfile, columnHeights } = parcelLayout;
 	const space = readParcelLayoutSpace(parcelLayout);
-	const toLocal = localCoordinates(at, rotate);
+	const turn = readRotation({ yaw: rotate });
 	const { paths, court, runs } = readFrontageSegments(space).length
 		? planHouseOccupancy(space, document, fillProfile)
 		: {
@@ -110,7 +104,7 @@ export function planParcelCourtyard(
 	const plans = space.cells.map((cell, index) => {
 		const { fromStorey, toStorey } = runs[index];
 		const role: Role = toStorey <= fromStorey ? 'annex' : fromStorey === 0 ? 'wing' : 'base';
-		const outlines = convexPieces(cell.quad.map(toLocal));
+		const outlines = convexPieces(cell.quad);
 		const prisms = outlines.map((outlineM): Prism => ({
 			kind: 'mass',
 			id: `prism-${++count}`,
@@ -153,7 +147,15 @@ export function planParcelCourtyard(
 			const occupied = new Set(
 				columns.filter(({ bodies }) => bodies.some((id) => built.has(id))).map(({ id }) => id)
 			);
-			return readParcelAccess(space, plans, paths, court, occupied);
+			const access = readParcelAccess(space, plans, paths, court, occupied);
+			return {
+				...access,
+				anchors: access.anchors.map((anchor) => ({
+					...anchor,
+					position: sum([...at, 0], turn(anchor.position)),
+					normal: turn(anchor.normal)
+				}))
+			};
 		}
 	};
 }

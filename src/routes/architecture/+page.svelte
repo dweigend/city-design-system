@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { createScene, type PartHandle } from '#lib/catalog';
 	import { projectHouseBuild } from '$lib/scene/house-projection';
+	import type { View } from '$lib/scene/stage';
 	import { Button } from '$lib/ui/button';
 	import { InspectorControls } from '$lib/ui/inspector';
 	import { Select } from '$lib/ui/select';
@@ -45,6 +46,7 @@
 			actions: group.actions?.filter(({ id }) => !id.endsWith(':action:delete'))
 		}))
 	);
+	let view = $state<View>('iso');
 	let selectedId = $state<string>();
 	const selected = $derived(selectedId === undefined ? undefined : handles.get(selectedId));
 	const partGroups = $derived(selected ? readInspectorGroups(selected.gui) : []);
@@ -61,15 +63,9 @@
 
 <ChapterHeader number={chapter.number} title={chapter.title} />
 
-<DemoShell heroLabel="House viewer" openSections={['house', 'add', 'part']}>
+<DemoShell heroLabel="House viewer" bind:view openSections={['house', 'add', 'part']}>
 	{#snippet stage()}
-		<StageViewer
-			{drawables}
-			view="iso"
-			display="normal"
-			interactive
-			label="One house with its parts"
-		/>
+		<StageViewer {drawables} {view} display="normal" interactive label="One house with its parts" />
 	{/snippet}
 	{#snippet sections(portalTo)}
 		<SidebarSection value="house" label="House">

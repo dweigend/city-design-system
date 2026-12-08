@@ -6,6 +6,8 @@ import type { PlacedSandboxHouse, SandboxHouseResult } from './house';
 
 const legacyWall = /^(.+)\/(?:envelope\/datum|body\/(?:datum|storey)|capsule)\/(-?\d+)$/;
 const legacyRoof = /^(.+)\/roof$/;
+const legacyDress = /^(.+)\/(openings|rims|canop(?:y|ies))$/;
+const dressLayers = new Set(['openings', 'rims', 'canopies']);
 const assetIds = new Map(
 	styleIds.map((style) => [`house/court-${style}`, `house/courtyard-${style}`])
 );
@@ -16,7 +18,10 @@ export function upgradeAssetId(id: string) {
 
 function readSurfaces(house: PlacedSandboxHouse) {
 	const parts = [
-		...readHouseGeometryParts(house.build, (layer) => layer === 'bodies' || layer === 'roofs')
+		...readHouseGeometryParts(
+			house.build,
+			(layer) => layer === 'bodies' || layer === 'roofs' || dressLayers.has(layer)
+		)
 	];
 	return Map.groupBy(parts, (part) => ('body' in part ? part.body : undefined));
 }
@@ -50,7 +55,8 @@ export function upgradeFinishes(
 		}
 		const wall = legacyWall.exec(id);
 		const roof = !wall && legacyRoof.exec(id);
-		const match = wall || roof;
+		const dress = !wall && !roof && legacyDress.exec(id);
+		const match = wall || roof || dress;
 		if (!match) continue;
 		if (!surfaces) {
 			const result = resolve(placement);
@@ -63,16 +69,30 @@ export function upgradeFinishes(
 			unedited =
 				baseline?.status === 'placed' && baseline !== house ? readSurfaces(baseline) : undefined;
 		}
-		for (const body of house?.bodiesByCell.get(match[1]) ?? []) {
-			const parts = canonicalParts(surfaces.get(body) ?? unedited?.get(body) ?? [], Boolean(roof));
-			for (const part of parts) {
-				const target = wall ? `${part.id}/datum/${Number(wall[2])}` : part.id;
-				const key = encodeKey([houseId, target]);
-				converted.set(key, {
-					...finish,
-					ref: createWorldReference(finish.ref.world, 'house-part', key)
-				});
-			}
+		let targets: string[];
+		if (dress) {
+			if (dress[1] !== house?.space.id) continue;
+			const layer = dress[2] === 'canopy' ? 'canopies' : dress[2];
+			targets = [surfaces, unedited].flatMap((source) =>
+				source
+					? [...source.values()].flatMap((parts) =>
+							parts.filter((part) => part.layer === layer).map((part) => part.id)
+						)
+					: []
+			);
+		} else {
+			targets = (house?.bodiesByCell.get(match[1]) ?? []).flatMap((body) =>
+				canonicalParts(surfaces?.get(body) ?? unedited?.get(body) ?? [], Boolean(roof)).map(
+					(part) => (wall ? `${part.id}/datum/${Number(wall[2])}` : part.id)
+				)
+			);
+		}
+		for (const target of targets) {
+			const key = encodeKey([houseId, target]);
+			converted.set(key, {
+				...finish,
+				ref: createWorldReference(finish.ref.world, 'house-part', key)
+			});
 		}
 	}
 	for (const [key, finish] of canonical) converted.set(key, finish);

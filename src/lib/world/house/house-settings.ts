@@ -63,12 +63,16 @@ function readPolygonSite(value: unknown): HouseSite {
 		throw new RangeError('A polygon site needs a simple counterclockwise footprint');
 	if (parcelLayout !== undefined && (recorded !== undefined || ring === undefined))
 		throw new RangeError('A parcel layout needs its parcel outline');
+	const position = at === undefined ? undefined : readPosition(at, 'site position');
+	const yaw = rotate === undefined ? undefined : readFiniteNumber(rotate, 'site rotation');
 	return {
 		kind: 'polygon',
-		...(parcelLayout !== undefined && { parcelLayout: readParcelHouseLayout(parcelLayout) }),
+		...(parcelLayout !== undefined && {
+			parcelLayout: readParcelHouseLayout(parcelLayout, position ?? [0, 0], yaw ?? 0)
+		}),
 		...(recorded !== undefined && { recorded: readRecordedMassing(recorded) }),
-		...(at !== undefined && { at: readPosition(at, 'site position') }),
-		...(rotate !== undefined && { rotate: readFiniteNumber(rotate, 'site rotation') }),
+		...(position !== undefined && { at: position }),
+		...(yaw !== undefined && { rotate: yaw }),
 		...(ring !== undefined && { footprint: ring }),
 		...(align !== undefined && { align: readAlignment(align) })
 	};

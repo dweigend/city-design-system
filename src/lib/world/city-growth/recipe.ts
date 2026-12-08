@@ -166,6 +166,10 @@ const uses: ReadonlySet<CityGrowthPart['use']> = new Set([
 	'greenhouse'
 ]);
 
+export function isStockUse(value: unknown): value is CityGrowthPart['use'] {
+	return uses.has(value as CityGrowthPart['use']);
+}
+
 function validateChange(change: CityStockChange) {
 	switch (change.kind) {
 		case 'infill':
@@ -174,12 +178,12 @@ function validateChange(change: CityStockChange) {
 				!Number.isSafeInteger(change.storeys) ||
 				change.storeys < 1 ||
 				change.storeys > maximumAdditionStoreys ||
-				(change.use !== undefined && !uses.has(change.use))
+				(change.use !== undefined && !isStockUse(change.use))
 			)
 				throw new RangeError('Invalid infill or extension program');
 			return;
 		case 'convert':
-			if (!uses.has(change.use) || (change.fromUse !== undefined && !uses.has(change.fromUse)))
+			if (!isStockUse(change.use) || (change.fromUse !== undefined && !isStockUse(change.fromUse)))
 				throw new RangeError('Invalid conversion use');
 			return;
 		case 'retire':

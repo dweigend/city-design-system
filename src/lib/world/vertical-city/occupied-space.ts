@@ -3,7 +3,7 @@ import { readVertexMean, type Vec2 } from '../../core/geometry';
 import type { FineCell } from '../../domain/cell-space';
 import type { PlacedParcelHouse } from '../city-growth';
 import { face } from './face';
-import { readPartyWalls, type WallContact } from './party-walls';
+import { readPartyWalls, touchesPartyWall, type WallContact } from './party-walls';
 
 type BodyBands = Readonly<{ fromStorey: number; toStorey: number }>;
 
@@ -54,7 +54,8 @@ export function readOccupiedSpace({ build, space, portal }: PlacedParcelHouse): 
 	const entrances = cells.flatMap((cell) => {
 		if (bands.get(cell.id)?.fromStorey !== 0) return [];
 		return cell.sides.flatMap((_, index) => {
-			if (partyWalls.get(cell.id)?.[index].some(({ fromStorey }) => fromStorey === 0)) return [];
+			const halfDoor = defaults.walkingWidthM / 2;
+			if (touchesPartyWall(partyWalls.get(cell.id)?.[index], 0, -halfDoor, halfDoor)) return [];
 			const { frame, length } = face(cell, index, space.baseZ);
 			const [east, north] = frame.origin;
 			const [nx, ny] = frame.normal;

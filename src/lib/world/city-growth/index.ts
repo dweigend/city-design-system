@@ -215,7 +215,12 @@ export function createSandboxHandover(run: CityGrowthRun): CitySandboxHandover {
 	const carrier = carriers.get(run);
 	if (!carrier || run.throughYear < year || run.recipe.startYear > year)
 		throw new RangeError('Sandbox handover requires a recorded 2030 snapshot');
-	return createHandover(carrier, readCitySnapshot(run, { kind: 'year', year }), run.seed);
+	return createHandover(
+		carrier,
+		readCitySnapshot(run, { kind: 'year', year }),
+		run.seed,
+		run.recipe
+	);
 }
 
 export {

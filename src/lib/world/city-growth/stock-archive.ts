@@ -7,9 +7,11 @@ import {
 } from '../../core/geometry';
 import { encodeKey } from '../../core/ref';
 import { SandboxDataError } from '../../domain/sandbox-document';
+import type { StoreyPlanes } from './building';
+import { isStockUse, readEra } from './recipe';
 import { freezeGeometry } from './infrastructure';
 import { buildDatedStoreys } from './storey-build';
-import type { CityGrowthPart, CityGrowthSnapshot } from './types';
+import type { CityGrowthPart, CityGrowthRecipe, CityGrowthSnapshot } from './types';
 
 export type DatedStock = Pick<
 	CityGrowthSnapshot,
@@ -122,65 +124,137 @@ function readHolding(
 	};
 }
 
-function readDatedPart<T extends CityGrowthPart>(
+type StockBuilding = DatedStock['retiredBuildings'][number] | DatedStock['buildings'][number];
+type ArchiveContext = Readonly<{
+	year: number;
+	recipe: CityGrowthRecipe;
+	planes: StoreyPlanes;
+	toleranceM: number;
+}>;
+
+function readDatedPart(
 	value: unknown,
-	expected: T,
-	buildingId: string,
+	building: StockBuilding,
 	holding: readonly Vec2[],
-	toleranceM: number
-): T {
-	const record = object(value);
-	const { id, cellId, shape: rawShape, bodyId } = record;
-	const { shape } = expected;
+	{ year, recipe, planes, toleranceM }: ArchiveContext
+): CityGrowthPart {
+	const {
+		id,
+		kind,
+		cellId,
+		datumIndex,
+		builtYear,
+		styleId,
+		use,
+		slot,
+		convertedYear,
+		phase,
+		shape: rawShape,
+		bodyId
+	} = object(value);
+	const retired = 'retiredYear' in building;
+	const throughYear = retired ? building.retiredYear : year;
 	if (
-		!sameFields(record, expected, ['id', 'cellId', 'shape', 'bodyId']) ||
-		shape.kind !== 'prism' ||
-		(expected.kind === 'foundation' && bodyId !== undefined) ||
-		(cellId !== undefined && typeof cellId !== 'string')
+		(kind !== 'foundation' && kind !== 'storey') ||
+		slot !== kind ||
+		(cellId !== undefined &&
+			(typeof cellId !== 'string' ||
+				!cellId.startsWith(encodeURIComponent(building.holdingId) + '/'))) ||
+		typeof datumIndex !== 'number' ||
+		!Number.isSafeInteger(datumIndex) ||
+		typeof builtYear !== 'number' ||
+		!Number.isSafeInteger(builtYear) ||
+		builtYear < building.builtYear ||
+		builtYear > throughYear ||
+		phase !== (retired ? undefined : builtYear === year ? 'addition' : 'retained') ||
+		(bodyId !== undefined && (kind === 'foundation' || typeof bodyId !== 'string'))
 	)
-		return fail('part dates, use or kind');
-	const key =
-		cellId === undefined
-			? encodeKey([buildingId, expected.kind, expected.datumIndex])
-			: encodeKey([buildingId, cellId, expected.kind, expected.datumIndex]);
-	const { polygon: ring, kind, base, top } = object(rawShape);
+		return fail('part address, dates or kind');
+	const key = encodeKey(
+		cellId === undefined ? [building.id, kind, datumIndex] : [building.id, cellId, kind, datumIndex]
+	);
+	const changes = (recipe.stockChanges ?? []).filter(
+		(change) => change.holdingId === undefined || change.holdingId === building.holdingId
+	);
+	const { styleId: eraStyle } = readEra(recipe, builtYear);
+	if (
+		styleId !== eraStyle ||
+		(builtYear !== building.builtYear &&
+			!changes.some(
+				(change) =>
+					change.year === builtYear &&
+					(change.kind === 'infill' || (change.kind === 'extend' && kind === 'storey'))
+			))
+	)
+		return fail('part construction date or style');
+	if (
+		!isStockUse(use) ||
+		(convertedYear !== undefined &&
+			(kind !== 'storey' ||
+				typeof convertedYear !== 'number' ||
+				convertedYear < builtYear ||
+				convertedYear > throughYear ||
+				!changes.some(
+					(change) =>
+						change.kind === 'convert' &&
+						change.year === convertedYear &&
+						change.use === use &&
+						(change.partId === undefined || change.partId === key)
+				)))
+	)
+		return fail('part conversion date or use');
+
+	const { polygon: ring, kind: shapeKind, base, top } = object(rawShape);
+	const floor = planes.atIndex(datumIndex);
 	if (
 		id !== key ||
-		kind !== 'prism' ||
-		top !== shape.top ||
+		shapeKind !== 'prism' ||
+		top !== (kind === 'foundation' ? floor : planes.atIndex(datumIndex + 1)) ||
 		typeof base !== 'number' ||
 		!Number.isFinite(base) ||
-		base >= shape.top ||
-		(expected.kind === 'storey' && base !== shape.base)
+		!Number.isFinite(top) ||
+		base >= top ||
+		(kind === 'storey' && base !== floor)
 	)
 		return fail('part ID or vertical bounds');
-	const polygon = readPolygon(ring, holding, toleranceM);
-	return { ...record, shape: { kind, base, top, polygon } } as T;
+	return {
+		id,
+		kind,
+		slot: kind,
+		datumIndex,
+		builtYear,
+		styleId: eraStyle,
+		use,
+		...(cellId !== undefined && { cellId }),
+		...(typeof convertedYear === 'number' && { convertedYear }),
+		...(phase !== undefined && { phase }),
+		shape: { kind: shapeKind, base, top, polygon: readPolygon(ring, holding, toleranceM) }
+	};
 }
 
-function readBuilding<
-	T extends DatedStock['retiredBuildings'][number] | DatedStock['buildings'][number]
->(
+function readBuilding<T extends StockBuilding>(
 	value: Record<string, unknown>,
 	expected: T,
 	holding: readonly Vec2[] | undefined,
-	toleranceM: number
+	context: ArchiveContext
 ): T {
 	const { parts, seed } = value;
-	const { parts: expectedParts, seed: expectedSeed } = expected;
+	const { seed: expectedSeed } = expected;
 	if (
 		!holding ||
 		!sameFields(value, expected, ['parts', 'seed', 'checks']) ||
 		(seed !== undefined && seed !== expectedSeed) ||
-		!Array.isArray(parts) ||
-		parts.length !== expectedParts.length
+		!Array.isArray(parts)
 	)
-		return fail('building identity, dates, seed or edit count');
-	const recorded = expectedParts.map((part, index) =>
-		readDatedPart(parts[index], part, expected.id, holding, toleranceM)
-	);
+		return fail('building identity, dates or seed');
+	const recorded = parts.map((part) => readDatedPart(part, expected, holding, context));
 	if (new Set(recorded.map(({ id }) => id)).size !== recorded.length)
 		return fail('duplicate dated part');
+	if (
+		recorded[0]?.builtYear !== expected.builtYear ||
+		recorded.some(({ builtYear }, index) => index > 0 && builtYear < recorded[index - 1].builtYear)
+	)
+		return fail('part construction order');
 	const storeys = recorded.flatMap(({ id, kind, shape }) =>
 		kind === 'storey' && shape.kind === 'prism' ? [{ id, shape }] : []
 	);
@@ -203,6 +277,8 @@ export function readLegacyDatedStock(
 	input: unknown,
 	current: DatedStock,
 	outlines: ReadonlyMap<string, readonly Vec2[]>,
+	recipe: CityGrowthRecipe,
+	planes: StoreyPlanes,
 	toleranceM: number
 ): DatedStock {
 	const {
@@ -214,10 +290,9 @@ export function readLegacyDatedStock(
 	const { holdings, buildings, retiredBuildings, ...expected } = current;
 	const serialized: unknown = JSON.parse(JSON.stringify(expected));
 	if (!sameData(fixed, serialized)) return fail('infrastructure, assets, year or datum');
-	const read = <T extends DatedStock['retiredBuildings'][number] | DatedStock['buildings'][number]>(
-		value: Record<string, unknown>,
-		record: T
-	) => readBuilding(value, record, outlines.get(record.holdingId), toleranceM);
+	const context = { year: current.year, recipe, planes, toleranceM };
+	const read = <T extends StockBuilding>(value: Record<string, unknown>, record: T) =>
+		readBuilding(value, record, outlines.get(record.holdingId), context);
 	return freezeGeometry({
 		...expected,
 		holdings: orderedRecords(savedHoldings, holdings, (value, holding) =>

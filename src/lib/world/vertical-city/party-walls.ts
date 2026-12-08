@@ -54,3 +54,18 @@ export function readPartyWalls(cells: readonly FineCell[], bands: ReadonlyMap<st
 		])
 	);
 }
+
+/** Checks a face-centered aperture against party walls on the same storey. */
+export function touchesPartyWall(
+	contacts: readonly WallContact[] | undefined,
+	storey: number,
+	left: number,
+	right: number
+) {
+	return contacts?.some(
+		({ fromStorey, toStorey, leftM, rightM }) =>
+			fromStorey <= storey &&
+			storey < toStorey &&
+			Math.min(right, rightM) - Math.max(left, leftM) > defaults.toleranceM
+	);
+}

@@ -5,7 +5,21 @@ import { readCount, readFiniteNumber, readList, readRecord, readString } from '.
 /** Detached subdivision and storey boundaries sufficient to repeat a parcel's courtyard. */
 export type ParcelHouseLayout = Pick<CellSpace, 'id' | 'cells' | 'houseRules' | 'kind'> &
 	Pick<CellSpace, 'datumIndex' | 'storeyHeightsM' | 'storeyElevationsM'> &
-	Readonly<{ fillProfile: boolean; columnHeights?: Readonly<Record<string, number>> }>;
+	Readonly<{
+		coordinates: 'site';
+		fillProfile: boolean;
+		columnHeights?: Readonly<Record<string, number>>;
+	}>;
+
+export function localCoordinates(at: Vec2, rotate: number) {
+	const cos = Math.cos(rotate);
+	const sin = Math.sin(rotate);
+	return ([x, y]: Vec2): Vec2 => {
+		const dx = x - at[0];
+		const dy = y - at[1];
+		return [dx * cos + dy * sin, dy * cos - dx * sin];
+	};
+}
 
 function readSide(value: unknown): FineCell['sides'][number] {
 	const { neighbour, edge, frontage, court } = readRecord(value, 'cell side');
@@ -45,7 +59,7 @@ function readCell(value: unknown): FineCell {
 	};
 }
 
-export function readParcelHouseLayout(value: unknown): ParcelHouseLayout {
+export function readParcelHouseLayout(value: unknown, at: Vec2, rotate: number): ParcelHouseLayout {
 	const {
 		id,
 		kind,
@@ -54,10 +68,15 @@ export function readParcelHouseLayout(value: unknown): ParcelHouseLayout {
 		datumIndex,
 		storeyHeightsM,
 		storeyElevationsM,
+		coordinates,
 		fillProfile,
 		columnHeights
 	} = readRecord(value, 'parcel house layout');
-	if ((kind !== undefined && kind !== 'strip') || typeof fillProfile !== 'boolean')
+	if (
+		(kind !== undefined && kind !== 'strip') ||
+		(coordinates !== undefined && coordinates !== 'site') ||
+		typeof fillProfile !== 'boolean'
+	)
 		throw new TypeError('Invalid parcel layout kind or fill mode');
 	const spaceCells = readList(cells, 'house cells').map(readCell);
 	const ids = new Set(spaceCells.map((cell) => cell.id));
@@ -84,9 +103,15 @@ export function readParcelHouseLayout(value: unknown): ParcelHouseLayout {
 					})
 				);
 	const datum = readFiniteNumber(datumIndex, 'parcel datum index');
+	// Older house/1 documents saved cells in world coordinates with the original site pose.
+	const toLocal = localCoordinates(at, rotate);
 	const layout: ParcelHouseLayout = {
+		coordinates: 'site',
 		id: readString(id, 'parcel cell space'),
-		cells: spaceCells,
+		cells:
+			coordinates === 'site'
+				? spaceCells
+				: spaceCells.map((cell) => ({ ...cell, quad: cell.quad.map(toLocal) })),
 		...(kind && { kind }),
 		...(rules && {
 			houseRules: {

@@ -13,6 +13,7 @@ import { accessDeckThicknessM, type MovementNode } from '../../domain/movement-n
 import type { PlacedParcelHouse } from '../city-growth';
 import { contains, rectangle } from './polygon';
 import { face } from './face';
+import { touchesPartyWall } from './party-walls';
 import { built } from './circulation';
 import { readOccupiedSpace, type OccupiedSpace } from './occupied-space';
 import type { BuildingPort, VerticalRole, VerticalSolid } from './types';
@@ -109,14 +110,7 @@ function terminalStock(
 		const hallNear = core.point(core.hall, core.start);
 		const from = core.point(centerline, core.start);
 		const to = core.point(centerline, core.end, height);
-		const internal = occupied.partyWalls
-			.get(cell.id)
-			?.[side].some(({ fromStorey, toStorey }) => fromStorey <= band && band < toStorey);
-		if (
-			band > 0 &&
-			(!peopleOnly || bottom - stack[0] >= defaults.skywalkMinimumHeightM) &&
-			!internal
-		) {
+		if (band > 0 && (!peopleOnly || bottom - stack[0] >= defaults.skywalkMinimumHeightM)) {
 			const datumIndex = building.space.datumIndex + band;
 			const landing = [...via, hallNear, core.point(centerline, core.start)];
 			const address = [
@@ -140,6 +134,8 @@ function terminalStock(
 							)
 						: apertureHalf
 					: pipeHalf + wallM;
+				const party = occupied.partyWalls.get(cell.id)?.[side];
+				if (touchesPartyWall(party, band, offset - half, offset + half)) continue;
 				const aperture = rectangle(
 					-half,
 					half,

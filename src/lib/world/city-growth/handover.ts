@@ -15,7 +15,7 @@ import { createSandboxWorld } from '../sandbox-world';
 import type { GrowthCarrier } from './carrier';
 import { freezeGeometry } from './infrastructure';
 import { readLegacyDatedStock, type DatedStock } from './stock-archive';
-import type { CityGrowthAsset, CityGrowthSnapshot } from './types';
+import type { CityGrowthAsset, CityGrowthRecipe, CityGrowthSnapshot } from './types';
 
 type World = ReturnType<typeof createSandboxWorld>;
 type Document = ReturnType<World['createDocument']>;
@@ -180,7 +180,12 @@ function readCommittedBridges(crossings: CityGrowthSnapshot['crossings']): Commi
 	);
 }
 
-export function createHandover(carrier: GrowthCarrier, snapshot: CityGrowthSnapshot, seed: number) {
+export function createHandover(
+	carrier: GrowthCarrier,
+	snapshot: CityGrowthSnapshot,
+	seed: number,
+	recipe: CityGrowthRecipe
+) {
 	const { site, layout, parcelPlan, columns, terrainRevision: revision } = carrier;
 	if (
 		!site.valley &&
@@ -324,7 +329,14 @@ export function createHandover(carrier: GrowthCarrier, snapshot: CityGrowthSnaps
 				throw new SandboxDataError('This handover belongs to a different dated stock town');
 			const baseline = legacy
 				? readBaseline(
-						readLegacyDatedStock(archive.stock, stock, outlines, parcelPlan.linearToleranceM)
+						readLegacyDatedStock(
+							archive.stock,
+							stock,
+							outlines,
+							recipe,
+							carrier.planes,
+							parcelPlan.linearToleranceM
+						)
 					)
 				: current;
 			const restored = world.restore(archive.sandbox);
