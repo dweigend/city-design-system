@@ -11,7 +11,12 @@ import type { StoreyPlanes } from './building';
 import { isStockUse, readEra } from './recipe';
 import { freezeGeometry } from './infrastructure';
 import { buildDatedStoreys } from './storey-build';
-import type { CityGrowthPart, CityGrowthRecipe, CityGrowthSnapshot } from './types';
+import type {
+	CityGrowthPart,
+	CityGrowthRecipe,
+	CityGrowthSnapshot,
+	CityStockChange
+} from './types';
 
 export type DatedStock = Pick<
 	CityGrowthSnapshot,
@@ -132,9 +137,63 @@ type ArchiveContext = Readonly<{
 	toleranceM: number;
 }>;
 
+type PartUse = Pick<CityGrowthPart, 'id' | 'kind' | 'builtYear' | 'use' | 'convertedYear'>;
+
+function matchesPartUse(
+	part: PartUse,
+	building: StockBuilding,
+	founded: boolean,
+	throughYear: number,
+	changes: readonly CityStockChange[]
+) {
+	// Each reachable use records whether its latest conversion can match the saved date.
+	const possible = new Map<PartUse['use'], boolean>();
+	const inherited = new Set([building.use]);
+	const addUse = (use: PartUse['use']) => {
+		if (!possible.has(use)) possible.set(use, part.convertedYear === undefined);
+	};
+	const matches = () => possible.get(part.use) === true;
+	if (founded) addUse(building.use);
+	for (const change of changes) {
+		if (change.year > throughYear) break;
+		if (change.kind === 'retire' && 'retiredYear' in building && change.year === throughYear) {
+			// A ranked retirement may have selected a different holding earlier in the year.
+			if (matches() || change.holdingId !== undefined) return matches();
+			continue;
+		}
+		if (change.kind === 'infill' || change.kind === 'extend') {
+			if (
+				!founded &&
+				change.year === part.builtYear &&
+				(change.kind === 'infill' || part.kind === 'storey')
+			) {
+				if (change.kind === 'extend' && change.use === undefined) inherited.forEach(addUse);
+				else addUse(change.use ?? building.use);
+			}
+			if (change.use !== undefined) inherited.add(change.use);
+			continue;
+		}
+		if (change.kind !== 'convert') continue;
+		inherited.add(change.use);
+		if (part.kind !== 'storey' || (change.partId !== undefined && change.partId !== part.id))
+			continue;
+		const addressed = change.partId !== undefined || change.holdingId !== undefined;
+		const eligible = [...possible.keys()].filter(
+			(use) => use !== change.use && (change.fromUse === undefined || change.fromUse === use)
+		);
+		if (!eligible.length) continue;
+		// A ranked conversion can select another holding. An addressed one must apply here.
+		if (addressed) eligible.forEach((use) => possible.delete(use));
+		if (change.year === part.convertedYear) possible.set(change.use, true);
+		else if (!possible.has(change.use)) possible.set(change.use, false);
+	}
+	return !('retiredYear' in building) && matches();
+}
+
 function readDatedPart(
 	value: unknown,
 	building: StockBuilding,
+	foundingCell: unknown,
 	holding: readonly Vec2[],
 	{ year, recipe, planes, toleranceM }: ArchiveContext
 ): CityGrowthPart {
@@ -176,10 +235,12 @@ function readDatedPart(
 	const changes = (recipe.stockChanges ?? []).filter(
 		(change) => change.holdingId === undefined || change.holdingId === building.holdingId
 	);
+	// Settlement precedes stock changes, so a rear wing can share the founding year.
+	const founded = builtYear === building.builtYear && cellId === foundingCell;
 	const { styleId: eraStyle } = readEra(recipe, builtYear);
 	if (
 		styleId !== eraStyle ||
-		(builtYear !== building.builtYear &&
+		(!founded &&
 			!changes.some(
 				(change) =>
 					change.year === builtYear &&
@@ -190,17 +251,17 @@ function readDatedPart(
 	if (
 		!isStockUse(use) ||
 		(convertedYear !== undefined &&
-			(kind !== 'storey' ||
-				typeof convertedYear !== 'number' ||
+			(typeof convertedYear !== 'number' ||
+				!Number.isSafeInteger(convertedYear) ||
 				convertedYear < builtYear ||
-				convertedYear > throughYear ||
-				!changes.some(
-					(change) =>
-						change.kind === 'convert' &&
-						change.year === convertedYear &&
-						change.use === use &&
-						(change.partId === undefined || change.partId === key)
-				)))
+				convertedYear > throughYear)) ||
+		!matchesPartUse(
+			{ id: key, kind, builtYear, use, convertedYear },
+			building,
+			founded,
+			throughYear,
+			changes
+		)
 	)
 		return fail('part conversion date or use');
 
@@ -244,10 +305,14 @@ function readBuilding<T extends StockBuilding>(
 		!holding ||
 		!sameFields(value, expected, ['parts', 'seed', 'checks']) ||
 		(seed !== undefined && seed !== expectedSeed) ||
-		!Array.isArray(parts)
+		!Array.isArray(parts) ||
+		!parts.length
 	)
 		return fail('building identity, dates or seed');
-	const recorded = parts.map((part) => readDatedPart(part, expected, holding, context));
+	const foundingCell = object(parts[0]).cellId;
+	const recorded = parts.map((part) =>
+		readDatedPart(part, expected, foundingCell, holding, context)
+	);
 	if (new Set(recorded.map(({ id }) => id)).size !== recorded.length)
 		return fail('duplicate dated part');
 	if (

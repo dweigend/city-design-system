@@ -64,8 +64,16 @@ type ResolveParams = (
 	params: Placement['params']
 ) => Placement['params'];
 type ValidatePlacement = (placement: SandboxPlacement, checkCells: boolean) => void;
-type UpgradeFinishes = (placement: SandboxPlacement) => readonly FinishOverride[];
+type UpgradeFinishes = (placement: SandboxPlacement) => Readonly<{
+	finishes: readonly FinishOverride[];
+	inherited?: readonly FinishOverride[];
+}>;
 type SaveUpgrade = Readonly<{ assetId?: (id: string) => string; finishes?: UpgradeFinishes }>;
+type FinishReplay = Readonly<{
+	upgrade: UpgradeFinishes;
+	active: Map<string, readonly FinishOverride[]>;
+	stock: Map<string, readonly FinishOverride[]>;
+}>;
 const format = 'sandbox/5';
 const stockFormat = 'sandbox/4';
 const firstScopedFormat = 'sandbox/3';
@@ -112,7 +120,7 @@ function createDocument(
 		validate
 	}: Readonly<{ stock?: readonly StockEdit[]; validate?: ValidatePlacement }>,
 	replaying?: () => boolean,
-	upgradeFinishes?: UpgradeFinishes
+	readFinishReplay?: () => FinishReplay | undefined
 ) {
 	const world = worldIdentity(identity);
 	const placements = new Map<string, SandboxPlacement>();
@@ -191,10 +199,26 @@ function createDocument(
 
 	function upgradeOverrides<T extends StockEdit | Extract<SandboxEdit, { kind: 'replace' }>>(
 		operation: T,
-		after: SandboxPlacement
+		after: SandboxPlacement,
+		structural = false
 	): T {
-		if (!replaying?.() || !upgradeFinishes || !operation.finishOverrides?.length) return operation;
-		return edit({ ...operation, finishOverrides: upgradeFinishes(after) }) as T;
+		const replay = readFinishReplay?.();
+		if (!replay) return operation;
+		const { id } = after;
+		const explicit = operation.kind === 'place' || operation.finishOverrides !== undefined;
+		const source = explicit
+			? after.finishOverrides
+			: structural
+				? replay.active.get(id)
+				: undefined;
+		if (!source?.length) {
+			if (explicit) replay.active.delete(id);
+			return operation;
+		}
+		const { finishes, inherited } = replay.upgrade({ ...after, finishOverrides: source });
+		if (inherited) replay.active.set(id, inherited);
+		else replay.active.delete(id);
+		return edit({ ...operation, finishOverrides: finishes }) as T;
 	}
 
 	function stage(input: readonly SandboxEdit[]) {
@@ -227,15 +251,26 @@ function createDocument(
 			if (!before) throw new MissingPlacementError('Missing placement: ' + id);
 			if (operation.kind === 'remove') {
 				edits.push(operation);
-				staged.set(id, before === baseline.get(id) ? undefined : baseline.get(id));
+				const stockRecord = baseline.get(id);
+				const restoredStock = before === stockRecord ? undefined : stockRecord;
+				staged.set(id, restoredStock);
+				const replay = readFinishReplay?.();
+				const source = restoredStock && replay?.stock.get(id);
+				if (source) replay?.active.set(id, source);
+				else replay?.active.delete(id);
 				continue;
 			}
 			const { params, orphan } = preparePlacement(before.assetId, before.host, operation.params);
 			let after = replace(before, { ...operation, params });
-			const resolved = upgradeOverrides(Object.freeze({ ...operation, params }), after);
+			const structureChanged = !hasSamePlacementStructure(before, after);
+			const resolved = upgradeOverrides(
+				Object.freeze({ ...operation, params }),
+				after,
+				structureChanged
+			);
 			if (resolved.finishOverrides !== operation.finishOverrides) after = replace(before, resolved);
 			if (orphan) orphans.add(after);
-			else validate?.(after, !hasSamePlacementStructure(before, after));
+			else validate?.(after, structureChanged);
 			edits.push(resolved);
 			staged.set(id, after);
 		}
@@ -289,6 +324,9 @@ function createDocument(
 			throw new SandboxDataError('Expected one stock placement per host');
 		publish(changes);
 		baseline.set(after.id, after);
+		const replay = readFinishReplay?.();
+		const source = replay?.active.get(after.id);
+		if (source) replay?.stock.set(after.id, source);
 		stockEdits.push(operation);
 	}
 
@@ -484,6 +522,11 @@ export function restoreSandboxDocument(
 		: decoded;
 	const readEdit = (operation: unknown) => replayEdit(operation, world, true, identity.id);
 	let replaying = true;
+	// Legacy aggregates are replay state. The saved history contains their canonical targets.
+	let finishReplay: FinishReplay | undefined =
+		legacy && upgrade?.finishes
+			? { upgrade: upgrade.finishes, active: new Map(), stock: new Map() }
+			: undefined;
 	const stockEdits = stock.map((operation): StockEdit => {
 		const edit = readEdit(operation);
 		if (edit.kind !== 'place') throw new SandboxDataError('Expected a stock place edit');
@@ -494,7 +537,7 @@ export function restoreSandboxDocument(
 		resolveParams,
 		{ stock: stockEdits, validate },
 		() => replaying,
-		legacy ? upgrade?.finishes : undefined
+		() => finishReplay
 	);
 	let restoredPosition = 0;
 	for (const [index, input] of strokes.entries()) {
@@ -510,5 +553,6 @@ export function restoreSandboxDocument(
 	}
 	while (document.readHistory().position > restoredPosition) document.undo();
 	replaying = false;
+	finishReplay = undefined;
 	return document;
 }

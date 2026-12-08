@@ -37,15 +37,17 @@ function canonicalParts(parts: readonly HouseGeometryPart[], roof: boolean) {
 export function upgradeFinishes(
 	placement: SandboxPlacement,
 	resolve: (placement: SandboxPlacement) => SandboxHouseResult | undefined
-): readonly FinishOverride[] {
+) {
 	const { host, finishOverrides } = placement;
-	if (host.kind !== 'parcel' || !finishOverrides) return [];
+	if (host.kind !== 'parcel' || !finishOverrides) return { finishes: [] };
 	const houseId = 'house/' + host.id;
 	let house: PlacedSandboxHouse | undefined;
 	let surfaces: ReturnType<typeof readSurfaces> | undefined;
 	let unedited: ReturnType<typeof readSurfaces> | undefined;
 	const canonical = new Map<string, FinishOverride>();
 	const converted = new Map<string, FinishOverride>();
+	const fixed = new Map<string, FinishOverride>();
+	const aggregates: FinishOverride[] = [];
 	for (const finish of finishOverrides) {
 		const id = localPartId(houseId, finish.ref.key);
 		if (!id) continue;
@@ -58,6 +60,7 @@ export function upgradeFinishes(
 		const dress = !wall && !roof && legacyDress.exec(id);
 		const match = wall || roof || dress;
 		if (!match) continue;
+		if (dress) aggregates.push(finish);
 		if (!surfaces) {
 			const result = resolve(placement);
 			const baseline = placement.cellOverrides
@@ -89,12 +92,20 @@ export function upgradeFinishes(
 		}
 		for (const target of targets) {
 			const key = encodeKey([houseId, target]);
-			converted.set(key, {
+			const mapped = {
 				...finish,
 				ref: createWorldReference(finish.ref.world, 'house-part', key)
-			});
+			};
+			converted.set(key, mapped);
+			if (!dress) fixed.set(key, mapped);
 		}
 	}
-	for (const [key, finish] of canonical) converted.set(key, finish);
-	return Array.from(converted.values());
+	for (const [key, finish] of canonical) {
+		converted.set(key, finish);
+		fixed.set(key, finish);
+	}
+	return {
+		finishes: Array.from(converted.values()),
+		inherited: aggregates.length ? [...aggregates, ...fixed.values()] : undefined
+	};
 }
