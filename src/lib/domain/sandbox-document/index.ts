@@ -64,8 +64,19 @@ type ResolveParams = (
 	params: Placement['params']
 ) => Placement['params'];
 type ValidatePlacement = (placement: SandboxPlacement, checkCells: boolean) => void;
-const format = 'sandbox/4';
-const compatibleFormat = 'sandbox/3';
+type UpgradeFinishes = (placement: SandboxPlacement) => Readonly<{
+	finishes: readonly FinishOverride[];
+	inherited?: readonly FinishOverride[];
+}>;
+type SaveUpgrade = Readonly<{ assetId?: (id: string) => string; finishes?: UpgradeFinishes }>;
+type FinishReplay = Readonly<{
+	upgrade: UpgradeFinishes;
+	active: Map<string, readonly FinishOverride[]>;
+	stock: Map<string, readonly FinishOverride[]>;
+}>;
+const format = 'sandbox/5';
+const stockFormat = 'sandbox/4';
+const firstScopedFormat = 'sandbox/3';
 const noChanges: readonly PlacementChange[] = Object.freeze([]);
 
 /** Maximum UTF-8 byte size accepted when serializing or restoring a sandbox save. */
@@ -108,7 +119,8 @@ function createDocument(
 		stock = [],
 		validate
 	}: Readonly<{ stock?: readonly StockEdit[]; validate?: ValidatePlacement }>,
-	replaying?: () => boolean
+	replaying?: () => boolean,
+	readFinishReplay?: () => FinishReplay | undefined
 ) {
 	const world = worldIdentity(identity);
 	const placements = new Map<string, SandboxPlacement>();
@@ -185,6 +197,30 @@ function createDocument(
 		);
 	}
 
+	function upgradeOverrides<T extends StockEdit | Extract<SandboxEdit, { kind: 'replace' }>>(
+		operation: T,
+		after: SandboxPlacement,
+		structural = false
+	): T {
+		const replay = readFinishReplay?.();
+		if (!replay) return operation;
+		const { id } = after;
+		const explicit = operation.kind === 'place' || operation.finishOverrides !== undefined;
+		const source = explicit
+			? after.finishOverrides
+			: structural
+				? replay.active.get(id)
+				: undefined;
+		if (!source?.length) {
+			if (explicit) replay.active.delete(id);
+			return operation;
+		}
+		const { finishes, inherited } = replay.upgrade({ ...after, finishOverrides: source });
+		if (inherited) replay.active.set(id, inherited);
+		else replay.active.delete(id);
+		return edit({ ...operation, finishOverrides: finishes }) as T;
+	}
+
 	function stage(input: readonly SandboxEdit[]) {
 		const edits: SandboxEdit[] = [];
 		const staged = new Map<string, SandboxPlacement | undefined>();
@@ -197,13 +233,16 @@ function createDocument(
 					operation.host,
 					operation.params
 				);
-				const after = placement(world, { ...operation, params });
+				let after = placement(world, { ...operation, params });
+				const resolved = upgradeOverrides({ ...operation, params, seed: after.seed }, after);
+				if (resolved.finishOverrides !== operation.finishOverrides)
+					after = placement(world, resolved);
 				const prior = current(after.id);
 				if (prior && prior !== baseline.get(after.id))
 					throw new OccupiedHostError('Host already occupied: ' + after.id);
 				if (orphan) orphans.add(after);
 				else validate?.(after, true);
-				edits.push(Object.freeze({ ...operation, params, seed: after.seed }));
+				edits.push(Object.freeze(resolved));
 				staged.set(after.id, after);
 				continue;
 			}
@@ -212,14 +251,26 @@ function createDocument(
 			if (!before) throw new MissingPlacementError('Missing placement: ' + id);
 			if (operation.kind === 'remove') {
 				edits.push(operation);
-				staged.set(id, before === baseline.get(id) ? undefined : baseline.get(id));
+				const stockRecord = baseline.get(id);
+				const restoredStock = before === stockRecord ? undefined : stockRecord;
+				staged.set(id, restoredStock);
+				const replay = readFinishReplay?.();
+				const source = restoredStock && replay?.stock.get(id);
+				if (source) replay?.active.set(id, source);
+				else replay?.active.delete(id);
 				continue;
 			}
 			const { params, orphan } = preparePlacement(before.assetId, before.host, operation.params);
-			const resolved = Object.freeze({ ...operation, params });
-			const after = replace(before, resolved);
+			let after = replace(before, { ...operation, params });
+			const structureChanged = !hasSamePlacementStructure(before, after);
+			const resolved = upgradeOverrides(
+				Object.freeze({ ...operation, params }),
+				after,
+				structureChanged
+			);
+			if (resolved.finishOverrides !== operation.finishOverrides) after = replace(before, resolved);
 			if (orphan) orphans.add(after);
-			else validate?.(after, !hasSamePlacementStructure(before, after));
+			else validate?.(after, structureChanged);
 			edits.push(resolved);
 			staged.set(id, after);
 		}
@@ -273,6 +324,9 @@ function createDocument(
 			throw new SandboxDataError('Expected one stock placement per host');
 		publish(changes);
 		baseline.set(after.id, after);
+		const replay = readFinishReplay?.();
+		const source = replay?.active.get(after.id);
+		if (source) replay?.stock.set(after.id, source);
 		stockEdits.push(operation);
 	}
 
@@ -390,10 +444,10 @@ export function readSandboxSave(json: string) {
 			'Sandbox/2 uses incompatible placement and movement addresses'
 		);
 	if (
-		(version !== format && version !== compatibleFormat) ||
+		(version !== format && version !== stockFormat && version !== firstScopedFormat) ||
 		!Array.isArray(strokes) ||
 		!Array.isArray(stock) ||
-		(version === compatibleFormat && stock.length > 0) ||
+		(version === firstScopedFormat && stock.length > 0) ||
 		!Number.isSafeInteger(position) ||
 		typeof position !== 'number' ||
 		position < 0 ||
@@ -409,37 +463,70 @@ export function readSandboxSave(json: string) {
 	}
 	if (editCount > defaults.maxRestoreEdits)
 		throw new SandboxDataError('Sandbox save exceeds the restore edit limit');
-	return Object.freeze({ version, world: worldIdentity(world), strokes, position, stock });
+	return Object.freeze({
+		version,
+		world: worldIdentity(world),
+		strokes: strokes as unknown[][],
+		position,
+		stock: stock as unknown[]
+	});
 }
 
-/** Restores a versioned document by replaying every stroke, then moving to the saved position.
- * Rejects malformed data, invalid strokes, a different world or an incompatible registry.
- * The caller may list compatible registry revisions and one earlier ID for the same plan.
- * When that earlier ID matches the save, replay uses the current world ID for its addresses.
- * An unavailable host becomes an orphan that stays in history and is omitted from projection. */
+type Save = ReturnType<typeof readSandboxSave>;
+function upgradeSave(save: Save, world: WorldIdentity, upgradeAsset: SaveUpgrade['assetId']) {
+	// Version 3 had scoped hosts and a cursor, but no baseline or overrides.
+	const readsOverrides = save.version !== firstScopedFormat;
+	const readEdit = (input: unknown) => {
+		const operation = replayEdit(input, save.world, readsOverrides, world.id);
+		if (operation.kind !== 'place' || !upgradeAsset) return savedEdit(operation, world);
+		return savedEdit({ ...operation, assetId: upgradeAsset(operation.assetId) }, world);
+	};
+	return {
+		version: format,
+		world,
+		position: save.position,
+		stock: save.stock.map(readEdit),
+		strokes: save.strokes.map((stroke: unknown[]) => stroke.map(readEdit))
+	};
+}
+
+/** Restores a versioned document by replaying the full history and returning to the saved cursor.
+ * Compatible legacy saves first upgrade stock and every stroke together. The caller supplies
+ * compatible registry revisions, an optional old world ID and optional asset ID and finish conversions.
+ * Unavailable hosts stay in history as orphans. */
 export function restoreSandboxDocument(
 	json: string,
 	expectedWorld?: WorldIdentity,
 	resolveParams?: ResolveParams,
 	compatibleRegistryRevisions: readonly string[] = [],
 	validate?: ValidatePlacement,
-	compatibleWorldId?: string
+	compatibleWorldId?: string,
+	upgrade?: SaveUpgrade
 ) {
-	const { version, world: saved, strokes, position, stock } = readSandboxSave(json);
+	const decoded = readSandboxSave(json);
+	const { world: saved } = decoded;
 	const identity = expectedWorld ? worldIdentity(expectedWorld) : saved;
+	const legacy = decoded.version !== format;
 	if (
-		(saved.id !== identity.id && saved.id !== compatibleWorldId) ||
+		(saved.id !== identity.id && (!legacy || saved.id !== compatibleWorldId)) ||
 		(saved.planScope !== undefined && saved.planScope !== identity.planScope)
 	)
 		throw new SandboxDataError('This document belongs to a different world');
 	if (
 		saved.registryRevision !== identity.registryRevision &&
-		!compatibleRegistryRevisions.includes(saved.registryRevision)
+		(!legacy || !compatibleRegistryRevisions.includes(saved.registryRevision))
 	)
 		throw new SandboxDataError('This document uses a different asset registry revision');
-	const readEdit = (operation: unknown) =>
-		replayEdit(operation, saved, version === format, identity.id);
+	const { world, stock, strokes, position } = legacy
+		? upgradeSave(decoded, identity, upgrade?.assetId)
+		: decoded;
+	const readEdit = (operation: unknown) => replayEdit(operation, world, true, identity.id);
 	let replaying = true;
+	// Legacy aggregates are replay state. The saved history contains their canonical targets.
+	let finishReplay: FinishReplay | undefined =
+		legacy && upgrade?.finishes
+			? { upgrade: upgrade.finishes, active: new Map(), stock: new Map() }
+			: undefined;
 	const stockEdits = stock.map((operation): StockEdit => {
 		const edit = readEdit(operation);
 		if (edit.kind !== 'place') throw new SandboxDataError('Expected a stock place edit');
@@ -449,13 +536,23 @@ export function restoreSandboxDocument(
 		identity,
 		resolveParams,
 		{ stock: stockEdits, validate },
-		() => replaying
+		() => replaying,
+		() => finishReplay
 	);
-	for (const input of strokes) {
-		if (!Array.isArray(input) || !document.apply(input.map(readEdit)).length)
+	let restoredPosition = 0;
+	for (const [index, input] of strokes.entries()) {
+		const edits = input.map(readEdit);
+		if (document.apply(edits).length) {
+			if (index < position) restoredPosition++;
+		} else if (
+			!legacy ||
+			!edits.some((operation) => operation.kind === 'replace' && operation.finishOverrides?.length)
+		) {
 			throw new SandboxDataError('Expected a stroke that changes the document');
+		}
 	}
-	while (document.readHistory().position > position) document.undo();
+	while (document.readHistory().position > restoredPosition) document.undo();
 	replaying = false;
+	finishReplay = undefined;
 	return document;
 }

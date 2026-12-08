@@ -8,9 +8,7 @@ export const chapterRoutes = [
 	['/supply', 1],
 	['/supply/reuse', 1],
 	['/architecture', 1],
-	['/architecture?sheet=town', 1],
 	['/architecture/structure', 1],
-	['/architecture/dock-study', 1],
 	['/surfaces', 1],
 	['/interface', 0],
 	['/interface/live', 1],
@@ -22,4 +20,4 @@ export const chapterRoutes = [
 ] as const;
 
 // These studies have stages but use a different shell from the chapter journeys.
-export const studyStageRoutes = ['/architecture/modules', '/interface/motion', '/paths/entrances'];
+export const studyStageRoutes = ['/interface/motion', '/paths/entrances'];

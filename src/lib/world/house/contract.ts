@@ -8,6 +8,8 @@ import type { ArchitectureSite, ArchitectureSizing, SiteEdge } from '../architec
 import type { BodyFace, ModuleInfrastructurePort, WaterStorage } from '../../domain/module-body';
 import type { DressField } from '../../domain/house-dress';
 import { frameBarTypes, type FrameBar, type StructuralChecks } from '../architecture-structure';
+import type { Anchor } from '../../core/object';
+import type { ParcelHouseLayout } from './parcel-layout';
 import type { Random } from '../../core/random';
 
 /** The seven part kinds in application order (phase, then kind), each with its phase and its types. */
@@ -15,7 +17,7 @@ export const partKinds = [
 	{
 		kind: 'mass',
 		phase: 'body',
-		types: ['box', 'round', 'chamfer', 'capsule', 'pod', 'ribbon', 'basement']
+		types: ['box', 'round', 'chamfer', 'capsule', 'pod', 'ribbon', 'basement', 'prism']
 	},
 	{
 		kind: 'pose',
@@ -25,7 +27,7 @@ export const partKinds = [
 	{
 		kind: 'cut',
 		phase: 'body',
-		types: ['court', 'well', 'passage', 'arch', 'recess', 'loggia', 'sink', 'pierce']
+		types: ['court', 'well', 'passage', 'arch', 'recess', 'loggia', 'sink', 'pierce', 'trim']
 	},
 	{ kind: 'shell', phase: 'body', types: ['plate', 'perforated', 'band', 'tensile-sail'] },
 	{ kind: 'span', phase: 'body', types: ['deck', 'stair', 'ramp', 'tube'] },
@@ -143,6 +145,10 @@ export type MassOptions = Omit<PartOptionsBase<'mass'>, 'on'> & {
 	offsetM?: Vec2;
 	elevationM?: number;
 	insetM?: number;
+	/** Convex CCW footprint in polygon-site coordinates, required by prism. */
+	outlineM?: readonly Vec2[];
+	/** Exact height of an addressed prism in meters. */
+	heightM?: number;
 };
 
 /** Options of a `pose` part. Angles in radians. */
@@ -270,6 +276,13 @@ export type HouseSite = Readonly<
 			at?: Vec2;
 			rotate?: number;
 			footprint?: readonly Vec2[];
+			/** Repeatable fine-cell source for this site's courtyard typology. */
+			parcelLayout?: ParcelHouseLayout;
+			/** Geometry already recorded at this site, bound to its original typology. */
+			recorded?: Readonly<{
+				typology: TypologyId;
+				prisms: readonly Extract<Part, { id: `prism-${number}` }>[];
+			}>;
 			align?: HouseAlignment;
 	  }
 >;
@@ -468,7 +481,15 @@ export type HouseResult = Readonly<{
 }>;
 
 /** A built house: its read shape plus the geometry projectHouse draws. */
-export type HouseBuild = HouseResult & Readonly<{ geometry: HouseGeometry }>;
+export type HouseBuild = HouseResult &
+	Readonly<{
+		geometry: HouseGeometry;
+		anchors: readonly Anchor[];
+		parcel?: Readonly<{
+			columns: readonly Readonly<{ id: string; bodies: readonly BodyId[]; fromStorey: number }>[];
+			sharedCourtAccessible: boolean;
+		}>;
+	}>;
 
 /** Source for the parcel sites of the scene and settings for its free polygons. */
 export type HouseBuildContextOptions = Readonly<{
@@ -478,8 +499,8 @@ export type HouseBuildContextOptions = Readonly<{
 	engineRevision?: string;
 }>;
 
-/** An outward edge of another house's document footprint, extruded to its declared height. */
-export type HouseNeighborFace = SiteEdge & Readonly<{ house: HouseId; topZ: number }>;
+/** An outward edge of another house, with its scene or city address and elevation range. */
+export type HouseNeighborFace = SiteEdge & Readonly<{ house: string; topZ: number }>;
 
 /** Shared address space, selected cell IDs and document-derived neighbors. A build's cache key
  * includes the document and its whole context. The address space and lattice are references to

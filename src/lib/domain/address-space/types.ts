@@ -1,4 +1,3 @@
-import type { Result } from '../../core/dataflow';
 import type { Vec3 } from '../../core/geometry';
 
 /** A stable address for one spatial unit. The lattice adapter uses the solid ID. */
@@ -52,14 +51,17 @@ export type AddressSpace = Readonly<{
 	bayCells(bay: string): readonly AddressCell[];
 }>;
 
-/** Address space or the reason the lattice or its provenance cannot be addressed. */
-export type AddressSpaceResult = Result<
-	AddressSpace,
+export type AddressFault =
 	| 'invalid-lattice'
 	| 'invalid-provenance'
 	| 'invalid-face'
 	| 'open-solid'
 	| 'disconnected-shell'
 	| 'non-manifold-face'
-	| 'face-winding'
->;
+	| 'face-winding';
+
+export type AddressResult<T> =
+	Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; code: AddressFault; message: string }>;
+
+/** Address space or the reason the lattice or its provenance cannot be addressed. */
+export type AddressSpaceResult = AddressResult<AddressSpace>;

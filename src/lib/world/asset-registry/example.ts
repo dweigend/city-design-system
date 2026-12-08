@@ -30,7 +30,7 @@ export function placementsExample() {
 	}
 
 	const records: Placement[] = ['neutral', 'memphis', 'organic'].map((style, index) => {
-		const assetId = `house/court-${style}`;
+		const assetId = `house/courtyard-${style}`;
 		return {
 			assetId,
 			host: {

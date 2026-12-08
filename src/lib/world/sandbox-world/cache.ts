@@ -1,18 +1,18 @@
-import { readPartyWallExposure, type AdjoiningWall } from '../../domain/house-court';
+import type { HouseNeighborFace } from '../house';
 import {
 	hasSamePlacementStructure,
 	type createSandboxDocument,
 	type PlacementChange,
 	type SandboxPlacement
 } from '../../domain/sandbox-document';
-import { readParcelHouseWalls, type ParcelHouseResult } from '../house-site';
+import { readHouseNeighbors, type SandboxHouseResult } from './house';
 
 type Source = {
 	placement: SandboxPlacement;
-	house: ParcelHouseResult | undefined;
-	walls: readonly AdjoiningWall[];
+	house: SandboxHouseResult | undefined;
+	walls: readonly HouseNeighborFace[];
 };
-type Entry<T> = Source & { exposure: string; adjoining: readonly AdjoiningWall[]; object: T };
+type Entry<T> = Source & { exposure: string; adjoining: readonly HouseNeighborFace[]; object: T };
 
 function blockId({ house }: Source) {
 	return house?.status === 'placed' ? house.parcel.blockId : undefined;
@@ -28,10 +28,10 @@ export function createPlacementCache<T>(
 	document: ReturnType<typeof createSandboxDocument>,
 	build: (
 		placement: SandboxPlacement,
-		house: ParcelHouseResult | undefined,
-		adjoiningWalls: readonly AdjoiningWall[]
+		house: SandboxHouseResult | undefined,
+		adjoiningWalls: readonly HouseNeighborFace[]
 	) => T,
-	resolveHouse?: (placement: SandboxPlacement) => ParcelHouseResult | undefined,
+	resolveHouse?: (placement: SandboxPlacement) => SandboxHouseResult | undefined,
 	restyle?: (object: T, placement: SandboxPlacement) => T
 ) {
 	const entries = new Map<string, Entry<T>>();
@@ -42,7 +42,7 @@ export function createPlacementCache<T>(
 		return {
 			placement,
 			house,
-			walls: house?.status === 'placed' ? readParcelHouseWalls(house) : []
+			walls: house?.status === 'placed' ? readHouseNeighbors(house) : []
 		};
 	}
 
@@ -103,7 +103,7 @@ export function createPlacementCache<T>(
 					: [];
 			const exposure =
 				group && house?.status === 'placed'
-					? readPartyWallExposure(house.space, house.house, adjoining)
+					? JSON.stringify(adjoining)
 					: finishOnly.has(id)
 						? (previous?.exposure ?? '')
 						: '';

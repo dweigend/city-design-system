@@ -8,12 +8,14 @@ import {
 	readPortPoint,
 	type PortFrame
 } from '../../core/object';
-import { readEntranceSide, type FineCell } from '../../domain/cell-space';
+import type { FineCell } from '../../domain/cell-space';
 import { accessDeckThicknessM, type MovementNode } from '../../domain/movement-network';
-import type { PlacedParcelHouse } from '../house-site';
+import type { PlacedParcelHouse } from '../city-growth';
 import { contains, rectangle } from './polygon';
 import { face } from './face';
-import { built, carvedEntrance, groundPaths } from './circulation';
+import { touchesPartyWall } from './party-walls';
+import { built } from './circulation';
+import { readOccupiedSpace, type OccupiedSpace } from './occupied-space';
 import type { BuildingPort, VerticalRole, VerticalSolid } from './types';
 
 export type Run = Readonly<{
@@ -28,16 +30,15 @@ export type Run = Readonly<{
 
 export type TerminalStock = Readonly<{
 	building: PlacedParcelHouse;
+	occupied: OccupiedSpace;
 	owner: string;
 	ports: readonly BuildingPort[];
 	solids: readonly VerticalSolid[];
 	runs: readonly Run[];
 	door?: Readonly<{ cellId: string; side: number; origin: Vec3 }>;
 	entranceStair?: readonly [Vec3, Vec3];
-	entranceLanding?: Readonly<{ cellId: string; outline: readonly Vec2[] }>;
 }>;
 
-const groundBand = /* Exact arithmetic: initial occupied band. */ 0;
 const centerline = /* Exact arithmetic: coordinate at the core centerline. */ 0;
 const facePlane = /* Exact arithmetic: zero depth lies on the face plane. */ 0;
 
@@ -80,6 +81,7 @@ type GroundAccess = Readonly<{
 
 function terminalStock(
 	building: PlacedParcelHouse,
+	occupied: OccupiedSpace,
 	owner: string,
 	cell: FineCell,
 	side: number,
@@ -97,7 +99,7 @@ function terminalStock(
 	const apertureHalf = walkingWidthM / 2 + wallM + wallM;
 	let via = [...path];
 	const roles: readonly VerticalRole[] = peopleOnly ? ['people'] : ['people', 'water', 'energy'];
-	for (let band = 0; built(building, cell.id, band); band++) {
+	for (let band = 0; built(occupied, cell.id, band); band++) {
 		const bottom = stack[band];
 		if (peopleOnly && bottom - stack[0] > defaults.skywalkSurveyHeightM) break;
 		const height = stack[band + 1] - bottom;
@@ -108,12 +110,7 @@ function terminalStock(
 		const hallNear = core.point(core.hall, core.start);
 		const from = core.point(centerline, core.start);
 		const to = core.point(centerline, core.end, height);
-		const neighbour = cell.sides[side].neighbour;
-		if (
-			band > 0 &&
-			(!peopleOnly || bottom - stack[0] >= defaults.skywalkMinimumHeightM) &&
-			(!neighbour || !built(building, neighbour, band))
-		) {
+		if (band > 0 && (!peopleOnly || bottom - stack[0] >= defaults.skywalkMinimumHeightM)) {
 			const datumIndex = building.space.datumIndex + band;
 			const landing = [...via, hallNear, core.point(centerline, core.start)];
 			const address = [
@@ -137,6 +134,8 @@ function terminalStock(
 							)
 						: apertureHalf
 					: pipeHalf + wallM;
+				const party = occupied.partyWalls.get(cell.id)?.[side];
+				if (touchesPartyWall(party, band, offset - half, offset + half)) continue;
 				const aperture = rectangle(
 					-half,
 					half,
@@ -170,7 +169,7 @@ function terminalStock(
 				});
 			}
 		}
-		if (!built(building, cell.id, band + 1)) break;
+		if (!built(occupied, cell.id, band + 1)) break;
 		runs.push({
 			id: encodeKey([cell.id, side, building.space.datumIndex + band]),
 			datumIndex: building.space.datumIndex + band + 1,
@@ -193,43 +192,36 @@ function terminalStock(
 }
 
 export function readTerminalStock(
-	{ building, owner, solids }: ReturnType<typeof readOccupiedBuilding>,
+	{ building, occupied, owner, solids }: ReturnType<typeof readOccupiedBuilding>,
 	access: GroundAccess | undefined,
 	peopleOnly = false
 ): TerminalStock {
-	const { house, space } = building;
-	const stock = { building, owner, solids, ports: [] as BuildingPort[], runs: [] as Run[] };
-	const entrance = readEntranceSide(space, house.entrances);
-	if (!access || !entrance) return stock;
-	const { frame, length } = face(entrance.cell, entrance.index, space.baseZ);
-	if (length < defaults.walkingWidthM + defaults.wallM) return stock;
-	const carved = built(building, entrance.cell.id, groundBand)
-		? undefined
-		: carvedEntrance(building, entrance.cell, frame);
-	if (!carved && !built(building, entrance.cell.id, groundBand)) return stock;
-	const origin = carved?.ground ?? frame.origin;
-	const approach = access.readApproach(access.ground.position, { ...frame, origin });
-	if (!approach) return stock;
-	const paths = groundPaths(
+	const stock = {
 		building,
-		entrance.cell,
-		carved ? [origin, carved.top] : [origin],
-		carved?.landing
-	);
+		occupied,
+		owner,
+		solids,
+		ports: [] as BuildingPort[],
+		runs: [] as Run[]
+	};
+	if (!access) return stock;
+
 	const out =
-		Random.create({ seed: house.inputs.seed }).derive('service-direction').seed %
+		Random.create({ seed: building.document.seed }).derive('service-direction').seed %
 			/* Exact arithmetic: the two directions partition the seed by parity. */ 2 ===
 		0;
-	for (const cell of space.cells) {
-		const path = paths.get(cell.id);
-		if (!path) continue;
+	for (const { cell, index } of occupied.entrances) {
+		const { frame } = face(cell, index, building.space.baseZ);
+		const approach = access.readApproach(access.ground.position, frame);
+		if (!approach) continue;
 		for (const [side] of cell.sides.entries()) {
 			const terminals = terminalStock(
 				building,
+				occupied,
 				owner,
 				cell,
 				side,
-				[...approach.via, ...path],
+				[...approach.via, frame.origin],
 				access.ground,
 				out,
 				peopleOnly
@@ -238,29 +230,25 @@ export function readTerminalStock(
 			stock.ports.push(...terminals.ports);
 			stock.runs.push(...terminals.runs);
 		}
+		if (stock.ports.length)
+			return {
+				...stock,
+				door: { cellId: cell.id, side: index, origin: frame.origin },
+				entranceStair: approach.stair
+			};
 	}
-	return {
-		...stock,
-		door: { cellId: entrance.cell.id, side: entrance.index, origin },
-		entranceStair: carved?.stair ?? approach.stair,
-		entranceLanding: carved ? { cellId: entrance.cell.id, outline: carved.landing } : undefined
-	};
+	return stock;
 }
 
 export function readOccupiedBuilding(planId: string, building: PlacedParcelHouse) {
-	const { house, space, groundZ, parcel } = building;
+	const { space, groundZ, parcel, build } = building;
 	const owner = encodeKey([planId, parcel.id, space.id]);
-	const solids = space.cells.flatMap((cell, i) => {
-		const { fromStorey, toStorey } = house.cells[i];
-		if (toStorey <= fromStorey) return [];
-		return [
-			{
-				id: encodeKey([owner, cell.id]),
-				outline: cell.quad,
-				bottom: fromStorey === 0 ? groundZ : space.storeyElevationsM[fromStorey],
-				top: space.storeyElevationsM[toStorey]
-			}
-		];
-	});
-	return { building, owner, solids };
+	const occupied = readOccupiedSpace(building);
+	const solids = build.geometry.bodies.map(({ id, footprintM, bounds }) => ({
+		id: encodeKey([owner, id]),
+		outline: footprintM,
+		bottom: bounds.min[2] <= space.baseZ ? groundZ : bounds.min[2],
+		top: bounds.max[2]
+	}));
+	return { building, occupied, owner, solids };
 }

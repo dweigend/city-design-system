@@ -4,14 +4,14 @@ import { Random } from '../../lib/core/random';
 import type { Parcel } from '../../lib/domain/parcels';
 import { projectGrove } from '../../lib/scene/surface';
 import { buildAsset } from '../../lib/world/asset-registry';
-import {
-	readCityParkMask,
-	minimumPlantingAreaM2,
-	type ParcelHouseResult
-} from '../../lib/world/house-site';
-import type { townStage } from '../architecture/town';
+import { readCityParkMask, minimumPlantingAreaM2 } from '../../lib/world/city-site';
+import type { ParcelHouseResult } from '../../lib/world/city-growth';
+import type { move } from '../../lib/core/object';
+import type { createTownHouseStudy } from '../../lib/world/sandbox-world';
 
-type Town = ReturnType<typeof townStage>;
+type Town = ReturnType<typeof createTownHouseStudy> & {
+	local: (object: Parameters<typeof move>[0]) => ReturnType<typeof move>;
+};
 type Garden = Pick<Parcel, 'id' | 'outline' | 'blockId'> & {
 	holes?: readonly (readonly Vec2[])[];
 };

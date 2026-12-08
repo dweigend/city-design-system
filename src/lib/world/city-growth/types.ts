@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../../core/geometry';
-import type { HouseStyleName } from '../../domain/house-court';
+import type { BodyId, HouseBuild, StyleId } from '../house';
 import type { StoreyProgram } from '../../domain/cell-space';
 import type { Part, PlaceableObject } from '../../core/object';
 import type { TransitLine, RailStation } from '../../domain/transit-line';
@@ -51,7 +51,7 @@ export type CityGrowthDevelopment = Readonly<{
 /** Calendar threshold and construction style, with optional edits to new upper storeys. */
 export type CityConstructionEra = Readonly<{
 	fromYear: number;
-	styleId: HouseStyleName;
+	styleId: StyleId;
 	setbackDepth?: number;
 	porosityRatio?: number;
 }>;
@@ -92,9 +92,11 @@ export type CityGrowthLane = ParcelLane & Readonly<{ builtYear: number }>;
 export type CityGrowthPart = Part &
 	Readonly<{
 		kind: 'foundation' | 'storey';
+		/** Stable local mass part and body ID, assigned at construction for occupied storeys. */
+		bodyId?: BodyId;
 		datumIndex: number;
 		builtYear: number;
-		styleId: HouseStyleName;
+		styleId: StyleId;
 		use: Use;
 		cellId?: string;
 		convertedYear?: number;
@@ -105,9 +107,11 @@ export type CityGrowthBuilding = Readonly<{
 	id: string;
 	holdingId: string;
 	builtYear: number;
-	styleId: HouseStyleName;
+	seed: number;
+	styleId: StyleId;
 	use: Use;
 	parts: readonly CityGrowthPart[];
+	checks: HouseBuild['checks'];
 }>;
 
 export type EventDate = Readonly<{ year: number; sequence: number }>;
@@ -189,6 +193,7 @@ type BuildingAddition<Kind extends 'building-infill' | 'building-extended'> = Bu
 	Readonly<{
 		kind: Kind;
 		parts: readonly CityGrowthPart[];
+		checks: HouseBuild['checks'];
 	}>;
 
 type BuildingConverted = BuildingEdit &

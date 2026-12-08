@@ -1,3 +1,4 @@
+import { required } from '../../core/invariant';
 import { defaults } from '../../../config/vertical-city';
 import { measurePolygon, type Vec2 } from '../../core/geometry';
 import { readPortPoint, type Part } from '../../core/object';
@@ -6,7 +7,7 @@ import type { FineCell } from '../../domain/cell-space';
 import { createStairObject } from '../../domain/movement-network';
 import type { TerminalStock } from './occupancy';
 import { face } from './face';
-import { clip, contains, rectangle, sides } from './polygon';
+import { clip, rectangle, sides } from './polygon';
 import type { PortOpening, VerticalSpan } from './types';
 
 type WallRect = readonly [left: number, right: number, bottom: number, top: number];
@@ -28,14 +29,21 @@ function walls(
 	base: number,
 	top: number,
 	openings: readonly PortOpening[],
+	party: readonly Readonly<{ leftM: number; rightM: number }>[],
 	id: string
 ): Part[] {
 	const { frame, length } = face(cell, side, base);
-	const cuts = openings.map(({ origin, leftM, rightM, bottomM, topM }): WallRect => {
+	const cuts: WallRect[] = party.map(({ leftM, rightM }) => [leftM, rightM, 0, top - base]);
+	for (const { origin, leftM, rightM, bottomM, topM } of openings) {
 		const offset =
 			(origin[0] - frame.origin[0]) * frame.u[0] + (origin[1] - frame.origin[1]) * frame.u[1];
-		return [offset + leftM, offset + rightM, origin[2] + bottomM - base, origin[2] + topM - base];
-	});
+		cuts.push([
+			offset + leftM,
+			offset + rightM,
+			origin[2] + bottomM - base,
+			origin[2] + topM - base
+		]);
+	}
 	const rects = cuts.reduce<WallRect[]>(
 		(rects, hole) => rects.flatMap((rect) => subtract(rect, hole)),
 		[[-length / 2, length / 2, /* Exact arithmetic: the wall starts at its base. */ 0, top - base]]
@@ -93,7 +101,8 @@ function houseParts(
 	spans: readonly VerticalSpan[],
 	cuts: PortOpening[]
 ): Part[] {
-	const { space, house, groundZ } = stock.building;
+	const { space, groundZ } = stock.building;
+	const { cells, bands, partyWalls } = stock.occupied;
 	const parts: Part[] = [];
 	const ports = spans
 		.flatMap(({ ports }) => ports)
@@ -122,20 +131,8 @@ function houseParts(
 				topM: defaults.headroomM
 			}
 		];
-	const entry = stock.entranceLanding;
-	if (entry)
-		parts.push({
-			id: encodeKey([entry.cellId, 'entry-landing']),
-			slot: 'mass',
-			shape: {
-				kind: 'prism',
-				polygon: entry.outline,
-				base: Math.min(groundZ, space.baseZ - defaults.deckM),
-				top: space.baseZ
-			}
-		});
-	for (const [i, cell] of space.cells.entries()) {
-		const { fromStorey, toStorey } = house.cells[i];
+	for (const cell of cells) {
+		const { fromStorey, toStorey } = required(bands.get(cell.id), 'occupied body bands');
 		const openings = cuts.filter(({ cellId }) => cell.id === cellId);
 		for (let band = fromStorey; band < toStorey; band++) {
 			const base = space.storeyElevationsM[band];
@@ -159,13 +156,7 @@ function houseParts(
 						top: base
 					}
 				});
-			for (const [side, { neighbour }] of cell.sides.entries()) {
-				const adjacent = house.cells.find(({ id }) => id === neighbour);
-				if (adjacent && adjacent.fromStorey <= band && band < adjacent.toStorey) continue;
-				if (entry && band === 0 && neighbour === entry.cellId) {
-					const [x, y] = face(cell, side, base).frame.origin;
-					if (contains(entry.outline, [[x, y]])) continue;
-				}
+			for (const [side] of cell.sides.entries()) {
 				parts.push(
 					...walls(
 						cell,
@@ -173,6 +164,11 @@ function houseParts(
 						base,
 						top,
 						openings.filter((cut) => cut.side === side),
+						partyWalls
+							.get(cell.id)
+							?.[side].filter(
+								({ fromStorey, toStorey }) => fromStorey <= band && band < toStorey
+							) ?? [],
 						id
 					)
 				);

@@ -29,7 +29,10 @@ export function createStock() {
 				case 'building-extended': {
 					const building = required(buildings.get(event.holdingId), 'building for addition');
 					const parts = Object.freeze([...building.parts, ...event.parts]);
-					buildings.set(event.holdingId, Object.freeze({ ...building, parts }));
+					buildings.set(
+						event.holdingId,
+						Object.freeze({ ...building, parts, checks: event.checks })
+					);
 					break;
 				}
 				case 'building-converted': {

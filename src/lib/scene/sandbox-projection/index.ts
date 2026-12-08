@@ -3,25 +3,21 @@ import type { Vec2 } from '../../core/geometry';
 import { move, type PlaceableObject } from '../../core/object';
 import { defaults } from '../../../config/sandbox-projection';
 import type { CellStorey, FineCell } from '../../domain/cell-space';
-import {
-	createHouseObject,
-	houseFaces,
-	type AdjoiningWall,
-	type HouseStyleName
-} from '../../domain/house-court';
 import type { SurfaceLevel } from '../../domain/material';
 import type { Parcel } from '../../domain/parcels';
-import type { FinishOverride } from '../../domain/sandbox-document';
-import type { createSandboxWorld } from '../../world/sandbox-world';
+import type { SandboxPlacement } from '../../domain/sandbox-document';
+import {
+	readHouseFinishOverrides,
+	type createSandboxWorld,
+	type PlacedSandboxHouse
+} from '../../world/sandbox-world';
 import { cityWindow, type CityGrid, type CitySite } from '../../world/city-site';
-import type { PlacedParcelHouse } from '../../world/house-site';
 import { projectCityTerrain } from '../city-volume-projection';
 import {
-	houseMaterials,
 	paintHouseFinishes,
-	projectCladHouse,
-	projectHouse,
-	projectProgrammedHouse
+	projectHouseBuild,
+	projectHouseUseBands,
+	withHouseUseBands
 } from '../house-projection';
 import { projectPathAsset } from '../paths-projection';
 import type { CameraRay, View } from '../stage';
@@ -89,53 +85,44 @@ export function createSandboxProjection(site: CitySite, layout: CityGrid, holdin
 		return [origin[0] + x * east - y * north, origin[1] + x * north + y * east];
 	}
 
-	const noWalls: readonly AdjoiningWall[] = Object.freeze([]);
 	type HouseDetail = Readonly<{ level: SurfaceLevel; budget: number; tone: ModelTone }>;
-	type Drawing = Readonly<{ budget: number; tone: ModelTone; parts: readonly Drawable[] }>;
-	const houses = new WeakMap<
-		PlacedParcelHouse,
-		WeakMap<readonly AdjoiningWall[], Map<SurfaceLevel, Drawing>>
-	>();
+	type Drawing = Readonly<{
+		budget: number;
+		tone: ModelTone;
+		parts: readonly Drawable[];
+		useBands?: readonly Drawable[];
+	}>;
+	const houses = new WeakMap<PlacedSandboxHouse, Map<SurfaceLevel, Drawing>>();
 
-	function readHouseDrawing(
-		placed: PlacedParcelHouse,
-		walls: readonly AdjoiningWall[],
-		{ level, budget, tone }: HouseDetail
-	) {
-		const byWalls =
-			houses.get(placed) ?? new WeakMap<readonly AdjoiningWall[], Map<SurfaceLevel, Drawing>>();
-		houses.set(placed, byWalls);
-		const wallKey = walls.length ? walls : noWalls;
-		const byLevel = byWalls.get(wallKey) ?? new Map<SurfaceLevel, Drawing>();
-		byWalls.set(wallKey, byLevel);
+	function readHouseDrawing(house: PlacedSandboxHouse, { level, budget, tone }: HouseDetail) {
+		const byLevel = houses.get(house) ?? new Map<SurfaceLevel, Drawing>();
+		houses.set(house, byLevel);
 		const cached = byLevel.get(level);
-		if (cached?.budget === budget && cached.tone === tone) return cached.parts;
-		const { style, house, space } = placed;
-		if (!Object.hasOwn(houseMaterials, style.id))
-			throw new RangeError('No sandbox materials for ' + style.id);
-		const plain = level === 'plain';
-		const detail = plain ? 'block' : 'full';
-		const faces = plain ? [] : houseFaces(space, house, 'full', style, walls, true);
-		const materials = houseMaterials[style.id as HouseStyleName];
-		const options = {
-			budget,
+		if (cached?.budget === budget && cached.tone === tone) return cached;
+		const { style, seed, slots } = house.document;
+		const { build } = house;
+		const detail = level === 'near' || level === 'mid' ? level : 'far';
+		const parts = projectHouseBuild(build, {
+			style,
+			seed,
+			slots,
+			detail,
+			claddingBudget: budget,
 			placement: { translation: offset, radians: -bearing },
-			level,
-			seed: house.inputs.seed,
-			plainTone: tone,
-			addressed: true
-		};
-		const { drawables } = house.cells.some(({ program }) => program?.length)
-			? projectProgrammedHouse(placed, detail, walls, faces, materials, 'full', options)
-			: projectCladHouse(
-					createHouseObject(space, house, detail, style, walls, true),
-					faces,
-					materials,
-					'full',
-					options
-				);
-		byLevel.set(level, { budget, tone, parts: drawables });
-		return drawables;
+			...(level === 'plain' ? { plainTone: tone } : {})
+		});
+		const useBands = house.programs.size
+			? projectHouseUseBands(
+					build,
+					house.space,
+					({ key }) => house.programs.get(key),
+					toLocal,
+					house.id
+				)
+			: undefined;
+		const drawing = { budget, tone, parts, useBands };
+		byLevel.set(level, drawing);
+		return drawing;
 	}
 
 	return Object.freeze({
@@ -154,28 +141,27 @@ export function createSandboxProjection(site: CitySite, layout: CityGrid, holdin
 			const local = move(object, offset, -bearing);
 			if (kind === 'park') return address(projectGrove(local), placementId);
 			const parts =
-				kind === 'house'
-					? projectHouse(local, 'full')
-					: (projectPathAsset(local, kind) ??
-						resolveSurfaces(
-							local,
-							Object.fromEntries(local.slots.map((slot) => [slot, placementSurface]))
-						));
+				projectPathAsset(local, kind) ??
+				resolveSurfaces(
+					local,
+					Object.fromEntries(local.slots.map((slot) => [slot, placementSurface]))
+				);
 			return address(parts, placementId);
 		},
-		/** Draws a parcel house at a model surface level with its current party walls and budget. */
+		/** Draws a fitted house in the city frame, applying world-scoped placement finishes. */
 		projectParcelHouse(
-			placed: PlacedParcelHouse,
-			adjoiningWalls: readonly AdjoiningWall[],
-			placementId: string,
-			detail: HouseDetail,
-			finishOverrides: readonly FinishOverride[] = []
+			house: PlacedSandboxHouse,
+			placement: SandboxPlacement,
+			detail: HouseDetail
 		): Drawable[] {
-			const parts = readHouseDrawing(placed, adjoiningWalls, detail);
-			return address(
-				paintHouseFinishes(parts, placed.house.id, finishOverrides, detail.level),
-				placementId
+			const { parts, useBands } = readHouseDrawing(house, detail);
+			const painted = paintHouseFinishes(
+				parts,
+				house.id,
+				readHouseFinishOverrides(house, placement.finishOverrides ?? []),
+				detail.level
 			);
+			return address(useBands ? withHouseUseBands(painted, useBands) : painted, placement.id);
 		},
 		/** Drapes a single contour on displayed ground so it remains visible above plan strokes. */
 		projectHover(parcel: Pick<Parcel, 'outline'>): Drawable {

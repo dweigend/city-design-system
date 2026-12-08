@@ -158,8 +158,22 @@ export {
 	type HouseFunctions
 } from './contract';
 
-/** Reads the addressed site and neighbor faces for one house document. */
-export { createHouseBuildContext } from './site-context';
+export {
+	/** Captures the parcel pose and detached fine-cell layout for a courtyard document. */
+	createParcelHouseSite,
+	/** Traces the single external outline of a fine-cell space in world meters. */
+	readCellSpaceRing
+} from './parcel-columns';
+
+/** Resolved neutral input schema shared by the parcel builder and its registered assets. */
+export { parcelHouseParams } from './parcel-occupancy';
+
+export {
+	/** Reads the addressed site and neighbor faces for one house document in a scene. */
+	createHouseBuildContext,
+	/** Reads a single-house polygon site context with optional neighbor faces. */
+	createHousePolygonContext
+} from './site-context';
 
 export {
 	/** Creates a detached house with the default templates, metric inputs and seed for its id. */
@@ -192,3 +206,20 @@ export {
 	/** Returns detached figures, structural checks and ordered part readings. */
 	readHouse
 } from './build-house';
+
+/** Returns the water passport used by the th-23 roof basin fixture. */
+export { createRoofBasinStudyPassport } from './roof-basin-study';
+
+export {
+	/** Iterates the world-meter geometry, slots and stable IDs of a house build. */
+	readHouseGeometryParts,
+	/** Iterates the stable channels and packed meshes of a cladding field. */
+	readHouseFieldParts,
+	/** A packed dress field channel with its owning finish and stable part ID. */
+	type HouseFieldPart,
+	/** One addressable house mesh with its slot and layer. */
+	type HouseGeometryPart
+} from './geometry-parts';
+
+/** Numeric part fields and their metric or unitless editor ranges. */
+export { partNumberFields } from './part-numbers';

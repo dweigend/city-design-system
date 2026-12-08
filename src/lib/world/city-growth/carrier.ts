@@ -4,6 +4,7 @@ import { readCityColumns } from '../../domain/city-volume';
 import type { AddressedParcel, ParcelPortal } from '../../domain/parcels';
 import {
 	cityBankSetbackM,
+	createTownParcelSites,
 	readCityDistricts,
 	readCityGrid,
 	readCityParcels,
@@ -12,7 +13,6 @@ import {
 	type CitySite,
 	type CityTerrainReading
 } from '../city-site';
-import { createTownParcelSites } from '../house-site';
 import { prepareBurgage, type Burgage } from './burgage';
 import { readFootprint, readStoreyPlanes, type BuildingGround } from './building';
 import { readLaneAccess } from './lanes';
@@ -257,8 +257,13 @@ export function prepareGrowth(site: CitySite, recipe: CityGrowthRecipe, seed: nu
 		const burgage =
 			parcelSite === undefined || minimumGroundZ === undefined
 				? undefined
-				: prepareBurgage(parcelSite, foundingEra, initialHeightM, seed, (ring) =>
-						readCellGround(site, ring, minimumGroundZ)
+				: prepareBurgage(
+						parcelSite,
+						parcelPlan.linearToleranceM,
+						foundingEra,
+						initialHeightM,
+						seed,
+						(ring) => readCellGround(site, ring, minimumGroundZ)
 					);
 		burgages.set(parcelId, burgage);
 		return burgage;

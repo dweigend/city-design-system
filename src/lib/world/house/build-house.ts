@@ -21,6 +21,7 @@ import { validateHouse } from './documents';
 import { runDressPhase } from './dress-phase';
 import { createDressStream, createHouseStream, createTypologyStream } from './streams';
 import { readStarterSection } from './site-placement';
+import { planParcelCourtyard } from './parcel-columns';
 import { houseTypologies } from './typologies';
 
 function readGeometryTop(geometry: HouseGeometry, datumZ: number, assetTopM: number) {
@@ -94,6 +95,18 @@ export function runHouseBodyPhase(
 	random: ReturnType<typeof createHouseStream>
 ) {
 	const site = readBodySite(house, context);
+	if (house.site.kind === 'polygon') {
+		if (house.typology === 'courtyard' && house.site.parcelLayout) {
+			const plan = planParcelCourtyard(house, house.site);
+			const body = runBodyPhase(house, context, plan.parts, site);
+			const { anchors, sharedCourtAccessible } = plan.readAccess(
+				new Set(body.geometry.bodies.map(({ id }) => id))
+			);
+			return { ...body, anchors, parcel: { columns: plan.columns, sharedCourtAccessible } };
+		}
+		if (house.site.recorded?.typology === house.typology)
+			return runBodyPhase(house, context, house.site.recorded.prisms, site);
+	}
 	const [siteWidth, siteDepth, siteHeight] = size(site.extent);
 	const section = readStarterSection(
 		site,
@@ -133,6 +146,8 @@ export function buildHouse(document: HouseDocument, context: HouseBuildContext):
 	};
 	return {
 		geometry,
+		anchors: 'anchors' in body ? body.anchors : [],
+		...('parcel' in body && { parcel: body.parcel }),
 		figures: readFigures(body, geometry, parts, checks.forceBalance.appliedKN, dress.assetTopM),
 		checks,
 		parts

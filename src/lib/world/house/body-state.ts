@@ -105,6 +105,7 @@ export function readBodyFootprint(placed: PlacedBody) {
 
 function readBodyGeometry(placed: PlacedBody): HouseBodyGeometry {
 	const { id, role, type, slot, module, stories } = placed;
+	const faces = readBodyFaces(module, { frame: 'world', slot, pocketSlot: bodyPocketSlot });
 	const extent = readBodyBounds(placed);
 	const polygonalFaces = module.patches.flatMap<readonly Vec3[]>(({ holes, inset, ...patch }) =>
 		holes?.length ? readBodyPatchTriangles({ ...patch, inset, holes }) : [inset]
@@ -119,7 +120,10 @@ function readBodyGeometry(placed: PlacedBody): HouseBodyGeometry {
 		footprintM: readBodyFootprint(placed),
 		elevationM: extent.min[2],
 		heightM: size(extent)[2],
-		faces: readBodyFaces(module, { frame: 'world', slot, pocketSlot: bodyPocketSlot }),
+		faces:
+			type === 'prism'
+				? faces.map((face) => (face.id.face === 'top' ? { ...face, slot: 'roof' } : face))
+				: faces,
 		polygonalFaces,
 		infrastructurePorts: readInfrastructurePorts(module),
 		waterStorage: readWaterStorage(module)

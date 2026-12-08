@@ -1,54 +1,106 @@
 import { UnknownAssetError, type AssetEntry } from '../../core/asset-registry';
-import { createSubgridSpace } from '../../domain/cell-space';
+import { size, type Vec2 } from '../../core/geometry';
+import { bounds, PlaceableObject } from '../../core/object';
+import { resolveParams } from '../../core/params';
+import { createSubgridSpace, readStoreyElevation, type CellSpace } from '../../domain/cell-space';
+import { readParcelSpace, type ParcelSpaceSite } from '../city-site';
 import {
-	createHouseCourt,
-	createHouseObject,
-	houseStyles,
-	type HouseStyle
-} from '../../domain/house-court';
-import { houseInputSchema, type HouseInputs } from '../../domain/massing';
-
-import { createParcelHouse, createParcelHouseObject, type ParcelHouseSite } from '../house-site';
+	buildHouse,
+	createHousePolygonContext,
+	createParcelHouseSite,
+	parcelHouseParams,
+	readCellSpaceRing,
+	createHouseDocument,
+	readHouseGeometryParts,
+	type HouseBuild,
+	type HouseDocument,
+	type HouseNeighborFace,
+	type StyleId,
+	styleIds
+} from '../house';
 import type { CityAssetHost } from './hosts';
 
-const houseId = ({ id }: HouseStyle) => `house/court-${id}`;
-const stylesByAssetId = new Map(Object.values(houseStyles).map((style) => [houseId(style), style]));
+const houseId = (style: StyleId) => `house/courtyard-${style}`;
+const stylesByAssetId = new Map(styleIds.map((style) => [houseId(style), style]));
+type ParcelHouseOptions = Readonly<{
+	fillProfile?: boolean;
+	columnHeights?: Readonly<Record<string, number>>;
+	edit?: (document: HouseDocument) => HouseDocument;
+}>;
 
-// Standalone court assets replay saved seeds against the original ordered choices.
-const courtReplayStyles: Readonly<Partial<Record<string, HouseStyle>>> = {
-	memphis: {
-		...houseStyles.memphis,
-		fill: { ...houseStyles.memphis.fill, types: ['block', 'round', 'block', 'chamfer'] },
-		roof: { ...houseStyles.memphis.roof, shapes: ['flat', 'wedge', 'cone', 'dome', 'flat'] },
-		slots: {
-			...houseStyles.memphis.slots,
-			body: ['body-main', 'body-main', 'body-second', 'body-main'],
-			roof: ['roof', 'body-second', 'roof']
-		}
-	},
-	archigram: {
-		...houseStyles.archigram,
-		slots: {
-			...houseStyles.archigram.slots,
-			capsule: ['capsule', 'capsule', 'capsule-accent', 'capsule']
-		}
-	}
-};
-
-/** Places a registered court-house style on a resolved city parcel. Returns occupancy and
- * site geometry so a caller can derive party-wall contacts before building the object. */
-export function placeParcelHouseAsset(assetId: string, site: ParcelHouseSite, inputs: HouseInputs) {
+function createRegisteredHouse(
+	assetId: string,
+	ring: readonly Vec2[],
+	space: CellSpace,
+	overrides: Readonly<Record<string, number>>,
+	seed: number,
+	neighborFaces: readonly HouseNeighborFace[],
+	{ fillProfile = false, columnHeights, edit }: ParcelHouseOptions = {}
+) {
 	const style = stylesByAssetId.get(assetId);
-	if (!style) throw new UnknownAssetError('No parcel house style for ' + assetId);
-	return createParcelHouse(site, inputs, style);
+	if (!style) throw new UnknownAssetError('No courtyard house style for ' + assetId);
+	const inputs = resolveParams(parcelHouseParams, overrides);
+	const cap = readStoreyElevation(space, space.storeyCount) - space.baseZ;
+	const height = fillProfile ? cap : Math.min(inputs.height, cap);
+	const base = createHouseDocument({
+		seed,
+		settings: {
+			...inputs,
+			height,
+			style,
+			site: createParcelHouseSite(ring, space, fillProfile, columnHeights)
+		}
+	});
+	const document = edit?.(base) ?? base;
+	const context = createHousePolygonContext(document, {}, neighborFaces);
+	return { document, build: buildHouse(document, context) };
 }
 
-function courtHouse(style: HouseStyle): AssetEntry<CityAssetHost> {
+/** Resolves a registered courtyard house's fine cells and builds its house/1 document in world meters.
+ * Full-profile stock fills the available bay height. The default uses the brush height.
+ * A parcel without a complete storey or a fitted body returns a garden reason. */
+export function placeParcelHouseAsset(
+	assetId: string,
+	site: ParcelSpaceSite,
+	params: Readonly<Record<string, number>>,
+	seed: number,
+	neighborFaces: readonly HouseNeighborFace[] = [],
+	options: ParcelHouseOptions = {}
+) {
+	const { parcel, portal } = site;
+	const fillProfile = options.fillProfile ?? site.recipe?.fillProfile ?? false;
+	const prepared = readParcelSpace({ ...site, recipe: { ...site.recipe, fillProfile } });
+	if (!prepared.space)
+		return { status: 'unbuildable', parcel, portal, reason: prepared.reason } as const;
+	const { space, ring, terrain, datumIndex } = prepared;
+	const result = createRegisteredHouse(assetId, ring, space, params, seed, neighborFaces, {
+		...options,
+		fillProfile
+	});
+	if (!result.build.geometry.bodies.length)
+		return { status: 'unbuildable', parcel, portal, reason: 'no-built-cells' } as const;
+	return { status: 'placed', parcel, portal, space, terrain, datumIndex, ...result } as const;
+}
+
+/** Publishes a registered house's slot geometry as a detached placeable object. */
+export function createRegisteredHouseObject(id: string, build: HouseBuild): PlaceableObject {
+	const parts = Array.from(readHouseGeometryParts(build), ({ id, slot, shape }) => ({
+		id,
+		slot,
+		shape
+	}));
+	const slots = [...new Set(parts.map(({ slot }) => slot))];
+	const object = { id, parts, slots, footprint: { width: 0, depth: 0 }, anchors: build.anchors };
+	const [width, depth] = parts.length ? size(bounds(object)) : [0, 0];
+	return PlaceableObject.create({ ...object, footprint: { width, depth } });
+}
+
+function courtHouse(style: StyleId): AssetEntry<CityAssetHost> {
 	return {
 		id: houseId(style),
 		kind: 'house',
-		tags: ['court', style.id],
-		params: houseInputSchema,
+		tags: ['court', 'courtyard', style],
+		params: parcelHouseParams,
 		hostKinds: ['parcel', 'cell-space'],
 		validateHost(host) {
 			if ('groundAt' in host) throw new RangeError('A house needs a structural parcel');
@@ -57,28 +109,34 @@ function courtHouse(style: HouseStyle): AssetEntry<CityAssetHost> {
 			if (host.kind === 'parcel' && 'site' in host) {
 				if (host.site.parcel.id !== host.parcel.id)
 					throw new RangeError('Expected the site of the addressed parcel');
-				const placed = placeParcelHouseAsset(houseId(style), host.site, { ...params, seed });
+				const placed = placeParcelHouseAsset(houseId(style), host.site, params, seed);
 				if (placed.status === 'unbuildable')
 					throw new RangeError('Unbuildable parcel: ' + placed.reason);
-				return createParcelHouseObject(placed, 'full');
+				return createRegisteredHouseObject('house/' + placed.parcel.id, placed.build);
 			}
-			const space =
-				host.kind === 'parcel' && !('groundAt' in host)
-					? createSubgridSpace(
-							host.parcel,
-							host.subgridId ?? 'corner-quad',
-							host.subgridOptions,
-							host.subgridCatalog
-						)
-					: host.kind === 'cell-space'
-						? host.space
-						: undefined;
-			if (!space) throw new RangeError('Court houses require a parcel or a cell-space');
-			const replayStyle = courtReplayStyles[style.id] ?? style;
-			const house = createHouseCourt(space, { ...params, seed }, replayStyle);
-			return createHouseObject(space, house, 'full', replayStyle);
+			if (host.kind === 'parcel' && !('groundAt' in host)) {
+				const space = createSubgridSpace(
+					host.parcel,
+					host.subgridId ?? 'corner-quad',
+					host.subgridOptions,
+					host.subgridCatalog
+				);
+				const ring = host.parcel.corners.map(({ position }) => position);
+				return createRegisteredHouseObject(
+					'house/' + space.id,
+					createRegisteredHouse(houseId(style), ring, space, params, seed, []).build
+				);
+			}
+			if (host.kind !== 'cell-space')
+				throw new RangeError('Courtyard houses require a parcel or a cell-space');
+			const { space } = host;
+			const ring = readCellSpaceRing(space);
+			return createRegisteredHouseObject(
+				'house/' + space.id,
+				createRegisteredHouse(houseId(style), ring, space, params, seed, []).build
+			);
 		}
 	};
 }
 
-export const courtHouses = Object.values(houseStyles).map(courtHouse);
+export const courtHouses = styleIds.map(courtHouse);

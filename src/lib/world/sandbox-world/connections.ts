@@ -1,4 +1,5 @@
-import { distance, measurePolygon, type Vec2 } from '../../core/geometry';
+import { convexHull, distance, measurePolygon, type Vec2, type Vec3 } from '../../core/geometry';
+import { readRibbonRim } from '../../core/mesh';
 import type { createPolygonIndex } from '../../core/polygon-index';
 import {
 	createMovementNetwork,
@@ -7,7 +8,7 @@ import {
 } from '../../domain/movement-network';
 import type { Parcel } from '../../domain/parcels';
 import type { createSandboxDocument, SandboxPlacement } from '../../domain/sandbox-document';
-import { createParcelHouseObject, type ParcelHouseResult } from '../house-site';
+import type { SandboxHouseResult } from './house';
 import type { readCityMovement } from '../city-movement';
 
 type Document = ReturnType<typeof createSandboxDocument>;
@@ -49,41 +50,33 @@ function clip(ring: readonly Vec2[], side: (point: Vec2) => number): Vec2[] {
 	return inside;
 }
 
-function createLanding(a: Vec2, b: Vec2, widthM: number, toleranceM: number) {
-	const span = distance(a, b);
-	if (span <= toleranceM) return undefined;
-	const alongX = (b[0] - a[0]) / span;
-	const alongY = (b[1] - a[1]) / span;
-	const half = widthM / 2;
-	const outline: Vec2[] = [
-		[a[0] - alongY * half, a[1] + alongX * half],
-		[a[0] + alongY * half, a[1] - alongX * half],
-		[b[0] + alongY * half, b[1] - alongX * half],
-		[b[0] - alongY * half, b[1] + alongX * half]
-	];
-
-	function overlaps(quad: readonly Vec2[]) {
-		let ring = quad.map(([x, y]): Vec2 => [
-			(x - a[0]) * alongX + (y - a[1]) * alongY,
-			(y - a[1]) * alongX - (x - a[0]) * alongY
-		]);
-		const sides: readonly ((point: Vec2) => number)[] = [
-			([x]) => x,
-			([x]) => span - x,
-			([, y]) => y + half,
-			([, y]) => half - y
-		];
-		for (const side of sides) ring = clip(ring, side);
-		return Math.abs(measurePolygon(ring).area) > toleranceM * toleranceM;
-	}
-	return { outline, overlaps };
+function createLanding(points: readonly Vec3[], widthM: number, toleranceM: number) {
+	const rims = points.map((_, i) =>
+		readRibbonRim(points, i, widthM, 0)
+			.slice(0, 2)
+			.map(([x, y]): Vec2 => [x, y])
+	);
+	const strips = rims.slice(1).map((rim, i) => convexHull([...rims[i], ...rim]));
+	return {
+		outline: convexHull(rims.flat()),
+		overlaps(quad: readonly Vec2[]) {
+			return strips.some((strip) => {
+				let ring = quad;
+				for (const [i, [x, y]] of strip.entries()) {
+					const [u, v] = strip[(i + 1) % strip.length];
+					ring = clip(ring, ([a, b]) => (u - x) * (b - y) - (v - y) * (a - x));
+				}
+				return Math.abs(measurePolygon(ring).area) > toleranceM * toleranceM;
+			});
+		}
+	};
 }
 
 export function createHouseConnections(
 	movement: Movement,
 	parcelsById: ReadonlyMap<string, Parcel>,
 	polygons: ReturnType<typeof createPolygonIndex<Parcel>>,
-	resolveHouse: (placement: SandboxPlacement) => ParcelHouseResult | undefined,
+	resolveHouse: (placement: SandboxPlacement) => SandboxHouseResult | undefined,
 	toleranceM: number
 ) {
 	const landingNodes = new Map<string, MovementNode | undefined>();
@@ -99,45 +92,58 @@ export function createHouseConnections(
 	function readApproach(document: Document, parcelId: string, widthM: number) {
 		const placement = document.readPlacement({ kind: 'parcel', id: parcelId });
 		const house = placement && resolveHouse(placement);
-		if (house?.status !== 'placed') return { status: 'no-house' } as const;
+		if (!placement || house?.status !== 'placed') return { status: 'no-house' } as const;
 		const planned = house.portal.approach;
 		const portalNode = movement.portalNodeIds.get(house.portal.id);
 		const to =
 			planned && portalNode ? movement.network.readNode(portalNode) : readLandingNode(parcelId);
-		const entrance = createParcelHouseObject(house, 'block').anchors.find(
-			({ name }) => name === 'entrance'
-		);
-		if (!entrance || !to) return { status: 'no-path' } as const;
-		const [x, y] = entrance.position;
-		if (planned && distance([x, y], planned.door) > toleranceM)
-			return { status: 'no-path' } as const;
+		if (!to) return { status: 'no-path' } as const;
+		const entrance = house.build.anchors.find(({ name }) => name === 'entrance');
+		if (!entrance) return { status: 'no-path' } as const;
+		const {
+			position,
+			normal: [nx, ny]
+		} = entrance;
+		const [x, y, z] = position;
 		const [u, v] = to.position;
-		const landing = createLanding([x, y], [u, v], widthM, toleranceM);
-		if (!landing) return { status: 'no-path' } as const;
-		const blocked = polygons.someCandidate(landing.outline, ({ id }) => {
-			const peer = document.readPlacement({ kind: 'parcel', id });
-			const occupied = id === parcelId ? house : peer && resolveHouse(peer);
-			if (occupied?.status !== 'placed') return false;
-			const occupiedIds = new Set(
-				occupied.house.cells.flatMap(({ id, fromStorey, toStorey }) =>
-					toStorey > fromStorey ? [id] : []
-				)
-			);
-			return occupied.space.cells.some(
-				({ id, quad }) => occupiedIds.has(id) && landing.overlaps(quad)
-			);
-		});
-		if (blocked) return { status: 'landing-overlap' } as const;
+		if (distance([x, y], [u, v]) <= toleranceM) return { status: 'no-path' } as const;
+
+		function clear(points: readonly Vec3[]) {
+			const landing = createLanding(points, widthM, toleranceM);
+			return !polygons.someCandidate(landing.outline, ({ id }) => {
+				const peer = id === parcelId ? placement : document.readPlacement({ kind: 'parcel', id });
+				const occupied = id === parcelId ? house : peer && resolveHouse(peer);
+				if (!peer || occupied?.status !== 'placed') return false;
+				return occupied.build.geometry.bodies.some(
+					({ bounds, footprintM }) =>
+						bounds.min[2] <= occupied.space.baseZ + toleranceM && landing.overlaps(footprintM)
+				);
+			});
+		}
+
+		// Leave the threshold squarely before turning toward an oblique lane landing.
+		let via: Vec3[] = [];
+		if (!clear([position, to.position])) {
+			const room = (u - x) * nx + (v - y) * ny;
+			const depth = Math.min(widthM / 2, room / 2);
+			if (depth <= toleranceM) return { status: 'landing-overlap' } as const;
+			const landing: Vec3 = [x + nx * depth, y + ny * depth, z];
+			if (!clear([position, landing, to.position])) return { status: 'landing-overlap' } as const;
+			via = [landing];
+		}
 		const from: MovementNode = {
 			id: 'house-entrance/' + parcelId,
-			position: entrance.position,
+			position,
 			level: 'ground'
 		};
 		const link: MovementLink<'walkway'> = {
 			id: connectionHost(parcelId).id,
 			kind: 'walkway',
 			nodeIds: [from.id, to.id],
-			cost: distance(from.position, to.position)
+			...(via.length && { via }),
+			cost: via.length
+				? distance(from.position, via[0]) + distance(via[0], to.position)
+				: distance(from.position, to.position)
 		};
 		return { status: 'available', from, to, link } as const;
 	}

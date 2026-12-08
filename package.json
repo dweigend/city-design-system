@@ -4,6 +4,9 @@
 	"private": true,
 	"license": "SEE LICENSE IN LICENSE",
 	"type": "module",
+	"imports": {
+		"#lib/catalog": "./src/lib/facade/catalog/index.ts"
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -57,7 +60,6 @@
 		"@codemirror/view": "6.44.2",
 		"@jridgewell/trace-mapping": "0.3.31",
 		"@lezer/highlight": "1.2.5",
-		"@xyflow/svelte": "2.0.3",
 		"acorn": "8.19.0",
 		"bits-ui": "^2.21.0",
 		"clipper2-ts": "2.0.1-19",

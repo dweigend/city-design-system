@@ -1,3 +1,4 @@
+import { isConvexCounterclockwise, isSimpleRing, type Vec2 } from '../../core/geometry';
 import {
 	houseRoles,
 	partKinds,
@@ -25,7 +26,9 @@ const optionKeys = {
 		'stories',
 		'offsetM',
 		'elevationM',
-		'insetM'
+		'insetM',
+		'outlineM',
+		'heightM'
 	],
 	pose: [
 		'type',
@@ -86,8 +89,23 @@ function checkDressOptions(
 	}
 }
 
-function checkMassOptions(entries: Record<string, unknown>, options: Record<string, unknown>) {
+function checkMassOptions(
+	type: PartType,
+	entries: Record<string, unknown>,
+	options: Record<string, unknown>
+) {
 	readChoice(entries.role, houseRoles, 'mass role');
+	if (type === 'prism') {
+		const outline = Array.from(readList(entries.outlineM, 'prism outline'), (value): Vec2 => {
+			const [east, north] = readVector(value, 'prism vertex', 2);
+			return [east, north];
+		});
+		if (!isSimpleRing(outline) || !isConvexCounterclockwise(outline))
+			throw new RangeError('Prism needs a simple convex counterclockwise outline');
+		options.outlineM = outline;
+	} else if (entries.outlineM !== undefined || entries.heightM !== undefined) {
+		throw new TypeError('Only a prism accepts an outline or exact height');
+	}
 	if (entries.through !== undefined)
 		options.through = Array.from(readList(entries.through, 'through'), readBodyId);
 	if (entries.offsetM !== undefined)
@@ -107,7 +125,7 @@ function checkKindOptions(
 	options: Record<string, unknown>
 ): void {
 	if (entries.side !== undefined) readChoice(entries.side, portSides, `${kind} side`);
-	if (kind === 'mass') checkMassOptions(entries, options);
+	if (kind === 'mass') checkMassOptions(type, entries, options);
 	if (kind === 'pose') checkPoseOptions(entries, options);
 	if (kind === 'span') {
 		readPort(readString(entries.from, 'span start port'));

@@ -5,7 +5,7 @@ import {
 	type CellStorey,
 	type FineCell
 } from '../../domain/cell-space';
-import type { HouseCell } from '../../domain/massing';
+import type { OccupiedCell } from '../../world/sandbox-world';
 import type { CameraRay } from '../stage';
 
 /** The fine cell and available storeys locked on press, with its center in stage coordinates. */
@@ -60,7 +60,7 @@ function readHeightInterval(z: number, dz: number, bottom: number, top: number) 
  * The exclusive limit can be the terrain hit, so ground hides volumes behind it. */
 export function readOccupiedCell(
 	space: CellSpace,
-	cells: readonly HouseCell[],
+	cells: readonly OccupiedCell[],
 	ray: CameraRay,
 	limit: number
 ): Readonly<{ cell: FineCell; distance: number }> | undefined {

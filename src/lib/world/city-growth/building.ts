@@ -9,6 +9,7 @@ import type { Part } from '../../core/object';
 import { encodeKey } from '../../core/ref';
 import type { AddressedParcel, ParcelPortal } from '../../domain/parcels';
 import { readCityStoreyElevation, type CityVerticalRecipe } from '../city-site';
+import { buildDatedStoreys } from './storey-build';
 import type { CityConstructionEra, CityGrowthBuilding, CityGrowthPart } from './types';
 
 function boundaryDistance(point: Vec2, outline: readonly Vec2[]) {
@@ -113,25 +114,61 @@ export function createPrismRun(
 	first: number,
 	storeys: number,
 	planes: StoreyPlanes,
-	construction: Construction
+	construction: Construction,
+	cellId?: string
 ) {
-	const parts: CityGrowthPart[] = [];
-	for (let index = first; index < first + storeys; index++)
-		parts.push(
-			createDatedPrism(
-				id,
-				'storey',
-				index,
-				{
-					kind: 'prism',
-					polygon,
-					base: planes.atIndex(index),
-					top: planes.atIndex(index + 1)
-				},
-				construction
-			)
+	return Array.from({ length: storeys }, (_, offset) => {
+		const index = first + offset;
+		return createDatedPrism(
+			id,
+			'storey',
+			index,
+			{
+				kind: 'prism',
+				polygon,
+				base: planes.atIndex(index),
+				top: planes.atIndex(index + 1)
+			},
+			construction,
+			cellId
 		);
-	return parts;
+	});
+}
+
+export function buildDatedParts(
+	retained: readonly CityGrowthPart[],
+	additions: readonly CityGrowthPart[],
+	style: CityGrowthBuilding['styleId'],
+	seed: number
+) {
+	const storeys = [...retained, ...additions].flatMap(({ id, kind, shape }) =>
+		kind === 'storey' && shape.kind === 'prism' ? [{ id, shape }] : []
+	);
+	const {
+		build: { checks },
+		byStorey
+	} = buildDatedStoreys(storeys, style, seed);
+	const parts = additions.map((part) => {
+		const storey = byStorey.get(part.id);
+		if (storey) return Object.freeze({ ...part, ...storey });
+		if (part.shape.kind !== 'prism') throw new TypeError('Expected a dated prism');
+		const floor = additions.find(
+			({ kind, cellId, datumIndex }) =>
+				kind === 'storey' && cellId === part.cellId && datumIndex === part.datumIndex
+		);
+		const builtFloor = required(floor && byStorey.get(floor.id), 'floor above dated foundation');
+		return Object.freeze({
+			...part,
+			shape: Object.freeze({ ...part.shape, polygon: builtFloor.shape.polygon })
+		});
+	});
+	return {
+		parts: Object.freeze(parts),
+		checks: Object.freeze({
+			unsupportedBodies: Object.freeze(checks.unsupportedBodies),
+			forceBalance: Object.freeze(checks.forceBalance)
+		})
+	};
 }
 
 export function createBuilding(
@@ -146,27 +183,37 @@ export function createBuilding(
 ): CityGrowthBuilding {
 	const {
 		builtYear,
+		seed,
 		era: { styleId },
 		use
 	} = construction;
-	if (cellParts) return Object.freeze({ id, holdingId, builtYear, styleId, use, parts: cellParts });
-	const floorZ = planes.atIndex(first);
+	const floors = cellParts ?? createPrismRun(id, polygon, first, storeys, planes, construction);
+	const floor = floors[0].shape;
+	if (floor.kind !== 'prism') throw new TypeError('Expected a storey prism');
+	const floorZ = floor.base;
 	const parts = [];
-	if (floorZ > lowest)
+	if (!cellParts && floorZ > lowest)
 		parts.push(
 			createDatedPrism(
 				id,
 				'foundation',
 				first,
 				{
-					kind: 'prism',
-					polygon,
+					...floor,
 					base: lowest,
 					top: floorZ
 				},
 				construction
 			)
 		);
-	parts.push(...createPrismRun(id, polygon, first, storeys, planes, construction));
-	return Object.freeze({ id, holdingId, builtYear, styleId, use, parts: Object.freeze(parts) });
+	parts.push(...floors);
+	return Object.freeze({
+		id,
+		holdingId,
+		builtYear,
+		seed,
+		styleId,
+		use,
+		...buildDatedParts([], parts, styleId, seed)
+	});
 }

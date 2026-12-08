@@ -13,7 +13,12 @@ import {
 	cityFrameFillFlat
 } from '../../lib/scene/city-volume-projection';
 import { stockPencilShare } from '../../lib/scene/focus';
-import { houseUseColors, paintHouseUse, projectHouse } from '../../lib/scene/house-projection';
+import {
+	houseLevels,
+	houseUseColors,
+	paintHouseUse,
+	styleHouseStock
+} from '../../lib/scene/house-projection';
 import {
 	paintServicePipe,
 	projectMovement,
@@ -132,17 +137,11 @@ export function createStoryDrawing(site: CitySite, run: CityGrowthRun, adoptedId
 					}).parts[0].shape;
 					shapes.set(id, shape);
 				}
-				const [base] = projectHouse(
-					{
-						id,
-						parts: [{ id, slot: 'mass', shape }],
-						slots: ['mass'],
-						footprint: terrain.footprint,
-						anchors: []
-					},
-					phase === 'retained' ? stock : 'silhouette'
+				const level = phase === 'retained' ? stock : 'silhouette';
+				const drawable = styleHouseStock(
+					{ id, shape, ...houseLevels[level].surfaces.mass, creaseAngleRad: Math.PI / 4 },
+					level
 				);
-				const drawable = { ...base, creaseAngleRad: Math.PI / 4 };
 				const value = index(
 					phase === 'retained'
 						? drawable
@@ -321,7 +320,7 @@ export function createStoryDrawing(site: CitySite, run: CityGrowthRun, adoptedId
 			roomIndices = result
 				? cache('civic/' + bearings.join('/'), () =>
 						[result.frame.object, result.room].flatMap((object) =>
-							projectHouse(local(object), 'full')
+							resolveSurfaces(local(object), houseLevels.full.surfaces)
 						)
 					)
 				: [];

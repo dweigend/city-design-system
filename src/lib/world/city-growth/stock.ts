@@ -1,6 +1,6 @@
 import type { Random } from '../../core/random';
 import { subdivideParcelFrontage } from '../../domain/parcels';
-import { createPrismRun, type Construction } from './building';
+import { buildDatedParts, createPrismRun, type Construction } from './building';
 import type { GrowthCarrier } from './carrier';
 import { createCellConstruction, createWing, readBurgageGround } from './construction';
 import type { createStock } from './history';
@@ -46,7 +46,7 @@ function createExtension(
 		);
 	}
 	const [{ shape, use }] = roofParts;
-	if (shape.kind !== 'prism') throw Error('Expected a roof prism');
+	if (shape.kind !== 'prism') throw new TypeError('Expected a roof prism');
 	return Object.freeze(
 		createPrismRun(building.id, shape.polygon, roof + 1, storeys, carrier.planes, {
 			...construction,
@@ -64,25 +64,25 @@ function createAddition(
 	date: EventDate
 ): CityGrowthEvent | undefined {
 	const { id: buildingId, holdingId } = building;
-	if (change.kind === 'extend') {
-		const parts = createExtension(carrier, building, change.storeys, construction, change.use);
-		if (parts.length)
-			return Object.freeze({ kind: 'building-extended', ...date, buildingId, holdingId, parts });
-		return;
-	}
 	const burgage = carrier.readBurgage(holdingId);
-	if (!burgage || building.parts.some(({ cellId }) => cellId === burgage.rearId)) return;
-	const parts = createWing(
-		buildingId,
-		burgage,
-		burgage.rearId,
-		carrier.planes,
-		first,
-		change.storeys,
-		construction
-	);
-	if (parts.length)
-		return Object.freeze({ kind: 'building-infill', ...date, buildingId, holdingId, parts });
+	const additions =
+		change.kind === 'extend'
+			? createExtension(carrier, building, change.storeys, construction, change.use)
+			: burgage && !building.parts.some(({ cellId }) => cellId === burgage.rearId)
+				? createWing(
+						buildingId,
+						burgage,
+						burgage.rearId,
+						carrier.planes,
+						first,
+						change.storeys,
+						construction
+					)
+				: [];
+	if (!additions.length) return;
+	const built = buildDatedParts(building.parts, additions, building.styleId, building.seed);
+	const kind = change.kind === 'extend' ? 'building-extended' : 'building-infill';
+	return Object.freeze({ kind, ...date, buildingId, holdingId, ...built });
 }
 
 function createSplit(

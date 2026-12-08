@@ -17,6 +17,8 @@ import {
 	readRecord,
 	readString
 } from './document-fields';
+import { readParcelHouseLayout, readParcelPrismLimit } from './parcel-layout';
+import { readPart } from './parts';
 
 const settingsKeys = [
 	'site',
@@ -46,13 +48,11 @@ function readPosition(value: unknown, label: string): Vec2 {
 }
 
 function readPolygonSite(value: unknown): HouseSite {
-	const { at, rotate, footprint, align } = readRecord(value, 'polygon site', [
-		'kind',
-		'at',
-		'rotate',
-		'footprint',
-		'align'
-	]);
+	const { at, rotate, footprint, align, parcelLayout, recorded } = readRecord(
+		value,
+		'polygon site',
+		['kind', 'at', 'rotate', 'footprint', 'align', 'parcelLayout', 'recorded']
+	);
 	const ring =
 		footprint === undefined
 			? undefined
@@ -61,13 +61,57 @@ function readPolygonSite(value: unknown): HouseSite {
 				);
 	if (ring !== undefined && !isSimpleRingCounterclockwise(ring))
 		throw new RangeError('A polygon site needs a simple counterclockwise footprint');
+	if (parcelLayout !== undefined && (recorded !== undefined || ring === undefined))
+		throw new RangeError('A parcel layout needs its parcel outline');
+	const position = at === undefined ? undefined : readPosition(at, 'site position');
+	const yaw = rotate === undefined ? undefined : readFiniteNumber(rotate, 'site rotation');
 	return {
 		kind: 'polygon',
-		...(at !== undefined && { at: readPosition(at, 'site position') }),
-		...(rotate !== undefined && { rotate: readFiniteNumber(rotate, 'site rotation') }),
+		...(parcelLayout !== undefined && {
+			parcelLayout: readParcelHouseLayout(parcelLayout, position ?? [0, 0], yaw ?? 0)
+		}),
+		...(recorded !== undefined && { recorded: readRecordedMassing(recorded) }),
+		...(position !== undefined && { at: position }),
+		...(yaw !== undefined && { rotate: yaw }),
 		...(ring !== undefined && { footprint: ring }),
 		...(align !== undefined && { align: readAlignment(align) })
 	};
+}
+
+function readRecordedMassing(value: unknown) {
+	const { typology, prisms } = readRecord(value, 'recorded site massing', ['typology', 'prisms']);
+	const parts = readList(prisms, 'recorded prisms').map((entry) => {
+		const { part } = readPart(entry);
+		if (!isPrismPart(part)) throw new TypeError('Expected a recorded prism');
+		return part;
+	});
+	if (!parts.length || new Set(parts.map(({ id }) => id)).size !== parts.length)
+		throw new RangeError('Recorded massing needs distinct prisms');
+	return { typology: readChoice(typology, typologyIds, 'recorded typology'), prisms: parts };
+}
+
+export function isPrismPart(
+	part: HouseDocument['parts'][number]
+): part is Extract<HouseDocument['parts'][number], { id: `prism-${number}` }> {
+	return part.kind === 'mass' && part.options.type === 'prism';
+}
+
+export function reserveSitePrisms(document: HouseDocument): HouseDocument {
+	const { site, addedPartCountsByType, parts } = document;
+	if (site.kind !== 'polygon') return document;
+	const limit = site.parcelLayout ? readParcelPrismLimit(site.parcelLayout) : 0;
+	const recorded = new Set(site.recorded?.prisms.map(({ id }) => id));
+	const reserved = Math.max(limit, ...[...recorded].map((id) => Number(id.slice('prism-'.length))));
+	if (
+		parts.some(
+			(part) =>
+				isPrismPart(part) &&
+				(recorded.has(part.id) || Number(part.id.slice('prism-'.length)) <= limit)
+		)
+	)
+		throw new RangeError('A user prism conflicts with a site prism');
+	if (reserved <= (addedPartCountsByType.prism ?? 0)) return document;
+	return { ...document, addedPartCountsByType: { ...addedPartCountsByType, prism: reserved } };
 }
 
 export function readSite(value: unknown): HouseSite {
@@ -147,7 +191,7 @@ export function applyHouseSettings(document: HouseDocument, value: unknown): Hou
 		'house settings',
 		settingsKeys
 	);
-	return {
+	return reserveSitePrisms({
 		...document,
 		...(site !== undefined && { site: readSite(site) }),
 		...(typology !== undefined && { typology: readChoice(typology, typologyIds, 'typology') }),
@@ -162,5 +206,5 @@ export function applyHouseSettings(document: HouseDocument, value: unknown): Hou
 			...(height !== undefined && { height: readPositiveNumber(height, 'house height') }),
 			...(complexity !== undefined && { complexity: readComplexity(complexity) })
 		}
-	};
+	});
 }

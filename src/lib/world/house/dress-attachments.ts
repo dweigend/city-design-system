@@ -11,12 +11,12 @@ import {
 import type { BodyFace } from '../../domain/module-body';
 import { clipToOutline, familyNames, type Family } from '../../domain/material';
 import {
-	buildAssetResult,
+	buildGroundAsset,
 	domeApexMountTag,
-	readAsset,
+	readGroundAsset,
 	UnknownAssetError,
 	WrongAssetHostError
-} from '../asset-registry';
+} from '../ground-assets';
 import { intersectsBody } from './body-collision';
 import type { BodySite } from './body-site';
 import type { PlacedBody } from './body-state';
@@ -125,9 +125,11 @@ function fitsAsset(
 
 function readAssetPosition(roof: RoofDecision, tags: readonly string[]): Vec3 | undefined {
 	const [east, north] = readVertexMean(roof.footprint);
+	if (tags.includes(domeApexMountTag)) {
+		if (roof.shape === 'dome') return [east, north, roof.elevationM + roof.riseM];
+		return;
+	}
 	if (roof.shape === 'flat') return [east, north, roof.elevationM];
-	if (roof.shape === 'dome' && tags.includes(domeApexMountTag))
-		return [east, north, roof.elevationM + roof.riseM];
 }
 
 export function readDressAsset(
@@ -137,13 +139,13 @@ export function readDressAsset(
 	random: Random
 ): { geometry: HouseAssetGeometry; topM: number } | undefined {
 	try {
-		const { hostKinds, tags } = readAsset(asset);
+		const { hostKinds, tags } = readGroundAsset(asset);
 		if (!hostKinds.includes('ground')) return;
 		const positionM = readAssetPosition(roof, tags);
 		if (!positionM) return;
 		const seed = random.derive(`${roof.body}/asset`).seed;
-		const product = buildAssetResult(asset, { kind: 'ground', point: positionM }, {}, seed);
-		const assetBounds = product.bounds ?? readObjectBounds(product.object);
+		const product = buildGroundAsset(asset, { kind: 'ground', point: positionM }, {}, seed);
+		const assetBounds = readObjectBounds(product.object);
 		if (!fitsAsset(assetBounds, roof.footprint)) return;
 		return {
 			topM: assetBounds.max[2],

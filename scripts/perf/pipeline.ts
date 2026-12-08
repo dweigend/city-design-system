@@ -1,8 +1,7 @@
 import { defaults as brush } from '../../src/config/sandbox-brush';
 import { resolveParams } from '../../src/lib/core/params';
-import type { Vec2 } from '../../src/lib/core/geometry';
+import { cityAssetRegistryRevision } from '../../src/lib/world/asset-registry';
 import { createCityLattice, readCityColumns } from '../../src/lib/domain/city-volume';
-import { houseStyles, readHouseFeatures } from '../../src/lib/domain/house-court';
 import { readCityMovement } from '../../src/lib/world/city-movement';
 import {
 	citySiteParams,
@@ -11,7 +10,7 @@ import {
 	readCityGrid,
 	readCityParcels
 } from '../../src/lib/world/city-site';
-import { createTownBlockHouses, createTownParcelSites } from '../../src/lib/world/house-site';
+import { createSandboxWorld } from '../../src/lib/world/sandbox-world';
 import { createSandboxProjection } from '../../src/lib/scene/sandbox-projection';
 import { blockTriangleBudget, readHouseSalience } from '../../src/lib/scene/house-projection';
 import { shareBlockBudget } from '../../src/lib/scene/sandbox-interaction';
@@ -52,8 +51,6 @@ function measure(largest: boolean) {
 	}));
 	const byCell = new Map(columns.map((column) => [column.planCellId, column]));
 	const parcelsByBlock = Map.groupBy(holdings.parcels, ({ blockId }) => blockId);
-	const groundAt = ([x, y]: Vec2) => site.sampleGround(x, y).height;
-	const readParcelSite = createTownParcelSites(holdings, byCell, layout.datumZ, groundAt);
 	const privateParcels = holdings.parcels.filter(({ publicUse }) => !publicUse);
 	const blocks = holdings.blocks.filter(({ id }) =>
 		parcelsByBlock.get(id)?.some(({ publicUse }) => !publicUse)
@@ -66,44 +63,58 @@ function measure(largest: boolean) {
 				(_, i) => blocks[Math.floor((i * blocks.length) / sampleBlocks)]
 			)
 		: blocks;
-	const houses = stage('houses', () =>
-		chosen.flatMap(
-			(block) =>
-				createTownBlockHouses(
-					{ parcelsByBlock, readParcelSite },
-					block,
-					{ ...brushParams, seed: houseSeed },
-					houseStyles.neutral
-				).placed
-		)
-	);
+	const houses = stage('houses', () => {
+		const world = createSandboxWorld(site, layout, byCell);
+		const document = world.createDocument(
+			chosen.flatMap(({ id }) =>
+				(parcelsByBlock.get(id) ?? []).flatMap((parcel) =>
+					parcel.publicUse
+						? []
+						: [
+								{
+									...world.place(
+										'house/courtyard-neutral',
+										{ kind: 'parcel', id: parcel.id },
+										brushParams
+									),
+									seed: houseSeed
+								}
+							]
+				)
+			)
+		);
+		return document.readPlacements().flatMap((placement) => {
+			const house = world.resolveHouse(placement);
+			return house?.status === 'placed' ? [{ house, placement }] : [];
+		});
+	});
 	const movement = stage('movement', () => readCityMovement(site, layout, []));
 	const projection = stage('groundDrawables', () =>
 		createSandboxProjection(site, layout, holdings)
 	);
 	const levels = stage('salience', () =>
 		readHouseSalience(
-			houses.map(({ space, house, parcel }) => ({
-				id: space.id,
-				block: parcel.blockId,
-				features: readHouseFeatures(space, house)
+			houses.map(({ house }) => ({
+				id: house.space.id,
+				block: house.parcel.blockId,
+				features: house.features
 			})),
 			seed
 		)
 	);
 	const budgets = shareBlockBudget(
-		houses.map(({ space, parcel }) => ({
-			id: space.id,
-			block: parcel.blockId
+		houses.map(({ house }) => ({
+			id: house.space.id,
+			block: house.parcel.blockId
 		})),
 		blockTriangleBudget
 	);
 	const project = (salient: boolean) =>
-		houses.reduce((count, house) => {
+		houses.reduce((count, { house, placement }) => {
 			const { id } = house.space;
 			return (
 				count +
-				projection.projectParcelHouse(house, house.adjoiningWalls, id, {
+				projection.projectParcelHouse(house, placement, {
 					level: salient ? (levels.get(id) ?? 'plain') : 'plain',
 					budget: budgets.get(id) ?? 0,
 					tone: 'cream'
@@ -122,7 +133,8 @@ function measure(largest: boolean) {
 		sizeM,
 		seed,
 		variant,
-		houseInputs: { ...brushParams, seed: houseSeed, style: houseStyles.neutral.id },
+		houseInputs: { ...brushParams, seed: houseSeed, style: 'neutral' },
+		registryRevision: cityAssetRegistryRevision,
 		stages,
 		counts: {
 			cells: layout.grid.cells.length,
@@ -147,7 +159,7 @@ export function townFixtures() {
 	const { world, projection, points, brushParams: params } = createTownSandbox();
 	const edits = world.holdings.parcels
 		.filter(({ publicUse }) => !publicUse)
-		.map(({ id }) => world.place('house/court-neutral', { kind: 'parcel', id }, params));
+		.map(({ id }) => world.place('house/courtyard-neutral', { kind: 'parcel', id }, params));
 	function save(count: number) {
 		if (edits.length < count) throw new Error(`Only ${edits.length} eligible load addresses`);
 		const document = world.createDocument();

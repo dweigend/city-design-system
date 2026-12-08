@@ -1,20 +1,21 @@
-import type { Vec2, Vec3 } from '../../../lib/core/geometry';
 import { required } from '../../../lib/core/invariant';
+import type { Vec3 } from '../../../lib/core/geometry';
 import {
 	createCityLattice,
 	readCityColumns,
 	type LatticeVariant,
 	type StructuralColumn
 } from '../../../lib/domain/city-volume';
-import { houseStyles } from '../../../lib/domain/house-court';
 import {
 	projectCityDistricts,
 	projectCityTerrain
 } from '../../../lib/scene/city-volume-projection';
 import { structureProjectionDefaults } from '../../../lib/scene/structure-projection';
 import { stockSurfaces } from '../../../lib/scene/surface';
+import { createCityHouseStock } from '../../../lib/world/city-growth';
 import {
 	citySiteParams,
+	cityWindow,
 	createCitySite,
 	readCityDistricts,
 	readCityGrid,
@@ -27,13 +28,11 @@ import {
 	createCityStructure,
 	readStructureQuarter
 } from '../../../lib/world/city-structure';
+import type { HouseStructure } from '../../../lib/world/house';
 import {
-	createTownParcelSites,
-	placeTownBlockHouses,
-	readHouseOccupancyLoads,
-	townHouseRecipe,
-	type HouseLoadBlock
-} from '../../../lib/world/house-site';
+	readHouseBandLoads,
+	readHouseOccupancyLoads
+} from '../../../lib/world/architecture-structure';
 
 export function buildStructureStudy(
 	columns: readonly StructuralColumn[],
@@ -45,86 +44,118 @@ export function buildStructureStudy(
 	return createCityStructure(lattice, datumZ, recipe.levelHeightM);
 }
 
+type StudyResult = ReturnType<typeof buildStructureStudy>;
+type BandLoads = ReturnType<typeof readHouseBandLoads>;
+type HouseStock = ReturnType<typeof createCityHouseStock>;
+
 export function townStudy() {
 	const city = createCitySite();
 	const layout = readCityGrid(city, citySiteParams.citySize.default);
 	const columns = readCityColumns(layout.grid, readCityDistricts(city, layout));
 	const quarter = readStructureQuarter(columns);
 	const recipe = city.recipe ?? riverCityRecipe;
-	const terrain = projectCityTerrain(city, layout.grid, layout.plan);
-	const toLocal = ([x, y, z]: Vec3): Vec3 => [...terrain.toLocal(x, y), z];
-	const loadBlocks = new Map<boolean, readonly HouseLoadBlock[]>();
+	const { datumZ } = layout;
+	const { levelHeightM } = recipe;
 	const holdings = readCityParcels(city, layout);
 	const columnsById = new Map(columns.map((column) => [column.planCellId, column]));
-	const parcelsByBlock = Map.groupBy(holdings.parcels, ({ blockId }) => blockId);
-	const groundAt = ([x, y]: Vec2) => city.sampleGround(x, y).height;
-	const readParcelSite = createTownParcelSites(
-		holdings,
-		columnsById,
-		layout.datumZ,
-		groundAt,
-		townHouseRecipe(recipe)
+	const active = new Set(quarter.map(({ planCellId }) => planCellId));
+	const quarterBlocks = holdings.blocks.filter(({ memberCellIds }) =>
+		memberCellIds.some((id) => active.has(id))
 	);
+	const loadOptions = {
+		weightKNM3: cityStructureSettings.tributaryWeightKNM3.value,
+		linearToleranceM: holdings.linearToleranceM
+	};
+	const stockByMode = new Map<
+		HouseStructure,
+		{ stock: HouseStock; loads: Map<string, BandLoads> }
+	>();
+	const studies = new Map<string, StudyResult>();
 
-	function occupancy(selected: readonly StructuralColumn[]) {
-		const active = new Set(selected.map(({ planCellId }) => planCellId));
-		return holdings.blocks
-			.filter(({ memberCellIds }) => memberCellIds.some((id) => active.has(id)))
-			.map((block): HouseLoadBlock => ({
-				columns: block.memberCellIds.map((id) =>
-					required(columnsById.get(id), 'house block column')
-				),
-				houses: placeTownBlockHouses(
-					{ parcelsByBlock, readParcelSite },
-					block,
-					{ seed: layout.seed },
-					houseStyles.neutral
-				).placed
-			}));
+	// Full house builds are required for every parcel. Keep only the derived bay loads once
+	// each block has run statics, so all study scopes and lattices can reuse the same work.
+	function* buildSteps(model: LatticeVariant, town: boolean, structure: HouseStructure = 'stack') {
+		const key = `${structure}/${model}/${town}`;
+		const cached = studies.get(key);
+		if (cached) return cached;
+		let source = stockByMode.get(structure);
+		if (!source) {
+			source = {
+				stock: createCityHouseStock(city, layout, holdings, columnsById, {
+					structure,
+					retainBuildings: false
+				}),
+				loads: new Map()
+			};
+			stockByMode.set(structure, source);
+		}
+		const bandLoads: BandLoads[] = [];
+		for (const block of town ? holdings.blocks : quarterBlocks) {
+			let loads = source.loads.get(block.id);
+			if (!loads) {
+				loads = readHouseBandLoads(
+					{
+						columns: block.memberCellIds.map((id) =>
+							required(columnsById.get(id), 'house block column')
+						),
+						houses: source.stock.readBlock(block).placed
+					},
+					loadOptions,
+					datumZ,
+					levelHeightM
+				);
+				source.loads.set(block.id, loads);
+				yield;
+			}
+			bandLoads.push(loads);
+		}
+		const lattice = createCityLattice(town ? columns : quarter, datumZ, model, recipe);
+		const { graph } = createCityStructure(lattice, datumZ, levelHeightM);
+		const result = { graph, loads: readHouseOccupancyLoads(lattice, bandLoads) };
+		studies.set(key, result);
+		return result;
 	}
 
+	let terrain: ReturnType<typeof projectCityTerrain> | undefined;
+	const readTerrain = () => (terrain ??= projectCityTerrain(city, layout.grid, layout.plan));
 	return {
-		terrain,
-		toLocal,
-		build: (model: LatticeVariant, town: boolean) => {
-			const selected = town ? columns : quarter;
-			const blocks = loadBlocks.get(town) ?? occupancy(selected);
-			loadBlocks.set(town, blocks);
-			const lattice = createCityLattice(selected, layout.datumZ, model, recipe);
-			const { graph } = createCityStructure(lattice, layout.datumZ, recipe.levelHeightM);
-			const loads = readHouseOccupancyLoads(lattice, blocks, {
-				weightKNM3: cityStructureSettings.tributaryWeightKNM3.value,
-				linearToleranceM: holdings.linearToleranceM
-			});
-			return { graph, loads };
+		buildSteps,
+		build(model: LatticeVariant, town: boolean, structure?: HouseStructure) {
+			const steps = buildSteps(model, town, structure);
+			let next = steps.next();
+			while (!next.done) next = steps.next();
+			return next.value;
 		},
-		stock: () => {
+		context() {
+			const { toLocal, drawables } = readTerrain();
+			return {
+				drawables,
+				translation: [...toLocal(0, 0), 0] as Vec3,
+				radians: -cityWindow(city, layout.plan).bearing
+			};
+		},
+		stock() {
 			const { drawables } = projectCityDistricts(
 				columns,
-				layout.datumZ,
-				terrain,
+				datumZ,
+				readTerrain(),
 				undefined,
 				undefined,
 				undefined,
-				recipe.levelHeightM
+				levelHeightM
 			);
-			return drawables.flatMap((part) => {
-				if (part.role === 'block') {
-					return [
-						{
-							...part,
-							color: stockSurfaces.veil.color,
-							fillAlpha: structureProjectionDefaults.stockFillOpacity,
-							stroke: part.stroke && {
-								...part.stroke,
-								color: stockSurfaces.veil.stroke,
-								opacity: structureProjectionDefaults.stockStrokeOpacity
-							}
-						}
-					];
-				}
-				return [];
-			});
+			return drawables
+				.filter(({ role }) => role === 'block')
+				.map((part) => ({
+					...part,
+					color: stockSurfaces.veil.color,
+					fillAlpha: structureProjectionDefaults.stockFillOpacity,
+					stroke: part.stroke && {
+						...part.stroke,
+						color: stockSurfaces.veil.stroke,
+						opacity: structureProjectionDefaults.stockStrokeOpacity
+					}
+				}));
 		}
 	};
 }

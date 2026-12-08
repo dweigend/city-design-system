@@ -629,3 +629,13 @@ export function readCityPublicCrossing(city: CitySite, layout: CityGrid) {
 			Math.abs((b - y) * u - (a - x) * v) <= width / 2
 	);
 }
+
+/** Indexes private holdings with their frontage, common datum and terrain sampler. */
+export { createTownParcelSites } from './parcel-sites';
+
+export {
+	/** Reads the shared parcel-keyed Town use and construction phase for each storey. */
+	createTownStoreyProgram,
+	/** Reads salience features from a fitted house and its host parcel. */
+	readParcelHouseFeatures
+} from './town-houses';

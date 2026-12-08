@@ -1,4 +1,5 @@
 import { defineSettings, joinSettings, settingValues } from '../setting';
+import { parcelHouseSettings } from './parcel-house';
 
 const carrier = defineSettings({
 	targetAreaBaseRatio: {
@@ -273,7 +274,7 @@ const parcelSpace = defineSettings({
 	}
 });
 
-export const settings = joinSettings(carrier, dimensions, parks, parcelSpace);
+export const settings = joinSettings(carrier, dimensions, parks, parcelSpace, parcelHouseSettings);
 export const citySiteConfig = settingValues(carrier);
 export const citySiteDimensions = settingValues(dimensions);
 
@@ -282,3 +283,6 @@ export const cityParkConfig = settingValues(parks);
 
 /** Terrain sampling and boundary contact settings for parcel spaces. */
 export const cityParcelSpaceConfig = settingValues(parcelSpace);
+
+/** Stock, mixed storey and occupancy settings for houses placed on parcels. */
+export const cityParcelHouseConfig = settingValues(parcelHouseSettings);

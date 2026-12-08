@@ -1,6 +1,11 @@
 import { isFiniteVector, isSimpleRingCounterclockwise, type Vec2 } from '../../core/geometry';
 import { defaultStoreyHeightM } from '../../domain/cell-space';
-import { createArchitectureSite, readBlockSite, type SiteEdge } from '../architecture-site';
+import {
+	createArchitectureSite,
+	readBlockSite,
+	type SiteEdge,
+	type ArchitectureSizing
+} from '../architecture-site';
 import type {
 	HouseBuildContext,
 	HouseBuildContextOptions,
@@ -9,11 +14,12 @@ import type {
 	HouseNeighborFace,
 	SceneDocument
 } from './contract';
-import { validateScene } from './documents';
+import { validateHouse, validateScene } from './documents';
 import { readHouseIdentity } from './ids';
 
 const defaultEngineRevision = 'house-engine/1';
 const polygonOrigin: Vec2 = /* Exact arithmetic: local XY origin. */ [0, 0];
+const defaultSizing = { datumZ: 0, levelHeightM: defaultStoreyHeightM };
 const unrotated = /* Exact arithmetic: identity rotation in radians. */ 0;
 
 function squareFootprint(width: number): readonly Vec2[] {
@@ -49,6 +55,21 @@ function readWorldFootprint({ site, inputs }: HouseDocument): readonly Vec2[] {
 	]);
 }
 
+function readPolygonSizing(house: HouseDocument, fallback: ArchitectureSizing): ArchitectureSizing {
+	const layout = house.site.kind === 'polygon' ? house.site.parcelLayout : undefined;
+	if (!layout) return fallback;
+	const levels = layout.storeyHeightsM.length;
+	const cap = layout.storeyElevationsM[levels] - layout.storeyElevationsM[0];
+	const first = layout.storeyHeightsM[0];
+	return {
+		...fallback,
+		datumZ: layout.storeyElevationsM[0],
+		levelHeightM: layout.storeyHeightsM.every((height) => height === first) ? first : cap / levels,
+		storeys: levels,
+		maxLevels: levels
+	};
+}
+
 function readParcelSite(house: HouseDocument, block: HouseBuildContextOptions['block']) {
 	if (!block || house.site.kind !== 'parcel')
 		throw new RangeError(`House ${house.id} needs a shared block for its parcel site`);
@@ -77,7 +98,7 @@ export function createHouseBuildContext(
 	const { id: checkedHouseId } = readHouseIdentity(houseId);
 	const house = checkedScene.houses.find(({ id }) => id === checkedHouseId);
 	if (!house) throw new RangeError(`Unknown house ${checkedHouseId}`);
-	const { block, lattice = 'box', engineRevision = defaultEngineRevision } = options;
+	const { block, engineRevision = defaultEngineRevision } = options;
 	const sizing = options.sizing ?? {
 		datumZ: block?.lattice.datumZ ?? 0,
 		levelHeightM: block?.lattice.levelHeightM ?? defaultStoreyHeightM
@@ -89,11 +110,13 @@ export function createHouseBuildContext(
 			: checkedScene.houses.flatMap((neighbor): HouseNeighborFace[] =>
 					neighbor.id === checkedHouseId
 						? []
-						: readNeighborEdges(neighbor, block, sizing.datumZ).map((edge) => ({
-								...edge,
-								house: neighbor.id,
-								topZ: edge.baseZ + neighbor.inputs.height
-							}))
+						: readNeighborEdges(neighbor, block, readPolygonSizing(neighbor, sizing).datumZ).map(
+								(edge) => ({
+									...edge,
+									house: neighbor.id,
+									topZ: edge.baseZ + neighbor.inputs.height
+								})
+							)
 				);
 	if (house.site.kind === 'parcel') {
 		if (!block)
@@ -110,23 +133,41 @@ export function createHouseBuildContext(
 		};
 	}
 
+	return createHousePolygonContext(house, { ...options, sizing }, neighborFaces);
+}
+
+/** Builds one polygon site's address space in world meters with the supplied neighbor faces.
+ * Honors the document's alignment setting. The document and faces are unchanged. */
+export function createHousePolygonContext(
+	document: HouseDocument,
+	{
+		block,
+		lattice = 'box',
+		engineRevision = defaultEngineRevision,
+		sizing: fallback = defaultSizing
+	}: HouseBuildContextOptions = {},
+	neighborFaces: readonly HouseNeighborFace[] = []
+): HouseBuildContext {
+	const house = validateHouse(document);
+	const sizing = readPolygonSizing(house, fallback);
 	const site = createArchitectureSite(
 		{
 			kind: 'polygon',
-			polygons: [{ id: checkedHouseId, ring: readWorldFootprint(house) }],
+			polygons: [{ id: house.id, ring: readWorldFootprint(house) }],
 			levels: Math.ceil(house.inputs.height / sizing.levelHeightM),
-			namespace: checkedHouseId
+			namespace: house.id
 		},
 		lattice,
 		sizing
 	);
 	if (!site.ok) throw new RangeError(site.message);
+	const { align } = house.site;
 	return {
 		engineRevision,
 		addressSpace: site.value.space,
 		lattice: site.value.lattice,
 		siteCells: site.value.space.cells.map(({ id }) => id),
 		...(block && { blockSpace: block.space }),
-		neighborFaces
+		neighborFaces: align === false || align?.neighbors === false ? [] : neighborFaces
 	};
 }

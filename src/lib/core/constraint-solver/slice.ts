@@ -1,7 +1,8 @@
 import { defaults } from '../../../config/constraint-solver';
-import type { StepBudget } from '../dataflow';
 import type { Random, RandomState } from '../random';
 import { isCount, isRecord } from './validation';
+
+export type StepBudget = Readonly<{ stepLimit: number; sliceSteps: number }>;
 
 export type SolverErrorCode =
 	| 'invalid-grammar'

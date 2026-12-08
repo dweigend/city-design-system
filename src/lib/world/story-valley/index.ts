@@ -3,9 +3,11 @@
 import { defaults } from '../../../config/story-valley';
 import { Random } from '../../core/random';
 import { required } from '../../core/invariant';
-import type { Vec3 } from '../../core/geometry';
+import type { Vec2 } from '../../core/geometry';
 import type { Part } from '../../core/object';
 import type { StoreyProgram } from '../../domain/cell-space';
+import { buildDatedStoreys } from '../city-growth';
+import type { BodyId } from '../house';
 import { createCitySite, riverCityRecipe, type CitySite } from '../city-site';
 import { createStoryReach } from './reach';
 
@@ -21,6 +23,7 @@ export type StoryYear = (typeof storyYears)[number];
 /** A dated, datum-addressed construction part and its state in the selected view. */
 export type StoryPart = Readonly<{
 	part: Part;
+	bodyId?: BodyId;
 	builtYear: StoryYear;
 	datumIndex: number;
 	phase: StoreyProgram['phase'];
@@ -43,13 +46,22 @@ function createStorey(
 	datumIndex: number,
 	builtYear: StoryYear,
 	use: StoryPart['use'],
-	center: Vec3,
-	size: Vec3
+	center: Vec2,
+	sideM: number,
+	base: number
 ) {
-	const part: Part = {
+	const [x, y] = center;
+	const half = sideM / 2;
+	const outline: readonly Vec2[] = [
+		[x - half, y - half],
+		[x + half, y - half],
+		[x + half, y + half],
+		[x - half, y + half]
+	];
+	const part = {
 		id: `${id}/storey/${datumIndex}`,
 		slot: 'mass',
-		shape: { kind: 'box', center, size, rotation: /* Exact arithmetic: aligned with world XY. */ 0 }
+		shape: { kind: 'prism', polygon: outline, base, top: base + storeyHeightM } as const
 	};
 	return { part, datumIndex, builtYear, use };
 }
@@ -79,28 +91,10 @@ function createBuilding(
 	let use: StoryPart['use'] = 'housing';
 	if (isHall) use = 'public';
 	else if (builtYear === crossingYear) use = 'workshop';
-	const size = (height: number): Vec3 => [sideM, sideM, height];
-	const plinthHeight = base - Math.min(...ground);
-	const plinth = {
-		id: `${id}/plinth/${datumIndex}`,
-		slot: 'mass',
-		shape: {
-			kind: 'box',
-			center: [x, y, base - plinthHeight / 2],
-			size: size(plinthHeight),
-			rotation: /* Exact arithmetic: aligned with world XY. */ 0
-		}
-	} as const satisfies Part;
-	const storeys = [
-		createStorey(
-			id,
-			datumIndex,
-			builtYear,
-			use,
-			[x, y, base + storeyHeightM / 2],
-			size(storeyHeightM)
-		)
-	];
+	const first = createStorey(id, datumIndex, builtYear, use, [x, y], sideM, base);
+	const plinthId = `${id}/plinth/${datumIndex}`;
+	const lowGround = Math.min(...ground);
+	const storeys = [first];
 	const added = isHall ? defaults.storyHallStoreys : Number(builtYear === infill);
 	const upperSideM = sideM * defaults.storyUpperWidthShare;
 	for (let level = 1; level <= added; level++) {
@@ -110,12 +104,62 @@ function createBuilding(
 				datumIndex + level,
 				isHall ? handover : builtYear,
 				isHall ? 'office' : use,
-				[x, y, base + level * storeyHeightM + storeyHeightM / 2],
-				[upperSideM, upperSideM, storeyHeightM]
+				[x, y],
+				upperSideM,
+				base + level * storeyHeightM
 			)
 		);
 	}
-	return { id, siteId, builtYear, seed, plinth, storeys };
+	const prefixes = new Map<number, ReturnType<typeof buildPrefix>>();
+	const builtParts = new Map<string, ReturnType<typeof createStorey>['part']>();
+	function buildPrefix(count: number) {
+		const occupied = storeys.slice(0, count);
+		const {
+			byStorey,
+			build: { checks }
+		} = buildDatedStoreys(
+			occupied.map(({ part }) => part),
+			'neutral',
+			seed
+		);
+		const fitted = occupied.map(({ part, ...record }) => {
+			const { bodyId, shape } = required(byStorey.get(part.id), 'story storey body');
+			const built = builtParts.get(part.id) ?? { ...part, shape };
+			builtParts.set(part.id, built);
+			return { ...record, bodyId, part: built };
+		});
+		const base = fitted[0].part.shape;
+		const plinth = builtParts.get(plinthId) ?? {
+			...first.part,
+			id: plinthId,
+			shape: { ...base, base: lowGround, top: base.base }
+		};
+		builtParts.set(plinthId, plinth);
+		return { checks, storeys: [{ ...first, part: plinth }, ...fitted] };
+	}
+	return {
+		id,
+		siteId,
+		builtYear,
+		seed,
+		storeys,
+		at(year: StoryYear) {
+			const count = storeys.filter(({ builtYear }) => builtYear <= year).length;
+			const prefix = prefixes.get(count) ?? buildPrefix(count);
+			prefixes.set(count, prefix);
+			return {
+				id,
+				siteId,
+				builtYear,
+				seed,
+				checks: prefix.checks,
+				parts: prefix.storeys.map((record): StoryPart => ({
+					...record,
+					phase: phaseAt(record.builtYear, year)
+				}))
+			};
+		}
+	};
 }
 
 /** Builds one seeded valley, its dated snapshots, and the resolved hall adoption at handover.
@@ -156,13 +200,7 @@ export function createStoryValley() {
 				: [],
 		buildings: buildings
 			.filter(({ builtYear }) => builtYear <= year)
-			.map(({ storeys, plinth, ...building }) => ({
-				...building,
-				parts: [
-					{ ...storeys[0], part: plinth },
-					...storeys.filter(({ builtYear }) => builtYear <= year)
-				].map((record) => ({ ...record, phase: phaseAt(record.builtYear, year) }))
-			}))
+			.map((building) => building.at(year))
 	}));
 	const hall = buildings[0];
 	return {

@@ -1,27 +1,23 @@
-/** Module: Projects house objects and their cladding into the shared stage. */
+/** Module: Projects house builds and addressed stock into the shared stage. */
 
-import { move, PlaceableObject, type Part } from '../../core/object';
+import { move, type Part } from '../../core/object';
 import { defaults } from '../../../config/house-projection';
 import type { DisplayLevel } from '../focus';
-import { resolveSurfaces, type Drawable, type SurfaceAssignment } from '../surface';
+import type { Drawable } from '../surface';
 import { houseLevels } from './levels';
-import type { HousePlacement } from './clad';
+import type { HousePlacement } from './build';
+
+export {
+	/** Projects every visible build layer into shared-stage drawables in world XYZ meters. */
+	projectHouseBuild,
+	/** Detail, palette, addressing and rigid placement of a house build. */
+	type HouseBuildProjectionOptions,
+	/** Rotation in radians about world Z followed by translation in meters. */
+	type HousePlacement
+} from './build';
 
 /** The drawing of a house at each display level of COLOR-6: which object detail it reads and how the slots look. `hidden` draws nothing. */
 export { houseLevels } from './levels';
-/** Claddings of house faces, their placement and the clad house drawing. */
-export {
-	/** Plan area of a face in square meters, its outline (or rectangle) less its openings. */
-	faceAreaM2,
-	/** Allocates the face cladding triangle budget by area and shares each body's pattern frame. */
-	houseCladdings,
-	/** Draws a house object as a model (MAT-3) at one display level. */
-	projectCladHouse,
-	/** Triangle budget, placement, material seed, and requested surface detail for the clad drawing (MAT-2). */
-	type CladHouseOptions,
-	/** Rotation in radians about world Z followed by translation in meters. */
-	type HousePlacement
-} from './clad';
 /** Model materials per style row and role, and one house's draw of them. */
 export {
 	/** The material assignment of every style row. */
@@ -48,9 +44,6 @@ export {
 	/** CSS color token by house use for use focus and its legend. */
 	houseUseColors
 } from './use-surfaces';
-/** Projects programmed houses with the standard detail levels and triangle budget. */
-export { projectProgrammedHouse } from './program';
-
 /** Cladding triangles of one block of houses at the near level. */
 export const blockTriangleBudget = defaults.blockTriangleBudget;
 
@@ -59,24 +52,14 @@ const { sheetGapM } = defaults;
 /** Gap in meters between houses laid side by side on one sheet. */
 export const houseSheetGapM = sheetGapM;
 
-/** Object detail the level needs: `full` or `block`. */
-export function readHouseDetail(level: DisplayLevel) {
-	return houseLevels[level].detail;
-}
-
-/** Colours a house object for one display level through the single surface boundary, reading
- * each declared slot from the level's role table. A slot the table lacks throws RangeError. Any
- * object with these role slots can be drawn, not only the court house. */
-export function projectHouse(object: PlaceableObject, level: DisplayLevel): Drawable[] {
-	const { surfaces, hatch, fillAlpha } = houseLevels[level];
-	if (!surfaces) return [];
-	const table: SurfaceAssignment = surfaces;
-	const assignment = Object.fromEntries(object.slots.map((slot) => [slot, table[slot]]));
-	return resolveSurfaces(object, assignment).map((drawable) => ({
+/** Applies the hatch and translucency of a display level to an already surfaced stock part. */
+export function styleHouseStock(drawable: Drawable, level: DisplayLevel): Drawable {
+	const { hatch, fillAlpha } = houseLevels[level];
+	return {
 		...drawable,
 		...(hatch ? { hatch } : {}),
 		...(fillAlpha < 1 ? { fillAlpha, occlude: true } : {})
-	}));
+	};
 }
 
 /** Applies semantic part finishes to a previously projected addressed house. */
@@ -97,16 +80,22 @@ export function projectConnectedHouse(
 	parts: readonly Part[],
 	{ translation, radians }: HousePlacement
 ): Drawable[] {
-	const fitExtent = /* Exact arithmetic: the already placed shell needs no plan-fit extent. */ 0;
-	const object = PlaceableObject.create({
-		id,
-		slots: ['mass'],
-		parts,
-		anchors: [],
-		footprint: { width: fitExtent, depth: fitExtent }
-	});
-	return projectHouse(move(object, translation, radians), 'full');
+	const zero = /* Exact arithmetic: these world-space parts have no fitting footprint. */ 0;
+	return move(
+		{ id, slots: ['mass'], parts, anchors: [], footprint: { width: zero, depth: zero } },
+		translation,
+		radians
+	).parts.map(({ id, shape }) => ({ id, shape, ...houseLevels.full.surfaces.mass }));
 }
 
-/** Projects the hull and height of occupied parcel cells as a single coarse extrusion. */
+/** Projects the hull and height of built house bodies as a single coarse extrusion. */
 export { projectOccupiedHouseSilhouette } from './silhouette';
+
+export {
+	/** Projects parcel mass in the function palette, clipped to addressed storey bands. */
+	projectHouseUseBands,
+	/** Attaches an optional function view to the original drawing. */
+	withHouseUseBands,
+	/** Reads the alternate function view for an addressed projection. */
+	readHouseUseDrawing
+} from './use-bands';

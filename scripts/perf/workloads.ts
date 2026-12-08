@@ -7,7 +7,7 @@ import { townFixtures } from './pipeline';
 import { strokePath } from './stroke';
 
 const paintParcels = protocol.perfStrokeParcels.value;
-const wholeTown = '/architecture?sheet=town&block=all';
+const wholeTown = '/town';
 
 type Route = Awaited<ReturnType<typeof openRoute>>;
 
@@ -28,7 +28,7 @@ async function withRoute<T>(
 	}
 }
 
-async function architecture({ page, canvas, heapMiB }: Route) {
+async function townGestures({ page, canvas, heapMiB }: Route) {
 	await canvas.focus();
 	const frames = await driveGestures(page, (i) =>
 		page.keyboard.press(i % 2 ? 'ArrowLeft' : 'ArrowRight')
@@ -146,11 +146,11 @@ export async function measureBrowser(origin: URL, signal: AbortSignal) {
 		const architectureTown = await withRoute(
 			browser,
 			origin,
-			'/architecture?sheet=town&block=town',
+			'/town?frame=block',
 			async () => ({})
 		);
 		const town = await withRoute(browser, origin, wholeTown, (route) =>
-			measuredRss(sampleRss, () => architecture(route))
+			measuredRss(sampleRss, () => townGestures(route))
 		);
 		const sand = await withRoute(browser, origin, '/sandbox', (route) =>
 			measuredRss(sampleRss, () => sandbox(route, fixtures))
