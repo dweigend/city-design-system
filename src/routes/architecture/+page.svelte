@@ -5,7 +5,9 @@
 	import { Button } from '$lib/ui/button';
 	import { InspectorControls } from '$lib/ui/inspector';
 	import { Select } from '$lib/ui/select';
+	import { SidebarSection } from '$lib/ui/sidebar';
 	import ChapterHeader from '../ChapterHeader.svelte';
+	import DemoShell from '../_inspector/DemoShell.svelte';
 	import PrincipleNotes from '../PrincipleNotes.svelte';
 	import StageViewer from '../StageViewer.svelte';
 	import { readInspectorGroups } from '../_inspector/gui-adapter';
@@ -59,42 +61,60 @@
 
 <ChapterHeader number={chapter.number} title={chapter.title} />
 
-<section class="grid grid-aside" aria-label="House viewer">
-	<StageViewer {drawables} view="iso" display="normal" label="One house with its parts" />
-	<div class="stack">
-		<div class="stack">
-			<h2>House</h2>
+<DemoShell heroLabel="House viewer" openSections={['house', 'add', 'part']}>
+	{#snippet stage()}
+		<StageViewer
+			{drawables}
+			view="iso"
+			display="normal"
+			interactive
+			label="One house with its parts"
+		/>
+	{/snippet}
+	{#snippet sections(portalTo)}
+		<SidebarSection value="house" label="House">
 			{#each houseGroups as group (group.id)}
-				<InspectorControls {group} />
+				<InspectorControls {group} {portalTo} />
 			{/each}
-		</div>
-		<h3>Figures</h3>
-		<table>
-			<tbody class="data">
-				<tr><th scope="row">Bodies</th><td>{figures.bodyCount}</td></tr>
-				<tr><th scope="row">Height</th><td>{format.format(figures.heightM)} m</td></tr>
-				<tr><th scope="row">Stories</th><td>{figures.stories}</td></tr>
-				<tr><th scope="row">Total load</th><td>{format.format(figures.totalLoadKN)} kN</td></tr>
-				<tr>
-					<th scope="row">Parts</th><td>{figures.applied} applied, {figures.skipped} skipped</td>
-				</tr>
-				<tr>
-					<th scope="row">Structure</th><td>{figures.structurePasses ? 'pass' : 'fail'}</td>
-				</tr>
-			</tbody>
-		</table>
-		<div class="cluster">
+		</SidebarSection>
+		<SidebarSection value="add" label="Add part">
 			<Select
 				label="Part kind"
+				{portalTo}
 				items={sampleKinds.map((value) => ({ value, label: value }))}
 				bind:value={kind}
 			/>
 			<Button label="Add part" variant="primary" onclick={addPart} />
-		</div>
-	</div>
-</section>
+		</SidebarSection>
+		<SidebarSection value="part" label="Selected part">
+			{#if selected}
+				{#each partGroups as group (group.id)}
+					<InspectorControls {group} {portalTo} />
+				{/each}
+			{:else}
+				<p class="small">Add a part or inspect one of the user parts.</p>
+			{/if}
+		</SidebarSection>
+		<SidebarSection value="figures" label="Figures">
+			<table>
+				<tbody class="data">
+					<tr><th scope="row">Bodies</th><td>{figures.bodyCount}</td></tr>
+					<tr><th scope="row">Height</th><td>{format.format(figures.heightM)} m</td></tr>
+					<tr><th scope="row">Stories</th><td>{figures.stories}</td></tr>
+					<tr><th scope="row">Total load</th><td>{format.format(figures.totalLoadKN)} kN</td></tr>
+					<tr>
+						<th scope="row">Parts</th><td>{figures.applied} applied, {figures.skipped} skipped</td>
+					</tr>
+					<tr>
+						<th scope="row">Structure</th><td>{figures.structurePasses ? 'pass' : 'fail'}</td>
+					</tr>
+				</tbody>
+			</table>
+		</SidebarSection>
+	{/snippet}
+</DemoShell>
 
-<section class="grid grid-aside" aria-labelledby="architecture-parts">
+<section class="stack" aria-labelledby="architecture-parts">
 	<div class="stack">
 		<h2 id="architecture-parts">Parts</h2>
 		<div class="parts-status">
@@ -141,16 +161,6 @@
 				</tbody>
 			</table>
 		</div>
-	</div>
-	<div class="stack">
-		<h2>Selected part</h2>
-		{#if selected}
-			{#each partGroups as group (group.id)}
-				<InspectorControls {group} />
-			{/each}
-		{:else}
-			<p class="small">Add a part or inspect one of the user parts.</p>
-		{/if}
 	</div>
 </section>
 
